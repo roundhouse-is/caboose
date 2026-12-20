@@ -13,7 +13,10 @@ nonisolated enum Sensor {
     private static let least = 4, needs = "needs_tools"
     private static func name(_ tool: String) -> String { "tool:" + tool }
 
-    static func worth(_ text: String) -> Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).count >= least }
+    static func worth(_ text: String, gated: Bool = false) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return gated ? !trimmed.isEmpty : trimmed.count >= least
+    }
     static func state(_ text: String) -> JSON { .obj(("message", .string(String(text.prefix(1_500))))) }
     static let missingMail = "missing:mail"
     static let missingMailQuestion = Question(name: missingMail, words: "Is the user asking about their own email, inbox or messages, which requires connecting a mail account?")

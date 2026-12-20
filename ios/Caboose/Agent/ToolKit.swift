@@ -104,6 +104,7 @@ final class ToolKit {
     /// The tools of the servers take no more than half of the room there is, beside the app's own and the margin. A model often leaves a tool
     /// alone that it has to ask for first, so a chat carries them all when that is cheap.
     static func fits(_ all: [Tool], _ budget: Budget) -> Bool {
+        if !budget.allBuiltIn || budget.emptyBase { return false }
         let servers = all.filter { !$0.server.isEmpty }
         guard !servers.isEmpty else { return true }
         guard servers.count <= budget.serverTools else { return false }
@@ -115,7 +116,8 @@ final class ToolKit {
     /// The tools the chat does not carry and has room for, so that a full chat is not asked about.
     var missing: [Tool] {
         let has = Set(tools.map(\.name)), room = budget.toolTokens - shape.coreCost - shape.moreCost - ToolShape.cost(tools.filter { t in !shape.core.contains { $0.name == t.name } }, budget) - reserve
-        return tools.count - shape.core.count >= budget.serverTools ? [] : rest.filter { !has.contains($0.name) && ToolShape.cost([$0], budget) <= room }
+        if !budget.emptyBase && tools.count - shape.core.count >= budget.serverTools { return [] }
+        return rest.filter { !has.contains($0.name) && ToolShape.cost([$0], budget) <= room }
     }
     /// Adds tools before the model is asked, and returns those that found room.
     func add(_ names: [String]) -> [String] {

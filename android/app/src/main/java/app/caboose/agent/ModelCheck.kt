@@ -18,6 +18,8 @@ data class ModelCheck(
     val version: Int = 0,
     /** True when the JSON probe ended by length with nothing to judge. */
     val jsonUnknown: Boolean = false,
+    /** yes: stayed quiet on a greeting with a tool offered, no: called a tool unasked, unknown: could not tell. */
+    val restraint: String = UNKNOWN,
 ) {
     /** False for measurements written by an older probe that must be ignored and re-run. */
     val isCurrent: Boolean get() = version >= CURRENT_VERSION
@@ -25,6 +27,8 @@ data class ModelCheck(
     val photoKnown: Boolean get() = photo != UNKNOWN
     /** Whether tools can work with this model, natively or in words. */
     val toolsWork: Boolean get() = tools == YES || tools == TEXT
+    /** True when the model can call tools but called one on a plain greeting. */
+    val unrestrained: Boolean get() = toolsWork && restraint == NO
     val vision: Tri get() = when (photo) {
         YES -> Tri.Yes
         UNKNOWN -> Tri.Unknown
@@ -32,8 +36,8 @@ data class ModelCheck(
     }
 
     fun toolLine(): String = when (tools) {
-        YES -> "Uses tools: yes"
-        TEXT -> "Uses tools: yes, it writes calls as text"
+        YES -> if (restraint == NO) "Uses tools: yes, but calls them when not asked" else "Uses tools: yes"
+        TEXT -> if (restraint == NO) "Uses tools: yes, writes calls as text, calls them when not asked" else "Uses tools: yes, it writes calls as text"
         REFUSED -> "Uses tools: no, it refused the tool request"
         UNKNOWN -> "Uses tools: could not tell, it ran out of room"
         else -> "Uses tools: no, it did not call the tool"
@@ -60,7 +64,7 @@ data class ModelCheck(
     fun summary(): String = lines().joinToString("; ") { it.replaceFirstChar { c -> c.lowercase() } } + "."
 
     companion object {
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
         const val YES = "yes"
         const val TEXT = "text"
         const val REFUSED = "refused"

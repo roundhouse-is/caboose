@@ -67,6 +67,7 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
         private val always = setOf("web_search", "memory_save")
 
         fun of(all: List<ToolDef>, b: Budget): ToolShape {
+            if (b.emptyBase) return ToolShape(emptyList(), null, 0, 0, emptyList())
             val room = b.toolTokens
             val first = baseTools(all, b)
             if (b.allBuiltIn) return fitted(all, b, first, room) ?: ToolShape(first, null, cost(first, b.tier), 0, emptyList())

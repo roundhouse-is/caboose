@@ -78,7 +78,11 @@ fun ruleHits(all: List<ToolDef>, text: String): List<String> {
 fun builtIn(t: ToolDef) = t.group in builtInGroups
 
 /** What every chat with this budget starts with: all built-in tools where the window has room for them, a small fixed set elsewhere. */
-fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = if (b.allBuiltIn) all.filter(::builtIn) else core.getValue(b.tier).mapNotNull { n -> all.firstOrNull { it.name == n } }
+fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = when {
+    b.emptyBase -> emptyList()
+    b.allBuiltIn -> all.filter(::builtIn)
+    else -> core.getValue(b.tier).mapNotNull { n -> all.firstOrNull { it.name == n } }
+}
 
 /**
  * Which tools this chat carries. Pure in (the tool list, the budget, [extra]).

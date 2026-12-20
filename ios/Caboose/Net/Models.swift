@@ -85,9 +85,13 @@ nonisolated struct Budget: Equatable {
     let tier: Tier, resultChars: Int, memories: Int, maxOut: Int, rounds: Int
     /// How many tools of servers a chat may carry, and the tokens the whole tool block may take: an eighth of the window, because a server's tools can be long.
     /// The same as on Android, with no floor: a small window has room for a small block, see `ToolShape`.
-    let serverTools: Int, toolTokens: Int
+    var serverTools: Int, toolTokens: Int
     /// How many messages stay as they are when a chat is summed up, and the words of the summary.
     let keepLast: Int, summaryWords: Int
+    /// Whether the chat starts with every built-in tool. False when tool support is unknown or unrestrained.
+    var allBuiltIn = true
+    /// True when an unrestrained model with a decision model starts with no tools until `Sensor` adds them.
+    var emptyBase = false
     /// The window this was made for, and the tokens at which a chat is full and summed up: 70 percent of it. In a very large one, and where a
     /// model reads slowly, it comes earlier, see `ReadSpeed`.
     var window = 8_192, full = 0
@@ -117,7 +121,7 @@ nonisolated struct Budget: Equatable {
     /// 70 percent of a window of 128k. A larger one is filled further only once it is known how fast the model reads, since a chat is now and then read anew.
     private static let unknown = 92_000
 
-    static func of(window: Int, reads: [ReadSpeed.Seen] = []) -> Budget {
+    static func of(window: Int, reads: [ReadSpeed.Seen] = [], toolsUnknown: Bool = false) -> Budget {
         let size = window <= 0 ? 8_192 : window, tokens = min(size / 8, 16_000)
         var b = switch size {
         case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens, keepLast: 4, summaryWords: 120)
@@ -129,6 +133,10 @@ nonisolated struct Budget: Equatable {
         b.window = size
         let most = size * 7 / 10
         b.full = min(b.hard, ReadSpeed.point(reads, usual: min(most, unknown), least: b.part * 3, most: most))
+        if toolsUnknown {
+            b.allBuiltIn = false
+            b.serverTools = min(b.serverTools, 12)
+        }
         return b
     }
 }

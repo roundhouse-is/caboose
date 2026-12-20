@@ -66,7 +66,7 @@ OpenCode's documentation says its chat completions path translates for every tex
 
 When the answer for the chat model is no, it gets its tools in words, see [tool calling for any model](tool-calling.md#the-text-protocol). Only when that failed twice does a line above the text box say: "This model can't use tools here, so mail, folders and the phone are off. Pick another model in Settings." It is never shown on a guess. Where the list states that the server holds answers to a schema, the tools go in [strict mode](tool-calling.md#strict-mode).
 
-A check from Settings wins over what the list says and over a pool alias promise. A later real turn that shows otherwise still wins, and a check that found no tool call hides tools and the features that need them (invariant 2). For photos, a photo probe that was refused hides photos for that model, and a check that found it reads them offers photos; when the list says it does not read photos, the check sends no photo and reports the server's answer.
+A check from Settings wins over what the list says and over a pool alias promise. A later real turn that shows otherwise still wins, and a check that found no tool call hides tools and the features that need them (invariant 2). When a model calls tools, the check also sends a plain greeting (`Hi`) with the probe tool offered to measure restraint: if it calls the tool anyway, Settings reports that it calls tools when not asked. A model that fails restraint starts a new chat with no tools until the sensor adds what a message needs when a decision model is available; without one, it stays on the small non-mutating core and enables `AskCheck`'s one-word fallback. For photos, a photo probe that was refused hides photos for that model, and a check that found it reads them offers photos; when the list says it does not read photos, the check sends no photo and reports the server's answer.
 
 A model that writes a call as text instead of through the tool interface, as `name(key="value")`, as JSON with a name and arguments, in `<tool_call>` or `<function=...>` tags or in DeepSeek's DSML markup, is not shown that text as an answer (`TextCalls`). When the text holds nothing else and names a tool of the turn, the call runs as if it had come through the interface, with the same approvals. A name that is close but not the same, such as `search_emails`, is read by the decision model, never by a list of words. Otherwise the model is told once that nothing ran, and a second such answer is replaced by a line that says so.
 
@@ -126,6 +126,9 @@ The requests to one model wait for each other, also when they come from two chat
 | Mail rule | No match now, tried again for 24 hours. With no model at all the rule does not run |
 | Folder step owner | The reading's `who` stands |
 | Sensor | Intent words and word overlap pick the tools for this message |
+| Approval check (`AskCheck`) | Shows the approval card (fails open). Only a model measured as calling tools unasked falls back to a one-word chat check |
+
+Before showing an approval card for a change-making tool (default permission `ask`) in an interactive chat with a non-blank user message, `AskCheck` quietly asks the decision model whether the user asked for or agreed to the action, quoting the newest user message, the previous assistant reply when present, the tool label and the approval summary. It drops the call only on a clear no (`p < 0.1`, or `no` from the one-word fallback when a model failed the restraint check and no decision model is listed), removes the step from the trail, and tells the model to reply in words without calling tools. Any missing, silent or unsure answer keeps the approval card (invariant 4).
 
 ## Sensor
 

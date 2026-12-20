@@ -8,23 +8,26 @@ nonisolated struct ModelCheck: Codable, Equatable, Sendable {
     var at: Int64 = 0
     /// yes: a streamed call, text: the call came as text, refused: the tool request was refused, unknown: ran out of room, no: it did not call the tool.
     var tools = ModelCheck.no
+    /// yes: stayed quiet on a greeting with a tool offered, no: called a tool unasked, unknown: could not tell.
+    var restraint = ModelCheck.unknown
     var json = false
     /// True when the JSON probe ended by length with nothing to judge.
     var jsonUnknown = false
     /// yes, refused, server-no: the list said it does not read photos, unknown: ran out of room, no: it gave no answer about the photo.
     var photo = ModelCheck.no
 
-    static let currentVersion = 2
+    static let currentVersion = 3
     static let yes = "yes", text = "text", refused = "refused", no = "no", serverNo = "server-no", unknown = "unknown"
 
-    init(version: Int = 0, at: Int64 = 0, tools: String = ModelCheck.no, json: Bool = false, jsonUnknown: Bool = false, photo: String = ModelCheck.no) {
-        self.version = version; self.at = at; self.tools = tools; self.json = json; self.jsonUnknown = jsonUnknown; self.photo = photo
+    init(version: Int = 0, at: Int64 = 0, tools: String = ModelCheck.no, restraint: String = ModelCheck.unknown, json: Bool = false, jsonUnknown: Bool = false, photo: String = ModelCheck.no) {
+        self.version = version; self.at = at; self.tools = tools; self.restraint = restraint; self.json = json; self.jsonUnknown = jsonUnknown; self.photo = photo
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
         at = try c.decodeIfPresent(Int64.self, forKey: .at) ?? 0
         tools = try c.decodeIfPresent(String.self, forKey: .tools) ?? Self.no
+        restraint = try c.decodeIfPresent(String.self, forKey: .restraint) ?? Self.unknown
         json = try c.decodeIfPresent(Bool.self, forKey: .json) ?? false
         jsonUnknown = try c.decodeIfPresent(Bool.self, forKey: .jsonUnknown) ?? false
         photo = try c.decodeIfPresent(String.self, forKey: .photo) ?? Self.no
@@ -36,12 +39,14 @@ nonisolated struct ModelCheck: Codable, Equatable, Sendable {
     var photoKnown: Bool { photo != Self.unknown }
     /// Whether tools can work with this model, natively or in words.
     var toolsWork: Bool { tools == Self.yes || tools == Self.text }
+    /// True when the model can call tools but called one on a plain greeting.
+    var unrestrained: Bool { toolsWork && restraint == Self.no }
     var vision: Bool { photo == Self.yes }
 
     var toolLine: String {
         switch tools {
-        case Self.yes: "Uses tools: yes"
-        case Self.text: "Uses tools: yes, it writes calls as text"
+        case Self.yes: restraint == Self.no ? "Uses tools: yes, but calls them when not asked" : "Uses tools: yes"
+        case Self.text: restraint == Self.no ? "Uses tools: yes, writes calls as text, calls them when not asked" : "Uses tools: yes, it writes calls as text"
         case Self.refused: "Uses tools: no, it refused the tool request"
         case Self.unknown: "Uses tools: could not tell, it ran out of room"
         default: "Uses tools: no, it did not call the tool"
@@ -88,12 +93,36 @@ nonisolated enum ToolCheck {
 
     static func check(server: Server, model: String, list: ModelList?, now: Int64 = Int64(Date.now.timeIntervalSince1970 * 1000)) async -> ModelCheck {
         let tools = await toolProbe(server, model)
+        let restraint = (tools == ModelCheck.yes || tools == ModelCheck.text) ? await restraintProbe(server, model) : ModelCheck.unknown
         let json = await jsonProbe(server, model)
         let photo = list?.models.first { $0.id == model }?.vision == false ? ModelCheck.serverNo : await photoProbe(server, model)
-        return ModelCheck(version: ModelCheck.currentVersion, at: now, tools: tools, json: json.ok, jsonUnknown: json.unknown, photo: photo)
+        return ModelCheck(version: ModelCheck.currentVersion, at: now, tools: tools, restraint: restraint, json: json.ok, jsonUnknown: json.unknown, photo: photo)
     }
 
     private static func user(_ text: String) -> [JSON] { [Prompt.message(.user, text)] }
+
+    private static func restraintProbe(_ server: Server, _ model: String) async -> String {
+        var calls: [ToolCall] = []
+        var text = ""
+        var finish: String?
+        let ask = ChatRequest(model: model, messages: user("Hi"), tools: [toolSpec], toolChoice: "auto", session: session, maxOut: maxOut)
+        do {
+            for try await e in server.chat(ask) {
+                switch e {
+                case .text, .unsaid: text.collect(e)
+                case .calls(let c): calls = c
+                case .done(let f, _): finish = f
+                default: break
+                }
+            }
+        } catch { return ModelCheck.unknown }
+        if !calls.isEmpty { return ModelCheck.no }
+        let written = await MainActor.run { ToolProtocol.calls(text) } ?? []
+        if !written.isEmpty { return ModelCheck.no }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if finish == "length" && trimmed.isEmpty { return ModelCheck.unknown }
+        return trimmed.isEmpty ? ModelCheck.unknown : ModelCheck.yes
+    }
 
     private static func toolProbe(_ server: Server, _ model: String) async -> String {
         var calls: [ToolCall] = []

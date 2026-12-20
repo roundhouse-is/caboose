@@ -24,6 +24,8 @@ data class Budget(
     val maxRounds: Int,
     /** A chat starts with every built-in tool. Only where the window is large and the model is known to call tools. */
     val allBuiltIn: Boolean = false,
+    /** True when an unrestrained model with a decision model starts with no tools until [Sensor] adds them. */
+    val emptyBase: Boolean = false,
 ) {
     /** Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. */
     val toolTokens: Int get() = minOf(ctx / 8, 16_000)

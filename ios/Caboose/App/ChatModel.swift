@@ -590,7 +590,10 @@ import SwiftData
             let before = app.budget.tier
             if on == nil, another == nil, app.warm.starting { waitsFor = HomeWords.starting; await app.warm.settled(); waitsFor = nil }
             try await app.startModel(model, on: on) { waitsFor = $0 }
-            let budget = app.budget(of: model, on: on)
+            let unrestrained = app.unrestrained(model, on: on)
+            let gated = another == nil && unrestrained && app.list?.decider != nil
+            var budget = app.budget(of: model, on: on)
+            if gated { budget.emptyBase = true }
             // Nothing of this chat was sent yet, so its prompt may still follow the window that the model got just now. One from a backup has none.
             let fresh = entries.allSatisfy { $0.kind == .photo || $0 === entries.last }
             var rewrites = chat.system.isEmpty || fresh && budget.tier != before
@@ -610,7 +613,7 @@ import SwiftData
             entries.forEach { compose($0, budget) }
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
             if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
-            if another == nil, wishes, let asked { await sense(asked, tools, budget) }
+            if another == nil, wishes, let asked { await sense(asked, tools, budget, gated: gated) }
             let reserve = app.overhead(model, on: on)
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve).tokens
             if another == nil { try await makeRoom(budget, block) }
@@ -638,7 +641,7 @@ import SwiftData
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
-            let calls = !tools.isEmpty && caps.native && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
+            let calls = !tools.isEmpty && !(gated && carried.isEmpty) && caps.native && !app.plain(model, on: on) && turns.contains { $0.kept != nil }
             func front(_ photos: Bool, _ calls: Bool) -> [JSON] {
                 var turns = turns
                 if seeing != nil, let at = turns.lastIndex(where: { $0.role == .user }) { turns[at].photo = LiveLook.marker }
@@ -717,6 +720,19 @@ import SwiftData
                     return c
                 },
                 level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
+            if self.run == nil {
+                agent.checkAsked = { [app, model, on, question, earlier, unrestrained] tool, summary in
+                    let server = on ?? app.settings.of(.chat)
+                    let helper = app.states[server.url].list?.helper ?? model
+                    let client = app.client(server)
+                    return await AskCheck.allow(
+                        message: question, previous: earlier ?? "", tool: tool.label, summary: summary,
+                        unrestrained: unrestrained,
+                        decide: { await app.decide($0, $1, seconds: $2) },
+                        word: { q, data, secs in await client.decideWord(helper, question: q, data: data, seconds: secs) }
+                    )
+                }
+            }
             func run(photos: Bool) async throws {
                 if another == nil { agent.shorter = { [weak self] e in
                     guard let self else { return nil }
@@ -986,8 +1002,8 @@ import SwiftData
     }
 
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
-    private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget) async {
-        guard app.list?.decider != nil, Sensor.worth(asked.text), !sensed.contains(asked.id) else { return }
+    private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false) async {
+        guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return }
         let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
         guard !missing.isEmpty else { return }
         sensed.insert(asked.id)

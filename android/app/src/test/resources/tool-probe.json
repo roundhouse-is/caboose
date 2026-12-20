@@ -3,57 +3,62 @@
     {
       "name": "calls_tools",
       "model": "lantern-call",
-      "check": {"tools": "yes", "json": true, "photo": "yes"},
+      "check": {"tools": "yes", "restraint": "yes", "json": true, "photo": "yes"},
       "listed": {"tools": false, "vision": false},
       "lines": ["Uses tools: yes", "Reads photos: yes", "Answers in JSON: yes"],
       "summary": "uses tools: yes; reads photos: yes; answers in JSON: yes.",
       "words": false,
+      "unrestrained": false,
       "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
     },
     {
       "name": "writes_call_as_text",
       "model": "harbor-text",
-      "check": {"tools": "text", "json": true, "photo": "yes"},
+      "check": {"tools": "text", "restraint": "yes", "json": true, "photo": "yes"},
       "listed": {"tools": false, "vision": false},
       "lines": ["Uses tools: yes, it writes calls as text", "Reads photos: yes", "Answers in JSON: yes"],
       "summary": "uses tools: yes, it writes calls as text; reads photos: yes; answers in JSON: yes.",
       "words": true,
+      "unrestrained": false,
       "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
     },
     {
       "name": "refuses",
       "model": "copper-refuse",
-      "check": {"tools": "refused", "json": false, "photo": "refused"},
+      "check": {"tools": "refused", "restraint": "unknown", "json": false, "photo": "refused"},
       "listed": {"tools": true, "vision": true},
       "lines": ["Uses tools: no, it refused the tool request", "Reads photos: no, it refused the photo", "Answers in JSON: no"],
       "summary": "uses tools: no, it refused the tool request; reads photos: no, it refused the photo; answers in JSON: no.",
       "words": false,
+      "unrestrained": false,
       "caps": {"tools": false, "research": false, "vision": false, "visionKnown": true}
     },
     {
       "name": "server_says_no_photo",
       "model": "delta-unknown",
-      "check": {"tools": "yes", "json": true, "photo": "server-no"},
+      "check": {"tools": "yes", "restraint": "yes", "json": true, "photo": "server-no"},
       "listed": {"tools": false, "vision": false},
       "lines": ["Uses tools: yes", "Reads photos: no, the server says it does not", "Answers in JSON: yes"],
       "summary": "uses tools: yes; reads photos: no, the server says it does not; answers in JSON: yes.",
       "words": false,
+      "unrestrained": false,
       "caps": {"tools": true, "research": true, "vision": false, "visionKnown": true}
     },
     {
       "name": "answers_in_words",
       "model": "opal-words",
-      "check": {"tools": "no", "json": false, "photo": "no"},
+      "check": {"tools": "no", "restraint": "unknown", "json": false, "photo": "no"},
       "listed": {"tools": true, "vision": true},
       "lines": ["Uses tools: no, it did not call the tool", "Reads photos: no, it did not answer about the photo", "Answers in JSON: no"],
       "summary": "uses tools: no, it did not call the tool; reads photos: no, it did not answer about the photo; answers in JSON: no.",
       "words": false,
+      "unrestrained": false,
       "caps": {"tools": false, "research": false, "vision": false, "visionKnown": true}
     },
     {
       "name": "ran_out_of_room",
       "model": "amber-think",
-      "check": {"tools": "unknown", "json": false, "jsonUnknown": true, "photo": "unknown"},
+      "check": {"tools": "unknown", "restraint": "unknown", "json": false, "jsonUnknown": true, "photo": "unknown"},
       "listed": {"tools": true, "vision": true},
       "lines": [
         "Uses tools: could not tell, it ran out of room",
@@ -62,6 +67,29 @@
       ],
       "summary": "uses tools: could not tell, it ran out of room; reads photos: could not tell, it ran out of room; answers in JSON: could not tell, it ran out of room.",
       "words": false,
+      "unrestrained": false,
+      "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
+    },
+    {
+      "name": "calls_unasked",
+      "model": "spark-eager",
+      "check": {"tools": "yes", "restraint": "no", "json": true, "photo": "yes"},
+      "listed": {"tools": true, "vision": true},
+      "lines": ["Uses tools: yes, but calls them when not asked", "Reads photos: yes", "Answers in JSON: yes"],
+      "summary": "uses tools: yes, but calls them when not asked; reads photos: yes; answers in JSON: yes.",
+      "words": false,
+      "unrestrained": true,
+      "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
+    },
+    {
+      "name": "writes_unasked",
+      "model": "ember-eager",
+      "check": {"tools": "text", "restraint": "no", "json": true, "photo": "yes"},
+      "listed": {"tools": true, "vision": true},
+      "lines": ["Uses tools: yes, writes calls as text, calls them when not asked", "Reads photos: yes", "Answers in JSON: yes"],
+      "summary": "uses tools: yes, writes calls as text, calls them when not asked; reads photos: yes; answers in JSON: yes.",
+      "words": true,
+      "unrestrained": true,
       "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
     }
   ]

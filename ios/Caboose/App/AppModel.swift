@@ -418,7 +418,20 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         return said
     }
     var budget: Budget { budget(of: model(.chat)) }
-    func budget(of chat: String, on s: ModelServer? = nil) -> Budget { .of(window: window(of: chat, on: s), reads: learned[sight(chat, s)]?.reads() ?? []) }
+    func unrestrained(_ chat: String, on s: ModelServer? = nil) -> Bool {
+        states[(s ?? settings.of(.chat)).url].list?.check(chat)?.unrestrained == true
+    }
+    func toolsUnknown(_ chat: String, on s: ModelServer? = nil) -> Bool {
+        let s = s ?? settings.of(.chat)
+        if unrestrained(chat, on: s) { return true }
+        if let known = takesTools[sight(chat, s)], known.until > .now { return false }
+        if let check = states[s.url].list?.check(chat), check.toolsKnown { return false }
+        guard let listed = listed(chat, s) else { return false }
+        return listed.tools == nil && !listed.alias
+    }
+    func budget(of chat: String, on s: ModelServer? = nil) -> Budget {
+        .of(window: window(of: chat, on: s), reads: learned[sight(chat, s)]?.reads() ?? [], toolsUnknown: toolsUnknown(chat, on: s))
+    }
     /// How much a model can read at once, 0 when nobody knows.
     func window(of model: String, on s: ModelServer? = nil) -> Int { (learned[sight(model, s)] ?? Learned()).window(listed(model, s)) }
     private var learned: [String: Learned] = [:] { didSet { save(learned, "learned") } }

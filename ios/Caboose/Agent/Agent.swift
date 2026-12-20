@@ -65,6 +65,8 @@ struct Agent {
     var question = ""
     /// Asks the decision model, for at most this many seconds.
     var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
+    /// Quiet check before an approval card for a change-making tool, returning false to drop an unasked call.
+    var checkAsked: (Tool, String) async -> Bool = { _, _ in true }
     /// The documents of this answer.
     var documents: DocTurn?
     /// The front of a chat that did not fit, after its older part was summed up, or nil when that cannot be done.
@@ -336,6 +338,10 @@ struct Agent {
         // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
         if open || (tool.name != BrowserTools.openName && (level(tool) == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
             if autoMode(), !always, !forceAsk, !open { step.decision = .auto } else {
+                if tool.usual == .ask, await !checkAsked(tool, question) {
+                    live.remove(at: at); emit(.steps(live))
+                    return AskCheck.skipResult
+                }
                 step.state = .waiting; show(step)
                 switch await ask(Approval(step: step, summary: question, plan: plan)) {
                 case .once: step.decision = .once

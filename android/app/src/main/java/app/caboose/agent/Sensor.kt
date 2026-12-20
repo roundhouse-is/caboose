@@ -121,16 +121,19 @@ object Sensor {
         memo: Memo, s: Settings, models: List<RhModel>, conv: String,
         all: List<ToolDef>, userTexts: List<String>, started: Boolean, b: Budget, given: Set<String> = emptySet(), decider: String? = model(models),
         askMissingMail: Boolean = false,
+        gated: Boolean = false,
         askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail) },
     ): SensorPlan {
         val known = (memo.extras(conv) ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
         if (memo.seen(conv, h)) return SensorPlan(known)
-        val cands = candidates(all, planTools(all, b, known))
+        val planBudget = if (gated) b.copy(emptyBase = true) else b
+        val cands = candidates(all, planTools(all, planBudget, known))
         var by = SensorPlan.WINDOW
         var needsMail = false
-        val add = if ((cands.isEmpty() && !(askMissingMail && decider != null)) || text.trim().length < MIN_CHARS) emptyList() else {
+        val worthAsking = if (gated) text.isNotBlank() else text.trim().length >= MIN_CHARS
+        val add = if ((cands.isEmpty() && !(askMissingMail && decider != null)) || !worthAsking) emptyList() else {
             val v = decider?.let { askFn(it, text, cands, askMissingMail) }
             if (v != null) {
                 needsMail = askMissingMail && v.needsMail

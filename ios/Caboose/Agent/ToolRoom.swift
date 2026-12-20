@@ -39,10 +39,15 @@ struct ToolShape {
     let core: [Tool], more: JSON?, coreCost: Int, moreCost: Int, listed: [Tool]
     /// Tools a small set keeps whatever the window.
     private static let always: Set = ["web_search", "memory_save"]
+    /// Non-mutating built-in core used while tool support is unknown or unrestrained.
+    private static let safeCore: Set = ["web_search", "web_fetch", "code_run", "memory_save", "memory_search", Cards.name, SkillTool.name]
 
     /// `leaving`: tools the chat carries from the start in any case, which `more_tools` does not name.
     static func of(_ all: [Tool], _ budget: Budget, leaving: Set<String> = []) -> ToolShape {
-        let first = all.filter { $0.server.isEmpty }, room = budget.toolTokens
+        if budget.emptyBase { return ToolShape(core: [], more: nil, coreCost: 0, moreCost: 0, listed: []) }
+        let own = all.filter { $0.server.isEmpty }
+        let first = budget.allBuiltIn ? own : own.filter { safeCore.contains($0.name) }
+        let room = budget.toolTokens
         var core = first
         while true {
             if let s = fitted(all, budget, core, leaving, room) { return s }

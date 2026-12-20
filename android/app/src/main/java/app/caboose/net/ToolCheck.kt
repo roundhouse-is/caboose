@@ -42,6 +42,7 @@ object ToolCheck {
     /** A stand-in or real server, one model, and the list that says whether a photo is offered. */
     suspend fun check(server: Rh, model: String, list: SavedList?, now: Long = System.currentTimeMillis()): ModelCheck {
         val tools = toolProbe(server, model)
+        val restraint = if (tools == ModelCheck.YES || tools == ModelCheck.TEXT) restraintProbe(server, model) else ModelCheck.UNKNOWN
         val json = jsonProbe(server, model)
         val photo = if (list?.models?.firstOrNull { it.id == model }?.vision == false) ModelCheck.SERVER_NO else photoProbe(server, model)
         return ModelCheck(
@@ -51,10 +52,34 @@ object ToolCheck {
             photo = photo,
             version = ModelCheck.CURRENT_VERSION,
             jsonUnknown = json.unknown,
+            restraint = restraint,
         )
     }
 
     private fun user(text: String) = JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", text) }))
+
+    private suspend fun restraintProbe(server: Rh, model: String): String {
+        var calls: List<ToolCall> = emptyList()
+        val text = StringBuilder()
+        var finish: String? = null
+        try {
+            server.chat(model, user("Hi"), toolSpec, SESSION, maxTokens = MAX_TOKENS) { ev ->
+                when (ev) {
+                    is ChatEvent.Delta, ChatEvent.Unsaid -> text.collect(ev)
+                    is ChatEvent.Calls -> calls = ev.calls
+                    is ChatEvent.Done -> finish = ev.finish
+                    else -> {}
+                }
+            }
+        } catch (e: CancellationException) { throw e
+        } catch (_: Exception) { return ModelCheck.UNKNOWN }
+        if (calls.isNotEmpty()) return ModelCheck.NO
+        val written = ToolProtocol.calls(text.toString()).orEmpty()
+        if (written.isNotEmpty()) return ModelCheck.NO
+        val trimmed = text.toString().trim()
+        if (finish == "length" && trimmed.isEmpty()) return ModelCheck.UNKNOWN
+        return if (trimmed.isEmpty()) ModelCheck.UNKNOWN else ModelCheck.YES
+    }
 
     private suspend fun toolProbe(server: Rh, model: String): String {
         var calls: List<ToolCall> = emptyList()

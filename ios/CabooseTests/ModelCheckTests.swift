@@ -18,9 +18,10 @@ struct ModelCheckTests {
     private func check(_ c: JSON) throws -> ModelCheck {
         let o = try #require(c["check"])
         let raw = JSON.obj(
-            ("version", .int(2)),
+            ("version", .int(3)),
             ("at", .int(0)),
             ("tools", .string(try #require(o["tools"]?.text))),
+            ("restraint", .string(o["restraint"]?.text ?? ModelCheck.unknown)),
             ("json", .bool(o["json"]?.flag ?? false)),
             ("jsonUnknown", .bool(o["jsonUnknown"]?.flag ?? false)),
             ("photo", .string(try #require(o["photo"]?.text)))
@@ -47,6 +48,7 @@ struct ModelCheckTests {
             let got = try check(c), name = try #require(c["name"]?.text)
             #expect(got.lines == (c["lines"]?.items ?? []).compactMap(\.text), "\(name) lines")
             #expect(got.summary == c["summary"]?.text, "\(name) summary")
+            #expect(got.unrestrained == (c["unrestrained"]?.flag ?? false), "\(name) unrestrained")
         }
     }
 
@@ -65,20 +67,43 @@ struct ModelCheckTests {
     @Test func aModelThatCallsToolsIsMeasuredYes() async throws {
         let s = try StandIn()
         s.on("/v1/chat/completions") { r in
-            if r.body.contains("\"tools\"") { return .call("probe_value", #"{"value":"ok"}"#) }
+            if r.body.contains("\"tools\"") {
+                if r.body.contains(#""content":"Hi""#) { return .words("Hello!") }
+                return .call("probe_value", #"{"value":"ok"}"#)
+            }
             if r.body.contains("image_url") { return .words("red") }
             return .words(#"{"ok": true}"#)
         }
         let got = await ToolCheck.check(server: Server(url: s.url, key: "k"), model: "lantern-call", list: nil)
         let want = try check(try #require(cases().first { $0["name"]?.text == "calls_tools" }))
-        #expect(got.tools == want.tools && got.json == want.json && got.photo == want.photo)
-        #expect(try encoded(got)["version"]?.count == 2)
-        #expect(s.chats.count == 3)
-        #expect(s.chats[0].body.contains("probe_value") && s.chats[2].body.contains("image_url"))
+        #expect(got.tools == want.tools && got.restraint == want.restraint && got.json == want.json && got.photo == want.photo)
+        #expect(try encoded(got)["version"]?.count == 3)
+        #expect(s.chats.count == 4)
+        #expect(s.chats[0].body.contains("probe_value") && s.chats[1].body.contains(#""content":"Hi""#) && s.chats[3].body.contains("image_url"))
         for (i, chat) in s.chats.enumerated() {
             let body = try #require(JSON.parse(chat.body))
             #expect(body["max_tokens"]?.count == 1024, "probe \(i) max_tokens")
         }
+    }
+
+    @Test func aModelThatCallsAToolOnHiFailsRestraint() async throws {
+        let s = try StandIn()
+        s.on("/v1/chat/completions") { r in
+            if r.body.contains("\"tools\"") { return .call("probe_value", #"{"value":"ok"}"#) }
+            if r.body.contains("image_url") { return .words("red") }
+            return .words(#"{"ok": true}"#)
+        }
+        let got = await ToolCheck.check(server: Server(url: s.url, key: "k"), model: "spark-eager", list: nil)
+        let want = try check(try #require(cases().first { $0["name"]?.text == "calls_unasked" }))
+        #expect(got.tools == want.tools && got.restraint == want.restraint && got.unrestrained)
+        #expect(got.toolLine == "Uses tools: yes, but calls them when not asked")
+    }
+
+    @Test func oldV2StoredCheckWithoutRestraintIsDropped() throws {
+        let url = "http://127.0.0.1:1"
+        let raw = #"{"models":[{"id":"spark-eager","kind":"text","alias":false,"window":0,"decision":false}],"kinds":true,"roundhouse":true,"url":"\#(url)","checks":{"spark-eager":{"version":2,"at":1,"tools":"yes","json":true,"photo":"yes"}}}"#
+        let decoded = try JSONDecoder().decode(ModelList.self, from: Data(raw.utf8))
+        #expect(decoded.check("spark-eager") == nil)
     }
 
     @Test func sentPhotoMatchesSharedValidPngAndDecodesStrictly() async throws {
@@ -193,13 +218,16 @@ struct ModelCheckTests {
     @Test func aModelThatWritesTheCallAsTextIsMeasuredText() async throws {
         let s = try StandIn()
         s.on("/v1/chat/completions") { r in
-            if r.body.contains("\"tools\"") { return .words(#"probe_value(value="ok")"#) }
+            if r.body.contains("\"tools\"") {
+                if r.body.contains(#""content":"Hi""#) { return .words("Hello!") }
+                return .words(#"probe_value(value="ok")"#)
+            }
             if r.body.contains("image_url") { return .words("red") }
             return .words(#"{"ok": true}"#)
         }
         let got = await ToolCheck.check(server: Server(url: s.url, key: "k"), model: "harbor-text", list: nil)
         let want = try check(try #require(cases().first { $0["name"]?.text == "writes_call_as_text" }))
-        #expect(got.tools == want.tools && got.json == want.json && got.photo == want.photo)
+        #expect(got.tools == want.tools && got.restraint == want.restraint && got.json == want.json && got.photo == want.photo)
     }
 
     @Test func aModelThatRefusesIsMeasuredNoAndHidesTools() async throws {
@@ -222,7 +250,10 @@ struct ModelCheckTests {
     @Test func aListThatSaysNoPhotoSkipsThePhotoRequest() async throws {
         let s = try StandIn()
         s.on("/v1/chat/completions") { r in
-            if r.body.contains("\"tools\"") { return .call("probe_value", #"{"value":"ok"}"#) }
+            if r.body.contains("\"tools\"") {
+                if r.body.contains(#""content":"Hi""#) { return .words("Hello!") }
+                return .call("probe_value", #"{"value":"ok"}"#)
+            }
             return .words(#"{"ok": true}"#)
         }
         var row = ServerModel(id: "delta-unknown")
@@ -230,8 +261,8 @@ struct ModelCheckTests {
         let list = ModelList(models: [row], url: s.url)
         let got = await ToolCheck.check(server: Server(url: s.url, key: "k"), model: "delta-unknown", list: list)
         let want = try check(try #require(cases().first { $0["name"]?.text == "server_says_no_photo" }))
-        #expect(got.tools == want.tools && got.json == want.json && got.photo == want.photo)
-        #expect(s.chats.count == 2 && !s.chats.contains { $0.body.contains("image_url") })
+        #expect(got.tools == want.tools && got.restraint == want.restraint && got.json == want.json && got.photo == want.photo)
+        #expect(s.chats.count == 3 && !s.chats.contains { $0.body.contains("image_url") })
     }
 
     @Test func storingACheckLetsCapsUseItOverTheList() async throws {
@@ -242,11 +273,11 @@ struct ModelCheckTests {
         let list = ModelList(models: [row], url: url)
         try app.connect(url: url, key: "k", list: list, chatModel: "lantern-call")
         #expect(app.caps.tools && app.caps.research && app.caps.vision)
-        let no = try JSONDecoder().decode(ModelCheck.self, from: Data(#"{"version":2,"tools":"refused","json":false,"photo":"refused"}"#.utf8))
+        let no = try JSONDecoder().decode(ModelCheck.self, from: Data(#"{"version":3,"tools":"refused","json":false,"photo":"refused"}"#.utf8))
         app.recordCheck("lantern-call", no, on: app.settings.of(.chat))
         #expect(app.states[url].list?.check("lantern-call") == no)
         #expect(!app.caps.tools && !app.caps.research && !app.caps.vision)
-        let yes = try JSONDecoder().decode(ModelCheck.self, from: Data(#"{"version":2,"tools":"yes","json":true,"photo":"yes"}"#.utf8))
+        let yes = try JSONDecoder().decode(ModelCheck.self, from: Data(#"{"version":3,"tools":"yes","restraint":"yes","json":true,"photo":"yes"}"#.utf8))
         app.recordCheck("lantern-call", yes, on: app.settings.of(.chat))
         #expect(app.caps.tools && app.caps.research && app.caps.vision && app.caps.visionKnown)
         let next = AppModel(store: try .temporary(), defaults: UserDefaults(suiteName: UUID().uuidString)!)

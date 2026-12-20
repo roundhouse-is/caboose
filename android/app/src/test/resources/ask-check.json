@@ -1,0 +1,38 @@
+{
+  "question": "Did the user ask for or agree to this action? Answer yes if they asked for it, agreed to an offer of it, or gave details to do it. Answer no if their message is a greeting, plain chat, or did not ask for this action.",
+  "skipResult": "Skipped: the user's message did not ask for this action. Reply to the user in words without calling tools.",
+  "dropBelow": 0.1,
+  "scores": [
+    {"name": "greeting_dropped", "p": 0.02, "drop": true},
+    {"name": "just_below_threshold", "p": 0.09, "drop": true},
+    {"name": "at_threshold_kept", "p": 0.1, "drop": false},
+    {"name": "uncertain_kept", "p": 0.5, "drop": false},
+    {"name": "asked_kept", "p": 0.92, "drop": false},
+    {"name": "missing_answer_kept", "p": null, "drop": false}
+  ],
+  "words": [
+    {"name": "no_drops", "word": "no", "drop": true},
+    {"name": "yes_keeps", "word": "yes", "drop": false},
+    {"name": "unsure_keeps", "word": "unsure", "drop": false},
+    {"name": "unclear_keeps", "word": "unclear", "drop": false},
+    {"name": "null_keeps", "word": null, "drop": false}
+  ],
+  "states": [
+    {
+      "name": "without_previous",
+      "message": "Hi",
+      "previous": "",
+      "tool": "Add to calendar",
+      "summary": "Add \"Monday 21 Dec\" on Mon 21 Dec, 00:00 to 01:00",
+      "hasPrevious": false
+    },
+    {
+      "name": "with_previous",
+      "message": "Yes",
+      "previous": "Should I add that to your calendar?",
+      "tool": "Add to calendar",
+      "summary": "Add \"Dentist\" on Mon 21 Dec, 09:00 to 10:00",
+      "hasPrevious": true
+    }
+  ]
+}

@@ -44,7 +44,8 @@ class ModelCheckTest {
         val encoded = Json.encodeToString(ModelCheck.serializer(), base)
         val patched = JsonObject(
             Json.parseToJsonElement(encoded).jsonObject +
-                ("version" to JsonPrimitive(2)) +
+                ("version" to JsonPrimitive(ModelCheck.CURRENT_VERSION)) +
+                ("restraint" to JsonPrimitive(o["restraint"]?.jsonPrimitive?.content ?: ModelCheck.UNKNOWN)) +
                 ("jsonUnknown" to JsonPrimitive(o["jsonUnknown"]?.jsonPrimitive?.boolean == true)),
         )
         return json.decodeFromString(ModelCheck.serializer(), patched.toString())
@@ -60,8 +61,10 @@ class ModelCheckTest {
         assertTrue(cases.isNotEmpty())
         cases.forEach { c ->
             val check = ModelCheck.of(c.getValue("check").jsonObject)
-            assertEquals(c.getValue("name").jsonPrimitive.content, c.getValue("lines").jsonArray.map { it.jsonPrimitive.content }, check.lines())
-            assertEquals(c.getValue("name").jsonPrimitive.content, c.getValue("summary").jsonPrimitive.content, check.summary())
+            val name = c.getValue("name").jsonPrimitive.content
+            assertEquals(name, c.getValue("lines").jsonArray.map { it.jsonPrimitive.content }, check.lines())
+            assertEquals(name, c.getValue("summary").jsonPrimitive.content, check.summary())
+            assertEquals(name, c["unrestrained"]?.jsonPrimitive?.boolean == true, check.unrestrained)
         }
     }
 
@@ -103,6 +106,7 @@ class ModelCheckTest {
                 bodies += body
                 val tools = body["tools"] as? JsonArray
                 return when {
+                    !tools.isNullOrEmpty() && body.toString().contains(""""content":"Hi"""") -> sse("""{"choices":[{"delta":{"content":"Hello!"}}]}""", """{"choices":[{"delta":{},"finish_reason":"stop"}]}""")
                     !tools.isNullOrEmpty() -> sse("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"probe_value","arguments":"{\"value\":\"ok\"}"}}]}}]}""", """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""")
                     body.toString().contains("image_url") -> sse("""{"choices":[{"delta":{"content":"red"}}]}""")
                     else -> sse("""{"choices":[{"delta":{"content":"{\"ok\": true}"}}]}""")
@@ -112,13 +116,40 @@ class ModelCheckTest {
         val check = runBlocking { ToolCheck.check(Rh(ModelServer("x", s.url("/").toString(), key = "k")), "lantern-call", null) }
         val want = case("calls_tools")
         assertEquals(ModelCheck.of(want.getValue("check").jsonObject), check.copy(at = 0))
-        assertEquals(2, checkJson(check)["version"]?.jsonPrimitive?.intOrNull)
-        assertEquals(3, bodies.size)
+        assertEquals(3, checkJson(check)["version"]?.jsonPrimitive?.intOrNull)
+        assertEquals(4, bodies.size)
         assertTrue("tool probe sends one tool", (bodies[0]["tools"] as JsonArray).size == 1)
-        assertTrue("photo probe sends a photo", bodies[2].toString().contains("image_url"))
+        assertTrue("restraint probe sends Hi with tool", bodies[1].toString().contains(""""content":"Hi"""") && (bodies[1]["tools"] as JsonArray).size == 1)
+        assertTrue("photo probe sends a photo", bodies[3].toString().contains("image_url"))
         assertEquals("tool probe max_tokens", 1024, bodies[0]["max_tokens"]?.jsonPrimitive?.intOrNull)
-        assertEquals("json probe max_tokens", 1024, bodies[1]["max_tokens"]?.jsonPrimitive?.intOrNull)
-        assertEquals("photo probe max_tokens", 1024, bodies[2]["max_tokens"]?.jsonPrimitive?.intOrNull)
+        assertEquals("restraint probe max_tokens", 1024, bodies[1]["max_tokens"]?.jsonPrimitive?.intOrNull)
+        assertEquals("json probe max_tokens", 1024, bodies[2]["max_tokens"]?.jsonPrimitive?.intOrNull)
+        assertEquals("photo probe max_tokens", 1024, bodies[3]["max_tokens"]?.jsonPrimitive?.intOrNull)
+    }
+
+    @Test fun aModelThatCallsAToolOnHiFailsRestraint() = MockWebServer().use { s ->
+        s.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                return when {
+                    body["tools"] != null -> sse("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"probe_value","arguments":"{\"value\":\"ok\"}"}}]}}]}""", """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""")
+                    body.toString().contains("image_url") -> sse("""{"choices":[{"delta":{"content":"red"}}]}""")
+                    else -> sse("""{"choices":[{"delta":{"content":"{\"ok\": true}"}}]}""")
+                }
+            }
+        }
+        val check = runBlocking { ToolCheck.check(Rh(ModelServer("x", s.url("/").toString(), key = "k")), "spark-eager", null) }
+        val want = case("calls_unasked")
+        assertEquals(ModelCheck.of(want.getValue("check").jsonObject), check.copy(at = 0))
+        assertTrue(check.unrestrained)
+        assertEquals("Uses tools: yes, but calls them when not asked", check.toolLine())
+    }
+
+    @Test fun oldV2StoredCheckWithoutRestraintIsDropped() {
+        val srv = ModelServer("first", "http://127.0.0.1:1")
+        val oldRaw = """{"models":[{"id":"spark-eager","modality":"text","name":"spark-eager","alias":false}],"state":"Full","url":"${srv.url}","checks":{"spark-eager":{"version":2,"at":1,"tools":"yes","json":true,"photo":"yes"}}}"""
+        val decoded = decodeFromJson(oldRaw)
+        assertNull("stale v2 check must not be returned", decoded.check("spark-eager"))
     }
 
     @Test fun sentPhotoMatchesSharedValidPngAndDecodesStrictly() = MockWebServer().use { s ->
@@ -247,6 +278,7 @@ class ModelCheckTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                 val text = when {
+                    body["tools"] != null && body.toString().contains(""""content":"Hi"""") -> "Hello!"
                     body["tools"] != null -> """probe_value(value="ok")"""
                     body.toString().contains("image_url") -> "red"
                     else -> """{"ok": true}"""
@@ -285,8 +317,11 @@ class ModelCheckTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                 bodies += body
-                val text = if (body["tools"] != null) """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"probe_value","arguments":"{\"value\":\"ok\"}"}}]}}]}"""
-                    else """{"choices":[{"delta":{"content":"{\"ok\": true}"}}]}"""
+                val text = when {
+                    body["tools"] != null && body.toString().contains(""""content":"Hi"""") -> """{"choices":[{"delta":{"content":"Hello!"}}]}"""
+                    body["tools"] != null -> """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c","function":{"name":"probe_value","arguments":"{\"value\":\"ok\"}"}}]}}]}"""
+                    else -> """{"choices":[{"delta":{"content":"{\"ok\": true}"}}]}"""
+                }
                 return sse(text, """{"choices":[{"delta":{},"finish_reason":"stop"}]}""")
             }
         }
@@ -294,7 +329,7 @@ class ModelCheckTest {
         val check = runBlocking { ToolCheck.check(Rh(ModelServer("x", s.url("/").toString(), key = "k")), "delta-unknown", list) }
         val want = case("server_says_no_photo")
         assertEquals(ModelCheck.of(want.getValue("check").jsonObject), check.copy(at = 0))
-        assertEquals(2, bodies.size)
+        assertEquals(3, bodies.size)
         assertFalse(bodies.any { it.toString().contains("image_url") })
     }
 

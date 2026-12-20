@@ -32,13 +32,14 @@ nonisolated enum Prompt {
     static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, language: String, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
         var s: String
         if tier == .minimal {
-            s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when it helps, and say an action is done only if a tool result says so. " + act
+            s = "You are Caboose, a phone assistant. Be brief and plain. Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + act
                 + " Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look."
                 + (temporary ? " This chat is temporary: nothing from it is kept." : " Save lasting facts about the user with memory_save.")
         } else {
             s = "You are Caboose, a personal assistant on the user's iPhone, connected to their \(roundhouse ? "Roundhouse" : "model server"). "
                 + "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji.\n"
-                + "You have tools. Use them when they help; never say an action is done unless a tool result says so. " + act + " "
+                + "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
+                + "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + act + " "
                 + "The app asks the user before a tool changes something on the phone or another service, so do not ask for permission yourself. "
                 + "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look. "
                 + (temporary ? "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."
