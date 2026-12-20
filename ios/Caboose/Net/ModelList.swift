@@ -83,8 +83,8 @@ nonisolated struct ModelList: Codable, Equatable {
 
     /// Whether the service said that Caboose may not use `id`.
     func closed(_ id: String, now: Date = .now) -> Bool { closedUntil?[id].map { now < $0 } ?? false }
-    /// What a tap measured about `id`, when it was checked.
-    func check(_ id: String) -> ModelCheck? { checks?[id] }
+    /// What a tap measured about `id`, when it was checked by the current probe version.
+    func check(_ id: String) -> ModelCheck? { checks?[id].flatMap { $0.isCurrent ? $0 : nil } }
 
     var service: Service? { Service.at(url) }
 

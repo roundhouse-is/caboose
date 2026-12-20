@@ -49,6 +49,20 @@
       "summary": "uses tools: no, it did not call the tool; reads photos: no, it did not answer about the photo; answers in JSON: no.",
       "words": false,
       "caps": {"tools": false, "research": false, "vision": false, "visionKnown": true}
+    },
+    {
+      "name": "ran_out_of_room",
+      "model": "amber-think",
+      "check": {"tools": "unknown", "json": false, "jsonUnknown": true, "photo": "unknown"},
+      "listed": {"tools": true, "vision": true},
+      "lines": [
+        "Uses tools: could not tell, it ran out of room",
+        "Reads photos: could not tell, it ran out of room",
+        "Answers in JSON: could not tell, it ran out of room"
+      ],
+      "summary": "uses tools: could not tell, it ran out of room; reads photos: could not tell, it ran out of room; answers in JSON: could not tell, it ran out of room.",
+      "words": false,
+      "caps": {"tools": true, "research": true, "vision": true, "visionKnown": true}
     }
   ]
 }

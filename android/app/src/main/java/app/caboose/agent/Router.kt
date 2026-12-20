@@ -71,19 +71,19 @@ object Router {
 
     fun tools(ctx: Context, s: Settings, id: String): Tri {
         val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
-        val measured = list?.check(id)?.let { if (it.tools == ModelCheck.YES) Tri.Yes else Tri.No }
+        val measured = list?.check(id)?.takeIf { it.toolsKnown }?.let { if (it.tools == ModelCheck.YES) Tri.Yes else Tri.No }
         return toolSupport(Learned.tools(ctx, s.url, id), id, list?.models.orEmpty(), measured)
     }
 
     /** No tools at all: a measured no, or none through the interface and the model failed to write calls in words, see [ToolProtocol]. */
     fun toolsOff(ctx: Context, s: Settings, id: String): Boolean {
         val list = Catalog.lists.value[s.of(ModelJob.Chat).id]
-        list?.check(id)?.let { return !it.toolsWork }
+        list?.check(id)?.takeIf { it.toolsKnown }?.let { return !it.toolsWork }
         return tools(ctx, s, id) == Tri.No && Learned.protocolFails(ctx, s.url, id) >= ToolProtocol.GIVE_UP
     }
 
     /** Whether a model whose native tools are no may get the tools in words. A measured no does not get them. */
-    fun wordsAllowed(list: SavedList?, id: String): Boolean = list?.check(id)?.let { it.tools == ModelCheck.TEXT } ?: true
+    fun wordsAllowed(list: SavedList?, id: String): Boolean = list?.check(id)?.takeIf { it.toolsKnown }?.let { it.tools == ModelCheck.TEXT } ?: true
 
     /** A real request wins; then a measured check; then what the model list says; then the pool-alias allowlists. */
     fun toolSupport(learned: Tri, id: String, models: List<RhModel> = Catalog.models, measured: Tri? = null): Tri {
@@ -98,7 +98,7 @@ object Router {
     /** Pure form of [tools] for the model list: a measurement wins; unknown counts as capable, so nothing is hidden on thin evidence. */
     fun mayTool(m: RhModel, list: SavedList? = null): Boolean {
         if (m.modality != "text") return false
-        list?.check(m.id)?.let { return it.toolsWork }
+        list?.check(m.id)?.takeIf { it.toolsKnown }?.let { return it.toolsWork }
         return when {
             m.tools != null -> m.tools
             m.alias && m.pool -> m.id !in noTools
@@ -108,7 +108,7 @@ object Router {
 
     /** Not known is not a no: the photo is sent, and a refusal is remembered. A measurement wins over the list's claim. */
     fun vision(id: String, list: SavedList? = Catalog.lists.value[Catalog.chat.value]): Tri {
-        list?.check(id)?.let { return it.vision }
+        list?.check(id)?.takeIf { it.photoKnown }?.let { return it.vision }
         val m = list?.models?.firstOrNull { it.id == id }
         if (m != null && m.alias && m.pool) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
         return list?.photos(id) ?: Tri.Unknown

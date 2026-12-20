@@ -312,17 +312,21 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let list = states[s.url].list
         var c = Caps.of(list, chatModel: chat, service: s.service)
         if let check = list?.check(chat) {
-            c.native = check.tools == ModelCheck.yes
-            c.tools = check.toolsWork
-            c.research = check.toolsWork
-            c.vision = check.vision
-            c.visionKnown = true
+            if check.toolsKnown {
+                c.native = check.tools == ModelCheck.yes
+                c.tools = check.toolsWork
+                c.research = check.toolsWork
+            }
+            if check.photoKnown {
+                c.vision = check.vision
+                c.visionKnown = true
+            }
         }
         if let until = blind[sight(chat, s)], until > .now { c.vision = false }
         if let known = takesTools[sight(chat, s)], known.until > .now { c.native = known.yes; c.tools = known.yes || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true); c.research = c.tools }
         if let known = strictTools[sight(chat, s)], known.until > .now { c.strict = known.yes }
         // Without the interface, tools go in words until that failed too, or a check said no.
-        if takesTools[sight(chat, s)]?.until ?? .distantPast <= .now, list?.check(chat) == nil {
+        if takesTools[sight(chat, s)]?.until ?? .distantPast <= .now, list?.check(chat)?.toolsKnown != true {
             c.tools = c.native || (inWords[sight(chat, s)].map { $0.until < .now || $0.fails < ToolProtocol.giveUp } ?? true)
         }
         c.images = does(.images); c.hear = does(.hear); c.speak = does(.speak)

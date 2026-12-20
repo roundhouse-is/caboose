@@ -50,7 +50,7 @@ data class SavedList(
     /** Models a probe found able to open a realtime session, while [source] is unchanged. */
     val probed: List<String> = emptyList(),
 ) {
-    fun check(id: String): ModelCheck? = checks[id]
+    fun check(id: String): ModelCheck? = checks[id]?.takeIf { it.isCurrent }
     /** Whether the service said that Caboose may not use [id]. */
     fun closed(id: String, now: Long = System.currentTimeMillis()) = now < (closed[id] ?: 0)
 
@@ -73,7 +73,7 @@ data class SavedList(
         val same = was.source.isNotEmpty() && was.source == source
         val kept = if (same) was.probed else emptyList()
         val base = needing(was.models.mapNotNull { m -> m.needsPicture?.let { m.id to it } }.toMap(), over = false)
-            .copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filterKeys { id -> models.any { it.id == id } })
+            .copy(noPhotos = was.noPhotos.filterKeys { was.claim(it) == claim(it) }, room = was.room, closed = was.closed, checks = was.checks.filter { (id, c) -> c.isCurrent && models.any { it.id == id } })
         return if (kept.isEmpty()) base else base.marking(kept.toSet())
     }
 
@@ -125,7 +125,12 @@ object Catalog {
     fun attach(ctx: Context, servers: List<ModelServer>) = attach(ctx.getSharedPreferences("model_lists", Context.MODE_PRIVATE), servers)
     @Synchronized fun attach(sp: SharedPreferences, servers: List<ModelServer>) {
         disk = sp
-        val saved = servers.mapNotNull { s -> sp.getString(s.id, null)?.let { runCatching { json.decodeFromString(SavedList.serializer(), it) }.getOrNull() }?.takeIf { it.url == s.url }?.let { s.id to it } }
+        val saved = servers.mapNotNull { s ->
+            val raw = sp.getString(s.id, null)?.let { runCatching { json.decodeFromString(SavedList.serializer(), it) }.getOrNull() }?.takeIf { it.url == s.url } ?: return@mapNotNull null
+            val current = raw.checks.filterValues { it.isCurrent }
+            val cleaned = if (current.size == raw.checks.size) raw else raw.copy(checks = current).also { sp.edit().putString(s.id, json.encodeToString(SavedList.serializer(), it)).apply() }
+            s.id to cleaned
+        }
         _lists.update { saved.toMap() + it }
     }
 

@@ -64,15 +64,17 @@ nonisolated struct Caps: Equatable {
         }
         let chat = list.models.first { $0.id == chatModel }
         let check = list.check(chatModel)
+        let toolCheck = check.flatMap { $0.toolsKnown ? $0 : nil }
+        let photoCheck = check.flatMap { $0.photoKnown ? $0 : nil }
         let mayTool = list.models(for: .chat).contains { m in
-            if let c = list.check(m.id) { return c.toolsWork }
+            if let c = list.check(m.id), c.toolsKnown { return c.toolsWork }
             return m.tools != false
         }
         return Caps(
             images: !list.models(for: .images).isEmpty, hear: !list.models(for: .hear).isEmpty, speak: !list.models(for: .speak).isEmpty,
-            vision: check.map(\.vision) ?? (chat?.vision != false), tools: check?.toolsWork ?? true,
-            native: check.map { $0.tools == ModelCheck.yes } ?? (chat?.tools != false),
-            strict: chat?.strict == true, visionKnown: check != nil || chat?.vision != nil,
+            vision: photoCheck.map(\.vision) ?? (chat?.vision != false), tools: toolCheck?.toolsWork ?? true,
+            native: toolCheck.map { $0.tools == ModelCheck.yes } ?? (chat?.tools != false),
+            strict: chat?.strict == true, visionKnown: photoCheck != nil || chat?.vision != nil,
             research: mayTool)
     }
 }

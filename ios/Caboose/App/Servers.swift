@@ -14,16 +14,37 @@ import Foundation
         let lists: [String: ModelList] = load("lists") ?? [:]
         // An older version kept the list of its one server.
         let old: ModelList? = lists.isEmpty ? load("models") : nil
-        for u in urls { all[u] = State(list: lists[u] ?? (old?.url == u ? old : nil), key: Keychain.read(u) ?? "") }
+        var dropped = false
+        for u in urls {
+            let kept = lists[u] ?? (old?.url == u ? old : nil)
+            let cleaned = kept.map { l -> ModelList in
+                guard let checks = l.checks else { return l }
+                let current = checks.filter(\.value.isCurrent)
+                guard current.count != checks.count else { return l }
+                dropped = true
+                var next = l
+                next.checks = current.isEmpty ? nil : current
+                return next
+            }
+            all[u] = State(list: cleaned, key: Keychain.read(u) ?? "")
+        }
+        if dropped { save() }
     }
     subscript(_ url: String) -> State { all[url] ?? State() }
 
     /// What a service said about models it keeps for its own app stays when a new list comes.
     func set(_ url: String, list: ModelList) {
         var list = list
+        if let checks = list.checks {
+            let current = checks.filter(\.value.isCurrent)
+            if current.count != checks.count { list.checks = current.isEmpty ? nil : current }
+        }
         if let was = all[url]?.list, was.url == list.url {
             if list.closedUntil == nil { list.closedUntil = was.closedUntil }
-            if list.checks == nil { list.checks = was.checks?.filter { id, _ in list.models.contains { $0.id == id } } }
+            if list.checks == nil {
+                let current = was.checks?.filter { id, c in c.isCurrent && list.models.contains { $0.id == id } }
+                list.checks = current?.isEmpty == true ? nil : current
+            }
             if list.probed == nil, let source = list.source, was.source == source, let found = was.probed, !found.isEmpty { list = list.marking(Set(found)) }
         }
         guard all[url]?.list != list else { return }

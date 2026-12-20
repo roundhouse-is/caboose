@@ -3,26 +3,37 @@ import Foundation
 /// What one tap measured about a model, with requests of its own. A measurement beats what the list says and what a pool alias promises;
 /// it never ranks models by name or size.
 nonisolated struct ModelCheck: Codable, Equatable, Sendable {
+    /// Defaults to 0 so stored checks written before this field are recognized as stale and ignored.
+    var version: Int = 0
     var at: Int64 = 0
-    /// yes: a streamed call, text: the call came as text, refused: the tool request was refused, no: it did not call the tool.
+    /// yes: a streamed call, text: the call came as text, refused: the tool request was refused, unknown: ran out of room, no: it did not call the tool.
     var tools = ModelCheck.no
     var json = false
-    /// yes, refused, server-no: the list said it does not read photos, no: it gave no answer about the photo.
+    /// True when the JSON probe ended by length with nothing to judge.
+    var jsonUnknown = false
+    /// yes, refused, server-no: the list said it does not read photos, unknown: ran out of room, no: it gave no answer about the photo.
     var photo = ModelCheck.no
 
-    static let yes = "yes", text = "text", refused = "refused", no = "no", serverNo = "server-no"
+    static let currentVersion = 2
+    static let yes = "yes", text = "text", refused = "refused", no = "no", serverNo = "server-no", unknown = "unknown"
 
-    init(at: Int64 = 0, tools: String = ModelCheck.no, json: Bool = false, photo: String = ModelCheck.no) {
-        self.at = at; self.tools = tools; self.json = json; self.photo = photo
+    init(version: Int = 0, at: Int64 = 0, tools: String = ModelCheck.no, json: Bool = false, jsonUnknown: Bool = false, photo: String = ModelCheck.no) {
+        self.version = version; self.at = at; self.tools = tools; self.json = json; self.jsonUnknown = jsonUnknown; self.photo = photo
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 0
         at = try c.decodeIfPresent(Int64.self, forKey: .at) ?? 0
         tools = try c.decodeIfPresent(String.self, forKey: .tools) ?? Self.no
         json = try c.decodeIfPresent(Bool.self, forKey: .json) ?? false
+        jsonUnknown = try c.decodeIfPresent(Bool.self, forKey: .jsonUnknown) ?? false
         photo = try c.decodeIfPresent(String.self, forKey: .photo) ?? Self.no
     }
 
+    /// False for measurements written by an older probe that must be ignored and re-run.
+    var isCurrent: Bool { version >= Self.currentVersion }
+    var toolsKnown: Bool { tools != Self.unknown }
+    var photoKnown: Bool { photo != Self.unknown }
     /// Whether tools can work with this model, natively or in words.
     var toolsWork: Bool { tools == Self.yes || tools == Self.text }
     var vision: Bool { photo == Self.yes }
@@ -32,6 +43,7 @@ nonisolated struct ModelCheck: Codable, Equatable, Sendable {
         case Self.yes: "Uses tools: yes"
         case Self.text: "Uses tools: yes, it writes calls as text"
         case Self.refused: "Uses tools: no, it refused the tool request"
+        case Self.unknown: "Uses tools: could not tell, it ran out of room"
         default: "Uses tools: no, it did not call the tool"
         }
     }
@@ -40,10 +52,15 @@ nonisolated struct ModelCheck: Codable, Equatable, Sendable {
         case Self.yes: "Reads photos: yes"
         case Self.refused: "Reads photos: no, it refused the photo"
         case Self.serverNo: "Reads photos: no, the server says it does not"
+        case Self.unknown: "Reads photos: could not tell, it ran out of room"
         default: "Reads photos: no, it did not answer about the photo"
         }
     }
-    var jsonLine: String { json ? "Answers in JSON: yes" : "Answers in JSON: no" }
+    var jsonLine: String {
+        if json { "Answers in JSON: yes" }
+        else if jsonUnknown { "Answers in JSON: could not tell, it ran out of room" }
+        else { "Answers in JSON: no" }
+    }
 
     /// The three plain lines, in the order that the screen shows them.
     var lines: [String] { [toolLine, photoLine, jsonLine] }
@@ -55,8 +72,9 @@ nonisolated struct ModelCheck: Codable, Equatable, Sendable {
 /// Sends a few small fixed requests to one model: a tool it must call, a JSON answer and a photo when the list offers one. It runs only
 /// when a person taps the button, never by itself. Each request is separate, so a chat's prompt prefix is untouched.
 nonisolated enum ToolCheck {
-    private static let tool = "probe_value", session = "caboose-check"
-    private static let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lN+7WQAAAABJRU5ErkJggg=="
+    private static let tool = "probe_value", session = "caboose-check", maxOut = 1024
+    // Kept identical to the shared vector android/app/src/test/resources/tool-probe.png (16x16 solid red RGB PNG).
+    private static let png = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEmIY1TCqYfhqAACQ+f8B8u7oVwAAAABJRU5ErkJggg=="
 
     private static let toolSpec: JSON = .obj(
         ("type", .string("function")),
@@ -72,7 +90,7 @@ nonisolated enum ToolCheck {
         let tools = await toolProbe(server, model)
         let json = await jsonProbe(server, model)
         let photo = list?.models.first { $0.id == model }?.vision == false ? ModelCheck.serverNo : await photoProbe(server, model)
-        return ModelCheck(at: now, tools: tools, json: json, photo: photo)
+        return ModelCheck(version: ModelCheck.currentVersion, at: now, tools: tools, json: json.ok, jsonUnknown: json.unknown, photo: photo)
     }
 
     private static func user(_ text: String) -> [JSON] { [Prompt.message(.user, text)] }
@@ -80,12 +98,14 @@ nonisolated enum ToolCheck {
     private static func toolProbe(_ server: Server, _ model: String) async -> String {
         var calls: [ToolCall] = []
         var text = ""
-        let ask = ChatRequest(model: model, messages: user(#"Call probe_value with value "ok". Do not answer in words."#), tools: [toolSpec], toolChoice: "auto", session: session, maxOut: 64)
+        var finish: String?
+        let ask = ChatRequest(model: model, messages: user(#"Call probe_value with value "ok". Do not answer in words."#), tools: [toolSpec], toolChoice: "auto", session: session, maxOut: maxOut)
         do {
             for try await e in server.chat(ask) {
                 switch e {
-                case .text(let t): text += t
+                case .text, .unsaid: text.collect(e)
                 case .calls(let c): calls = c
+                case .done(let f, _): finish = f
                 default: break
                 }
             }
@@ -94,16 +114,26 @@ nonisolated enum ToolCheck {
         } catch { return ModelCheck.no }
         if calls.contains(where: { $0.name == tool }) { return ModelCheck.yes }
         let written = await MainActor.run { ToolProtocol.calls(text) } ?? []
-        return written.contains { $0.name == tool } ? ModelCheck.text : ModelCheck.no
+        if written.contains(where: { $0.name == tool }) { return ModelCheck.text }
+        return finish == "length" && calls.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ModelCheck.unknown : ModelCheck.no
     }
 
-    private static func jsonProbe(_ server: Server, _ model: String) async -> Bool {
+    private static func jsonProbe(_ server: Server, _ model: String) async -> (ok: Bool, unknown: Bool) {
         var text = ""
-        let ask = ChatRequest(model: model, messages: user(#"Answer with only this JSON and nothing else: {"ok": true}"#), session: session, maxOut: 32)
-        do { for try await e in server.chat(ask) { if case .text(let t) = e { text += t } } } catch { return false }
+        var finish: String?
+        let ask = ChatRequest(model: model, messages: user(#"Answer with only this JSON and nothing else: {"ok": true}"#), session: session, maxOut: maxOut)
+        do {
+            for try await e in server.chat(ask) {
+                switch e {
+                case .text, .unsaid: text.collect(e)
+                case .done(let f, _): finish = f
+                default: break
+                }
+            }
+        } catch { return (false, false) }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let o = JSON.parse(trimmed), o.fields != nil, o["ok"]?.flag == true else { return false }
-        return true
+        if let o = JSON.parse(trimmed), o.fields != nil, o["ok"]?.flag == true { return (true, false) }
+        return finish == "length" && trimmed.isEmpty ? (false, true) : (false, false)
     }
 
     private static func photoProbe(_ server: Server, _ model: String) async -> String {
@@ -114,12 +144,20 @@ nonisolated enum ToolCheck {
                 .obj(("type", .string("image_url")), ("image_url", .obj(("url", .string("data:image/png;base64,\(png)"))))),
             ])))
         var text = ""
-        let ask = ChatRequest(model: model, messages: [message], session: session, maxOut: 32)
+        var finish: String?
+        let ask = ChatRequest(model: model, messages: [message], session: session, maxOut: maxOut)
         do {
-            for try await e in server.chat(ask) { if case .text(let t) = e { text += t } }
-            return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ModelCheck.no : ModelCheck.yes
+            for try await e in server.chat(ask) {
+                switch e {
+                case .text, .unsaid: text.collect(e)
+                case .done(let f, _): finish = f
+                default: break
+                }
+            }
+            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ModelCheck.yes }
+            return finish == "length" ? ModelCheck.unknown : ModelCheck.no
         } catch let e as ServerError {
-            return e.kind == .refused && [400, 413, 415, 422].contains(e.code) ? ModelCheck.refused : ModelCheck.no
+            return e.kind == .refused && ([413, 415, 422].contains(e.code) || PhotoRefusal.told(e)) ? ModelCheck.refused : ModelCheck.no
         } catch { return ModelCheck.no }
     }
 

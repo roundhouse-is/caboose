@@ -2,6 +2,7 @@ package app.caboose.net
 
 import app.caboose.agent.Catalog
 import app.caboose.agent.ModelCheck
+import app.caboose.agent.PhotoRefusal
 import app.caboose.agent.SavedList
 import app.caboose.agent.ToolProtocol
 import app.caboose.data.ModelServer
@@ -15,7 +16,11 @@ import kotlinx.serialization.json.*
 object ToolCheck {
     private const val TOOL = "probe_value"
     private const val SESSION = "caboose-check"
-    private const val PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lN+7WQAAAABJRU5ErkJggg=="
+    private const val MAX_TOKENS = 1024
+    // Kept identical to the shared vector android/app/src/test/resources/tool-probe.png (16x16 solid red RGB PNG).
+    private const val PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4z8BAEmIY1TCqYfhqAACQ+f8B8u7oVwAAAABJRU5ErkJggg=="
+
+    private data class JsonOutcome(val ok: Boolean, val unknown: Boolean = false)
 
     private val toolSpec = buildJsonArray {
         addJsonObject {
@@ -39,7 +44,14 @@ object ToolCheck {
         val tools = toolProbe(server, model)
         val json = jsonProbe(server, model)
         val photo = if (list?.models?.firstOrNull { it.id == model }?.vision == false) ModelCheck.SERVER_NO else photoProbe(server, model)
-        return ModelCheck(at = now, tools = tools, json = json, photo = photo)
+        return ModelCheck(
+            at = now,
+            tools = tools,
+            json = json.ok,
+            photo = photo,
+            version = ModelCheck.CURRENT_VERSION,
+            jsonUnknown = json.unknown,
+        )
     }
 
     private fun user(text: String) = JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", text) }))
@@ -47,11 +59,13 @@ object ToolCheck {
     private suspend fun toolProbe(server: Rh, model: String): String {
         var calls: List<ToolCall> = emptyList()
         val text = StringBuilder()
+        var finish: String? = null
         try {
-            server.chat(model, user("Call probe_value with value \"ok\". Do not answer in words."), toolSpec, SESSION, maxTokens = 64) { ev ->
+            server.chat(model, user("Call probe_value with value \"ok\". Do not answer in words."), toolSpec, SESSION, maxTokens = MAX_TOKENS) { ev ->
                 when (ev) {
-                    is ChatEvent.Delta -> text.append(ev.text)
+                    is ChatEvent.Delta, ChatEvent.Unsaid -> text.collect(ev)
                     is ChatEvent.Calls -> calls = ev.calls
+                    is ChatEvent.Done -> finish = ev.finish
                     else -> {}
                 }
             }
@@ -60,19 +74,30 @@ object ToolCheck {
         } catch (_: Exception) { return ModelCheck.NO }
         if (calls.any { it.name == TOOL }) return ModelCheck.YES
         val written = ToolProtocol.calls(text.toString()).orEmpty()
-        return if (written.any { it.name == TOOL }) ModelCheck.TEXT else ModelCheck.NO
+        if (written.any { it.name == TOOL }) return ModelCheck.TEXT
+        return if (finish == "length" && calls.isEmpty() && text.isBlank()) ModelCheck.UNKNOWN else ModelCheck.NO
     }
 
-    private suspend fun jsonProbe(server: Rh, model: String): Boolean {
+    private suspend fun jsonProbe(server: Rh, model: String): JsonOutcome {
         val text = StringBuilder()
+        var finish: String? = null
         return try {
-            server.chat(model, user("Answer with only this JSON and nothing else: {\"ok\": true}"), null, SESSION, maxTokens = 32) { ev ->
-                if (ev is ChatEvent.Delta) text.append(ev.text)
+            server.chat(model, user("Answer with only this JSON and nothing else: {\"ok\": true}"), null, SESSION, maxTokens = MAX_TOKENS) { ev ->
+                when (ev) {
+                    is ChatEvent.Delta, ChatEvent.Unsaid -> text.collect(ev)
+                    is ChatEvent.Done -> finish = ev.finish
+                    else -> {}
+                }
             }
-            val root = runCatching { Json.parseToJsonElement(text.toString().trim()) }.getOrNull() as? JsonObject
-            (root?.get("ok") as? JsonPrimitive)?.booleanOrNull == true
+            val trimmed = text.toString().trim()
+            val root = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull() as? JsonObject
+            when {
+                (root?.get("ok") as? JsonPrimitive)?.booleanOrNull == true -> JsonOutcome(ok = true)
+                finish == "length" && trimmed.isEmpty() -> JsonOutcome(ok = false, unknown = true)
+                else -> JsonOutcome(ok = false)
+            }
         } catch (e: CancellationException) { throw e
-        } catch (_: Exception) { false }
+        } catch (_: Exception) { JsonOutcome(ok = false) }
     }
 
     private suspend fun photoProbe(server: Rh, model: String): String {
@@ -85,11 +110,23 @@ object ToolCheck {
         }
         val messages = JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", content) }))
         val text = StringBuilder()
+        var finish: String? = null
         return try {
-            server.chat(model, messages, null, SESSION, maxTokens = 32) { ev -> if (ev is ChatEvent.Delta) text.append(ev.text) }
-            if (text.isNotBlank()) ModelCheck.YES else ModelCheck.NO
+            server.chat(model, messages, null, SESSION, maxTokens = MAX_TOKENS) { ev ->
+                when (ev) {
+                    is ChatEvent.Delta, ChatEvent.Unsaid -> text.collect(ev)
+                    is ChatEvent.Done -> finish = ev.finish
+                    else -> {}
+                }
+            }
+            when {
+                text.isNotBlank() -> ModelCheck.YES
+                finish == "length" -> ModelCheck.UNKNOWN
+                else -> ModelCheck.NO
+            }
         } catch (e: CancellationException) { throw e
-        } catch (e: RhException) { if (e.code in setOf(400, 413, 415, 422)) ModelCheck.REFUSED else ModelCheck.NO
+        } catch (e: RhException) {
+            if (e.code in setOf(413, 415, 422) || PhotoRefusal.told(e.code, e.said)) ModelCheck.REFUSED else ModelCheck.NO
         } catch (_: Exception) { ModelCheck.NO }
     }
 

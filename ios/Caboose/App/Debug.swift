@@ -1761,7 +1761,7 @@ enum Debug {
         }
     }
 
-    /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done|mammouth`).
+    /// Seeds an invented server and a measured check for the probe screenshots (`CABOOSE_SEED_PROBE=before|running|done|yes|no|unknown|mammouth`).
     @MainActor
     static func seedProbe(app: AppModel, router: Router) {
         guard let mode = probeSeed else { return }
@@ -1774,11 +1774,17 @@ enum Debug {
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         var row = ServerModel(id: "lantern-call")
-        row.title = "Lantern Call"; row.tools = false; row.vision = false
+        row.title = "Lantern Call"; row.tools = false; row.vision = ["yes", "no", "unknown"].contains(mode)
         let rows = mammouth ? [ServerModel(id: "mammouth-chat"), ServerModel(id: "gpt-image-2", kind: "image_generation")] : [row]
         var list = ModelList(models: rows, url: url)
-        if !mammouth && mode == "done" {
-            list.checks = ["lantern-call": ModelCheck(tools: ModelCheck.yes, json: true, photo: ModelCheck.serverNo)]
+        if !mammouth {
+            switch mode {
+            case "done": list.checks = ["lantern-call": ModelCheck(version: ModelCheck.currentVersion, tools: ModelCheck.yes, json: true, photo: ModelCheck.serverNo)]
+            case "yes": list.checks = ["lantern-call": ModelCheck(version: ModelCheck.currentVersion, tools: ModelCheck.yes, json: true, photo: ModelCheck.yes)]
+            case "no": list.checks = ["lantern-call": ModelCheck(version: ModelCheck.currentVersion, tools: ModelCheck.no, json: false, photo: ModelCheck.no)]
+            case "unknown": list.checks = ["lantern-call": ModelCheck(version: ModelCheck.currentVersion, tools: ModelCheck.unknown, json: false, jsonUnknown: true, photo: ModelCheck.unknown)]
+            default: break
+            }
         }
         app.states.set(url, list: list)
         app.states.set(url, link: .ok)
