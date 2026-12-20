@@ -2475,11 +2475,11 @@ enum Debug {
     static func seedTidy(_ app: AppModel, router: Router) {
         guard let mode = tidySeed, ["move", "pick", "join", "tidy"].contains(mode) else { return }
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
-        if !app.ready {
+        if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
             app.settings.out = false
         }
-        app.greeting = false
+        app.greeting = env["CABOOSE_SERVER_URL"] != nil
         let ctx = app.store.context
         let zone = TimeZone.current
         for old in app.store.everyFolder { ctx.delete(old) }
@@ -2492,7 +2492,7 @@ enum Debug {
         }
         func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso) ?? now }
         func mail(_ id: Int, _ folder: Folder, _ from: String, _ name: String, _ subject: String, _ iso: String, _ msg: String, _ text: String, _ number: String = "") -> FolderMail {
-            var m = FolderMail(id: id, box: 1, uid: id, messageId: msg, sender: from, name: name, subject: subject, at: date(iso), text: text, fits: .yes, number: number, place: .inside, byPerson: true, read: true, readAt: date(iso).addingTimeInterval(1), filed: date(iso).addingTimeInterval(1))
+            var m = FolderMail(id: id, box: 1, uid: id, messageId: msg, sender: from, name: name, subject: subject, at: date(iso), text: text, fits: .yes, number: number, place: .inside, read: true, readAt: date(iso).addingTimeInterval(1), filed: date(iso).addingTimeInterval(1))
             m.place = .inside
             return m
         }
@@ -2515,20 +2515,22 @@ enum Debug {
         case "tidy":
             let trip = folder("Trip to Lyon"), car = folder("Car service", created: now.addingTimeInterval(-9))
             _ = folder("Old taxi papers", state: .closed, created: now.addingTimeInterval(-20))
-            let garage = mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841", "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon.", "CA-8841")
+            let garage = mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841", "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon.")
             let taxi = mail(2, trip, "receipts@taxis-lyon.example", "Taxis Lyon", "Your ride receipt", "2026-11-02T09:30:00Z", "<taxi@taxis.example>", "Thank you for riding with Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.")
-            let hotel = mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-10T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 December 2026, check-out 16 December 2026. Total paid: 410.00 EUR.")
+            let hotel = mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 March 2027, check-out 16 March 2027. Total paid: 410.00 EUR.")
             let carMail = mail(4, car, "service@garage-nordlicht.example", "Garage Nordlicht", "Booking CA-8841", "2026-12-01T09:00:00Z", "<car@nordlicht.example>", "We booked your car CA-8841 for service.", "CA-8841")
-            var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "2026-12-12T15:00", quote: "Check-in 12 December 2026, check-out 16 December 2026.", mail: hotel.id, at: date("2026-12-10T08:00:00Z"))
-            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Hotel Rivage", address: "Lyon", zone: "Europe/Paris"), end: "2026-12-16T11:00").text
-            var e2 = FolderEntry(id: trip.numbered(), kind: .money, label: "paid", words: "Hotel Rivage", value: "410.00 EUR", quote: "Total paid: 410.00 EUR.", mail: hotel.id, at: date("2026-12-10T08:00:00Z"))
-            e2.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "2026-12-12", merchant: "Hotel Rivage"))
+            var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "2027-03-12T15:00", quote: "Check-in 12 March 2027, check-out 16 March 2027.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
+            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Hotel Rivage", address: "Lyon", zone: "Europe/Paris"), end: "2027-03-16T11:00").text
+            var returnTrain = FolderEntry(id: trip.numbered(), kind: .plan, words: "Train home", value: "2027-03-16T18:00", quote: "Train home on 16 March 2027 at 18:00.", mail: 0, at: date("2026-12-10T08:00:00Z"))
+            returnTrain.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), to: TripSpot(name: "Paris", code: "PAR"), end: "2027-03-16T22:00").text
+            var e2 = FolderEntry(id: trip.numbered(), kind: .money, label: "paid", words: "Hotel Rivage", value: "410.00 EUR", quote: "Total paid: 410.00 EUR.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
+            e2.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "2027-03-12", merchant: "Hotel Rivage"))
             let e3 = FolderEntry(id: trip.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "Your car CA-8841 is due for service at the garage in Lyon.", mail: garage.id, at: date("2026-12-10T09:00:00Z"))
             let e4 = FolderEntry(id: trip.numbered(), kind: .event, words: "Called the garage", quote: "I called the garage today", mail: 0, message: UUID(), at: date("2026-12-14T10:00:00Z"), fix: .mine, fixed: date("2026-12-14T10:00:00Z"))
             let c1 = FolderEntry(id: car.numbered(), kind: .number, label: "booking", words: "Booking number", value: "CA-8841", quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))
             var c2 = FolderEntry(id: car.numbered(), kind: .step, words: "Garage Nordlicht services the car", due: "2026-12-21", quote: "We booked your car CA-8841 for service.", mail: carMail.id, at: date("2026-12-01T09:00:00Z"))
             c2.yours = false
-            saver(trip, [garage, taxi, hotel], [e1, e2, e3, e4])
+            saver(trip, [garage, taxi, hotel], [e1, returnTrain, e2, e3, e4])
             saver(car, [carMail], [c1, c2])
             router.path = [.folder(trip.id)]
         case "pick":

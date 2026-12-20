@@ -154,6 +154,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var mailsY by remember { mutableFloatStateOf(-1f) }
     var joinPick by remember { mutableStateOf(false) }
     var joining by remember { mutableStateOf<Folder?>(null) }
+    var tidyOpen by remember { mutableStateOf(false) }
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     LaunchedEffect(id, isHealth, lockShut) {
@@ -238,37 +239,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var where by rememberSaveable { mutableStateOf(false) }
-    var statement by remember { mutableStateOf<StatementUi?>(null) }
-    val statementPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            statement = StatementUi.Reading
-            scope.launch {
-                val res = FolderDesk.checkStatement(ctx, id, uri)
-                statement = if (res.serverError) StatementUi.ServerError else StatementUi.Ready(res.matches)
-            }
-        }
-    }
+    val launchStatement = rememberStatementLauncher(ctx, id, f?.id, scope, snack)
     LaunchedEffect(id, f?.id) {
         if (FolderDesk.openWhere.value == id) { FolderDesk.openWhere.value = null; where = true }
-        FolderDesk.openStatement.value?.takeIf { it.first == id }?.let { (_, st) ->
-            FolderDesk.openStatement.value = null
-            statement = st
-        }
     }
     LaunchedEffect(read?.kind, f?.id, f?.boxes) { if (read?.kind == Folder.BILLS && f != null) FolderDesk.syncBillsReadStatus(ctx, f.id) }
     LaunchedEffect(isHealth, healthLocked, f?.id) { if (isHealth && !healthLocked && f?.state == Folder.KEPT) HealthPageRunner.dueOnOpen(ctx, id) }
     if (deleting) DeleteFolder(copies, { deleting = false }) { deleting = false; delete(it) }
     if (where && f != null) FolderWhereToLook(f, shopping = shopRole == app.caboose.shop.ShopPage.SHOPPING) { where = false }
-    statement?.let { st ->
-        BillStatementSheet(st, onClose = { statement = null }) { chosen ->
-            statement = null
-            FolderDesk.word(ctx, id) { w ->
-                val ids = w.applyStatementMatches(id, chosen)
-                val msg = if (ids.size == 1) "Marked 1 bill paid" else "Marked ${ids.size} bills paid"
-                scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, id) { it.dropTyped(id, ids) } }
-            }
-        }
-    }
     var sharing by rememberSaveable { mutableStateOf(false) }
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -308,40 +286,16 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val region = HealthOrders.region()
     val canSearchPractice = remember(settings) { app.caboose.agent.Caps.of(app.caboose.agent.Catalog.models, settings).tools && app.caboose.agent.ToolLevels.level(settings, "web_search") != "off" }
     val today = remember(f?.id) { app.caboose.agent.TripBuild.today() }
-    var openPass by rememberSaveable { mutableStateOf<Int?>(null) }
-    val isTripFolder = f?.kind == Folder.TRIP
-    val boardingCodes by produceState<Map<Long, List<DetectedCode>>>(
-        emptyMap(),
-        isTripFolder,
-        state.papers,
-        files,
-    ) {
-        value = if (isTripFolder && files.isNotEmpty()) {
-            withContext(Dispatchers.IO) { TravelCodeStore.forPapers(ctx, state.papers, files) }
-        } else {
-            emptyMap()
-        }
-    }
-    val tripForPasses = remember(state, isTripFolder) { if (isTripFolder) state.dayTrip else state.trip }
-    val frameForPasses = remember(state, f?.trip, isTripFolder, f?.shown, today, mailsRead, entriesRead) {
-        if (isTripFolder && mailsRead != null && entriesRead != null) state.frame(TripData.of(f?.trip.orEmpty()), f?.shown.orEmpty(), today) else null
-    }
-    val boardingDeck = remember(tripForPasses, frameForPasses, state, boardingCodes, today, isTripFolder) {
-        if (isTripFolder && boardingCodes.isNotEmpty()) {
-            BoardingPasses.of(tripForPasses, frameForPasses, state, boardingCodes, today)
-        } else {
-            BoardingPassDeck.HIDDEN
-        }
-    }
-    if (!healthLocked && openPass != null && boardingDeck.passes.isNotEmpty()) {
-        BoardingPassFullDialog(
-            passes = boardingDeck.passes,
-            start = openPass ?: 0,
-            files = files,
-            onOpenPaper = { paperId -> open = paperId to "" },
-            onDismiss = { openPass = null },
-        )
-    }
+    val boarding = rememberBoardingSlot(
+        ctx = ctx,
+        folder = f,
+        state = state,
+        files = files,
+        today = today,
+        loaded = mailsRead != null && entriesRead != null,
+        healthLocked = healthLocked,
+        onOpenPaper = { paperId -> open = paperId to "" },
+    )
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
@@ -375,7 +329,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     startBring()
                 } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
-                if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } else null,
+                if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { launchStatement() } else null,
+                if (shopRole == null && !isHealth && tidyAvailable(ctx)) MsgAction("Tidy up this folder", note = "Caboose reads it again and shows what to change") { tidyOpen = true } else null,
                 if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
                 if (shopRole == null && !isHealth) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
@@ -488,7 +443,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            if (boardingDeck.visible) BoardingPassCard(boardingDeck, files) { openPass = it }
+            if (boarding.deck.visible) BoardingPassCard(boarding.deck, files, boarding.open)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
@@ -673,6 +628,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
         PassingMessage(snack, Modifier.fillMaxWidth())
     }
+        if (tidyOpen) Box(Modifier.fillMaxSize().background(C.bg)) { FolderTidyPage(id, onBack = { tidyOpen = false }, onOpenFolder = { f -> tidyOpen = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, mid -> tidyOpen = false; if (fid == id) open = mid to "" else Links.wanted.value = Place.Folder(fid) }) }
     }
     if (!healthLocked) moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
     if (!healthLocked && joinPick) JoinPickSheet(id, f?.shown.orEmpty(), { joinPick = false }) { o -> joinPick = false; joining = o }
@@ -798,7 +754,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             initialChoice = addChoice.first,
             dayPrefill = addChoice.second,
             isBills = f.kind == Folder.BILLS,
-            onCheckStatement = if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) { { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } } else null,
+            onCheckStatement = if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null,
             onClose = { addingAt = null },
             onAdded = { msg, undoId ->
                 if (undoId != null) {
@@ -810,6 +766,93 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             onFault = { err -> scope.launch { snack.showSnackbar(err) } },
         )
     }
+}
+
+private class BoardingSlot(val deck: BoardingPassDeck, val open: (Int) -> Unit)
+
+@Composable
+private fun rememberBoardingSlot(
+    ctx: android.content.Context,
+    folder: Folder?,
+    state: FolderState,
+    files: List<FolderFile>,
+    today: LocalDate,
+    loaded: Boolean,
+    healthLocked: Boolean,
+    onOpenPaper: (Long) -> Unit,
+): BoardingSlot {
+    var openPass by rememberSaveable { mutableStateOf<Int?>(null) }
+    val isTripFolder = folder?.kind == Folder.TRIP
+    val boardingCodes by produceState<Map<Long, List<DetectedCode>>>(
+        emptyMap(),
+        isTripFolder,
+        state.papers,
+        files,
+    ) {
+        value = if (isTripFolder && files.isNotEmpty()) {
+            withContext(Dispatchers.IO) { TravelCodeStore.forPapers(ctx, state.papers, files) }
+        } else {
+            emptyMap()
+        }
+    }
+    val tripForPasses = remember(state, isTripFolder) { if (isTripFolder) state.dayTrip else state.trip }
+    val frameForPasses = remember(state, folder?.trip, isTripFolder, folder?.shown, today, loaded) {
+        if (isTripFolder && loaded && folder != null) state.frame(TripData.of(folder.trip), folder.shown, today) else null
+    }
+    val boardingDeck = remember(tripForPasses, frameForPasses, state, boardingCodes, today, isTripFolder) {
+        if (isTripFolder && boardingCodes.isNotEmpty()) {
+            BoardingPasses.of(tripForPasses, frameForPasses, state, boardingCodes, today)
+        } else {
+            BoardingPassDeck.HIDDEN
+        }
+    }
+    if (!healthLocked && openPass != null && boardingDeck.passes.isNotEmpty()) {
+        BoardingPassFullDialog(
+            passes = boardingDeck.passes,
+            start = openPass ?: 0,
+            files = files,
+            onOpenPaper = onOpenPaper,
+            onDismiss = { openPass = null },
+        )
+    }
+    return BoardingSlot(boardingDeck) { openPass = it }
+}
+
+@Composable
+private fun rememberStatementLauncher(
+    ctx: android.content.Context,
+    id: Long,
+    folderId: Long?,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snack: SnackbarHostState,
+): () -> Unit {
+    var statement by remember { mutableStateOf<StatementUi?>(null) }
+    val statementPick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            statement = StatementUi.Reading
+            scope.launch {
+                val res = FolderDesk.checkStatement(ctx, id, uri)
+                statement = if (res.serverError) StatementUi.ServerError else StatementUi.Ready(res.matches)
+            }
+        }
+    }
+    LaunchedEffect(id, folderId) {
+        FolderDesk.openStatement.value?.takeIf { it.first == id }?.let { (_, st) ->
+            FolderDesk.openStatement.value = null
+            statement = st
+        }
+    }
+    statement?.let { st ->
+        BillStatementSheet(st, onClose = { statement = null }) { chosen ->
+            statement = null
+            FolderDesk.word(ctx, id) { w ->
+                val ids = w.applyStatementMatches(id, chosen)
+                val msg = if (ids.size == 1) "Marked 1 bill paid" else "Marked ${ids.size} bills paid"
+                scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, id) { it.dropTyped(id, ids) } }
+            }
+        }
+    }
+    return { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) }
 }
 
 /** What the rows of entries can do. Nothing is changed in a closed folder. */

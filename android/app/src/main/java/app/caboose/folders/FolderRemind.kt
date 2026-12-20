@@ -73,6 +73,10 @@ data class FolderTold(
     val billsSince: String = "",
     /** Pairs of folders that the person kept apart, as "a:b" with the smaller number first. */
     val apart: List<String> = emptyList(),
+    /** A folder that the person left whole until a new number comes, as the numbers sorted with a comma. */
+    val splitSkip: String = "",
+    /** What a folder was when the person left Close unproposed, until the next mail or step. */
+    val closeSkip: String = "",
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

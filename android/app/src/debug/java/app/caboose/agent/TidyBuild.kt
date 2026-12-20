@@ -42,7 +42,7 @@ object TidyBuild {
         fun mail(id: Long, folderId: Long, from: String, name: String, subject: String, at: String, msg: String, text: String, number: String = "") =
             FolderMail(folderId = folderId, account = "1", box = "all", uid = id, messageId = msg, sender = from, senderName = name,
                 subject = subject, at = at(at), text = text, fits = "yes", number = number, place = FolderMail.IN,
-                readAt = at(at) + 1000, filesAt = at(at) + 1000, byPerson = true)
+                readAt = at(at) + 1000, filesAt = at(at) + 1000, byPerson = false)
 
         when (mode) {
             "empty" -> return@runBlocking 0L
@@ -69,21 +69,24 @@ object TidyBuild {
                 val car = folder("Car service", created = now - 9000)
                 folder("Old taxi papers", Folder.CLOSED, now - 20000)
                 val garage = fdao.insertMail(mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841",
-                    "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon.", "CA-8841"))
+                    "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service at the garage in Lyon."))
                 val taxi = fdao.insertMail(mail(2, trip, "receipts@taxis-lyon.example", "Taxis Lyon", "Your ride receipt",
                     "2026-11-02T09:30:00Z", "<taxi@taxis.example>", "Thank you for riding with Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR."))
                 val hotel = fdao.insertMail(mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418",
-                    "2026-12-10T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 December 2026, check-out 16 December 2026. Total paid: 410.00 EUR."))
+                    "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 March 2027, check-out 16 March 2027. Total paid: 410.00 EUR."))
                 val carMail = fdao.insertMail(mail(4, car, "service@garage-nordlicht.example", "Garage Nordlicht", "Booking CA-8841",
                     "2026-12-01T09:00:00Z", "<car@nordlicht.example>", "We booked your car CA-8841 for service.", "CA-8841"))
                 fdao.insertEntries(listOf(
                     FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage",
-                        value = "2026-12-12T15:00", quote = "Check-in 12 December 2026, check-out 16 December 2026.",
-                        at = at("2026-12-10T08:00:00Z"),
-                        plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Hotel Rivage", address = "Lyon", zone = "Europe/Paris"), end = "2026-12-16T11:00").text),
+                        value = "2027-03-12T15:00", quote = "Check-in 12 March 2027, check-out 16 March 2027.",
+                        at = at("2026-12-05T08:00:00Z"),
+                        plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Hotel Rivage", address = "Lyon", zone = "Europe/Paris"), end = "2027-03-16T11:00").text),
+                    FolderEntry(folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2027-03-16T18:00",
+                        quote = "Train home on 16 March 2027 at 18:00.", at = at("2026-12-10T08:00:00Z"),
+                        plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), to = Spot("Paris", "PAR"), end = "2027-03-16T22:00").text),
                     FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = "money", label = "paid", words = "Hotel Rivage",
-                        value = "410.00 EUR", quote = "Total paid: 410.00 EUR.", at = at("2026-12-10T08:00:00Z"),
-                        plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "2026-12-12", merchant = "Hotel Rivage"))),
+                        value = "410.00 EUR", quote = "Total paid: 410.00 EUR.", at = at("2026-12-05T08:00:00Z"),
+                        plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "2027-03-12", merchant = "Hotel Rivage"))),
                     FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = garage, kind = "number", label = "booking", words = "Booking number",
                         value = "CA-8841", quote = "Your car CA-8841 is due for service at the garage in Lyon.", at = at("2026-12-10T09:00:00Z")),
                     FolderEntry(folderId = trip, source = FolderEntry.SAID, sourceId = 900, kind = "event", words = "Called the garage", quote = "I called the garage today",

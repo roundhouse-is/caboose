@@ -82,39 +82,48 @@ object FolderDesk {
 
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
-    fun work(ctx: Context) = FolderWork(dao(ctx), { MailHub.linkedAll(ctx) }, {
-        val s = Prefs.get(ctx).value; val pick = Router.pick(Action.Background, s)
-        val b = Budget.forCtx(ContextWindow.of(ctx, s.url, pick.model, Catalog.find(pick.model)))
-        // The same share of the window that a file of a chat may take whole.
-        FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
-    }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
-        owner = { line, task -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
-        same = { before, now -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
-        where = { places(ctx, it) },
-        travel = { line -> (Decide.of(Prefs.get(ctx).value).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
-        links = { fact, ids -> (Decide.of(Prefs.get(ctx).value).score(TermsLink.ASK, TermsLink.state(fact, ids), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= TermsLink.ENOUGH } },
-        receipt = { q, st -> when (val s = Decide.of(Prefs.get(ctx).value).score(q, st, WAIT_MS, "background")) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
-        section = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
-        creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
-        follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
-        billMail = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
-        isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
-        isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
-        isCheckedCarrier = { fid, sender, text ->
-            val db = AppDb.get(ctx)
-            val page = db.shop().page(fid) ?: return@FolderWork false
-            val all = db.folders().mailsOnce(fid)
-            val entries = db.folders().entriesOnce(fid)
-            val parcel = entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
-            if (parcel.isBlank()) false else {
-                val shop = page.shop.lowercase()
-                val domains = all.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != shop }.distinct()
-                val orders = listOf(app.caboose.shop.CarrierOrder(fid.toString(), parcel, domains))
-                app.caboose.shop.OrderFit.carrier(sender, text, orders) == fid.toString()
-            }
-        },
-        cursors = AppDb.get(ctx).mailReads(),
-        robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)))
+    fun work(ctx: Context): FolderWork {
+        val down = java.util.concurrent.atomic.AtomicBoolean(false)
+        val prefs = { Prefs.get(ctx).value }
+        fun note(r: Scored): Scored { if (r is Scored.Silent) down.set(true); return r }
+        val w = FolderWork(dao(ctx), { MailHub.linkedAll(ctx) }, {
+            val s = prefs(); val pick = Router.pick(Action.Background, s)
+            val b = Budget.forCtx(ContextWindow.of(ctx, s.url, pick.model, Catalog.find(pick.model)))
+            // The same share of the window that a file of a chat may take whole.
+            FolderModel(b.part * 36 / 10) { system, user -> Rh(s).ask(pick.model, system, user, "folder", pick.intent, b.maxOut ?: 8_192, Tally(Int.MAX_VALUE)) }
+        }, language = PersonLanguage.name(prefs()), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
+            owner = { line, task -> (Decide.of(prefs()).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
+            same = { before, now -> (Decide.of(prefs()).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
+            where = { places(ctx, it) },
+            travel = { line -> (Decide.of(prefs()).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
+            links = { fact, ids -> (Decide.of(prefs()).score(TermsLink.ASK, TermsLink.state(fact, ids), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= TermsLink.ENOUGH } },
+            receipt = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
+            section = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
+            creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
+            follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
+            billMail = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
+            belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
+            sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
+            isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
+            isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
+            isCheckedCarrier = { fid, sender, text ->
+                val db = AppDb.get(ctx)
+                val page = db.shop().page(fid) ?: return@FolderWork false
+                val all = db.folders().mailsOnce(fid)
+                val entries = db.folders().entriesOnce(fid)
+                val parcel = entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+                if (parcel.isBlank()) false else {
+                    val shop = page.shop.lowercase()
+                    val domains = all.flatMap { it.hosts.split(' ') }.map { it.lowercase() }.filter { it.isNotBlank() && it != shop }.distinct()
+                    val orders = listOf(app.caboose.shop.CarrierOrder(fid.toString(), parcel, domains))
+                    app.caboose.shop.OrderFit.carrier(sender, text, orders) == fid.toString()
+                }
+            },
+            cursors = AppDb.get(ctx).mailReads(),
+            robots = app.caboose.shop.DbShopStore(app.caboose.shop.ShopDesk.dao(ctx)))
+        w.serverUnreachable = { down.get() }
+        return w
+    }
 
     /** The running jobs, which end when a restore puts other folders in their place. */
     @Volatile private var jobs = SupervisorJob()

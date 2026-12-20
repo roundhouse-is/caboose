@@ -28,6 +28,20 @@ nonisolated enum FolderJoin {
     static func apartKey(_ a: Int, _ b: Int) -> String { a <= b ? "\(a):\(b)" : "\(b):\(a)" }
 }
 
+
+/// What a tidy changed, and what it left because a folder changed since it was read.
+struct TidyReceipt {
+    struct FolderSnapshot {
+        let id: UUID, name: String, given: String, said: String, state: Folder.State, toldText: String
+        let mails: [FolderMail], entries: [FolderEntry], next: Int, seen: Date?
+        init(_ f: Folder) {
+            id = f.id; name = f.name; given = f.given; said = f.said; state = f.state; toldText = f.toldText
+            mails = f.mails; entries = f.entries; next = f.next; seen = f.seen
+        }
+    }
+    let oldFolders: [FolderSnapshot], oldMails: [FolderMail], oldEntries: [FolderEntry], made: Int, skipped: Int, summary: String
+}
+
 /// What a move changed on both sides, enough to put either back exactly.
 struct FolderMoveReceipt {
     let from: UUID, to: UUID, fromName: String, toName: String
@@ -66,6 +80,12 @@ struct FolderWork {
     var travel: (String) async -> Double? = { _ in nil }
     /// Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Nil when it has no answer.
     var links: (TermFact, [String]) async -> Bool? = { _, _ in nil }
+    /// Whether a mail belongs to a folder, by the decision model. Nil when it has no answer.
+    var belongs: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
+    /// Whether two folders or two groups are one matter, by the decision model. Nil when it has no answer.
+    var sameMatter: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
+    /// True when a question to the decision model could not reach the server.
+    var serverUnreachable: () -> Bool = { false }
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
@@ -928,6 +948,95 @@ struct FolderWork {
         other.state = .removed
         save()
         return FolderMoveReceipt(from: keep.id, to: other.id, fromName: oldFrom.name, toName: keep.shown, oldFrom: oldFrom, oldTo: oldTo, createdTo: false, removedTo: true)
+    }
+
+
+    /// Reads one folder or all open folders again and proposes the changes Tidy up can make.
+    func tidy(_ id: UUID, all: Bool = false, today: Day = Day(.now, .current), progress: (Int, Int) -> Void = { _, _ in }) async -> [TidyProposal] {
+        let folders = store.everyFolder.filter { $0.state == .kept || ($0.state == .closed && $0.id == id && !all) }
+        let excluded = Set(folders.filter { store.shopPage(for: $0.id) != nil }.map(\.id))
+        let tfs = folders.map { TidyFolder(folder: $0, mails: $0.mails, entries: $0.entries) }
+        progress(0, folders.count)
+        var asks = TidyAsks()
+        asks.belongs = { [self] f, m in await belongs(FolderRead.belongs, FolderTidy.belongsState(f, m)) }
+        asks.sameMatter = { [self] a, b in await sameMatter(FolderRead.sameMatter, FolderTidy.sameMatterState(a, b)) }
+        asks.sameMatterGroups = { [self] f, a, b in await sameMatter(FolderRead.sameMatter, FolderTidy.sameMatterGroupsState(f, a, b)) }
+        asks.receipt = { [self] f, m in
+            guard let trip = FolderState(f.mails, f.entries, zone: zone).trip else { return nil }
+            let win = FolderExpenses.receiptWindow(trip: trip, today: today) ?? (from: today, before: today)
+            return await receipt(FolderRead.receipt, FolderExpenses.receiptAsk(m, trip, win, zone))
+        }
+        let out = await FolderTidy.propose(folders: tfs, focus: all ? nil : id, today: today, now: now(), zone: zone, asks: asks, excluded: excluded)
+        progress(folders.count, folders.count)
+        return out
+    }
+
+    /// Makes the ticked proposals, and learns from the unticked ones.
+    func tidyMake(_ proposals: [TidyProposal], ticked: Set<String>) async -> TidyReceipt {
+        let oldFolders = store.everyFolder.map(TidyReceipt.FolderSnapshot.init), oldMails = oldFolders.flatMap(\.mails), oldEntries = oldFolders.flatMap(\.entries)
+        var made = 0, skipped = 0
+        var applied: [TidyVerb] = []
+        func current(_ id: UUID) -> TidyFolder? { store.folder(id).map { TidyFolder(folder: $0, mails: $0.mails, entries: $0.entries) } }
+        // A row whose folder changed since it was read is left, before any change of this run touches it.
+        var valid = Set<String>()
+        for p in proposals where ticked.contains(p.key) {
+            let nowMark: String?
+            if p.verb == .move {
+                if let a = current(p.folderId), let b = current(p.toId ?? p.folderId) { nowMark = FolderTidy.marks(a, b) } else { nowMark = nil }
+            } else if p.verb == .putTogether {
+                if let a = current(p.folderId), let b = current(p.otherId ?? p.folderId) { nowMark = FolderTidy.marks(a, b) } else { nowMark = nil }
+            } else { nowMark = current(p.folderId).map(FolderTidy.mark) }
+            if let nowMark, nowMark == p.mark { valid.insert(p.key) }
+        }
+        for p in proposals {
+            if !ticked.contains(p.key) {
+                switch p.verb {
+                case .move, .takeOut:
+                    if let f = store.folder(p.folderId), let i = f.mails.firstIndex(where: { $0.id == p.mailId }) {
+                        f.mails[i].place = .inside; f.mails[i].byPerson = true; f.mails[i].why = nil; f.said = ""
+                    }
+                case .putTogether:
+                    let k = FolderJoin.apartKey(folderCode(p.folderId), folderCode(p.otherId ?? p.folderId))
+                    for fid in [p.folderId, p.otherId].compactMap(\.self) { if let f = store.folder(fid), !f.told.apart.contains(k) { var t = f.told; t.apart.append(k); f.told = t } }
+                case .split:
+                    if let f = store.folder(p.folderId) { var t = f.told; t.splitSkip = p.numbers.joined(separator: ","); f.told = t }
+                case .close:
+                    if let f = store.folder(p.folderId), let tf = current(p.folderId) { var t = f.told; t.closeSkip = FolderTidy.closeMarker(tf); f.told = t }
+                }
+                continue
+            }
+            if !valid.contains(p.key) { skipped += 1; continue }
+            var ok = true
+            switch p.verb {
+            case .move:
+                if let f = store.folder(p.folderId), let t = store.folder(p.toId ?? p.folderId) { ok = move(from: f, mails: [p.mailId], entries: [], to: t) != nil } else { ok = false }
+            case .takeOut:
+                if let f = store.folder(p.folderId) { decide(f, p.mailId, belongs: false); save() } else { ok = false }
+            case .putTogether:
+                if let a = store.folder(p.folderId), let b = store.folder(p.otherId ?? p.folderId) { ok = await join(keep: a, other: b) != nil } else { ok = false }
+            case .split:
+                if let f = store.folder(p.folderId) {
+                    let second = f.mails.filter { !$0.isPaper && $0.place == .inside && $0.number == (p.numbers.count > 1 ? p.numbers[1] : "") }
+                    ok = moveNew(from: f, mails: second.map(\.id), entries: [], name: FolderName.of(second)) != nil
+                } else { ok = false }
+            case .close:
+                if let f = store.folder(p.folderId) { f.state = .closed; save() } else { ok = false }
+            }
+            if ok { made += 1; applied.append(p.verb) } else { skipped += 1 }
+        }
+        return TidyReceipt(oldFolders: oldFolders, oldMails: oldMails, oldEntries: oldEntries, made: made, skipped: skipped, summary: FolderTidy.doneSummary(applied))
+    }
+    private func folderCode(_ id: UUID) -> Int { store.folder(id)?.code ?? 0 }
+
+    /// Takes back everything that `tidyMake` did.
+    func undoMake(_ r: TidyReceipt) {
+        let oldIds = Set(r.oldFolders.map(\.id))
+        for f in store.everyFolder where !oldIds.contains(f.id) { store.context.delete(f) }
+        for s in r.oldFolders {
+            guard let f = store.folder(s.id) else { continue }
+            f.restoreMove(name: s.name, given: s.given, said: s.said, state: s.state, toldText: s.toldText, mails: s.mails, entries: s.entries, next: s.next, seen: s.seen)
+        }
+        save()
     }
 
     /// Puts both folders back as they were before `r`.

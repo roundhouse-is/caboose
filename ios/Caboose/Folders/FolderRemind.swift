@@ -73,6 +73,10 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var billsSince = ""
     /// Pairs of folders that the person kept apart, as "a:b" with the smaller number first.
     var apart: [String] = []
+    /// A folder that the person left whole until a new number comes, as the numbers sorted with a comma.
+    var splitSkip = ""
+    /// What a folder was when the person left Close unproposed, until the next mail or step.
+    var closeSkip = ""
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -95,6 +99,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         kept = try c.get(.kept, [])
         billsSince = try c.get(.billsSince, "")
         apart = try c.get(.apart, [])
+        splitSkip = try c.get(.splitSkip, "")
+        closeSkip = try c.get(.closeSkip, "")
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

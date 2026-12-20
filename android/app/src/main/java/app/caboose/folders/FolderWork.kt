@@ -33,6 +33,18 @@ object FolderJoin {
     fun apartKey(a: Long, b: Long): String = if (a <= b) "$a:$b" else "$b:$a"
 }
 
+
+/** What a tidy changed, and what it left because a folder changed since it was read. */
+class TidyReceipt(
+    val oldFolders: List<Folder>,
+    val oldMails: List<FolderMail>,
+    val oldEntries: List<FolderEntry>,
+    val oldFiles: List<FolderFile>,
+    val made: Int,
+    val skipped: Int,
+    val summary: String = "",
+)
+
 /** What a move changed on both sides, enough to put either back exactly. */
 class FolderMoveReceipt(
     val from: Long,
@@ -75,6 +87,10 @@ class FolderWork(
     internal val follows: suspend (List<BillJoin.Group>, FolderBill.Info) -> Map<String, Double>? = { _, _ -> null },
     /** The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Null when the model gave none. */
     internal val billMail: suspend (BillMail.MailFacts) -> Map<String, Double>? = { null },
+    /** Whether a mail belongs to a folder, by the decision model. Null when it has no answer. */
+    internal val belongs: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
+    /** Whether two folders or two groups are one matter, by the decision model. Null when it has no answer. */
+    internal val sameMatter: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True for Your shopping itself, which sorts its own mails. */
@@ -92,6 +108,9 @@ class FolderWork(
     /** Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Null when it has no answer. */
     internal val links: suspend (TermFact, List<String>) -> Boolean? = { _, _ -> null },
 ) {
+    /** True when a question to the decision model could not reach the server. */
+    var serverUnreachable: () -> Boolean = { false }
+
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
@@ -1823,6 +1842,101 @@ class FolderWork(
         FolderMoveReceipt(from = keep, to = other, fromName = k.shown, toName = newKeep.shown, oldFrom = k, oldTo = o,
             oldFromMails = keepMails, oldToMails = otherMails, oldFromEntries = keepEntries, oldToEntries = otherEntries,
             oldFromFiles = keepFiles, oldToFiles = otherFiles, removedTo = true)
+    }
+
+
+    /** Reads one folder or all open folders again and proposes the changes Tidy up can make. */
+    suspend fun tidy(id: Long, all: Boolean = false, progress: suspend (Int, Int) -> Unit = { _, _ -> }, today: LocalDate = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()): List<TidyProposal> {
+        val folders = dao.allOnce().filter { it.state == Folder.KEPT || (it.state == Folder.CLOSED && it.id == id && !all) }
+        val excluded = folders.filter { isOrder(it.id) || isShopping(it.id) }.map { it.id }.toSet()
+        val tfs = folders.map { TidyFolder(it, dao.mailsOnce(it.id), dao.entriesOnce(it.id)) }
+        progress(0, folders.size)
+        val asks = TidyAsks(
+            belongs = { f, m -> belongs(FolderRead.BELONGS, FolderTidy.belongsState(f, m, zone)) },
+            sameMatter = { a, b -> sameMatter(FolderRead.SAME_MATTER, FolderTidy.sameMatterState(a, b)) },
+            sameMatterGroups = { f, a, b -> sameMatter(FolderRead.SAME_MATTER, FolderTidy.sameMatterGroupsState(f, a, b)) },
+            receipt = { f, m ->
+                val trip = FolderState(f.mails, f.entries, zone).trip
+                if (trip == null) null else {
+                    val win = FolderExpenses.receiptWindow(trip, today) ?: (today to today)
+                    receipt(FolderRead.RECEIPT, FolderExpenses.receiptAsk(m, trip, win, zone))
+                }
+            },
+        )
+        val out = FolderTidy.propose(tfs, focus = if (all) null else id, today = today, nowMs = clock(), zone = zone, asks = asks, excluded = excluded)
+        progress(folders.size, folders.size)
+        return out
+    }
+
+    /** Makes the ticked proposals, and learns from the unticked ones. */
+    suspend fun tidyMake(proposals: List<TidyProposal>, ticked: Set<String>): TidyReceipt {
+        val oldFolders = dao.allOnce(); val oldMails = dao.allMails(); val oldEntries = dao.allEntries(); val oldFiles = dao.allFiles()
+        suspend fun current(id: Long) = dao.one(id)?.let { TidyFolder(it, dao.mailsOnce(id), dao.entriesOnce(id)) }
+        // A row whose folder changed since it was read is left, before any change of this run touches it.
+        val valid = HashSet<String>()
+        for (p in proposals) if (p.key in ticked) {
+            val nowMark = when (p.verb) {
+                TidyVerb.MOVE -> { val a = current(p.folderId); val b = current(p.toId); if (a == null || b == null) null else FolderTidy.marks(a, b) }
+                TidyVerb.PUT_TOGETHER -> { val a = current(p.folderId); val b = current(p.otherId); if (a == null || b == null) null else FolderTidy.marks(a, b) }
+                else -> current(p.folderId)?.let { FolderTidy.mark(it) }
+            }
+            if (nowMark != null && nowMark == p.mark) valid += p.key
+        }
+        var made = 0; var skipped = 0
+        val applied = ArrayList<TidyVerb>()
+        for (p in proposals) {
+            if (p.key !in ticked) {
+                when (p.verb) {
+                    TidyVerb.MOVE, TidyVerb.TAKE_OUT -> dao.mailsOnce(p.folderId).firstOrNull { it.id == p.mailId }?.let { m ->
+                        dao.updateMails(listOf(m.copy(place = FolderMail.IN, byPerson = true, why = "")))
+                        dao.setSaid(p.folderId, "")
+                    }
+                    TidyVerb.PUT_TOGETHER -> {
+                        for (fid in listOf(p.folderId, p.otherId)) dao.one(fid)?.let { f ->
+                            val t = FolderTold.of(f); val k = FolderJoin.apartKey(p.folderId, p.otherId)
+                            if (k !in t.apart) dao.setTold(fid, FolderTold.write(t.copy(apart = (t.apart + k).distinct())))
+                        }
+                    }
+                    TidyVerb.SPLIT -> dao.one(p.folderId)?.let { f ->
+                        dao.setTold(p.folderId, FolderTold.write(FolderTold.of(f).copy(splitSkip = p.numbers.joinToString(","))))
+                    }
+                    TidyVerb.CLOSE -> dao.one(p.folderId)?.let { f ->
+                        current(p.folderId)?.let { tf -> dao.setTold(p.folderId, FolderTold.write(FolderTold.of(f).copy(closeSkip = FolderTidy.closeMarker(tf)))) }
+                    }
+                }
+                continue
+            }
+            if (p.key !in valid) { skipped++; continue }
+            val ok = when (p.verb) {
+                TidyVerb.MOVE -> move(p.folderId, listOf(p.mailId), emptyList(), p.toId) != null
+                TidyVerb.TAKE_OUT -> { decide(p.folderId, p.mailId, false); true }
+                TidyVerb.PUT_TOGETHER -> join(p.folderId, p.otherId) != null
+                TidyVerb.SPLIT -> {
+                    val f = current(p.folderId)
+                    val second = f?.mails?.filter { !it.isPaper && it.place == FolderMail.IN && it.number == p.numbers.getOrNull(1) }.orEmpty()
+                    moveNew(p.folderId, second.map { it.id }, emptyList(), FolderName.of(second)) != null
+                }
+                TidyVerb.CLOSE -> { dao.setState(p.folderId, Folder.CLOSED); true }
+            }
+            if (ok) { made++; applied += p.verb } else skipped++
+        }
+        return TidyReceipt(oldFolders, oldMails, oldEntries, oldFiles, made, skipped, FolderTidy.doneSummary(applied))
+    }
+
+    suspend fun undoMake(r: TidyReceipt) {
+        val oldIds = r.oldFolders.map { it.id }.toSet()
+        val oldMailIds = r.oldMails.map { it.id }.toSet()
+        val oldEntryIds = r.oldEntries.map { it.id }.toSet()
+        val oldFileIds = r.oldFiles.map { it.id }.toSet()
+        val extraMails = dao.allMails().filter { it.id !in oldMailIds }.map { it.id }
+        if (extraMails.isNotEmpty()) dao.dropMails(extraMails)
+        val extraEntries = dao.allEntries().filter { it.id !in oldEntryIds }.map { it.id }
+        if (extraEntries.isNotEmpty()) dao.dropEntries(extraEntries)
+        val extraFiles = dao.allFiles().filter { it.id !in oldFileIds }.map { it.id }
+        if (extraFiles.isNotEmpty()) dao.dropFiles(extraFiles)
+        dao.updateMails(r.oldMails); dao.updateEntries(r.oldEntries); dao.updateFiles(r.oldFiles)
+        r.oldFolders.forEach { dao.updateFolder(it) }
+        dao.allOnce().filter { it.id !in oldIds }.forEach { dao.drop(it.id) }
     }
 
     /** Puts both folders back as they were before [r]. */

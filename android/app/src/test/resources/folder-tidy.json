@@ -40,8 +40,16 @@
       "about": "A hotel receipt from another city on 14 December is not offered",
       "trip": {
         "name": "Trip to Lyon",
-        "days": ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"],
-        "places": ["Lyon"]
+        "days": [
+          "2026-12-12",
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16"
+        ],
+        "places": [
+          "Lyon"
+        ]
       },
       "mail": {
         "id": "hotel-seeblick",
@@ -54,15 +62,30 @@
         "text": "Hotel Seeblick, Zurich. Stay 13 to 14 December. Total paid: 240.00 EUR."
       },
       "receipt": false,
-      "expect": []
+      "expect": [
+        {
+          "verb": "take_out",
+          "mail": "hotel-seeblick",
+          "reason": "Your server's check: not from this trip"
+        }
+      ],
+      "placed": "in"
     },
     {
       "id": "taxi-outside-trip",
       "about": "A taxi receipt dated 2 November is taken out of the trip",
       "trip": {
         "name": "Trip to Lyon",
-        "days": ["2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"],
-        "places": ["Lyon"]
+        "days": [
+          "2026-12-12",
+          "2026-12-13",
+          "2026-12-14",
+          "2026-12-15",
+          "2026-12-16"
+        ],
+        "places": [
+          "Lyon"
+        ]
       },
       "mail": {
         "id": "taxi",
@@ -75,14 +98,26 @@
         "text": "Thank you for riding with Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR."
       },
       "placed": "in",
-      "expect": [{"verb": "take_out", "mail": "taxi", "reason": "Dated 2 November, the trip was 12 to 16 December"}]
+      "expect": [
+        {
+          "verb": "take_out",
+          "mail": "taxi",
+          "reason": "Dated 2 November; the trip was 12 to 16 December"
+        }
+      ]
     },
     {
       "id": "number-of-another-folder",
       "about": "A car service mail in the trip folder whose number is in Car service moves",
       "folders": [
-        {"id": "trip", "name": "Trip to Lyon"},
-        {"id": "cars", "name": "Car service"}
+        {
+          "id": "trip",
+          "name": "Trip to Lyon"
+        },
+        {
+          "id": "cars",
+          "name": "Car service"
+        }
       ],
       "mails": [
         {
@@ -95,7 +130,7 @@
           "messageId": "<garage@nordlicht.example>",
           "references": "",
           "text": "Your car CA-8841 is due for service.",
-          "number": "CA-8841"
+          "number": ""
         },
         {
           "id": "cars-one",
@@ -110,14 +145,28 @@
           "number": "CA-8841"
         }
       ],
-      "expect": [{"verb": "move", "mail": "garage", "folder": "Trip to Lyon", "to": "Car service", "reason": "Its booking number CA-8841 is the one in Car service"}]
+      "expect": [
+        {
+          "verb": "move",
+          "mail": "garage",
+          "folder": "Trip to Lyon",
+          "to": "Car service",
+          "reason": "Its booking number CA-8841 is the one in Car service"
+        }
+      ]
     },
     {
       "id": "model-move-without-number",
       "about": "The same mail without a number, BELONGS no for the trip and yes for Car service, moves",
       "folders": [
-        {"id": "trip", "name": "Trip to Lyon"},
-        {"id": "cars", "name": "Car service"}
+        {
+          "id": "trip",
+          "name": "Trip to Lyon"
+        },
+        {
+          "id": "cars",
+          "name": "Car service"
+        }
       ],
       "mails": [
         {
@@ -130,18 +179,49 @@
           "messageId": "<garage@nordlicht.example>",
           "references": "",
           "text": "Your car is due for service."
+        },
+        {
+          "id": "cars-one",
+          "folder": "cars",
+          "from": "service@garage-nordlicht.example",
+          "name": "Garage Nordlicht",
+          "subject": "Service for your car",
+          "date": "2026-12-01T09:00:00+00:00",
+          "messageId": "<cars@nordlicht.example>",
+          "references": "",
+          "text": "We look after your car."
         }
       ],
-      "belongs": {"Trip to Lyon|garage": false, "Car service|garage": true},
-      "expect": [{"verb": "move", "mail": "garage", "folder": "Trip to Lyon", "to": "Car service", "reason": "Your server's check: about Car service, not this trip"}]
+      "belongs": {
+        "Trip to Lyon|garage": false,
+        "Car service|garage": true
+      },
+      "expect": [
+        {
+          "verb": "move",
+          "mail": "garage",
+          "folder": "Trip to Lyon",
+          "to": "Car service",
+          "reason": "Your server's check: about Car service, not this trip"
+        }
+      ]
     },
     {
       "id": "belongs-yes-for-two",
       "about": "BELONGS yes for two other folders gives no row",
       "folders": [
-        {"id": "trip", "name": "Trip to Lyon"},
-        {"id": "cars", "name": "Car service"},
-        {"id": "repair", "name": "Car repair"}
+        {
+          "id": "trip",
+          "name": "Trip to Lyon"
+        },
+        {
+          "id": "cars",
+          "name": "Car service"
+        },
+        {
+          "id": "repair",
+          "name": "Car repair"
+        }
       ],
       "mails": [
         {
@@ -154,17 +234,49 @@
           "messageId": "<garage@nordlicht.example>",
           "references": "",
           "text": "Your car is due for service."
+        },
+        {
+          "id": "cars-one",
+          "folder": "cars",
+          "from": "service@garage-nordlicht.example",
+          "name": "Garage Nordlicht",
+          "subject": "Service for your car",
+          "date": "2026-12-01T09:00:00+00:00",
+          "messageId": "<cars-one@nordlicht.example>",
+          "references": "",
+          "text": "We look after your car."
+        },
+        {
+          "id": "repair-one",
+          "folder": "repair",
+          "from": "service@garage-nordlicht.example",
+          "name": "Garage Nordlicht",
+          "subject": "Service for your car",
+          "date": "2026-12-01T09:00:00+00:00",
+          "messageId": "<repair-one@nordlicht.example>",
+          "references": "",
+          "text": "We look after your car."
         }
       ],
-      "belongs": {"Trip to Lyon|garage": false, "Car service|garage": true, "Car repair|garage": true},
+      "belongs": {
+        "Trip to Lyon|garage": false,
+        "Car service|garage": true,
+        "Car repair|garage": true
+      },
       "expect": []
     },
     {
       "id": "two-with-case-number",
       "about": "Two folders with case number KL-4471 are put together",
       "folders": [
-        {"id": "wash", "name": "Washing machine"},
-        {"id": "new-wash", "name": "New washing machine"}
+        {
+          "id": "wash",
+          "name": "Washing machine"
+        },
+        {
+          "id": "new-wash",
+          "name": "New washing machine"
+        }
       ],
       "mails": [
         {
@@ -192,32 +304,137 @@
           "number": "KL-4471"
         }
       ],
-      "expect": [{"verb": "put_together", "folder": "Washing machine", "other": "New washing machine", "reason": "Both have case number KL-4471"}]
+      "expect": [
+        {
+          "verb": "put_together",
+          "folder": "Washing machine",
+          "other": "New washing machine",
+          "reason": "Both have case number KL-4471"
+        }
+      ]
     },
     {
       "id": "one-folder-two-orders",
       "about": "One folder with orders 30-118 and 30-207, three mails each, is split",
-      "folders": [{"id": "wash", "name": "Washing machine"}],
+      "folders": [
+        {
+          "id": "wash",
+          "name": "Washing machine"
+        }
+      ],
       "mails": [
-        {"id": "a1", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Order 30-118", "date": "2026-12-01T09:00:00+00:00", "messageId": "<a1@shop.example>", "references": "<root-a@shop.example>", "text": "Order 30-118 washer.", "number": "30-118"},
-        {"id": "a2", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Re: Order 30-118", "date": "2026-12-02T09:00:00+00:00", "messageId": "<a2@shop.example>", "references": "<a1@shop.example>", "text": "Order 30-118 booked.", "number": "30-118"},
-        {"id": "a3", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Re: Order 30-118", "date": "2026-12-03T09:00:00+00:00", "messageId": "<a3@shop.example>", "references": "<a2@shop.example>", "text": "Order 30-118 delivers Friday.", "number": "30-118"},
-        {"id": "b1", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Order 30-207", "date": "2026-12-10T09:00:00+00:00", "messageId": "<b1@shop.example>", "references": "<root-b@shop.example>", "text": "Order 30-207 dryer.", "number": "30-207"},
-        {"id": "b2", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Re: Order 30-207", "date": "2026-12-11T09:00:00+00:00", "messageId": "<b2@shop.example>", "references": "<b1@shop.example>", "text": "Order 30-207 booked.", "number": "30-207"},
-        {"id": "b3", "folder": "wash", "from": "shop@appliance.example", "name": "Appliance Shop", "subject": "Re: Order 30-207", "date": "2026-12-12T09:00:00+00:00", "messageId": "<b3@shop.example>", "references": "<b2@shop.example>", "text": "Order 30-207 delivers Monday.", "number": "30-207"}
+        {
+          "id": "a1",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Order 30-118",
+          "date": "2026-12-01T09:00:00+00:00",
+          "messageId": "<a1@shop.example>",
+          "references": "<root-a@shop.example>",
+          "text": "Order 30-118 washer.",
+          "number": "30-118"
+        },
+        {
+          "id": "a2",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Re: Order 30-118",
+          "date": "2026-12-02T09:00:00+00:00",
+          "messageId": "<a2@shop.example>",
+          "references": "<a1@shop.example>",
+          "text": "Order 30-118 booked.",
+          "number": "30-118"
+        },
+        {
+          "id": "a3",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Re: Order 30-118",
+          "date": "2026-12-03T09:00:00+00:00",
+          "messageId": "<a3@shop.example>",
+          "references": "<a2@shop.example>",
+          "text": "Order 30-118 delivers Friday.",
+          "number": "30-118"
+        },
+        {
+          "id": "b1",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Order 30-207",
+          "date": "2026-12-10T09:00:00+00:00",
+          "messageId": "<b1@shop.example>",
+          "references": "<root-b@shop.example>",
+          "text": "Order 30-207 dryer.",
+          "number": "30-207"
+        },
+        {
+          "id": "b2",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Re: Order 30-207",
+          "date": "2026-12-11T09:00:00+00:00",
+          "messageId": "<b2@shop.example>",
+          "references": "<b1@shop.example>",
+          "text": "Order 30-207 booked.",
+          "number": "30-207"
+        },
+        {
+          "id": "b3",
+          "folder": "wash",
+          "from": "shop@appliance.example",
+          "name": "Appliance Shop",
+          "subject": "Re: Order 30-207",
+          "date": "2026-12-12T09:00:00+00:00",
+          "messageId": "<b3@shop.example>",
+          "references": "<b2@shop.example>",
+          "text": "Order 30-207 delivers Monday.",
+          "number": "30-207"
+        }
       ],
       "sameMatter": false,
-      "expect": [{"verb": "split", "folder": "Washing machine", "reason": "Two order numbers, 3 mails each: 30-118 and 30-207"}]
+      "expect": [
+        {
+          "verb": "split",
+          "folder": "Washing machine",
+          "reason": "Two order numbers, 3 mails each: 30-118 and 30-207"
+        }
+      ]
     },
     {
       "id": "quiet-folder",
       "about": "A folder with no step and no mail for 31 days is closed",
-      "folders": [{"id": "quiet", "name": "Car service"}],
+      "folders": [
+        {
+          "id": "quiet",
+          "name": "Car service"
+        }
+      ],
       "mails": [
-        {"id": "old", "folder": "quiet", "from": "service@garage-nordlicht.example", "name": "Garage Nordlicht", "subject": "Your invoice", "date": "2026-11-02T09:00:00+00:00", "messageId": "<old@nordlicht.example>", "references": "", "text": "Thank you for your visit."}
+        {
+          "id": "old",
+          "folder": "quiet",
+          "from": "service@garage-nordlicht.example",
+          "name": "Garage Nordlicht",
+          "subject": "Your invoice",
+          "date": "2026-11-02T09:00:00+00:00",
+          "messageId": "<old@nordlicht.example>",
+          "references": "",
+          "text": "Thank you for your visit."
+        }
       ],
       "today": "2026-12-03",
-      "expect": [{"verb": "close", "folder": "Car service", "reason": "Nothing open, no mail since 2 November"}]
+      "expect": [
+        {
+          "verb": "close",
+          "folder": "Car service",
+          "reason": "Nothing open, no mail since 2 November"
+        }
+      ]
     }
   ]
 }

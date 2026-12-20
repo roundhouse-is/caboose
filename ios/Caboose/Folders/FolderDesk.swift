@@ -51,11 +51,37 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     @ObservationIgnored private var was: [UUID: Folder.State] = [:]
     @ObservationIgnored unowned let app: AppModel
     init(_ app: AppModel) { self.app = app }
+
+    /// Tidy up all folders, while it reads and after, so that the run outlives the page.
+    enum TidyAllPhase: Equatable { case idle, reading(done: Int, total: Int), ready([TidyProposal]), failed(String) }
+    private(set) var tidyAll: TidyAllPhase = .idle
+    @ObservationIgnored private var tidyAllTask: Task<Void, Never>?
+    func startTidyAll() {
+        if case .reading = tidyAll { return }
+        tidyAllTask?.cancel()
+        tidyAll = .reading(done: 0, total: app.store.folders.count)
+        tidyAllTask = Task { [weak self] in
+            guard let self else { return }
+            let w = self.work
+            let list = await w.tidy(UUID(), all: true, progress: { [weak self] done, total in
+                Task { @MainActor in
+                    if let self, case .reading = self.tidyAll { self.tidyAll = .reading(done: done, total: total) }
+                }
+            })
+            guard !Task.isCancelled else { return }
+            self.tidyAll = w.serverUnreachable() ? .failed("Your server cannot be reached. Moving by hand works.") : .ready(list)
+        }
+    }
+    func clearTidyAllIfReady() { if case .ready = tidyAll { tidyAll = .idle } }
+    func resetTidyAll() { tidyAllTask?.cancel(); tidyAllTask = nil; tidyAll = .idle }
     /// The line under an answer that offers a folder.
     @ObservationIgnored private(set) lazy var offers = FolderOffers(app.links)
 
+    private final class Down: @unchecked Sendable { var value = false }
     var work: FolderWork {
+        let down = Down()
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
+        func note(_ r: Scored) -> Scored { if r == .silent { down.value = true }; return r }
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         w.creditor = { [app] facts in
@@ -74,7 +100,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.isPlace = { [app] word in await app.position.isPlace(word) }
         w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
         w.links = { [app] fact, ids in await app.decide([TermsLink.ask], TermsLink.state(fact, ids), seconds: FolderDesk.wait).chance(TermsLink.ask.name).map { $0 >= TermsLink.enough } }
-        w.receipt = { [app] question, state in await app.decide([question], state, seconds: FolderDesk.wait).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
+        w.receipt = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
+        w.belongs = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
+        w.sameMatter = { [app] question, state in note(await app.decide([question], state, seconds: FolderDesk.wait)).chance(question.name).map { $0 >= FolderRead.tidyEnough } }
+        w.serverUnreachable = { down.value }
         return w
     }
     /// Reads the paper `paper` of the folder `id` again with the best reader of now. Gives what the person is told, or nil when all is well.

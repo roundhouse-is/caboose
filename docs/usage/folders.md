@@ -102,6 +102,14 @@ The line at the bottom says "Moved to Car service" with **Undo** and **Open**. *
 
 **Put together with another folder** in a folder's menu joins two folders. Pick the other folder, check the name in **Name** and tap **Put together**. The name you gave a folder wins; otherwise the older folder's name is kept, and you can change it. A mail in both is kept once. Steps, dates, expenses, names and reminders of both stay; two steps that your server's check says ask for the same task stay once, with both sources, and reminders are off afterward only if they were off in both. Your health is never put together with another folder, and neither are Your shopping and its order pages. The other folder is gone as if deleted, with **Undo** on the line at the bottom that puts both folders back.
 
+## Tidy up this folder
+
+**Tidy up this folder**, in a folder's menu, reads the folder against all open folders again. Rules run first, for what a number or a conversation already tells, and the decision model is asked for the rest. A row is proposed only when the answer is sure. The list shows every change ticked, grouped by folder, with a verb on top (**Move**, **Take out**, **Put together**, **Split** or **Close**), where it goes and one line why. Tapping a row opens the mail or the folder to look.
+
+**Make N changes** applies the ticked rows as one change with **Undo**, which puts everything back. **Not now** keeps the list for the day. A row whose folder changed since the list was read is left, and the line says how many were left. An unticked row is remembered: a move or take-out decides that mail in this folder, a put-together pair is kept apart, a split is kept whole until a new number comes, and Close waits for the next mail or step.
+
+Tidy up is hidden when your server lists no decision model. When the model list has not loaded yet it is shown. Without a server, existing manual moves still work. A lock on Your health keeps its papers behind it.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.

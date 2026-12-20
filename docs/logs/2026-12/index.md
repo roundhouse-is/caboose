@@ -89,3 +89,4 @@ Entries from December 2026.
 - [Move some mails or papers into a new folder](20-move-some-to-a-new-folder.md)
 - [Put two folders together](20-put-two-folders-together.md)
 - [Trip receipts come from the decision model alone](20-receipts-by-the-decision-model.md)
+- [Tidy up this folder](20-tidy-up-this-folder.md)
