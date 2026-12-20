@@ -203,7 +203,7 @@ class FolderWork(
     class Reach(val boxes: Set<String>? = null, val since: String = "", val kept: Boolean = false)
 
     /** A folder for what the person wrote in one [line], such as "my laptop repair", found with [reach]. The model names it and its search words. */
-    suspend fun begin(line: String, reach: Reach, trip: Boolean = false, progress: suspend (String) -> Unit = {}): Long {
+    suspend fun begin(line: String, reach: Reach, trip: Boolean = false, setup: TripData = TripData(), progress: suspend (String) -> Unit = {}): Long {
         progress("Reading what you wrote")
         val words = line.trim().take(CHAT_LINE)
         val input = MailText.wrap(MailView("line", "The person", "", "", "Person: Keep track of $words"))
@@ -215,21 +215,24 @@ class FolderWork(
         val id = if (reach.boxes?.isEmpty() == true) empty(named) else find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         dao.one(id)?.takeIf { it.given.isBlank() && it.createdAt >= since }?.let { f -> FolderName.givenFor(words.replaceFirstChar { it.uppercase() }, f).ifEmpty { null }?.let { dao.setGiven(id, it) } }
-        kind(id, words, FolderRead.place(raw), trip)
+        kind(id, words, FolderRead.place(raw), trip, setup)
         return id
     }
 
     /** Rules 1 and 2 of [TripKind], from the line: a trip folder keeps the place of its line as a stop. */
-    suspend fun kind(id: Long, line: String, said: String, tapped: Boolean) {
+    /** [setup]: what the person set on the steps of a new trip, the place of Where to? and the calendar switch. */
+    suspend fun kind(id: Long, line: String, said: String, tapped: Boolean, setup: TripData = TripData()) {
         val f = dao.one(id) ?: return
         val data = TripData.of(f.trip)
         val place = TripKind.place(line, said, where)
         val travel = if (place != null && !tapped && f.kind.isEmpty()) travel(line) else null
         val kind = TripKind.of(f.kind, tapped, data.not, line, place, travel, 0, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())
         if (kind != f.kind) dao.setKind(id, kind)
-        if (kind == Folder.TRIP && place != null && data.stops.none { TripFrame.same(it.place, place) })
-            dao.setTrip(id, data.copy(stops = data.stops + TripStated(place, source = TripStated.LINE), seen = (data.seen + place).distinct(), not = false).text)
-        else if (tapped && data.not) dao.setTrip(id, data.copy(not = false).text)
+        if (kind != Folder.TRIP) return
+        var next = data.copy(not = false, calendar = data.calendar || setup.calendar)
+        val towns = listOfNotNull(place?.let { TripStated(it, source = TripStated.LINE) }) + setup.stops
+        for (t in towns) if (next.stops.none { TripFrame.same(it.place, t.place) }) next = next.copy(stops = next.stops + t, seen = (next.seen + t.place).distinct())
+        if (next != data) dao.setTrip(id, next.text)
     }
 
     /** Rule 3 of [TripKind]: a folder with two bookings that hold is a trip from that reading on, unless the person said Not a trip. */

@@ -264,8 +264,8 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 @Composable fun SwitchMark(checked: Boolean) {
     val at by animateFloatAsState(if (checked) 1f else 0f, if (reducedMotion()) snap() else tween(160), label = "switch")
     val knob = 14.dp + 6.dp * at
-    Box(Modifier.size(52.dp, 30.dp).clip(PillShape).background(C.text.copy(alpha = at)).border(2.dp, androidx.compose.ui.graphics.lerp(C.text3, C.text, at), PillShape), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.offset(x = 8.dp + 19.dp * at).size(knob).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(C.text3, C.bg, at)))
+    Box(Modifier.size(52.dp, 30.dp).clip(PillShape).background(C.text.copy(alpha = at)).border(2.dp, androidx.compose.ui.graphics.lerp(C.text2, C.text, at), PillShape), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.offset(x = 8.dp + 19.dp * at).size(knob).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(C.text2, C.bg, at)))
     }
 }
 

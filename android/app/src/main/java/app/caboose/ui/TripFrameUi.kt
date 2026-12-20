@@ -185,3 +185,43 @@ private fun edit(t: TripTown) = Edit(t.place, t.from?.toString().orEmpty(), t.to
 /** A struck line for a stop whose bookings are all cancelled. */
 @Composable
 internal fun TripCancelledStop(t: TripTown) = Text("${t.place}. All bookings here are cancelled", style = T.body, color = C.text2, textDecoration = TextDecoration.LineThrough)
+
+/**
+ * The card on top of a trip after the first look, only for a part still open: When? with the days and Not sure yet, or once after Not
+ * sure yet the days a booking gave, with Keep these and Change. See "The steps" in docs/design/trip-folder.md.
+ */
+@Composable
+internal fun TripSetupCard(card: app.caboose.folders.TripSetup.Card, frame: TripFrame?, today: LocalDate, onDays: (String, String) -> Unit, onUnsure: () -> Unit, onKeep: () -> Unit, onChange: () -> Unit) {
+    val ctx = LocalContext.current
+    // A day range: the first day, then the last one from the day after it.
+    fun range() {
+        val start = frame?.first ?: today
+        DatePickerDialog(ctx, { _, y, m, d ->
+            val a = LocalDate.of(y, m + 1, d)
+            DatePickerDialog(ctx, { _, y2, m2, d2 -> onDays(a.toString(), maxOf(a, LocalDate.of(y2, m2 + 1, d2)).toString()) }, a.year, a.monthValue - 1, a.dayOfMonth)
+                .apply { datePicker.minDate = a.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(); setTitle("Last day") }.show()
+        }, start.year, start.monthValue - 1, start.dayOfMonth).apply { setTitle("First day") }.show()
+    }
+    Panel(border = C.amber) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (card) {
+                app.caboose.folders.TripSetup.Card.When -> {
+                    Text("When?", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+                    Text(if (frame?.month == true) "${frame.spoken}. Which days?" else "No booking gives the days yet.", style = T.body, color = C.text)
+                    PrimaryButton("Pick the days", Modifier.fillMaxWidth()) { range() }
+                    OutlineButton("Not sure yet", Modifier.fillMaxWidth()) { onUnsure() }
+                }
+                is app.caboose.folders.TripSetup.Card.Known -> {
+                    Text(nbsp(card.words), style = T.body, color = C.text)
+                    if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton("Keep these", Modifier.fillMaxWidth()) { onKeep() }
+                        OutlineButton("Change", Modifier.fillMaxWidth(), spoken = "Change the days") { onChange() }
+                    } else ButtonPair {
+                        OutlineButton("Change", spoken = "Change the days") { onChange() }
+                        PrimaryButton("Keep these") { onKeep() }
+                    }
+                }
+            }
+        }
+    }
+}

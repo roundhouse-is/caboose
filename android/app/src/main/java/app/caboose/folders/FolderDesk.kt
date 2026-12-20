@@ -53,7 +53,14 @@ data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set
     /** Patient name entered on the someone-else start card. */
     val healthPatient: String = "",
     /** The person tapped A trip on step 1. */
-    val trip: Boolean = false)
+    val trip: Boolean = false,
+    /** Where to? of a trip whose line names no place: the person's answer, blank for Not sure yet. */
+    val place: String = "",
+    /** Your calendar on step 2 of a trip. */
+    val calendar: Boolean = false) {
+    /** What the person set on the steps, for the trip of the new folder. */
+    val setup: TripData get() = TripData(stops = listOfNotNull(place.trim().takeIf { it.isNotEmpty() }?.let { TripStated(it, source = TripStated.MINE) }), calendar = calendar)
+}
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -178,8 +185,8 @@ object FolderDesk {
             try {
                 val w = work(app)
                 val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id in s.boxes }.map { it.id }.toSet()
-                val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() }).also { w.kind(it, s.about, "", s.trip) }
-                    else w.begin(s.about, FolderWork.Reach(boxes, since), s.trip) { l -> start.update { it?.copy(line = l) } }
+                val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() }).also { w.kind(it, s.about, "", s.trip, s.setup) }
+                    else w.begin(s.about, FolderWork.Reach(boxes, since), s.trip, s.setup) { l -> start.update { it?.copy(line = l) } }
                 if (boxes.isNotEmpty()) daoSetBoxes(app, id, boxes)
                 s.bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
                 if (s.photos) addPaper.value = id

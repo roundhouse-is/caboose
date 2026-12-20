@@ -41,6 +41,9 @@ import app.caboose.folders.TripKind
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
+import app.caboose.calendar.CalendarAccess
+import app.caboose.calendar.CalendarHub
+import app.caboose.folders.TripSetup
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -74,6 +77,14 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
     val today = remember { LocalDate.now() }
     val months = s.months ?: FolderSpan.closest(FolderSpan.of(s.about, today), today)
     val busy = s.line.isNotEmpty()
+    // Read again as the line changes: the place in it, as the geocoder knows it.
+    var tripPlace by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(s.about) { tripPlace = if (s.about.isBlank()) null else TripKind.place(s.about, "") { FolderDesk.places(ctx, it) } }
+    // A trip has no How far back: step 3 is Where to?, and only when the line names no place.
+    val steps = if (s.trip) TripSetup.steps(tripPlace) else 3
+    val scope = rememberCoroutineScope()
+    // The window of a trip comes from its days once the search knows them; until then it is the usual one.
+    val tripSince = remember(s.about) { FolderSpan.of(s.about, today).toString() }
     fun gather(empty: Boolean = false) {
         val since = if (empty || months == 0) "" else (if (s.months == null) FolderSpan.of(s.about, today) else today.minusMonths(months.toLong())).toString()
         FolderDesk.gather(ctx, if (empty) s.copy(about = "") else s, since)
@@ -118,6 +129,13 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 PrimaryButton("Next") { set { it.copy(step = 2) } }
                             }
                         }
+                        s.step == 2 && s.trip -> {
+                            // A trip goes on to Where to? when its line names no place, and gathers from here when it does.
+                            OutlineButton("Back", enabled = !busy) { set { it.copy(step = 1) } }
+                            val on = if (only != null) s.copy(boxes = s.boxes + only.id) else s
+                            val label = if (only != null) "Look in ${only.named(boxes)}" else if (steps == 3) "Next" else app.caboose.folders.TripSetup.go(any)
+                            PrimaryButton(label, enabled = !busy) { if (steps == 3) set { on.copy(step = 3) } else FolderDesk.gather(ctx, on, tripSince) }
+                        }
                         s.step == 2 -> {
                             OutlineButton("Back") { set { it.copy(step = 1) } }
                             when {
@@ -125,6 +143,11 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 any -> PrimaryButton("Next") { set { it.copy(step = 3) } }
                                 else -> PrimaryButton(if (boxes.isEmpty()) "Start" else "Start empty", enabled = !busy) { gather() }
                             }
+                        }
+                        s.trip -> {
+                            OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }
+                            // Only once a place is typed; Not sure yet is the way on without one.
+                            if (s.place.isNotBlank()) PrimaryButton(app.caboose.folders.TripSetup.go(any), enabled = !busy) { FolderDesk.gather(ctx, s, tripSince) }
                         }
                         else -> { OutlineButton("Back", enabled = !busy) { set { it.copy(step = 2) } }; PrimaryButton("Gather", enabled = !busy) { gather() } }
                     }
@@ -165,7 +188,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                         }
                     } }
                 }
-                if (s.step != 1 || (!s.healthCard && !s.healthSomeone)) Stencil("Step ${s.step} of 3", color = C.text2)
+                if (s.step != 1 || (!s.healthCard && !s.healthSomeone)) Stencil("Step ${s.step} of $steps", color = C.text2)
                 if (s.step != 1 || (!s.healthCard && !s.healthSomeone)) when (s.step) {
                     1 -> {
                         Display("What is it about?", 28)
@@ -177,10 +200,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
                         }
                         Section("Or keep track of", Modifier.padding(top = 10.dp))
-                        // Read again as the line changes: the place in it, as the geocoder knows it. A line with a place
-                        // puts the trip first, since that is what it most likely is.
-                        var tripPlace by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(s.about) { tripPlace = if (s.about.isBlank()) null else TripKind.place(s.about, "") { FolderDesk.places(ctx, it) } }
+                        // A line with a place puts the trip first, since that is what it most likely is.
                         val tripTitle = tripPlace?.let { "A trip to $it" } ?: "A trip"
                         val tripRow = @Composable {
                             StartRow(tripTitle, detail = "Days, stops and bookings in one place", spoken = "$tripTitle. Days, stops and bookings in one place") {
@@ -224,6 +244,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                     }
                     2 -> {
                         Display("Where to look?", 28)
+                        if (boxes.isNotEmpty()) Text("Caboose searches these mailboxes for the matter and keeps what fits.", style = T.body, color = C.text2)
                         if (boxes.isEmpty()) {
                             Text("Caboose can look in your mail once a mailbox is connected.", style = T.body, color = C.text)
                             OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
@@ -231,9 +252,20 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                             Panel { MailboxRows(boxes, s.boxes, onChange = { id, on -> set { it.copy(boxes = if (on) it.boxes + id else it.boxes - id) } }) }
                             if (boxes.any { it.trouble != null }) OutlineButton("Sign in again") { Links.wanted.value = Place.Mail(boxes.first { it.trouble != null }.id) }
                         }
-                        Panel { SwitchRow("Photos and files", "Add some yourself after it gathered", s.photos) { on -> set { it.copy(photos = on) } } }
+                        // Your calendar, off until turned on; the system asks for it on that tap. Shown only when a calendar can be read.
+                        if (s.trip && CalendarHub.hasReadable(ctx)) Panel { SwitchRow(app.caboose.folders.TripSetup.CALENDAR, app.caboose.folders.TripSetup.CALENDAR_NOTE, s.calendar) { on ->
+                            if (!on) set { it.copy(calendar = false) }
+                            else scope.launch { if (CalendarAccess.ensure(ctx, attended = true) || CalendarHub.all(ctx).isNotEmpty() || CalendarHub.protonLinks(ctx).isNotEmpty()) set { it.copy(calendar = true) } }
+                        } }
+                        Panel { SwitchRow("Photos and files", "Add your own once the folder is made.", s.photos) { on -> set { it.copy(photos = on) } } }
                     }
-                    else -> {
+                    3 -> if (s.trip) {
+                        Display("Where to?", 28)
+                        Text("The line names no place. Caboose looks for bookings there.", style = T.body, color = C.text2)
+                        Field(s.place, "Where are you going?", label = "Where are you going?") { v -> set { it.copy(place = v.replace("\n", " ")) } }
+                        // Not sure yet gathers with no place: the bookings in the mail give it.
+                        OutlineButton("Not sure yet", Modifier.fillMaxWidth(), enabled = !busy) { FolderDesk.gather(ctx, s.copy(place = ""), tripSince) }
+                    } else {
                         Display("How far back?", 28)
                         Text(if (s.months == null && FolderSpan.of(s.about, today) != today.minusMonths(FolderSpan.USUAL.toLong())) "Chosen from what you wrote. Change it if you like." else "A year finds most repairs, claims and trips. Change it if you like.", style = T.body, color = C.text2)
                         Panel { FolderSpan.choices.forEachIndexed { i, m -> if (i > 0) Rule(); PickRow(FolderSpan.words(m), m == months) { set { it.copy(months = m) } } } }

@@ -193,6 +193,23 @@ object CalendarRead {
         android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE to "the user said maybe",
     )
 
+    /**
+     * The events from [from] to [to] for the frame of a trip, of the calendars that are on for Caboose. Read only when the person turned
+     * Your calendar on for the folder; nothing when no calendar answers.
+     */
+    suspend fun trip(ctx: Context, from: LocalDate, to: LocalDate, zone: ZoneId): List<app.caboose.folders.TripEvent> = withContext(Dispatchers.IO) {
+        runCatching {
+            val off = app.caboose.data.Prefs.get(ctx).value
+            val w = TimeWindow(from.atStartOfDay(zone), to.plusDays(1).atStartOfDay(zone))
+            val use = if (CalendarAccess.has(ctx)) calendars(ctx).filter { it.id !in off.calendarsOff } else emptyList()
+            val all = (if (use.isEmpty()) emptyList() else occurrences(ctx, w, use)) + CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, zone).first
+            all.filter { inside(it, w) && !it.free }.map { e ->
+                val a = first(e, zone); val b = if (e.allDay) dayAfter(e).minusDays(1) else Instant.ofEpochMilli(e.end).atZone(zone).toLocalDate()
+                app.caboose.folders.TripEvent(e.title, a, maxOf(a, b), e.place, whole = e.allDay || b > a)
+            }
+        }.getOrDefault(emptyList())
+    }
+
     /** The calendars the calendar app shows. One that is hidden there is not read and not offered. */
     fun calendars(ctx: Context): List<PhoneCalendar> {
         val cols = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME)

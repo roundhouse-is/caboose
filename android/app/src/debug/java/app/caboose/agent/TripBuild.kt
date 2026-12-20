@@ -21,7 +21,8 @@ import java.time.ZoneId
 
 /**
  * Debug builds only: invented trip receipts and expenses for screenshots from launch extras `seed_trip` (`before`, `after`, or `frame` for
- * a trip of three stops with its frame, or `start` for step 1 of a new folder with the line of a trip)
+ * a trip of three stops with its frame, or `start` for step 1 of a new folder with the line of a trip, `calendar` and `where` for steps 2 and 3 of a
+ * new trip, `when` for a trip whose card asks When?, `known` for one whose card brings the days once)
  * and `seed_trip_theme` (`light` or `dark`). All data is invented. Returns the folder id to open.
  */
 object TripBuild {
@@ -56,7 +57,7 @@ object TripBuild {
     }
 
     fun read(intent: Intent): Pair<String, String?>? =
-        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame", "start") }
+        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame", "start", "calendar", "where", "when", "known") }
             ?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
 
     fun apply(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
@@ -73,11 +74,32 @@ object TripBuild {
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         fdao.allOnce().filter { it.name == NAME || it.name == FRAME }.forEach { fdao.drop(it.id) }
         if (mode == "frame") return@runBlocking frame(ctx, now)
+        if (mode == "known") {
+            // The person said Not sure yet, and the bookings now give the days, so the card comes back once.
+            val id = frame(ctx, now)
+            fdao.setTrip(id, app.caboose.folders.TripData.of(fdao.allOnce().first { it.id == id }.trip).copy(unsure = true).text)
+            return@runBlocking id
+        }
         if (mode == "start") {
             // The town is invented, so the geocoder is told it.
             FolderDesk.places = { _, w -> w == "Selvhaven" }
             FolderDesk.start.value = app.caboose.folders.FolderStart(about = "Selvhaven trip December 2026")
             return@runBlocking 0L
+        }
+        if (mode == "calendar") {
+            // Step 2 of a trip whose line names its town: Your calendar, off, and two steps.
+            FolderDesk.places = { _, w -> w == "Selvhaven" }
+            FolderDesk.start.value = app.caboose.folders.FolderStart(step = 2, about = "Selvhaven trip December 2026", trip = true)
+            return@runBlocking 0L
+        }
+        if (mode == "where") {
+            FolderDesk.places = { _, _ -> false }
+            FolderDesk.start.value = app.caboose.folders.FolderStart(step = 3, about = "Trip", trip = true)
+            return@runBlocking 0L
+        }
+        if (mode == "when") {
+            // A trip after its first look with nothing that gives the days, so the card asks When?.
+            return@runBlocking fdao.insert(Folder(name = FRAME, given = "Trip", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.TRIP))
         }
         dao.deleteMessages("seed-trip"); dao.deleteConversation("seed-trip")
 

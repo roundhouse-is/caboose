@@ -320,8 +320,20 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { dao.setState(id, Folder.CLOSED) } }
             val clock = if (trip != null) rememberNow() else null
             val tripData = remember(f.trip) { TripData.of(f.trip) }
+            val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.
-            val frame = remember(state, f.trip, f.kind, f.shown, today) { if ((trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not && mailsRead != null && entriesRead != null) state.frame(tripData, f.shown, today) else null }
+            val bare = remember(state, f.trip, f.kind, f.shown, today) { if (framed && mailsRead != null && entriesRead != null) state.frame(tripData, f.shown, today) else null }
+            // The calendar is read only with the person's switch for this folder, and only inside the days of the frame.
+            val events by produceState(emptyList<app.caboose.folders.TripEvent>(), tripData.calendar, bare?.first, bare?.last) {
+                val a = bare?.first; val b = bare?.last ?: a
+                value = if (tripData.calendar && a != null && b != null) app.caboose.calendar.CalendarRead.trip(ctx, a, b, java.time.ZoneId.systemDefault()) else emptyList()
+            }
+            val frame = remember(bare, events) { if (events.isEmpty() || !framed) bare else state.frame(tripData, f.shown, today, events) }
+            val card = remember(frame, tripData, f.checkedAt) { if (closed || !framed) null else app.caboose.folders.TripSetup.card(tripData, frame, f.checkedAt > 0) }
+            if (card != null) TripSetupCard(card, frame, today, onDays = { a, b -> scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(from = a, to = b)); if (snack.offerUndo(ctx, "The trip's days are set.")) FolderDesk.setTrip(ctx, id, old) } },
+                onUnsure = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(unsure = true)) } },
+                onKeep = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(returned = true)) } },
+                onChange = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(returned = true)) }; framing = true })
             // A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
             val receipts = remember(id) { mutableStateListOf<Pair<String, String>>() }
             LaunchedEffect(frame, closed) {
