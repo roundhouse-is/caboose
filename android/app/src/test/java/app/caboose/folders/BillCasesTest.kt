@@ -22,4 +22,21 @@ class BillCasesTest {
         assertEquals(o.str("id"), o.getValue("rows"), JsonArray(rows))
         assertEquals(o.str("id"), o.getValue("next").jsonArray.map { it.jsonPrimitive.long }, BillCases.next(cases, 3).map { it.id })
     }
+
+    @Test fun `a bill never takes the place of another`() {
+        fun paper(id: Long, at: Long) = FolderMail(id = id, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = "Scan", at = at, text = "Bill", place = FolderMail.IN, paper = FolderMail.CAMERA, readAt = at)
+        fun bill(id: Long, paper: Long, at: Long, payee: String, amount: String, due: String) = FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person",
+            words = FolderBill.pay(FolderBill.Info(payee, amount, "EUR")), due = due, quote = "Bill", source = FolderEntry.MAIL, sourceId = paper, at = at,
+            plan = Json.encodeToString(FolderBill.Info.serializer(), FolderBill.Info(payee, amount, "EUR", due)))
+        val first = bill(1, 1, 1_000, "Stromwerk Beispiel", "84.00", "2026-12-21"); val second = bill(2, 2, 5_000, "Funkwelle Mobil", "44.99", "2026-12-28")
+        val done = FolderEntry(id = 3, folderId = 1, kind = "event", label = FolderEntry.DONE, words = FolderState.did(second.words), quote = "Done", source = FolderEntry.SAID, sourceId = -6_000, at = 6_000, fix = FolderEntry.MINE, fixedAt = 6_000)
+        val zone = java.time.ZoneOffset.UTC; val today = LocalDate.parse("2026-12-19")
+        val papers = listOf(paper(1, 1_000), paper(2, 5_000)); val same = { _: FolderEntry, _: FolderEntry -> true }
+        val cases = BillCases.of(FolderState(papers, FolderState.settle(listOf(first, done, second), papers, zone, same), zone), zone, today).associateBy { it.id }
+        assertEquals(setOf(1L, 2L), cases.keys)
+        assertEquals("Due Mon 21 Dec", cases.getValue(1).state)
+        assertEquals("Paid 1 Jan 1970, you said", cases.getValue(2).state)
+        val unpaid = BillCases.of(FolderState(papers, FolderState.settle(listOf(first, second), papers, zone, same), zone), zone, today).map { it.state }
+        assertEquals(listOf("Due Mon 21 Dec", "To pay"), unpaid)
+    }
 }

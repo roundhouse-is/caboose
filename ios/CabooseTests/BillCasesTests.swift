@@ -38,4 +38,22 @@ import Testing
         #expect(paid.map(\.state) == ["Paid 18 Dec, you said"])
         #expect(paid.map(\.open) == [false])
     }
+
+    /// The same as Android's "a bill never takes the place of another": a newer bill that was paid leaves an older one open, also when a model calls both the same task.
+    @Test func aBillNeverTakesThePlaceOfAnother() throws {
+        let zone = TimeZone(identifier: "Europe/Berlin")!, today = try #require(Day("2026-12-19"))
+        func bill(_ id: Int, _ mail: Int, _ at: Date, _ payee: String, _ amount: String, _ due: String) throws -> FolderEntry {
+            var e = FolderEntry(kind: .step, label: FolderBill.pay, words: "Pay \(payee), \(amount) EUR", quote: "Bill", mail: mail, at: at)
+            e.id = id; e.yours = true; e.due = due
+            e.plan = String(decoding: try JSONEncoder().encode(FolderBill.Info(payee: payee, amount: amount, currency: "EUR", due: due)), as: UTF8.self)
+            return e
+        }
+        func paper(_ id: Int, _ at: Date) -> FolderMail { var p = FolderMail(); p.id = id; p.subject = "Scan"; p.at = at; p.place = .inside; p.read = true; p.paper = .camera; return p }
+        let a1 = Moment(today.plus(days: -6), 600).date(zone), a2 = Moment(today.plus(days: -4), 600).date(zone), paidAt = Moment(today.plus(days: -1), 900).date(zone)
+        let first = try bill(1, 1, a1, "Stromwerk Beispiel", "84.00", "2026-12-21"), second = try bill(2, 2, a2, "Funkwelle Mobil", "44.99", "2026-12-28")
+        let done = FolderEntry(id: 3, kind: .event, label: FolderEntry.done, words: FolderState.did(second.words), quote: "Done", mail: 0, message: UUID(), at: paidAt, fix: .mine, fixed: paidAt)
+        let papers = [paper(1, a1), paper(2, a2)]
+        let cases = BillCases.of(FolderState(papers, FolderState.settle([first, done, second], papers, zone: zone, sameTask: { _, _ in true }), zone: zone), zone: zone, today: today)
+        #expect(Dictionary(uniqueKeysWithValues: cases.map { ($0.id, $0.state) }) == [1: "Due Mon 21 Dec", 2: "Paid 18 Dec, you said"])
+    }
 }

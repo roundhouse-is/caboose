@@ -357,9 +357,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 val to = follows[e.id]?.let(byMarked::get) ?: when (e.kind) {
                     "deadline" -> after(e).maxOfOrNull { it.at }?.let { t -> after(e).first { it.at == t } }
                     // A newer step of the person takes the place of an older one of theirs only when it is the same task.
-                    "step" -> {
+                    // A bill is its own case: paying one, or a newer bill, never closes another.
+                    "step" -> if (FolderBill.of(e) != null) null else {
                         val doneAfter = l.any { it.said && it.label == FolderEntry.DONE && it.at > e.at }
-                        fun replaces(n: FolderEntry) = !(e.who == "person" && n.who == "person") || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true
+                        fun replaces(n: FolderEntry) = FolderBill.of(n) == null && (!(e.who == "person" && n.who == "person") || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
                         after(e).filter(::replaces).maxOfOrNull { it.at }?.let { t -> after(e).filter(::replaces).first { it.at == t } }
                     }
                     // One that was over when the newer mail came has taken place.

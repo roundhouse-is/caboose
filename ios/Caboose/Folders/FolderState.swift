@@ -371,9 +371,11 @@ nonisolated struct FolderState: Sendable {
             case .deadline, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
             // A newer step of the person takes the place of an older one of theirs only when it is the same task.
             case .step:
+                // A bill is its own case: paying one, or a newer bill, never closes another.
+                if FolderBill.of(e) != nil { return nil }
                 let doneAfter = all.contains { $0.said && $0.label == FolderEntry.done && $0.at > e.at }
                 func replaces(_ n: FolderEntry) -> Bool {
-                    !(e.yours && n.yours) || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true
+                    FolderBill.of(n) == nil && (!(e.yours && n.yours) || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true)
                 }
                 let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
