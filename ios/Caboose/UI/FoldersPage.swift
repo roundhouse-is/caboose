@@ -8,6 +8,8 @@ struct FoldersPage: View {
     @Query(sort: \Folder.created, order: .reverse) private var all: [Folder]
     @State private var renaming: Folder?
     @State private var sharing: Folder?
+    @State private var back: Back?
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
 
     var body: some View {
         let orderIds = app.store.orderFolderIds()
@@ -26,7 +28,15 @@ struct FoldersPage: View {
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
         .navigationTitle("Folders").toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text("FOLDERS").voice(.display(24)).accessibilityLabel("Folders") } }
-        .sheet(item: $renaming) { f in FolderRenameSheet(folder: f) { _, _ in } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }).padding(.bottom, 8) }
+        }
+        .task(id: back?.id) {
+            if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil }
+        }
+        .sheet(item: $renaming) { f in
+            FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
+        }
         .sheet(item: $sharing) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
     }
 }
