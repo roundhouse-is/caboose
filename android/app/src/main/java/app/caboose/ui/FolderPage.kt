@@ -44,6 +44,7 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -145,6 +146,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
     var replying by rememberSaveable { mutableStateOf<Long?>(null) }
+    var moving by remember { mutableStateOf<MoveTarget?>(null) }
+    var moved by remember { mutableStateOf<FolderMoveReceipt?>(null) }
+    var movedSaid by remember { mutableStateOf("") }
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     LaunchedEffect(id, isHealth, lockShut) {
@@ -194,6 +198,22 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun reread(p: FolderMail) { if (rereading == null) scope.launch { rereading = p.id; try { FolderFiles.again(ctx, p)?.let { snack.showSnackbar(it) } } finally { rereading = null } } }
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
     fun notThese(l: List<FolderMail>) = away("Taken out of this folder") { w -> val old = w.decide(id, l.map { it.id }.toSet(), false); { it.undo(id, mails = old) } }
+    fun startMove(mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList(), title: String = "") { moving = moveTargetFor(mails, entries, title) }
+    fun finishMove(to: Folder?, newName: String? = null) {
+        val t = moving ?: return; moving = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                val w = FolderDesk.work(ctx)
+                if (to != null) w.move(id, t.mails, t.entries, to.id) else w.moveNew(id, t.mails, t.entries, newName.orEmpty())
+            }
+            if (r == null) { snack.showSnackbar("It could not be moved."); return@launch }
+            val health = withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(r.to)?.kind == Folder.HEALTH }
+            movedSaid = "Moved to ${r.toName}" + if (health) ". It will be locked with Your health." else ""
+            moved = r
+        }
+    }
+    fun undoMoved(r: FolderMoveReceipt) { moved = null; scope.launch { withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoMove(r) } } }
+    LaunchedEffect(moved) { if (moved != null) { kotlinx.coroutines.delay(15_000); moved = null } }
     val copies by remember(id) { dao.filed(id) }.collectAsStateWithLifecycle(emptyList())
     /** Deletes the folder, where it can be undone. With [there] its copies in the drive go as well, once the page is left. */
     fun delete(there: Boolean) { vm.was = read?.state ?: Folder.KEPT; scope.launch { if (there) dao.setGone(copies.map { it.id }, true); dao.setState(id, Folder.REMOVED) } }
@@ -307,7 +327,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
         ScreenBar(f?.shown ?: "Folder", calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
-            if (!gone) MoreMenu(listOfNotNull(
+            if (!gone) SheetMoreMenu(listOfNotNull(
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
                 else if (shopRole == app.caboose.shop.ShopPage.ORDER && hasMailbox) MsgAction("Keep track of this", note = "A folder of its own in Library") {
                     scope.launch {
@@ -350,7 +370,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "New mail comes in again") { reopen() }
                 else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, id) } },
-                MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", title = "Folder options")
+                MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", "Folder options")
         }
         // The page scrolls under the gesture bar, and its end stops above it.
         Column(Modifier.weight(1f).then(spot.top).verticalScroll(scroll).navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -412,7 +432,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
-            val does = RowActs(!closed, { state.mail(it)?.isPaper == true }, show, sure) { fixing = it.id }
+            val does = RowActs(!closed, { state.mail(it)?.isPaper == true }, show, sure, { fixing = it.id }, { e -> startMove(entries = listOf(e)) })
             val openChat: (Long) -> Unit = { msgId ->
                 scope.launch {
                     val cid = withContext(Dispatchers.IO) { AppDb.get(ctx).dao().message(msgId)?.conversationId }
@@ -587,7 +607,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val covered = if (isHealth) FolderTold.of(f).covered.toSet() else emptySet()
             fun referralFor(p: FolderMail): FolderEntry? = entries.firstOrNull { it.kind == "person" && it.label == "referral" && it.sourceId == p.id && !it.gone }
             val canFindOnPaper = isHealth && canSearchPractice && !closed
-            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, covered = covered,
+            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, move = { l -> startMove(mails = l) }, covered = covered,
                 findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
                 findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
             val hasDrive = remember(ctx) { app.caboose.folders.HealthBring.hasDriveProvider(ctx) }
@@ -602,19 +622,20 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
             ) { snack.showSnackbar(it) }
-            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
+            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
                     Column(Modifier.fillMaxWidth()) {
                         MailLines(m, FolderWords.why(m), Modifier.opens { open = m.id to "" })
-                        ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                        ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
                             OutlineButton("Not this", spoken = "Not this: ${m.subject}") { notThis(m) }
                             OutlineButton("Belongs here", spoken = "Belongs here: ${m.subject}") { FolderDesk.word(ctx, id) { it.decide(id, m.id, true) } }
                         }
                         // Another trip to the same place: the folder for it starts from the question's place and days.
-                        if (m.why.startsWith(FolderFit.OTHER)) OutlineButton("Start a folder for it", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth(), spoken = "Start a folder for it: ${m.subject}") {
+                        if (m.why.startsWith(FolderFit.OTHER)) OutlineButton("Start a folder for it", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp).fillMaxWidth(), spoken = "Start a folder for it: ${m.subject}") {
                             FolderDesk.start.value = FolderStart(about = TripSearch.startLine(m.why.removePrefix(FolderFit.OTHER)))
                         }
+                        OutlineButton("Move to another folder", Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth(), spoken = "Move to another folder: ${m.subject}") { startMove(mails = listOf(m)) }
                     }
                 }
             }
@@ -624,7 +645,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         }
     }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
+        if (moved != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
+            MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
+        }
     }
+    if (!healthLocked) moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
     if (!healthLocked && renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->
         renaming = false
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
@@ -761,8 +786,12 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
 }
 
 /** What the rows of entries can do. Nothing is changed in a closed folder. */
-private class RowActs(val open: Boolean, val paper: (FolderEntry) -> Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit) {
-    fun menu(e: FolderEntry) = (if (e.source != FolderEntry.MAIL) emptyList() else listOf(MsgAction(if (paper(e)) "Open its paper" else "Open its mail") { show(e) })) + if (open) listOf(MsgAction("Not right", note = "Correct it or take it out") { fix(e) }) else emptyList()
+private class RowActs(val open: Boolean, val paper: (FolderEntry) -> Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val move: (FolderEntry) -> Unit) {
+    fun menu(e: FolderEntry) = buildList {
+        if (e.source == FolderEntry.MAIL) add(MsgAction(if (paper(e)) "Open its paper" else "Open its mail") { show(e) })
+        add(MsgAction(if (e.source == FolderEntry.MAIL) "Move the mail it came from" else "Move to another folder", note = "Takes it and what it says to the folder you pick") { move(e) })
+        if (open) add(MsgAction("Not right", note = "Correct it or take it out") { fix(e) })
+    }
 }
 
 private fun opening(e: FolderEntry, paper: Boolean = false) = if (e.source == FolderEntry.LETTER) "put it right" else if (paper) "open its paper" else "open its mail"
@@ -771,9 +800,23 @@ internal fun Modifier.line() = fillMaxWidth().heightIn(min = 56.dp).padding(hori
 
 /** A row with the rest of what can be done with it behind one button at its end. */
 @Composable
-internal fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable (Modifier) -> Unit) = Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
-    Box(Modifier.weight(1f)) { row(Modifier) }
-    Box(Modifier.padding(top = 4.dp)) { MoreMenu(actions, C.text2, label) }
+internal fun WithMenu(actions: List<MsgAction>, label: String, row: @Composable (Modifier) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<MsgAction?>(null) }
+    LaunchedEffect(open) {
+        if (!open) {
+            val a = pending ?: return@LaunchedEffect
+            delay(350)
+            pending = null
+            a.run()
+        }
+    }
+    val title = label.removePrefix("More for the conversation ").removePrefix("More for the paper ").removePrefix("More for ")
+    Row(Modifier.fillMaxWidth().padding(end = 4.dp)) {
+        Box(Modifier.weight(1f)) { row(Modifier) }
+        Box(Modifier.padding(top = 4.dp)) { if (actions.isNotEmpty()) IconBtn(Ic.More, label, C.text2) { open = true } }
+    }
+    if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; pending = a })
 }
 
 @Composable

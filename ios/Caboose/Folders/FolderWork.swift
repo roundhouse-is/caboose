@@ -7,6 +7,24 @@ struct FolderModel { let room: Int, ask: (_ system: String, _ user: String) asyn
 /// One message of a chat, for a folder. Only those of the person can become entries. `text` holds no file and no quoted answer.
 struct ChatLine: Equatable { let id: UUID, at: Date, text: String, mine: Bool }
 
+/// What one folder was before a move, enough to put it back exactly.
+struct FolderMoveSide {
+    let name: String, given: String, said: String, state: Folder.State, toldText: String
+    let mails: [FolderMail], entries: [FolderEntry], next: Int, seen: Date?
+    init(_ f: Folder) {
+        name = f.name; given = f.given; said = f.said; state = f.state; toldText = f.toldText
+        mails = f.mails; entries = f.entries; next = f.next; seen = f.seen
+    }
+}
+
+/// What a move changed on both sides, enough to put either back exactly.
+struct FolderMoveReceipt {
+    let from: UUID, to: UUID, fromName: String, toName: String
+    let oldFrom: FolderMoveSide
+    let oldTo: FolderMoveSide?
+    let createdTo: Bool, removedTo: Bool
+}
+
 /// Finds the mails of a matter, reads them, and keeps the folder in line with what was read. What the person decides is done at once, also
 /// while a mailbox or a model is asked, so every step here looks at the folder as it is now.
 struct FolderWork {
@@ -678,6 +696,129 @@ struct FolderWork {
         let now = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         return old.filter { now[$0.id] != $0 }
     }
+
+    // MARK: Moving by hand
+
+    /// Moves the chosen `mails` and `entries` from `from` to `to`, as the person asked. A mail leaves a copy out in its old folder, with the rest
+    /// of its thread, and goes in in the new one with its papers and the entries that came with it. Nil when there is nothing to move or the
+    /// health lock keeps it where it is.
+    func move(from: Folder, mails: [Int] = [], entries: [Int] = [], to: Folder, createdTo: Bool = false) -> FolderMoveReceipt? {
+        guard from.id != to.id, from.state != .removed, to.state != .removed else { return nil }
+        // A health paper stays behind the lock: nothing of Your health goes to another folder.
+        if from.isHealth && !to.isHealth { return nil }
+        let fromMails = from.mails, toMails = to.mails, fromEntries = from.entries, toEntries = to.entries
+        let byId = Dictionary(fromMails.map { ($0.id, $0) }) { a, _ in a }
+        var explicitMails = Set<Int>(), explicitPapers = Set<Int>(), directEntries = Set<Int>()
+        for id in mails {
+            guard let m = byId[id] else { continue }
+            if m.isPaper {
+                if m.added { explicitPapers.insert(id) } else if let part = m.part, byId[part] != nil { explicitMails.insert(part) } else { explicitPapers.insert(id) }
+            } else { explicitMails.insert(id) }
+        }
+        for id in entries {
+            guard let e = fromEntries.first(where: { $0.id == id }) else { continue }
+            if !e.said && !e.added && e.mail > 0 {
+                guard let m = byId[e.mail] else { directEntries.insert(id); continue }
+                if m.isPaper {
+                    if m.added { explicitPapers.insert(m.id) } else if let part = m.part, byId[part] != nil { explicitMails.insert(part) } else { explicitPapers.insert(m.id) }
+                } else { explicitMails.insert(m.id) }
+            } else { directEntries.insert(id) }
+        }
+        guard !explicitMails.isEmpty || !explicitPapers.isEmpty || !directEntries.isEmpty else { return nil }
+        // The rest of the thread goes out of the old folder with a moved mail.
+        var thread = explicitMails, threadIds = Set(explicitMails.flatMap { FolderFit.ids(byId[$0]!) })
+        var grew = true
+        while grew {
+            grew = false
+            for m in fromMails where !m.isPaper && !thread.contains(m.id) {
+                let ids = FolderFit.ids(m)
+                if ids.contains(where: threadIds.contains) { thread.insert(m.id); threadIds.formUnion(ids); grew = true }
+            }
+        }
+        var movedPapers = explicitPapers
+        for m in fromMails where m.isPaper {
+            if let part = m.part, explicitMails.contains(part) { movedPapers.insert(m.id) }
+        }
+        var movedEntriesAll = directEntries
+        for e in fromEntries where !e.said && !e.added && e.mail > 0 {
+            if explicitMails.contains(e.mail) || movedPapers.contains(e.mail) || thread.contains(e.mail) && explicitMails.contains(e.mail) { movedEntriesAll.insert(e.id) }
+        }
+        guard !explicitMails.isEmpty || !movedPapers.isEmpty || !directEntries.isEmpty else { return nil }
+
+        var oldMails = fromMails
+        for i in oldMails.indices where !oldMails[i].isPaper && thread.contains(oldMails[i].id) {
+            oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil
+        }
+        for i in oldMails.indices where oldMails[i].isPaper {
+            if let part = oldMails[i].part, thread.contains(part) { oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil }
+        }
+        var newMails = toMails, newEntries = toEntries
+        var idMap: [Int: Int] = [:], paperMap: [Int: Int] = [:]
+        for id in explicitMails {
+            guard let m = byId[id] else { continue }
+            if let existing = newMails.first(where: { !$0.isPaper && $0.place == .inside && FolderFit.same($0) == FolderFit.same(m) }) {
+                idMap[id] = existing.id
+            } else {
+                var copy = m
+                copy.id = to.numbered(); copy.place = .inside; copy.byPerson = true; copy.why = nil
+                idMap[id] = copy.id
+                newMails.append(copy)
+            }
+        }
+        for pid in movedPapers {
+            guard let p = byId[pid] else { continue }
+            if let existing = newMails.first(where: { $0.isPaper && ((p.added && $0.added && FolderFit.same($0) == FolderFit.same(p)) || (!p.added && !$0.added && !$0.messageId.isEmpty && $0.messageId == p.messageId)) }) {
+                paperMap[pid] = existing.id; continue
+            }
+            var copy = p
+            copy.id = to.numbered(); copy.place = .inside; copy.byPerson = true; copy.why = nil
+            copy.part = p.part.flatMap { part in idMap[part] ?? (explicitMails.contains(part) ? idMap[part] : nil) }
+            if p.added { copy.part = nil }
+            paperMap[pid] = copy.id
+            newMails.append(copy)
+        }
+        let movedEntries = fromEntries.filter { movedEntriesAll.contains($0.id) }.map { e -> FolderEntry in
+            var x = e
+            if !e.said && !e.added && e.mail > 0 { x.mail = idMap[e.mail] ?? paperMap[e.mail] ?? e.mail }
+            return x
+        }
+        let movedIds = Set(movedEntries.map(\.id))
+        newEntries += movedEntries
+        let keptEntries = fromEntries.filter { !movedIds.contains($0.id) }
+        // What a Later moved with a step follows its key to the new folder.
+        var fromTold = from.told, toTold = to.told
+        let keys = Dictionary(uniqueKeysWithValues: fromTold.moved.filter { k, _ in k.split(separator: ":").contains { Int($0).map(movedIds.contains) == true } })
+        fromTold.moved = fromTold.moved.filter { !keys.keys.contains($0.key) }
+        for (k, v) in keys { toTold.moved[k] = v }
+        let oldFrom = FolderMoveSide(from), oldTo = FolderMoveSide(to)
+        from.mails = oldMails; from.entries = keptEntries; from.told = fromTold; from.said = ""
+        to.mails = newMails; to.entries = newEntries; to.told = toTold; to.said = ""
+        save()
+        return FolderMoveReceipt(from: from.id, to: to.id, fromName: from.shown, toName: to.shown, oldFrom: oldFrom, oldTo: oldTo, createdTo: createdTo, removedTo: false)
+    }
+
+    /// Moves some items into a new folder, named from what was picked unless `name` says otherwise.
+    func moveNew(from: Folder, mails: [Int] = [], entries: [Int] = [], name: String = "") -> FolderMoveReceipt? {
+        let pickedMails = mails.compactMap { id in from.mails.first { $0.id == id } }
+        let pickedEntries = entries.compactMap { id in from.entries.first { $0.id == id } }
+        let to = empty(name.isBlank ? FolderName.of(pickedMails, pickedEntries) : name)
+        guard let r = move(from: from, mails: mails, entries: entries, to: to, createdTo: true) else { store.context.delete(to); save(); return nil }
+        return r
+    }
+
+    /// Puts both folders back as they were before `r`.
+    func undoMove(_ r: FolderMoveReceipt) {
+        let from = store.folder(r.from), to = store.folder(r.to)
+        if r.createdTo {
+            if let from { from.restoreMove(name: r.oldFrom.name, given: r.oldFrom.given, said: r.oldFrom.said, state: r.oldFrom.state, toldText: r.oldFrom.toldText, mails: r.oldFrom.mails, entries: r.oldFrom.entries, next: r.oldFrom.next, seen: r.oldFrom.seen) }
+            if let to { store.context.delete(to) }
+        } else {
+            if let from { from.restoreMove(name: r.oldFrom.name, given: r.oldFrom.given, said: r.oldFrom.said, state: r.oldFrom.state, toldText: r.oldFrom.toldText, mails: r.oldFrom.mails, entries: r.oldFrom.entries, next: r.oldFrom.next, seen: r.oldFrom.seen) }
+            if let to, let o = r.oldTo { to.restoreMove(name: o.name, given: o.given, said: o.said, state: o.state, toldText: o.toldText, mails: o.mails, entries: o.entries, next: o.next, seen: o.seen) }
+        }
+        save()
+    }
+
     /// The person gives the folder `name`, or nil for Caboose's own name. Gives what `given` was, for Undo. The app's `name` is never touched.
     @discardableResult func rename(_ f: Folder, _ name: String?) -> String {
         let old = f.given

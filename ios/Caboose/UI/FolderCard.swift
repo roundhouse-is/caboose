@@ -121,6 +121,12 @@ enum FolderWords {
             closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil)
         return FolderShelfRules.stands(item, today: today.iso, short: short)
     }
+    /// The short line in the move sheet, where the row has little room.
+    static func standsShort(_ f: Folder, _ s: FolderState) -> String {
+        if f.state == .closed { return "Closed folder" }
+        if let n = s.next { return n.yours ? "Your turn" : "Their turn" }
+        return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "Folder"
+    }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
 

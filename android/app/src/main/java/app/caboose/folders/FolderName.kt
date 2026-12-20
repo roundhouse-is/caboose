@@ -50,6 +50,17 @@ object FolderName {
     /** The counter, shown from [COUNTER_FROM] signs on. */
     fun counter(raw: String): String? { val n = typed(raw).length; return if (n >= COUNTER_FROM) "$n of $LIMIT" else null }
 
+
+    /** A name for a new folder made from picked mails or entries, from the newest mail's subject or the newest entry's words. */
+    fun of(mails: List<FolderMail>, entries: List<FolderEntry> = emptyList()): String {
+        val raw = mails.filter { !it.isPaper }.maxByOrNull { it.at }?.subject
+            ?: mails.maxByOrNull { it.at }?.subject
+            ?: entries.maxByOrNull { it.at }?.words
+            ?: ""
+        val clean = normalized((if (mails.isNotEmpty() || entries.isEmpty()) "" else "") + raw.replace(Regex("^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\\s*(?:\\[\\d+])?:\\s*)+", RegexOption.IGNORE_CASE), "").trim())
+        return clean.ifEmpty { "New folder" }
+    }
+
     /** What `given` holds for [raw]: empty when that is the app's own name or no name at all. */
     fun givenFor(raw: String, folder: Folder): String {
         val name = normalized(raw)

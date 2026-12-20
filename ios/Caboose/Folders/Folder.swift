@@ -98,6 +98,11 @@ import SwiftData
         settle()
     }
     func saw(_ news: Date) { seen = max(seen ?? news, news); fresh = FolderState.fresh(mails, seen).count }
+    /// Puts back what a move changed, for Undo.
+    func restoreMove(name: String, given: String, said: String, state: Folder.State, toldText: String, mails: [FolderMail], entries: [FolderEntry], next: Int, seen: Date?) {
+        self.name = name; self.given = given; self.said = said; self.state = state; self.toldText = toldText
+        self.mails = mails; self.entries = entries; self.next = next; self.seen = seen
+    }
     func numbered() -> Int { defer { next += 1 }; return next }
 }
 

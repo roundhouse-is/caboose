@@ -123,7 +123,7 @@ struct SearchBox: View {
         }
         // The bar stays a bar: from here its words stop growing, so the whole placeholder fits in two lines.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.leading, 16).padding(.trailing, words.isEmpty ? 16 : 4).padding(.vertical, 2).frame(minHeight: 48)
+        .padding(.leading, 16).padding(.trailing, words.isEmpty ? 16 : 4).padding(.vertical, type.isAccessibilitySize ? 10 : 2).frame(minHeight: 48)
         .background(Ink.surface, in: .rect(cornerRadius: 24, style: .circular)).overlay { RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(active ? Ink.text : Ink.edge, lineWidth: 2) }
         .contentShape(.rect).onTapGesture { if let focus { focus.wrappedValue = true } else { own = true } }
     }
@@ -209,28 +209,38 @@ private struct Choosing: ViewModifier {
     let title: String, note: String?, choices: () -> [Choice]
     @State private var next: (() -> Void)?
     @State private var high: CGFloat = 300
+    @State private var headerHigh: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
         // What was chosen starts when this sheet is gone, because it may show one of its own.
         content.sheet(isPresented: $shown) { let act = next; next = nil; act?() } content: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(alignment: .top, spacing: 8) {
-                        // Larger than this a long word no longer fits into the line and would be broken.
-                        Text(title).voice(.title).dynamicTypeSize(...DynamicTypeSize.accessibility2).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            VStack(spacing: 0) {
+                VStack(spacing: 10) {
+                    Capsule().fill(Ink.edge).frame(width: 36, height: 5).padding(.top, 10).accessibilityHidden(true)
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(title).voice(.title).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         Button("Close", systemImage: "xmark") { shown = false }.labelStyle(.iconOnly).font(.system(size: 20, weight: .bold)).foregroundStyle(Ink.text).target()
                     }
-                    if let note { Text(note).voice(.body).textSelection(.enabled) }
-                    let all = choices()
-                    if !all.isEmpty { VStack(spacing: 0) { ForEach(all) { c in if c.id != all[0].id { Rule() }; row(c) } }.card(Ink.edge) }
+                    .padding(.horizontal, 20).padding(.bottom, 8)
                 }
-                .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
+                .background(Ink.ground)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHigh = $0 }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let note { Text(note).voice(.body).textSelection(.enabled) }
+                        let all = choices()
+                        if !all.isEmpty { VStack(spacing: 0) { ForEach(all) { c in if c.id != all[0].id { Rule() }; row(c) } }.card(Ink.edge) }
+                    }
+                    .padding(.horizontal, 20).padding(.bottom, 16)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
+                }
+                .clipped()
+                // The detent includes the bottom safe area; the ground inset keeps rows clear of the home indicator while they scroll.
+                .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
             }
-            // The detent includes the bottom safe area; the ground inset keeps rows clear of the home indicator while they scroll.
-            .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true).grounded()
+            .grounded()
             // At large text the list opens full height and flashes its scroll bar.
-            .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(high)]).presentationBackground(Ink.ground).presentationDragIndicator(.visible)
+            .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(headerHigh + high)]).presentationBackground(Ink.ground).presentationDragIndicator(.hidden)
         }
     }
     @ViewBuilder private func row(_ c: Choice) -> some View {
@@ -250,7 +260,7 @@ struct ChoiceLine: View {
         HStack(spacing: 14) {
             // In large text the words need the line.
             if !type.isAccessibilitySize, let i = choice.icon { Image(systemName: i).foregroundStyle(choice.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
-            VStack(alignment: .leading, spacing: 2) { Text(choice.label).voice(.body, choice.red ? Ink.redText : choice.dim ? Ink.faint : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
+            VStack(alignment: .leading, spacing: 4) { Text(choice.label).voice(.strong, choice.red ? Ink.redText : choice.dim ? Ink.faint : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             if choice.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
         }

@@ -92,7 +92,7 @@ internal fun ExpensesPart(
             val uncounted = remember(items) { items.count { it.needsCompare } }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Section("Expenses", Modifier.weight(1f))
-                if (!closed) TextAction("Add", C.accentText, "Add an expense", onAddExpense)
+                if (!closed) TextAction("Add", C.text, "Add an expense", onAddExpense)
             }
             Panel {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -205,7 +205,7 @@ private fun ExpenseRow(item: FolderExpenses.ExpenseItem, closed: Boolean, onFix:
                 Text(amountText, style = T.bold, color = if (item.needsCompare) C.amberText else C.text)
             }
         }
-        val meta = listOf(item.paidWith, item.sourceLabel, item.duplicateNote).filter { it.isNotBlank() }.joinToString(" · ")
+        val meta = listOf(item.paidWith, item.sourceLabel.takeUnless { it.equals(item.merchant, ignoreCase = true) }.orEmpty(), item.duplicateNote).filter { it.isNotBlank() }.joinToString(" · ")
         if (meta.isNotBlank()) Text(meta, style = T.small, color = C.text2)
         if (item.needsCompare) {
             Text(

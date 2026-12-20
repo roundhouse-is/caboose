@@ -1,0 +1,159 @@
+package app.caboose.folders
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Moving a mail, a conversation, a paper or a said entry to another folder, and its Undo. The same cases on the iPhone. */
+class FolderMoveTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val day = LocalDate.of(2026, 12, 14).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private fun folder(id: Long, name: String, state: String = Folder.KEPT, told: String = "") =
+        Folder(id = id, name = name, state = state, createdAt = 1000L + id, checkedAt = 1000L, said = Folder.NONE, told = told)
+
+    private fun mail(id: Long, folder: Long = 1, from: String = "service@garage-nordlicht.example", subject: String = "Service due for CA-8841",
+        messageId: String = "<garage@nordlicht.example>", refs: String = "", at: Long = day) =
+        FolderMail(id = id, folderId = folder, account = "1", box = "all", uid = id, messageId = messageId, refs = refs,
+            sender = from, senderName = "Garage Nordlicht", subject = subject, at = at, text = "Your car CA-8841 is due for service.",
+            place = FolderMail.IN, fits = "yes", readAt = at, filesAt = at)
+
+    private fun work(dao: FakeFolders): FolderWork = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { day }, zone)
+
+    @Test fun movedMailTakesItsEntriesAndPapers() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+        val m = mail(10)
+        val paper = FolderMail(id = 11, folderId = 1, account = "1", box = "all", uid = 11, messageId = "<invoice@nordlicht.example>",
+            sender = m.sender, senderName = m.senderName, subject = "Invoice 4471.pdf", at = day, text = "Invoice 4471",
+            place = FolderMail.IN, fits = "yes", readAt = day, paper = FolderMail.ATTACHED, part = 10, file = 100)
+        dao.insertMails(listOf(m, paper))
+        dao.insertFile(FolderFile(id = 100, folderId = 1, mailId = 11, name = "Invoice 4471.pdf", mime = FolderFile.PDF, size = 10))
+        val corrected = FolderEntry(id = 20, folderId = 1, kind = "money", label = "paid", words = "Garage Nordlicht", value = "120.00 EUR",
+            quote = "Total paid: 120.00 EUR.", source = FolderEntry.MAIL, sourceId = 10, at = day, fix = FolderEntry.MINE, fixedAt = 50,
+            was = "100.00 EUR", plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "2026-12-14", merchant = "Garage Nordlicht")))
+        val fromPaper = FolderEntry(id = 21, folderId = 1, kind = "number", label = "invoice", words = "Invoice number", value = "4471",
+            quote = "Invoice 4471", source = FolderEntry.MAIL, sourceId = 11, at = day)
+        val said = FolderEntry(id = 22, folderId = 1, kind = "event", words = "Called the garage", quote = "I called them",
+            source = FolderEntry.SAID, sourceId = 7, at = day, fix = FolderEntry.MINE, fixedAt = day)
+        dao.insertEntries(listOf(corrected, fromPaper, said))
+
+        val r = work(dao).move(from = 1, mails = listOf(10L), entries = emptyList(), to = 2)
+        assertNotNull(r)
+        val oldMail = dao.mailsOnce(1).single { it.id == 10L }
+        assertEquals(FolderMail.OUT, oldMail.place); assertTrue(oldMail.byPerson)
+        val newMail = dao.mailsOnce(2).single { it.messageId == "<garage@nordlicht.example>" }
+        assertNotEquals(10L, newMail.id)
+        assertEquals(2L, newMail.folderId); assertEquals(FolderMail.IN, newMail.place); assertTrue(newMail.byPerson); assertEquals(day, newMail.readAt)
+        val movedPaper = dao.mailsOnce(2).single { it.id == 11L }
+        assertEquals(2L, movedPaper.folderId); assertEquals(newMail.id, movedPaper.part)
+        assertEquals(2L, dao.allFiles().single { it.id == 100L }.folderId)
+        val movedEntries = dao.entriesOnce(2).associateBy { it.id }
+        assertEquals(setOf(20L, 21L), movedEntries.keys)
+        assertEquals("100.00 EUR", movedEntries.getValue(20L).was); assertEquals(FolderEntry.MINE, movedEntries.getValue(20L).fix)
+        assertTrue(dao.entriesOnce(1).none { it.id in setOf(20L, 21L) })
+        assertEquals(1L, dao.entriesOnce(1).single { it.id == 22L }.folderId)
+        assertTrue("its sentences are written again", dao.one(1)!!.said.isEmpty() && dao.one(2)!!.said.isEmpty())
+    }
+
+    @Test fun aReplyFollowsTheMovedThread() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+        dao.insertMails(listOf(mail(10)))
+        assertNotNull(work(dao).move(1, listOf(10L), emptyList(), 2))
+        val oldKey = FolderKey.of(dao.mailsOnce(1)); val newKey = FolderKey.of(dao.mailsOnce(2))
+        val reply = mail(20, folder = 0, from = "mara@example.test", subject = "Re: Service due for CA-8841",
+            messageId = "<reply@post.example>", refs = "<garage@nordlicht.example>").copy(own = true, place = FolderMail.WAITS, fits = "")
+        assertEquals(FolderMail.OUT, FolderFit.place(reply, oldKey, listOf(newKey)).first)
+        assertEquals(FolderMail.IN, FolderFit.place(reply, newKey, listOf(oldKey)).first)
+    }
+
+    @Test fun senderLeavesWithItsLastMail() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+        dao.insertMails(listOf(mail(10)))
+        assertNotNull(work(dao).move(1, listOf(10L), emptyList(), 2))
+        val oldKey = FolderKey.of(dao.mailsOnce(1)); val newKey = FolderKey.of(dao.mailsOnce(2))
+        assertFalse(FolderFit.sender("service@garage-nordlicht.example") in oldKey.senders)
+        assertTrue(FolderFit.sender("service@garage-nordlicht.example") in newKey.senders)
+        val fresh = mail(21, folder = 0, subject = "Your car is ready", messageId = "<later@nordlicht.example>").copy(place = FolderMail.WAITS, fits = "yes")
+        assertEquals(FolderMail.WAITS to FolderFit.SENDER, FolderFit.place(fresh, oldKey, listOf(newKey)))
+        assertEquals(FolderMail.IN, FolderFit.place(fresh, newKey, listOf(oldKey)).first)
+    }
+
+    @Test fun laterOfAMovedStepMovesToo() = runBlocking {
+        val dao = FakeFolders()
+        val told = FolderTold.write(FolderTold(moved = mapOf("turn:30:2026-12-20" to "2026-12-21", "turn:99:2026-12-20" to "2026-12-21")))
+        dao.insert(folder(1, "Trip to Lyon", told = told)); dao.insert(folder(2, "Car service"))
+        val step = FolderEntry(id = 30, folderId = 1, kind = "step", words = "Send the invoice", who = "person", due = "2026-12-20",
+            quote = "Please send the invoice by 20 December.", source = FolderEntry.ADDED, sourceId = 0, at = day, fix = FolderEntry.MINE, fixedAt = day)
+        dao.insertEntries(listOf(step))
+        assertNotNull(work(dao).move(1, emptyList(), listOf(30L), 2))
+        val moved = dao.entriesOnce(2).single { it.id == 30L }
+        assertEquals(FolderEntry.ADDED, moved.source); assertEquals("2026-12-20", moved.due)
+        val newTold = FolderTold.of(dao.one(2)!!); val oldTold = FolderTold.of(dao.one(1)!!)
+        assertEquals("2026-12-21", newTold.moved["turn:30:2026-12-20"])
+        assertNull(oldTold.moved["turn:30:2026-12-20"])
+        assertEquals("2026-12-21", oldTold.moved["turn:99:2026-12-20"])
+    }
+
+    @Test fun expenseTotalsFollowTheMove() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+        val expense = FolderEntry(id = 40, folderId = 1, kind = "money", label = "paid", words = "Garage Nordlicht", value = "120.00 EUR",
+            quote = "Total paid: 120.00 EUR.", source = FolderEntry.ADDED, sourceId = 0, at = day, fix = FolderEntry.MINE, fixedAt = day,
+            plan = FolderExpenses.encodeInfo(ExpenseInfo(day = "2026-12-14", merchant = "Garage Nordlicht")))
+        dao.insertEntries(listOf(expense))
+        suspend fun totals(folder: Long) = FolderExpenses.totals(FolderExpenses.items(FolderState(dao.mailsOnce(folder), dao.entriesOnce(folder), zone), zone)).associate { it.currency to it.total }
+        assertEquals(mapOf("EUR" to BigDecimal("120.00")), totals(1))
+        assertNotNull(work(dao).move(1, emptyList(), listOf(40L), 2))
+        assertTrue(totals(1).isEmpty())
+        assertEquals(mapOf("EUR" to BigDecimal("120.00")), totals(2))
+    }
+
+    @Test fun undoPutsBothBack() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Trip to Lyon")); dao.insert(folder(2, "Car service"))
+        val m1 = mail(10); val m2 = mail(50, folder = 2, subject = "Car ready", messageId = "<ready@nordlicht.example>")
+        val p1 = FolderMail(id = 11, folderId = 1, account = "1", box = "all", uid = 11, messageId = "<inv@nordlicht.example>", sender = m1.sender,
+            senderName = m1.senderName, subject = "Invoice.pdf", at = day, text = "Invoice", place = FolderMail.IN, fits = "yes", readAt = day,
+            paper = FolderMail.ATTACHED, part = 10, file = 100)
+        dao.insertMails(listOf(m1, m2, p1))
+        dao.insertFile(FolderFile(id = 100, folderId = 1, mailId = 11, name = "Invoice.pdf", mime = FolderFile.PDF, size = 10))
+        val e1 = FolderEntry(id = 20, folderId = 1, kind = "money", label = "paid", words = "Garage", value = "120.00 EUR", quote = "Paid 120.00 EUR.",
+            source = FolderEntry.MAIL, sourceId = 10, at = day, fix = FolderEntry.MINE, fixedAt = 50, was = "100.00 EUR")
+        val e2 = FolderEntry(id = 22, folderId = 1, kind = "event", words = "Called the garage", quote = "I called them", source = FolderEntry.SAID,
+            sourceId = 7, at = day, fix = FolderEntry.MINE, fixedAt = day)
+        val e3 = FolderEntry(id = 30, folderId = 2, kind = "step", words = "Book service", quote = "Book the service", source = FolderEntry.ADDED,
+            sourceId = 0, at = day, fix = FolderEntry.MINE, fixedAt = day)
+        dao.insertEntries(listOf(e1, e2, e3))
+        suspend fun snap() = listOf(dao.one(1)!! to listOf(dao.mailsOnce(1).map { it.copy() }, dao.entriesOnce(1).map { it.copy() }, dao.allFiles().filter { it.folderId == 1L }.map { it.copy() }),
+            dao.one(2)!! to listOf(dao.mailsOnce(2).map { it.copy() }, dao.entriesOnce(2).map { it.copy() }, dao.allFiles().filter { it.folderId == 2L }.map { it.copy() }))
+        val before = snap()
+        val w = work(dao)
+        val r = w.move(1, listOf(10L), listOf(22L), 2)
+        assertNotNull(r)
+        w.undoMove(r!!)
+        val after = snap()
+        for ((i, pair) in before.withIndex()) {
+            val (f0, lists0) = pair; val (f1, lists1) = after[i]
+            assertEquals(f0, f1)
+            assertEquals(lists0[0], lists1[0]); assertEquals(lists0[1], lists1[1]); assertEquals(lists0[2], lists1[2])
+        }
+    }
+
+    @Test fun aHealthPaperStaysBehindTheLock() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(Folder(id = 1, name = "Your health", state = Folder.KEPT, createdAt = 1001, checkedAt = 1000, kind = Folder.HEALTH))
+        dao.insert(folder(2, "Trip to Lyon"))
+        val paper = mail(10).copy(folderId = 1, paper = FolderMail.SHARED, part = 0)
+        dao.insertMails(listOf(paper))
+        val w = work(dao)
+        assertNull("nothing leaves Your health", w.move(1, listOf(10L), emptyList(), 2))
+        assertEquals(1L, dao.mailsOnce(1).single().folderId)
+        assertNull("a paper into Your health stays there", w.move(2, emptyList(), emptyList(), 1))
+    }
+}

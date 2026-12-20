@@ -2,7 +2,9 @@ package app.caboose.ui
 
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -11,6 +13,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import app.caboose.agent.Fault
 import app.caboose.data.Message
 import app.caboose.audio.Speakable
@@ -41,7 +44,9 @@ internal suspend fun SnackbarHostState.offerUndo(ctx: Context, text: String): Bo
 
 /** Where [snack] shows. With large text the button goes below, so that the words keep the width. A message longer than the room can be scrolled. */
 @Composable
-internal fun PassingMessage(snack: SnackbarHostState, modifier: Modifier) = SnackbarHost(snack, modifier.verticalScroll(rememberScrollState())) { Snackbar(it, actionOnNewLine = bigText()) }
+internal fun PassingMessage(snack: SnackbarHostState, modifier: Modifier) = SnackbarHost(snack, modifier.verticalScroll(rememberScrollState())) {
+    Snackbar(it, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), actionOnNewLine = bigText(), shape = RoundedCornerShape(14.dp), containerColor = C.inv, contentColor = C.onInv, actionColor = C.onInv, actionContentColor = C.onInv)
+}
 
 /** What a screen reader says when an answer has come, or when none did. */
 internal fun spokenEnd(m: Message): String =

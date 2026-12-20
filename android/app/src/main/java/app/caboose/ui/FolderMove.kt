@@ -1,0 +1,196 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.AppDb
+import app.caboose.data.AppLock
+import app.caboose.data.Prefs
+import app.caboose.folders.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** What is being moved, and the words for the sheet and the line afterwards. */
+internal data class MoveTarget(val mails: List<Long> = emptyList(), val entries: List<Long> = emptyList(), val title: String, val note: String, val suggested: String)
+
+internal fun moveTargetFor(mails: List<FolderMail>, entries: List<FolderEntry> = emptyList(), title: String = ""): MoveTarget {
+    val first = mails.filter { !it.isPaper }.maxByOrNull { it.at } ?: mails.maxByOrNull { it.at }
+    val e = entries.maxByOrNull { it.at }
+    val name = when {
+        title.isNotBlank() -> title
+        first != null -> Conversations.subject(first.subject).ifBlank { first.subject.ifBlank { "Mail" } }
+        e != null -> e.words.ifBlank { FolderWords.label(e) }
+        else -> "Mail"
+    }
+    val note = when {
+        first != null && mails.size == 1 -> "${FolderWords.from(first)}, ${FolderWords.day(first.at)}"
+        first != null -> "${FolderWords.mails(mails.size)}, ${FolderWords.day(first.at)}"
+        e != null -> FolderWords.said(e).take(80)
+        else -> ""
+    }
+    return MoveTarget(mails.map { it.id }, entries.map { it.id }, name, note, FolderName.of(mails, entries))
+}
+
+private data class MoveFolderRow(val folder: Folder, val line: String, val needs: Boolean, val latest: Long)
+
+/**
+ * The one sheet for a move: open folders in the order of the Folders page, then the closed ones folded. The folder that the item is in is
+ * left out, and so are Your shopping and its order pages. Your health is there only while it is unlocked.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MoveSheet(fromId: Long, target: MoveTarget, onClose: () -> Unit, onMove: (Folder) -> Unit, onNew: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { FolderDesk.dao(ctx) }
+    val shop = remember { AppDb.get(ctx).shop() }
+    val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
+    val lockRevision = AppLock.revision
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf<List<MoveFolderRow>>(emptyList()) }
+    var closed by remember { mutableStateOf<List<MoveFolderRow>>(emptyList()) }
+    var showClosed by rememberSaveable { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(shelf, lockRevision, settings) {
+        val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
+        val usable = shelf.filter {
+            it.id != fromId && it.id !in excluded && (it.state == Folder.KEPT || it.state == Folder.CLOSED) &&
+                !(it.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx))
+        }
+        val loaded = withContext(Dispatchers.IO) {
+            usable.map { f ->
+                val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)
+                val state = FolderState(mails, entries)
+                MoveFolderRow(f, FolderWords.standsShort(f, state), state.next != null, mails.maxOfOrNull { it.at } ?: 0L)
+            }
+        }
+        open = loaded.filter { it.folder.state == Folder.KEPT }.sortedWith(compareByDescending<MoveFolderRow> { it.needs }.thenByDescending { it.latest })
+        closed = loaded.filter { it.folder.state == Folder.CLOSED }.sortedByDescending { it.latest }
+    }
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetTitle("Move to")
+                Text(target.title, style = T.small, color = C.text2)
+                if (naming) {
+                    Stencil("Name")
+                    Field(name, "Name", label = "Name") { name = FolderName.typed(it) }
+                    if (FolderName.counter(name) != null) Text(FolderName.counter(name)!!, style = T.small, color = C.text2)
+                    PrimaryButton("Create folder", Modifier.fillMaxWidth(), enabled = FolderName.normalized(name).isNotEmpty()) { onNew(FolderName.normalized(name)) }
+                    OutlineButton("Back to folders", Modifier.fillMaxWidth()) { naming = false }
+                } else {
+                    SheetRow("A new folder", "Named from what you move") { name = target.suggested; naming = true }
+                    open.forEach { row -> key(row.folder.id) {
+                        val extra = if (row.folder.kind == Folder.HEALTH) " It will be locked with Your health." else ""
+                        SheetRow(row.folder.shown, row.line + extra) { onMove(row.folder) }
+                    } }
+                    if (closed.isNotEmpty()) {
+                        Rule()
+                        SheetRow("Closed folders", "${closed.size} closed") { showClosed = !showClosed }
+                        if (showClosed) closed.forEach { row -> key(row.folder.id) {
+                            val extra = if (row.folder.kind == Folder.HEALTH) " It will be locked with Your health." else ""
+                            SheetRow(row.folder.shown, row.line + extra) { onMove(row.folder) }
+                        } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The sentence-case heading of a sheet, as the iPhone shows it. */
+@Composable
+internal fun SheetTitle(text: String) =
+    Text(text, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+
+/** The actions of a row on a sheet, as the iPhone shows them. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ActionSheet(title: String, actions: List<MsgAction>, onClose: () -> Unit, onRun: (MsgAction) -> Unit) {
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetTitle(title)
+                Panel {
+                    actions.forEachIndexed { i, a ->
+                        if (i > 0) Rule()
+                        Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = Role.Button) { onRun(a) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(a.label, style = T.bold, color = C.text)
+                            if (a.note.isNotEmpty()) Text(a.note, style = T.small, color = C.text2)
+                        }
+                    }
+                }
+                OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
+            }
+        }
+    }
+}
+
+/** The rest of a page's actions, behind one button, on the same sheet as the iPhone. */
+@Composable
+internal fun SheetMoreMenu(actions: List<MsgAction>, tint: Color, label: String, title: String) {
+    var open by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<MsgAction?>(null) }
+    LaunchedEffect(open) {
+        if (!open) {
+            val a = pending ?: return@LaunchedEffect
+            delay(350)
+            pending = null
+            a.run()
+        }
+    }
+    if (actions.isEmpty()) return
+    Box {
+        IconBtn(Ic.More, label, tint) { open = true }
+        if (open) ActionSheet(title, actions, onClose = { open = false }, onRun = { a -> open = false; pending = a })
+    }
+}
+
+/** The line after a move, with Undo and Open. At the largest text the buttons stand under the words on a solid ground. */
+@Composable
+internal fun MovedBar(said: String, onUndo: () -> Unit, onOpen: () -> Unit) {
+    Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), border = C.inv, fill = C.inv) {
+        if (large) Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(said, style = T.bold, color = C.onInv)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                TextAction("Undo", C.onInv) { onUndo() }
+                TextAction("Open", C.onInv) { onOpen() }
+            }
+        } else Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(said, style = T.bold, color = C.onInv, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 6.dp))
+            TextAction("Undo", C.onInv) { onUndo() }
+            TextAction("Open", C.onInv) { onOpen() }
+        }
+    }
+}

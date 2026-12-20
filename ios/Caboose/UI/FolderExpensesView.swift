@@ -69,7 +69,7 @@ struct FolderExpensesView: View {
         HStack {
             Stencil("Expenses").accessibilityAddTraits(.isHeader)
             Spacer()
-            if open { Button("Add") { onAddExpense() }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add an expense") }
+            if open { Button("Add") { onAddExpense() }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Add an expense") }
         }
         .padding(.top, 8)
         VStack(alignment: .leading, spacing: 4) {
@@ -123,7 +123,8 @@ struct FolderExpensesView: View {
                         Text(amountText).voice(.strong, item.needsCompare ? Ink.amberText : Ink.text)
                     }
                 }
-                let meta = [item.paidWith, item.sourceLabel, item.duplicateNote].filter { !$0.isBlank }.joined(separator: " · ")
+                let src = item.sourceLabel.caseInsensitiveCompare(item.merchant) == .orderedSame ? "" : item.sourceLabel
+                let meta = [item.paidWith, src, item.duplicateNote].filter { !$0.isBlank }.joined(separator: " · ")
                 if !meta.isEmpty { Text(meta).voice(.small, Ink.soft) }
                 if item.needsCompare {
                     Text(item.otherAmount.isEmpty ? "Compare: check the receipt amount" : "Compare: server read \(item.shown), photo shows \(item.otherAmount)")

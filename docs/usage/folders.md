@@ -88,6 +88,16 @@ Open **Rename** in the folder's menu, or long press its row in Library or over t
 
 A duplicate is compared without case and accents, against every other open or closed folder. The sheet says why a name cannot be saved, and the screen reader reads it. After saving, a bar at the bottom says "Renamed to Laptop repair." with **Undo** for a few seconds, and **Undo** puts the earlier name back. A name you give stays when later mail, papers or chats change what Caboose knows about the matter. The new name shows in the list, on the page, in search, in the card of a chat, in reminders and notices made after it, and in a shared PDF or backup. Words already written in old chats or mails stay as they were. **Use Caboose's name** works the same way and has its own **Undo**.
 
+## Move something by hand
+
+Every mail, conversation, paper or entry has **Move to another folder** in its menu, under **Not this**. An entry read from a mail says **Move the mail it came from**, and moves that mail with everything it says. Manual moves need no server and work in a closed folder too, from it and into it.
+
+The sheet lists **A new folder** first, then the open folders in the order of the Folders page, then **Closed folders** folded. The folder the item is in is left out. Your shopping and its order pages are left out, since they sort their own mails. Your health is in the list only while it is unlocked, and moving into it says "It will be locked with Your health."
+
+The moved mail leaves a copy out in its old folder together with the rest of its conversation. In the new folder it is in, with its papers and the entries that came with it, with your corrections and struck-through values as they were. Nothing is read again. A paper that came with a mail moves with its mail; a paper you put in by hand moves with its entries. An entry you said or added moves alone, with the sentence it came from unchanged. Both pages are drawn again from their entries, and what the folder knows follows: a later reply finds the moved conversation in its new folder, a sender leaves the old folder with their last mail, and a number now stands in the new folder.
+
+The line at the bottom says "Moved to Car service" with **Undo** and **Open**. **Undo** puts both folders back as they were, and nothing is learnt from the move. A paper in Your health stays behind the lock: nothing of Your health moves to another folder.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.

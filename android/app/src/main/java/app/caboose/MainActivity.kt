@@ -67,6 +67,7 @@ import app.caboose.agent.SelfHelpBuild
 import app.caboose.contacts.ContactsBuild
 import app.caboose.agent.HealthBuild
 import app.caboose.agent.TripBuild
+import app.caboose.agent.TidyBuild
 import app.caboose.agent.ProbeBuild
 import app.caboose.scan.ScannerBuild
 import app.caboose.scan.ScanWords
@@ -215,6 +216,8 @@ class MainActivity : ComponentActivity() {
         var tripSeed: String? = null
         var tripTheme: String? = null
         var scannerDest: String? = null
+        var tidySeed: String? = null
+        var tidyTheme: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -258,6 +261,10 @@ class MainActivity : ComponentActivity() {
             shopTheme = i.getStringExtra("seed_shop_theme")?.takeIf { it.isNotBlank() }
             TripBuild.read(i)?.let { (mode, theme) ->
                 tripSeed = mode; tripTheme = theme
+                Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
+            }
+            TidyBuild.read(i)?.let { (mode, theme) ->
+                tidySeed = mode; tidyTheme = theme
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
             }
             if (shopSeed != null) Prefs.get(this).update { it.copy(onboarded = true, theme = shopTheme ?: it.theme) }
@@ -502,6 +509,10 @@ class MainActivity : ComponentActivity() {
                         val id = TripBuild.apply(this@MainActivity, mode, tripTheme)
                         if (mode == "terms_chat") { chat.open("seed-terms"); goChat() }
                         else if (id > 0) ChatNav.openFolder(nav, id)
+                    } }
+                    tidySeed?.let { mode -> LaunchedEffect(mode, tidyTheme) {
+                        val id = TidyBuild.apply(this@MainActivity, mode, tidyTheme)
+                        if (id > 0L) ChatNav.openFolder(nav, id)
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)

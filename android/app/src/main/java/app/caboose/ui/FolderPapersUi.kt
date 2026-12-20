@@ -57,7 +57,7 @@ internal object PaperWords {
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet(), val findDoctor: ((FolderMail) -> Unit)? = null, val findLabel: ((FolderMail) -> String?)? = null)
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Moves these rows to another folder. */ val move: ((List<FolderMail>) -> Unit)? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet(), val findDoctor: ((FolderMail) -> Unit)? = null, val findLabel: ((FolderMail) -> String?)? = null)
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable

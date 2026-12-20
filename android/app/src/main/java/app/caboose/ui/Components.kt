@@ -71,7 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 
 val ArchShape: Shape = RoundedCornerShape(androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(50), androidx.compose.foundation.shape.CornerSize(6.dp), androidx.compose.foundation.shape.CornerSize(6.dp))
 val CardShape = RoundedCornerShape(14.dp)
-val ButtonShape = RoundedCornerShape(24.dp)
+val ButtonShape = RoundedCornerShape(50)
 val PillShape = RoundedCornerShape(percent = 50)
 
 /** True when the user turned animations off in system settings. Loops and rotations then become static. */
@@ -136,7 +136,7 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 @Composable fun HeadingAction(modifier: Modifier = Modifier, heading: @Composable () -> Unit, action: (@Composable () -> Unit)? = null) {
     if (action == null) { Box(modifier) { heading() }; return }
     if (bigText()) {
-        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.fillMaxWidth()) { heading() }
             // The action keeps its 48 dp target, and its words start where the heading starts.
             Box(Modifier.offset(x = (-8).dp)) { action() }
@@ -223,7 +223,7 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
     Box(modifier.heightIn(min = 52.dp).clip(ButtonShape).background(if (enabled) C.accentFill else C.surface2)
         .then(if (!enabled) Modifier.border(2.dp, C.edge, ButtonShape) else Modifier)
         .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text2, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
+        Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) C.onAccent else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }
 

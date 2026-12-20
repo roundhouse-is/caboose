@@ -1,0 +1,155 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// Moving a mail, a conversation, a paper or a said entry to another folder, and its Undo. The same cases on Android.
+@MainActor struct FolderMoveTests {
+    final class NothingBox: MailBackend, @unchecked Sendable {
+        func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] { [] }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { nil }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws {}
+    }
+    let zone = TimeZone(identifier: "Europe/Berlin")!
+    let day = Date(timeIntervalSince1970: 1_797_292_800) // 14 December 2026, 09:00 Berlin
+
+    private func folder(_ name: String, told: FolderTold = FolderTold()) -> Folder {
+        let f = Folder(name: name, at: Date(timeIntervalSince1970: 1_000))
+        f.state = .kept; f.said = Folder.none
+        if told != FolderTold() { f.told = told }
+        return f
+    }
+    private func mail(_ id: Int, from: String = "service@garage-nordlicht.example", subject: String = "Service due for CA-8841",
+                      messageId: String = "<garage@nordlicht.example>", refs: [String] = [], at: Date? = nil) -> FolderMail {
+        var m = FolderMail(id: id, box: 1, uid: id, messageId: messageId, refs: refs, sender: from, name: "Garage Nordlicht",
+                           subject: subject, at: at ?? day, text: "Your car CA-8841 is due for service.")
+        m.place = .inside; m.fits = .yes; m.read = true; m.readAt = at ?? day; m.filed = at ?? day
+        return m
+    }
+    private func work(_ store: Store) -> FolderWork {
+        var b = Mailbox("mara@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in NothingBox() })
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { self.day }, zone: zone, language: "English")
+    }
+    private func add(_ f: Folder, _ store: Store, mails: [FolderMail] = [], entries: [FolderEntry] = []) {
+        store.context.insert(f); store.number(f)
+        f.mails = mails; f.entries = entries
+        try? store.context.save()
+    }
+
+    @Test func movedMailTakesItsEntriesAndPapers() async throws {
+        let store = try Store.temporary()
+        let from = folder("Trip to Lyon"), to = folder("Car service")
+        let m = mail(10)
+        var paper = FolderMail(id: 11, box: 1, uid: 11, messageId: "<invoice@nordlicht.example>", sender: m.sender, name: m.name,
+                               subject: "Invoice 4471.pdf", at: day, text: "Invoice 4471")
+        paper.place = .inside; paper.fits = .yes; paper.read = true; paper.readAt = day; paper.paper = .mail; paper.part = 10
+        paper.file = PaperFile(name: "invoice.pdf", kind: PaperFile.pdf, size: 10)
+        var corrected = FolderEntry(id: 20, kind: .money, label: "paid", words: "Garage Nordlicht", value: "120.00 EUR", quote: "Total paid: 120.00 EUR.", mail: 10, at: day, fix: .mine, fixed: Date(timeIntervalSince1970: 50), was: "100.00 EUR")
+        corrected.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "2026-12-14", merchant: "Garage Nordlicht"))
+        let fromPaper = FolderEntry(id: 21, kind: .number, label: "invoice", words: "Invoice number", value: "4471", quote: "Invoice 4471", mail: 11, at: day)
+        let said = FolderEntry(id: 22, kind: .event, words: "Called the garage", quote: "I called them", mail: 0, message: UUID(), at: day, fix: .mine, fixed: day)
+        add(from, store, mails: [m, paper], entries: [corrected, fromPaper, said])
+        add(to, store)
+
+        let r = try #require(work(store).move(from: from, mails: [10], entries: [], to: to))
+        #expect(r.toName == "Car service")
+        let oldMail = try #require(from.mails.first { $0.id == 10 })
+        #expect(oldMail.place == .out && oldMail.byPerson)
+        let newMail = try #require(to.mails.first { !$0.isPaper && $0.messageId == "<garage@nordlicht.example>" })
+        #expect(newMail.id != 10 && newMail.place == .inside && newMail.byPerson && newMail.readAt == day)
+        let movedPaper = try #require(to.mails.first { $0.isPaper && $0.subject == "Invoice 4471.pdf" })
+        #expect(movedPaper.part == newMail.id && movedPaper.file?.name == "invoice.pdf")
+        #expect(Set(to.entries.map(\.id)) == [20, 21])
+        let movedCorrected = try #require(to.entries.first { $0.id == 20 })
+        #expect(movedCorrected.was == "100.00 EUR" && movedCorrected.fix == .mine)
+        #expect(from.entries.map(\.id) == [22])
+        #expect(from.said.isEmpty && to.said.isEmpty)
+    }
+
+    @Test func aReplyFollowsTheMovedThread() async throws {
+        let store = try Store.temporary()
+        let from = folder("Trip to Lyon"), to = folder("Car service")
+        add(from, store, mails: [mail(10)]); add(to, store)
+        _ = try #require(work(store).move(from: from, mails: [10], entries: [], to: to))
+        let oldKey = FolderKey(from.mails), newKey = FolderKey(to.mails)
+        var reply = mail(20, from: "mara@example.test", subject: "Re: Service due for CA-8841", messageId: "<reply@post.example>", refs: ["<garage@nordlicht.example>"])
+        reply.own = true; reply.place = .waits; reply.fits = nil
+        #expect(FolderFit.place(reply, oldKey, [newKey]).place == .out)
+        #expect(FolderFit.place(reply, newKey, [oldKey]).place == .inside)
+    }
+
+    @Test func senderLeavesWithItsLastMail() async throws {
+        let store = try Store.temporary()
+        let from = folder("Trip to Lyon"), to = folder("Car service")
+        add(from, store, mails: [mail(10)]); add(to, store)
+        _ = try #require(work(store).move(from: from, mails: [10], entries: [], to: to))
+        let oldKey = FolderKey(from.mails), newKey = FolderKey(to.mails)
+        #expect(!oldKey.senders.contains(FolderFit.sender("service@garage-nordlicht.example")))
+        #expect(newKey.senders.contains(FolderFit.sender("service@garage-nordlicht.example")))
+        var fresh = mail(21, subject: "Your car is ready", messageId: "<later@nordlicht.example>")
+        fresh.place = .waits
+        #expect(FolderFit.place(fresh, oldKey, [newKey]) == (.waits, .sender))
+        #expect(FolderFit.place(fresh, newKey, [oldKey]).place == .inside)
+    }
+
+    @Test func laterOfAMovedStepMovesToo() async throws {
+        let store = try Store.temporary()
+        var told = FolderTold(); told.moved = ["turn:30:2026-12-20": "2026-12-21", "turn:99:2026-12-20": "2026-12-21"]
+        let from = folder("Trip to Lyon", told: told), to = folder("Car service")
+        let step = FolderEntry(id: 30, kind: .step, words: "Send the invoice", value: "", yours: true, due: "2026-12-20",
+                               quote: "Please send the invoice by 20 December.", mail: 0, at: day, fix: .mine, fixed: day)
+        add(from, store, entries: [step]); add(to, store)
+        _ = try #require(work(store).move(from: from, mails: [], entries: [30], to: to))
+        let moved = try #require(to.entries.first)
+        #expect(moved.id == 30 && moved.due == "2026-12-20" && moved.added)
+        #expect(to.told.moved["turn:30:2026-12-20"] == "2026-12-21")
+        #expect(from.told.moved["turn:30:2026-12-20"] == nil)
+        #expect(from.told.moved["turn:99:2026-12-20"] == "2026-12-21")
+    }
+
+    @Test func expenseTotalsFollowTheMove() async throws {
+        let store = try Store.temporary()
+        let from = folder("Trip to Lyon"), to = folder("Car service")
+        var expense = FolderEntry(id: 40, kind: .money, label: "paid", words: "Garage Nordlicht", value: "120.00 EUR", quote: "Total paid: 120.00 EUR.", mail: 0, at: day, fix: .mine, fixed: day)
+        expense.plan = FolderExpenses.encodeInfo(ExpenseInfo(day: "2026-12-14", merchant: "Garage Nordlicht"))
+        add(from, store, entries: [expense]); add(to, store)
+        func totals(_ f: Folder) -> [String: Decimal] { Dictionary(uniqueKeysWithValues: FolderExpenses.totals(FolderExpenses.items(state: FolderState(f.mails, f.entries, zone: zone), zone: zone)).map { ($0.currency, $0.total) }) }
+        #expect(totals(from) == ["EUR": Decimal(string: "120.00")!])
+        _ = try #require(work(store).move(from: from, mails: [], entries: [40], to: to))
+        #expect(totals(from).isEmpty)
+        #expect(totals(to) == ["EUR": Decimal(string: "120.00")!])
+    }
+
+    @Test func undoPutsBothBack() async throws {
+        let store = try Store.temporary()
+        let from = folder("Trip to Lyon"), to = folder("Car service")
+        let m1 = mail(10), m2 = mail(50, subject: "Car ready", messageId: "<ready@nordlicht.example>")
+        var paper = FolderMail(id: 11, box: 1, uid: 11, messageId: "<inv@nordlicht.example>", sender: m1.sender, name: m1.name,
+                               subject: "Invoice.pdf", at: day, text: "Invoice")
+        paper.place = .inside; paper.fits = .yes; paper.read = true; paper.readAt = day; paper.paper = .mail; paper.part = 10
+        paper.file = PaperFile(name: "invoice.pdf", kind: PaperFile.pdf, size: 10)
+        let e1 = FolderEntry(id: 20, kind: .money, label: "paid", words: "Garage", value: "120.00 EUR", quote: "Paid 120.00 EUR.", mail: 10, at: day, fix: .mine, fixed: Date(timeIntervalSince1970: 50), was: "100.00 EUR")
+        let e2 = FolderEntry(id: 22, kind: .event, words: "Called the garage", quote: "I called them", mail: 0, message: UUID(), at: day, fix: .mine, fixed: day)
+        let e3 = FolderEntry(id: 30, kind: .step, words: "Book service", quote: "Book the service", mail: 0, at: day, fix: .mine, fixed: day)
+        add(from, store, mails: [m1, paper], entries: [e1, e2])
+        add(to, store, mails: [m2], entries: [e3])
+        let beforeFrom = from.mails, beforeFromEntries = from.entries, beforeTo = to.mails, beforeToEntries = to.entries
+        let w = work(store)
+        let r = try #require(w.move(from: from, mails: [10], entries: [22], to: to))
+        w.undoMove(r)
+        #expect(from.mails == beforeFrom && from.entries == beforeFromEntries && from.state == .kept)
+        #expect(to.mails == beforeTo && to.entries == beforeToEntries && to.state == .kept)
+    }
+
+    @Test func aHealthPaperStaysBehindTheLock() async throws {
+        let store = try Store.temporary()
+        let health = Folder(name: "Your health", at: Date(timeIntervalSince1970: 1_000)); health.kindName = Folder.healthKind; health.state = .kept
+        let other = folder("Trip to Lyon")
+        var paper = mail(10); paper.paper = .shared; paper.part = nil
+        add(health, store, mails: [paper]); add(other, store)
+        #expect(work(store).move(from: health, mails: [10], entries: [], to: other) == nil)
+        #expect(health.mails.map(\.id) == [10])
+    }
+}

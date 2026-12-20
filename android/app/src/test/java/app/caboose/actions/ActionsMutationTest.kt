@@ -55,6 +55,7 @@ class ActionsMutationTest {
         override fun entries(id: Long): Flow<List<FolderEntry>> = flowOf(entries.values.filter { it.folderId == id })
         override suspend fun entriesOnce(id: Long): List<FolderEntry> = entries.values.filter { it.folderId == id }
         override suspend fun insert(f: Folder): Long { val id = if (f.id == 0L) nextId++ else f.id; folders[id] = f.copy(id = id); return id }
+        override suspend fun updateFolder(f: Folder) { folders[f.id] = f }
         override suspend fun insertMails(l: List<FolderMail>) { l.forEach { insertMail(it) } }
         override suspend fun insertMail(m: FolderMail): Long { val id = if (m.id == 0L) nextId++ else m.id; mails[id] = m.copy(id = id); return id }
         override suspend fun dropMails(ids: List<Long>) { ids.forEach { mails.remove(it) } }
@@ -78,6 +79,7 @@ class ActionsMutationTest {
         override fun files(id: Long): Flow<List<FolderFile>> = flowOf(emptyList())
         override suspend fun allFiles(): List<FolderFile> = emptyList()
         override suspend fun insertFile(f: FolderFile): Long = 0L
+        override suspend fun updateFiles(l: List<FolderFile>) {}
         override suspend fun dropFiles(ids: List<Long>) {}
         override suspend fun setFiles(mail: Long, at: Long) {}
         override suspend fun setPaper(paper: Long, file: Long) {}

@@ -21,6 +21,25 @@ class FolderModel(val room: Int, val ask: suspend (system: String, user: String)
 class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean)
 
 /** Finds the mails of a matter, reads them, and keeps the folder in line with what was read. Free of Android, so the steps can be tested. */
+
+/** What a move changed on both sides, enough to put either back exactly. */
+class FolderMoveReceipt(
+    val from: Long,
+    val to: Long,
+    val fromName: String,
+    val toName: String,
+    val oldFrom: Folder,
+    val oldTo: Folder?,
+    val oldFromMails: List<FolderMail>,
+    val oldToMails: List<FolderMail>,
+    val oldFromEntries: List<FolderEntry>,
+    val oldToEntries: List<FolderEntry>,
+    val oldFromFiles: List<FolderFile>,
+    val oldToFiles: List<FolderFile>,
+    val createdTo: Boolean = false,
+    val removedTo: Boolean = false,
+)
+
 class FolderWork(
     internal val dao: FolderDao,
     internal val accounts: () -> List<Linked>,
@@ -1522,6 +1541,164 @@ class FolderWork(
         val topic = if (raw.length > 4 && raw.endsWith("s") && !raw.endsWith("ss")) raw.dropLast(1) else raw
         val title = HealthWords.offerStep(topic)
         return addTyped(id, FolderEntry(kind = "step", words = title, due = today.plusDays(7).toString(), quote = notice.quote, source = FolderEntry.ADDED, sourceId = 0, at = clock()))
+    }
+
+
+    /**
+     * Moves the chosen [mails] and [entries] from folder [from] to [to], as the person asked. A mail leaves a copy out in its old folder, with the rest
+     * of its thread, and goes in in the new one with its papers and the entries that came with it. Returns what is needed for Undo, or null when
+     * there is nothing to move or the health lock keeps it where it is.
+     */
+    suspend fun move(from: Long, mails: Collection<Long> = emptyList(), entries: Collection<Long> = emptyList(), to: Long, createdTo: Boolean = false): FolderMoveReceipt? = writing.withLock {
+        if (from == to) return@withLock null
+        val oldFrom = dao.one(from)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
+        val oldTo = dao.one(to)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
+        // A health paper stays behind the lock: nothing of Your health goes to another folder.
+        if (oldFrom.kind == Folder.HEALTH && oldTo.kind != Folder.HEALTH) return@withLock null
+        val fromMails = dao.mailsOnce(from); val toMails = dao.mailsOnce(to)
+        val fromEntries = dao.entriesOnce(from); val toEntries = dao.entriesOnce(to)
+        val fromFiles = dao.allFiles().filter { it.folderId == from }; val toFiles = dao.allFiles().filter { it.folderId == to }
+        val byId = fromMails.associateBy { it.id }
+        val explicitMails = LinkedHashSet<Long>(); val explicitPapers = LinkedHashSet<Long>(); val directEntries = LinkedHashSet<Long>()
+        for (id in mails) {
+            val m = byId[id] ?: continue
+            if (m.isPaper) {
+                if (m.added) explicitPapers += id else byId[m.part]?.let { explicitMails += it.id } ?: run { explicitPapers += id }
+            } else explicitMails += id
+        }
+        for (id in entries) {
+            val e = fromEntries.firstOrNull { it.id == id } ?: continue
+            if (e.source == FolderEntry.MAIL) {
+                val m = byId[e.sourceId]
+                if (m == null) { directEntries += id; continue }
+                if (m.isPaper) { if (m.added) explicitPapers += m.id else byId[m.part]?.let { explicitMails += it.id } ?: run { explicitPapers += m.id } }
+                else explicitMails += m.id
+            } else directEntries += id
+        }
+        if (explicitMails.isEmpty() && explicitPapers.isEmpty() && directEntries.isEmpty()) return@withLock null
+        // The rest of the thread goes out of the old folder with a moved mail.
+        val threadIds = explicitMails.flatMap { m -> FolderFit.ids(byId.getValue(m)) }.toSet()
+        val thread = LinkedHashSet<Long>(explicitMails)
+        var grew = true
+        while (grew) {
+            grew = false
+            for (m in fromMails) if (!m.isPaper && m.id !in thread && FolderFit.ids(m).any { it in threadIds }) { thread += m.id; grew = true }
+        }
+        // Papers that came with a moved mail move with it; papers put in by hand move themselves.
+        val movedPapers = LinkedHashSet<Long>(explicitPapers)
+        for (m in fromMails) if (m.isPaper && m.part != 0L && m.part in explicitMails) movedPapers += m.id
+        val movedMails = explicitMails
+        val movedEntriesAll = LinkedHashSet<Long>(directEntries)
+        for (e in fromEntries) if (e.source == FolderEntry.MAIL && (e.sourceId in movedMails || e.sourceId in movedPapers)) movedEntriesAll += e.id
+        if (movedMails.isEmpty() && movedPapers.isEmpty() && directEntries.isEmpty()) return@withLock null
+        val now = clock()
+        val nextId = (dao.allMails().maxOfOrNull { it.id } ?: 0L) + 1
+        var newMailId = maxOf(nextId, (dao.allMails().maxOfOrNull { it.id } ?: 0L))
+        fun freshId(): Long = ++newMailId
+        // Old side: moved mails and the rest of their thread are out, decided by the person.
+        val outMails = fromMails.map { m ->
+            when {
+                !m.isPaper && m.id in thread -> m.copy(place = FolderMail.OUT, byPerson = true, why = "", number = m.number)
+                m.isPaper && m.part != 0L && m.part in thread -> m.copy(place = FolderMail.OUT, byPerson = true, why = "")
+                else -> m
+            }
+        }.toMutableList()
+        val newCopies = ArrayList<FolderMail>()
+        val idMap = HashMap<Long, Long>()
+        for (id in movedMails) {
+            val m = byId.getValue(id)
+            val existing = toMails.firstOrNull { !it.isPaper && it.place == FolderMail.IN && FolderFit.same(it) == FolderFit.same(m) }
+            val toId = existing?.id ?: freshId()
+            idMap[id] = toId
+            if (existing == null) newCopies += m.copy(id = toId, folderId = to, place = FolderMail.IN, byPerson = true, why = "")
+        }
+        // Move papers of a moved mail, or a paper put in by hand, to the new folder. Their mail's new number is their `part`.
+        val outPapers = ArrayList<FolderMail>(); val movedPaperIdMap = HashMap<Long, Long>()
+        for (pid in movedPapers) {
+            val p = byId[pid] ?: continue
+            val existing = if (p.added) toMails.firstOrNull { it.isPaper && it.added && FolderFit.same(it) == FolderFit.same(p) }
+                else toMails.firstOrNull { it.isPaper && !it.added && it.messageId.isNotEmpty() && it.messageId == p.messageId }
+            if (existing != null) { movedPaperIdMap[pid] = existing.id; continue }
+            val newPart = when {
+                p.part == 0L -> 0L
+                idMap.containsKey(p.part) -> idMap.getValue(p.part)
+                p.part in movedMails -> idMap.getValue(p.part)
+                else -> 0L
+            }
+            val moved = p.copy(folderId = to, place = FolderMail.IN, byPerson = true, why = "", part = if (newPart == 0L) 0L else newPart)
+            newCopies += moved
+            outPapers += moved
+            movedPaperIdMap[pid] = pid
+        }
+        // Entries leave the old folder with their mail or paper, with every correction and struck value as it was.
+        val movedEntries = fromEntries.filter { it.id in movedEntriesAll || (it.source == FolderEntry.MAIL && (it.sourceId in movedMails || it.sourceId in movedPapers)) }
+            .map { e -> e.copy(folderId = to, sourceId = if (e.source == FolderEntry.MAIL) idMap[e.sourceId] ?: movedPaperIdMap[e.sourceId] ?: e.sourceId else e.sourceId) }
+        val movedEntryIds = movedEntries.map { it.id }.toSet()
+        val oldEntries = fromEntries.filter { it.id !in movedEntryIds }
+        // What a Later moved with a step follows its key to the new folder.
+        val fromTold = FolderTold.of(oldFrom); val toTold = FolderTold.of(oldTo)
+        val keysToMove = fromTold.moved.filterKeys { k -> k.split(':').any { it in movedEntryIds.map(Long::toString) } }
+        val newFromTold = fromTold.copy(moved = fromTold.moved - keysToMove.keys)
+        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)
+        // Files of a moved paper or mail follow them.
+        val movedFileIds = (movedMails + movedPapers).toSet()
+        val movedFiles = fromFiles.filter { it.mailId in movedFileIds }.map { it.copy(folderId = to) }
+        // Write it all: old mails updated in place, new copies inserted, papers moved with their row id kept when possible.
+        val updates = outMails.filter { it != fromMails.first { o -> o.id == it.id } }
+        if (updates.isNotEmpty()) dao.updateMails(updates)
+        // Insert copies of mails. For papers we keep the same row id by removing from old via update? A row keeps one folderId.
+        val mailCopies = newCopies.filter { !it.isPaper }
+        if (mailCopies.isNotEmpty()) dao.insertMails(mailCopies)
+        // Papers of a moved mail or put in by hand: move by updating the row (same id) to the new folder; if a target copy exists we leave the old row out.
+        val paperMoves = newCopies.filter { it.isPaper && it.part != 0L || it.added }
+        for (p in paperMoves) {
+            val oldRow = fromMails.firstOrNull { it.id == p.id }
+            if (oldRow != null && movedPaperIdMap[p.id] == p.id) dao.updateMails(listOf(p.copy(id = p.id)))
+        }
+        // A paper row whose mail was copied needs its part updated to the new mail id, done above in newCopies copy.
+        if (movedEntries.isNotEmpty()) dao.updateEntries(movedEntries)
+        if (movedFiles.isNotEmpty()) dao.updateFiles(movedFiles)
+        if (newFromTold != fromTold) dao.setTold(from, FolderTold.write(newFromTold))
+        if (newToTold != toTold) dao.setTold(to, FolderTold.write(newToTold))
+        dao.setSaid(from, ""); dao.setSaid(to, "")
+        FolderMoveReceipt(
+            from = from, to = to, fromName = oldFrom.shown, toName = oldTo.shown,
+            oldFrom = oldFrom, oldTo = oldTo,
+            oldFromMails = fromMails, oldToMails = toMails,
+            oldFromEntries = fromEntries, oldToEntries = toEntries,
+            oldFromFiles = fromFiles, oldToFiles = toFiles, createdTo = createdTo,
+        )
+    }
+
+    /** Moves some items into a new folder, named from what was picked unless [name] says otherwise. */
+    suspend fun moveNew(from: Long, mails: List<Long> = emptyList(), entries: List<Long> = emptyList(), name: String = ""): FolderMoveReceipt? {
+        val f = dao.one(from) ?: return null
+        val pickedMails = dao.mailsOnce(from).filter { it.id in mails }
+        val pickedEntries = dao.entriesOnce(from).filter { it.id in entries }
+        val to = empty(name.ifBlank { FolderName.of(pickedMails, pickedEntries) })
+        val r = move(from, mails, entries, to, createdTo = true)
+        if (r == null) dao.drop(to)
+        return r
+    }
+
+    /** Puts both folders back as they were before [r]. */
+    suspend fun undoMove(r: FolderMoveReceipt) = writing.withLock {
+        // Drop copies that did not exist before the move.
+        val hadMails = (r.oldFromMails + r.oldToMails).map { it.id }.toSet()
+        val nowFromTo = (dao.mailsOnce(r.from) + dao.mailsOnce(r.to)).map { it.id }.toSet()
+        val extra = nowFromTo - hadMails
+        if (extra.isNotEmpty()) dao.dropMails(extra.toList())
+        val hadEntries = (r.oldFromEntries + r.oldToEntries).map { it.id }.toSet()
+        val nowEntries = (dao.entriesOnce(r.from) + dao.entriesOnce(r.to)).map { it.id }.toSet()
+        val extraEntries = nowEntries - hadEntries
+        if (extraEntries.isNotEmpty()) dao.dropEntries(extraEntries.toList())
+        if (r.oldFromMails.isNotEmpty()) dao.updateMails(r.oldFromMails + r.oldToMails)
+        if (r.oldFromEntries.isNotEmpty() || r.oldToEntries.isNotEmpty()) dao.updateEntries(r.oldFromEntries + r.oldToEntries)
+        val allFiles = dao.allFiles()
+        val restoreFiles = (r.oldFromFiles + r.oldToFiles).filter { f -> allFiles.any { it.id == f.id } }
+        if (restoreFiles.isNotEmpty()) dao.updateFiles(restoreFiles)
+        dao.updateFolder(r.oldFrom)
+        if (r.createdTo) dao.drop(r.to) else r.oldTo?.let { dao.updateFolder(it) }
     }
 
     companion object {

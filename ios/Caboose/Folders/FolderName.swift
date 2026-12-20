@@ -45,6 +45,18 @@ nonisolated enum FolderName {
     /// The counter, shown from `counterFrom` signs on.
     static func counter(_ raw: String) -> String? { let n = typed(raw).count; return n >= counterFrom ? "\(n) of \(limit)" : nil }
 
+
+    /// A name for a new folder made from picked mails or entries, from the newest mail's subject or the newest entry's words.
+    static func of(_ mails: [FolderMail], _ entries: [FolderEntry] = []) -> String {
+        let raw = mails.filter { !$0.isPaper }.max { $0.at < $1.at }?.subject
+            ?? mails.max { $0.at < $1.at }?.subject
+            ?? entries.max { $0.at < $1.at }?.words
+            ?? ""
+        let stripped = raw.replacingOccurrences(of: #"(?i)^(?:(?:re|fwd?|aw|wg|sv|vs|tr|rv|ref|odp|r|i)\s*(?:\[\d+])?:\s*)+"#, with: "", options: .regularExpression)
+        let clean = normalized(stripped.trimmingCharacters(in: .whitespacesAndNewlines))
+        return clean.isEmpty ? "New folder" : clean
+    }
+
     /// What `given` holds for `raw`: empty when that is the app's own name or no name at all.
     static func givenFor(_ raw: String, _ folder: Folder) -> String {
         let name = normalized(raw)

@@ -129,13 +129,18 @@ object FolderWords {
         )
         return FolderShelfRules.stands(item, today.toString(), short)
     }
-
     internal fun kindOf(f: Folder, shopping: Boolean = false): String = when {
         f.kind == Folder.TRIP -> "trip"
         f.kind == Folder.HEALTH -> "health"
         f.kind == Folder.BILLS -> "bills"
         shopping || f.name == ShopDesk.NAME -> "shopping"
         else -> ""
+    }
+    /** The short line in the move sheet, where the row has little room. */
+    fun standsShort(f: Folder, s: FolderState): String = when {
+        f.state == Folder.CLOSED -> "Closed folder"
+        s.next != null -> if (s.next!!.yours) "Your turn" else "Their turn"
+        else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "Folder"
     }
 }
 

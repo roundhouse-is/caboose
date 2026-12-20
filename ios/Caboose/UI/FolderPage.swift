@@ -84,9 +84,11 @@ struct FolderPage: View {
     private struct WalletTarget: Identifiable { let id = UUID(); let pass: PKPass }
     /// What was taken away last, and the way back.
     @State private var back: Back?
+    /// The move sheet that is open.
+    @State private var moving: FolderMoveTarget?
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
     @State private var since: Date??
-    private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)? }
+    private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)?; var open: (() -> Void)? = nil }
     /// The reminders as they are now. Nil while the folder is not open.
     @State private var remind: FolderRemind?
     /// The silence that stands open, once the mailboxes have said that no answer is there.
@@ -238,6 +240,11 @@ struct FolderPage: View {
                 }
             }
         }
+        .sheet(item: $moving) { t in
+            if let folder {
+                FolderMoveSheet(from: folder, target: t) { to in performMove(t, to) } onNew: { name in performMoveNew(t, name) }
+            }
+        }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         .sheet(item: $termSource) { t in
             let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
@@ -268,7 +275,11 @@ struct FolderPage: View {
                 onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
         }
         healthSheets(shopSheets(base))
-            .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
+            .safeAreaInset(edge: .bottom) {
+                if let back {
+                    UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
+                }
+            }
             .onAppear(perform: appeared)
             .onDisappear {
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
@@ -745,11 +756,19 @@ struct FolderPage: View {
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
         switch item {
-        case .mail(let m): return open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : []
-        case .conversation(let t): return open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : []
+        case .mail(let m):
+            return (open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : [])
+                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: [m]) }]
+        case .conversation(let t):
+            return (open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : [])
+                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: t.mails) }]
         case .entry(let e):
             let manual = e.said || e.added
-            return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }]) + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
+            let fromMail = !manual && !e.posted && e.mail > 0
+            let label = fromMail ? "Move the mail it came from" : "Move to another folder"
+            return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }])
+                + [Choice(label: label, detail: "Takes it and what it says to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }]
+                + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
     private func acts(_ open: Bool) -> FolderActs {
@@ -762,6 +781,29 @@ struct FolderPage: View {
         if e.letter.map(router.open(letter:)) != true { missing = true }
     }
     private func read(_ m: FolderMail) { router.path.append(.mail(FolderPlace(folder: id, mail: m.id))) }
+    private func startMove(mails: [FolderMail] = [], entries: [FolderEntry] = [], title: String = "") {
+        moving = FolderMoveTarget.of(mails: mails, entries: entries, title: title)
+    }
+    private func performMove(_ t: FolderMoveTarget, _ to: Folder) {
+        guard let folder else { return }
+        let w = desk.work
+        guard let r = w.move(from: folder, mails: t.mails, entries: t.entries, to: to) else {
+            back = Back(said: "It could not be moved", undo: nil); return
+        }
+        let said = "Moved to \(r.toName)" + (to.isHealth ? ". It will be locked with Your health." : "")
+        showMoved(r, said)
+    }
+    private func performMoveNew(_ t: FolderMoveTarget, _ name: String) {
+        guard let folder else { return }
+        let w = desk.work
+        guard let r = w.moveNew(from: folder, mails: t.mails, entries: t.entries, name: name) else {
+            back = Back(said: "It could not be moved", undo: nil); return
+        }
+        showMoved(r, "Moved to \(r.toName)")
+    }
+    private func showMoved(_ r: FolderMoveReceipt, _ said: String) {
+        back = Back(said: said, undo: { desk.work.undoMove(r) }, open: { router.path.append(.folder(r.to)) })
+    }
     private func notThis(_ m: FolderMail) { notThese([m]) }
     /// Takes out several at once, such as a conversation or the rows of one paper, with one Undo.
     private func notThese(_ l: [FolderMail]) {
@@ -855,6 +897,7 @@ struct FolderPage: View {
             open: f.state == .kept,
             out: notThese,
             words: read,
+            move: { rows in startMove(mails: rows) },
             showAddButton: showAdd && sp?.isShopping != true,
             replaced: { swap in
                 back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
@@ -1431,14 +1474,16 @@ struct FolderPage: View {
                 Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
                 Button("Belongs here") { _ = desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
             }
-            .padding(.trailing, 8).padding(.bottom, other(m) == nil ? 8 : 0)
+            .padding(.trailing, 8)
             // Another trip to the same place: the folder for it starts from the question's place and days.
             if let question = other(m) {
                 Button("Start a folder for it") {
                     app.folders.start = FolderStart(about: TripSearch.startLine(question))
                     router.path.append(.newFolder)
-                }.buttonStyle(OutlineButton()).accessibilityLabel("Start a folder for it: \(m.subject)").padding(.trailing, 8).padding(.bottom, 8)
+                }.buttonStyle(OutlineButton()).accessibilityLabel("Start a folder for it: \(m.subject)").padding(.trailing, 8)
             }
+            Button("Move to another folder") { startMove(mails: [m]) }.buttonStyle(OutlineButton()).frame(maxWidth: .infinity).accessibilityLabel("Move to another folder: \(m.subject)")
+                .padding(.trailing, 8).padding(.bottom, 8)
         }
     }
 }

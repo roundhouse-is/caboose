@@ -34,6 +34,7 @@ enum PaperWords {
 /// read in a paper.
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
+    var move: (([FolderMail]) -> Void)? = nil
     var showAddButton = true
     /// A new picture took the place of a poor paper. The page offers Undo.
     var replaced: (PaperSwap) -> Void = { _ in }
@@ -141,6 +142,7 @@ struct FolderPaperPart: View {
         (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
             + (open && g.rows.contains { $0.file != nil } && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
+            + (move.map { act in [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { act(g.rows) }] } ?? [])
     }
     /// Reads the paper again, and tells what changed in the line under it.
     private func again(_ g: PaperGroup) {

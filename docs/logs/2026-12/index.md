@@ -85,3 +85,4 @@ Entries from December 2026.
 - [Paired desktop worker](20-desktop-worker.md)
 - [One omni model](20-omni-model.md)
 - [Agent's computer (unkernel)](20-agent-computer.md)
+- [Move a mail to another folder by hand](20-move-a-mail-to-another-folder.md)

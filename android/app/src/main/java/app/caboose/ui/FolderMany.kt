@@ -157,12 +157,16 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onOut: (Thread) -> Unit) {
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
         val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine) }
-        if (!open) row(Modifier)
-        else WithMenu(listOf(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail and what it says" else "Takes out ${t.mails.size} mails and what they say") { onOut(t) }), "More for the conversation ${t.subject}", row)
+        val actions = buildList {
+            if (open) add(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail and what it says" else "Takes out ${t.mails.size} mails and what they say") { onOut(t) })
+            if (onMove != null) add(MsgAction("Move to another folder", note = "Takes it and what it says to the folder you pick") { onMove(t) })
+        }
+        if (actions.isEmpty()) row(Modifier)
+        else WithMenu(actions, "More for the conversation ${t.subject}", row)
     } }
 }
 
@@ -206,6 +210,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
                 if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
+                if (acts.move != null) add(MsgAction("Move to another folder", note = "Takes it and what it says to the folder you pick") { acts.move.invoke(g.rows) })
             }
             // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }

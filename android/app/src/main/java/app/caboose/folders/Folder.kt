@@ -263,6 +263,7 @@ interface FolderDao {
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") fun entries(id: Long): Flow<List<FolderEntry>>
     @Query("SELECT * FROM folder_entries WHERE folderId = :id ORDER BY at DESC, id DESC") suspend fun entriesOnce(id: Long): List<FolderEntry>
     @Insert suspend fun insert(f: Folder): Long
+    @Update suspend fun updateFolder(f: Folder)
     @Insert suspend fun insertMails(l: List<FolderMail>)
     @Insert suspend fun insertMail(m: FolderMail): Long
     @Query("DELETE FROM folder_mails WHERE id IN (:ids)") suspend fun dropMails(ids: List<Long>)
@@ -293,6 +294,7 @@ interface FolderDao {
     @Query("SELECT * FROM folder_files WHERE folderId = :id ORDER BY id") fun files(id: Long): Flow<List<FolderFile>>
     @Query("SELECT * FROM folder_files") suspend fun allFiles(): List<FolderFile>
     @Insert suspend fun insertFile(f: FolderFile): Long
+    @Update suspend fun updateFiles(l: List<FolderFile>)
     @Query("DELETE FROM folder_files WHERE id IN (:ids)") suspend fun dropFiles(ids: List<Long>)
     @Query("UPDATE folder_mails SET filesAt = :at WHERE id = :mail") suspend fun setFiles(mail: Long, at: Long)
     @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)

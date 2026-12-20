@@ -2,14 +2,18 @@ import SwiftUI
 
 /// The words for a folder with many mails, the same as on Android. See docs/design/folder-many.md.
 enum ManyWords {
+    private static func nbDay(_ d: Date, now: Date = .now) -> String { FolderWords.day(d, now: now).replacingOccurrences(of: " ", with: "\u{00A0}") }
     /// "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers."
-    static func facts(_ threads: [Conversation], papers: Int, now: Date = .now, hasMail: Bool = true) -> String {
+    static func facts(_ threads: [Conversation], papers: Int, now: Date = .now, hasMail: Bool = true, omitDate: Bool = false) -> String {
         let last = threads.flatMap(\.people).max { $0.at < $1.at }, mails = threads.reduce(0) { $0 + $1.mails.count }
         if mails == 0 && papers == 0 && !hasMail { return "" }
         if mails == 0 { return papers == 0 ? "0 mails." : papers == 1 ? "1 paper." : "\(papers) papers." }
-        var out = last.map { "Last mail \(FolderWords.day($0.at, now: now)), \($0.own ? "from you" : "from \(FolderWords.from($0))"). " } ?? ""
-        out += FolderWords.mails(mails)
-        if papers > 0 { out += papers == 1 ? ", 1 paper" : ", \(papers) papers" }
+        let papersPart = papers > 0 ? (papers == 1 ? ", 1 paper" : ", \(papers) papers") : ""
+        if omitDate, let last {
+            return "\(last.own ? "From you" : "From \(FolderWords.from(last))") \u{00B7} \(FolderWords.mails(mails))\(papersPart)."
+        }
+        var out = last.map { "Last mail \(nbDay($0.at, now: now)), \($0.own ? "from you" : "from \(FolderWords.from($0))"). " } ?? ""
+        out += FolderWords.mails(mails) + papersPart
         return out + "."
     }
     /// "You and Kestrel Laptops", or "You, Kestrel Laptops and 2 more".
@@ -77,10 +81,10 @@ enum ManyWords {
         if kind(g, f) == "Picture" { return shown ? name : "" }
         return PaperMarks.detail(name: shown ? name : nil, kind: kind(g, f), pages: pages, size: PaperWords.size(f))
     }
-    static func from(_ g: PaperGroup) -> String { g.mails <= 1 ? PaperWords.from(g.latest) : "In \(g.mails) mails, \(FolderWords.day(g.first.at)) to \(FolderWords.day(g.latest.at))" }
+    static func from(_ g: PaperGroup) -> String { g.mails <= 1 ? PaperWords.from(g.latest) : "In \(g.mails) mails, \(nbDay(g.first.at)) to \(nbDay(g.latest.at))" }
     /// What **Not this** takes out.
-    static func out(_ t: Conversation) -> String { t.mails.count == 1 ? "Takes out the mail and what it says" : "Takes out \(t.mails.count) mails and what they say" }
-    static func out(_ g: PaperGroup) -> String { g.mails <= 1 ? "Takes out the paper and what it says" : "Takes out this paper from \(g.mails) mails" }
+    static func out(_ t: Conversation) -> String { t.mails.count == 1 ? "Takes out the mail, its dates and amounts. You can undo." : "Takes out \(t.mails.count) mails, their dates and amounts. You can undo." }
+    static func out(_ g: PaperGroup) -> String { g.mails <= 1 ? "Takes out the paper, its dates and amounts. You can undo." : "Takes out this paper from \(g.mails) mails, its dates and amounts. You can undo." }
     /// The numbers to quote: case, order and booking first. An account is never one: it decides nothing in a list, and it is checked where it is paid.
     /// The numbers on top, as the row kind `note` shows them, see `RowKinds.key`.
     static func key(_ numbers: [FolderEntry]) -> [FolderEntry] { RowKinds.key(numbers) }
@@ -100,7 +104,7 @@ struct FolderSummary: View {
     var body: some View {
         let warned = RowKinds.warned(numbers)
         let key = ManyWords.key(numbers)
-        let factsText = ManyWords.facts(threads, papers: papers, hasMail: hasMail)
+        let factsText = ManyWords.facts(threads, papers: papers, hasMail: hasMail, omitDate: said?.hasPrefix("The last mail came on ") == true)
         let showSaid = said.map { !$0.isBlank } ?? false
         if showSaid || !warned.isEmpty || !key.isEmpty || !factsText.isEmpty || reading {
             VStack(alignment: .leading, spacing: 8) {
@@ -164,12 +168,12 @@ struct ConversationRow: View {
     var body: some View {
         let t = conversation, latest = t.latest
         let first = mailLine.map { $0(latest) } ?? ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
-        let date = shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)
+        let date = (shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)).replacingOccurrences(of: " ", with: "\u{00A0}")
         let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, date].compactMap(\.self).joined(separator: ", ")
         VStack(alignment: .leading, spacing: 3) {
             Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong)
             Text(who).voice(.small, Ink.soft)
-            if !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // The subject is cut on the screen, never for VoiceOver.
@@ -242,7 +246,9 @@ struct PaperGroupLine: View {
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(Ink.ground, in: .rect(cornerRadius: 10)).overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.edge, lineWidth: 2) }
+        .contentShape(.rect)
     }
 }
 
