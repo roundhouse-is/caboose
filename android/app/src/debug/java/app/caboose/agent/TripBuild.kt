@@ -33,7 +33,7 @@ object TripBuild {
         val fdao = AppDb.get(ctx).folders()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         val stated = app.caboose.folders.TripData(listOf("Selvhaven").map { app.caboose.folders.TripStated(it, source = app.caboose.folders.TripStated.LINE) }, seen = listOf("Selvhaven"))
-        val id = fdao.insert(Folder(name = FRAME, given = "Selvhaven trip December 2026", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text))
+        val id = fdao.insert(Folder(name = FRAME, given = "Selvhaven trip December 2026", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text, kind = Folder.TRIP))
         suspend fun mail(uid: Long, sender: String, name: String, subject: String, day: String, text: String) = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid,
             messageId = "<seed-$uid@trip.example>", sender = sender, senderName = name, subject = subject, at = at("${day}T09:00:00Z"), text = text, fits = "yes", place = FolderMail.IN, readAt = at("${day}T09:05:00Z")))
         suspend fun stay(uid: Long, name: String, town: String, a: String, b: String, day: String): FolderEntry {

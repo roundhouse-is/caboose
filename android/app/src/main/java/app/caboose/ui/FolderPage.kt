@@ -239,6 +239,15 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
+                if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
+                    val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
+                    if (snack.offerUndo(ctx, "Not a trip.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
+                } }
+                else if (f.kind.isEmpty() && shopRole == null && !closed) MsgAction("This is a trip", note = "Days, stops and bookings in one place") { scope.launch {
+                    val old = FolderDesk.work(ctx).setTrip(id, true) ?: return@launch
+                    if (snack.offerUndo(ctx, "A trip now.")) { dao.setKind(id, old.first); dao.setTrip(id, old.second) }
+                } }
+                else null,
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "It looks for new mails again") { reopen() }
                 else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read and looks for no new mails") { scope.launch { dao.setState(id, Folder.CLOSED) } },
@@ -272,7 +281,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 Text(if (now.mail) now.fault + " New mails may be missing here." else now.fault, style = T.body, color = C.text, modifier = Told)
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
-            val trip = state.trip
+            val trip = if (f.kind == Folder.TRIP) state.dayTrip else state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
             if (shopRole == app.caboose.shop.ShopPage.SHOPPING) app.caboose.shop.ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { app.caboose.shop.ShopDesk.dealOpen.value = it }, onSnack = { scope.launch { snack.showSnackbar(it) } }, snack = snack)
@@ -310,7 +319,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { dao.setState(id, Folder.CLOSED) } }
             val clock = if (trip != null) rememberNow() else null
             val tripData = remember(f.trip) { TripData.of(f.trip) }
-            val frame = remember(state, f.trip, f.shown, today) { if (trip != null || f.trip.isNotBlank()) state.frame(tripData, f.shown, today) else null }
+            val frame = remember(state, f.trip, f.kind, f.shown, today) { if ((trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not) state.frame(tripData, f.shown, today) else null }
             // A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
             val receipts = remember(id) { mutableStateListOf<Pair<String, String>>() }
             LaunchedEffect(frame, closed) {

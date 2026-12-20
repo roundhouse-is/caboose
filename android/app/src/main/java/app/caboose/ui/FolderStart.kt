@@ -37,6 +37,7 @@ import app.caboose.folders.FolderSpan
 import app.caboose.folders.FolderStart
 import app.caboose.folders.FolderThing
 import app.caboose.folders.HealthWords
+import app.caboose.folders.TripKind
 import app.caboose.mail.MailHub
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -206,6 +207,13 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 FolderDesk.start.value = null
                                 Links.wanted.value = Place.Folder(id)
                             }
+                        }
+                        // Read again as the line changes: the place in it, as the geocoder knows it.
+                        var tripPlace by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(s.about) { tripPlace = if (s.about.isBlank()) null else TripKind.place(s.about, "") { FolderDesk.places(ctx, it) } }
+                        val tripTitle = tripPlace?.let { "A trip to $it" } ?: "A trip"
+                        StartRow(tripTitle, detail = "Days, stops and bookings in one place", spoken = "$tripTitle. Days, stops and bookings in one place") {
+                            set { it.copy(trip = true, about = it.about.ifBlank { "Trip" }, months = null, step = 2) }
                         }
                     }
                     2 -> {
