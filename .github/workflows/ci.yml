@@ -197,6 +197,10 @@ jobs:
             ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserWebKitTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserPrivateAndReadCardWebKitTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/BrowserTasksWebKitTests' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/EscapeTests/nothingGetsOutOfAScript()' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/LetterCardTests/aPhotoOfALetterGetsItsCard()' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/MailTests/aPhotoOfALetterIsRead()' || '' }}
+            ${{ !inputs.everything && '-skip-testing:CabooseTests/PaperTurnTests/aPageOnItsSideIsFoundAndTurnedBack()' || '' }}
         run: make ios/test
       - name: Keep the results of a failure
         if: failure()
