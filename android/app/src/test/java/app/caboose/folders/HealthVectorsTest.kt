@@ -347,4 +347,36 @@ class HealthVectorsTest {
         assertEquals("de.gematik.ti.erp.app", HealthRedeem.GEMATIK_PKG)
     }
 
+    @Test fun coverMatchesSharedVectorsAndCoversPrintout() {
+        val cv = doc.o("cover")
+        for (c in cv.a("boxes")) {
+            val pts = (c["points"] as kotlinx.serialization.json.JsonArray).map { el ->
+                val pair = el as kotlinx.serialization.json.JsonArray
+                pair[0].toString().toFloat() to pair[1].toString().toFloat()
+            }
+            val got = HealthCover.box(pts, c.num("width")!!.toInt(), c.num("height")!!.toInt())
+            val wantEl = c["expect"]
+            if (wantEl == null || wantEl is kotlinx.serialization.json.JsonNull) {
+                assertNull(c.s("name"), got)
+            } else {
+                val want = wantEl.jsonObject
+                assertEquals(
+                    c.s("name"),
+                    HealthCover.Box(want.num("left")!!.toInt(), want.num("top")!!.toInt(), want.num("right")!!.toInt(), want.num("bottom")!!.toInt()),
+                    got,
+                )
+            }
+        }
+        val stream = javaClass.classLoader!!.getResourceAsStream("health-printout.png")!!
+        val img = javax.imageio.ImageIO.read(stream)
+        val w = img.width; val h = img.height
+        val argb = IntArray(w * h)
+        img.getRGB(0, 0, w, h, argb, 0, w)
+        val grey = HealthCover.luminance(argb)
+        assertTrue("should find Data Matrix in health-printout.png", HealthCover.findBoxes(grey, w, h).isNotEmpty())
+        val (covered, changed) = HealthCover.coverPixels(argb, w, h)
+        assertTrue("should report covered = true", changed)
+        assertTrue("should find no Data Matrix after covering", HealthCover.findBoxes(HealthCover.luminance(covered), w, h).isEmpty())
+    }
+
 }

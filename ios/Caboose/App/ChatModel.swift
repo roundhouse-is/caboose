@@ -363,8 +363,28 @@ import SwiftData
                 if FileManager.default.fileExists(atPath: url.path) {
                     let ext = (paper.subject as NSString).pathExtension.isEmpty ? ".\(f.end)" : ""
                     let name = FileMessage.name(FolderWords.subject(paper) + ext)
-                    if let got = try? await FileReader.read(url, as: name, sees: sees, eye: app.pageEye(), step: { _, _ in }) {
+                    let baseEye = app.pageEye()
+                    let flag = ExplainCoveredFlag()
+                    var readURL = url
+                    let tmpURL = URL.temporaryDirectory.appending(path: "explain-covered/\(paper.id).pdf")
+                    if f.kind == PaperFile.pdf, HealthCover.coverPdf(src: url, out: tmpURL) {
+                        readURL = tmpURL
+                        await flag.mark()
+                    }
+                    defer { try? FileManager.default.removeItem(at: tmpURL) }
+                    let wrappedEye: (@Sendable (Data) async -> String?)? = baseEye.map { e in
+                        { @Sendable jpeg in
+                            let (bytes, changed) = HealthCover.coverJpeg(jpeg)
+                            if changed { await flag.mark() }
+                            return await e(bytes)
+                        }
+                    }
+                    if let got = try? await FileReader.read(readURL, as: name, sees: sees, eye: wrappedEye, step: { _, _ in }) {
                         attached.append(FileDrafts.Draft(name: name, text: got.text, pictures: got.pictures))
+                    }
+                    if await flag.value(), let hf = store.folder(folder) {
+                        var told = hf.told
+                        if !told.covered.contains(paper.id) { told.covered.append(paper.id); hf.told = told; try? store.context.save() }
                     }
                 }
             }
@@ -1344,4 +1364,10 @@ import SwiftData
         browserTask?.finish()
         if let t = browserTask, Browser.shared.shown !== t { Browser.shared.drop(t) }
     }
+}
+
+private actor ExplainCoveredFlag {
+    private var covered = false
+    func mark() { covered = true }
+    func value() -> Bool { covered }
 }

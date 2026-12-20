@@ -159,14 +159,26 @@ object FolderFiles {
     /** Reads the words of the papers, with the best reader there is: the server's models, else this phone. A pass holds only codes and names that its mail has too. */
     private suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit): Boolean {
         val files = dao.allFiles().associateBy { it.id }; var any = false
+        val isHealth = dao.one(id)?.kind == Folder.HEALTH
         for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
             val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
             // Counted as read before it is read: a paper that takes the app down with it is not read again, and stays without words.
             dao.setFiles(p.id, System.currentTimeMillis())
-            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
+            val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
+            val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
+            val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
+            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
             dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
+            if (wasCovered.get()) markCovered(dao, id, p.id)
         }
         return any
+    }
+
+    /** Records [paperId] in [FolderTold.covered] for folder [folderId] so the UI notes that codes were covered. */
+    internal suspend fun markCovered(dao: FolderDao, folderId: Long, paperId: Long) {
+        val folder = dao.one(folderId) ?: return
+        val t = FolderTold.of(folder)
+        if (paperId !in t.covered) dao.setTold(folderId, FolderTold.write(t.copy(covered = t.covered + paperId)))
     }
 
     /**
@@ -176,7 +188,12 @@ object FolderFiles {
      */
     suspend fun again(ctx: Context, paper: FolderMail): String? {
         val dao = FolderDesk.dao(ctx); val f = dao.allFiles().firstOrNull { it.id == paper.file }?.takeIf { file(ctx, it).isFile } ?: return "The file is not on this phone, so it cannot be read again."
-        val said = withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+        val isHealth = dao.one(paper.folderId)?.kind == Folder.HEALTH
+        val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
+        val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
+        val said = withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+        if (wasCovered.get()) markCovered(dao, paper.folderId, paper.id)
         if (said == null || said.by == Reader.POOR || said.text.isBlank()) return "It could not be read again, so the words stay as they were."
         dao.setWords(paper.id, said.text, System.currentTimeMillis(), said.by)
         val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), paper.id, said.text)

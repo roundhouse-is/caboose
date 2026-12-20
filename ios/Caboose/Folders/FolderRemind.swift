@@ -43,6 +43,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var healthOrdered = ""
     /// Ids of papers/mails already read for health medicines and diagnoses.
     var health: [Int] = []
+    /// Ids of health papers that had a Data Matrix code covered before leaving the phone.
+    var covered: [Int] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -60,6 +62,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
         healthOrdered = try c.get(.healthOrdered, "")
         health = try c.get(.health, [])
+        covered = try c.get(.covered, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
@@ -82,6 +85,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
             var x = r; x.step = s; x.mail = m; return x
         }
         t.health = health.compactMap { mails[$0] }
+        t.covered = covered.compactMap { mails[$0] }
         return t
     }
 }

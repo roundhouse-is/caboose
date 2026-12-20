@@ -34,17 +34,24 @@ enum ManyWords {
         let cut = said[said.index(said.startIndex, offsetBy: 120)] == " " ? head : (head.lastIndex(of: " ").map { String(head[..<$0]) } ?? head)
         return cut.trimmingCharacters(in: .whitespaces) + "\u{2026}"
     }
+    private static let fileExts = #"\.(pdf|jpe?g|png|webp|heic|pkpass)$"#
+    private static func displayName(_ s: String) -> String {
+        s.replacingOccurrences(of: fileExts, with: "", options: [.regularExpression, .caseInsensitive])
+    }
     /// What leads a paper: its name when it says something, else its kind and where it is from.
     static func title(_ g: PaperGroup) -> String {
         let p = g.first, k = g.file.map { kind(g, $0) } ?? "Paper"
-        if FolderPapers.named(p.subject) || p.paper != .mail { return p.subject.isBlank ? k : p.subject }
+        if FolderPapers.named(p.subject) || p.paper != .mail {
+            let clean = displayName(p.subject)
+            return clean.isBlank ? k : clean
+        }
         return p.own ? "\(k) you sent" : "\(k) from \(FolderWords.from(p))"
     }
     /// A PDF that the camera made is a scan.
     private static func kind(_ g: PaperGroup, _ f: PaperFile) -> String { g.first.paper == .camera && f.kind == PaperFile.pdf ? PaperMarks.scan : PaperWords.kind(f) }
     /// The name when the title is not the name, else the kind, then the pages once they are known, and the size.
     static func detail(_ g: PaperGroup, pages: Int? = nil) -> String {
-        let name = g.first.subject, shown = !name.isBlank && title(g) != name
+        let name = g.first.subject, shown = !name.isBlank && title(g) != displayName(name)
         guard let f = g.file else { return shown ? name : "" }
         return PaperMarks.detail(name: shown ? name : nil, kind: kind(g, f), pages: pages, size: PaperWords.size(f))
     }
@@ -169,6 +176,7 @@ struct PaperMark: View {
 /// One paper of the folder, also when it came with many mails.
 struct PaperGroupLine: View {
     let group: PaperGroup
+    var covered = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
@@ -183,6 +191,7 @@ struct PaperGroupLine: View {
                 Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if covered { Text(HealthWords.codesCovered).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 if let gone { Text(gone).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 if let n = app.folders.rereading, g.rows.contains(where: { $0.id == n }) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)

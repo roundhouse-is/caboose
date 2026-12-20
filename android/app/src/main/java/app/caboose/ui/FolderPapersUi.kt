@@ -35,7 +35,7 @@ import java.io.File
 
 /** The words about where a paper is from, and why it is not here. */
 internal object PaperWords {
-    fun from(p: FolderMail): String { val day = FolderWords.day(p.at); return when (p.paper) {
+    fun from(p: FolderMail): String { val day = FolderWords.day(p.at).replace(' ', '\u00A0'); return when (p.paper) {
         FolderMail.ATTACHED -> if (p.own) "From your mail of $day" else FolderWords.from(p).let { who -> if (who.isBlank()) "From a mail of $day" else "From the mail of $who, $day" }
         FolderMail.CAMERA -> "You took it with the camera on $day"
         FolderMail.BILL -> "From a bill in a chat, put in on $day"
@@ -53,7 +53,7 @@ internal object PaperWords {
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null)
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet())
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable

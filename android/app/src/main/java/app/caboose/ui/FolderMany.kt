@@ -69,17 +69,19 @@ internal object ManyWords {
         val head = said.take(120)
         return (if (said[120] == ' ') head else head.substringBeforeLast(' ', head)).trimEnd() + "\u2026"
     }
+    private val fileExts = Regex("""\.(pdf|jpe?g|png|webp|heic|pkpass)$""", RegexOption.IGNORE_CASE)
+    private fun displayName(s: String): String = s.replace(fileExts, "")
     /** What leads a paper: its name when it says something, else its kind and where it is from. */
     fun title(g: FolderPapers.Group): String {
         val p = g.first; val k = g.file?.let { kind(g, it) } ?: "Paper"
-        return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) p.subject.ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
+        return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) displayName(p.subject).ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
     }
     /** A PDF that the camera made is a scan. */
     private fun kind(g: FolderPapers.Group, f: FolderFile) = if (g.first.paper == FolderMail.CAMERA && f.mime == FolderFile.PDF) PaperLook.SCAN else kind(f)
     /** The name when the title is not the name, else the kind, then the pages once they are known, and the size. */
     fun detail(g: FolderPapers.Group, pages: Int? = null): String {
         val f = g.file; val name = g.first.subject
-        val shown = name.isNotBlank() && title(g) != name
+        val shown = name.isNotBlank() && title(g) != displayName(name)
         if (f == null) return if (shown) name else ""
         return PaperLook.detail(name.takeIf { shown }, kind(g, f), pages, MailFiles.size(f.size))
     }
@@ -170,26 +172,33 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val ex = acts.explain?.takeIf { canExplain(ctx, g.words ?: g.latest, listOfNotNull(f)) }
             val menu = buildList {
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
-                if (ex != null) add(MsgAction(HealthWords.EXPLAIN_REPORT) { ex(g.words ?: g.latest) })
                 if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
             }
             // Known once the first page is drawn, and kept with its picture.
-            // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
-            WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
-                val able = f != null || g.words != null
-                val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(ManyWords.title(g), style = T.bold, color = C.text)
-                    ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
-                    Text(ManyWords.from(g), style = T.small, color = C.text2)
-                    gone?.let { Text(it, style = T.small, color = C.text2) }
-                    if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
-                } }
-                val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
-                // At the largest text sizes the picture goes above the words, which need the whole line.
-                if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
-                else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
+            val able = f != null || g.words != null
+            Column(Modifier.fillMaxWidth()) {
+                WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
+                    val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(ManyWords.title(g), style = T.bold, color = C.text)
+                        ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
+                        Text(ManyWords.from(g), style = T.small, color = C.text2)
+                        if (acts.covered.isNotEmpty() && g.rows.any { it.id in acts.covered }) Text(HealthWords.CODES_COVERED, style = T.small, color = C.text2)
+                        gone?.let { Text(it, style = T.small, color = C.text2) }
+                        if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
+                    } }
+                    val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
+                    // At the largest text sizes the picture goes above the words, which need the whole line.
+                    if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
+                    else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
+                }
+                if (ex != null) {
+                    ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                        PrimaryButton("Open", Modifier.heightIn(min = 48.dp), enabled = able) { viewing = g.latest.id }
+                        OutlineButton(HealthWords.EXPLAIN_REPORT, Modifier.heightIn(min = 48.dp)) { ex(g.words ?: g.latest) }
+                    }
+                }
             }
         }
         if (missing > 0) { if (groups.isNotEmpty()) Rule(); Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

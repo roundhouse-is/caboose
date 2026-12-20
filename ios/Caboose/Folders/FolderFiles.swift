@@ -143,6 +143,12 @@ enum FolderFiles {
     }
 }
 
+private actor CoveredFlag {
+    private var covered = false
+    func mark() { covered = true }
+    func value() -> Bool { covered }
+}
+
 extension FolderWork {
     private func kept(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
 
@@ -211,12 +217,24 @@ extension FolderWork {
         var any = false
         while let f = kept(id), let p = f.mails.first(where: { $0.isPaper && $0.place == .inside && $0.filed == nil && $0.file != nil }), let file = p.file {
             begins("Reading the papers on this iPhone")
-            let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: await eye()), at = now()
+            let baseEye = await eye()
+            let flag = CoveredFlag()
+            let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
+                let (bytes, changed) = HealthCover.coverJpeg(jpeg)
+                if changed { await flag.mark() }
+                return await baseEye?(bytes)
+            } : baseEye
+            let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye), at = now()
+            let wasCovered = await flag.value()
             guard let f = kept(id) else { break }
             f.mails = f.mails.map { o in
                 var o = o
                 if o.id == p.id { o.text = said.text; o.reader = said.by; o.filed = at; if said.text.isEmpty { o.read = true; o.readAt = at } }
                 return o
+            }
+            if wasCovered {
+                var told = f.told
+                if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
             }
             save()
             any = any || !said.text.isEmpty
@@ -234,8 +252,21 @@ extension FolderWork {
     func again(_ folder: UUID, _ id: Int) async -> String? {
         guard let f = kept(folder), let p = f.mails.first(where: { $0.id == id && $0.isPaper }), let file = p.file,
               FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path) else { return "The file is not on this iPhone, so it cannot be read again." }
-        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: await eye())
-        guard !said.text.isEmpty, said.by != .poor, let f = kept(folder) else { return "It could not be read again, so the words stay as they were." }
+        let baseEye = await eye()
+        let flag = CoveredFlag()
+        let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
+            let (bytes, changed) = HealthCover.coverJpeg(jpeg)
+            if changed { await flag.mark() }
+            return await baseEye?(bytes)
+        } : baseEye
+        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye)
+        let wasCovered = await flag.value()
+        guard let f = kept(folder) else { return "It could not be read again, so the words stay as they were." }
+        if wasCovered {
+            var told = f.told
+            if !told.covered.contains(id) { told.covered.append(id); f.told = told; save() }
+        }
+        guard !said.text.isEmpty, said.by != .poor else { return "It could not be read again, so the words stay as they were." }
         f.mails = f.mails.map { o in var o = o; if o.id == id { o.text = said.text; o.reader = said.by; o.filed = now() }; return o }
         let marked = Self.recheck(f.entries, id, said.text)
         f.entries = f.entries.map { e in marked.contains(e.id) ? { var e = e; e.doubt = .compare; return e }() : e }

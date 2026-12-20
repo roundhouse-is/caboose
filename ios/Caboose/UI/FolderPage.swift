@@ -630,7 +630,8 @@ struct FolderPage: View {
                 back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
             },
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
-            canExplain: f.isHealth ? { canExplain($0) } : nil
+            canExplain: f.isHealth ? { canExplain($0) } : nil,
+            covered: f.isHealth ? Set(f.told.covered) : []
         )
     }
     @ViewBuilder private func mailsPart(_ open: Bool) -> some View {

@@ -120,7 +120,7 @@ object HealthBuild {
             }
 
             when (mode) {
-                "page", "order", "order-form", "order-mail", "redeem" -> {
+                "page", "order", "order-form", "order-mail", "redeem", "covered" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH, told = FolderTold.write(FolderTold())))
                     val pInfo = when (mode) {
                         "order-form" -> PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/aktuelles", form = "https://praxis-beispiel.example/rezept", ways = listOf("form"))
@@ -150,7 +150,7 @@ object HealthBuild {
                     medicine(fid, "Metformin", "500 mg", MedicineInfo(per_day = "2", pack = "100", began = infoDate(-18).toString(), needs = "5", stage = "collect", ordered = ordered.toString()), infoDate(-18), quote = "Metformin 500 mg 1-0-1", sourceId = p1)
                     medicine(fid, "Pantoprazol", "20 mg", MedicineInfo(as_needed = true, pack = "14", began = infoDate(-5).toString(), needs = "5", stage = "order"), infoDate(-5), quote = "Pantoprazol 20 mg bei Bedarf", sourceId = p1)
                     fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "appointment", words = "Kontrolle bei Dr. Beispiel", value = infoDate(30).toString(), quote = "Kontrolle in 6 Monaten.", sourceId = p2, at = infoDate(-1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())))
-                    fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p1, p2))))
+                    fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p1, p2), covered = if (mode == "covered") listOf(p1) else emptyList())))
                     fdao.setSaid(fid, Folder.NONE)
                     out = if (mode.startsWith("order")) Opened(folderId = fid, order = ram) else Opened(folderId = fid)
                 }

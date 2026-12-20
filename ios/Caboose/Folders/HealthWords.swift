@@ -218,6 +218,7 @@ nonisolated enum HealthWords {
     static let redeemAsk = "How do you redeem a prescription?"
     static let withMyCard = "With my card"
     static let noERezeptAppIOS = "No E-Rezept app answered on this iPhone."
+    static let codesCovered = "Barcodes are hidden before upload."
     static let notSet = "Not chosen"
     static let more = "More"
     static let less = "Less"
@@ -389,6 +390,7 @@ nonisolated enum HealthWords {
             redeemAsk,
             withMyCard,
             noERezeptAppIOS,
+            codesCovered,
             notSet,
         ]
     }

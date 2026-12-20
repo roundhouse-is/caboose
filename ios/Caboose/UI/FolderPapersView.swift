@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The words about where a paper is from, and why it is not here. The same as on Android.
 enum PaperWords {
     static func from(_ p: FolderMail) -> String {
-        let day = FolderWords.day(p.at)
+        let day = FolderWords.day(p.at).replacingOccurrences(of: " ", with: "\u{00A0}")
         switch p.paper {
         case .mail: return p.own ? "From your mail of \(day)" : FolderWords.from(p).isBlank ? "From a mail of \(day)" : "From the mail of \(FolderWords.from(p)), \(day)"
         case .camera: return "You took it with the camera on \(day)"
@@ -39,6 +39,7 @@ struct FolderPaperPart: View {
     var replaced: (PaperSwap) -> Void = { _ in }
     var explain: ((FolderMail) -> Void)? = nil
     var canExplain: ((FolderMail) -> Bool)? = nil
+    var covered: Set<Int> = []
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
@@ -83,22 +84,23 @@ struct FolderPaperPart: View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
         let target = g.words ?? g.rows.first { $0.file != nil }
         let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
-        return FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-            VStack(alignment: .leading, spacing: 6) {
-                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g) }
+        return VStack(alignment: .leading, spacing: 8) {
+            FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
+                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
-                if showExplain, let target, let explain {
-                    Wrap(gap: 12) {
-                        Button("Open") { viewing = Viewing(id: i) }
-                            .buttonStyle(OutlineButton())
-                            .disabled(p == nil)
-                            .accessibilityLabel("Open \(title)")
-                        Button(HealthWords.explainThisReport) { explain(target) }
-                            .buttonStyle(OutlineButton())
-                            .accessibilityLabel("\(HealthWords.explainThisReport): \(title)")
-                    }
-                    .padding(.bottom, 4)
+            }
+            if showExplain, let target, let explain {
+                ButtonPairView {
+                    Button("Open") { viewing = Viewing(id: i) }
+                        .buttonStyle(MainButton())
+                        .disabled(p == nil)
+                        .accessibilityLabel("Open \(title)")
+                    Button(HealthWords.explainThisReport) { explain(target) }
+                        .buttonStyle(OutlineButton(fill: true))
+                        .accessibilityLabel("\(HealthWords.explainThisReport): \(title)")
                 }
+                .padding(.trailing, 8)
+                .padding(.bottom, 6)
             }
         }
     }

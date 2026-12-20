@@ -689,4 +689,40 @@ import Testing
         #expect(HealthRedeem.gematikURL.absoluteString == "https://erezept.gematik.de/open")
     }
 
+    // MARK: Slice 2b.3: Codes covered
+
+    @Test func coverMatchesSharedVectorsAndCoversPrintout() throws {
+        let cv = try #require(doc["cover"])
+        for c in cv["boxes"]?.items ?? [] {
+            let pts: [(Double, Double)] = (c["points"]?.items ?? []).compactMap { el in
+                let arr = el.items ?? []
+                guard arr.count == 2, let x = arr[0].double, let y = arr[1].double else { return nil }
+                return (x, y)
+            }
+            let w = Int(c["width"]?.double ?? 0)
+            let h = Int(c["height"]?.double ?? 0)
+            let got = HealthCover.box(points: pts, width: w, height: h)
+            if let exp = c["expect"], exp["left"] != nil {
+                let want = HealthCover.Box(
+                    left: Int(exp["left"]?.double ?? 0),
+                    top: Int(exp["top"]?.double ?? 0),
+                    right: Int(exp["right"]?.double ?? 0),
+                    bottom: Int(exp["bottom"]?.double ?? 0)
+                )
+                #expect(got == want, "\(s(c, "name"))")
+            } else {
+                #expect(got == nil, "\(s(c, "name"))")
+            }
+        }
+        let here = URL(filePath: #filePath).deletingLastPathComponent()
+        let imgURL = here.appending(path: "../../android/app/src/test/resources/health-printout.png").standardizedFileURL
+        let data = try Data(contentsOf: imgURL)
+        let cg = try #require(HealthCover.cgImage(from: data))
+        let found = HealthCover.findBoxes(in: cg)
+        #expect(!found.isEmpty, "should find Data Matrix in health-printout.png")
+        let (covered, changed) = HealthCover.cover(image: cg)
+        #expect(changed)
+        #expect(HealthCover.findBoxes(in: covered).isEmpty, "should find no Data Matrix after covering")
+    }
+
 }

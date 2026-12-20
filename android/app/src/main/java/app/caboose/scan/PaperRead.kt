@@ -73,13 +73,20 @@ object PaperRead {
     fun shown(pages: List<PaperPage>): List<PaperPage> = pages.map { p -> if (p.by == Reader.PHONE && p.poor) PaperPage(emptyList(), p.codes, true, p.quality, p.by, p.look) else p }
 
     /** The server's reader for pictures while [job] runs, or null when it has no model that can and the phone reads. It asks once for each page. */
-    fun eye(s: Settings, job: Job, lists: Map<String, SavedList> = Catalog.lists.value): ((ByteArray) -> String?)? =
-        if (PaperServer.model(s, lists) == null) null else { jpeg -> runBlocking(job) { PaperServer.read(s, jpeg, lists) } }
+    fun eye(s: Settings, job: Job, lists: Map<String, SavedList> = Catalog.lists.value, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = null, onCovered: (() -> Unit)? = null): ((ByteArray) -> String?)? =
+        if (PaperServer.model(s, lists) == null) null else { jpeg ->
+            val sent = if (cover != null) {
+                val (bytes, changed) = cover(jpeg)
+                if (changed) onCovered?.invoke()
+                bytes
+            } else jpeg
+            runBlocking(job) { PaperServer.read(s, sent, lists) }
+        }
 
     /** What a paper says, read by the server's models when it has one that can, else on this phone. A poor read on the phone says nothing. */
-    suspend fun read(ctx: Context, f: File, pdf: Boolean, s: Settings): Words {
+    suspend fun read(ctx: Context, f: File, pdf: Boolean, s: Settings, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = null, onCovered: (() -> Unit)? = null): Words {
         val job = coroutineContext
-        return words(PaperPages.read(ctx, f, pdf, eye = eye(s, job[Job]!!)) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
+        return words(PaperPages.read(ctx, f, pdf, eye = eye(s, job[Job]!!, cover = cover, onCovered = onCovered)) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
     }
 
     private const val KEEP_EDGE = 2400

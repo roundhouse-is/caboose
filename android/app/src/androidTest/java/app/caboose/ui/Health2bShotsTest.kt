@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
@@ -177,6 +179,73 @@ class Health2bShotsTest {
         }
         shoot("redeem-card") {
             page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.TAKE_CARD_ONLY).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    @Test fun slice2b3Covered() {
+        val p1 = FolderMail(
+            id = 30,
+            folderId = 1,
+            account = "",
+            box = "",
+            uid = 0,
+            sender = "",
+            subject = "Arztbrief Praxis Beispiel",
+            at = now - 9L * 86_400_000L,
+            text = "Ramipril 5 mg 1-0-0",
+            place = FolderMail.IN,
+            byPerson = true,
+            readAt = now,
+            paper = FolderMail.DOC,
+            file = 1L,
+            filesAt = now,
+        )
+        val p2 = FolderMail(
+            id = 31,
+            folderId = 1,
+            account = "",
+            box = "",
+            uid = 0,
+            sender = "",
+            subject = "Laborbefund Beispiel",
+            at = now - 2L * 86_400_000L,
+            text = "Blutzucker 6.1 mmol/l",
+            place = FolderMail.IN,
+            byPerson = true,
+            readAt = now,
+            paper = FolderMail.DOC,
+            file = 2L,
+            filesAt = now,
+        )
+        val f1 = FolderFile(id = 1L, folderId = 1L, mailId = p1.id, name = "Arztbrief Praxis Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L)
+        val f2 = FolderFile(id = 2L, folderId = 1L, mailId = p2.id, name = "Laborbefund Beispiel.pdf", mime = FolderFile.PDF, size = 42_000L)
+        val group = FolderPapers.groups(listOf(p1, p2), listOf(f1, f2))
+        val paperActs = PaperActs(open = true, view = {}, words = {}, out = {}, explain = {}, covered = setOf(p2.id))
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
+                CabooseTheme(theme) {
+                    if (screen == "covered") {
+                        androidx.compose.foundation.layout.Box(
+                            modifier = androidx.compose.ui.Modifier
+                                .fillMaxSize()
+                                .background(C.bg)
+                                .safeDrawingPadding()
+                        ) {
+                            androidx.compose.foundation.layout.Column(
+                                modifier = androidx.compose.ui.Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp)
+                            ) {
+                                PaperGroupsPart(group, missing = 0, acts = paperActs)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        shoot("covered") {
+            page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.CODES_COVERED).fetchSemanticsNodes().isNotEmpty() }
         }
     }
 }

@@ -104,21 +104,23 @@ enum Debug {
         }
 
         func addSamplePapers(_ f: Folder) -> (letter1: FolderMail, letter2: FolderMail) {
-            let d1 = today.plus(days: -42)
-            let d2 = today.plus(days: -14)
+            let d1 = today.plus(days: -9)
+            let d2 = today.plus(days: -2)
             let p1 = FolderMail(
                 id: f.numbered(), box: 0, uid: 0,
-                subject: "Arztbrief Hausarzt.pdf",
+                subject: "Arztbrief Praxis Beispiel",
                 at: Moment(d1, 600).date(zone),
                 text: "Praxis Beispiel\n\(d1.day).\(d1.month).\(d1.year)\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie",
-                place: .inside, byPerson: true, read: true, readAt: .now, paper: .shared, filed: .now
+                place: .inside, byPerson: true, read: true, readAt: .now, paper: .document,
+                file: PaperFile(name: "Arztbrief Praxis Beispiel.pdf", kind: PaperFile.pdf, size: 42_000), filed: .now
             )
             let p2 = FolderMail(
                 id: f.numbered(), box: 0, uid: 0,
-                subject: "Befund Radiologie.pdf",
+                subject: "Laborbefund Beispiel",
                 at: Moment(d2, 600).date(zone),
-                text: "Klinik Example, Radiologie\n\(d2.day).\(d2.month).\(d2.year)\nBeurteilung: Bandscheibenprotrusion L4/5 links M51.2 G ohne Nervenkompression.\nEmpfehlung: Keine dringende Maßnahme genannt.",
-                place: .inside, byPerson: true, read: true, readAt: .now, paper: .shared, filed: .now
+                text: "Klinik Example, Labor\n\(d2.day).\(d2.month).\(d2.year)\nBlutzucker 6.1 mmol/l\nGesamtcholesterin 5.2 mmol/l\nEmpfehlung: Kontrolle in 6 Monaten.",
+                place: .inside, byPerson: true, read: true, readAt: .now, paper: .document,
+                file: PaperFile(name: "Laborbefund Beispiel.pdf", kind: PaperFile.pdf, size: 42_000), filed: .now
             )
             f.mails = [p1, p2]
             return (p1, p2)
@@ -168,7 +170,7 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
+        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -178,9 +180,14 @@ enum Debug {
         case "card":
             app.folders.start = FolderStart(healthCard: true)
             router.path = [.newFolder]
-        case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "medicine":
+        case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine":
             let f = makeHealthFolder()
             populateRich(f)
+            if mode == "covered", let topPaper = f.mails.filter({ $0.isPaper }).max(by: { $0.at < $1.at }) {
+                var told = f.told
+                told.covered = [topPaper.id]
+                f.told = told
+            }
             if mode == "redeem" { app.settings.rxRedeem = "app" }
             if mode == "redeem-ask" { app.settings.rxRedeem = "" }
             if mode == "redeem-card" { app.settings.rxRedeem = "card" }
@@ -252,7 +259,7 @@ enum Debug {
             let q = Entry(order: 0, role: .user, text: HealthWords.explainAsk)
             let a = Entry(order: 1, role: .assistant, text: """
             ### 1. The paper
-            A radiology report (`Befund Radiologie.pdf`) from Klinik Example.
+            A radiology report (`Laborbefund Beispiel`) from Klinik Example.
 
             ### 2. In short
             The report describes a bulging disc at L4/5 on the left (`Bandscheibenprotrusion L4/5 links`) with no sign of nerve compression (`ohne Nervenkompression`).

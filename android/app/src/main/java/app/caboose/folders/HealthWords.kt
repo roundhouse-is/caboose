@@ -183,6 +183,7 @@ object HealthWords {
         MAIL_SENT, DRAFT_SAVED, MAIL_NO_SENDER,
         OPEN_EREZEPT_APP, USE_ANOTHER_APP, TAKE_CARD_ONLY, HOW_YOU_REDEEM, WITH_YOUR_CARD, EREZEPT_APP_NAME,
         REDEEM_ASK, WITH_MY_CARD, NO_EREZEPT_APP_IOS,
+        CODES_COVERED,
     ) + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
@@ -260,5 +261,6 @@ quote: the sentence each notice comes from, copied sign by sign."""
     const val REDEEM_ASK = "How do you redeem a prescription?"
     const val WITH_MY_CARD = "With my card"
     const val NO_EREZEPT_APP_IOS = "No E-Rezept app answered on this iPhone."
+    const val CODES_COVERED = "Barcodes are hidden before upload."
 
 }

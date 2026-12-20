@@ -164,13 +164,36 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val file = files.firstOrNull { it.id == paper.file && paper.file != 0L }
         val name = paper.subject.ifBlank { if (file != null) file.name else "paper" }
         val shown = if (file != null) file.name else if (name.contains('.')) name else "$name.txt"
-        val text = app.caboose.docs.DocText.ofPages(listOf(paper.text.ifBlank { "(no words were found in it)" }))
-        val att = listOf(Attachment.Doc(shown, text, pdf = file?.let { app.caboose.folders.FolderFiles.file(ctx, it) }?.takeIf { it.isFile }))
+        val orig = file?.let { app.caboose.folders.FolderFiles.file(ctx, it) }?.takeIf { it.isFile }
         val info = ExplainInfo(folderId, paper.id, "Your health", name)
-        val ok = send(app.caboose.folders.HealthWords.EXPLAIN_ASK, att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
-            ExplainChats.mark(ctx, id, info)
+        val text = app.caboose.docs.DocText.ofPages(listOf(paper.text.ifBlank { "(no words were found in it)" }))
+        viewModelScope.launch {
+            val sendFile = withContext(Dispatchers.IO) {
+                if (file == null || orig == null) return@withContext orig
+                val dir = java.io.File(ctx.cacheDir, "explain-covered")
+                val isPdf = file.mime == app.caboose.folders.FolderFile.PDF
+                val ext = if (isPdf) "pdf" else "jpg"
+                val tmp = java.io.File(dir, "${paper.id}.$ext")
+                val covered = runCatching {
+                    if (isPdf) {
+                        app.caboose.folders.HealthCover.coverPdf(orig, tmp)
+                    } else if (file.mime.startsWith("image/")) {
+                        val (bytes, changed) = app.caboose.folders.HealthCover.coverJpeg(orig.readBytes())
+                        if (changed) { tmp.parentFile?.mkdirs(); tmp.writeBytes(bytes) }
+                        changed
+                    } else false
+                }.getOrDefault(false)
+                if (covered && tmp.isFile) {
+                    app.caboose.folders.FolderFiles.markCovered(app.caboose.folders.FolderDesk.dao(ctx), folderId, paper.id)
+                    tmp
+                } else orig
+            }
+            val att = listOf(Attachment.Doc(shown, text, pdf = sendFile))
+            val ok = send(app.caboose.folders.HealthWords.EXPLAIN_ASK, att, "Text", title = app.caboose.folders.HealthWords.explainTitle(name)) { id ->
+                ExplainChats.mark(ctx, id, info)
+            }
+            if (!ok) notice.tryEmit("The report could not be sent now. Try again.")
         }
-        if (!ok) notice.tryEmit("The report could not be sent now. Try again.")
     }
     /** Opens a new chat with the card of the bill on a paper of Your bills, read again, as Pay on its case does. */
     fun payPaper(file: java.io.File?, words: String) { newChat(); bills.payFrom(file, words) }

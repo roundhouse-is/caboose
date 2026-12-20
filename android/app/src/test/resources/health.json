@@ -1578,5 +1578,31 @@
         "expect_line": "Take your card to the pharmacy."
       }
     ]
+  },
+  "cover": {
+    "how": "Expand the bounding box of detected Data Matrix corners by 5% of box width on left and right and 5% of box height on top and bottom, clamped to [0, width] and [0, height]. Empty points returns null.",
+    "boxes": [
+      {
+        "name": "center square expands 5 percent per side",
+        "points": [[100, 100], [200, 100], [200, 200], [100, 200]],
+        "width": 400,
+        "height": 400,
+        "expect": {"left": 95, "top": 95, "right": 205, "bottom": 205}
+      },
+      {
+        "name": "near edge clamps to zero and image size",
+        "points": [[2, 4], [102, 4], [102, 104], [2, 104]],
+        "width": 105,
+        "height": 106,
+        "expect": {"left": 0, "top": 0, "right": 105, "bottom": 106}
+      },
+      {
+        "name": "empty points returns null",
+        "points": [],
+        "width": 400,
+        "height": 400,
+        "expect": null
+      }
+    ]
   }
 }

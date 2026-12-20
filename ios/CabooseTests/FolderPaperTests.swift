@@ -177,7 +177,7 @@ import UIKit
         #expect(throws: ToolFault.self) { try w.addWords(f.id, .document, "Repair notes 2", words + "\n") }
         let p = try #require(f.mails.first { $0.paper == .document })
         #expect(f.mails.count { $0.paper == .document } == 1 && p.file == nil && p.byPerson && p.subject == "Repair notes" && p.text == words)
-        #expect(PaperWords.from(p) == "From your Library, put in on \(FolderWords.day(p.at))" && PaperWords.missing(p) == nil)
+        #expect(PaperWords.from(p) == "From your Library, put in on \(FolderWords.day(p.at).replacingOccurrences(of: " ", with: "\u{00A0}"))" && PaperWords.missing(p) == nil)
         #expect(FolderPapers.ready(p, f.mails), "its words are read like those of a mail")
         let lostFile = FolderPapers.added(.shared, "letter.pdf", nil, now: .now, text: "Words kept.")
         #expect(PaperWords.missing(lostFile) == "The file is no longer on this iPhone. Caboose still has its words.")
