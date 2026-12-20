@@ -11,6 +11,8 @@ struct Position {
     var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }
     /// What has this name. Empty when nothing has, nil when iOS could not look.
     var find: (String) async -> [Target]? = { words in await first(within: .seconds(5)) { await Lookup.find(words) } ?? nil }
+    /// Whether the geocoder finds `word` as a town, region or country by that name. False when it cannot tell.
+    var isPlace: (String) async -> Bool = { word in await first(within: .seconds(5)) { await Lookup.isPlace(word) } ?? false }
 }
 
 /// The tool. Its text is fixed: a position is only ever a result.
@@ -126,6 +128,10 @@ private enum Lookup {
         let r = MKLocalSearch.Request()
         r.naturalLanguageQuery = words
         do { return targets(try await MKLocalSearch(request: r).start().mapItems) } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    static func isPlace(_ word: String) async -> Bool {
+        guard let all = try? await MKGeocodingRequest(addressString: word)?.mapItems else { return false }
+        return all.contains { i in [i.addressRepresentations?.cityName, i.addressRepresentations?.regionName, i.name].contains { $0?.caseInsensitiveCompare(word) == .orderedSame } }
     }
     private static func line(_ i: MKMapItem) -> String { PlaceText.flat(i.addressRepresentations?.fullAddress(includingRegion: true, singleLine: true) ?? i.address?.fullAddress ?? "") }
 }

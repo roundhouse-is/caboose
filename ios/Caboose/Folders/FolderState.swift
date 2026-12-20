@@ -24,6 +24,8 @@ nonisolated struct FolderState: Sendable {
     let patient: String
     /// The journey, when the bookings make one.
     private(set) var trip: FolderTrip?
+    /// The day view of a trip folder, which one booking is enough for.
+    private(set) var dayTrip: FolderTrip?
 
     /// Where and when the trip is, from what the person set, the bookings and the `line`. Nil while nothing gives a place or a day.
     func frame(_ data: TripData, line: String, today: Day, calendar: [TripEvent] = []) -> TripFrame? {
@@ -50,6 +52,7 @@ nonisolated struct FolderState: Sendable {
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
         papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
         trip = FolderTrip.of(self, zone)
+        dayTrip = trip ?? FolderTrip.of(self, zone, least: 1)
     }
 
     func day(_ d: Date) -> Day { Day(d, zone) }

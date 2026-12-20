@@ -85,9 +85,10 @@ nonisolated enum FolderRead {
         [
             "You read a chat between a person and an assistant, and say which matter of the person it is about, like a repair, a claim, an order or a trip. ",
             own,
-            "Answer with one JSON object and nothing else: {\"name\":\"\",\"search\":[\"\"]}.\n",
+            "Answer with one JSON object and nothing else: {\"name\":\"\",\"search\":[\"\"],\"place\":\"\"}.\n",
             "name: 2 to 4 words in \(language) that say what the matter is, as they would say it, like Laptop repair. No numbers. When there are several matters, take the last one. Leave it empty when the chat is about none.\n",
             "search: up to 4 words or numbers to find the mails about it by: the sender, the product, a case or order number. Only what stands in the chat, as it is written there.\n",
+            "place: the town, region or country the matter is about, when it is a trip and the chat names it, as it is written there. Else empty.\n",
             PersonLanguage.line(language),
         ].joined()
     }
@@ -227,6 +228,8 @@ nonisolated enum FolderRead {
             return (title(o), words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
         }
     }
+    /// The place of the matter, as the model wrote it. The caller checks that it stands in the line.
+    static func place(_ raw: String) -> String { whole(raw).map { String(word($0, "place").prefix(60)) } ?? "" }
     private static func title(_ o: JSON) -> String { String(MailText.header(word(o, "name")).prefix(60)) }
 
     /// The mails of `pieces` with what the model said. One it did not speak of is unsure. Nil when the answer cannot be read.

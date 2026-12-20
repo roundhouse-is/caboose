@@ -23,6 +23,10 @@ struct FolderWork {
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
     var receipt: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
+    /// Whether the geocoder knows a word as a town, region or country. False when it cannot tell.
+    var isPlace: (String) async -> Bool = { _ in false }
+    /// How sure the decision model is that a line is about travel. Nil when there is no model.
+    var travel: (String) async -> Double? = { _ in nil }
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
@@ -110,19 +114,52 @@ struct FolderWork {
     }
     /// A folder for what the person wrote in one `line`, such as "my laptop repair", found with `reach`. The model names it and its search words,
     /// as for a chat.
-    func begin(_ line: String, _ reach: Reach, _ progress: (String) -> Void = { _ in }) async throws -> Folder {
+    func begin(_ line: String, _ reach: Reach, trip: Bool = false, _ progress: (String) -> Void = { _ in }) async throws -> Folder {
         progress("Reading what you wrote")
         let words = String(line.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.chatLine))
         let input = MailText.wrap(id: "line", from: "The person", subject: "", date: "", body: "Person: Keep track of \(words)")
         let m = try await model()
-        var got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input))
-        if got == nil { got = FolderRead.matter(try await m.ask(FolderRead.matterAsk(language), input)) }
+        var raw = try await m.ask(FolderRead.matterAsk(language), input)
+        var got = FolderRead.matter(raw)
+        if got == nil { raw = try await m.ask(FolderRead.matterAsk(language), input); got = FolderRead.matter(raw) }
         let name = Self.capital(got.map(\.name).flatMap { $0.isBlank ? nil : $0 } ?? words), terms = got?.search ?? []
         let since = now()
         let f = reach.boxes?.isEmpty == true ? empty(name) : try await find(name, terms.isEmpty ? [words] : terms, reach: Reach(boxes: reach.boxes, since: reach.since, kept: true), progress) ?? empty(name)
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         if f.given.isBlank, f.created >= since, case let given = FolderName.givenFor(Self.capital(words), f), !given.isEmpty { f.given = given; save() }
+        await kind(f, words, said: FolderRead.place(raw), tapped: trip)
         return f
+    }
+
+    /// Rules 1 and 2 of `TripKind`, from the line: a trip folder keeps the place of its line as a stop.
+    func kind(_ f: Folder, _ line: String, said: String, tapped: Bool) async {
+        var data = f.trip
+        let place = await TripKind.place(line, said: said, found: isPlace)
+        let travel = place != nil && !tapped && f.kindName.isEmpty ? await travel(line) : nil
+        let kind = TripKind.of(kind: f.kindName, tapped: tapped, not: data.not, line: line, place: place, travel: travel, held: 0, today: Day(now(), zone))
+        if kind != f.kindName { f.kindName = kind }
+        if kind == Folder.tripKind, let place, !data.stops.contains(where: { TripFrame.same($0.place, place) }) {
+            data.stops.append(TripStated(place: place, source: TripStated.line)); if !data.seen.contains(place) { data.seen.append(place) }; data.not = false; f.trip = data
+        } else if tapped && data.not { data.not = false; f.trip = data }
+        save()
+    }
+
+    /// Rule 3 of `TripKind`: a folder with two bookings that hold is a trip from that reading on, unless the person said Not a trip.
+    func trips(_ folders: [Folder]) {
+        var changed = false
+        for f in folders where f.kindName.isEmpty && f.state == .kept && !f.trip.not {
+            if FolderTrip.of(FolderState(f.mails, f.entries, zone: zone), zone) != nil { f.kindName = Folder.tripKind; changed = true }
+        }
+        if changed { save() }
+    }
+
+    /// Not a trip, or This is a trip, from the menu. Gives back the kind and data before, for Undo.
+    @discardableResult func setTrip(_ f: Folder, on: Bool) -> (kind: String, trip: TripData) {
+        let old = (f.kindName, f.trip)
+        var data = f.trip; data.not = !on
+        f.kindName = on ? Folder.tripKind : ""; f.trip = data
+        save()
+        return old
     }
     /// A kept folder named `name` with nothing in it yet.
     func empty(_ name: String = "New folder") -> Folder {

@@ -4,7 +4,9 @@ import SwiftData
 /// The guided start of a folder while it is under way, see "Three steps" in docs/design/folder-many.md. It outlives the page, so that the
 /// person can connect a mailbox and come back to the same step. `off` are the mailboxes switched off, `months` is 0 for any time and nil until
 /// the person picks one, and `line` is what gathering says now.
-struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false, healthStep = 1, healthSomeone = false, healthPatient = "" }
+struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], photos = false, months: Int?, line = "", fault = "", healthCard = false, healthStep = 1, healthSomeone = false, healthPatient = ""
+    /// The person tapped A trip on step 1.
+    var trip = false }
 
 /// The folders of the app. Their work goes on when the page is closed, and what was not finished goes on when the page is opened again.
 @Observable final class FolderDesk {
@@ -35,6 +37,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         w.see = { @MainActor [app] in app.pageEye() }
+        w.isPlace = { [app] word in await app.position.isPlace(word) }
+        w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
         w.receipt = { [app] question, state in await app.decide([question], state, seconds: FolderDesk.wait).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         return w
     }
@@ -103,7 +107,9 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         Task {
             do {
                 let w = work
-                let f = about.isEmpty || boxes.isEmpty || !starts ? w.empty(FolderWork.capital(about)) : try await w.begin(about, .init(boxes: boxes, since: since)) { [weak self] l in self?.start?.line = l }
+                let f: Folder
+                if about.isEmpty || boxes.isEmpty || !starts { f = w.empty(FolderWork.capital(about)); await w.kind(f, about, said: "", tapped: s.trip) }
+                else { f = try await w.begin(about, .init(boxes: boxes, since: since), trip: s.trip) { [weak self] l in self?.start?.line = l } }
                 f.setBoxes(boxes)
                 try? app.store.context.save()
                 if s.photos { addPaper = f.id }
@@ -412,6 +418,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if app.link != .ok { await app.refresh(quiet: true) }
             for id in regular.map(\.id) where !Task.isCancelled { await look(id).value }
         }
+        // Two bookings that hold make a trip folder, also of folders from before the update.
+        work.trips(regular)
         let leave = await FolderBell.Leave.now()
         guard leave.may, !Task.isCancelled else { return }
         for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {

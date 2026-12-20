@@ -386,6 +386,8 @@ struct NewFolderPage: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var connecting = false
     @State private var again: Mailbox?
+    /// The place in the line, as the geocoder knows it.
+    @State private var tripPlace: String?
     private static let examples = ["My laptop repair", "Lisbon trip in May", "Flat deposit"]
 
     private var desk: FolderDesk { app.folders }
@@ -465,6 +467,19 @@ struct NewFolderPage: View {
             }
             billsRowButton
             shoppingButton
+            tripButton
+        }
+        // Read again as the line changes.
+        .task(id: s.about) { [app] in
+            let line = s.about
+            tripPlace = line.isBlank ? nil : await TripKind.place(line, said: "") { await app.position.isPlace($0) }
+        }
+    }
+
+    private var tripButton: some View {
+        let title = tripPlace.map { "A trip to \($0)" } ?? "A trip"
+        return startRow(title, "Days, stops and bookings in one place") {
+            set { $0.trip = true; if $0.about.isBlank { $0.about = "Trip" }; $0.months = nil; $0.step = 2 }
         }
     }
 

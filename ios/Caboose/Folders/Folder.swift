@@ -12,6 +12,8 @@ import SwiftData
     static let healthKind = "health"
     /// The kind of Your bills, drawn by its recipe.
     nonisolated static let bills = "bills"
+    /// A trip folder: its page is drawn from the frame of the trip.
+    static let tripKind = "trip"
     var id = UUID()
     /// What a backup and a chat call it, where the `id` is too long. 0 until it has one, see `Store.number`.
     var code = 0

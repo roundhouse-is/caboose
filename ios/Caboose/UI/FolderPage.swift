@@ -550,7 +550,7 @@ struct FolderPage: View {
         let closeDetail = shopPage?.isShopping == true ? "Stops reading order mails and checking watches" : "It stays here to read and looks for no new mails"
         let turn = f.state == .closed ? Choice(label: "Open again", detail: "It looks for new mails again", icon: "tray.full") { desk.open(f) }
             : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
-        let trip = state.trip.flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
+        let trip = trip(f).flatMap { t in tripActs(f.state == .kept).calendar && !t.over(.now) ? t : nil }
         let all = trip.map { t in [Choice(label: "Add the trip to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: t.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }] } ?? []
         var orderChoices: [Choice] = []
         if let sp = app.store.shopPage(for: f.id), sp.isOrder {
@@ -571,6 +571,16 @@ struct FolderPage: View {
                 }
             }
         }
+        var kindChoice: [Choice] = []
+        if f.kindName == Folder.tripKind {
+            kindChoice = [Choice(label: "Not a trip", detail: "It shows as an ordinary folder, and stays one", icon: "suitcase") {
+                let old = desk.work.setTrip(f, on: false); back = Back(said: "Not a trip.") { f.kindName = old.kind; f.trip = old.trip; try? app.store.context.save() }
+            }]
+        } else if f.kindName.isEmpty, app.store.shopPage(for: f.id) == nil, f.state != .closed {
+            kindChoice = [Choice(label: "This is a trip", detail: "Days, stops and bookings in one place", icon: "suitcase") {
+                let old = desk.work.setTrip(f, on: true); back = Back(said: "A trip now.") { f.kindName = old.kind; f.trip = old.trip; try? app.store.context.save() }
+            }]
+        }
         let healthMailChoice: [Choice] = f.isHealth && f.state == .kept ? [
             Choice(label: HealthWords.lookInMailMenu, detail: "Search your mailboxes for health mails", icon: "envelope") {
                 if !f.boxIds.isEmpty {
@@ -587,7 +597,7 @@ struct FolderPage: View {
             },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
-        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + healthMailChoice + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + healthMailChoice + kindChoice + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -802,7 +812,7 @@ struct FolderPage: View {
                 }
                 asked(acts); news(acts)
             }
-            if let trip = state.trip { days(trip, tripActs(open)) }
+            if let trip = trip(f) { days(trip, tripActs(open)) }
             if f.isHealth {
                 if open {
                     HealthCheckPart(
@@ -847,14 +857,14 @@ struct FolderPage: View {
             }
         }
         // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.
-        let hideNumbers = state.trip != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
+        let hideNumbers = trip(f) != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
         let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
         let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person && $0.label == "practice") }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
         let carded = state.bills.isEmpty ? [] : Set(state.stepCards.map(\.id))
-        let drawn = (state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
+        let drawn = (trip(f) == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         paperPart(f, sp)
@@ -868,8 +878,10 @@ struct FolderPage: View {
         rows()
     }
     /// The frame of a trip: shown for a folder whose bookings make a trip, or whose trip the person or the line set.
+    /// The day view: a trip folder has one with a single booking.
+    private func trip(_ f: Folder) -> FolderTrip? { f.kindName == Folder.tripKind ? state.dayTrip : state.trip }
     private func tripFrame(_ f: Folder) -> TripFrame? {
-        guard state.trip != nil || f.tripData != nil else { return nil }
+        guard trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil, !f.trip.not else { return nil }
         return state.frame(f.trip, line: f.shown, today: Day(.now, .current))
     }
     /// A stop that a booking brought in gets a receipt once; the towns on the page are noted as seen.
@@ -903,7 +915,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
+            if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
             }

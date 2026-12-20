@@ -66,7 +66,7 @@ struct TripTop: View {
                 Text(trip.from(s)).voice(.small)
             }
             .accessibilityElement(children: .combine)
-            TripActions(stop: s, papers: trip.papers(s), opens: acts.paper)
+            TripActions(trip: trip, stop: s, papers: trip.papers(s), opens: acts.paper, acts: acts)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
     }

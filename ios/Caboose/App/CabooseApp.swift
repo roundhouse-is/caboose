@@ -501,6 +501,7 @@ struct CabooseApp: App {
         if Debug.navSeed == "trip" {
             Debug.seedTrip(app, router: router)
         }
+        if let known = Debug.places { app.position.isPlace = { known.contains($0) } }
         if Debug.healthSeed != nil {
             Debug.seedHealth(app, router: router)
         }

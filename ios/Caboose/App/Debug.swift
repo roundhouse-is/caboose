@@ -570,6 +570,8 @@ enum Debug {
     static var connSeed: String? { env["CABOOSE_SEED_CONNECTIONS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var mailAddSeed: String? { env["CABOOSE_MAIL_ADD_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var calendarSeed: String? { env["CABOOSE_SEED_CALENDARS"].flatMap { $0.isEmpty ? nil : $0 } }
+    /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
+    static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
@@ -661,6 +663,7 @@ enum Debug {
         for f in app.store.everyFolder where f.name == "Norland trip" { ctx.delete(f) }
         let f = Folder(name: "Norland trip", at: .now)
         f.given = "Selvhaven trip December 2026"; f.state = .kept; f.said = Folder.none
+        f.kindName = Folder.tripKind
         f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven"])
         ctx.insert(f)
         app.store.number(f)

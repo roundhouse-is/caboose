@@ -18,8 +18,10 @@ nonisolated struct TripStated: Codable, Hashable, Sendable {
 /// `seen` the towns the person had on the page. The keys are those of Android, so a backup carries it to either.
 nonisolated struct TripData: Codable, Hashable, Sendable {
     var stops: [TripStated] = [], from = "", to = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = []
-    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = []) {
-        self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen
+    /// The person tapped Not a trip: no later reading makes it a trip again.
+    var not = false
+    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false) {
+        self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen; self.not = not
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -27,6 +29,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         from = try c.decodeIfPresent(String.self, forKey: .from) ?? ""; to = try c.decodeIfPresent(String.self, forKey: .to) ?? ""
         who = try c.decodeIfPresent([String].self, forKey: .who) ?? []; hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
         dropped = try c.decodeIfPresent([String].self, forKey: .dropped) ?? []; seen = try c.decodeIfPresent([String].self, forKey: .seen) ?? []
+        not = try c.decodeIfPresent(Bool.self, forKey: .not) ?? false
     }
     var text: String { self == TripData() ? "" : (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
     static func of(_ s: String) -> TripData { s.isBlank ? TripData() : (try? JSONDecoder().decode(TripData.self, from: Data(s.utf8))) ?? TripData() }
