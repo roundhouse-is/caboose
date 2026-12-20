@@ -2024,7 +2024,7 @@ enum Debug {
             seedBrowserTasks(app, router)
             return
         }
-        if ["readcard", "private", "sites"].contains(mode) {
+        if ["readcard", "private", "recovered", "noanswer", "sites"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
         }
@@ -2145,6 +2145,67 @@ enum Debug {
             )
             let answer = Entry(order: 1, role: .assistant, text: "Day pass is 9.50, and an evening pass is 6.00.")
             answer.steps = [Step(id: "seed-read-card", tool: "browser_open", arguments: #"{"url":"https://example.org/line-4/fares"}"#, state: .done, result: "Read only: Departures and fares, Line 4", seconds: 0.42, readPage: card)]
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        case "recovered":
+            let chat = Chat(title: "Harbour Noodle menu", system: "")
+            ctx.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Can you get the menu from Harbour Noodle?")
+            ctx.insert(user); user.chat = chat
+            let sources = [
+                SearchSource(title: "Harbour Noodle menu", url: "https://harbour-noodle.example/menu", date: "2026-11-10", service: "Kagi"),
+                SearchSource(title: "Pier Eats - Harbour Noodle", url: "https://pier-eats.example/harbour-noodle", date: "2026-10-04", service: "Kagi"),
+                SearchSource(title: "Dock Guide", url: "https://dock-guide.example/noodles", date: "2026-09-18", service: "Kagi"),
+                SearchSource(title: "City Noodles list", url: "https://city-noodles.example/harbour", date: "2026-08-22", service: "Kagi"),
+                SearchSource(title: "Food Notes", url: "https://food-notes.example/harbour-noodle", date: "2026-07-03", service: "Kagi"),
+                SearchSource(title: "Noodle Zone listing", url: "https://noodle-zone.example/menu", date: "2024-03-02", service: "Kagi"),
+            ]
+            let failedCard = ReadPageCard(
+                url: "https://noodle-zone.example/menu",
+                host: "noodle-zone.example",
+                failed: true,
+                reason: "Could not read this page. The address was not found."
+            )
+            let menu = """
+            Here is the menu for Harbour Noodle:
+
+            **Starters**
+            - Sesame cucumber salad: 5.50 EUR
+            - Steamed vegetable dumplings (6): 7.90 EUR
+
+            **Noodles**
+            - Harbour broth noodles: 12.50 EUR
+            - Spicy peanut dan dan noodles: 13.50 EUR
+            - Mushroom miso ramen: 14.00 EUR
+
+            **Drinks**
+            - Jasmine iced tea: 3.80 EUR
+            - Ginger lemonade: 4.20 EUR
+            """
+            let answer = Entry(order: 1, role: .assistant, text: menu)
+            answer.steps = [
+                Step(id: "seed-search", tool: "web_search", arguments: #"{"query":"Harbour Noodle menu"}"#, state: .done, result: "6 results", seconds: 0.42, sources: sources),
+                Step(id: "seed-failed-read", tool: "web_fetch", arguments: #"{"url":"https://noodle-zone.example/menu"}"#, state: .failed, result: "Error: HTTP 404", seconds: 0.28, readPage: failedCard),
+            ]
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        case "noanswer":
+            let chat = Chat(title: "Harbour Noodle menu", system: "")
+            ctx.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Can you get the menu from Harbour Noodle?")
+            ctx.insert(user); user.chat = chat
+            let failedCard = ReadPageCard(
+                url: "https://noodle-zone.example/menu",
+                host: "noodle-zone.example",
+                failed: true,
+                reason: "Could not read this page. The address was not found."
+            )
+            let answer = Entry(order: 1, role: .assistant, text: "")
+            answer.steps = [
+                Step(id: "seed-noanswer-read", tool: "web_fetch", arguments: #"{"url":"https://noodle-zone.example/menu"}"#, state: .failed, result: "Error: HTTP 404", seconds: 0.28, readPage: failedCard),
+            ]
             ctx.insert(answer); answer.chat = chat
             try? ctx.save()
             router.open(router.model(chat))

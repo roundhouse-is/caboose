@@ -182,6 +182,64 @@ final class BrowserShotsUITests: ScreenTest {
         XCTAssertFalse(app.buttons["Stop Caboose"].exists)
     }
 
+    /// Shots of the recovered menu failure (closed and expanded steps) and the no-answer failure card across themes and text sizes.
+    func testQuietFailures() {
+        for (theme, size) in [("light", "normal"), ("dark", "normal"), ("light", "largest"), ("dark", "largest")] {
+            XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+            let type = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
+
+            app.terminate()
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
+            app.launchEnvironment["CABOOSE_FRESH"] = "1"
+            app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "recovered"
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+            app.launch()
+            seen("Searched with Kagi, 6 results")
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read a page, failed")).firstMatch.exists)
+            sleep(1)
+            shot("ios-menu-\(theme)-\(size)")
+            let trail = app.buttons["2 steps, 1 failed"]
+            for _ in 0..<8 where !(trail.exists && trail.isHittable) { app.swipeDown() }
+            XCTAssertTrue(trail.exists && trail.isHittable, "2 steps, 1 failed not reachable")
+            trail.tap()
+            seen("noodle-zone.example")
+            seen("Could not read this page. The address was not found.")
+            seen("Open in browser")
+            seen("Copy link")
+            sleep(1)
+            shot("ios-menu-open-\(theme)-\(size)")
+            if size == "largest" {
+                let copyBtn = app.buttons["Copy link"]
+                for _ in 0..<8 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
+                XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable in expanded step")
+                sleep(1)
+                shot("ios-menu-open-actions-\(theme)-\(size)")
+            }
+
+            app.terminate()
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
+            app.launchEnvironment["CABOOSE_FRESH"] = "1"
+            app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "noanswer"
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+            app.launch()
+            seen("Read a page, failed")
+            seen("noodle-zone.example")
+            seen("Could not read this page. The address was not found.")
+            seen("Open in browser")
+            seen("Copy link")
+            sleep(1)
+            shot("ios-noanswer-\(theme)-\(size)")
+            if size == "largest" {
+                app.swipeUp()
+                let copyBtn = app.buttons["Copy link"]
+                for _ in 0..<4 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
+                XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable on failure card")
+                sleep(1)
+                shot("ios-noanswer-buttons-\(theme)-\(size)")
+            }
+        }
+    }
+
     /// The red Stop on the panel ends the task at once, while the page stays.
     func testStopEndsTheTaskInThePanel() {
         pages()
