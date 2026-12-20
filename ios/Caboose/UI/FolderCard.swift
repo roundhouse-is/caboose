@@ -102,7 +102,7 @@ enum FolderWords {
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
     /// Where a folder stands, in one line for the list: whose turn and by when, else the day of the last mail.
     static func stands(_ f: Folder, _ s: FolderState) -> String {
-        if f.state == .closed { return "Closed folder" }
+        if f.state == .closed { return f.kindName == Folder.tripKind && f.trip.closed ? "Closed after the trip" : "Closed folder" }
         if let n = s.next { return (n.yours ? "Your turn" : "Their turn") + (n.by.map { ", by \($0.full)" } ?? "") }
         return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "Folder"
     }

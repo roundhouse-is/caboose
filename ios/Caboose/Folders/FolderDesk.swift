@@ -434,6 +434,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
         // Two bookings that hold make a trip folder, also of folders from before the update.
         work.trips(regular)
+        work.closeAfterTrips(regular)
         let leave = await FolderBell.Leave.now()
         guard leave.may, !Task.isCancelled else { return }
         for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {

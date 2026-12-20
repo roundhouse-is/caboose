@@ -8,7 +8,25 @@ extension FolderWork {
     private var moment: Moment { Moment(now(), zone) }
     /// The reminders of `f` as they are now.
     func remind(_ f: Folder) -> FolderRemind {
-        FolderRemind(FolderState(f.mails, f.entries, zone: zone), f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id))
+        let s = FolderState(f.mails, f.entries, zone: zone)
+        let journey = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: moment.day).map { Journey(frame: $0, hidden: f.trip.hidden, receipts: f.told.receipts.count) } : nil
+        return FolderRemind(s, f.told, seen: f.seen, now: moment, cards: LetterBook(store: store).told(f.id), journey: journey)
+    }
+
+    /// The day a trip folder closes by itself, or nil when it does not: another kind, closed already, or still open for what is open.
+    func endDay(_ f: Folder) -> Day? {
+        guard f.kindName == Folder.tripKind, f.state == .kept, !f.trip.closed else { return nil }
+        let s = FolderState(f.mails, f.entries, zone: zone)
+        guard let last = s.frame(f.trip, line: f.shown, today: moment.day)?.last else { return nil }
+        let open = (s.openSteps.map(\.due) + [s.promised?.value].compactMap(\.self)).map { FolderCheck.date($0) }
+        return TripClose.day(last: last, open: open, receipts: !f.told.receipts.isEmpty)
+    }
+    /// Closes the trip folders whose time has come. Gives the ones that closed.
+    @discardableResult func closeAfterTrips(_ folders: [Folder]) -> [UUID] {
+        let closing = folders.filter { f in endDay(f).map { moment.day >= $0 } == true }
+        for f in closing { var t = f.trip; t.closed = true; f.trip = t; f.state = .closed }
+        if !closing.isEmpty { save() }
+        return closing.map(\.id)
     }
     private func note(_ f: Folder, _ to: (inout FolderTold) -> Void) {
         var new = f.told

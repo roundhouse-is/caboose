@@ -10,7 +10,7 @@ nonisolated struct FolderSpot: Equatable {
 /// The notices of folders, as iOS shows them.
 enum FolderBell {
     nonisolated static let front = "folder:", done = "folder done", later = "folder later", close = "folder close", ordered = "folder ordered"
-    nonisolated static let medicineCategory = "folder medicine"
+    nonisolated static let medicineCategory = "folder medicine", tripCategory = "folder trip", tripLaterCategory = "folder trip later"
     nonisolated private static let about = "about", step = "step", kinds = ["folder", "folder later", "folder turn"]
     private static var center: any NoticeCenter { Notices.center }
 
@@ -32,7 +32,9 @@ enum FolderBell {
         func button(_ id: String, _ title: String) -> UNNotificationAction { UNNotificationAction(identifier: id, title: title, options: .authenticationRequired) }
         let all = [button(done, "Done"), button(later, "Later"), button(close, "Close folder")]
         let med = UNNotificationCategory(identifier: medicineCategory, actions: [button(ordered, HealthWords.iOrdered), button(later, HealthWords.later)], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: HealthWords.reminderPlain)
-        return kinds.enumerated().map { n, kind in UNNotificationCategory(identifier: kind, actions: Array(all.suffix(n + 1)), intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder") } + [med]
+        // The trip is not over when its notice comes: no Close folder beside it.
+        let trip = [UNNotificationCategory(identifier: tripCategory, actions: [], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder"), UNNotificationCategory(identifier: tripLaterCategory, actions: [button(later, "Later")], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder")]
+        return trip + kinds.enumerated().map { n, kind in UNNotificationCategory(identifier: kind, actions: Array(all.suffix(n + 1)), intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: "A reminder") } + [med]
     }
     /// `moves`: it can still come tomorrow.
     static func content(_ folder: String, _ l: [Nudge], _ lines: [String], plain: [String], named: Bool, moves: Bool, quiet: Bool = false) -> UNMutableNotificationContent {
@@ -45,7 +47,7 @@ enum FolderBell {
         } else {
             c.title = named ? MailText.header(folder) : "Folder"
             c.body = NoticeText.plain((named ? lines : plain).joined(separator: "\n"))
-            c.categoryIdentifier = kinds[!moves ? 0 : step == nil ? 1 : 2]
+            c.categoryIdentifier = l.first?.kind == .trip ? (moves ? tripLaterCategory : tripCategory) : kinds[!moves ? 0 : step == nil ? 1 : 2]
         }
         c.userInfo = [about: l.map(\.about)].merging(step.map { [Self.step: $0] } ?? [:]) { a, _ in a }
         if quiet { c.interruptionLevel = .passive } else { c.sound = .default }

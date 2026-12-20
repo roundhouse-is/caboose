@@ -94,7 +94,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
 /// one notice of it.
 nonisolated struct Nudge: Equatable, Identifiable, Sendable {
     /// In the order in which a notice leads with them.
-    enum Kind: Int { case moved, turn, medicine, silence, appointment, booking, change }
+    enum Kind: Int { case moved, turn, medicine, silence, appointment, booking, change, trip }
     let kind: Kind, about: String, key: String, at: Moment, end: Moment?, entry: FolderEntry?, told: Bool
     var id: String { key }
     func due(_ now: Moment) -> Bool { at <= now && (end.map { now < $0 } ?? true) }
@@ -110,6 +110,8 @@ nonisolated struct FolderRemind: Sendable {
     private let s: FolderState, told: FolderTold, seen: Date?, now: Moment
     /// Days that the card of a letter takes care of, as `day` writes them.
     private let cards: Set<String>
+    /// The trip of a trip folder, which adds its own notices.
+    private let journey: Journey?
     /// The day of the last word from the others, and of the last one from anybody. What they said on the phone counts too.
     private let theirs: Day?, last: Day?
     /// Everything that is or will be worth a notice, also what was said already.
@@ -118,12 +120,12 @@ nonisolated struct FolderRemind: Sendable {
     private var said: [String: Said] = [:]
     private struct Said: Sendable { let words: String, plain: String }
 
-    init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = []) {
-        self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards
+    init(_ s: FolderState, _ told: FolderTold, seen: Date?, now: Moment, cards: Set<String> = [], journey: Journey? = nil) {
+        self.s = s; self.told = told; self.seen = seen; self.now = now; self.cards = cards; self.journey = journey
         let spoken = s.timeline.filter { $0.said || $0.label == FolderEntry.done }
         theirs = (s.inside.filter { !$0.own }.map(\.at) + spoken.filter { $0.label != FolderEntry.done }.map(\.at)).max().map(s.day)
         last = (s.inside.map(\.at) + spoken.map(\.at)).max().map(s.day)
-        if !told.off { let b = bookings; said = b.said; all = (turn + medicines + silence + appointments + b.nudges + changes).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
+        if !told.off { let b = bookings, j = journeys; said = b.said.merging(j.said) { a, _ in a }; all = (turn + medicines + silence + appointments + b.nudges + changes + j.nudges).sorted { ($0.kind.rawValue, $0.at) < ($1.kind.rawValue, $1.at) } }
     }
 
     /// What has to be said now.
@@ -162,8 +164,8 @@ nonisolated struct FolderRemind: Sendable {
         var out: [Planned] = [], told = told, at = now
         // A day can also have nothing left to say.
         for _ in 0..<most * 2 where out.count < most {
-            guard let t = FolderRemind(s, told, seen: seen, now: at, cards: cards).next else { break }
-            let r = FolderRemind(s, told, seen: seen, now: t, cards: cards), l = r.notice
+            guard let t = FolderRemind(s, told, seen: seen, now: at, cards: cards, journey: journey).next else { break }
+            let r = FolderRemind(s, told, seen: seen, now: t, cards: cards, journey: journey), l = r.notice
             at = t
             // A second notice of a day would take the place of the first, so what cannot wait is said when Caboose looks.
             if l.isEmpty || told.day == t.day.iso { continue }
@@ -253,7 +255,8 @@ nonisolated struct FolderRemind: Sendable {
             said[about] = words
             return nudges(.moved, about, e, [Stage(name: "", at: Self.awake(Moment(read, zone)), end: end)], then: late(end))
         }
-        let ahead = t.stops.filter { !$0.leg.cancelled }.flatMap { x -> [Nudge] in
+        let travel = travelDays
+        let ahead = t.stops.filter { !$0.leg.cancelled && !travel.contains(Moment(t.begins($0), zone).day) }.flatMap { x -> [Nudge] in
             // The booking is the same when a later mail only says it once more.
             let about = "booking:\(s.chain(x.entry)[0].id):\(x.start)", end = end(x)
             said[about] = Said(words: booked(x), plain: "A booking from a folder is \(day(x.day)).")
@@ -269,6 +272,79 @@ nonisolated struct FolderRemind: Sendable {
             return was?.gap == g.gap ? [] : moved("tight:\(e.id)", e, end(g.leaves), Said(words: g.words, plain: "Two bookings from a folder have less time between them."))
         }
         return (ahead + changed + short, said)
+    }
+
+    // MARK: A trip folder
+
+    private static let eve = "trip:eve:"
+    /// The days a trip notice is for: the first day, each hop day and the last day.
+    private func plan(_ j: Journey) -> (plan: TripPlan, days: [Day], trip: FolderTrip?)? {
+        guard let a = j.frame.first, !j.frame.month else { return nil }
+        let t = FolderTrip.of(s, s.zone, least: 1), p = TripPlan.of(j.frame, t?.booked() ?? [], hidden: j.hidden)
+        return (p, Array(Set([a] + p.sections.dropFirst().compactMap(\.stop.from) + [j.frame.last].compactMap(\.self))).sorted(), t)
+    }
+    /// The days of the notices of a trip, so the booking notices of their evenings are left out.
+    private var travelDays: Set<Day> { Set(journey.flatMap(plan)?.days ?? []) }
+
+    /// The notices of a trip folder: the evening before each travel day, a week before when something is open, and the receipts after.
+    private var journeys: (nudges: [Nudge], said: [String: Said]) {
+        guard let j = journey, let a = j.frame.first, let p = plan(j) else { return ([], [:]) }
+        let b = j.frame.last ?? a, name = j.name
+        var said: [String: Said] = [:], out: [Nudge] = []
+        for d in p.days {
+            let about = Self.eve + d.iso
+            said[about] = Said(words: eve(j, p.plan, p.trip, d, a, b), plain: "A trip from a folder is tomorrow.")
+            out += nudges(.trip, about, nil, [Stage(name: "before", at: Moment(d.plus(days: -1), Self.evening), end: Moment(d, 0))])
+        }
+        let open = openWords
+        if !open.isEmpty {
+            let about = "trip:week:\(a.iso)"
+            said[about] = Said(words: "\(name) trip in a week. Still open: \(open.joined(separator: "; ")).", plain: "Something in a folder waits for you.")
+            out += nudges(.trip, about, nil, [Stage(name: "week", at: Moment(a.plus(days: -7), Self.morning), end: Moment(a, 0))])
+        }
+        if j.receipts > 0 {
+            let about = "trip:after:\(b.iso)"
+            said[about] = Said(words: "\(j.receipts == 1 ? "1 receipt" : "\(j.receipts) receipts") from your \(name) trip to look at", plain: "Something in a folder waits for you.")
+            out += nudges(.trip, about, nil, [Stage(name: "after", at: Moment(b.plus(days: 1), Self.morning), end: nil)])
+        }
+        return (out, said)
+    }
+
+    /// What is still open before the trip: the steps that are the person's and what the others promised.
+    private var openWords: [String] {
+        func by(_ v: String) -> String { FolderCheck.date(v).map { ", by \(TripFrame.short($0))" } ?? "" }
+        return s.openSteps.map { MailText.header($0.words) + by($0.due) } + (s.promised.flatMap { e -> String? in let w = MailText.header(e.words); return w.isBlank ? nil : w + by(e.value) }.map { [$0] } ?? [])
+    }
+
+    private func eve(_ j: Journey, _ p: TripPlan, _ t: FolderTrip?, _ d: Day, _ a: Day, _ b: Day) -> String {
+        if d == a { return "\(j.name) trip tomorrow." + (t?.beginning(d).first.map { " First: \(doing($0))." } ?? "") }
+        if d == b {
+            let way = t?.stops.filter { !$0.leg.cancelled && $0.leg.moves && $0.day == d }.min { ($0.time ?? .max) < ($1.time ?? .max) }
+            let back = way == nil ? t?.stops.first { !$0.leg.cancelled && $0.returns && $0.endDay == d } : nil
+            return "Home tomorrow." + (way.map { " \(viaWay($0))." } ?? back.map { " \(giveBack($0))." } ?? "")
+        }
+        guard let i = p.sections.firstIndex(where: { $0.stop.from == d }), i > 0 else { return "" }
+        let from = p.sections[i - 1].stop.place, to = p.sections[i].stop.place, day = p.sections[i].days[0]
+        if let id = day.hop, let x = t?.stops.first(where: { $0.entry.id == id }) { return "Tomorrow \(from) to \(to). \(viaWay(x))." }
+        return day.gaps.contains { $0.kind == TripGap.hop } ? "Tomorrow you go from \(from) to \(to). No way in the folder yet." : "Tomorrow \(from) to \(to)."
+    }
+    private func viaWay(_ x: Stop) -> String { "\(x.leg.type.prefix(1).uppercased() + x.leg.type.dropFirst())\(x.time.map { " \(FolderTrip.shown($0))" } ?? "") from \(TripFrame.town(x.leg.from))" }
+    private func spot(_ x: Stop) -> String {
+        let n = x.leg.from.name, rest = n.hasPrefix(x.leg.name) ? String(n.dropFirst(x.leg.name.count)).trimmingCharacters(in: .whitespaces) : n.trimmingCharacters(in: .whitespaces)
+        let at = rest.isEmpty ? n : rest
+        return at.isEmpty ? "" : ", \(at)"
+    }
+    private func doing(_ x: Stop) -> String {
+        let l = x.leg
+        if l.moves { return viaWay(x) }
+        if l.type == Leg.car { return "pick up the rental car" + (x.time.map { " at \(FolderTrip.shown($0))" } ?? "") + spot(x) }
+        if l.type == Leg.stay { return "check in at \(l.name.isEmpty ? "your hotel" : l.name)" + (x.time.map { " from \(FolderTrip.shown($0))" } ?? "") }
+        let title = l.title(x.entry.words)
+        return title.prefix(1).lowercased() + title.dropFirst() + (x.time.map { " at \(FolderTrip.shown($0))" } ?? "")
+    }
+    private func giveBack(_ x: Stop) -> String {
+        let car = x.leg.type == Leg.car
+        return (car ? "Return the rental car" : "Check out of \(x.leg.name.isEmpty ? "your hotel" : x.leg.name)") + (x.endTime.map { " by \(FolderTrip.shown($0))" } ?? "") + (car ? spot(x) : "")
     }
 
     /// The mails that came in since the page was last seen, by their number.
@@ -332,6 +408,7 @@ nonisolated struct FolderRemind: Sendable {
     /// Whether Later can still move `n` to tomorrow. What has an hour of its own cannot wait past it.
     func canMove(_ n: Nudge) -> Bool {
         if n.kind == .medicine { return true }
+        if n.kind == .trip && n.about.hasPrefix(Self.eve) { return false }
         return ![Nudge.Kind.appointment, .booking, .moved].contains(n.kind) || n.end.map { $0.earlier(Self.ahead) >= Moment(now.day.plus(days: 1), Self.quietEnd) } ?? true
     }
     /// The mail that ends the silence `n` is written.
@@ -361,7 +438,7 @@ nonisolated struct FolderRemind: Sendable {
             return "\(action) by \(orderBy.full)"
         case .silence: return looked ? quiet + (ready(n) ? " A mail is ready" : "") : blind(n)
         case .appointment: return "\(named("An appointment")) \(when(e))"
-        case .booking, .moved: return said[n.about]?.words ?? ""
+        case .booking, .moved, .trip: return said[n.about]?.words ?? ""
         case .change:
             switch e?.kind {
             case .step: return "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
@@ -379,7 +456,7 @@ nonisolated struct FolderRemind: Sendable {
             case .silence: return blind(n)
             case .appointment: return "An appointment from a folder is \(when(n.entry))."
             case .change: return "Something in a folder has changed."
-            case .booking, .moved: return said[n.about]?.plain ?? ""
+            case .booking, .moved, .trip: return said[n.about]?.plain ?? ""
             }
         }.grouped { $0 }.map(\.key)
     }

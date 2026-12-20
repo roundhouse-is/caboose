@@ -104,6 +104,9 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// The last time the clocks show `t` before it leaves.
     private func early(_ s: Stop, _ t: Int) -> Moment? { s.time.map { t <= $0 ? Moment(s.day, t) : Moment(s.day.plus(days: -1), t) } }
 
+    /// The bookings that hold and begin on `day`, in the order of the day.
+    func beginning(_ day: Day) -> [Stop] { legs.filter { !$0.leg.cancelled && $0.day == day }.sorted { begins($0) < begins($1) } }
+
     /// What comes next, and what comes after that for another booking.
     func next(_ now: Date) -> [TripMoment] {
         let l = stops.filter { !$0.leg.cancelled }.flatMap(moments).filter { $0.until > now }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)

@@ -38,7 +38,7 @@ import UserNotifications
 
     @Test func eachMailGivesTheBookingsThatItBearsOut() throws {
         for m in mails {
-            let got = try entries(m), want = list(m, "expect")
+            let got = try entries(m).filter { Leg.of($0) != nil }, want = list(m, "expect")
             #expect(got.count == want.count, "\(s(m, "id")): \(got.map { "\($0.kind) \($0.value)" })")
             for (w, e) in zip(want, got) {
                 let l = try #require(Leg.of(e)), at = "\(s(m, "id")) \(s(w, "start")): \(l.text)"
@@ -88,8 +88,40 @@ import UserNotifications
         return FolderState(rows, FolderState.settle(all, rows, zone: home), zone: home)
     }
     func remind(_ c: JSON) throws -> FolderRemind {
-        let home = try #require(TimeZone(identifier: s(c, "home")))
-        return FolderRemind(try later(all(c, "mails"), all(c, "came"), home), .init(), seen: Date(milliseconds: 1), now: Moment(date(s(c, "now")), home))
+        let home = try #require(TimeZone(identifier: s(c, "home"))), st = try later(all(c, "mails"), all(c, "came"), home), now = Moment(date(s(c, "now")), home)
+        return FolderRemind(st, .init(), seen: Date(milliseconds: 1), now: now, journey: journey(c, st, now.day))
+    }
+    /// The trip of a case that has one: its frame on `day`, and the receipts that wait.
+    func journey(_ c: JSON, _ st: FolderState, _ day: Day) -> Journey? {
+        guard let t = c["trip"] else { return nil }
+        return st.frame(TripData(), line: s(t, "line"), today: day).map { Journey(frame: $0, hidden: [], receipts: t["receipts"]?.count ?? 0) }
+    }
+
+    /// What the iPhone has to plan, since it cannot be woken at a time: each notice of a trip that follows the one before.
+    @Test func theNoticesOfATripComeOneAfterTheOther() throws {
+        for c in list(doc, "ahead") {
+            let home = try #require(TimeZone(identifier: s(c, "home"))), st = try later(all(c, "mails"), all(c, "came"), home), at = try #require(Moment(s(c, "at")))
+            let r = FolderRemind(st, .init(), seen: Date(milliseconds: 1), now: at, journey: journey(c, st, at.day))
+            let got = r.ahead(9).map { [$0.at.iso] + $0.lines }, want = list(c, "notices").map { [s($0, "at")] + all($0, "lines") }
+            #expect(want == got, "\(s(c, "about"))")
+        }
+    }
+
+    @Test func aTripFolderClosesByItselfAfterTheTripAndStaysOpenWhenOpenedAgain() throws {
+        let store = try Store.temporary(), f = Folder(name: "Norland in winter", at: date("2026-12-01T09:00:00+01:00"))
+        f.state = .kept; f.kindName = Folder.tripKind
+        store.context.insert(f); store.number(f)
+        let l = try ["brygga", "nortrain", "lind", "tindvik"].map(mail)
+        var n = 0
+        f.mails = l.map(row); f.entries = try l.flatMap(entries).map { e in n += 1; var e = e; e.id = n; return e }
+        var now = date("2027-01-12T09:00:00+01:00")
+        let desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
+        let work = FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: { now }, zone: zone, language: "English")
+        #expect(work.closeAfterTrips([f]).isEmpty, "the fourteenth day is not here yet")
+        now = date("2027-01-13T09:00:00+01:00")
+        #expect(work.closeAfterTrips([f]) == [f.id] && f.state == .closed && f.trip.closed)
+        f.state = .kept
+        #expect(work.closeAfterTrips([f]).isEmpty, "opened again, it stays")
     }
 
     @Test func eachBookingIsSaidTheEveningBeforeAndWhenItChanged() throws {
