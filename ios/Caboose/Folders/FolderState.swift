@@ -208,7 +208,7 @@ nonisolated struct FolderState: Sendable {
     /// Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry.
     func own(_ at: Date = .now) -> String {
         if let trip { return trip.said(at) }
-        var first = "No mails yet."
+        var first = "No mail yet."
         let n = next, count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
         if let n {
             first = count + (n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full).")

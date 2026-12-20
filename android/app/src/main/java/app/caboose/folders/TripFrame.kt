@@ -25,7 +25,13 @@ data class TripData(val stops: List<TripStated> = emptyList(), val from: String 
     /** The towns of the stops the person had on the page, so a stop that a booking adds later gets a receipt. */
     val seen: List<String> = emptyList(),
     /** The person tapped Not a trip: no later reading makes it a trip again. */
-    val not: Boolean = false) {
+    val not: Boolean = false,
+    /** The person turned Your calendar on for this folder: its events inside the frame are read. */
+    val calendar: Boolean = false,
+    /** The person said Not sure yet to When?: the card asks no more. */
+    val unsure: Boolean = false,
+    /** The card came back once with the days a booking gave, and the person kept or changed them. */
+    val returned: Boolean = false) {
     val text: String get() = if (this == TripData()) "" else json.encodeToString(this)
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

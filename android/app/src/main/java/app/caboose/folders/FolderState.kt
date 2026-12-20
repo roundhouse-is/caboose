@@ -164,7 +164,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         val n = next; val last = timeline.firstOrNull { it.current && it.kind == "event" }
         val count = if (stepCards.size > 1) "${stepCards.size} open steps. " else ""
         val first = when {
-            n == null -> last?.let { "${on(day(it.at))}: ${it.words}." } ?: inside.firstOrNull()?.let { "The last mail came on ${on(day(it.at))}." } ?: "No mails yet."
+            n == null -> last?.let { "${on(day(it.at))}: ${it.words}." } ?: inside.firstOrNull()?.let { "The last mail came on ${on(day(it.at))}." } ?: "No mail yet."
             n.yours -> count + "Your turn: ${n.words}" + (n.by?.let { ", by ${on(it)}." } ?: ".")
             else -> count + "Waiting for $they since ${on(n.since)}."
         }

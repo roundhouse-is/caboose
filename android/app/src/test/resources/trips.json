@@ -1,5 +1,5 @@
 {
- "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place.",
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. steps: the steps of a new trip, from the place found in the line.",
  "frames": [
   {
    "id": "one-rental",
@@ -1653,6 +1653,197 @@
     "kind": "trip",
     "place": ""
    }
+  }
+ ],
+ "setup": [
+  {
+   "id": "before-the-first-look",
+   "line": "Trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [],
+   "looked": false,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  },
+  {
+   "id": "nothing-known-asks-when",
+   "line": "Trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [],
+   "looked": true,
+   "expect": {
+    "card": "when",
+    "words": ""
+   }
+  },
+  {
+   "id": "a-month-asks-when",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [],
+   "looked": true,
+   "expect": {
+    "card": "when",
+    "words": ""
+   }
+  },
+  {
+   "id": "not-sure-yet-asks-no-more",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {
+    "unsure": true
+   },
+   "bookings": [],
+   "looked": true,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  },
+  {
+   "id": "a-booking-gives-the-days-once",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {
+    "unsure": true
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2026-12-30T16:00"
+     }
+    }
+   ],
+   "looked": true,
+   "expect": {
+    "card": "known",
+    "words": "The days are now known, shown below."
+   }
+  },
+  {
+   "id": "kept-or-changed-it-comes-no-more",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {
+    "unsure": true,
+    "returned": true
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2026-12-30T16:00"
+     }
+    }
+   ],
+   "looked": true,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  },
+  {
+   "id": "days-the-person-set-are-known",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {
+    "from": "2026-12-23",
+    "to": "2026-12-30"
+   },
+   "bookings": [],
+   "looked": true,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  },
+  {
+   "id": "a-booking-without-not-sure-yet-needs-no-card",
+   "line": "Selvhaven Trip December 2026",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T10:00",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "car",
+      "name": "Fjordbil",
+      "from": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "to": {
+       "name": "Fjordbil Selvhaven Airport",
+       "address": "Lufthavnsvei 1, 8800 Selvhaven, Norland"
+      },
+      "end": "2026-12-30T16:00"
+     }
+    }
+   ],
+   "looked": true,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  },
+  {
+   "id": "not-a-trip-has-no-card",
+   "line": "Trip",
+   "today": "2026-12-19",
+   "stated": {
+    "not": true
+   },
+   "bookings": [],
+   "looked": true,
+   "expect": {
+    "card": "none",
+    "words": ""
+   }
+  }
+ ],
+ "steps": [
+  {
+   "id": "a-place-gives-two-steps",
+   "place": "Selvhaven",
+   "expect": 2
+  },
+  {
+   "id": "no-place-asks-where-to",
+   "place": "",
+   "expect": 3
   }
  ]
 }

@@ -20,8 +20,16 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
     var stops: [TripStated] = [], from = "", to = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = []
     /// The person tapped Not a trip: no later reading makes it a trip again.
     var not = false
-    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false) {
+    /// The person turned Your calendar on for this folder: its events inside the frame are read.
+    var calendar = false
+    /// The person said Not sure yet to When?: the card asks no more.
+    var unsure = false
+    /// The card came back once with the days a booking gave, and the person kept or changed them.
+    var returned = false
+    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned }
+    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false) {
         self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen; self.not = not
+        self.calendar = calendar; self.unsure = unsure; self.returned = returned
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -30,6 +38,18 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         who = try c.decodeIfPresent([String].self, forKey: .who) ?? []; hidden = try c.decodeIfPresent([String].self, forKey: .hidden) ?? []
         dropped = try c.decodeIfPresent([String].self, forKey: .dropped) ?? []; seen = try c.decodeIfPresent([String].self, forKey: .seen) ?? []
         not = try c.decodeIfPresent(Bool.self, forKey: .not) ?? false
+        calendar = try c.decodeIfPresent(Bool.self, forKey: .calendar) ?? false; unsure = try c.decodeIfPresent(Bool.self, forKey: .unsure) ?? false
+        returned = try c.decodeIfPresent(Bool.self, forKey: .returned) ?? false
+    }
+    /// The new flags are written only when on, so a folder of before reads and writes the same.
+    func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(stops, forKey: .stops); try c.encode(from, forKey: .from); try c.encode(to, forKey: .to); try c.encode(who, forKey: .who)
+        try c.encode(hidden, forKey: .hidden); try c.encode(dropped, forKey: .dropped); try c.encode(seen, forKey: .seen)
+        try c.encode(not, forKey: .not)
+        if calendar { try c.encode(calendar, forKey: .calendar) }
+        if unsure { try c.encode(unsure, forKey: .unsure) }
+        if returned { try c.encode(returned, forKey: .returned) }
     }
     var text: String { self == TripData() ? "" : (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
     static func of(_ s: String) -> TripData { s.isBlank ? TripData() : (try? JSONDecoder().decode(TripData.self, from: Data(s.utf8))) ?? TripData() }
