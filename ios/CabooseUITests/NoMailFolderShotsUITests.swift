@@ -10,9 +10,9 @@ final class NoMailFolderShotsUITests: ScreenTest {
     }
 
     private func swipeUntil(_ test: () -> Bool) {
-        for _ in 0..<24 where !test() {
+        for _ in 0..<36 where !test() {
             let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
-            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
             a.press(forDuration: 0.1, thenDragTo: b)
         }
     }
