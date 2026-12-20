@@ -67,7 +67,7 @@
         <li><a href="#ask">Ask and talk</a></li>
         <li><a href="#mail">Mail and calendar</a></li>
         <li><a href="#paper">Letters and bills</a></li>
-        <li><a href="#weeks">Repairs and trips</a></li>
+        <li><a href="#weeks">Folders</a></li>
         <li><a href="#browse">Tasks on the web</a></li>
         <li><a href="#day">Alarms and places</a></li>
         <li><a href="#docs">Documents and files</a></li>
@@ -296,9 +296,39 @@
     </section>
 
     <section class="group shot" id="weeks" aria-labelledby="h-weeks">
-      <h2 id="h-weeks">Things that take&nbsp;weeks</h2>
-      <p class="moment">The shop promised Friday. Or was that the week before?</p>
+      <h2 id="h-weeks">Folders</h2>
+      <p class="moment">Bills, orders, trips, health papers and repairs that take weeks.</p>
       <ul class="feats">
+        <li class="feat a i">
+          <h3>Your bills</h3>
+          <p>Scan a bill or read invoice mail. See what is due this month, group reminders with their invoice, and open your bank app with the transfer filled in.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs no server for a bill with a payment code</li></ul>
+          <details><summary>Details<span class="vh">: Your bills</span></summary>
+            <p><b>Checks.</b> Flags a changed account, a reminder that does not add up, and a bill you already marked as paid so you can check if it is the same bill.</p>
+            <p><b>Leaves your phone.</b> The words of a bill go to your server only when something is missing. Payees and accounts stay on your phone.</p>
+            <p><b>Limit.</b> Caboose never pays. Only you can send the money.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Your shopping</h3>
+          <p>Keep orders from mail and receipts beside the product pages you watch. Track parcels, catch the last day to return, and get at most one deal notice a day.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li></ul>
+          <details><summary>Details<span class="vh">: Your shopping</span></summary>
+            <p><b>Checks.</b> Warns on marketplace listings with payment-link or new-seller flags. Tracks price drops against your mark, its own daily record and the shop's stated 30-day lowest.</p>
+            <p><b>Leaves your phone.</b> Watched pages are fetched straight from your phone once a day. Order mails go to your server when a mailbox is connected.</p>
+            <p><b>Limit.</b> Caboose never buys, bids or fills a basket. Sites that ask apps not to read them are skipped.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Your health</h3>
+          <p>Keep medicines, diagnoses and doctor's letters in one folder locked behind your phone's screen lock. See the day to order a refill, and ask Caboose to explain a report.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li></ul>
+          <details><summary>Details<span class="vh">: Your health</span></summary>
+            <p><b>Privacy.</b> Stays locked with your screen lock after 5 minutes away, including chats that explain its reports.</p>
+            <p><b>Leaves your phone.</b> Words from papers you add go to your server to read medicines, diagnoses and explanations.</p>
+            <p><b>Limit.</b> Not medical advice. Always check doses and urgency with your doctor or pharmacist.</p>
+          </details>
+        </li>
         <li class="feat a i">
           <h3>Keep track of a repair or a claim</h3>
           <p>Say “Keep track of my laptop repair.” A folder shows where things stand, whose turn it is and by when.</p>
@@ -316,12 +346,12 @@
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: Let the folder follow along</span></summary>
             <p class="on-a"><b>On Android.</b> It looks about every 15 minutes, also when Caboose is closed.</p>
-            <p class="on-i"><b>On iPhone.</b> It looks when you open the folder or pull it down, not while Caboose is closed.</p>
+            <p class="on-i"><b>On iPhone.</b> It follows new mails in the background when iOS allows, and checks at once when you open or pull down the folder.</p>
             <p><b>Your word counts.</b> Correct an entry and it stays so. When a later mail says something else, the folder asks you.</p>
             <p><b>Limit.</b> A mail from a new sender waits until you say that it belongs. A closed folder takes in nothing.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>Hear when it is your turn</h3>
           <p>The day before a deadline, the folder reminds you. When no answer came, it has a short mail ready that asks for news.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
@@ -330,17 +360,17 @@
             <p><b>Your OK.</b> That mail is never sent by itself.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>See a trip day by day</h3>
-          <p>Say “Keep track of my Lisbon trip.” Flights, trains and hotels from your mail stand in order, with what comes next on top.</p>
+          <p>Say “Keep track of my Lisbon trip.” Flights, trains and hotels from your mail stand in order, with what comes next on top and any gap under <b>Not booked yet</b>.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: See a trip day by day</span></summary>
-            <p><b>On the way.</b> The page and its tickets open without a connection.</p>
+            <p><b>On the way.</b> The page and its tickets open without a connection. Receipt mails on trip days can be added to Expenses.</p>
             <p><b>Limit.</b> There is no live flight data, so check the board. It needs at least two bookings in your mail.</p>
             <p><b>Reminders.</b> The evening before a flight, a train or a stay. You also hear when a mail moves or cancels a booking.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>Keep the papers with it</h3>
           <p>Files from its mails stand in the folder. Tap <b>Add a paper</b> for a photo of the receipt.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
@@ -351,7 +381,7 @@
             <p><b>Limit.</b> 25 MB for a file and 500 MB for a folder.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>Hand the whole matter over</h3>
           <p>Share a folder as one PDF: where it stands, the dates, the numbers and what happened, with the papers at the end if you like.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
@@ -372,10 +402,10 @@
       </ul>
       <figure class="screen-shot">
         <picture>
-          <source srcset="/assets/img/paper-folder-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-          <img src="/assets/img/paper-folder-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Laptop repair. It says that the screen is late and the laptop should be ready on 11 January. Your turn: say yes or no to the repair of the hinge by 5 January. A list shows what is new since the last look, with the old date struck through.">
+          <source srcset="/assets/img/folder-trip-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+          <img src="/assets/img/folder-trip-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Selvhaven trip December 2026. A Not booked yet card warns No way from Kornmark to Tindvik yet, Mon 28 Dec. Below it the day-by-day plan for Selvhaven shows Wednesday 23 December with Flight NV 210 to Selvhaven and Check in: Hotel Brygga, followed by Thursday 24 December with Nothing planned.">
         </picture>
-        <figcaption>A real screen of the Android app. The mails are made up.</figcaption>
+        <figcaption>A real screen of the Android app. The trip and bookings are made up.</figcaption>
       </figure>
     </section>
 
@@ -389,13 +419,13 @@
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Read a page for you</span></summary>
             <p><b>Leaves your phone.</b> Your phone opens the page, so that website sees a visit. The text goes to your server.</p>
-            <p><b>Limit.</b> A page behind a sign-in stays closed here. On Android, Caboose can open it in its browser.</p>
+            <p><b>Limit.</b> A page behind a sign-in stays closed here. Caboose can open it in its browser.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>Use a website for you</h3>
           <p>Say “Book a table for two on Friday” and name the restaurant. Caboose opens its site, fills in the form and asks before it books.</p>
-          <ul class="marks"><li>Android only</li><li class="needs">Needs tools</li></ul>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Use a website for you</span></summary>
             <p><b>You stay in charge.</b> It asks before it opens a new site, and before it buys, sends, posts or deletes. <b>Stop</b> ends it at once.</p>
             <p><b>Your part.</b> Passwords, card details and checks for humans are yours. It waits until you have done them. With your mailbox connected, it can fill in a code that came by mail.</p>
@@ -403,10 +433,10 @@
             <p><b>Limit.</b> When a page stops working after a step, Caboose says that it does not know whether the step went through. It does not repeat it.</p>
           </details>
         </li>
-        <li class="feat a">
+        <li class="feat a i">
           <h3>Several sites at once</h3>
           <p>Say “Compare the price of this kettle in these three shops.” It works on them side by side and answers once.</p>
-          <ul class="marks"><li>Android only</li><li class="needs">Needs tools</li></ul>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Several sites at once</span></summary>
             <p><b>Meanwhile.</b> Use another app or turn the screen off. A notification tells you when one of them needs you.</p>
             <p><b>Limit.</b> Three at a time, two on a phone with little memory. A question waits for an hour. Without an answer, nothing is done.</p>
@@ -931,7 +961,6 @@
         <div>
           <h3>Not in the iPhone app</h3>
           <ul>
-            <li>A browser that fills in forms for you.</li>
             <li>Rules that watch your mail, and mail from Microsoft.</li>
             <li>The papers of folders in your Google Drive.</li>
             <li>Text messages with the words filled in.</li>

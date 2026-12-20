@@ -64,9 +64,9 @@
     <a class="brand" href="/" aria-label="Caboose home"><i class="arch-mark" aria-hidden="true"></i><span>Caboose</span></a>
     <nav aria-label="Page">
       <a href="/features/">What it can do</a>
+      <a class="wide-only" href="#folders">Folders</a>
       <a class="wide-only" href="#tools">Tools</a>
       <a class="wide-only" href="#data">Your data</a>
-      <a class="wide-only" href="#roundhouse">Roundhouse</a>
       <a class="wide-only" href="#need">What you need</a>
     </nav>
   </div>
@@ -309,40 +309,43 @@
  </div>
 </section>
 
-<!-- 5. Paperwork: three situations, each with a screenshot of the Android app. -->
-<section class="scene" aria-labelledby="h-paper">
+<!-- 5. Folders: four built-in kinds, each with a real screenshot of the Android app. -->
+<section class="scene" id="folders" aria-labelledby="h-folders">
  <div class="wrap demo paperwork">
   <div class="copy">
-    <h2 id="h-paper">Something in&nbsp;the&nbsp;post?</h2>
-    <p>A letter, a bill, a repair that drags on. Caboose reads it, and you say what happens next.</p>
-    <!-- What differs on the iPhone. When its folders do the same as on Android, take this line out. -->
-    <p class="only">Folders do less on the iPhone so far. <a href="/features/#weeks">See what each phone does</a></p>
+    <h2 id="h-folders">Folders that&nbsp;keep&nbsp;up.</h2>
+    <p>Bills, orders, trips and health papers stay in folders of their own. Caboose reads what comes in, keeps dates and numbers straight, and tells you when it is your turn.</p>
   </div>
-  <fieldset class="steps three">
-    <legend class="vh">Three kinds of paperwork</legend>
+  <fieldset class="steps four">
+    <legend class="vh">Four kinds of folder</legend>
     <ol>
-      <li><input class="r1" type="radio" name="paper" id="paper1" aria-labelledby="paper1t" aria-describedby="paper1d" checked><label for="paper1"><b id="paper1t">A letter</b><span id="paper1d">Take a photo of it, or ask about the file that came with a mail. Its dates go into your calendar after one OK. Ask, and you get a reminder too.</span></label></li>
-      <li><input class="r2" type="radio" name="paper" id="paper2" aria-labelledby="paper2t" aria-describedby="paper2d"><label for="paper2"><b id="paper2t">A bill</b><span id="paper2d">Scan it, check it, and open it in your own bank app with the payment filled in. Some bank apps need one more step. Only you can send the money. Caboose has no access to your account.</span></label></li>
-      <li><input class="r3" type="radio" name="paper" id="paper3" aria-labelledby="paper3t" aria-describedby="paper3d"><label for="paper3"><b id="paper3t">A long story</b><span id="paper3d">A repair or a claim gets a folder with its mails. Open it to see whose turn it is and what changed. Each entry in its timeline opens the mail it came from.</span></label></li>
+      <li><input class="r1" type="radio" name="folders" id="fold1" aria-labelledby="fold1t" aria-describedby="fold1d" checked><label for="fold1"><b id="fold1t">Your bills</b><span id="fold1d">Scan a bill or read invoice mail. See the month total, catch a changed account or ask "Is this the same bill?", and open your bank app with the transfer filled in.</span></label></li>
+      <li><input class="r2" type="radio" name="folders" id="fold2" aria-labelledby="fold2t" aria-describedby="fold2d"><label for="fold2"><b id="fold2t">Your shopping</b><span id="fold2d">Orders from your mail and receipts sit beside the prices you watch. Track parcels, catch the last day to return, and hear when a watched price drops.</span></label></li>
+      <li><input class="r3" type="radio" name="folders" id="fold3" aria-labelledby="fold3t" aria-describedby="fold3d"><label for="fold3"><b id="fold3t">Trips</b><span id="fold3d">Flights, trains and hotels line up day by day, with what comes next on top. Missing a train or a stay between stops? The gap shows up under Not booked yet.</span></label></li>
+      <li><input class="r4" type="radio" name="folders" id="fold4" aria-labelledby="fold4t" aria-describedby="fold4d"><label for="fold4"><b id="fold4t">Your health</b><span id="fold4d">Locked behind your phone's screen lock. Keep medicines, diagnoses and letters together, see the day to order a refill, and ask Caboose to explain a report.</span></label></li>
     </ol>
   </fieldset>
   <div class="stage">
     <div class="phone">
       <picture data-s="1">
-        <source srcset="/assets/img/paper-letter-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-        <img src="/assets/img/paper-letter-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="A chat with a photo of a letter from a school and the words Put these dates in my calendar. A card asks: Add 2 events to Family? It lists the start of swimming on 12 January and a parents evening on 20 January, with the buttons Not now and Allow once.">
+        <source srcset="/assets/img/folder-bills-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/folder-bills-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Your bills. To pay next lists Funkwelle Mobil 44.99 EUR late 4 days, Stromwerk Beispiel 84.00 EUR due Tue 22 Dec, and Stadt Beispielstadt 25.00 EUR. Below it the month line reads December: 343.89 EUR due, 29.00 EUR paid. 1 bill still needs a check, so it is not in this total. Below that sits the Medical section.">
       </picture>
       <picture data-s="2">
-        <source srcset="/assets/img/paper-bill-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-        <img src="/assets/img/paper-bill-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The card of a bill: Pay Muster Praxis GmbH, 1.00 euro, with the account number DE89 3704 0044 0532 0130 00 and reference TEST 4711 from the QR code. Under it the button Open in my bank app, the words Only you can send it, and Kept in your bills with Undo and Not a bill.">
+        <source srcset="/assets/img/folder-shopping-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/folder-shopping-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Your shopping. A deal came in today shows Tern NV2 2 TB as the lowest Caboose has seen. Orders lists Lumen P5 1 TB from Bytehaus, Halden Arc 7700 16 GB from Voltwerk, and Merino socks from Fjellbrook with Return until Wed 23 Dec. Watching lists Lumen P5 1 TB at 52 euros with a 50 euro target and Tern NV2 2 TB at 84.90 euros.">
       </picture>
       <picture data-s="3">
-        <source srcset="/assets/img/paper-folder-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-        <img src="/assets/img/paper-folder-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Laptop repair. It says that the screen is late and the laptop should be ready on 11 January. Your turn: say yes or no to the repair of the hinge by 5 January. A list shows what is new since the last look, with the old date struck through.">
+        <source srcset="/assets/img/folder-trip-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/folder-trip-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Selvhaven trip December 2026. A Not booked yet card warns No way from Kornmark to Tindvik yet, Mon 28 Dec. Below it the day-by-day plan for Selvhaven shows Wednesday 23 December with Flight NV 210 to Selvhaven at 08:15 Berlin time, landing 10:40 Oslo time, and Check in: Hotel Brygga, followed by Thursday 24 December with Nothing planned.">
+      </picture>
+      <picture data-s="4">
+        <source srcset="/assets/img/folder-health-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
+        <img src="/assets/img/folder-health-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The folder Your health. Medicines lists Ramipril 5 mg, 1 a day, Order by Fri 18 Dec with an Order now button, Metformin 500 mg, 2 a day, Pick up by Mon 28 Dec with I picked it up, and Pantoprazol 20 mg, as needed.">
       </picture>
     </div>
   </div>
-  <p class="real"><strong>These screens are real.</strong> The letter, the bill and the mails are made up.</p>
+  <p class="real"><strong>These screens are real.</strong> The bills, orders, trip and health records are made up.</p>
  </div>
 </section>
 
