@@ -12,6 +12,7 @@ enum class SuggestionKind(val id: String) {
     Second("second"),
     Folder("folder"),
     Voice("voice"),
+    Gifts("gifts"),
     ;
 
     companion object {

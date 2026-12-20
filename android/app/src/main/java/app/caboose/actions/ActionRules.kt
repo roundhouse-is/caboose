@@ -26,7 +26,8 @@ enum class ActionKind(val key: String) {
     ORDER_MISSING("order_missing"),
     CARRIER_ASKS("carrier_asks"),
     WATCH_STILL("watch_still"),
-    SUBSCRIPTION_CANCEL("subscription_cancel");
+    SUBSCRIPTION_CANCEL("subscription_cancel"),
+    GIFT("gift");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -64,6 +65,7 @@ sealed interface ActionTarget {
     data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
     data class WatchStill(val groupId: Long, val watchId: Long) : ActionTarget
     data class SubscriptionCancel(val folderId: Long, val entryId: Long, val cancelBy: String) : ActionTarget
+    data class Gift(val occasion: String, val title: String, val day: String, val eventKey: String, val person: String) : ActionTarget
     data object None : ActionTarget
 }
 
@@ -228,6 +230,7 @@ object ActionRules {
 
     fun whenLabel(item: ActionInput, group: ActionGroup): String = when {
         item.kind == ActionKind.APPROVAL -> ""
+        item.kind == ActionKind.GIFT -> ""
         item.kind == ActionKind.RUN -> item.dueTime?.let { "Run at ${it.format(timeFmt)}" } ?: ""
         item.kind == ActionKind.REPLY_DRAFT -> item.dueTime?.let { "Today ${it.format(timeFmt)}" } ?: "Today"
         group == ActionGroup.OVERDUE && item.dueDay != null -> "Was due ${item.dueDay.format(dayFmt)}"
@@ -272,6 +275,7 @@ object ActionRules {
         ActionKind.CARRIER_ASKS -> "Track"
         ActionKind.WATCH_STILL -> "Keep watching"
         ActionKind.SUBSCRIPTION_CANCEL -> "Write to cancel"
+        ActionKind.GIFT -> "Gift ideas"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -292,12 +296,14 @@ object ActionRules {
         ActionKind.CARRIER_ASKS -> listOf("Done")
         ActionKind.WATCH_STILL -> listOf("Stop watching")
         ActionKind.SUBSCRIPTION_CANCEL -> listOf("Open the folder")
+        ActionKind.GIFT -> emptyList()
     }
 
     /** The second button beside the main one, for a parcel that came without a mail. */
     fun secondButton(kind: ActionKind): String? = when (kind) {
         ActionKind.ORDER_LATE, ActionKind.ORDER_MISSING -> "I have it"
         ActionKind.SUBSCRIPTION_CANCEL -> "Keep it"
+        ActionKind.GIFT -> "No gift this year"
         else -> null
     }
 
@@ -311,6 +317,7 @@ object ActionRules {
         ActionKind.CARRIER_ASKS -> "A parcel needs you"
         ActionKind.WATCH_STILL -> "A watch to look at"
         ActionKind.SUBSCRIPTION_CANCEL -> "A subscription to cancel"
+        ActionKind.GIFT -> "A gift to think about"
         else -> MorningNotice.LOCKED_TITLE
     }
 

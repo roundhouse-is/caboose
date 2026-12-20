@@ -957,6 +957,142 @@
         "alreadyHasCardOnAnswer": false
       },
       "expect": { "shown": true, "countsAsNewOffer": true }
+    },
+    {
+      "id": "gifts_fresh_eligible",
+      "why": "Eligible gift offer on an idle chat after first answer shows and counts as a new offer.",
+      "kind": "gifts",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": []
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": {
+        "shown": true,
+        "countsAsNewOffer": true
+      }
+    },
+    {
+      "id": "gifts_no_thanks_means_never_again",
+      "why": "No thanks permanently blocks the gifts kind even months later.",
+      "kind": "gifts",
+      "nowMs": 1800108000000,
+      "ledger": {
+        "records": [
+          {
+            "kind": "gifts",
+            "offeredAt": 1797516000000,
+            "chatId": "c1",
+            "messageId": "m2",
+            "status": "declined"
+          }
+        ]
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c9",
+        "messageId": "m9",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": {
+        "shown": false,
+        "countsAsNewOffer": false
+      }
+    },
+    {
+      "id": "gifts_already_set_up_blocks",
+      "why": "Never when the birthday and Christmas reminders are already on.",
+      "kind": "gifts",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": []
+      },
+      "context": {
+        "suggestionsEnabled": true,
+        "relevant": true,
+        "alreadySetUp": true,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": {
+        "shown": false,
+        "countsAsNewOffer": false
+      }
+    },
+    {
+      "id": "gifts_switch_off_blocks",
+      "why": "Suggestions switch off turns the gift offer off.",
+      "kind": "gifts",
+      "nowMs": 1797516000000,
+      "ledger": {
+        "records": []
+      },
+      "context": {
+        "suggestionsEnabled": false,
+        "relevant": true,
+        "alreadySetUp": false,
+        "canWork": true,
+        "isNewestAnswer": true,
+        "hasCompletedFirstAnswer": true,
+        "temporary": false,
+        "surface": "chat",
+        "answering": false,
+        "approvalWaiting": false,
+        "researchRunning": false,
+        "runGoing": false,
+        "composerTextNotEmpty": false,
+        "composerFocused": false,
+        "chatId": "c1",
+        "messageId": "m2",
+        "alreadyHasCardOnAnswer": false
+      },
+      "expect": {
+        "shown": false,
+        "countsAsNewOffer": false
+      }
     }
   ],
   "notCountedCases": [
@@ -971,6 +1107,7 @@
     { "kind": "backup", "counted": true },
     { "kind": "second", "counted": true },
     { "kind": "folder", "counted": true },
-    { "kind": "voice", "counted": true }
+    { "kind": "voice", "counted": true },
+    { "kind": "gifts", "counted": true }
   ]
 }

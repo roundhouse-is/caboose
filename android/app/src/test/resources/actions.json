@@ -1030,6 +1030,29 @@
         "when": {},
         "overdueIds": []
       }
+    },
+    {
+      "id": "shop-turn-gift",
+      "why": "A gift step is Today, counted, and offers Gift ideas with No gift this year beside it.",
+      "items": [
+        {
+          "id": "gift",
+          "kind": "gift",
+          "title": "A gift: Mia's birthday, Sat 16 Jan",
+          "fromKind": "Gift",
+          "fromName": "",
+          "at": 1765950000000,
+          "dueDay": "2026-12-17"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "overdueCount": 0,
+        "groups": ["today"],
+        "order": ["gift"],
+        "when": {},
+        "overdueIds": []
+      }
     }
   ],
   "shopTurnButtons": {
@@ -1057,12 +1080,18 @@
       "menu": [
         "Stop watching"
       ]
+    },
+    "gift": {
+      "primary": "Gift ideas",
+      "second": "No gift this year",
+      "menu": []
     }
   },
   "shopTurnLocked": {
     "order_late": "An order to ask about",
     "order_missing": "An order to ask about",
     "carrier_asks": "A parcel needs you",
-    "watch_still": "A watch to look at"
+    "watch_still": "A watch to look at",
+    "gift": "A gift to think about"
   }
 }

@@ -20,6 +20,7 @@ nonisolated enum ActionKind: String, CaseIterable, Sendable {
     case carrierAsk = "carrier_asks"
     case watchStill = "watch_still"
     case subscriptionCancel = "subscription_cancel"
+    case gift
 }
 
 nonisolated enum ActionGroup: String, CaseIterable, Sendable {
@@ -62,6 +63,7 @@ nonisolated enum ActionTarget: Equatable, Sendable {
     case shopCarrierAsk(folderId: UUID, actId: Int, trackUrl: String)
     case shopStill(groupId: UUID, watchId: UUID)
     case subscriptionCancel(folderId: UUID, entryId: Int, cancelBy: String)
+    case shopGift(GiftTarget)
     case plain(id: String)
     case none
 }
@@ -253,6 +255,7 @@ nonisolated enum ActionRules {
 
     static func whenLabel(_ item: ActionInput, group: ActionGroup) -> String {
         if item.kind == .approval { return "" }
+        if item.kind == .gift { return "" }
         if item.kind == .run { return item.dueMinute.map { "Run at \(timeText($0))" } ?? "" }
         if item.kind == .replyDraft { return item.dueMinute.map { "Today \(timeText($0))" } ?? "Today" }
         if group == .overdue, let d = item.dueDay { return "Was due \(dayText(d))" }
@@ -291,6 +294,7 @@ nonisolated enum ActionRules {
         case .carrierAsk: "Track"
         case .watchStill: "Keep watching"
         case .subscriptionCancel: "Write to cancel"
+        case .gift: "Gift ideas"
         }
     }
 
@@ -300,6 +304,7 @@ nonisolated enum ActionRules {
         case .orderLate, .orderMissing: "I have it"
         case .watchStill: "Stop watching"
         case .subscriptionCancel: "Keep it"
+        case .gift: "No gift this year"
         default: nil
         }
     }
@@ -323,6 +328,7 @@ nonisolated enum ActionRules {
         case .carrierAsk: ["Done"]
         case .watchStill: ["Stop watching"]
         case .subscriptionCancel: ["Open the folder"]
+        case .gift: []
         }
     }
 
@@ -335,6 +341,7 @@ nonisolated enum ActionRules {
         case .carrierAsk: "A parcel needs you"
         case .watchStill: "A watch to look at"
         case .subscriptionCancel: "A subscription to cancel"
+        case .gift: "A gift to think about"
         default: nil
         }
     }

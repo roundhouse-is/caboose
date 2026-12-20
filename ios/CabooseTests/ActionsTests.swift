@@ -437,6 +437,9 @@ import UserNotifications
                 let kind = try #require(ActionKind(rawValue: f.key))
                 #expect(ActionRules.defaultButton(kind) == f.value["primary"]?.text, Comment(rawValue: "primary \(f.key)"))
                 #expect(ActionRules.menuFor(kind) == (f.value["menu"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "menu \(f.key)"))
+                if let second = f.value["second"]?.text {
+                    #expect(ActionRules.secondButton(kind) == second, Comment(rawValue: "second \(f.key)"))
+                }
             }
         }
         if let locked = doc["shopTurnLocked"]?.fields {

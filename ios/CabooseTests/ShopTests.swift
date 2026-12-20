@@ -1271,6 +1271,59 @@ import Testing
             #expect(got.why == (e["why"]?.text ?? ""), Comment(rawValue: "\(name): why"))
         }
     }
+
+    @Test func giftDaysMatchSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["giftDays"]?["cases"]?.items)
+        for c in cases {
+            let name = c["name"]?.text ?? ""
+            let events = (c["events"]?.items ?? []).map { o in
+                GiftDays.Event(calendar: o["calendar"]?.text ?? "", id: o["id"]?.text ?? "", title: o["title"]?.text ?? "",
+                    day: o["day"]?.text ?? "", yearly: o["yearly"]?.flag ?? false, allDay: o["allDay"]?.flag ?? false)
+            }
+            let states = (c["states"]?.items ?? []).map { o in
+                GiftDays.State(eventKey: o["eventKey"]?.text ?? "", occasion: o["occasion"]?.text ?? "", title: o["title"]?.text ?? "",
+                    day: o["day"]?.text ?? "", person: o["person"]?.text ?? "", state: o["state"]?.text ?? "")
+            }
+            let got = GiftDays.rows(events: events, picked: Set(c["pickedCalendars"]?.items?.compactMap(\.text) ?? []),
+                states: states, today: c["today"]?.text ?? "")
+            let want = (c["expect"]?.items ?? []).map { o in
+                GiftDays.Row(eventKey: o["eventKey"]?.text ?? "", occasion: o["occasion"]?.text ?? "", title: o["title"]?.text ?? "",
+                    label: o["label"]?.text ?? "", day: o["day"]?.text ?? "", dueDay: o["dueDay"]?.text ?? "", person: o["person"]?.text ?? "")
+            }
+            #expect(got == want, Comment(rawValue: name))
+        }
+    }
+
+    @Test func giftOfferMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let utc = TimeZone(identifier: "UTC")!
+        let cases = try #require(doc["giftOffer"]?["cases"]?.items)
+        for c in cases {
+            let id = c["id"]?.text ?? ""
+            let ledgerObj = c["ledger"]
+            let records = (ledgerObj?["records"]?.items ?? []).map { r in
+                SuggestionRecord(kind: r["kind"]?.text ?? "", offeredAt: Int64(r["offeredAt"]?.count ?? 0),
+                    chatId: r["chatId"]?.text ?? "", messageId: r["messageId"]?.text ?? "", status: r["status"]?.text ?? "shown")
+            }
+            let ledger = SuggestionLedger(records: records)
+            let o = c["context"]
+            let ctx = SuggestionContext(
+                suggestionsEnabled: o?["suggestionsEnabled"]?.flag ?? false, relevant: o?["relevant"]?.flag ?? false,
+                alreadySetUp: o?["alreadySetUp"]?.flag ?? false, canWork: o?["canWork"]?.flag ?? false,
+                isNewestAnswer: o?["isNewestAnswer"]?.flag ?? false, hasCompletedFirstAnswer: o?["hasCompletedFirstAnswer"]?.flag ?? false,
+                temporary: o?["temporary"]?.flag ?? false, surface: SuggestionSurface(rawValue: o?["surface"]?.text ?? "") ?? .chat,
+                answering: o?["answering"]?.flag ?? false, approvalWaiting: o?["approvalWaiting"]?.flag ?? false,
+                researchRunning: o?["researchRunning"]?.flag ?? false, runGoing: o?["runGoing"]?.flag ?? false,
+                composerTextNotEmpty: o?["composerTextNotEmpty"]?.flag ?? false, composerFocused: o?["composerFocused"]?.flag ?? false,
+                chatId: o?["chatId"]?.text ?? "", messageId: o?["messageId"]?.text ?? "",
+                alreadyHasCardOnAnswer: o?["alreadyHasCardOnAnswer"]?.flag ?? false)
+            let got = GiftOffer.decide(ledger: ledger, context: ctx, nowMs: Int64(c["nowMs"]?.count ?? 0), timeZone: utc)
+            let e = c["expect"]
+            #expect(got.shown == (e?["shown"]?.flag ?? false), Comment(rawValue: "\(id) shown"))
+            #expect(got.countsAsNewOffer == (e?["countsAsNewOffer"]?.flag ?? false), Comment(rawValue: "\(id) counts"))
+        }
+    }
 }
 
 private nonisolated final class ShopStubMode: @unchecked Sendable {

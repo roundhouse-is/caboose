@@ -128,6 +128,7 @@ class ActionRulesTest {
             val obj = v.jsonObject
             assertEquals(k, obj.str("primary")!!, ActionRules.defaultButton(kind))
             assertEquals("$k menu", obj.words("menu"), ActionRules.menuFor(kind))
+            obj.str("second")?.let { assertEquals("$k second", it, ActionRules.secondButton(kind)) }
         }
         val locked = doc.getValue("shopTurnLocked").jsonObject
         for ((k, v) in locked) {

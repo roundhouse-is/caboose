@@ -488,4 +488,40 @@ class ShopTest {
             assertEquals("$name why", e.s("why"), got.why)
         }
     }
+
+    @Test fun giftDaysShowTheWindowChristmasAndSkips() {
+        for (c in doc.cases("giftDays")) {
+            val name = c.s("name")
+            val events = c.arr("events").map { it.jsonObject }.map { o ->
+                GiftDays.Event(o.s("calendar"), o.s("id"), o.s("title"), o.s("day"), o.b("yearly"), o.b("allDay"))
+            }
+            val states = c.arr("states").map { it.jsonObject }.map { o ->
+                GiftDays.State(o.s("eventKey"), o.s("occasion"), o.s("title"), o.s("day"), o.s("person"), o.s("state"))
+            }
+            val got = GiftDays.rows(events, c.strs("pickedCalendars").toSet(), states, c.s("today"))
+            val want = c.arr("expect").map { it.jsonObject }.map { o ->
+                GiftDays.Row(o.s("eventKey"), o.s("occasion"), o.s("title"), o.s("label"), o.s("day"), o.s("dueDay"), o.s("person"))
+            }
+            assertEquals(name, want, got)
+        }
+    }
+
+    @Test fun giftOfferFollowsSharedSuggestionRules() {
+        for (c in doc.cases("giftOffer")) {
+            val name = c.s("id")
+            val ledger = Json.decodeFromJsonElement(app.caboose.suggestions.SuggestionLedger.serializer(), c.getValue("ledger"))
+            val o = c.getValue("context").jsonObject
+            val ctx = app.caboose.suggestions.SuggestionContext(
+                suggestionsEnabled = o.b("suggestionsEnabled"), relevant = o.b("relevant"), alreadySetUp = o.b("alreadySetUp"), canWork = o.b("canWork"),
+                isNewestAnswer = o.b("isNewestAnswer"), hasCompletedFirstAnswer = o.b("hasCompletedFirstAnswer"), temporary = o.b("temporary"),
+                surface = app.caboose.suggestions.SuggestionSurface.of(o.s("surface"))!!, answering = o.b("answering"), approvalWaiting = o.b("approvalWaiting"),
+                researchRunning = o.b("researchRunning"), runGoing = o.b("runGoing"), composerTextNotEmpty = o.b("composerTextNotEmpty"),
+                composerFocused = o.b("composerFocused"), chatId = o.s("chatId"), messageId = o.s("messageId"), alreadyHasCardOnAnswer = o.b("alreadyHasCardOnAnswer"),
+            )
+            val got = GiftOffer.decide(ledger, ctx, c.getValue("nowMs").jsonPrimitive.long, java.time.ZoneId.of("UTC"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals("$name shown", e.b("shown"), got.shown)
+            assertEquals("$name counts", e.b("countsAsNewOffer"), got.countsAsNewOffer)
+        }
+    }
 }

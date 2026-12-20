@@ -4571,5 +4571,237 @@
     }
    }
   ]
+ },
+ "giftDays": {
+  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the Christmas row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; Christmas reads 'Christmas gifts'. A skip row with the same eventKey and day hides the row for that year. Events on other calendars, not yearly or not all day, and days outside the window give no row.",
+  "cases": [
+   {
+    "name": "a birthday two weeks ahead",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": [
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+    ]
+   },
+   {
+    "name": "a birthday before two weeks ahead is not shown",
+    "today": "2027-01-01",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "a birthday after its day is not shown",
+    "today": "2027-01-17",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "an old event date repeats in the next year and is shown in its window",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2020-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": [
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+    ]
+   },
+   {
+    "name": "a birthday on an unpicked calendar is not shown",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal2"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "a not yearly or not all-day event is not shown",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": false, "allDay": true},
+     {"calendar": "cal1", "id": "e2", "title": "Mia at work", "day": "2027-01-16", "yearly": true, "allDay": false}
+    ],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "a skipped birthday is hidden for that year only",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2027-01-16", "person": "", "state": "skip"},
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2026-01-16", "person": "", "state": "skip"}
+    ],
+    "expect": []
+   },
+   {
+    "name": "a skip of last year does not hide this year",
+    "today": "2027-01-02",
+    "pickedCalendars": ["cal1"],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2026-01-16", "person": "", "state": "skip"}
+    ],
+    "expect": [
+     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+    ]
+   },
+   {
+    "name": "Christmas shows from 1 December",
+    "today": "2026-12-01",
+    "pickedCalendars": ["cal1"],
+    "events": [],
+    "states": [],
+    "expect": [
+     {"eventKey": "christmas", "occasion": "christmas", "title": "Christmas", "label": "Christmas gifts", "day": "2026-12-25", "dueDay": "2026-12-25", "person": ""}
+    ]
+   },
+   {
+    "name": "Christmas is not shown in November",
+    "today": "2026-11-30",
+    "pickedCalendars": ["cal1"],
+    "events": [],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "Christmas after the day waits for next year",
+    "today": "2026-12-26",
+    "pickedCalendars": ["cal1"],
+    "events": [],
+    "states": [],
+    "expect": []
+   },
+   {
+    "name": "a skipped Christmas is hidden",
+    "today": "2026-12-01",
+    "pickedCalendars": ["cal1"],
+    "events": [],
+    "states": [
+     {"eventKey": "christmas", "occasion": "christmas", "title": "Christmas", "day": "2026-12-25", "person": "", "state": "skip"}
+    ],
+    "expect": []
+   },
+   {
+    "name": "no picked calendar gives no gift rows",
+    "today": "2026-12-01",
+    "pickedCalendars": [],
+    "events": [
+     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+    ],
+    "states": [],
+    "expect": []
+   }
+  ]
+ },
+ "giftOffer": {
+  "about": "GiftOffer.decide(ledger, context, nowMs): the shared suggestion rules for kind gifts. Shows once under a newest answer when suggestions are on, the offer is relevant and not already set up (the reminders are on), the answer is complete and the chat is quiet, and the daily and weekly budget allows it.",
+  "cases": [
+   {
+    "id": "gift_fresh",
+    "nowMs": 1797516000000,
+    "ledger": {"records": []},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": true, "countsAsNewOffer": true}
+   },
+   {
+    "id": "gift_once",
+    "nowMs": 1797516060000,
+    "ledger": {"records": [{"kind": "gifts", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "shown"}]},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m4", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   },
+   {
+    "id": "gift_no_thanks_forever",
+    "nowMs": 1800108000000,
+    "ledger": {"records": [{"kind": "gifts", "offeredAt": 1797516000000, "chatId": "c1", "messageId": "m2", "status": "declined"}]},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c9", "messageId": "m9", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   },
+   {
+    "id": "gift_already_on",
+    "nowMs": 1797516000000,
+    "ledger": {"records": []},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": true, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   },
+   {
+    "id": "gift_suggestions_off",
+    "nowMs": 1797516000000,
+    "ledger": {"records": []},
+    "context": {
+     "suggestionsEnabled": false, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   },
+   {
+    "id": "gift_busy_typing",
+    "nowMs": 1797516000000,
+    "ledger": {"records": []},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": false, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": true, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   },
+   {
+    "id": "gift_temporary",
+    "nowMs": 1797516000000,
+    "ledger": {"records": []},
+    "context": {
+     "suggestionsEnabled": true, "relevant": true, "alreadySetUp": false, "canWork": true,
+     "isNewestAnswer": true, "hasCompletedFirstAnswer": true, "temporary": true, "surface": "chat",
+     "answering": false, "approvalWaiting": false, "researchRunning": false, "runGoing": false,
+     "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
+    },
+    "expect": {"shown": false, "countsAsNewOffer": false}
+   }
+  ]
  }
 }

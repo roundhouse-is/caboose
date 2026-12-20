@@ -124,6 +124,35 @@ data class ShopAlert(
     companion object { const val ASKED = "asked"; const val YES = "yes"; const val NO = "no" }
 }
 
+/** One gift list row: an idea, or a skip for one occasion and year. */
+@Serializable @Entity(tableName = "shop_gifts", indices = [Index("folderId")],
+    foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
+data class ShopGift(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long,
+    val occasion: String,
+    val title: String,
+    val day: String,
+    val eventKey: String,
+    val person: String,
+    val idea: String,
+    val price: String,
+    val link: String,
+    val state: String = IDEA,
+    @ColumnInfo(defaultValue = "0") val watchId: Long = 0,
+    val createdAt: Long,
+) {
+    companion object {
+        const val BIRTHDAY = "birthday"
+        const val CHRISTMAS = "christmas"
+        const val OTHER = "other"
+        const val IDEA = "idea"
+        const val BOUGHT = "bought"
+        const val GIVEN = "given"
+        const val SKIP = "skip"
+    }
+}
+
 @Serializable
 class ShopCopy(
     val pages: List<ShopPage> = emptyList(),
@@ -132,6 +161,7 @@ class ShopCopy(
     val deals: List<ShopDeal> = emptyList(),
     val robots: List<ShopRobots> = emptyList(),
     val alerts: List<ShopAlert> = emptyList(),
+    val gifts: List<ShopGift> = emptyList(),
 )
 
 @Dao
@@ -211,6 +241,17 @@ interface ShopDao {
     @Query("DELETE FROM shop_alerts WHERE watchId = :watchId") suspend fun dropAlertsFor(watchId: Long)
     @Query("DELETE FROM shop_alerts") suspend fun clearAlerts()
 
+    @Query("SELECT * FROM shop_gifts WHERE folderId = :folderId ORDER BY createdAt, id") fun giftsFlow(folderId: Long): Flow<List<ShopGift>>
+    @Query("SELECT * FROM shop_gifts WHERE folderId = :folderId ORDER BY createdAt, id") suspend fun giftsOnce(folderId: Long): List<ShopGift>
+    @Query("SELECT * FROM shop_gifts ORDER BY createdAt, id") suspend fun allGiftsOnce(): List<ShopGift>
+    @Insert suspend fun insertGift(g: ShopGift): Long
+    @Update suspend fun updateGift(g: ShopGift)
+    @Query("DELETE FROM shop_gifts WHERE id = :id") suspend fun deleteGift(id: Long)
+    @Query("UPDATE shop_gifts SET state = :state WHERE id = :id") suspend fun setGiftState(id: Long, state: String)
+    @Query("UPDATE shop_gifts SET watchId = :watchId WHERE id = :id") suspend fun setGiftWatch(id: Long, watchId: Long)
+    @Query("DELETE FROM shop_gifts") suspend fun clearGifts()
+    @Query("SELECT * FROM shop_gifts") suspend fun allGifts(): List<ShopGift>
+
     @Query("SELECT * FROM shop_robots WHERE host = :host") suspend fun robots(host: String): ShopRobots?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putRobots(r: ShopRobots)
 
@@ -224,10 +265,11 @@ interface ShopDao {
         val prices = allPrices().filter { it.watchId in watchIds }
         val deals = allDeals().filter { it.watchId in watchIds }
         val alerts = allAlertsOnce().filter { it.watchId in watchIds }
-        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts)
+        val gifts = allGifts().filter { it.folderId in ids }
+        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts, gifts)
     }
     @Transaction suspend fun replace(c: ShopCopy, folderIds: Set<Long>) {
-        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts()
+        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts(); clearGifts()
         c.pages.filter { it.folderId in folderIds }.forEach { putPage(it) }
         val watches = c.watches.filter { it.folderId in folderIds }
         watches.forEach { insertWatch(it) }
@@ -236,6 +278,7 @@ interface ShopDao {
         c.deals.filter { it.watchId in watchIds }.forEach { insertDeal(it) }
         c.robots.forEach { putRobots(it) }
         c.alerts.filter { it.watchId in watchIds }.forEach { insertAlert(it) }
+        c.gifts.filter { it.folderId in folderIds }.forEach { insertGift(it) }
     }
     @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
     @Query("SELECT * FROM shop_watches") suspend fun allWatches(): List<ShopWatch>
@@ -275,4 +318,9 @@ internal val MIGRATION_SHOP_1B = listOf(
     "ALTER TABLE `shop_prices` ADD COLUMN `ref` TEXT NOT NULL DEFAULT ''",
     "CREATE TABLE IF NOT EXISTS `shop_alerts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `mailKey` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `currency` TEXT NOT NULL, `state` TEXT NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS `index_shop_alerts_watchId` ON `shop_alerts` (`watchId`)",
+)
+
+internal val MIGRATION_SHOP_GIFTS = listOf(
+    "CREATE TABLE IF NOT EXISTS `shop_gifts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `occasion` TEXT NOT NULL, `title` TEXT NOT NULL, `day` TEXT NOT NULL, `eventKey` TEXT NOT NULL, `person` TEXT NOT NULL, `idea` TEXT NOT NULL, `price` TEXT NOT NULL, `link` TEXT NOT NULL, `state` TEXT NOT NULL, `watchId` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    "CREATE INDEX IF NOT EXISTS `index_shop_gifts_folderId` ON `shop_gifts` (`folderId`)",
 )

@@ -8,6 +8,7 @@ nonisolated enum SuggestionKind: String, Codable, CaseIterable, Sendable {
     case second
     case folder
     case voice
+    case gifts
 }
 
 nonisolated enum SuggestionStatus: String, Codable, Sendable {
