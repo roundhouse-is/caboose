@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Menu on the booking: trip plan, reminder and consent (Caboose mockup)</title>
+<title>Menu on the booking: trip plan and reminder (Caboose mockup)</title>
 <style>
 @font-face {
   font-family: "Archivo";
@@ -152,7 +152,7 @@ figcaption {
 
 .phone {
   width: 360px;
-  height: 990px;
+  height: 950px;
   background: var(--bg);
   color: var(--text);
   border: 4px solid #0c0c0a;
@@ -165,7 +165,7 @@ figcaption {
   line-height: 1.35;
 }
 .phone.ios { width: 390px; border-radius: 44px; }
-.phone.big { height: 1180px; font-size: 20px; line-height: 1.25; }
+.phone.big { height: 980px; font-size: 20px; line-height: 1.25; }
 
 .status {
   flex: none;
@@ -332,6 +332,7 @@ figcaption {
   font-size: 13px;
   color: var(--text-2);
   line-height: 1.3;
+  text-wrap: balance;
 }
 .src-line {
   display: flex;
@@ -411,20 +412,6 @@ figcaption {
 .big .btn { min-height: 48px; font-size: 17px; width: 100%; flex: none; padding: 8px 12px; }
 .big .notif-card .btn.quiet { align-self: stretch; width: 100%; }
 
-.consent-link {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--accent-text);
-  text-align: center;
-  padding: 4px 8px;
-}
-.ios .consent-link { min-height: 44px; }
-.big .consent-link { font-size: 15px; }
-
 .lock-note {
   font-size: 12px;
   color: var(--text-2);
@@ -436,8 +423,8 @@ figcaption {
 <body>
 <div class="page">
   <div class="page-head">
-    <h1>Menu on the booking: trip plan, reminder and consent</h1>
-    <div class="sub">Trip day plan, booking notification and first-time consent (never in Your turn) | Sun 20 Dec 2026 | Invented data only</div>
+    <h1>Menu on the booking: trip plan and reminder</h1>
+    <div class="sub">Trip day plan and booking notification, on-demand fetch default (never in Your turn) | Sun 20 Dec 2026 | Invented data only</div>
   </div>
 
   <section id="section-normal">
@@ -479,15 +466,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead for dining bookings?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <div class="btn-row"><span class="btn quiet">Menu</span></div>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -529,15 +513,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead for dining bookings?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <div class="btn-row"><span class="btn quiet">Menu</span></div>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -579,15 +560,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead for dining bookings?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <div class="btn-row"><span class="btn quiet">Menu</span></div>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -629,15 +607,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead for dining bookings?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <div class="btn-row"><span class="btn quiet">Menu</span></div>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -677,15 +652,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <span class="btn quiet-wide">Menu</span>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -720,15 +692,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <span class="btn quiet-wide">Menu</span>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -763,15 +732,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <span class="btn quiet-wide">Menu</span>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
@@ -806,15 +772,12 @@ figcaption {
             <span class="btn quiet-wide">Scan the menu at the table</span>
           </section>
 
-          <div class="sec-head">First booking · auto-fetch off</div>
+          <div class="sec-head">Tue 22 Dec · not fetched yet</div>
           <section class="card">
-            <div class="event-title">Fetch menus ahead?</div>
-            <div class="sub-text">Searches the restaurant name the day before. Also in Settings.</div>
-            <div class="btn-row">
-              <span class="btn">Not now</span>
-              <span class="btn main">Turn on</span>
-            </div>
-            <div class="consent-link">Get menu now for this booking only</div>
+            <div class="event-meta"><span class="mono">19:30</span> · Dinner</div>
+            <div class="event-title">Bistro Zum Alten Turm</div>
+            <div class="sub-text">Fetches when tapped. Background fetch is off in Settings.</div>
+            <span class="btn quiet-wide">Menu</span>
           </section>
         </div>
         <div class="home-ind" aria-hidden="true"></div>
