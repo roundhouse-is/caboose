@@ -108,7 +108,40 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     /// `big`, `full` and `many` are of a file of a mail that is not on the phone: too large, no room left in the folder, too many in one mail.
     /// `reading` marks a mail while the phone works on it, so a reading that ended with the app shows which mail took it down, and
     /// `unreadable` is a mail that could not be read, and nothing in the folder comes from it.
-    enum Why: String, Codable { case failed, sender, number, two, unsure, big, full, many, reading, unreadable }
+    /// `other` is a booking of a place of the trip on other days than its frame, with the question for the person ("Another trip to Selvhaven,
+    /// 4 to 8 May?"). It is kept as `other:` and the question, the text of the Android app, so a backup carries it to either.
+    enum Why: RawRepresentable, Codable, Hashable, Sendable {
+        case failed, sender, number, two, unsure, big, full, many, reading, unreadable, other(String)
+        static let otherPrefix = "other:"
+        private static let plain: [String: Why] = ["failed": .failed, "sender": .sender, "number": .number, "two": .two, "unsure": .unsure, "big": .big, "full": .full, "many": .many, "reading": .reading, "unreadable": .unreadable]
+        init?(rawValue: String) {
+            if rawValue.hasPrefix(Self.otherPrefix) { self = .other(String(rawValue.dropFirst(Self.otherPrefix.count))); return }
+            guard let w = Self.plain[rawValue] else { return nil }
+            self = w
+        }
+        /// A switch, not a lookup: `==` of a type with a raw value may itself ask for it.
+        var rawValue: String {
+            switch self {
+            case .failed: "failed"
+            case .sender: "sender"
+            case .number: "number"
+            case .two: "two"
+            case .unsure: "unsure"
+            case .big: "big"
+            case .full: "full"
+            case .many: "many"
+            case .reading: "reading"
+            case .unreadable: "unreadable"
+            case .other(let q): Self.otherPrefix + q
+            }
+        }
+        init(from d: Decoder) throws {
+            let s = try d.singleValueContainer().decode(String.self)
+            guard let w = Self(rawValue: s) else { throw DecodingError.dataCorrupted(.init(codingPath: d.codingPath, debugDescription: "Unknown reason \(s)")) }
+            self = w
+        }
+        func encode(to e: Encoder) throws { var c = e.singleValueContainer(); try c.encode(rawValue) }
+    }
     enum Fits: String, Codable { case yes, no, unsure }
     var id = 0
     /// Where it is: the number of the mailbox and its own in all mail.

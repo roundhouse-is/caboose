@@ -13,6 +13,7 @@ enum FolderWords {
         case .unsure, nil: "It does not say clearly what it is about"
         case .big, .full, .many: PaperWords.missing(m) ?? ""
         case .reading, .unreadable: unreadable
+        case .other(let question): question
         }
     }
     /// A mail that was too large or too strange to read.
@@ -115,8 +116,8 @@ struct MailLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(mail.subject.isBlank ? "No subject" : Conversations.subject(mail.subject)).voice(.strong)
-            Text("\(FolderWords.from(mail)), \(FolderWords.day(mail.at))").voice(.small, Ink.soft)
-            if !why.isEmpty { Text(mail.sender).voice(.small, Ink.soft); Text(why).voice(.small, Ink.amberText) }
+            Text(why.isEmpty ? "\(FolderWords.from(mail)), \(FolderWords.day(mail.at))" : [mail.own ? "You" : mail.name, FolderWords.day(mail.at)].filter { !$0.isBlank }.joined(separator: ", ")).voice(.small, Ink.soft)
+            if !why.isEmpty { Text(why).voice(.small, Ink.amberText) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }

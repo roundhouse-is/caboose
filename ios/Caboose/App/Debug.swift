@@ -573,7 +573,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
@@ -702,6 +702,8 @@ enum Debug {
         ctx.insert(f)
         app.store.number(f)
         func at(_ day: String) -> Date { Moment(Day(day)!, 600).date(zone) }
+        /// "2026-12-23" as "23 December", as the Android seed words it.
+        func said(_ day: String) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = zone; f.dateFormat = "d MMMM"; return f.string(from: at(day)) }
         var mails: [FolderMail] = [], entries: [FolderEntry] = []
         func mail(_ sender: String, _ name: String, _ subject: String, _ day: String, _ text: String) -> FolderMail {
             let m = FolderMail(id: f.numbered(), box: 1, uid: mails.count + 1, sender: sender, name: name, subject: subject, at: at(day), text: text, place: .inside, read: true, readAt: at(day))
@@ -711,20 +713,26 @@ enum Debug {
             entries.append(FolderEntry(id: f.numbered(), kind: .plan, words: words, value: value, quote: m.text, mail: m.id, at: m.at, plan: leg.text))
         }
         func stay(_ n: Int, _ name: String, _ town: String, _ a: String, _ b: String, _ day: String) {
-            let m = mail("booking@stays.example", name, "Your stay at \(name)", day, "\(name), \(town). Check-in \(a), check-out \(b).")
+            let m = mail("booking@stays.example", name, "Your stay at \(name)", day, "\(name), \(town). Check-in \(said(a)), check-out \(said(b)).")
             var l = Leg(); l.type = Leg.stay; l.name = name; l.from = TripSpot(name: name, address: "Strandgata \(n), 88\(n) \(town), Norland", zone: "Europe/Oslo"); l.end = b
             booking(m, name, a, l)
         }
-        let fly = mail("tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on 2026-12-23 at 08:15.")
+        let fly = mail("tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on \(said("2026-12-23")) at 08:15.")
         var air = Leg(); air.type = Leg.flight; air.number = "NV 210"; air.from = TripSpot(name: "Berlin", code: "BER", zone: "Europe/Berlin"); air.to = TripSpot(name: "Selvhaven", code: "SLV", zone: "Europe/Oslo")
         air.end = "2026-12-23T10:40"; air.people = [Rider(name: "Ola Berg"), Rider(name: "Mia Berg")]
         booking(fly, "Flight to Selvhaven", "2026-12-23T08:15", air)
         stay(1, "Hotel Brygga", "Selvhaven", "2026-12-23", "2026-12-26", "2026-12-01")
-        let rail = mail("tickets@rail.example", "Norland Rail", "Your train to Kornmark", "2026-12-03", "Train R 41 Selvhaven to Kornmark on 2026-12-26 at 11:04.")
+        let rail = mail("tickets@rail.example", "Norland Rail", "Your train to Kornmark", "2026-12-03", "Train R 41 Selvhaven to Kornmark on \(said("2026-12-26")) at 11:04.")
         var train = Leg(); train.type = Leg.train; train.number = "R 41"; train.from = TripSpot(name: "Selvhaven", zone: "Europe/Oslo"); train.to = TripSpot(name: "Kornmark", zone: "Europe/Oslo"); train.end = "2026-12-26T13:20"
         booking(rail, "Train to Kornmark", "2026-12-26T11:04", train)
         stay(2, "Pension Lind", "Kornmark", "2026-12-26", "2026-12-28", "2026-12-04")
         stay(3, "Tindvik Fjordhotell", "Tindvik", "2026-12-28", "2026-12-30", "2026-12-05")
+        // A booking of the same town in May, which the search found: it waits with the question.
+        if navSeed == "tripother" {
+            var m = FolderMail(id: f.numbered(), box: 1, uid: mails.count + 1, sender: "booking@stays.example", name: "Strandhotell", subject: "Your stay at Strandhotell", at: at("2026-12-10"), text: "Strandhotell, Selvhaven. Check-in \(said("2027-05-04")), check-out \(said("2027-05-08")).", place: .waits)
+            m.why = .other("Another trip to Selvhaven, 4 to 8 May 2027?")
+            mails.append(m)
+        }
         f.mails = mails; f.entries = entries
         try? ctx.save()
         router.path = [.folder(f.id)]

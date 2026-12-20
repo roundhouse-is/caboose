@@ -1120,6 +1120,8 @@ struct FolderPage: View {
             Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
         }
     }
+    /// The question of a mail that holds a booking of another trip to a place of this one.
+    private func other(_ m: FolderMail) -> String? { if case .other(let q)? = m.why { q } else { nil } }
     private func waits(_ f: Folder, _ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { read(m) } label: { MailLines(mail: m, why: FolderWords.why(m)).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
@@ -1127,7 +1129,14 @@ struct FolderPage: View {
                 Button("Not this") { notThis(m) }.buttonStyle(OutlineButton()).accessibilityLabel("Not this: \(m.subject)")
                 Button("Belongs here") { _ = desk.word(f) { $0.decide(f, m.id, belongs: true) } }.buttonStyle(OutlineButton()).accessibilityLabel("Belongs here: \(m.subject)")
             }
-            .padding(.trailing, 8).padding(.bottom, 8)
+            .padding(.trailing, 8).padding(.bottom, other(m) == nil ? 8 : 0)
+            // Another trip to the same place: the folder for it starts from the question's place and days.
+            if let question = other(m) {
+                Button("Start a folder for it") {
+                    app.folders.start = FolderStart(about: TripSearch.startLine(question))
+                    router.path.append(.newFolder)
+                }.buttonStyle(OutlineButton()).accessibilityLabel("Start a folder for it: \(m.subject)").padding(.trailing, 8).padding(.bottom, 8)
+            }
         }
     }
 }

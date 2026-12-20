@@ -130,6 +130,8 @@ struct FolderWork {
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         if f.given.isBlank, f.created >= since, case let given = FolderName.givenFor(Self.capital(words), f), !given.isEmpty { f.given = given; save() }
         await kind(f, words, said: FolderRead.place(raw), tapped: trip, setup: setup)
+        // A trip is searched over the span of its frame at once, not at the next look.
+        if f.kindName == Folder.tripKind { progress("Looking around the trip"); _ = try? await look(f.id) }
         return f
     }
 
@@ -389,8 +391,10 @@ struct FolderWork {
         let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(f.checked, zone).plus(days: -2).iso
         let baseTerms = try Self.around(key, since: since, numbersToo: true)
         let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: f.entries).map { try ImapSearch.build(text: $0, after: since) } : []
+        let trip = f.kindName == Folder.tripKind ? tripSearch(f, old, today: today) : nil
+        let tripTerms = try trip.map { t in try t.words.map { try ImapSearch.build(text: $0, after: t.since(since), before: t.before) } } ?? []
         var seenTerms = Set<String>()
-        let known = (baseTerms + healthTerms).filter { seenTerms.insert($0).inserted }
+        let known = (baseTerms + healthTerms + tripTerms).filter { seenTerms.insert($0).inserted }
         let reach = isHealth ? Reach(boxes: healthBoxes) : Reach()
         let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook, reach)
         let new = Array(Self.same(old + found).dropFirst(old.count))
@@ -399,7 +403,7 @@ struct FolderWork {
             let came = try await asked(name, new) { FolderFit.settle(waits(old) + $0, key, others) }
             // The person may have decided something while the model was asked.
             guard let f = open(id) else { return [] }
-            let all = f.mails, still = FolderKey(all), placed = FolderFit.settle(waits(all) + came, still, others), moved = Dictionary(placed.filter { $0.id != 0 }.map { ($0.id, $0) }) { a, _ in a }
+            let all = f.mails, still = FolderKey(all), placed = Self.other(FolderFit.settle(waits(all) + came, still, others), trip?.frame), moved = Dictionary(placed.filter { $0.id != 0 }.map { ($0.id, $0) }) { a, _ in a }
             f.mails = all.map { moved[$0.id] ?? $0 } + placed.filter { $0.id == 0 }.compactMap { m in
                 guard var m = !FolderFit.stray(m, still) ? m : m.fits == .no ? Self.bare(m) : nil else { return nil }
                 m.id = f.numbered(); m.found = at
@@ -411,17 +415,55 @@ struct FolderWork {
             // A day that went by since the last look may stand in the sentences as one to come.
             if !f.said.isEmpty, FolderState(f.mails, f.entries, zone: zone).passed(from: Day(f.checked, zone), to: Day(at, zone)) { f.said = "" }
             f.checked = at
+            if let w = trip?.window, f.trip.searched != w.key { var d = f.trip; d.searched = w.key; f.trip = d }
         }
         await lookReceipts(id, at: at)
         save()
         return missed
     }
 
+    /// What a trip folder's look searches for: the `words` of its frame, over the `window` of its days. `again`: the frame's span is not the one
+    /// last searched.
+    private struct TripLook {
+        let frame: TripFrame?, window: TripSearch.Window?, words: [String], again: Bool
+        /// The span of the frame is searched from its start once, then only what came since `usual`.
+        func since(_ usual: String) -> String { guard let window else { return usual }; return again ? window.from.iso : max(usual, window.from.iso) }
+        var before: String { window?.until.plus(days: 1).iso ?? "" }
+    }
+
+    private func tripSearch(_ f: Folder, _ mails: [FolderMail], today: Day) -> TripLook {
+        let data = f.trip
+        let bookings = FolderTrip.of(FolderState(mails, f.entries, zone: zone), zone, least: 1)?.booked() ?? []
+        let made = TripFrame.of(data, bookings, line: f.shown, calendar: [], today: today)
+        let frame = made.empty ? nil : made, window = TripSearch.window(frame, today: today)
+        return TripLook(frame: frame, window: window, words: frame.map { TripSearch.words($0, bookings) } ?? [], again: window.map { $0.key != data.searched } ?? false)
+    }
+
+    /// A mail that holds a booking at a place of the trip on other days than its frame waits under Not sure about, with the question.
+    nonisolated private static func other(_ mails: [FolderMail], _ frame: TripFrame?) -> [FolderMail] {
+        guard let frame else { return mails }
+        let today = frame.today
+        return mails.map { m in
+            guard !m.byPerson, m.place != .out, let data = m.data, !data.isBlank else { return m }
+            let ask = Bookings.of(data, m.text).lazy.compactMap { b -> String? in
+                guard let a = FolderCheck.date(b.start) else { return nil }
+                let z = FolderCheck.date(b.leg.end).flatMap { $0 >= a ? $0 : nil } ?? a
+                return TripSearch.outside(frame, place: TripFrame.town(b.leg.moves ? b.leg.to : b.leg.from), from: a, to: z, today: today)
+            }.first
+            guard let ask else { return m }
+            var m = m; m.place = .waits; m.why = .other(ask)
+            return m
+        }
+    }
+
     private func lookReceipts(_ id: UUID, at: Date) async {
         guard let f = open(id) else { return }
         let existingMails = f.mails
         let state = FolderState(existingMails, f.entries, zone: zone)
-        guard let trip = state.trip, let win = FolderExpenses.receiptWindow(trip: trip, today: Day(at, zone)) else { return }
+        let isTrip = f.kindName == Folder.tripKind, day = Day(at, zone)
+        guard let trip = isTrip ? state.dayTrip : state.trip else { return }
+        // The days of a trip folder are its frame's, also those that no booking holds.
+        guard let win = (isTrip ? TripSearch.receipts(state.frame(f.trip, line: f.shown, today: day), today: day).map { (from: $0.from, before: $0.until) } : nil) ?? FolderExpenses.receiptWindow(trip: trip, today: day) else { return }
         let told = f.told
         guard let queries = try? FolderExpenses.queryTerms.map({ try ImapSearch.build(text: $0, after: win.from.iso, before: win.before.plus(days: 1).iso) }),
               let (found, _) = try? await search(queries, 15) else { return }

@@ -26,10 +26,12 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
     var unsure = false
     /// The card came back once with the days a booking gave, and the person kept or changed them.
     var returned = false
-    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned }
-    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false) {
+    /// The span the mail search last covered, as `TripSearch.Window.key`: a frame that changes it is searched once over the new span.
+    var searched = ""
+    private enum CodingKeys: String, CodingKey { case stops, from, to, who, hidden, dropped, seen, not, calendar, unsure, returned, searched }
+    init(stops: [TripStated] = [], from: String = "", to: String = "", who: [String] = [], hidden: [String] = [], dropped: [String] = [], seen: [String] = [], not: Bool = false, calendar: Bool = false, unsure: Bool = false, returned: Bool = false, searched: String = "") {
         self.stops = stops; self.from = from; self.to = to; self.who = who; self.hidden = hidden; self.dropped = dropped; self.seen = seen; self.not = not
-        self.calendar = calendar; self.unsure = unsure; self.returned = returned
+        self.calendar = calendar; self.unsure = unsure; self.returned = returned; self.searched = searched
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -40,6 +42,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         not = try c.decodeIfPresent(Bool.self, forKey: .not) ?? false
         calendar = try c.decodeIfPresent(Bool.self, forKey: .calendar) ?? false; unsure = try c.decodeIfPresent(Bool.self, forKey: .unsure) ?? false
         returned = try c.decodeIfPresent(Bool.self, forKey: .returned) ?? false
+        searched = try c.decodeIfPresent(String.self, forKey: .searched) ?? ""
     }
     /// The new flags are written only when on, so a folder of before reads and writes the same.
     func encode(to e: Encoder) throws {
@@ -50,6 +53,7 @@ nonisolated struct TripData: Codable, Hashable, Sendable {
         if calendar { try c.encode(calendar, forKey: .calendar) }
         if unsure { try c.encode(unsure, forKey: .unsure) }
         if returned { try c.encode(returned, forKey: .returned) }
+        if !searched.isEmpty { try c.encode(searched, forKey: .searched) }
     }
     var text: String { self == TripData() ? "" : (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
     static func of(_ s: String) -> TripData { s.isBlank ? TripData() : (try? JSONDecoder().decode(TripData.self, from: Data(s.utf8))) ?? TripData() }
@@ -135,7 +139,7 @@ nonisolated struct TripFrame: Sendable {
     private static let goneAfter = 7
     private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     private static let weekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     /// "Sat 26 Dec".
     static func short(_ d: Day) -> String { "\(weekdays[d.weekday - 1]) \(d.day) \(months[d.month - 1])" }
