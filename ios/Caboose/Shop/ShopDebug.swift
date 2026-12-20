@@ -108,7 +108,8 @@ enum ShopDebug {
             // A trip folder with two invented car rental mails that a relay brought, for the mail screens (`MailShotsUITests`).
             // No mailbox, and just looked at: the mails came by forward, and no look fails with a bar.
             for b in app.mail.all { app.mail.remove(b) }
-            let booked = now.addingTimeInterval(-86_400 * 19), soon = now.addingTimeInterval(-86_400)
+            // The dates of the Android fixtures `relay-rentacar-*.eml`: 1 December 09:12 and 21 December 08:30, UTC.
+            let booked = Date(timeIntervalSince1970: 1796116320), soon = Date(timeIntervalSince1970: 1797841800)
             let trip = Folder(name: "Trip", at: booked)
             trip.given = "Townname Trip December 2026"
             trip.state = .kept
