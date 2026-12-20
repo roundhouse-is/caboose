@@ -42,8 +42,8 @@ class TripActs(
 /** The time, which goes on while the page is looked at. */
 @Composable
 internal fun rememberNow(): Instant {
-    var now by remember { mutableStateOf(Instant.now()) }; val life = LocalLifecycleOwner.current
-    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = Instant.now(); delay(TRIP_TICK_MS) } } }
+    var now by remember { mutableStateOf(app.caboose.agent.TripBuild.now()) }; val life = LocalLifecycleOwner.current
+    LaunchedEffect(life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { now = app.caboose.agent.TripBuild.now(); delay(TRIP_TICK_MS) } } }
     return now
 }
 

@@ -159,7 +159,9 @@ object FolderFiles {
     /** Reads the words of the papers, with the best reader there is: the server's models, else this phone. A pass holds only codes and names that its mail has too. */
     private suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit): Boolean {
         val files = dao.allFiles().associateBy { it.id }; var any = false
-        val isHealth = dao.one(id)?.kind == Folder.HEALTH
+        val kind = dao.one(id)?.kind
+        val isHealth = kind == Folder.HEALTH
+        val isTrip = kind == Folder.TRIP
         for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
             val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
             // Counted as read before it is read: a paper that takes the app down with it is not read again, and stays without words.
@@ -169,6 +171,7 @@ object FolderFiles {
             val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
             val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
             dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
+            if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
             if (wasCovered.get()) markCovered(dao, id, p.id)
         }
         return any
@@ -176,7 +179,9 @@ object FolderFiles {
 
     /** Reads the words of one paper row [paperId] (applying health code covering for health folders). */
     internal suspend fun readOne(ctx: Context, dao: FolderDao, folderId: Long, paperId: Long): Boolean {
-        val isHealth = dao.one(folderId)?.kind == Folder.HEALTH
+        val kind = dao.one(folderId)?.kind
+        val isHealth = kind == Folder.HEALTH
+        val isTrip = kind == Folder.TRIP
         val p = dao.mailsOnce(folderId).firstOrNull { it.id == paperId } ?: return false
         if (!p.isPaper || p.place != FolderMail.IN || p.file == 0L) return false
         val f = dao.allFiles().firstOrNull { it.id == p.file } ?: return false
@@ -185,6 +190,7 @@ object FolderFiles {
         val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
         val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
         dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by)
+        if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
         if (wasCovered.get()) markCovered(dao, folderId, p.id)
         return said.text.isNotEmpty()
     }
@@ -294,7 +300,9 @@ object FolderFiles {
         }
         val names = stay.map { file(ctx, it).name }.toSet()
         dir(ctx).listFiles()?.filter { it.isFile && managedName(it.name) && it.name !in names }?.forEach { it.delete() }
-        PaperMarkFiles.tidy(ctx, stay.map { it.id }.toSet())
+        val stayIds = stay.map { it.id }.toSet()
+        PaperMarkFiles.tidy(ctx, stayIds)
+        TravelCodeStore.tidy(ctx, stayIds)
     } }
 
     // ---- the backup ----

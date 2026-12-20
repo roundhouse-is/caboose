@@ -236,7 +236,41 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     }
     val region = HealthOrders.region()
     val canSearchPractice = remember(settings) { app.caboose.agent.Caps.of(app.caboose.agent.Catalog.models, settings).tools && app.caboose.agent.ToolLevels.level(settings, "web_search") != "off" }
-    val today = remember(f?.id) { LocalDate.now() }
+    val today = remember(f?.id) { app.caboose.agent.TripBuild.today() }
+    var openPass by rememberSaveable { mutableStateOf<Int?>(null) }
+    val isTripFolder = f?.kind == Folder.TRIP
+    val boardingCodes by produceState<Map<Long, List<DetectedCode>>>(
+        emptyMap(),
+        isTripFolder,
+        state.papers,
+        files,
+    ) {
+        value = if (isTripFolder && files.isNotEmpty()) {
+            withContext(Dispatchers.IO) { TravelCodeStore.forPapers(ctx, state.papers, files) }
+        } else {
+            emptyMap()
+        }
+    }
+    val tripForPasses = remember(state, isTripFolder) { if (isTripFolder) state.dayTrip else state.trip }
+    val frameForPasses = remember(state, f?.trip, isTripFolder, f?.shown, today, mailsRead, entriesRead) {
+        if (isTripFolder && mailsRead != null && entriesRead != null) state.frame(TripData.of(f?.trip.orEmpty()), f?.shown.orEmpty(), today) else null
+    }
+    val boardingDeck = remember(tripForPasses, frameForPasses, state, boardingCodes, today, isTripFolder) {
+        if (isTripFolder && boardingCodes.isNotEmpty()) {
+            BoardingPasses.of(tripForPasses, frameForPasses, state, boardingCodes, today)
+        } else {
+            BoardingPassDeck.HIDDEN
+        }
+    }
+    if (!healthLocked && openPass != null && boardingDeck.passes.isNotEmpty()) {
+        BoardingPassFullDialog(
+            passes = boardingDeck.passes,
+            start = openPass ?: 0,
+            files = files,
+            onOpenPaper = { paperId -> open = paperId to "" },
+            onDismiss = { openPass = null },
+        )
+    }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
@@ -380,6 +414,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
+            if (boardingDeck.visible) BoardingPassCard(boardingDeck, files) { openPass = it }
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }

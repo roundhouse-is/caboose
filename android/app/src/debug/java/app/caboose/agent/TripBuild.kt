@@ -2,6 +2,10 @@ package app.caboose.agent
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.folders.ExpenseInfo
@@ -17,10 +21,16 @@ import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderTold
 import app.caboose.folders.Leg
 import app.caboose.folders.ReceiptOffer
+import app.caboose.folders.Rider
 import app.caboose.folders.Spot
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayOutputStream
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -34,9 +44,15 @@ import java.util.Locale
  */
 object TripBuild {
     const val OUTSIDE = "outside"
+    const val BOARDING_ONE = "boarding_one"
+    const val BOARDING_TWO = "boarding_two"
+    @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
     private const val DRESDEN = "Dresden trip"
+
+    fun today(): LocalDate = todayOverride ?: LocalDate.now()
+    fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
 
     /** Three stays, a train between two of them and a flight out for two travellers; the line names the first town. */
     private suspend fun frame(ctx: Context, now: Long): Long {
@@ -98,9 +114,174 @@ object TripBuild {
         return id
     }
 
-    fun read(intent: Intent): Pair<String, String?>? =
-        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE) }
-            ?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
+    /** Generates an invented single-page ticket PDF containing crisp vector barcode modules. */
+    private fun makeTicketPdf(
+        header: String,
+        lines: List<String>,
+        payload: String,
+        format: BarcodeFormat,
+    ): ByteArray {
+        val pageW = 612
+        val pageH = 792
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, 1).create())
+        val canvas = page.canvas
+        canvas.drawColor(Color.WHITE)
+
+        val hPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 22f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(header, 48f, 68f, hPaint)
+
+        val lPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.DKGRAY
+            textSize = 15f
+        }
+        lines.forEachIndexed { i, line ->
+            canvas.drawText(line, 48f, 106f + i * 24f, lPaint)
+        }
+
+        val matrix = MultiFormatWriter().encode(payload, format, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
+        val targetSide = 260f
+        val cell = targetSide / maxOf(matrix.width, matrix.height).coerceAtLeast(1)
+        val drawW = cell * matrix.width
+        val drawH = cell * matrix.height
+        val ox = (pageW - drawW) / 2f
+        val oy = 250f
+        val bPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+        for (my in 0 until matrix.height) {
+            for (mx in 0 until matrix.width) {
+                if (!matrix[mx, my]) continue
+                canvas.drawRect(
+                    ox + mx * cell,
+                    oy + my * cell,
+                    ox + (mx + 1) * cell,
+                    oy + (my + 1) * cell,
+                    bPaint,
+                )
+            }
+        }
+        doc.finishPage(page)
+        val out = ByteArrayOutputStream()
+        doc.writeTo(out)
+        doc.close()
+        return out.toByteArray()
+    }
+
+    /** Seeds the Selvhaven trip on the day before departure with one or two real-barcode ticket PDFs. */
+    private suspend fun boarding(ctx: Context, now: Long, two: Boolean): Long {
+        if (todayOverride == null) todayOverride = LocalDate.of(2026, 12, 22)
+        val id = frame(ctx, now)
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val pAt = at("2026-12-20T10:00:00Z")
+
+        val oldEntries = fdao.entriesOnce(id)
+        val flyEntry = oldEntries.firstOrNull { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.FLIGHT }
+        val railEntry = oldEntries.firstOrNull { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.TRAIN }
+
+        suspend fun addPdf(fileName: String, title: String, text: String, pdfBytes: ByteArray): Pair<Long, Long> {
+            val row = FolderPapers.added(id, FolderMail.SHARED, fileName, pAt, text).copy(
+                place = FolderMail.IN,
+                title = title,
+                readAt = pAt,
+                filesAt = pAt,
+                foundAt = pAt,
+            )
+            val pid = fdao.insertMail(row)
+            val fileRow = FolderFile(folderId = id, mailId = pid, name = fileName, mime = FolderFile.PDF, size = pdfBytes.size.toLong())
+            val fid = fdao.insertFile(fileRow)
+            fdao.setPaper(pid, fid)
+            val stored = FolderFiles.file(ctx, fileRow.copy(id = fid))
+            stored.parentFile?.mkdirs()
+            stored.writeBytes(pdfBytes)
+            return pid to fid
+        }
+
+        val bpBytes = makeTicketPdf(
+            header = "Nordvind Boarding Pass",
+            lines = listOf("Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"),
+            payload = "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100",
+            format = BarcodeFormat.AZTEC,
+        )
+        val (bpMailId, _) = addPdf(
+            fileName = "NV210-Ola.pdf",
+            title = "Boarding pass NV 210",
+            text = "Nordvind Boarding Pass. Flight NV 210 BER to SLV, Wed 23 Dec 2026, 08:15. Ola Berg, seat 12A.",
+            pdfBytes = bpBytes,
+        )
+        if (flyEntry != null) fdao.dropEntries(listOf(flyEntry.id))
+        val bpLeg = Leg(
+            type = Leg.FLIGHT,
+            number = "NV 210",
+            from = Spot("Berlin", "BER", terminal = "1", gate = "B4", zone = "Europe/Berlin"),
+            to = Spot("Selvhaven", "SLV", zone = "Europe/Oslo"),
+            end = "2026-12-23T10:40",
+            people = listOf(Rider("Ola Berg", seat = "12A")),
+        )
+        fdao.insertEntries(listOf(
+            FolderEntry(
+                folderId = id,
+                source = FolderEntry.MAIL,
+                sourceId = bpMailId,
+                kind = Leg.KIND,
+                words = "Flight to Selvhaven",
+                value = "2026-12-23T08:15",
+                quote = "Flight NV 210 BER to SLV, Wed 23 Dec 2026, 08:15. Ola Berg, seat 12A.",
+                at = pAt,
+                plan = bpLeg.text,
+            ),
+        ))
+
+        if (two) {
+            val trainBytes = makeTicketPdf(
+                header = "Norland Rail Ticket",
+                lines = listOf("Train R 41 Selvhaven to Kornmark", "Sat 26 Dec 2026, 11:04", "Mia Berg, seat 42"),
+                payload = "NR-R41-SLV-KMK-20261226-MIA-42",
+                format = BarcodeFormat.QR_CODE,
+            )
+            val (trainMailId, _) = addPdf(
+                fileName = "R41-Mia.pdf",
+                title = "Train ticket R 41",
+                text = "Norland Rail Ticket. Train R 41 Selvhaven to Kornmark, Sat 26 Dec 2026, 11:04. Mia Berg, seat 42.",
+                pdfBytes = trainBytes,
+            )
+            if (railEntry != null) fdao.dropEntries(listOf(railEntry.id))
+            val trainLeg = Leg(
+                type = Leg.TRAIN,
+                number = "R 41",
+                from = Spot("Selvhaven", zone = "Europe/Oslo"),
+                to = Spot("Kornmark", zone = "Europe/Oslo"),
+                end = "2026-12-26T13:20",
+                people = listOf(Rider("Mia Berg", seat = "42")),
+            )
+            fdao.insertEntries(listOf(
+                FolderEntry(
+                    folderId = id,
+                    source = FolderEntry.MAIL,
+                    sourceId = trainMailId,
+                    kind = Leg.KIND,
+                    words = "Train to Kornmark",
+                    value = "2026-12-26T11:04",
+                    quote = "Train R 41 Selvhaven to Kornmark, Sat 26 Dec 2026, 11:04. Mia Berg, seat 42.",
+                    at = pAt,
+                    plan = trainLeg.text,
+                ),
+            ))
+        }
+        return id
+    }
+
+    fun read(intent: Intent): Pair<String, String?>? {
+        intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
+        }
+        val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO)
+        return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
+    }
 
     fun apply(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
         val prefs = Prefs.get(ctx)
@@ -116,6 +297,8 @@ object TripBuild {
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN }.forEach { fdao.drop(it.id) }
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
+        if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
+        if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
         if (mode == "frame") return@runBlocking frame(ctx, now)
         if (mode == "known") {
             // The person said Not sure yet, and the bookings now give the days, so the card comes back once.
