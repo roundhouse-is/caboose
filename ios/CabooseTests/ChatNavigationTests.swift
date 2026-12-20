@@ -4,6 +4,21 @@ import Testing
 @testable import Caboose
 
 @MainActor @Suite(.serialized) struct ChatNavigationTests {
+    /// Work that outlives its chat must not reach back into it: a closure that held the model unowned crashed when it ran after the model was gone.
+    @Test func aChatModelDroppedWithItsWorkPendingIsFreedAndQuiet() async throws {
+        let s = try StandIn(.words("Never read."))
+        let (a, _) = try saved(s)
+        var model: ChatModel? = ChatModel(a, store: try .temporary())
+        weak var gone = model
+        model?.submit("Which lamps?")
+        let work = Task { await model?.wait() }
+        model?.stop()
+        model = nil
+        await work.value
+        for _ in 0..<50 where gone != nil { await Task.yield() }
+        #expect(gone == nil)
+    }
+
     @Test func temporaryChatStaysUntilAnotherChatOpens() async throws {
         let s = try StandIn(.words("Kept in memory."))
         let (a, _) = try saved(s), r = Router(a)

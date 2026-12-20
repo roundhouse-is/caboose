@@ -243,6 +243,8 @@ import SwiftData
     }
     /// Runs one call that the person asked for on a card. It is asked about like any other, also in auto mode, and leaves the same receipt, which
     /// no model reads. False while an answer is on its way.
+    /// What a tool says when its chat was closed while the tool was still working.
+    nonisolated static let closed = "error: this chat was closed."
     func run(_ tool: Tool, _ arguments: JSON) -> Bool {
         guard !busy, let chat else { return false }
         streaming = ""; looked = []; cards = []; papers = []; hint = nil
@@ -250,7 +252,7 @@ import SwiftData
         QuietRead.forget(id.uuidString)
         work = Task {
             let agent = Agent(backend: app.chatBackend(of: ""), model: "", session: chat.id.uuidString.lowercased(), budget: app.budget, tools: [tool],
-                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [unowned self] in await ask($0) })
+                context: { [app] alarm in ToolContext(draw: { _, _ in "" }, alarm: alarm, search: { _ in "" }, calendarsOff: app.settings.calendarsOff, chat: chat.id, calendars: app.calendars) }, level: { _ in .ask }, autoMode: { false }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             var log: [Step] = []
             _ = try? await agent.perform(ToolCall(id: "card-\(UUID().uuidString)", name: tool.name, arguments: arguments.encoded), tool, &log) { [self] in if case .steps(let s) = $0 { steps = s } }
             if let s = log.last, s.state != .skipped {
@@ -633,7 +635,7 @@ import SwiftData
                             return try await PastChats.run(words, from, to, in: store.container, not: chat.id, room: min(budget.resultChars, 4_000), like: like)
                         },
                         document: { DocRead.answer(DocRead.sources(chat), file: $0, pages: $1, search: $2, room: budget.pageChars) }, whole: { try DocRead.whole(DocRead.sources(chat), $0) }, calendarsOff: app.settings.calendarsOff,
-                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [unowned self] in await bill(in: $0) }, letter: { [unowned self] in try await letter(named: $0) }, folder: { [unowned self] a, call in try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
+                        position: app.position, near: app.near, chat: chat.id, elsewhere: { [app] in WhereTool.elsewhere(await app.decide([WhereTool.needed], WhereTool.state(question, before: earlier), seconds: 1.5)) }, skill: { await skill?.answer($0) ?? "error: skills are not available here." }, mail: temporary ? nil : app.mail.desk, calendars: temporary ? nil : app.calendars, bill: { [weak self] in await self?.bill(in: $0) ?? Self.closed }, letter: { [weak self] in try await self?.letter(named: $0) ?? Self.closed }, folder: { [weak self] a, call in guard let self else { return Self.closed }; return try await FolderTool.run(a, .init(lines: FolderTool.lines(entries), keeps: !temporary, room: budget.resultChars, call: call, shown: { self.slips }, show: { self.slips.append($0) }, cards: { self.entries.filter { $0.kind == .folder }.compactMap { FolderSlip($0.text) } + self.slips }, about: self.about, voice: self.talking != nil, addPaper: { [unowned self] f, query in
                             let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
                             if let file = chat.files.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .file(file)) == nil }
                             if let doc = chat.papers.last(where: { $0.name.localizedStandardContains(q) }) { return await self.app.folders.bring(f, .document(doc)) == nil }
@@ -643,10 +645,11 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [unowned self] q in
+                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                            guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
-                        }, audio: { [unowned self] in try await audio($0) },
+                        }, audio: { [weak self] in try await self?.audio($0) ?? Self.closed },
                         appStatus: { [app] part in
                             guard let st = await app.selfHelpReport(part) else { return "Error: There is no part \"\(part.prefix(30))\". Parts: \(SelfHelp.parts.joined(separator: ", "))." }
                             let state = SelfHelp.encodeState(st)
@@ -671,12 +674,12 @@ import SwiftData
                             }
                             return r
                         }, billedSearch: app.settings.search.billed, userText: question)
-                    c.browser = { [unowned self] in self.browser() }
+                    c.browser = { [weak self] in self?.browser() }
                     c.mayQuietRead = Tools.named(WebPages.name).map { app.settings.level($0) == .auto } ?? true
                     c.privateByDefault = temporary || app.settings.privateBrowser
                     c.quietPage = { [app] in try await app.page($0) }
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
-                    c.browserInUse = { [unowned self] in self.browserTask != nil }
+                    c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
@@ -693,9 +696,10 @@ import SwiftData
                     }
                     return c
                 },
-                level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [unowned self] in await ask($0) })
+                level: { [app] in app.settings.level($0) }, autoMode: { [app] in app.settings.autoMode }, ask: { [weak self] in await self?.ask($0) ?? .stopped })
             func run(photos: Bool) async throws {
-                if another == nil { agent.shorter = { [unowned self] e in
+                if another == nil { agent.shorter = { [weak self] e in
+                    guard let self else { return nil }
                     app.tooLong(model, e, sent: size(turns) + block)
                     guard await sumUpNow(app.budget(of: model), force: true) else { return nil }
                     turns = live.compactMap(\.turn); system = sent
@@ -1090,8 +1094,9 @@ import SwiftData
             if askMail, Sensor.wantsMailOffer(said), !Task.isCancelled, let askedId { self?.pendingMailOfferForAsked = askedId }
             return need
         }
-        return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [unowned self] wish in
-            switch wish {
+        return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [weak self] wish in
+            guard let self else { return JSON.obj() }
+            return switch wish {
             case .picture: .obj(("prompt", .string(text)))
             case .search: .obj(("query", .string(await query(model, on))))
             case .report: .obj(("question", .string(await query(model, on, SearchCheck.ask))))
