@@ -185,11 +185,19 @@ struct TripFrameSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
             Divider().overlay(Ink.line)
-            Pair {
-                Button("Save") { done() }.buttonStyle(MainButton())
-                Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+            if type.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    Button("Save") { done() }.buttonStyle(MainButton())
+                    Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+            } else {
+                Pair {
+                    Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+                    Button("Save") { done() }.buttonStyle(MainButton())
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
         }
         .grounded()
         .presentationDetents([.large])

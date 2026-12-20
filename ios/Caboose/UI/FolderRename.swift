@@ -47,9 +47,18 @@ struct FolderRenameSheet: View {
                     .onChange(of: problem) { _, now in AccessibilityNotification.Announcement(now).post() }
                 }
                 if let counter { Text(counter).voice(.small, Ink.soft) }
-                Pair {
-                    Button("Save") { save(name) }.buttonStyle(MainButton()).disabled(!canSave)
-                    Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+                Group {
+                    if type.isAccessibilitySize {
+                        VStack(spacing: 8) {
+                            Button("Save") { save(name) }.buttonStyle(MainButton()).disabled(!canSave)
+                            Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+                        }
+                    } else {
+                        Pair {
+                            Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+                            Button("Save") { save(name) }.buttonStyle(MainButton()).disabled(!canSave)
+                        }
+                    }
                 }
                 .padding(.top, 4)
                 if !folder.given.isBlank {

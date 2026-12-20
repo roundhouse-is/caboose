@@ -99,6 +99,7 @@ struct ShopOrderOfferLine: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
     @State private var undoAction: (() -> Void)?
     @State private var copied = false
 
@@ -182,7 +183,7 @@ struct ShopOrderOfferLine: View {
                 Text("Keep this order in Your shopping?")
                     .voice(.body)
                     .fixedSize(horizontal: false, vertical: true)
-                Pair {
+                if type.isAccessibilitySize {
                     Button("Keep it") {
                         undoAction = app.shop.keepChatOffer(chatId: chatId)
                     }
@@ -191,6 +192,17 @@ struct ShopOrderOfferLine: View {
                         app.shop.chatOffers.dismiss(chatId: chatId)
                     }
                     .buttonStyle(OutlineButton())
+                } else {
+                    Pair {
+                        Button("No") {
+                            app.shop.chatOffers.dismiss(chatId: chatId)
+                        }
+                        .buttonStyle(OutlineButton())
+                        Button("Keep it") {
+                            undoAction = app.shop.keepChatOffer(chatId: chatId)
+                        }
+                        .buttonStyle(OutlineButton())
+                    }
                 }
                 if !shoppingExists {
                     Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.")

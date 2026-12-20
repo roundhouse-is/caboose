@@ -135,8 +135,8 @@ struct ShopDraftCardRow: View {
                     }
                 } else {
                     Pair {
-                        Button("Watch it", action: watchIt).buttonStyle(MainButton())
                         Button("Cancel") { save(note.with(state: "cancelled")) }.buttonStyle(OutlineButton())
+                        Button("Watch it", action: watchIt).buttonStyle(MainButton())
                     }
                 }
             }
