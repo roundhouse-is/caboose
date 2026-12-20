@@ -45,6 +45,10 @@ class FolderWork(
     internal val cursors: MailReadDao? = null,
     /** Polite reading shares the shop's robots cache when the app gives one. */
     internal val robots: app.caboose.shop.ShopStore? = null,
+    /** Whether the geocoder knows a word as a town, region or country. False when it cannot tell. */
+    internal val where: suspend (String) -> Boolean = { false },
+    /** How sure the decision model is that a line is about travel. Null when there is no model. */
+    internal val travel: suspend (String) -> Double? = { null },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -199,18 +203,50 @@ class FolderWork(
     class Reach(val boxes: Set<String>? = null, val since: String = "", val kept: Boolean = false)
 
     /** A folder for what the person wrote in one [line], such as "my laptop repair", found with [reach]. The model names it and its search words. */
-    suspend fun begin(line: String, reach: Reach, progress: suspend (String) -> Unit = {}): Long {
+    suspend fun begin(line: String, reach: Reach, trip: Boolean = false, progress: suspend (String) -> Unit = {}): Long {
         progress("Reading what you wrote")
         val words = line.trim().take(CHAT_LINE)
         val input = MailText.wrap(MailView("line", "The person", "", "", "Person: Keep track of $words"))
         val m = model()
-        val (name, terms) = FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: FolderRead.matter(m.ask(FolderRead.matterAsk(language), input)) ?: (words to emptyList())
+        var raw = m.ask(FolderRead.matterAsk(language), input)
+        val (name, terms) = FolderRead.matter(raw) ?: m.ask(FolderRead.matterAsk(language), input).also { raw = it }.let(FolderRead::matter) ?: (words to emptyList())
         val named = name.ifBlank { words }.replaceFirstChar { it.uppercase() }
         val since = clock()
         val id = if (reach.boxes?.isEmpty() == true) empty(named) else find(named, terms.ifEmpty { listOf(words) }, emptyList(), progress, Reach(reach.boxes, reach.since, kept = true)) ?: empty(named)
         // What the person typed is the title. The model's name only stays behind it, for Use Caboose's name.
         dao.one(id)?.takeIf { it.given.isBlank() && it.createdAt >= since }?.let { f -> FolderName.givenFor(words.replaceFirstChar { it.uppercase() }, f).ifEmpty { null }?.let { dao.setGiven(id, it) } }
+        kind(id, words, FolderRead.place(raw), trip)
         return id
+    }
+
+    /** Rules 1 and 2 of [TripKind], from the line: a trip folder keeps the place of its line as a stop. */
+    suspend fun kind(id: Long, line: String, said: String, tapped: Boolean) {
+        val f = dao.one(id) ?: return
+        val data = TripData.of(f.trip)
+        val place = TripKind.place(line, said, where)
+        val travel = if (place != null && !tapped && f.kind.isEmpty()) travel(line) else null
+        val kind = TripKind.of(f.kind, tapped, data.not, line, place, travel, 0, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())
+        if (kind != f.kind) dao.setKind(id, kind)
+        if (kind == Folder.TRIP && place != null && data.stops.none { TripFrame.same(it.place, place) })
+            dao.setTrip(id, data.copy(stops = data.stops + TripStated(place, source = TripStated.LINE), seen = (data.seen + place).distinct(), not = false).text)
+        else if (tapped && data.not) dao.setTrip(id, data.copy(not = false).text)
+    }
+
+    /** Rule 3 of [TripKind]: a folder with two bookings that hold is a trip from that reading on, unless the person said Not a trip. */
+    suspend fun trips(folders: List<Folder>) {
+        for (f in folders) {
+            if (f.kind.isNotEmpty() || f.state != Folder.KEPT || TripData.of(f.trip).not) continue
+            if (FolderTrip.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone), zone) != null) dao.setKind(f.id, Folder.TRIP)
+        }
+    }
+
+    /** Not a trip, or This is a trip, from the menu. Gives back the kind and data before, for Undo. */
+    suspend fun setTrip(id: Long, on: Boolean): Pair<String, String>? = writing.withLock {
+        val f = dao.one(id) ?: return null
+        val data = TripData.of(f.trip)
+        dao.setKind(id, if (on) Folder.TRIP else "")
+        dao.setTrip(id, data.copy(not = !on).text)
+        f.kind to f.trip
     }
 
     /** A kept folder named [name] with nothing in it yet. */

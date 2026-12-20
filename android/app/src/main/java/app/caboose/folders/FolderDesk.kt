@@ -14,6 +14,8 @@ import app.caboose.net.Decide
 import app.caboose.net.Rh
 import app.caboose.net.RhException
 import app.caboose.net.Scored
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import app.caboose.net.told
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -49,10 +51,14 @@ data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set
     /** Someone else's health start card is open (asks "Whose health is it?"). */
     val healthSomeone: Boolean = false,
     /** Patient name entered on the someone-else start card. */
-    val healthPatient: String = "")
+    val healthPatient: String = "",
+    /** The person tapped A trip on step 1. */
+    val trip: Boolean = false)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
+    /** Whether a word is a town, region or country: the phone's geocoder. A test puts its own. */
+    @Volatile var places: suspend (Context, String) -> Boolean = { c, w -> app.caboose.place.Position.isPlace(c, w) }
     val busy = MutableStateFlow<Map<Long, FolderBusy>>(emptyMap())
     private val turns = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
     private const val OFFER_MS = 86_400_000L
@@ -70,6 +76,8 @@ object FolderDesk {
     }, language = PersonLanguage.name(Prefs.get(ctx).value), cards = { app.caboose.letters.LetterKeep.told(ctx, it) },
         owner = { line, task -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.OWNER, FolderRead.owner(line, task), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.OWNER_ENOUGH } },
         same = { before, now -> (Decide.of(Prefs.get(ctx).value).score(FolderRead.SAME, FolderRead.same(before, now), WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.SAME_ENOUGH } },
+        where = { places(ctx, it) },
+        travel = { line -> (Decide.of(Prefs.get(ctx).value).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
         receipt = { q, st -> when (val s = Decide.of(Prefs.get(ctx).value).score(q, st, WAIT_MS, "background")) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
         isCheckedCarrier = { fid, sender, text ->
@@ -170,8 +178,8 @@ object FolderDesk {
             try {
                 val w = work(app)
                 val boxes = MailHub.linkedAll(app).filter { it.trouble == null && it.id in s.boxes }.map { it.id }.toSet()
-                val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() })
-                    else w.begin(s.about, FolderWork.Reach(boxes, since)) { l -> start.update { it?.copy(line = l) } }
+                val id = if (s.about.isBlank() || boxes.isEmpty() || !offered(app)) w.empty(s.about.trim().replaceFirstChar { it.uppercase() }).also { w.kind(it, s.about, "", s.trip) }
+                    else w.begin(s.about, FolderWork.Reach(boxes, since), s.trip) { l -> start.update { it?.copy(line = l) } }
                 if (boxes.isNotEmpty()) daoSetBoxes(app, id, boxes)
                 s.bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
                 if (s.photos) addPaper.value = id

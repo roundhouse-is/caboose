@@ -50,6 +50,8 @@ data class Folder(
         const val NOT_FILED = "no"
         const val HEALTH = "health"
         const val BILLS = "bills"
+        /** A trip folder: its page is drawn from the frame of the trip. */
+        const val TRIP = "trip"
     }
 }
 
@@ -265,6 +267,7 @@ interface FolderDao {
     @Query("UPDATE folders SET told = :told WHERE id = :id") suspend fun setTold(id: Long, told: String)
     @Query("UPDATE folders SET boxes = :boxes WHERE id = :id") suspend fun setBoxes(id: Long, boxes: String)
     @Query("UPDATE folders SET trip = :trip WHERE id = :id") suspend fun setTrip(id: Long, trip: String)
+    @Query("UPDATE folders SET kind = :kind WHERE id = :id") suspend fun setKind(id: Long, kind: String)
     @Query("UPDATE folders SET checkedAt = :at WHERE id = :id") suspend fun setChecked(id: Long, at: Long)
     @Query("UPDATE folders SET seenAt = MAX(seenAt, :at) WHERE id = :id") suspend fun setSeen(id: Long, at: Long)
     /** Both or none: entries without the mark would be made a second time. */

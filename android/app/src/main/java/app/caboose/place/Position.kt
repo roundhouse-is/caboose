@@ -98,6 +98,11 @@ object Position {
         }
     }
 
+    /** Whether the phone's geocoder finds [word] as a town, region or country by that name. False when it cannot tell. */
+    @Suppress("DEPRECATION")
+    suspend fun isPlace(ctx: Context, word: String): Boolean = lookup(ctx, { it.getFromLocationName(word, 3) }, { g, l -> g.getFromLocationName(word, 3, l) }).orEmpty()
+        .any { a -> listOfNotNull(a.locality, a.subAdminArea, a.adminArea, a.countryName, a.featureName.takeIf { a.locality == null }).any { it.equals(word, true) } }
+
     @Suppress("DEPRECATION")
     suspend fun place(ctx: Context, s: Spot): Place? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })?.firstOrNull()?.let { a ->
         Place(PlaceText.flat(a.getAddressLine(0).orEmpty()), PlaceText.flat(listOf(a.subLocality, a.locality ?: a.subAdminArea, a.adminArea, a.countryName).filter { !it.isNullOrBlank() }.distinct().joinToString(", ")))

@@ -1,5 +1,5 @@
 {
- "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it.",
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place.",
  "frames": [
   {
    "id": "one-rental",
@@ -1437,6 +1437,221 @@
      "Kornmark added, from Pension Lind's mail of 4 Dec",
      "Tindvik added, from Tindvik Fjordhotell's mail of 5 Dec"
     ]
+   }
+  }
+ ],
+ "kinds": [
+  {
+   "id": "the-owners-line",
+   "line": "Selvhaven Trip December 2026",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": 0.9,
+   "held": 0,
+   "expect": {
+    "kind": "trip",
+    "place": "Selvhaven"
+   }
+  },
+  {
+   "id": "only-trip",
+   "line": "Trip",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [],
+   "travel": 0.8,
+   "held": 0,
+   "expect": {
+    "kind": "",
+    "place": ""
+   }
+  },
+  {
+   "id": "a-town-and-no-date",
+   "line": "Selvhaven",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": 0.7,
+   "held": 0,
+   "expect": {
+    "kind": "",
+    "place": "Selvhaven"
+   }
+  },
+  {
+   "id": "a-repair-with-two-bookings",
+   "line": "Laptop repair at Fixwerk Tindvik",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Tindvik"
+   ],
+   "travel": 0.1,
+   "held": 2,
+   "expect": {
+    "kind": "trip",
+    "place": "Tindvik"
+   }
+  },
+  {
+   "id": "not-a-trip-against-a-later-reading",
+   "line": "Laptop repair at Fixwerk Tindvik",
+   "kind": "",
+   "tapped": false,
+   "not": true,
+   "said": "",
+   "places": [
+    "Tindvik"
+   ],
+   "travel": 0.1,
+   "held": 3,
+   "expect": {
+    "kind": "",
+    "place": "Tindvik"
+   }
+  },
+  {
+   "id": "a-place-and-a-day-not-travel",
+   "line": "Selvhaven market 23 Dec",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": 0.2,
+   "held": 0,
+   "expect": {
+    "kind": "",
+    "place": "Selvhaven"
+   }
+  },
+  {
+   "id": "no-decision-model",
+   "line": "Selvhaven December",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": null,
+   "held": 0,
+   "expect": {
+    "kind": "trip",
+    "place": "Selvhaven"
+   }
+  },
+  {
+   "id": "tapped",
+   "line": "Trip",
+   "kind": "",
+   "tapped": true,
+   "not": false,
+   "said": "",
+   "places": [],
+   "travel": null,
+   "held": 0,
+   "expect": {
+    "kind": "trip",
+    "place": ""
+   }
+  },
+  {
+   "id": "health-stays-health",
+   "line": "Selvhaven Trip December 2026",
+   "kind": "health",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": 0.9,
+   "held": 2,
+   "expect": {
+    "kind": "health",
+    "place": "Selvhaven"
+   }
+  },
+  {
+   "id": "said-but-not-in-the-line",
+   "line": "My holiday in December",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "Selvhaven",
+   "places": [
+    "Selvhaven"
+   ],
+   "travel": 0.9,
+   "held": 0,
+   "expect": {
+    "kind": "",
+    "place": ""
+   }
+  },
+  {
+   "id": "said-and-in-the-line",
+   "line": "Holiday on the north coast of Norland December",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "Norland",
+   "places": [
+    "Norland"
+   ],
+   "travel": 0.9,
+   "held": 0,
+   "expect": {
+    "kind": "trip",
+    "place": "Norland"
+   }
+  },
+  {
+   "id": "not-found-by-the-geocoder",
+   "line": "Selvhaven Trip December 2026",
+   "kind": "",
+   "tapped": false,
+   "not": false,
+   "said": "",
+   "places": [],
+   "travel": 0.9,
+   "held": 0,
+   "expect": {
+    "kind": "",
+    "place": ""
+   }
+  },
+  {
+   "id": "tapped-after-not-a-trip",
+   "line": "Laptop repair",
+   "kind": "",
+   "tapped": true,
+   "not": true,
+   "said": "",
+   "places": [],
+   "travel": null,
+   "held": 0,
+   "expect": {
+    "kind": "trip",
+    "place": ""
    }
   }
  ]

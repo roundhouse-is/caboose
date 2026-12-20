@@ -23,7 +23,9 @@ data class TripStated(val place: String, val from: String = "", val to: String =
 data class TripData(val stops: List<TripStated> = emptyList(), val from: String = "", val to: String = "", val who: List<String> = emptyList(),
     val hidden: List<String> = emptyList(), val dropped: List<String> = emptyList(),
     /** The towns of the stops the person had on the page, so a stop that a booking adds later gets a receipt. */
-    val seen: List<String> = emptyList()) {
+    val seen: List<String> = emptyList(),
+    /** The person tapped Not a trip: no later reading makes it a trip again. */
+    val not: Boolean = false) {
     val text: String get() = if (this == TripData()) "" else json.encodeToString(this)
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

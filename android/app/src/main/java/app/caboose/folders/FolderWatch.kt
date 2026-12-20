@@ -74,6 +74,7 @@ object FolderWatch {
 
     suspend fun refresh(ctx: Context) {
         val open = FolderDesk.dao(ctx).keptOnce()
+        FolderDesk.work(ctx).trips(open)
         if (wanted(ctx) != open.isNotEmpty()) kv(ctx).edit().putBoolean("open", open.isNotEmpty()).commit()
         MailHub.job(ctx)
         val speak = open.filter { !FolderTold.of(it).off }.map { it.id.toInt() }

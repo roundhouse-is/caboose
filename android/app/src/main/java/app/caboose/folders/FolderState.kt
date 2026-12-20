@@ -151,6 +151,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** The journey, when the bookings make one. */
     val trip: FolderTrip? by lazy { FolderTrip.of(this, zone) }
+    /** The day view of a trip folder, which one booking is enough for. */
+    val dayTrip: FolderTrip? by lazy { FolderTrip.of(this, zone, least = 1) }
 
     /** Where and when the trip is, from what the person set, the bookings and the [line]. Null while nothing gives a place or a day. */
     fun frame(data: TripData, line: String, today: LocalDate, calendar: List<TripEvent> = emptyList()): TripFrame? =
