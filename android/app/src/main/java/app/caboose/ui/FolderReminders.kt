@@ -91,9 +91,9 @@ fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
 fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: String, spot: PageSpot, snack: SnackbarHostState, away: Away) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     r ?: return
-    r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp)) {
+    r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(r.words(n), style = T.bold, color = C.text)
-        if (r.canMove(n)) TextAction("Later", C.text, "Later, remind me tomorrow") { later(f.id, n, away) }
+        if (r.canMove(n)) OutlineButton("Later", Modifier.heightIn(min = 48.dp), color = C.text2, spoken = "Later, remind me tomorrow") { later(f.id, n, away) }
     } } }
     val quiet = r.open(Nudge.Kind.Silence); var reading by rememberSaveable(f.id, at) { mutableStateOf(at == FolderSpot.READ) }
     if (quiet != null) {

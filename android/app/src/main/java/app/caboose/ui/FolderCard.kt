@@ -79,12 +79,12 @@ object FolderWords {
     }
     /** The day, amount or last day of an entry. */
     fun value(e: FolderEntry): String = when (e.kind) {
-        "step" -> FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty()
+        "step" -> FolderCheck.date(e.due)?.let { "By ${HealthDates.brief(it)}" }.orEmpty()
         "expect" -> {
             val from = FolderCheck.date(e.value)
             if (from == null) e.value else {
                 val to = FolderCheck.date(e.due)
-                if (to != null && to != from) ShopText.rangeTo(e.value, e.due) else FolderState.on(from)
+                if (to != null && to != from) ShopText.rangeTo(e.value, e.due) else HealthDates.brief(from)
             }
         }
         "returns" -> if (e.label == "none") "None" else {
@@ -92,8 +92,11 @@ object FolderWords {
             if (days > 0) "$days days after ${if (e.label == "order") "the order" else "delivery"}" else e.value
         }
         "stage" -> OrderStep.name(e.value)
-        "act" -> FolderCheck.date(e.due)?.let { "By ${FolderState.on(it)}" }.orEmpty()
-        else -> Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" } ?: FolderState.shown(e)
+        "act" -> FolderCheck.date(e.due)?.let { "By ${HealthDates.brief(it)}" }.orEmpty()
+        else -> Leg.of(e)?.let { l -> FolderState.day(e.value) + if (l.cancelled) ", cancelled" else "" }
+            ?: if (e.kind == "deadline" || e.kind == "appointment" || e.kind == "expect" || e.kind == "act") {
+                FolderCheck.date(e.value)?.let { d -> HealthDates.brief(d) + (FolderCheck.time(e.value)?.let { t -> " at $t" } ?: "") } ?: FolderState.shown(e)
+            } else FolderState.shown(e)
     }
     /** The struck line under [e] for the entry [old] that it took the place of, or null when that would only say again what [e] says. */
     fun struck(old: FolderEntry?, e: FolderEntry): String? = old?.let { new(it, e) }
@@ -104,11 +107,11 @@ object FolderWords {
         (if (x.kind == "step" && !alike(x.words, e.words)) x.words else value(x)).takeIf { it.isNotBlank() && !alike(it, e.words) && !alike(it, value(e)) }
     private fun alike(a: String, b: String) = a.filter(Char::isLetterOrDigit).equals(b.filter(Char::isLetterOrDigit), true)
     /** What gave an entry, and on which day, so that the day is not taken for the day that the entry is about. */
-    fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper of"; else -> "Mail of" } + " " + day(e.at, now)
+    fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.added -> "Added on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper of"; else -> "Mail of" } + " " + day(e.at, now)
     /** Where an entry comes from that the person said in a chat. */
     fun said(e: FolderEntry) = "You said this on ${day(e.at)}: \"${e.quote}\""
-    private val short = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
-    private val long = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
+    private val short = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+    private val long = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     fun day(ms: Long, now: Long = System.currentTimeMillis()): String = at(ms).let { it.format(if (it.year == at(now).year) short else long) }

@@ -10,6 +10,7 @@ import app.caboose.shop.ShopListingNote
 import app.caboose.shop.ShopListingCardRow
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
+import app.caboose.folders.DoctorTool
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthChats
@@ -1012,6 +1013,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
                         m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
+                        m.kind == DoctorTool.KIND -> DoctorChatCardRow(m)
                         m.kind == "msgdraft" -> MessageDraftCardRow(m, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }
@@ -1106,9 +1108,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     }
                 }
             }
-            // Under the marks of the answers, where no words are.
-            // A waiting approval needs its words, not a way down that covers them.
-            if (live?.gate == null) JumpDown(follow, list, Modifier.align(if (bigText()) Alignment.BottomEnd else Alignment.BottomStart).padding(start = 5.dp, end = 5.dp, bottom = 12.dp))
+            }
+            // A waiting approval needs its words, and the way down never covers a card or its buttons.
+            if (live?.gate == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                JumpDown(follow, list, Modifier.padding(end = 24.dp, bottom = 6.dp))
             }
         }
 

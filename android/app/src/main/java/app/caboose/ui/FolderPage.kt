@@ -262,6 +262,12 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var addingPerson by rememberSaveable { mutableStateOf(false) }
     var rolePerson by remember { mutableStateOf<FolderEntry?>(null) }
     var findDoctorSheet by rememberSaveable { mutableStateOf(false) }
+    var bookingEntry by remember { mutableStateOf<FolderEntry?>(null) }
+    var bookingStep by rememberSaveable { mutableStateOf("ways") }
+    var bookingTime by rememberSaveable { mutableStateOf("") }
+    var bookingAddReason by rememberSaveable { mutableStateOf(false) }
+    var bookingDraft by rememberSaveable { mutableStateOf(false) }
+    var bookingPreviewMail by rememberSaveable { mutableStateOf(false) }
     var findInitialKind by rememberSaveable { mutableStateOf("") }
     val doctorStates by DoctorDesk.states.collectAsStateWithLifecycle()
     val findStatus = doctorStates[id]
@@ -277,6 +283,19 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             at == "add-person" -> { addingPerson = true; atDone = at }
             at == "find" -> { findInitialKind = ""; findDoctorSheet = true; atDone = at }
             at.startsWith("find:") -> { findInitialKind = at.removePrefix("find:"); findDoctorSheet = true; atDone = at }
+            at.startsWith("book") -> {
+                val prefix = listOf("bookwhentime:", "bookwhen:", "bookmail:", "bookreason:").firstOrNull { at.startsWith(it) } ?: "book:"
+                val target = at.removePrefix(prefix).toLongOrNull()
+                er.firstOrNull { it.id == target }?.let {
+                    bookingEntry = it
+                    bookingStep = if (prefix == "bookwhen:" || prefix == "bookwhentime:") "when" else "ways"
+                    bookingTime = if (prefix == "bookwhentime:") "10:30" else ""
+                    bookingAddReason = prefix == "bookreason:"
+                    bookingDraft = prefix == "bookmail:"
+                    bookingPreviewMail = prefix == "bookmail:"
+                    atDone = at
+                }
+            }
             at.startsWith("role:") -> {
                 val target = at.removePrefix("role:").toLongOrNull()
                 er.firstOrNull { it.id == target }?.let { rolePerson = it; atDone = at }
@@ -405,6 +424,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     OutlineButton("Add") { addingAt = AddChoice.Menu to null }
                 }
             }
+            if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
@@ -516,6 +536,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onRole = { rolePerson = it },
                     onFind = { kind -> findInitialKind = kind; findDoctorSheet = true },
                     onKeep = { e -> FolderDesk.word(ctx, id) { it.keepCandidate(id, e.id) } },
+                    onBook = { e -> bookingEntry = e },
                     onSearchFurther = { any ->
                         val st = findStatus?.spec
                         if (st != null) DoctorDesk.find(ctx, id, st.copy(insurance = if (any) "" else st.insurance, depth = (st.depth * 2).coerceAtMost(20)), null)
@@ -524,7 +545,6 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onSetPractice = {},
                 )
             }
-            if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
             val news = remember(state, vm.since) { state.news(vm.since ?: 0) }
             if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
@@ -736,6 +756,29 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             findDoctorSheet = false; findInitialKind = ""
             DoctorDesk.find(ctx, id, spec, origin)
         }
+    }
+    if (!healthLocked) bookingEntry?.let { e ->
+        val fresh = entries.firstOrNull { it.id == e.id } ?: e
+        val info = remember(fresh.id, fresh.plan) { DoctorFind.decodeCandidate(fresh.plan) }
+        val referral = entries.firstOrNull { HealthPeople.isReferral(it) && !it.gone }
+        BookSheet(
+            info = info,
+            region = region,
+            referralReason = referral?.words.orEmpty(),
+            referralCode = referral?.let { HealthPeople.referralCode(it) }.orEmpty(),
+            hasMailbox = hasMailbox || bookingPreviewMail,
+            previewSenderAddress = if (bookingPreviewMail) "sam@example.org" else null,
+            initialDraftOpen = bookingDraft,
+            initialStep = bookingStep,
+            initialAddReason = bookingAddReason,
+            initialTime = bookingTime,
+            onClose = { bookingEntry = null },
+            onBooked = { value ->
+                bookingEntry = null
+                FolderDesk.word(ctx, id) { it.bookCandidate(id, fresh.id, value); Unit }
+                scope.launch { snack.showSnackbar(HealthWords.APPOINTMENT_ADDED) }
+            },
+        )
     }
     if (!healthLocked) diagnosisSheet?.let { list ->
         val fresh = list.mapNotNull { l -> entries.firstOrNull { it.id == l.id } ?: l }

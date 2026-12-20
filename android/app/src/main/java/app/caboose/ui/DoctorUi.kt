@@ -44,11 +44,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val plainDay = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-
 private fun dayOf(e: FolderEntry): LocalDate = java.time.Instant.ofEpochMilli(e.at).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun openMaps(ctx: Context, info: DoctorFind.CandidateInfo) {
+internal fun openMaps(ctx: Context, info: DoctorFind.CandidateInfo) {
     val q = if (info.lat != null && info.lon != null) "${info.lat},${info.lon}" else info.address
     if (q.isBlank()) return
     val uri = Uri.parse("geo:0,0?q=" + Uri.encode(q))
@@ -56,7 +54,7 @@ private fun openMaps(ctx: Context, info: DoctorFind.CandidateInfo) {
 }
 
 @Composable
-private fun CardFact(label: String, value: String, flag: DoctorFind.Flag? = null, action: (@Composable () -> Unit)? = null) {
+internal fun CardFact(label: String, value: String, flag: DoctorFind.Flag? = null, action: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Stencil(label, color = C.text2)
         if (flag != null) {
@@ -73,7 +71,7 @@ private fun CardFact(label: String, value: String, flag: DoctorFind.Flag? = null
 }
 
 @Composable
-private fun CardAction(label: String, onClick: () -> Unit) {
+internal fun CardAction(label: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).focusRing()
             .clickable(role = Role.Button, onClick = onClick)
@@ -85,7 +83,7 @@ private fun CardAction(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ActiveSearchLine(raw: String) {
+internal fun ActiveSearchLine(raw: String) {
     val base = raw.ifBlank { HealthWords.FINDING_DOCTORS }
     val text = if (base.endsWith("...") || base.endsWith(".")) base else "$base..."
     Row(
@@ -93,7 +91,7 @@ private fun ActiveSearchLine(raw: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = C.text2)
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 3.dp, color = C.text2, trackColor = C.line)
         Text(text, style = T.body, color = C.text)
     }
 }
@@ -110,6 +108,7 @@ internal fun PeoplePart(
     onRole: (FolderEntry) -> Unit,
     onFind: (String) -> Unit,
     onKeep: (FolderEntry) -> Unit,
+    onBook: (FolderEntry) -> Unit,
     onSearchFurther: (Boolean) -> Unit,
     onStopSearch: () -> Unit,
     onSetPractice: () -> Unit,
@@ -158,13 +157,14 @@ internal fun PeoplePart(
             val role = HealthPeople.roleLabel(info.role)
             val sourceLine = when {
                 e.source == FolderEntry.ADDED || e.source == FolderEntry.SAID -> HealthWords.ADDED_BY_YOU
-                else -> HealthWords.fromLetter(java.time.Instant.ofEpochMilli(state.mail(e)?.at ?: e.at).atZone(ZoneId.systemDefault()).toLocalDate().format(plainDay))
+                else -> HealthWords.fromLetter(HealthDates.day(java.time.Instant.ofEpochMilli(state.mail(e)?.at ?: e.at).atZone(ZoneId.systemDefault()).toLocalDate()))
             }
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(e.value.ifBlank { e.words }, style = T.bold, color = C.text)
                 if (e.words.isNotBlank()) Text(e.words, style = T.body, color = C.text)
                 Text(sourceLine, style = T.small, color = C.text2)
-                if (info.place.isNotBlank()) Text(info.place, style = T.small, color = C.text2)
+                val placeShown = HealthPeople.placeLine(e.words, info.place)
+                if (placeShown.isNotBlank()) Text(placeShown, style = T.small, color = C.text2)
                 if (info.phone.isNotBlank()) Text(info.phone, style = T.small, color = C.text2)
                 if (!ref && role == HealthWords.ROLE_PREFERRED) {
                     HealthPeople.awayLine(e, state.health)?.let { Text(it, style = T.body, color = C.amberText) }
@@ -242,10 +242,24 @@ internal fun PeoplePart(
                     }
                     if (rows.notKnown.isNotBlank()) Text(rows.notKnown, style = T.body, color = C.text2)
                     if (info.read.isNotBlank()) runCatching { LocalDate.parse(info.read) }.getOrNull()?.let { d ->
-                        Text(HealthWords.readOn(d.format(plainDay)), style = T.small, color = C.text2)
+                        Text(HealthWords.readOn(HealthDates.day(d)), style = T.small, color = C.text2)
                     }
-                    if (e.mine) Text(HealthWords.KEPT_DOCTOR, style = T.bold, color = C.text)
-                    else OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.KEEP_DOCTOR} ${info.name}") { onKeep(e) }
+                    val blocked = DoctorFind.isExcluded(info)
+                    if (e.mine) {
+                        Text(HealthWords.KEPT_DOCTOR, style = T.bold, color = C.text)
+                        if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                        else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                    } else if (bigText()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                            else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                            OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.KEEP_DOCTOR} ${info.name}") { onKeep(e) }
+                        }
+                    } else ButtonPair {
+                        OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.KEEP_DOCTOR} ${info.name}") { onKeep(e) }
+                        if (blocked) OutlineButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                        else PrimaryButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
+                    }
                 }
             }
         }
