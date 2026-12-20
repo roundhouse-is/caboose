@@ -21,8 +21,25 @@ enum ManyWords {
     static func count(_ t: Conversation) -> String {
         [t.people.isEmpty ? nil : FolderWords.mails(t.people.count), t.auto == 0 ? nil : t.auto == 1 ? "1 automatic reply" : "\(t.auto) automatic replies"].compactMap(\.self).joined(separator: ", ")
     }
-    /// The start of what `m` says itself, without the history it carries, as one preview that is cut at a word.
-    static func opening(_ m: FolderMail, _ earlier: [FolderMail]) -> String { preview(MailBody.split(m.text, earlier: earlier.map(\.text)).own) }
+    /// The start of what `m` says itself, without the history it carries or the sender its first words repeat, as one preview that is cut at a word.
+    static func opening(_ m: FolderMail, _ earlier: [FolderMail]) -> String {
+        let text = preview(MailBody.split(m.text, earlier: earlier.map(\.text)).own)
+        let name = FolderWords.from(m).trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, text.lowercased().hasPrefix(name.lowercased()) else { return text }
+        let rest = String(text.dropFirst(name.count))
+        guard let first = rest.first, ",.:;-".contains(first) else { return text }
+        let words = Set(name.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init))
+        let trim: (String) -> String = { String($0.drop { $0.isWhitespace || ",.:;-".contains($0) }) }
+        var kept = trim(rest)
+        while !kept.isEmpty {
+            let end = kept.firstIndex { !$0.isLetter && !$0.isNumber && $0 != "'" && $0 != "-" } ?? kept.endIndex
+            guard end > kept.startIndex else { break }
+            let word = String(kept[..<end])
+            if !words.contains(word.lowercased()) { break }
+            kept = trim(String(kept[end...]))
+        }
+        return kept.isEmpty ? text : kept
+    }
     /// The first paragraph of `own` without its quoted lines, in at most 120 signs, cut at the last space before that and ended with an ellipsis.
     /// A word of more than 30 signs, such as a web address, is left out. Shared cases are in `mail-view.json`.
     static func preview(_ own: String) -> String {

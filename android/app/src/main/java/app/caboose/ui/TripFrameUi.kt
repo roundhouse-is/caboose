@@ -10,6 +10,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,14 +53,22 @@ internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, re
                 } else Text("The days are not known yet", style = T.body, color = C.text)
                 if (phase.line.isNotEmpty()) Text(phase.line, style = T.bold, color = C.text)
                 if (phase.where.isNotEmpty()) Text(phase.where, style = T.body, color = C.text)
-                if (frame.days.isNotEmpty()) Text(nbsp(frame.days), style = T.small, color = C.text)
+                if (frame.days.isNotEmpty() && !bookingSource(frame.days)) Text(nbsp(frame.days), style = T.small, color = C.text)
             }
             if (frame.who.isNotEmpty()) Text(frame.whoLine, style = T.body, color = C.text)
-            if (open) receipts.forEach { (key, words) ->
-                // The note says what came in and from where once; the button names the stop it takes back.
-                val place = frame.stops.firstOrNull { it.key == key }?.place.orEmpty()
-                Text(nbsp(words), style = T.body, color = C.text, modifier = Told.padding(top = 4.dp))
-                OutlineButton(if (place.isEmpty()) "Undo" else "Undo $place", Modifier.fillMaxWidth(), spoken = "Undo: $words") { onUndo(key) }
+            if (open && receipts.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                receipts.forEach { (key, words) ->
+                    // The note says what came in and from where once; the button names the stop it takes back.
+                    val place = frame.stops.firstOrNull { it.key == key }?.place.orEmpty()
+                    val label = if (place.isEmpty()) "Undo" else "Undo $place"
+                    if (bigText()) {
+                        Text(nbsp(words), style = T.body, color = C.text)
+                        OutlineButton(label, Modifier.fillMaxWidth(), spoken = "Undo: $words") { onUndo(key) }
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(nbsp(words), style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                        OutlineButton(label, spoken = "Undo: $words") { onUndo(key) }
+                    }
+                }
             }
             frame.compare.forEach { c -> Text("Compare. ${c.words}", style = T.body, color = C.amberText, modifier = Modifier.padding(top = 4.dp)) }
             if (open) frame.asks.forEach { a ->
@@ -69,7 +78,7 @@ internal fun TripFrameLine(frame: TripFrame, phase: TripPhase, open: Boolean, re
                     PrimaryButton("Yes") { onAnswer(a, true) }
                 }
             }
-            if (open) OutlineButton("Change the trip", Modifier.fillMaxWidth().padding(top = 4.dp)) { onChange() }
+            if (open) OutlineButton("Change the trip", Modifier.fillMaxWidth().padding(top = 8.dp)) { onChange() }
         }
     }
 }
@@ -81,6 +90,9 @@ private data class Edit(val place: String, val from: String, val to: String, val
 
 /** A day and its month stay on one line: "mail of 4 Dec" never breaks before "Dec". */
 internal fun nbsp(s: String): String = s.replace(Regex("(\\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"), "$1\u00A0$2")
+
+/** True when the source of the frame's days is a booking whose own row already names it. */
+private fun bookingSource(s: String) = s.contains(" mail of ") || s == "You added this"
 
 /** "Arrive Wed 23 Dec", or [unset] while the day is not set. */
 private fun dayWords(word: String, unset: String, iso: String): String = app.caboose.folders.FolderCheck.date(iso)?.let { "$word ${TripFrame.short(it)}" } ?: unset

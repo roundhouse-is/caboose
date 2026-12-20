@@ -37,6 +37,32 @@ final class TripPlanShotsUITests: ScreenTest {
             RunLoop.current.run(until: .now + 0.5)
         } else { app.swipeUp() }
         shot("\(tag)-4")
+        // The calendar action, then the bottom: the papers, the mails and the reminder switch.
+        let calendar = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "calendar")).firstMatch
+        for _ in 0..<10 where !(calendar.exists && calendar.isHittable) { app.swipeUp() }
+        RunLoop.current.run(until: .now + 0.5)
+        shot("\(tag)-5")
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Notices are off")).firstMatch
+        for _ in 0..<10 where !(note.exists && note.isHittable) { app.swipeUp() }
+        app.swipeUp()
+        RunLoop.current.run(until: .now + 0.5)
+        shot("\(tag)-6")
+    }
+
+    /// Two stops new since the last visit: the Undo rows on the trip card.
+    private func added(_ theme: String, large: Bool) {
+        let tag = "added-\(theme)-\(large ? "largest" : "normal")"
+        app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
+        app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-19"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_TRIP_SEEN"] = "new"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launch()
+        XCTAssert(label("Kornmark added").waitForExistence(timeout: patience), "no receipt row for Kornmark")
+        shot("\(tag)-1")
+        let tindvik = label("Tindvik added")
+        for _ in 0..<10 where !(tindvik.exists && tindvik.isHittable) { app.swipeUp() }
+        shot("\(tag)-2")
     }
 
     func testBeforeLight() { run("before", today: "2026-12-19", line: "Starts in 4 days", theme: "light", large: false) }
@@ -51,4 +77,8 @@ final class TripPlanShotsUITests: ScreenTest {
     func testAfterDark() { run("after", today: "2026-12-31", line: "Trip to Selvhaven, Kornmark, Tindvik", theme: "dark", large: false) }
     func testAfterLightLargest() { run("after", today: "2026-12-31", line: "Trip to Selvhaven, Kornmark, Tindvik", theme: "light", large: true) }
     func testAfterDarkLargest() { run("after", today: "2026-12-31", line: "Trip to Selvhaven, Kornmark, Tindvik", theme: "dark", large: true) }
+    func testAddedLightNormal() { added("light", large: false) }
+    func testAddedDarkNormal() { added("dark", large: false) }
+    func testAddedLightLargest() { added("light", large: true) }
+    func testAddedDarkLargest() { added("dark", large: true) }
 }

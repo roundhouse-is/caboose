@@ -137,8 +137,8 @@ nonisolated struct FolderRemind: Sendable {
         if due.isEmpty { return [] }
         return all.filter { n in due.contains(n) || !n.told && n.kind != .silence && n.at > now && n.at.day == now.day }.grouped(by: \.about).map { $0.all[0] }
     }
-    /// A booking is ahead, so a change of it may speak up once more.
-    var booked: Bool { all.contains { $0.kind == .booking && $0.end.map { now < $0 } == true } }
+    /// A booking is ahead, or changed, so a change of it may speak up once more.
+    var booked: Bool { all.contains { ($0.kind == .booking || $0.kind == .moved) && $0.end.map { now < $0 } == true } }
     /// What stands open on the page, said or not.
     func open(_ kind: Nudge.Kind) -> Nudge? { all.filter { $0.kind == kind && $0.due(now) && (told.moved[$0.about] ?? "") <= now.day.iso }.max { $0.at < $1.at } }
     /// The turn reminder of one step.

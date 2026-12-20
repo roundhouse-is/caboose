@@ -42,7 +42,7 @@ class NoticeQuietUiTest {
         }
         page.setContent { CabooseTheme("light") { FolderPage(id) {} } }
         page.waitUntil(5_000) { page.onAllNodesWithText("Reminders").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Android hides the notices of Caboose, so reminders only show here.").performScrollTo().assertExists()
+        page.onNodeWithText("Notices are off. Reminders only show here.").performScrollTo().assertExists()
         page.onAllNodesWithText("Allow notices").assertCountEquals(0)
     }
 
@@ -51,7 +51,7 @@ class NoticeQuietUiTest {
             CabooseTheme("light") { ReminderList(listOf(PlainReminder(id = 1, text = "Call the dentist", at = System.currentTimeMillis()))) }
         }
         page.waitUntil(5_000) { page.onAllNodesWithText("REMINDERS").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Android hides the notices of Caboose, so a reminder only shows here.").assertExists()
+        page.onNodeWithText("Notices are off. Reminders only show here.").assertExists()
         page.onAllNodesWithText("Allow notices").assertCountEquals(0)
     }
 }

@@ -52,7 +52,7 @@ struct MainButton: ButtonStyle {
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
+        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).lineLimit(type.isAccessibilitySize ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: radius, style: .circular))
             .overlay { if !on { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) } }
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -60,13 +60,15 @@ struct MainButton: ButtonStyle {
 }
 struct OutlineButton: ButtonStyle {
     var fill = false
+    /// Beside other words on one line, as an Undo beside what it takes back; full width elsewhere.
+    var inline = false
     /// At the largest text the words get the width, so that a short label such as "Ask about this" stays on one line.
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 16 : 20).padding(.vertical, type.isAccessibilitySize ? 16 : 12)
-            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
+        configuration.label.voice(.strong).lineLimit(type.isAccessibilitySize ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, inline ? 12 : type.isAccessibilitySize ? 16 : 20).padding(.vertical, inline ? 8 : type.isAccessibilitySize ? 16 : 12)
+            .frame(maxWidth: inline ? nil : .infinity, minHeight: inline ? 44 : 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
             .contentShape(.rect(cornerRadius: radius, style: .circular)).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

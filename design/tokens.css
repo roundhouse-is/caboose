@@ -11,6 +11,7 @@
   --coal-500: #57574e;
   --coal-400: #8b8b7f;
   --coal-300: #b9b7a9;
+  --coal-200: #d6d3c4;
   --paper-200: #dedacb;
   --paper-100: #ece8db;
   --paper-50:  #f6f3ea;
@@ -62,7 +63,7 @@
   --edge:      #7c7c71;           /* outline of what can be tapped or typed in */
   --amber-bg:  #382d13; --red-bg: #311914; --green-bg: #1a2c21; /* solid grounds of a notice, a fault, a receipt */
   --text:      var(--paper-50);
-  --text-2:    var(--coal-300);
+  --text-2:    var(--coal-200);
   --text-3:    #9c9c90;
   --accent:    var(--caboose-500);
   --accent-fill: #d6341d;         /* under words */

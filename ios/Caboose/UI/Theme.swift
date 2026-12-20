@@ -9,7 +9,7 @@ nonisolated enum Ink {
     static let ground = pair(0x141412, 0xF6F3EA), surface = pair(0x1C1C19, 0xFFFBF2), raised = pair(0x272723, 0xECE8DB), line = pair(0x36362F, 0xDEDACB, 0x8B8B7F, 0x7A7A6E)
     /// Round what can be tapped: a button, a chip, a field. `line` only divides.
     static let edge = pair(0x7C7C71, 0x7F7F73, 0x9A9A8D, 0x5F5F55)
-    static let text = pair(0xF6F3EA, 0x141412), soft = pair(0xB9B7A9, 0x57574E, 0xD6D3C4, 0x3A3A33), faint = pair(0x9C9C90, 0x606056, 0xB9B7A9, 0x45453D)
+    static let text = pair(0xF6F3EA, 0x141412), soft = pair(0xD6D3C4, 0x57574E, 0xE8E5D8, 0x3A3A33), faint = pair(0x9C9C90, 0x606056, 0xB9B7A9, 0x45453D)
     /// `red` is the colour of the mark and of lamps. What carries words or a sign is filled with `button`.
     static let red = pair(0xE23A22, 0xE23A22), button = pair(0xD6341D, 0xD6341D, 0x9A2010, 0x9A2010), redText = pair(0xFF6A54, 0xB82914, 0xFF9583, 0x8A1C0A), onRed = pair(0xFFFBF2, 0xFFFBF2)
     static let amber = pair(0xF5B21B, 0xA66C00), amberFill = pair(0x382D13, 0xF6E9C9), amberText = pair(0xF5B21B, 0x805300, 0xF5B21B, 0x583900), green = pair(0x3DBE7F, 0x166E47, 0x5FD69A, 0x0D4A2E), greenFill = pair(0x1A2C21, 0xD7E1D4)

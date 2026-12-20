@@ -33,7 +33,7 @@ struct TripFrameLine: View {
                     Text(phase.line).voice(.body)
                     if !phase.place.isEmpty { Text(phase.place).voice(.strong) }
                 } else if !soon.isEmpty { Text(TripFrameLine.startsIn(soon)).voice(.body) }
-                if !frame.days.isEmpty { Text(TripFrameLine.nbsp(frame.days)).voice(.small) }
+                if !frame.days.isEmpty, !TripFrameLine.fromBooking(frame.days) { Text(TripFrameLine.nbsp(frame.days)).voice(.small) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore).accessibilityLabel(heard)
@@ -41,13 +41,24 @@ struct TripFrameLine: View {
                 Text("\(t.place). All bookings here are cancelled").voice(.body, Ink.soft).strikethrough().fixedSize(horizontal: false, vertical: true)
             }
             if !frame.who.isEmpty { Text(frame.whoLine).voice(.body).fixedSize(horizontal: false, vertical: true) }
-            if open {
-                ForEach(receipts, id: \.key) { r in
-                    // The note says what came in and from where once; the button names the stop it takes back.
-                    let place = frame.stops.first { $0.key == r.key }?.place ?? ""
-                    Text(TripFrameLine.nbsp(r.words)).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-                    Button(place.isEmpty ? "Undo" : "Undo \(place)") { undo(r.key) }.buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Undo: \(r.words)")
+            if open, !receipts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(receipts, id: \.key) { r in
+                        // The note says what came in and from where once; the button names the stop it takes back.
+                        let place = frame.stops.first { $0.key == r.key }?.place ?? ""
+                        let label = place.isEmpty ? "Undo" : "Undo \(place)"
+                        if big {
+                            Text(TripFrameLine.nbsp(r.words)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                            Button(label) { undo(r.key) }.buttonStyle(OutlineButton()).accessibilityLabel("Undo: \(r.words)")
+                        } else {
+                            HStack(alignment: .center, spacing: 8) {
+                                Text(TripFrameLine.nbsp(r.words)).voice(.body).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                                Button(label) { undo(r.key) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Undo: \(r.words)")
+                            }
+                        }
+                    }
                 }
+                .padding(.top, 6)
             }
             ForEach(frame.compare, id: \.self) { c in Text("Compare. \(c.words)").voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true).padding(.top, 4) }
             if open {
@@ -58,7 +69,7 @@ struct TripFrameLine: View {
                         Button("Yes") { answer(a, true) }.buttonStyle(MainButton())
                     }
                 }
-                Button("Change the trip", action: change).buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                Button("Change the trip", action: change).buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -68,6 +79,8 @@ struct TripFrameLine: View {
     /// A day and its month stay on one line: "mail of 4 Dec" never breaks before "Dec".
     static func nbsp(_ s: String) -> String { s.replacingOccurrences(of: #"(\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"#, with: "$1\u{00A0}$2", options: .regularExpression) }
     static func startsIn(_ soon: String) -> String { soon.hasPrefix("Day") ? soon : "Starts \(soon)" }
+    /// True when the source of the frame's days is a booking whose own row already names it.
+    static func fromBooking(_ s: String) -> Bool { s.contains(" mail of ") || s == "You added this" }
 }
 
 /// Change the trip: the stops with their days, the days of the trip and who travels. What the person sets here stays.

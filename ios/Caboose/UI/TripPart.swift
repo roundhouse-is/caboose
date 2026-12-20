@@ -29,6 +29,7 @@ private func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropF
 /// What is next on the journey, and what a change did to it.
 struct TripTop: View {
     let trip: FolderTrip, now: Date, acts: TripActs
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let next = trip.next(now), over = trip.over(now)
         VStack(alignment: .leading, spacing: 14) {
@@ -55,7 +56,7 @@ struct TripTop: View {
         let zone = Zones.shown(first.words.hasPrefix("Lands") || first.words.hasPrefix("Arrives") ? s.leg.to.zone : s.leg.from.zone)
         return VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
-                Stencil("Next: " + named(first.day, now), Ink.text)
+                Stencil("Next: " + nextDay(first.day), Ink.text)
                 Text(first.words).voice(.lead).fontWeight(.bold)
                 if first.words.contains(where: \.isNumber), s.time != nil { Text(capital(zone)).voice(.small) }
                 if s.leg.moves, !first.words.contains(title) { Text(title).voice(.body) }
@@ -63,12 +64,20 @@ struct TripTop: View {
                     let day = then.day == first.day ? "" : ", " + named(then.day, now).replacing("Today", with: "today").replacing("Tomorrow", with: "tomorrow")
                     Text("After that\(day): \(then.words)").voice(.body)
                 }
-                Text(trip.from(s)).voice(.small)
             }
             .accessibilityElement(children: .combine)
             TripActions(trip: trip, stop: s, papers: trip.papers(s), opens: acts.paper, acts: acts, card: true)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+    }
+    /// "Today", "Tomorrow" or the weekday, for the Next label at the largest text.
+    private func nextDay(_ d: Day) -> String {
+        guard type.isAccessibilitySize else { return named(d, now) }
+        return switch Day(now, .current).days(to: d) {
+        case 0: "Today"
+        case 1: "Tomorrow"
+        default: String(TripFrame.short(d).split(separator: " ").first ?? "")
+        }
     }
 }
 
@@ -92,13 +101,15 @@ private struct TripDayHead: View {
 /// One day of the journey, with its bookings.
 struct TripDayPart: View {
     let trip: FolderTrip, day: TripDay, acts: TripActs
+    /// Which rows show where they come from, so the same mail is said once on the screen.
+    var showFrom: [Bool] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TripDayHead(day: day.day, acts: acts)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
                     if i > 0 { Rule() }
-                    TripStopRow(trip: trip, row: r, acts: acts)
+                    TripStopRow(trip: trip, row: r, acts: acts, showFrom: i < showFrom.count ? showFrom[i] : true)
                 }
             }
             .padding(.leading, 14).padding(.vertical, 6).card()
@@ -139,6 +150,7 @@ struct TripGapsPanel: View {
 
 private struct TripStopRow: View {
     let trip: FolderTrip, row: TripRow, acts: TripActs
+    var showFrom = true
     private var s: Stop { row.stop }
     private var l: Leg { s.leg }
     var body: some View {
@@ -191,7 +203,7 @@ private struct TripStopRow: View {
                 if !who.isEmpty { Text(who).voice(.small, Ink.soft) }
             }
             let fromText = trip.from(s)
-            if !fromText.isEmpty { Text(fromText).voice(.small, Ink.soft) }
+            if showFrom, !fromText.isEmpty { Text(fromText).voice(.small, Ink.soft) }
             if s.entry.mine, !s.entry.said, !s.entry.added { Text("You wrote this").voice(.small, Ink.soft) }
         }
         .padding(.vertical, 6)
@@ -227,6 +239,7 @@ private struct TripActions: View {
     /// In the NEXT card the actions are buttons; in the timetable they are words.
     var card = false
     @Environment(\.openURL) private var open
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let l = stop.leg, at = ends ? l.last : l.from
         let place = placeText(l, at)
@@ -234,11 +247,15 @@ private struct TripActions: View {
         let canOpenMail = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 && acts != nil
         if !place.isEmpty || (!cancelled && !at.phone.isEmpty) || !papers.isEmpty || canOpenChat || canOpenMail {
             if card {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
-                    VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
+                if type.isAccessibilitySize {
+                    VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }.padding(.bottom, 8)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
+                        VStack(spacing: 8) { buttons(place, at, canOpenChat, canOpenMail) }
+                    }
+                    .padding(.bottom, 8)
                 }
-                .padding(.bottom, 8)
             } else {
                 Wrap(gap: 4) { buttons(place, at, canOpenChat, canOpenMail) }
             }

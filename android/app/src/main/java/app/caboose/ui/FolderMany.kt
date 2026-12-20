@@ -59,8 +59,24 @@ internal object ManyWords {
         return when (l.size) { 1 -> l[0]; 2 -> "${l[0]} and ${l[1]}"; else -> "${l[0]}, ${l[1]} and ${l.size - 2} more" }
     }
     fun count(t: Thread): String = listOfNotNull(FolderWords.mails(t.people.size).takeIf { t.people.isNotEmpty() }, t.auto.takeIf { it > 0 }?.let { if (it == 1) "1 automatic reply" else "$it automatic replies" }).joinToString(", ")
-    /** The start of what [m] says itself, without the history it carries, as one preview that is cut at a word. */
-    fun opening(m: FolderMail, earlier: List<FolderMail>): String = preview(MailBody.split(m.text, earlier.map { it.text }).own)
+    /** The start of what [m] says itself, without the history it carries or the sender its first words repeat, as one preview that is cut at a word. */
+    fun opening(m: FolderMail, earlier: List<FolderMail>): String {
+        val text = preview(MailBody.split(m.text, earlier.map { it.text }).own)
+        val name = FolderWords.from(m).trim()
+        if (name.isEmpty() || !text.startsWith(name, ignoreCase = true)) return text
+        val rest = text.substring(name.length)
+        if (rest.isEmpty() || rest.first() !in ",.:;-") return text
+        val words = name.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
+        var kept = rest.trimStart { it.isWhitespace() || it in ",.:;-" }
+        while (kept.isNotEmpty()) {
+            val end = kept.indexOfFirst { !it.isLetterOrDigit() && it != '\'' && it != '-' }
+            if (end <= 0) break
+            val word = kept.substring(0, end)
+            if (word.lowercase() !in words) break
+            kept = kept.substring(end).trimStart { it.isWhitespace() || it in ",.:;-" }
+        }
+        return kept.ifEmpty { text }
+    }
     /** The first paragraph of [own] without its quoted lines, in at most 120 signs, cut at the last space before that and ended with an ellipsis. A word of more than 30 signs, such as a web address, is left out. Shared cases are in `mail-view.json`. */
     fun preview(own: String): String {
         val first = own.lineSequence().map { it.trim() }.dropWhile { it.isEmpty() }.takeWhile { it.isNotEmpty() }.filter { !it.startsWith(">") }.joinToString(" ")

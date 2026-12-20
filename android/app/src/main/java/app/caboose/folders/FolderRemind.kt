@@ -120,8 +120,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** The turn reminder of one step. */
     fun openTurn(entry: Long): Nudge? = all.filter { it.kind == Nudge.Kind.Turn && it.entry?.id == entry && it.due(now) && told.moved[it.about].let { d -> d == null || d <= "$today" } }.maxByOrNull { it.at }
 
-    /** A booking is ahead, so a change of it may speak up once more. */
-    val booked get() = all.any { it.kind == Nudge.Kind.Booking && now < it.end!! }
+    /** A booking is ahead, or changed, so a change of it may speak up once more. */
+    val booked get() = all.any { (it.kind == Nudge.Kind.Booking || it.kind == Nudge.Kind.Moved) && now < it.end!! }
 
     /** When to look again, or null when nothing is ahead. */
     val next: ZonedDateTime? = all.filter { !it.told && (it.end == null || now < it.end) }.mapNotNull { n ->

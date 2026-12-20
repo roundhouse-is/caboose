@@ -1,5 +1,6 @@
 package app.caboose.ui
 
+import app.caboose.folders.FolderMail
 import kotlinx.serialization.json.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,5 +22,12 @@ class ManyWordsTest {
     @Test fun skipsLongWords() {
         val p = ManyWords.preview("See https://rentacar.example/booking/manage?id=4400112233 for it")
         assertEquals("See for it", p)
+    }
+
+    @Test fun openingDoesNotRepeatTheSender() {
+        fun mail(name: String, text: String) = FolderMail(id = 1, folderId = 1, account = "1", box = "all", uid = 1, sender = "stays@example", senderName = name, subject = "Stay", at = 1, text = text)
+        assertEquals("Selvhaven. Check-in 2 May.", ManyWords.opening(mail("Hotel Brygga", "Hotel Brygga, Selvhaven. Check-in 2 May."), emptyList()))
+        assertEquals("Check-in 2 May.", ManyWords.opening(mail("Tindvik Fjordhotell", "Tindvik Fjordhotell, Tindvik. Check-in 2 May."), emptyList()))
+        assertEquals("Your stay at Hotel Brygga is confirmed.", ManyWords.opening(mail("Hotel Brygga", "Your stay at Hotel Brygga is confirmed."), emptyList()))
     }
 }

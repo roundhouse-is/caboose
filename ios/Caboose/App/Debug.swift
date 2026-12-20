@@ -844,7 +844,8 @@ enum Debug {
         let f = Folder(name: "Norland trip", at: .now)
         f.given = "Selvhaven trip December 2026"; f.state = .kept; f.said = Folder.none
         f.kindName = Folder.tripKind
-        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: ["Selvhaven", "Kornmark", "Tindvik"], unsure: navSeed == "tripknown")
+        let seen = env["CABOOSE_SEED_TRIP_SEEN"] == "new" ? ["Selvhaven"] : ["Selvhaven", "Kornmark", "Tindvik"]
+        f.trip = TripData(stops: ["Selvhaven"].map { TripStated(place: $0, source: TripStated.line) }, seen: seen, unsure: navSeed == "tripknown")
         ctx.insert(f)
         app.store.number(f)
         func at(_ day: String) -> Date { Moment(Day(day)!, 600).date(zone) }

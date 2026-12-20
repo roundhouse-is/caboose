@@ -15,4 +15,13 @@ struct FolderManyTests {
     @Test func skipsLongWords() {
         #expect(ManyWords.preview("See https://rentacar.example/booking/manage?id=4400112233 for it") == "See for it")
     }
+
+    @Test func openingDoesNotRepeatTheSender() {
+        func mail(_ name: String, _ text: String) -> FolderMail {
+            var m = FolderMail(); m.sender = "stays@example"; m.name = name; m.subject = "Stay"; m.text = text; return m
+        }
+        #expect(ManyWords.opening(mail("Hotel Brygga", "Hotel Brygga, Selvhaven. Check-in 2 May."), []) == "Selvhaven. Check-in 2 May.")
+        #expect(ManyWords.opening(mail("Tindvik Fjordhotell", "Tindvik Fjordhotell, Tindvik. Check-in 2 May."), []) == "Check-in 2 May.")
+        #expect(ManyWords.opening(mail("Hotel Brygga", "Your stay at Hotel Brygga is confirmed."), []) == "Your stay at Hotel Brygga is confirmed.")
+    }
 }

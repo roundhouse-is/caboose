@@ -68,18 +68,21 @@ final class TripUITests: ScreenTest {
     }
     private func text(_ start: String) {
         let t = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-        for _ in 0..<14 { if t.exists, t.isHittable, t.frame.midY < app.frame.height * 0.7 { break }; app.swipeUp(velocity: .slow) }
-        XCTAssert(t.exists, "\(start) is not on the screen")
+        for step in 0..<16 {
+            if t.waitForExistence(timeout: 2), t.isHittable, t.frame.midY < app.frame.height * 0.7 { break }
+            if step < 8 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) }
+        }
+        XCTAssert(t.exists && t.isHittable, "\(start) is not on the screen")
     }
 
     func testATripShowsItselfAndGoesToTheCalendarAfterAYes() throws {
         try start()
         seen("Gate closes 07:35, terminal 1, gate B12")
         seen("After that: Check in at Casa Azulina from 15:00")
-        seen("From NordVia's mail of 16 March. Check the board.")
         shot("trip-next")
         XCTAssertFalse(app.staticTexts["Your trip to Lisbon is booked."].exists, "the trip says by itself where it stands")
         text("Friday 19 March")
+        seen("From NordVia's mail of 16 March. Check the board.")
         shot("trip-day")
         find("More for Flight NV 412").tap()
         tap("Add to your calendar")

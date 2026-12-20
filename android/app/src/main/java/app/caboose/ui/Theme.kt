@@ -46,7 +46,7 @@ data class CabooseColors(
 val DarkC = CabooseColors(
     bg = Color(0xFF141412), surface = Color(0xFF1C1C19), surface2 = Color(0xFF272723), amberBg = Color(0xFF382D13), redBg = Color(0xFF311914), greenBg = Color(0xFF1A2C21),
     line = Color(0xFF36362F), edge = Color(0xFF7C7C71),
-    text = Color(0xFFF6F3EA), text2 = Color(0xFFB9B7A9), text3 = Color(0xFF9C9C90),
+    text = Color(0xFFF6F3EA), text2 = Color(0xFFD6D3C4), text3 = Color(0xFF9C9C90),
     accent = Color(0xFFE23A22), accentFill = Color(0xFFD6341D), accentText = Color(0xFFFF6A54), onAccent = Color(0xFFFFFBF2),
     inv = Color(0xFFF6F3EA), onInv = Color(0xFF141412), amber = Color(0xFFF5B21B), amberText = Color(0xFFF5B21B), green = Color(0xFF3DBE7F), dark = true,
 )

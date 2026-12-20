@@ -110,7 +110,7 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 | Colour | Use | Dark | Least | Light | Least |
 |---|---|---|---|---|---|
 | `text` | Text | `#F6F3EA` | 12.2 | `#141412` | 13.7 |
-| `text2` | Second line | `#B9B7A9` | 6.7 | `#57574E` | 5.4 |
+| `text2` | Second line | `#D6D3C4` | 9.0 | `#57574E` | 5.4 |
 | `text3` | Labels, hints, what is off | `#9C9C90` | 4.9 | `#606056` | 4.7 |
 | `accentText` | Red text | `#FF6A54` | 4.8 | `#B82914` | 4.6 |
 | `amberText` | Amber text | `#F5B21B` | 7.3 | `#805300` | 4.9 |

@@ -58,12 +58,11 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
     if (next.isEmpty()) { if (!over) Text(t.said(now), style = T.body, color = C.text) } else Panel(border = C.amber, fill = C.amberBg) {
         val first = next[0]
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Stencil("Next: ${day(first.day)}", color = C.text)
+            Stencil("Next: " + (if (bigText()) shortDay(first.day) else day(first.day)), color = C.text)
             Text(first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
             next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text) }
-            Text(t.from(first.stop), style = T.small, color = C.text)
             StopActions(t, first.stop, files, acts, card = true)
         }
     }
@@ -80,18 +79,32 @@ internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts
     var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
     val from = t.current(now).let { if (it >= t.days.size) 0 else it }; var all by rememberSaveable { mutableStateOf(false) }
     if (from > 0 && !all) OutlineButton(if (from == 1) "Show the day before" else "Show the $from days before") { all = true }
+    val shownSources = HashSet<Long>()
     t.days.drop(if (all) 0 else from).forEach { d ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
-                if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(d.day)}") { acts.addOnDay.invoke(d.day) }
-            }
-            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null) } }
+            TripDayHead(d.day, acts)
+            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } }
         }
     }
-    if (calendar && !t.over(now)) OutlineButton("Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    if (calendar && !t.over(now)) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
     adding?.let { l -> TripCalendar(l) { adding = null } }
 }
+
+/** A day and its Add: beside it at normal text, and under it at the largest so the day stays on one line. */
+@Composable
+private fun TripDayHead(day: LocalDate, acts: TripActs) {
+    val words: @Composable () -> Unit = { Text(FolderTrip.on(day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.semantics { heading() }) }
+    if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        words()
+        if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(day)}") { acts.addOnDay.invoke(day) }
+    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { words() }
+        if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(day)}") { acts.addOnDay.invoke(day) }
+    }
+}
+
+/** The mail or entry a row's provenance names, so it stands once per mail on a screen. */
+private fun sourceKey(s: Stop): Long = if (s.entry.source == FolderEntry.MAIL && s.entry.sourceId != 0L) s.entry.sourceId else -s.entry.id
 
 /** What is not booked yet, said once: all of it before the trip, and only the gaps of today during it. */
 @Composable
@@ -117,6 +130,7 @@ internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t:
     var all by rememberSaveable { mutableStateOf(false) }
     val flat = plan.sections.flatMap { s -> s.days.map { s to it } }
     val shown = if (all) flat else when (phase.name) { TripPhase.BEFORE -> flat.take(2); TripPhase.DURING -> flat.filter { it.second.day == today }; TripPhase.AFTER -> emptyList(); else -> flat }
+    val shownSources = HashSet<Long>()
     plan.sections.forEach { s ->
         val mine = shown.filter { it.first === s }; if (mine.isEmpty()) return@forEach
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -124,31 +138,30 @@ internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t:
         mine.forEach { (_, d) ->
             val day = t.days.firstOrNull { it.day == d.day }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(FolderTrip.on(d.day), style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
-                    if (acts.open && acts.addOnDay != null) TextAction("Add", C.accentText, "Add to ${FolderTrip.on(d.day)}") { acts.addOnDay.invoke(d.day) }
-                }
+                TripDayHead(d.day, acts)
                 if (day == null) Panel { Text("Nothing planned", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
                 else Panel {
                     // The way of a hop day is its first row under the stop that it leads to.
                     val rows = day.rows.sortedByDescending { it.stop.entry.id == d.hop }
-                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null) }
+                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) }
                 }
             }
         }
         }
     }
     if (flat.size > shown.size) OutlineButton(if (phase.name == TripPhase.AFTER) "Show the days" else "Show the other ${flat.size - shown.size} days") { all = true }
-    if (calendar && !t.over(now)) OutlineButton("Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
+    if (calendar && phase.name != TripPhase.AFTER) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
     adding?.let { l -> TripCalendar(l) { adding = null } }
 }
 
+/** "Today" or "Tomorrow", else "Thu 24 Dec", for the Next label at the largest text. */
+private fun shortDay(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) { 0L -> "Today"; 1L -> "Tomorrow"; else -> TripFrame.short(d) }
 /** "Today, Friday 19 March", by the calendar of the phone. */
 private fun day(d: LocalDate): String = when (ChronoUnit.DAYS.between(LocalDate.now(), d)) { 0L -> "Today, "; 1L -> "Tomorrow, "; else -> "" } + FolderTrip.on(d)
 private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands") || m.words.startsWith("Arrives")) m.stop.leg.to.zone else m.stop.leg.from.zone).replaceFirstChar(Char::uppercase)
 
 @Composable
-private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?) {
+private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?, showFrom: Boolean = true) {
     val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
     val menu = buildList {
         if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
@@ -185,7 +198,7 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                 val who = l.people.map { p -> listOf(p.name, if (p.seat.isEmpty()) "" else "seat\u00a0${p.seat}").filter { it.isNotEmpty() }.joinToString(", ") }
                 if (!r.ends) listOf(if (l.booking.isEmpty()) "" else "Booking ${l.booking}", who.joinToString("; ")).filter { it.isNotEmpty() }.forEach { Text(it, style = T.small, color = C.text2) }
                 val fromText = t.from(s)
-                if (fromText.isNotEmpty()) Text(fromText, style = T.small, color = C.text2)
+                if (showFrom && fromText.isNotEmpty()) Text(fromText, style = T.small, color = C.text2)
                 if (s.entry.mine && !s.entry.said && !s.entry.added) Text("You wrote this", style = T.small, color = C.text2)
             }
             Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends || l.cancelled) emptyList() else files, acts, r.ends, l.cancelled) }

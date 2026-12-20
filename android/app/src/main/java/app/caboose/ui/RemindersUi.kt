@@ -45,7 +45,7 @@ fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpt
         }
         if (!shows) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Lamp(C.amber)
-            Text("Android hides the notices of Caboose, so a reminder only shows here.", style = T.small, color = C.text2)
+            Text("Notices are off. Reminders only show here.", style = T.small, color = C.text2)
         }
     }
 }

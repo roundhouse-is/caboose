@@ -53,6 +53,7 @@ struct FolderPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
     @Query private var found: [Folder]
     @State private var state = FolderState([], [])
     @State private var more = false
@@ -950,7 +951,8 @@ struct FolderPage: View {
                 change: { var d = f.trip; d.returned = true; app.folders.setTrip(f, d); framing = true })
             }
             if let frame = tripFrame(f) {
-                TripFrameLine(frame: frame, today: tripToday, open: f.state == .kept, receipts: receipts, phase: tripPlan(f)?.phase ?? TripPhase(name: "", line: "", place: ""),
+                let actionsOpen = f.state == .kept && tripPlan(f)?.phase.name != TripPhase.after
+                TripFrameLine(frame: frame, today: tripToday, open: actionsOpen, receipts: receipts, phase: tripPlan(f)?.phase ?? TripPhase(name: "", line: "", place: ""),
                     undo: { key in receipts.removeAll { $0.key == key }; var d = f.trip; d.dropped.append(key); app.folders.setTrip(f, d) },
                     change: { framing = true }) { ask, yes in
                     var d = f.trip
@@ -1105,13 +1107,14 @@ struct FolderPage: View {
     /// When the mailboxes were looked at, and the way to do it now for who does not pull the page down.
     private func checked(_ f: Folder) -> some View {
         let old = f.state == .kept && Date.now.timeIntervalSince(f.checked) > 86_400
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 12) {
             Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true)
             if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Look for new mails now") }
         }
     }
 
-    /// Each day of the journey. Those that are over are out of the way.
+    /// The mail or entry a row's provenance names, so it stands once per mail on a screen.
+    private func sourceKey(_ s: Stop) -> Int { s.entry.mail != 0 ? s.entry.mail : -s.entry.id }
     /// The days under the stop they are in: free days say so, a hop day starts with its way. Before the trip two days show, during it today,
     /// after it none; the rest is a tap away.
     @ViewBuilder private func planDays(_ trip: FolderTrip, _ p: (frame: TripFrame, plan: TripPlan, phase: TripPhase), _ acts: TripActs) -> some View {
@@ -1124,13 +1127,21 @@ struct FolderPage: View {
             default: return 0..<min(2, all.count)
             }
         }()
+        let flags: [Int: [Bool]] = {
+            var seen = Set<Int>(), out: [Int: [Bool]] = [:]
+            for (i, x) in all.enumerated() where range.contains(i) {
+                guard let d = trip.days.first(where: { $0.day == x.day.day }) else { continue }
+                out[i] = hopFirst(d, x.day.hop).rows.map { r in seen.insert(sourceKey(r.stop)).inserted }
+            }
+            return out
+        }()
         if range.lowerBound > 0 { more(range.lowerBound == 1 ? "Show the other day" : "Show the other \(range.lowerBound) days") }
         ForEach(Array(all.enumerated()).filter { range.contains($0.offset) }, id: \.offset) { i, x in
             if i == range.lowerBound || all[i - 1].section.stop.key != x.section.stop.key {
                 Text(x.section.title).voice(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
             }
             if let d = trip.days.first(where: { $0.day == x.day.day }) {
-                TripDayPart(trip: trip, day: hopFirst(d, x.day.hop), acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+                TripDayPart(trip: trip, day: hopFirst(d, x.day.hop), acts: acts, showFrom: flags[i] ?? []).padding(.top, 16).plainRow().listRowSeparator(.hidden)
             } else {
                 TripFreeDay(day: x.day.day, acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
             }
@@ -1139,9 +1150,7 @@ struct FolderPage: View {
             let n = all.count - range.upperBound
             more(p.phase.name == TripPhase.after ? "Show the days" : n == 1 ? "Show the other day" : "Show the other \(n) days")
         }
-        if acts.calendar, !trip.over(.now) {
-            Button("Add the trip to your calendar") { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        }
+        if acts.calendar, p.phase.name != TripPhase.after { calendarButton(acts, trip) }
     }
     /// The way of a hop day comes first, under the town it arrives in.
     private func hopFirst(_ d: TripDay, _ hop: Int?) -> TripDay {
@@ -1149,16 +1158,24 @@ struct FolderPage: View {
         return TripDay(day: d.day, rows: d.rows.filter { $0.stop.entry.id == hop } + d.rows.filter { $0.stop.entry.id != hop })
     }
     private func more(_ title: String) -> some View { Button(title) { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+    @ViewBuilder private func calendarButton(_ acts: TripActs, _ trip: FolderTrip) -> some View {
+        let label = type.isAccessibilitySize ? "Add to calendar" : "Add the trip to your calendar"
+        Button(label) { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+    }
 
     @ViewBuilder private func days(_ trip: FolderTrip, _ acts: TripActs) -> some View {
         let from = { let n = trip.current(.now); return n >= trip.days.count ? 0 : n }()
         if from > 0, !allDays { Button(from == 1 ? "Show the day before" : "Show the \(from) days before") { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-        ForEach(Array(trip.days.enumerated()).dropFirst(allDays ? 0 : from), id: \.offset) { _, d in
-            TripDayPart(trip: trip, day: d, acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+        let visible = Array(trip.days.enumerated()).dropFirst(allDays ? 0 : from)
+        let flags: [Int: [Bool]] = {
+            var seen = Set<Int>(), out: [Int: [Bool]] = [:]
+            for (off, d) in visible { out[off] = d.rows.map { r in seen.insert(sourceKey(r.stop)).inserted } }
+            return out
+        }()
+        ForEach(visible, id: \.offset) { off, d in
+            TripDayPart(trip: trip, day: d, acts: acts, showFrom: flags[off] ?? []).padding(.top, 16).plainRow().listRowSeparator(.hidden)
         }
-        if acts.calendar, !trip.over(.now) {
-            Button("Add the trip to your calendar") { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-        }
+        if acts.calendar, !trip.over(tripNow(.now) ?? .now) { calendarButton(acts, trip) }
     }
 
     @ViewBuilder private func asked(_ acts: FolderActs) -> some View {

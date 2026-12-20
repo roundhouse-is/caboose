@@ -49,10 +49,10 @@ struct FolderSwitch: View {
             .tint(Ink.green).frame(minHeight: 48)
             if !off, !shows {
                 if leave == .denied {
-                    Text("iOS hides the notices of Caboose, so reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text("Notices are off. Reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     OpenSettings().buttonStyle(WordButton(color: Ink.text))
                 } else {
-                    Text("iOS shows no notices of Caboose yet, so reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Text("Notices are off. Reminders only show here.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
