@@ -79,6 +79,9 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     /** The last time the clocks show [t] before it leaves. */
     private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t) }
 
+    /** The bookings that hold and begin on [day], in the order of the day. */
+    fun beginning(day: LocalDate): List<Stop> = legs.filter { !it.leg.cancelled && it.day == day }.sortedBy(::begins)
+
     /** What comes next, and what comes after that for another booking. */
     fun next(now: Instant): List<Moment> {
         val l = stops.filter { !it.leg.cancelled }.flatMap(::moments).filter { it.until > now }.sortedBy { it.at }

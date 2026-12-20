@@ -109,7 +109,7 @@ object FolderWords {
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
     /** Where a folder stands, in one line for Library: whose turn and by when, else the day of the last mail. */
     fun stands(f: Folder, s: FolderState): String = when {
-        f.state == Folder.CLOSED -> "Closed folder"
+        f.state == Folder.CLOSED -> if (f.kind == Folder.TRIP && TripData.of(f.trip).closed) "Closed after the trip" else "Closed folder"
         s.next != null -> s.next.let { n -> (if (n.yours) "Your turn" else "Their turn") + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") }
         else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "Folder"
     }

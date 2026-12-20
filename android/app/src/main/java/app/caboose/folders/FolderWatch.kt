@@ -73,8 +73,9 @@ object FolderWatch {
     fun watch(ctx: Context) { val app = ctx.applicationContext; ContextEngine.scope.launch { FolderDesk.dao(app).shelf().distinctUntilChanged().debounce(500).collect { runCatching { refresh(app) } } } }
 
     suspend fun refresh(ctx: Context) {
+        FolderDesk.work(ctx).trips(FolderDesk.dao(ctx).keptOnce())
+        care(ctx).closeAfterTrips(FolderDesk.dao(ctx).keptOnce())
         val open = FolderDesk.dao(ctx).keptOnce()
-        FolderDesk.work(ctx).trips(open)
         if (wanted(ctx) != open.isNotEmpty()) kv(ctx).edit().putBoolean("open", open.isNotEmpty()).commit()
         MailHub.job(ctx)
         val speak = open.filter { !FolderTold.of(it).off }.map { it.id.toInt() }
@@ -215,7 +216,7 @@ object FolderWatch {
         val b = b().setContentTitle(MailText.header(n.folder.shown)).setContentText(NoticeText.line(n.lines.first())).setStyle(NotificationCompat.BigTextStyle().bigText(NoticeText.styled(text)))
             .setCategory(NotificationCompat.CATEGORY_REMINDER).setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(n.quiet).setAutoCancel(true)
             // Neither the name of the folder nor what is due is seen on a locked phone.
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText("Unlock to read it").build())
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(b().setContentTitle("Reminder").setContentText(if (n.lead.kind == Nudge.Kind.Trip && n.lead.about.startsWith("trip:eve:")) "A trip from a folder is tomorrow." else "Unlock to read it").build())
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
         noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
@@ -225,6 +226,8 @@ object FolderWatch {
     /** The buttons after Read it. A medicine notice has only I ordered and Later, as the iPhone health notice does. */
     internal fun noticeActions(kind: Nudge.Kind, entryKind: String?, canMove: Boolean): List<Pair<String, String>> {
         if (kind == Nudge.Kind.Medicine) return listOf("I ordered" to ACTION_MEDICINE, "Later" to ACTION_LATER)
+        // The trip is not over: no Close folder beside its notices.
+        if (kind == Nudge.Kind.Trip) return if (canMove) listOf("Later" to ACTION_LATER) else emptyList()
         val out = mutableListOf<Pair<String, String>>()
         if (kind == Nudge.Kind.Turn || entryKind == "step") out += "Done" to ACTION_DONE
         if (canMove) out += "Later" to ACTION_LATER
@@ -239,7 +242,7 @@ object FolderSpot {
     /** At [QUIET], with the mail open. */
     const val READ = "read"
     fun entry(id: Long) = "e$id"
-    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
+    fun of(n: Nudge) = when (n.kind) { Nudge.Kind.Turn, Nudge.Kind.Medicine, Nudge.Kind.Trip -> NEXT; Nudge.Kind.Silence -> QUIET; Nudge.Kind.Appointment, Nudge.Kind.Booking, Nudge.Kind.Moved -> entry(n.entry!!.id); Nudge.Kind.Change -> NEWS }
 }
 
 /** The work at the time of a reminder. Without a network it tries for a short time and then says what needs none. */

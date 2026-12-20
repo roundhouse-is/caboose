@@ -12,11 +12,32 @@ import java.time.ZonedDateTime
 
 /** What a folder says by itself, and what the person answers: reminders and the follow-up mail. Free of Android like [FolderWork]. */
 class FolderCare(private val work: FolderWork) {
+    private companion object { val CLOSE_AT: java.time.LocalTime = java.time.LocalTime.of(9, 0) }
     private val dao = work.dao
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(work.clock()).atZone(work.zone)
 
     private suspend fun state(id: Long) = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), work.zone)
-    private suspend fun rules(f: Folder) = FolderRemind(state(f.id), FolderTold.of(f), f.seenAt, now(), work.cards(f.id))
+    private suspend fun rules(f: Folder): FolderRemind {
+        val s = state(f.id); val told = FolderTold.of(f)
+        val journey = if (f.kind != Folder.TRIP) null else TripData.of(f.trip).let { d -> s.frame(d, f.shown, now().toLocalDate())?.let { Journey(it, d.hidden, told.receipts.size) } }
+        return FolderRemind(s, told, f.seenAt, now(), work.cards(f.id), journey = journey)
+    }
+
+    /** The day a trip folder closes by itself, or null when it does not: another kind, closed already, or still open for what is open. */
+    private suspend fun endDay(f: Folder): java.time.LocalDate? {
+        if (f.kind != Folder.TRIP || f.state != Folder.KEPT) return null
+        val data = TripData.of(f.trip); if (data.closed) return null
+        val s = state(f.id); val last = s.frame(data, f.shown, now().toLocalDate())?.last ?: return null
+        return TripClose.day(last, (s.openSteps.map { it.due } + listOfNotNull(s.promised?.value)).map { FolderCheck.date(it) }, FolderTold.of(f).receipts.isNotEmpty())
+    }
+
+    /** Closes the trip folders whose time has come. Gives the ones that closed. */
+    suspend fun closeAfterTrips(folders: List<Folder>): List<Long> = folders.mapNotNull { f ->
+        FolderWork.writing.withLock {
+            val g = dao.one(f.id) ?: return@withLock null; val d = endDay(g)?.takeIf { !now().toLocalDate().isBefore(it) } ?: return@withLock null
+            dao.setState(g.id, Folder.CLOSED); dao.setTrip(g.id, TripData.of(g.trip).copy(closed = true).text); g.id
+        }
+    }
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
 
@@ -55,7 +76,10 @@ class FolderCare(private val work: FolderWork) {
     }
 
     /** When the folder has the next thing to say. */
-    suspend fun next(id: Long): ZonedDateTime? = dao.one(id)?.takeIf { it.state == Folder.KEPT }?.let { rules(it).next }
+    suspend fun next(id: Long): ZonedDateTime? = dao.one(id)?.takeIf { it.state == Folder.KEPT }?.let { f ->
+        val close = endDay(f)?.atTime(CLOSE_AT)?.atZone(work.zone)?.takeIf { it > now() }
+        listOfNotNull(rules(f).next, close).minOrNull()
+    }
 
     /** The page was opened. What it shows now needs no notice any more. */
     suspend fun seen(id: Long) = FolderWork.writing.withLock {

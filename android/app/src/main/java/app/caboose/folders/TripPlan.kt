@@ -98,9 +98,22 @@ object TripClose {
     const val OPEN = 30L
 
     /**
-     * True when the folder closes now. [open] are the days of what is still open, null for one that has no day; one without a day stays
-     * open until it is answered. [receipts]: receipts wait to be added or set aside.
+     * The day the folder closes: 14 days after [last], or 30 days after the latest day of what is still open, whichever is later. [open]
+     * are the days of what is open, null for one that has no day: it stays open until it is answered, so there is no day. Null too when
+     * [receipts] wait to be added or set aside.
      */
-    fun due(last: LocalDate?, today: LocalDate, open: List<LocalDate?>, receipts: Boolean): Boolean =
-        last != null && !receipts && !today.isBefore(last.plusDays(AFTER)) && open.all { it != null && !today.isBefore(it.plusDays(OPEN)) }
+    fun day(last: LocalDate?, open: List<LocalDate?>, receipts: Boolean): LocalDate? {
+        if (last == null || receipts || open.any { it == null }) return null
+        return (listOf(last.plusDays(AFTER)) + open.filterNotNull().map { it.plusDays(OPEN) }).max()
+    }
+
+    /** True when the folder closes by [today]. */
+    fun due(last: LocalDate?, today: LocalDate, open: List<LocalDate?>, receipts: Boolean): Boolean = day(last, open, receipts)?.let { !today.isBefore(it) } == true
+}
+
+/** What the reminders of a trip folder know of the trip: its frame, the gaps the person hid, and how many receipts wait. */
+class Journey(val frame: TripFrame, val hidden: List<String>, val receipts: Int) {
+    private val held get() = frame.stops.filter { !it.cancelled }
+    /** The trip as a notice names it: "Selvhaven", or "Selvhaven to Tindvik" with several stops. */
+    val name: String get() = if (held.size > 1) "${held.first().place} to ${held.last().place}" else frame.places
 }

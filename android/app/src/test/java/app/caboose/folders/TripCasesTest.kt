@@ -29,7 +29,7 @@ class TripCasesTest {
 
     @Test fun eachMailGivesTheBookingsThatItBearsOut() {
         for (m in mails) {
-            val got = entries(m); val want = m.l("expect")
+            val got = entries(m).filter { Leg.of(it) != null }; val want = m.l("expect")
             assertEquals("${m.s("id")}: ${got.map { it.kind to it.value }}", want.size, got.size)
             for ((w, e) in want.zip(got)) {
                 val l = Leg.of(e)!!; val at = "${m.s("id")} ${w.s("start")}: $l"
@@ -101,8 +101,27 @@ class TripCasesTest {
     @Test fun eachBookingIsSaidTheEveningBeforeAndWhenItChanged() {
         for (c in doc.l("reminders")) {
             val home = ZoneId.of(c.s("home")); val (rows, l) = later(c.all("mails"), c.all("came"), home)
-            val r = FolderRemind(FolderState(rows, l, home), FolderTold(), 1, time(c.s("now"), home))
+            val state = FolderState(rows, l, home); val now = time(c.s("now"), home)
+            val r = FolderRemind(state, FolderTold(), 1, now, journey = journey(c, state, now))
             assertEquals(c.s("about"), c.all("lines"), r.lines(r.notice)); assertEquals(c.s("about") + ", next", c.s("next"), r.next?.toLocalDateTime()?.toString().orEmpty())
+        }
+    }
+
+    /** The trip of a case that has one: its frame on the day of [now], and the receipts that wait. */
+    private fun journey(c: JsonObject, state: FolderState, now: java.time.ZonedDateTime): Journey? = c["trip"]?.jsonObject?.let { t ->
+        state.frame(TripData(), t.s("line"), now.toLocalDate())?.let { Journey(it, emptyList(), t["receipts"]?.jsonPrimitive?.int ?: 0) }
+    }
+
+    /** What the phone has to plan on the iPhone, which cannot be woken at a time: each notice that follows the one before. */
+    @Test fun theNoticesOfATripComeOneAfterTheOther() {
+        for (c in doc.l("ahead")) {
+            val home = ZoneId.of(c.s("home")); val (rows, l) = later(c.all("mails"), c.all("came"), home); val state = FolderState(rows, l, home)
+            var now = java.time.LocalDateTime.parse(c.s("at")).atZone(home); var told = FolderTold(); val got = mutableListOf<Pair<String, List<String>>>()
+            while (got.size < 9) {
+                now = FolderRemind(state, told, 1, now, journey = journey(c, state, now)).next ?: break
+                val r = FolderRemind(state, told, 1, now, journey = journey(c, state, now)); got += "${now.toLocalDateTime()}" to r.lines(r.notice); told = told.say(r.notice.map { it.key }, now.toLocalDate()).copy(day = "${now.toLocalDate()}")
+            }
+            assertEquals(c.s("about"), c.l("notices").map { it.s("at") to it.all("lines") }, got)
         }
     }
 
@@ -126,5 +145,15 @@ class TripCasesTest {
         val care = FolderCare(FolderWork(dao, { emptyList() }, { error("no model is asked") }, { time(now, zone).toInstant().toEpochMilli() }, zone, "English"))
         care.tell(1) { it.copy(day = "2027-03-16") }; assertNull(care.notice(1, true, out = false)); assertEquals("2027-03-17T07:00", care.next(1)!!.toLocalDateTime().toString())
         now = "2027-03-17T07:00:00+01:00"; assertEquals(1, care.notice(1, true, out = false)!!.lines.size); assertEquals("", FolderTold.of(dao.one(1)!!).more)
+    }
+
+    @Test fun aTripFolderClosesByItselfAfterTheTripAndStaysOpenWhenOpenedAgain() = kotlinx.coroutines.runBlocking {
+        var now = "2027-01-12T09:00:00+01:00"; val dao = FakeFolders(); val (rows, l) = later(listOf("brygga", "nortrain", "lind", "tindvik"), emptyList(), zone)
+        dao.insert(Folder(name = "Norland in winter", kind = Folder.TRIP, state = Folder.KEPT, createdAt = 0, seenAt = 1, said = "x")); dao.insertMails(rows); dao.insertEntries(l)
+        val care = FolderCare(FolderWork(dao, { emptyList() }, { error("no model is asked") }, { time(now, zone).toInstant().toEpochMilli() }, zone, "English"))
+        assertEquals("the thirteenth day is not here yet", emptyList<Long>(), care.closeAfterTrips(dao.keptOnce())); assertEquals("2027-01-13T09:00", care.next(1)!!.toLocalDateTime().toString())
+        now = "2027-01-13T09:00:00+01:00"
+        assertEquals(listOf(1L), care.closeAfterTrips(dao.keptOnce())); assertEquals(Folder.CLOSED, dao.one(1)!!.state); assertTrue(TripData.of(dao.one(1)!!.trip).closed)
+        dao.setState(1, Folder.KEPT); assertEquals("opened again, it stays", emptyList<Long>(), care.closeAfterTrips(dao.keptOnce()))
     }
 }
