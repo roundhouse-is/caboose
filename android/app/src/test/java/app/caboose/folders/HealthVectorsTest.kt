@@ -94,6 +94,14 @@ class HealthVectorsTest {
                 assertEquals(c.s("name") + " side", w.s("side"), g.side)
                 assertEquals(c.s("name") + " chronic", w.boolean("chronic"), g.chronic)
             }
+            val wantRefs = (expect["referrals"] as? JsonArray)?.map { it.jsonObject }.orEmpty()
+            assertEquals(c.s("name") + " referrals", wantRefs.size, got.referrals.size)
+            wantRefs.zip(got.referrals).forEach { (w, g) ->
+                assertEquals(c.s("name") + " referral kind", w.s("kind"), g.kind)
+                assertEquals(c.s("name") + " referral reason", w.s("reason"), g.reason)
+                assertEquals(c.s("name") + " referral code", w.s("code"), g.code)
+                assertEquals(c.s("name") + " referral quote", w.s("quote"), g.quote)
+            }
         }
     }
 

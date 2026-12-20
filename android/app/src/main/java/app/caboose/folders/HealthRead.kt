@@ -18,6 +18,9 @@ object HealthRead {
     fun instructions(language: String): String =
         HealthWords.READ_INSTRUCTIONS.replace("{language}", language) + "\n" + PersonLanguage.line(language)
 
+    fun doctorFacts(kind: String, language: String): String =
+        HealthWords.DOCTOR_FACTS.replace("{kind}", kind) + "\n" + PersonLanguage.line(language)
+
     fun input(text: String): String = MailText.wrap(MailView("health-paper", "A paper of the person's health folder", "", "", text))
 
     data class ReadDiagnosis(
@@ -41,10 +44,13 @@ object HealthRead {
         val quote: String,
     )
 
+    data class ReadReferral(val kind: String, val reason: String, val code: String, val quote: String)
+
     data class Read(
         val date: LocalDate?,
         val medicines: List<ReadMedicine>,
         val diagnoses: List<ReadDiagnosis>,
+        val referrals: List<ReadReferral> = emptyList(),
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -202,7 +208,20 @@ object HealthRead {
             }
             medicines += ReadMedicine(name, strength, perDay, asNeeded, pack, links, quote)
         }
-        return Read(date, medicines, diagnoses)
+        val referrals = ArrayList<ReadReferral>()
+        val digits12 = Regex("^\\d{12}$")
+        (o["referrals"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.forEach { r ->
+            val quote = str(r, "quote")
+            if (quote.isEmpty() || FolderCheck.find(page, quote) == null) return@forEach
+            val kindRaw = str(r, "kind")
+            if (kindRaw.isEmpty() || !stands(quote, kindRaw)) return@forEach
+            val codeRaw = str(r, "code")
+            val code = if (codeRaw.isEmpty()) "" else if (digits12.matches(codeRaw) && tokenStands(quote, codeRaw)) codeRaw else return@forEach
+            val reasonRaw = str(r, "reason")
+            val reason = if (reasonRaw.isNotEmpty() && FolderCheck.find(page, reasonRaw) != null) reasonRaw else ""
+            referrals += ReadReferral(kindRaw, reason, code, quote)
+        }
+        return Read(date, medicines, diagnoses, referrals)
     }
 
     /** The rows of the Diagnoses part from kept diagnosis entries. */
@@ -311,6 +330,7 @@ object HealthRead {
     fun practiceInput(results: String): String = MailText.wrap(MailView("practice-search", "Web search results", "", "", results))
     fun linksInput(links: String): String = MailText.wrap(MailView("practice-links", "The links of the practice's site", "", "", links))
     fun pageInput(text: String): String = MailText.wrap(MailView("practice-page", "The practice's page", "", "", text))
+    fun doctorInput(kind: String, text: String): String = MailText.wrap(MailView("doctor-page", "A doctor's page", kind, "", text))
 
 
 }
