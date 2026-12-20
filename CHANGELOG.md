@@ -1,5 +1,83 @@
 # Changelog
 
+## [0.13.0](https://github.com/roundhouse-is/caboose/compare/v0.12.0...v0.13.0) (2026-12-20)
+
+
+### Features
+
+* **agent:** count what small windows send ([6c91441](https://github.com/roundhouse-is/caboose/commit/6c914410a5d0f9c3de89a63997231795240809d8))
+* **android:** add health 2a pure checks ([a9ba056](https://github.com/roundhouse-is/caboose/commit/a9ba05607bc3313a2082747778798d6d132c7b7f))
+* **android:** build health 2a and ux fixes ([2be38b9](https://github.com/roundhouse-is/caboose/commit/2be38b944839c7c7de24f003a6268d9e08cd6c8e))
+* **android:** show and change a trip's frame ([06c3cda](https://github.com/roundhouse-is/caboose/commit/06c3cda683a45129c5f99f40d3bd77e480c5e70f))
+* **connections:** suggest Wolfram on both phones ([a252672](https://github.com/roundhouse-is/caboose/commit/a252672e56a679a2fb1245a760ac924c1b60417b))
+* **folders:** add row kinds and field visibility ([e125723](https://github.com/roundhouse-is/caboose/commit/e125723ed2e38df0b07aa0ea7cc57a63420a3445))
+* **folders:** draw a folder made from a bill ([a64f81c](https://github.com/roundhouse-is/caboose/commit/a64f81c227e7301d8bcadcce171c2a5cf812881a))
+* **folders:** keep what the person set on a trip ([2d75c90](https://github.com/roundhouse-is/caboose/commit/2d75c90b4fa77b5af82c2596a43234a3b51c193e))
+* **folders:** work out a trip's frame and stops ([2db0a29](https://github.com/roundhouse-is/caboose/commit/2db0a29fb028643f0b47e738da389c07912b600a))
+* **ios:** build health 2a and ux fixes ([4fab433](https://github.com/roundhouse-is/caboose/commit/4fab43326c1fa4eae4759c555871ac67fd1a2a42))
+* **ios:** show and change a trip's frame ([7da9a40](https://github.com/roundhouse-is/caboose/commit/7da9a40b953a8ddcfe04c499292ab5ea3aee24d8))
+
+
+### Bug Fixes
+
+* **android:** back from an order returns to folder ([c71d954](https://github.com/roundhouse-is/caboose/commit/c71d9545a49648e95af2a5490685e1c66069de41))
+* **android:** fold order request, test 2a ([3ab6d5a](https://github.com/roundhouse-is/caboose/commit/3ab6d5ac5380f2cfae616432fe93f43c0463212e))
+* **android:** name the practice offer reminder ([30598ca](https://github.com/roundhouse-is/caboose/commit/30598ca3ca78aee487a12b2f3ae3153d84f653a0))
+* **android:** room for medicine editor buttons ([2dcbd38](https://github.com/roundhouse-is/caboose/commit/2dcbd38c78e9252a31fe4243d64d11e321cd907b))
+* **android:** show the whole order text ([d9d7588](https://github.com/roundhouse-is/caboose/commit/d9d7588d16a6e76f67ac3f5d694470d8ef7a85de))
+* **bills:** say what a bank app gets with no link ([7f74e93](https://github.com/roundhouse-is/caboose/commit/7f74e93fe99581abf81e8935d79ed119eda7584b))
+* **bills:** say what to do before the app opens ([fa44b38](https://github.com/roundhouse-is/caboose/commit/fa44b38e680166f118de2439706b2cc0d5f17adc))
+* **chat:** let tool work outlive its chat safely ([c376400](https://github.com/roundhouse-is/caboose/commit/c3764003e57fce2a4780d776d3f141b6584ee2d2))
+* **folders:** keep the title typed at the start ([0ecdd05](https://github.com/roundhouse-is/caboose/commit/0ecdd05fccddfbb4161b7a0a1f07901b4d631848))
+* **folders:** name the bill, not the turn, on top ([6574f05](https://github.com/roundhouse-is/caboose/commit/6574f053e2a6c419e19d418ab65ff0ddc514a73a))
+* **folders:** one mail can no longer crash reading ([8489c1d](https://github.com/roundhouse-is/caboose/commit/8489c1ded2d54e4f67bba91ed1fe7e6f2da0fc83))
+* **folders:** read forwarded bookings by original ([b8fd02b](https://github.com/roundhouse-is/caboose/commit/b8fd02b8cb8b6dcd0a55c785d58087be8a33d376))
+* **folders:** say a bill comes from its payee ([d72277e](https://github.com/roundhouse-is/caboose/commit/d72277e4c367351e16216dfcf84509ecf8fe7d90))
+* **health:** show order sentence on page card ([a326366](https://github.com/roundhouse-is/caboose/commit/a3263661fcc4e1ca6bdb87fbdead8c0cf531b46b))
+* **ios:** ask for notices at the first due item ([4a4ea96](https://github.com/roundhouse-is/caboose/commit/4a4ea9667b966032c99eeab67f69bbac3a29a489))
+* **ios:** bound Vision when it reads a page ([f0c7d98](https://github.com/roundhouse-is/caboose/commit/f0c7d9864496c0c5610691b397b8bc8967e38c11))
+* **ios:** check tool arguments before the gate ([647a63b](https://github.com/roundhouse-is/caboose/commit/647a63bf75af532f6d9a0370c5f6065e1f8b839c))
+* **ios:** even margins and plain words on Chats ([c8aa0f2](https://github.com/roundhouse-is/caboose/commit/c8aa0f20312cb5dbb610e5dde87ce3f318a18908))
+* **ios:** give the composer room at large text ([dc4afcc](https://github.com/roundhouse-is/caboose/commit/dc4afccaf515342f3ff0d2a265eeec56abdc8345))
+* **ios:** inset the Chats list by the search bar ([d46fca9](https://github.com/roundhouse-is/caboose/commit/d46fca9c8d206feeb09a382d31b891e63c9dab1b))
+* **ios:** keep approval buttons above composer ([d1ffd48](https://github.com/roundhouse-is/caboose/commit/d1ffd48cfc4321a47c70552b02741d49ea88038c))
+* **ios:** keep approval buttons above the composer ([4471df5](https://github.com/roundhouse-is/caboose/commit/4471df55d9bf58250f0ca82d6d3c8f4e74f7cf18))
+* **ios:** keep order buttons in the Your turn card ([9892b95](https://github.com/roundhouse-is/caboose/commit/9892b95a77c808674b9e3f4112f0a8055d584800))
+* **ios:** keep seeded screens out of notice asks ([3e70bf2](https://github.com/roundhouse-is/caboose/commit/3e70bf21c652c2180b336efe52e92cbbbf60c8a3))
+* **ios:** label the composer Message everywhere ([1c3da3c](https://github.com/roundhouse-is/caboose/commit/1c3da3c0e6ddc36fd3cfc726327b2de9cae21bce))
+* **ios:** leave a gap between wrapped buttons ([f85d01b](https://github.com/roundhouse-is/caboose/commit/f85d01bc0610e83c465e62f8de515dbfa7846e80))
+* **ios:** make the reply sheet the one ask ([cea98c4](https://github.com/roundhouse-is/caboose/commit/cea98c4a83e32c0934b6940c053f21d2c39c12bc))
+* **ios:** move chat switches to the chat menu ([025d12d](https://github.com/roundhouse-is/caboose/commit/025d12de77ff7f4c1d947c6ac273f29253f90667))
+* **ios:** name the practice page, wrap find hits ([92a66a7](https://github.com/roundhouse-is/caboose/commit/92a66a7a7715f1917f86e2c29cceb30806468329))
+* **ios:** only add to Photos, never read it ([aa7543a](https://github.com/roundhouse-is/caboose/commit/aa7543a1c56ebceaea93bc27e52940412210a218))
+* **ios:** pulse the checking lamp by the clock ([552ea4e](https://github.com/roundhouse-is/caboose/commit/552ea4e1516aae86bdd85ea283f3fabb7c382a70))
+* **ios:** say what the Your turn count counts ([6422a99](https://github.com/roundhouse-is/caboose/commit/6422a991ddd214118218932ae114ee86fb8c61ad))
+* **ios:** scroll New folder footer at large text ([5ae77b4](https://github.com/roundhouse-is/caboose/commit/5ae77b4bcb223275c7ced21f7f7bcf13749500b8))
+* **ios:** show a scroll cue on sheets ([2228c22](https://github.com/roundhouse-is/caboose/commit/2228c22d56886e16dc34f303f8b9609ed31eb405))
+* **ios:** show Live answers in the body face ([7f77377](https://github.com/roundhouse-is/caboose/commit/7f77377f95b57bc4ffc4f7e7a3ea3945b753a7c0))
+* **ios:** show that the plus sheet scrolls ([6fb810c](https://github.com/roundhouse-is/caboose/commit/6fb810c2dea606f89f389633920e519ccc164415))
+* **ios:** show the whole order text on its sheet ([baf3174](https://github.com/roundhouse-is/caboose/commit/baf31746e2a26d80cc548d3a619865a1a0d8073b))
+* **ios:** take the keyboard down after a send ([409eac5](https://github.com/roundhouse-is/caboose/commit/409eac51d232cca7e42b5b4f0332cb6ecdc18384))
+* **ios:** tell what to do with the code picture ([8c6a6eb](https://github.com/roundhouse-is/caboose/commit/8c6a6ebfe4579fee6493dc349e2dd84f4d102cb7))
+* **mail:** decode entities, drop invisible padding ([9480c52](https://github.com/roundhouse-is/caboose/commit/9480c52ec8f8c0ed5320eb4f1a3b930439ed78a3))
+* **mail:** read HTML mail as the words it shows ([1aeaa12](https://github.com/roundhouse-is/caboose/commit/1aeaa12a35b8caee54a335b4c1fe18b8f948b480))
+* **mail:** read relayed mail by its original ([f98b0e5](https://github.com/roundhouse-is/caboose/commit/f98b0e5288421a9f52eaa597b8f833ff5b564ada))
+* **search:** let SearXNG take its address ([33fb587](https://github.com/roundhouse-is/caboose/commit/33fb587c507518e96220d5980089d936c07ce96b))
+* **shop:** leave parcels and subscriptions out ([76fea17](https://github.com/roundhouse-is/caboose/commit/76fea1735d2809d5003d7e2f63b891b47a0cc2fa))
+* **shop:** let every found order be ticked ([3bce201](https://github.com/roundhouse-is/caboose/commit/3bce2012aca1de85e366570abadda908d83e184f))
+* **shop:** make updates of one order one order ([19ae1ca](https://github.com/roundhouse-is/caboose/commit/19ae1cacc7507926925707759c8618db2a646b3c))
+* **shop:** never sell as a payment service ([2c55953](https://github.com/roundhouse-is/caboose/commit/2c55953b599ca2d6b136e76227916e91a6d16129))
+* **shop:** put the keeping line in the card ([c9da8bd](https://github.com/roundhouse-is/caboose/commit/c9da8bde920876d9e74b546f5365503746ee4fad))
+* **shop:** read mail by the sender Forwarded gives ([a4ea03d](https://github.com/roundhouse-is/caboose/commit/a4ea03dd4d04bbbf5efce140c38ed43afea1732d))
+* **shop:** show keeping and kept on Keep these ([0657fd0](https://github.com/roundhouse-is/caboose/commit/0657fd0ca4bc59dbf94f6a375f875d7e89bf7274))
+* **tools:** let a small server tool fit a window ([4f7fb44](https://github.com/roundhouse-is/caboose/commit/4f7fb44ad45cd9bf7420068d0fe7a610f7676d22))
+
+
+### Performance Improvements
+
+* **android:** find email addresses in linear time ([d6bf653](https://github.com/roundhouse-is/caboose/commit/d6bf6537ec07f442bcf7524debe190b4559afeb5))
+* **android:** load folder mail state off main ([67c7839](https://github.com/roundhouse-is/caboose/commit/67c7839c81eee17328440d2764d40ad7e6802999))
+
 ## [0.12.0](https://github.com/roundhouse-is/caboose/compare/v0.11.0...v0.12.0) (2026-12-19)
 
 
