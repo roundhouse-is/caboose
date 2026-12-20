@@ -155,7 +155,10 @@ nonisolated struct MailServer: MailBackend {
     @concurrent func look(_ criteria: [String], _ limit: Int, cursor: ReadPlan.Cursor?, since: String) async throws -> BackendLook {
         try await open { c in
             try await examine(c, true)
-            let uids = Array(try await c.search(ImapSearch.orCriteria(criteria)).sorted(by: >).prefix(limit))
+            // Up to `limit` for each criterion, as the folders document: one OR search would cap all the words together at `limit`.
+            var found = Set<Int>()
+            for one in criteria.isEmpty ? ["ALL"] : criteria { found.formUnion(try await c.search(one).sorted(by: >).prefix(limit)) }
+            let uids = found.sorted(by: >)
             var out: [Mail] = []
             var plan = ReadPlan.Batcher()
             var pending = uids

@@ -546,7 +546,7 @@ final class FolderUITests: ScreenTest {
                                   "entries": [["kind": "number", "quote": got, "value": "LR-48213", "label": "case", "words": "Repair number"], ["kind": "event", "quote": got, "words": "The shop received the laptop"]]]
         let two: [String: Any] = ["date": at(-1), "from": "service@lindenwerk.example", "name": "Lindenwerk Service", "subject": "Re: Ihre Laptop-Reparatur LR-48213", "messageId": "<linden2@mail.example>", "references": "<linden1@mail.example>", "auth": "pass",
                                   "text": "\(ready) \(pick)", "sort": sort,
-                                  "entries": [["kind": "event", "quote": ready, "words": "The laptop is repaired"], ["kind": "todo", "quote": pick, "words": "Pick up the laptop", "who": "owner", "label": "visit", "last_day": f.string(from: .now + 9 * 86_400)]]]
+                                  "entries": [["kind": "event", "quote": ready, "words": "The laptop is repaired"], ["kind": "todo", "quote": pick, "words": "Pick up the laptop", "who": "owner", "last_day": f.string(from: .now + 9 * 86_400)]]]
         return [one, two].map(Case.init)
     }
     /// German mails, and the page is in English. A model that is not told the person's language answers in that of the mails. For a look in the
@@ -622,8 +622,12 @@ final class FolderUITests: ScreenTest {
         for _ in 0..<10 where !news.exists { app.swipeUp(velocity: .slow); _ = news.waitForExistence(timeout: 2) }
         XCTAssert(news.waitForExistence(timeout: patience), "the new mail is news")
         // The new rows end below the turn.
-        top(); find("Done: ").tap()
-        seen("You did your part. Wait for Tern Repairs")
+        // Each step has its own Done, so the card waits for the others only once the person did all three.
+        for step in ["Back up your files", "Take out the passwords", "Pack the charger"] { top(); find("Done: \(step)").tap() }
+        // The page shows each open step as a card, so with all three done no step of the person is left. The words "You did your part. Wait
+        // for ..." are the app's own for the state, which FolderDaysTests holds; the page does not print them.
+        XCTAssert(button("Done: Pack the charger").waitForNonExistence(timeout: patience), "the last step is done")
+        XCTAssertFalse(button("Done: ").exists, "no step of the person is open")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'It was due by'")).firstMatch.exists, "the promise of an earlier round is no day to wait for")
         let said = try XCTUnwrap(server.chats.last { $0.body.contains("You tell a person where") }?.body)
         XCTAssert(said.contains("(over)") && said.contains("Today: "), "the sentences know today and the days that passed")
@@ -963,10 +967,10 @@ final class FolderUITests: ScreenTest {
         if connect {
             seen("Caboose can look in your mail once a mailbox is connected."); shot("new-2-none\(end)")
             tap("Connect mail"); signIn(); tap("Done")
-            XCTAssert(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'alex@gmail.com'")).firstMatch.waitForExistence(timeout: patience), "the new mailbox is a switch")
+            XCTAssert(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Gmail, alex@gmail.com'")).firstMatch.waitForExistence(timeout: patience), "the new mailbox is a switch")
         }
         shot("new-2\(end)")
-        tap("Next")
+        tap("Look in")
         seen("Step 3 of 3"); seen("How far back?"); shot("new-3\(end)")
         tap("Gather")
         seen("Where it stands")
@@ -987,17 +991,17 @@ final class FolderUITests: ScreenTest {
         seen("Pinecrest asks if they should clean the keyboard too.")
         shot("folder-top\(end)")
         // The numbers to copy stand above the facts.
-        reach("31 mails in 6 conversations"); shot("summary\(end)")
+        seen("31 mails"); reach("31 mails"); shot("summary\(end)")
         let summary = app.staticTexts["Where it stands"].firstMatch, ask = button("Ask about this")
         reach("Ask about this")
         // In the largest text the question can push the panel off the top, which still puts it first.
         if summary.exists { XCTAssertLessThan(summary.frame.minY, ask.frame.minY, "where it stands comes before the question") }
         top()
-        seen("31 mails in 6 conversations")
+        seen("31 mails")
         reach("Show all 6")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Photos of the damage'")).firstMatch.exists, "three conversations at first")
         shot("folder-mails\(end)")
-        top(); reach("hinge.jpg")
+        top(); reach("hinge, In 6 mails")
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'In 6 mails'")).firstMatch.exists, "the photo is one paper")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'logo.png'")).firstMatch.exists, "a logo is no paper")
         shot("folder-papers\(end)")
