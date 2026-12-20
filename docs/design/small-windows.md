@@ -204,9 +204,90 @@ Above 32k, a chat starts with every tool on offer, the servers included, wheneve
 
 Built as described [above](#what-was-decided-and-built). The recommendation was: option 1 and option 2 first: they are fixes, they keep the head as it is, and the 4k chat is broken without them. Then option 3 for windows up to 32k, built only if the two message sets show that calls through `use_tool` are right about as often as native calls. Option 4 for large windows follows from option 3 at little cost.
 
+## Option 3 and the decision model, measured
+
+Five ways to get a tool into a chat, run against the gateway at 8k and 32k with the texts of the app from before options 1 and 2 (base of 4 and 7 tools, 28 built-in tools and 6 invented server tools). `more_tools` is in every arm.
+
+| Arm | What it does |
+|---|---|
+| 1 Sensor on | Today: the decision model is asked before the first round (`Sensor`, 24 candidates, 0.6 and 0.1), what it picks joins the block |
+| 2 Sensor off | Base and `more_tools` only; an asked tool joins the block |
+| 3 Frozen | Option 3: the block never changes; `more_tools` answers with the minimal schema, the model calls it through `use_tool` |
+| 4 Task search | As 2, and `more_tools` also takes a `task`; the decision model answers which tools fit |
+| 5 Task search, rerank | As 4, with one `/v1/rerank` call over the tool lines |
+
+How it was run:
+
+- Chat model `auto`, decision model `decision`. One request at a time, 6,340 in all. Tool calls were recorded, not run, and answered with a fixed short result, up to 5 rounds.
+- The original Set 1 and Set 2 were not found in the tree or its history. Set B is new and follows Set 2: 56 messages in 12 languages, 44 that need a tool (38 built-in outside the base, 6 of invented servers) and 12 plain chat; 31 follow one or two unrelated turns, which were sent first. Set A is 64 lines of `mode-sentences.json`: the 52 that want a phone tool or the web (42 of them `web_search`, which is in the base) and 12 plain.
+- Each chat had its own id in the system prompt, so no chat could reuse another's cache.
+- Set B was run twice to show the spread. "Unused" counts tools added to the block and never called.
+
+Right tool within 5 rounds, Set B, run 1 and run 2:
+
+| Arm | 8k right of 44 | 8k plain without a call | 8k unused added | 8k cached, follow-ups | 32k right of 44 | 32k plain without a call | 32k unused added | 32k cached, follow-ups | Prompt tokens, all requests, 8k and 32k |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 Sensor on | 43, 41 | 11 | 13 of 59 | 85%, 87% | 40, 41 | 12 | 15 of 56 | 87%, 90% | 250k, 391k |
+| 2 Sensor off | 42, 37 | 11 | 1 of 45 | 68%, 66% | 42, 42 | 12 | 3 of 44 | 52%, 52% | 302k, 471k |
+| 3 Frozen | 34, 36 | 11 | 0 of 30 | 96%, 95% | 38, 40 | 11 | 0 of 36 | 98%, 98% | 288k, 474k |
+| 4 Task search | 39, 38 | 11 | 0 of 42 | 59%, 52% | 41, 42 | 11 | 3 of 43 | 52%, 53% | 300k, 475k |
+| 5 Task search, rerank | 38, 36 | 11 | 0 of 42 | 74%, 74% | 42, 42 | 12 | 3 of 45 | 53%, 52% | 305k, 487k |
+
+Set A:
+
+| Arm | 8k right of 52 | 8k plain of 12 | 8k unused added | 8k cached, follow-ups | 32k right of 52 | 32k plain of 12 | 32k unused added | 32k cached, follow-ups |
+|---|---|---|---|---|---|---|---|---|
+| 1 Sensor on | 40 | 10 | 49 of 67 | 96% | 46 | 12 | 100 of 114 | 97% |
+| 2 Sensor off | 43 | 10 | 0 of 21 | 84% | 45 | 12 | 0 of 11 | 88% |
+| 3 Frozen | 41 | 12 | 0 of 12 | 97% | 43 | 12 | 0 of 9 | 98% |
+| 4 Task search | 41 | 10 | 1 of 19 | 79% | 45 | 12 | 0 of 11 | 88% |
+| 5 Task search, rerank | 40 | 10 | 0 of 18 | 89% | 46 | 12 | 0 of 11 | 88% |
+
+The decision model, Set B and A:
+
+| Measure | 8k | 32k |
+|---|---|---|
+| Added time per turn, batched (one request, 25 questions), median and p90 | 1.12 s, 1.15 s | 1.13 s, 1.16 s |
+| The same questions one request each, 8 turns | 4.6 s median | not run |
+| Turns over the 3 s limit | 0 | 0 |
+| Set B: turns where it picked the needed tool, run 1 | 36 of 44 | 33 of 44 |
+| Set B: `more_tools` still asked in the turn, run 1 | 8 | 7 |
+| Cached share of the first request after a Sensor add, chats with earlier turns | 20% and 10% (n 25) | 0% (n 25) |
+| The same when it added nothing | 90% (n 6) | 94% (n 6) |
+| Cached share of the next chat request, with a pre-pass before it and without, 4 pairs | 89% to 91% both | not run |
+| Asked `more_tools` by itself, Set B run 1, arms 1 to 5 | 8, 43, 28, 40, 40 | 7, 41, 35, 40, 41 |
+
+At 8k, `maps_open`, `reminder_add` and `research` are not among the 24 candidates, so the decision model can never pick them there.
+
+Calibration, with `what-if eval` on the Sensor questions of 120 messages (3,000 answers per window, replayed from recorded answers):
+
+| | 8k | 32k |
+|---|---|---|
+| Brier, all questions | 0.027 | 0.026 |
+| ECE, all questions | 0.027 | 0.021 |
+| Brier and ECE of `needs_tools` alone | 0.062, 0.175 | 0.064, 0.177 |
+| Least confidence for 99% right | 0.75 (a yes at 0.875) | 0.60 (a yes at 0.80) |
+| Needed tool picked, of those among the candidates, at 0.6, 0.8, 0.875 | 46, 46, 43 of 46 | 43, 43, 40 of 43 |
+| Other tools picked at 0.6, 0.8, 0.875 | 67, 34, 23 | 70, 21, 9 |
+
+Re-scored from the recorded answers, so it changes the picks and not the chat that followed. For task search the same holds: at 0.8 the `task` answer found the needed tool 65 times of 100 with 11 others, against 67 with 25 at 0.6.
+
+`what-if lint` on the questions the app sends: the `needs_tools` question and the template pass. It flags the tool texts the template quotes: Q005, negative wording, for `web_fetch` ("without asking"), `browser_read` and `browser_type`, with the advice to rephrase as a positive statement; and, as a model check at 8k, S001 for `device_info` ("Battery level, charging state and network"), with the advice to split a compound check into single questions.
+
+### What the numbers say
+
+- No arm was right clearly more often than the others, apart from one. The same arm moved by up to 5 messages between two runs of Set B, which is as large as most differences between arms.
+- The frozen block was right less often at 8k: 34 and 36 of 44, against 41 to 43 with the Sensor. The model more often answered without a call, and 3 times per window it put `more_tools` inside `use_tool`. At 32k the gap closed to 38 and 40 against 40 to 42.
+- The frozen block kept the cache: 95% to 98% of each follow-up came from it, against 52% to 68% where the block grows within a turn. The Sensor costs the cache in the other place: the first request after it adds a tool read 0% to 20% from the cache, against 90% to 94% when it added nothing.
+- The Sensor saves a round in most tool turns and about a sixth of the prompt tokens on Set B. Where the base already has the tool, as for the web questions of Set A, it mostly adds tools that are never called: 49 of 67 at 8k and 100 of 114 at 32k.
+- The pre-pass takes about 1.1 s per turn and is already one batched request; one request per question would take 4.6 s. It did not slow the next chat request or take its cache.
+- Task search changed nothing that could be measured: the model almost always sent tool names along with the task, and used a task alone 2 times in all.
+- The decision model is well calibrated overall. A yes at 0.8 instead of 0.6 kept every needed pick and halved or better the needless ones.
+- The counts per arm and window are 44 to 52 messages, so a difference of a few messages says little.
+
 ## Open questions for the owner
 
-Answered: questions 3 and 4 yes (built). Question 2: below the window where the smallest base and one tool fit, a chat carries its base and no `more_tools`, about 2,925 here. Question 1 waits for the measurement of option 3.
+Answered: questions 3 and 4 yes (built). Question 2: below the window where the smallest base and one tool fit, a chat carries its base and no `more_tools`, about 2,925 here. Question 1: see [option 3, measured](#option-3-and-the-decision-model-measured).
 
 
 1. Is a generic `use_tool` acceptable as the way to call a tool that joined later, if the message sets show no loss? It trades the per-tool grammar for a head that never changes.
