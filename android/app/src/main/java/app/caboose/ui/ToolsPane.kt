@@ -43,7 +43,7 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
         ScreenBar("Permissions")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (autoMode) Panel(border = C.amber) { Text("Auto mode is on. Everything under Asks first runs without asking.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
-            listOf("auto" to "Runs by itself", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
+            listOf("auto" to "Acts without asking", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
                 val names = audit[lv].orEmpty()
                 Section("$title · ${names.size}", modifier = Modifier.padding(top = 10.dp))
                 if (names.isEmpty()) Text("None", style = T.small, color = C.text3)
@@ -58,14 +58,14 @@ fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode:
 }
 
 /** What a level means, in the words of the list and the detail page. Null: the tools of a group differ. */
-fun levelWord(level: String?) = when (level) { null -> "Mixed"; "auto" -> "Runs by itself"; "ask" -> "Asks first"; else -> "Off" }
+fun levelWord(level: String?) = when (level) { null -> "Some on, some off"; "auto" -> "Acts without asking"; "ask" -> "Asks first"; else -> "Off" }
 
 /** One choice for [count] tools. With null nothing is picked, and each tool keeps what it has until something is. */
 @Composable
 fun LevelPicker(level: String?, count: Int, onLevel: (String) -> Unit) {
     val them = if (count == 1) "it" else "them"
     Segmented(ToolLevels.levels.map(::levelWord), level?.let(::levelWord).orEmpty()) { w -> onLevel(ToolLevels.levels.first { levelWord(it) == w }) }
-    Text(when (level) { null -> "Mixed. Each one keeps its own setting until you pick one here for all."; "auto" -> "Caboose uses $them without asking."; "ask" -> "Caboose asks in the chat each time."; else -> "Caboose does not use $them." }, style = T.small, color = C.text2)
+    Text(when (level) { null -> "Some are on and some are off. Each one keeps its own setting until you pick one here for all."; "auto" -> "Caboose uses $them without asking."; "ask" -> "Caboose asks in the chat each time."; else -> "Caboose does not use $them." }, style = T.small, color = C.text2)
 }
 
 /** What each single tool is set to, behind one line, for those who want them apart. */
@@ -82,7 +82,6 @@ private val LEVEL_BESIDE = 270.dp
 @Composable
 fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (picked) C.surface2 else C.bg).focusRing(CardShape).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Lamp(when (level) { "auto" -> C.green; "off" -> C.text3; else -> C.amber }, 10.dp)
         // Under the name where the row is narrow for both.
         BoxWithConstraints(Modifier.weight(1f)) {
             val under = bigText() || maxWidth < LEVEL_BESIDE

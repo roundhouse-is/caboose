@@ -152,12 +152,12 @@ final class AuditShotsUITests: ScreenTest {
         XCTAssert(settingsBtn.waitForExistence(timeout: patience))
         settingsBtn.tap()
         seen("Server")
-        seen("Models")
+        seen("Connections")
+        seen("What Caboose may do")
         shot("settings", theme: theme, size: size)
 
-        scrollTap("What Caboose may do")
-        seen("In Connections")
-        seen("Web search")
+        tap("What Caboose may do")
+        seen("Auto mode")
         shot("tools", theme: theme, size: size)
 
         // 3. Chats list with temporary dashed row, marked row, unseen dot, and folder label.
@@ -265,6 +265,7 @@ final class AuditShotsUITests: ScreenTest {
 
         // 11. Settings Connections and Web search.
         relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
+        tap("Connections")
         let alexRow = button(containing: "alex@example.com")
         scrollTo(alexRow, name: "alex@example.com")
         shot("settings-connections", theme: theme, size: size)

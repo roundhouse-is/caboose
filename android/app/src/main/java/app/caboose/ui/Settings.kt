@@ -193,9 +193,9 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                     else -> plural(sites.size, "site")
                 }
                 Section("Browser", SettingsQuiet.state(browserState)) { BrowserSettings() }
-                if (ScreenLane.available) Section("Screen control", onReturn { ScreenLane.state(ctx) }, open = { ScreenLane.open(ctx) }) { ScreenLane.SettingsRow() }
+                if (ScreenLane.available) Section("Control this screen", onReturn { ScreenLane.state(ctx) }, open = { ScreenLane.open(ctx) }) { ScreenLane.SettingsRow() }
             }
-            Section("Python", SettingsQuiet.state(onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" })) { PythonSettings() }
+            Section("Run code", SettingsQuiet.state(onReturn { if (PyRuntime(ctx.applicationContext).installed()) "Installed" else "Not installed" })) { PythonSettings() }
 
             Section("Suggestions", SettingsQuiet.state(if (s.suggestionsOn) "On" else "Off")) {
                 SwitchRow(

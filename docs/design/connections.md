@@ -144,7 +144,7 @@ When a chat could have used a connection that is not set up, one quiet suggestio
 
 | Case | What happens |
 |---|---|
-| Nothing set up | Server On, Web search On "Built in, no account", Memory "On this phone" with **Use Nowledge Mem**, Mail **Set up**, Other services: one line and **Add a service**, This phone with its states. The list is never empty and nothing is red |
+| Nothing set up | Server On, Web search On "Built in, no account", Memory "On this phone" (on iPhone the row only opens its page, where **Use Nowledge Mem** is; one way in, no second button), Mail **Set up**, Other services: one line and **Add a service**, This phone with its states. The list is never empty and nothing is red |
 | The model list has not loaded | Nothing is hidden. Rows that need tools show as usual |
 | The server's models cannot use tools | Web search and Mail are not shown. Memory stays: Mem also gives the context of a new chat. Other services stays, with one line: "Your server's models cannot use tools, so services are not used." |
 | Offline | Rows show the last state they knew, with the line "Not checked since 14:02". Nothing turns red only because the phone is offline. A tap still opens the page |

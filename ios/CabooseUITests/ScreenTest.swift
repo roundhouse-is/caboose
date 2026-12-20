@@ -99,6 +99,10 @@ import XCTest
     }
     /// Opens "Add mail" from Settings > Connections (works when Mail is empty or already has a mailbox).
     func openAddMail(_ file: StaticString = #filePath, _ line: UInt = #line) {
+        let connections = button("Connections")
+        if connections.waitForExistence(timeout: 2), connections.isHittable {
+            connections.tap()
+        }
         let b = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Add mail'")).firstMatch
         for _ in 0..<8 { if b.waitForExistence(timeout: 2), b.isHittable { break }; app.swipeUp() }
         XCTAssert(b.waitForExistence(timeout: patience), "Add mail is not on the screen", file: file, line: line)
@@ -120,7 +124,7 @@ import XCTest
         let target = b ?? q.allElementsBoundByIndex.last ?? q.firstMatch
         XCTAssert(target.exists && target.isHittable, "Sheet Done is not on the screen", file: file, line: line)
         target.tap()
-        let settingsDone = app.navigationBars["Settings"].buttons["Done"].firstMatch
+        let settingsDone = app.buttons["Done"].firstMatch
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: settingsDone)], timeout: patience), .completed, "Settings did not return", file: file, line: line)
     }
     /// The address input on Add an account (matches either textView when vertical-wrapping or textField).
@@ -145,7 +149,12 @@ import XCTest
     /// The system asks before it shows the page. The stand-in says yes on that page at once.
     func allowTheBrowser() { allow("Continue") }
     func openSettings() {
-        tapFirst(app.navigationBars.buttons.firstMatch, until: button("Settings"))
-        tap("Settings")
+        let gear = app.navigationBars.buttons["Settings"].firstMatch
+        if gear.waitForExistence(timeout: 5), gear.isHittable {
+            gear.tap()
+        } else {
+            tap("Settings")
+        }
+        XCTAssert(button("Server").waitForExistence(timeout: patience), "Settings did not open")
     }
 }

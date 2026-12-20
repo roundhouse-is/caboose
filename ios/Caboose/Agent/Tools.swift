@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated enum Permission: String, Codable, CaseIterable {
     case auto, ask, off
-    var word: String { switch self { case .auto: "Automatic"; case .ask: "Asks first"; case .off: "Off" } }
+    var word: String { switch self { case .auto: "Acts without asking"; case .ask: "Asks first"; case .off: "Off" } }
 }
 
 /// One call of a tool and how it went. It is stored with the answer.

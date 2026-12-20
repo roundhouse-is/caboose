@@ -603,7 +603,7 @@ struct RootView: View {
             if now == .active, app.link == .ok { app.research.wake() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan(); await router.askNoticesIfDue() } }
             #if DEBUG
-            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats" || Debug.tripSeeds.contains(Debug.navSeed ?? "")
+            let seededPages = Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.navSeed == "chats" || Debug.tripSeeds.contains(Debug.navSeed ?? "") || Debug.shellSeed != nil
             #else
             let seededPages = false
             #endif

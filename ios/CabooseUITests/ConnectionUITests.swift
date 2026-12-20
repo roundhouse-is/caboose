@@ -10,6 +10,7 @@ final class ConnectionUITests: ScreenTest {
         server.add(.call("home__lights_set", #"{"room":"Hall"}"#), .words("The light is on."), .call("home__lights_set", #"{"room":"Attic"}"#), .words("Please sign in again."), .call("home__lights_set", #"{"room":"Attic"}"#), .words("The attic is lit."))
         open()
         openSettings()
+        tap("Connections")
         tap("Add a service")
         write(home.url, into: app.textFields["Address"])
         write("Home", into: app.textFields["Name"])

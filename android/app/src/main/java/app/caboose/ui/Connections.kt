@@ -162,7 +162,7 @@ fun ConnectionRow(
             Box(Modifier.padding(top = 6.dp)) { ConnectionLamp(row.state, row.checking) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(row.name, style = nameStyle, color = C.text)
-                Text(row.tag.uppercase(), style = T.label, color = tagColor)
+                Text(row.tag, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tagColor)
                 if (row.line.isNotBlank()) {
                     Text(row.line, style = T.small, color = lineColor, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
@@ -184,7 +184,7 @@ fun ConnectionRow(
             if (row.action != null) {
                 RowActionButton(row.action, onClick = onAction ?: onClick)
             } else {
-                Text(row.tag.uppercase(), style = T.label, color = tagColor)
+                Text(row.tag, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = tagColor)
                 Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
             }
         }

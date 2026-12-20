@@ -1,159 +1,215 @@
 import SwiftUI
 
+enum SettingsPage: Hashable {
+    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about
+}
+
+/// The top of Settings: the same eight rows on both phones. Each row opens a page.
 struct SettingsView: View {
     /// Apple asks for the policy inside the app as well as on the page in the store.
     static let privacy = URL(string: "https://caboose.roundhouse.is/privacy/")!
     var focus: ConnectionsFocus? = nil
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-    @State private var signOut = false
-    @State private var power: PowerSheet?
-    @State private var pushSearch = false
+    @State private var path: [SettingsPage] = []
     private enum ConnectionsSheet: Identifiable {
         case mail, service
         var id: Self { self }
     }
     @State private var connSheet: ConnectionsSheet?
-    @State private var works = false
+
+    static func connectionsNeed(_ app: AppModel) -> Int {
+        var n = 0
+        for box in app.mail.all where box.read || box.send {
+            if box.kind == .oauth && !app.mail.hasCredential(box) { n += 1; continue }
+            switch box.state {
+            case .failed(.signInAgain), .failed(.needsAppPassword), .failed(.appPasswordsOff): n += 1
+            default: break
+            }
+        }
+        for c in app.connections.all where c.on {
+            let st = app.connections.signIns.status(c.id).state
+            if st == .signIn || st == .fault { n += 1 }
+        }
+        return n
+    }
+
+    static func input(_ app: AppModel) -> SettingsRows.Input {
+        let s = app.settings
+        let server: String
+        if s.servers.isEmpty { server = "Not set up" }
+        else if s.servers.count > 1 { server = "\(s.servers.count) servers" }
+        else {
+            let name = app.service?.name ?? app.ownName(s.main) ?? Address.host(s.main.url)
+            server = "\(name), \(app.link == .down || app.link == .refused ? "not answering" : "connected")"
+        }
+        let health = app.store.everyFolder.contains { $0.isHealth }
+        let lockState = AppLock.settingsState(canLock: app.lock.canUseDeviceLock, on: s.lockOn)
+        let voiceShown = app.caps.speak || app.caps.hear
+        let voiceLine = app.settings.phoneSpeaks || !app.caps.speak ? "This iPhone" : (app.voice.isEmpty ? "Heart" : app.voice)
+        let short = app.backups.short
+        let backup: String
+        if !short.isEmpty { backup = short }
+        else if let last = app.backups.state.last {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
+            backup = f.string(from: last.at)
+        } else { backup = "Not backed up" }
+        let look: String = switch s.look { case .system: "System"; case .light: "Light"; case .dark: "Dark" }
+        return SettingsRows.Input(
+            platform: "iphone", hasServer: !s.servers.isEmpty, server: server,
+            connectionsNeed: connectionsNeed(app), tools: app.caps.tools, autoMode: s.autoMode,
+            instructionsSet: !s.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            voice: voiceShown, voiceLine: voiceLine, look: look, backup: backup,
+            healthFolder: health, lockState: lockState, skills: app.skilled(), suggestions: true,
+            browser: app.caps.tools, bank: false, replyHelp: false, calls: false, callsNeed: false,
+            screenControl: false, python: false, about: true
+        )
+    }
+
+    static func result(_ app: AppModel) -> SettingsResult { SettingsRows.result(input(app)) }
+    static func modelValue(for job: Job, model: String, title: String) -> String { ServerSettingsPage.modelValue(for: job, model: model, title: title) }
 
     var body: some View {
         @Bindable var app = app
-        NavigationStack {
-            ScrollViewReader { proxy in
-                Form {
+        let result = Self.result(app)
+        NavigationStack(path: $path) {
+            List {
+                ForEach(result.top) { e in
                     Group {
-                        servers
-
-                        Section {
-                            ForEach(Job.allCases.filter(shown)) { job in
-                                NavigationLink { ModelPicker(job: job) } label: { row(job) }
-                                if job == .chat { ModelCheckRow(); spares }
-                            }
-                            if let lacking = app.lacking { missingRow(lacking) }
-                        } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }.id("models")
-
-                        ConnectionsSection(onAddMail: { connSheet = .mail }, onAddService: { connSheet = .service })
-
-                        ListenSection()
-                        VoiceSection()
-
-                        if app.caps.tools {
-                            Section {
-                                Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
-                                if app.skilled() { NavigationLink { SkillsView() } label: { valueRow("Skills", SettingsQuiet.state({ let n = app.skills.ready.count; return n == 0 ? "None" : "\(n) on" }())) } }
-                                NavigationLink { ToolsView() } label: { Text("What Caboose may do").voice(.body) }
-                            } header: { head("Tools") } footer: { foot("Auto mode grants every approval until you turn it off.") }
+                        switch e.id {
+                        case "server": NavigationLink(value: SettingsPage.server) { settingsRow(e) }
+                        case "connections": NavigationLink(value: SettingsPage.connections) { settingsRow(e) }
+                        case "may-do": NavigationLink(value: SettingsPage.mayDo) { settingsRow(e) }
+                        case "instructions": NavigationLink(value: SettingsPage.instructions) { settingsRow(e) }
+                        case "voice": NavigationLink(value: SettingsPage.voice) { settingsRow(e) }
+                        case "look": NavigationLink(value: SettingsPage.look) { settingsRow(e) }
+                        case "backup": NavigationLink(value: SettingsPage.backup) { settingsRow(e) }
+                        case "lock": NavigationLink(value: SettingsPage.lock) { settingsRow(e) }
+                        case "more": NavigationLink(value: SettingsPage.more) { settingsRow(e) }
+                        default: EmptyView()
                         }
-
-                    if app.caps.tools {
-                        BrowserSettingsSection()
                     }
-
-                    Section {
-                        NavigationLink { LanguagePicker() } label: { valueRow("Language", app.settings.language.isEmpty ? "As the iPhone" : app.settings.spoken) }
-                        TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
-                    } header: { head("Instructions") } footer: { foot("Used in chats you start from now on.") }
-
-                    LockSettingsSection()
-
-                    Section {
-                        if type.isAccessibilitySize {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Suggestions").voice(.body)
-                                Toggle("Suggestions", isOn: $app.settings.suggestionsOn)
-                                    .labelsHidden()
-                                    .tint(Ink.green)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityElement(children: .combine)
-                            .id("suggestions")
-                        } else {
-                            Toggle(isOn: $app.settings.suggestionsOn) {
-                                Text("Suggestions").voice(.body)
-                            }
-                            .tint(Ink.green)
-                            .id("suggestions")
-                        }
-                    } header: { head("Suggestions") } footer: { foot("Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.") }
-
-                    Section {
-                        ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
-                    } header: { head("Look") }
-
-                    Section { NavigationLink { BackupView() } label: { let s = app.backups.short; if s.isEmpty { Text("Back up or restore").voice(.body) } else { valueRow("Back up or restore", s) } } } header: { head("Backup") } footer: { foot(app.backups.state.last == nil ? "Your chats are on this iPhone only. No iCloud backup has them." : "No iCloud backup has your chats.") }
-
-                    Section {
-                        valueRow("Version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                        if let l = app.last {
-                            valueRow("Last answer", l.model)
-                            valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
-                        }
-                        if app.ear.can != .no { NavigationLink { EarCredits() } label: { Text("Credits").voice(.body) } }
-                        Link("Privacy policy", destination: Self.privacy).voice(.body, Ink.redText)
-                    } header: { head("About") }
+                    .listRowBackground(Ink.surface)
                 }
-                .listRowBackground(Ink.surface)
-                }
-                .tint(Ink.soft)
-                .scrollContentBackground(.hidden).grounded()
-                .toolbarTitleDisplayMode(.inline).navigationTitle("Settings")
-                .toolbar {
-                    ToolbarItem(placement: .principal) { Text("SETTINGS").voice(.display(24)).accessibilityLabel("Settings") }
-                    ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.tint(Ink.button) }
-                }
-                .navigationDestination(isPresented: $pushSearch) { SearchView() }
-                .sheet(item: $connSheet) { sheet in
-                    switch sheet {
-                    case .mail:
-                        #if DEBUG
-                        AddMailView(seed: Debug.mailAddSeed)
-                        #else
-                        AddMailView()
-                        #endif
-                    case .service:
-                        AddServerView { _ in }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+            .navigationTitle("Settings").toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) }
+            }
+            .navigationDestination(for: SettingsPage.self) { page in
+                Group {
+                    switch page {
+                    case .server: ServerSettingsPage()
+                    case .connections: ConnectionsSection(onAddMail: { connSheet = .mail }, onAddService: { connSheet = .service })
+                    case .search: SearchView()
+                    case .mayDo: ToolsView()
+                    case .instructions: InstructionsPage()
+                    case .voice: VoiceSettingsPage()
+                    case .look: LookPage()
+                    case .backup: BackupView()
+                    case .more: MoreSettingsView()
+                    case .skills: SkillsView()
+                    case .suggestions: SuggestionsPage()
+                    case .browser: BrowserSettingsPage()
+                    case .lock: LockPage()
+                    case .about: AboutPage()
                     }
                 }
-                .sheet(isPresented: $works) { ReadySheet { works = false } }
-                .onAppear {
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
+            }
+            .sheet(item: $connSheet) { sheet in
+                switch sheet {
+                case .mail:
                     #if DEBUG
-                    if let seed = Debug.probeSeed, focus == nil {
-                        let doneLarge = seed == "done" && type.isAccessibilitySize
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                            if doneLarge { proxy.scrollTo("probe-row", anchor: .bottom) }
-                            else { proxy.scrollTo("models", anchor: .top) }
-                        }
-                    }
+                    AddMailView(seed: Debug.mailAddSeed)
+                    #else
+                    AddMailView()
                     #endif
-                    guard let focus else { return }
-                    switch focus {
-                    case .connections:
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                            proxy.scrollTo("connections", anchor: UnitPoint(x: 0.5, y: 0.15))
-                        }
-                    case .search:
-                        pushSearch = true
-                    case .mailAdd:
-                        connSheet = .mail
-                    case .suggestions:
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                            proxy.scrollTo("suggestions", anchor: .center)
-                        }
-                    case .browser:
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                            proxy.scrollTo("browser", anchor: .top)
-                        }
-                    }
+                case .service:
+                    AddServerView { _ in }
+                }
+            }
+            .onAppear {
+                #if DEBUG
+                if Debug.probeSeed != nil, focus == nil { path = [.server]; return }
+                #endif
+                guard let focus else { return }
+                switch focus {
+                case .connections: path = [.connections]
+                case .search: path = [.connections, .search]
+                case .mailAdd: connSheet = .mail
+                case .suggestions: path = [.more, .suggestions]
+                case .browser: path = [.more, .browser]
                 }
             }
         }
         .task {
             #if DEBUG
-            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.probeSeed != nil { return }
+            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.probeSeed != nil || Debug.shellSeed != nil { return }
             #endif
             await app.refresh()
         }
+        .presentationBackground(Ink.ground)
+    }
+}
+
+/// One of the settings rows: the name, and the state on the right, or under it when the text is large.
+func settingsRow(_ e: SettingsEntry) -> some View { SettingsRowView(e: e) }
+
+private struct SettingsRowView: View {
+    let e: SettingsEntry
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let stacked = VStack(alignment: .leading, spacing: 2) {
+            Text(e.title).voice(.body)
+            if !e.value.isEmpty { Text(e.value).voice(.small, e.amber ? Ink.amberText : Ink.faint) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // At the largest text every row keeps its value under its name, so the values stay in one column.
+        Group {
+            if type.isAccessibilitySize { stacked } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(e.title).voice(.body).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 12)
+                        if !e.value.isEmpty { Text(e.value).voice(.small, e.amber ? Ink.amberText : Ink.faint).lineLimit(1).fixedSize(horizontal: true, vertical: false) }
+                    }
+                    stacked
+                }
+            }
+        }
+        .frame(minHeight: 44).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The server and its models, and signing out.
+struct ServerSettingsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var signOut = false
+    @State private var power: PowerSheet?
+    @State private var works = false
+
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Group {
+                servers
+
+                Section {
+                    ForEach(Job.allCases.filter(shown)) { job in
+                        NavigationLink { ModelPicker(job: job) } label: { row(job) }
+                        if job == .chat { ModelCheckRow(); spares }
+                    }
+                    if let lacking = app.lacking { missingRow(lacking) }
+                } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }.id("models")
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Server")
+        .sheet(isPresented: $works) { ReadySheet { works = false } }
     }
 
     @ViewBuilder private var servers: some View {
@@ -192,7 +248,6 @@ struct SettingsView: View {
             .tint(Ink.green)
         }
     }
-    /// Said once when chats run on a plan that can do nothing else, and nobody else does it. It is a suggestion in the ledger and can be declined.
     @ViewBuilder private func missingRow(_ words: String) -> some View {
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
         let ctx = SuggestionContext(suggestionsEnabled: app.settings.suggestionsOn, relevant: true, alreadySetUp: false, canWork: true, isNewestAnswer: true, hasCompletedFirstAnswer: true, temporary: false, surface: .chat)
@@ -227,9 +282,131 @@ struct SettingsView: View {
         if job == .research {
             return app.showsResearchModel
         }
-        // Where there are several, a job that only one of them can do has to be found to be given away.
         if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }
         return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
+    }
+}
+
+private struct InstructionsPage: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Section {
+                NavigationLink { LanguagePicker() } label: { valueRow("Language", app.settings.language.isEmpty ? "As the iPhone" : app.settings.spoken) }
+                TextField("How should Caboose answer?", text: $app.settings.instructions, prompt: Text("How should Caboose answer?").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit(3...8)
+            } header: { head("Your instructions") } footer: { foot("Used in chats you start from now on.") }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Your instructions")
+    }
+}
+
+private struct VoiceSettingsPage: View {
+    var body: some View {
+        List {
+            ListenSection()
+            VoiceSection()
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .settingsPage("Voice")
+    }
+}
+
+private struct LookPage: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        Form {
+            Section {
+                ChoiceRow("Appearance", [(Settings.Look.system, "System"), (.light, "Light"), (.dark, "Dark")], app.settings.look) { app.settings.look = $0 }
+            } header: { head("Look") }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Look")
+    }
+}
+
+private struct SuggestionsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Section {
+                if type.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Suggestions").voice(.body)
+                        Toggle("Suggestions", isOn: $app.settings.suggestionsOn).labelsHidden().tint(Ink.green)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Toggle(isOn: $app.settings.suggestionsOn) { Text("Suggestions").voice(.body) }.tint(Ink.green)
+                }
+            } header: { head("Suggestions") } footer: { foot("Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.") }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Suggestions")
+    }
+}
+
+private struct BrowserSettingsPage: View {
+    var body: some View {
+        List { BrowserSettingsSection() }
+            .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+            .settingsPage("Browser")
+    }
+}
+
+private struct LockPage: View {
+    var body: some View {
+        List { LockSettingsSection() }
+            .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+            .settingsPage("Lock")
+    }
+}
+
+private struct AboutPage: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        List {
+            Section {
+                valueRow("Version", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                if let l = app.last {
+                    valueRow("Last answer", l.model)
+                    valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
+                }
+                if app.ear.can != .no { NavigationLink { EarCredits() } label: { Text("Credits").voice(.body) } }
+                Link("Privacy policy", destination: SettingsView.privacy).voice(.body, Ink.redText)
+            } header: { head("About") }
+            .listRowBackground(Ink.surface)
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .settingsPage("About")
+    }
+}
+
+private struct MoreSettingsView: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let result = SettingsView.result(app)
+        List {
+            ForEach(result.more) { e in
+                Group {
+                    switch e.id {
+                    case "skills": NavigationLink { SkillsView() } label: { settingsRow(e) }
+                    case "suggestions": NavigationLink { SuggestionsPage() } label: { settingsRow(e) }
+                    case "browser": NavigationLink { BrowserSettingsPage() } label: { settingsRow(e) }
+                    case "lock": NavigationLink { LockPage() } label: { settingsRow(e) }
+                    case "about": NavigationLink { AboutPage() } label: { settingsRow(e) }
+                    default: EmptyView()
+                    }
+                }
+                .listRowBackground(Ink.surface)
+            }
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .settingsPage("More settings")
     }
 }
 
@@ -261,7 +438,7 @@ func valueRow(_ name: String, _ value: String, under: String = "", note: String?
 extension View {
     /// A page of Settings under the first one.
     func settingsPage(_ title: String) -> some View {
-        tint(Ink.soft).scrollContentBackground(.hidden).grounded().navigationTitle(title).toolbarTitleDisplayMode(.inline)
+        tint(Ink.soft).scrollContentBackground(.hidden).groundedFlush().navigationTitle(title).toolbarTitleDisplayMode(.inline)
     }
 }
 
@@ -346,7 +523,7 @@ struct ModelPicker: View {
                 if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
             } header: { if several { head("Model") } }
         }
-        .listSectionSpacing(8).scrollContentBackground(.hidden).grounded()
+        .listSectionSpacing(8).scrollContentBackground(.hidden).groundedFlush()
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
         // One without a job is not asked by itself, so it is when somebody wants to give it one.
         .task(id: place.id) { if several, list == nil { await app.refresh(place) } }
@@ -452,7 +629,7 @@ private struct ModelCheckRow: View {
                         busy = false
                     }
                 }
-                .buttonStyle(WordButton(color: Ink.text)).disabled(busy).target().accessibilityAddTraits(.isButton)
+                .buttonStyle(OutlineButton()).disabled(busy).accessibilityAddTraits(.isButton)
                 if let check {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(check.lines, id: \.self) { Text($0).voice(.body).foregroundStyle(Ink.text).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }

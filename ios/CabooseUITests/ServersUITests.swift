@@ -8,7 +8,7 @@ final class ServersUITests: ScreenTest {
         studio = try StandIn(models: #"{"data":[{"id":"draw","modality":"image_generation"},{"id":"big-70b","modality":"text"}]}"#)
         studio.on("/v1/images/generations") { _ in .json(200, #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}"#) }
         open()
-        openSettings()
+        openSettings(); tap("Server")
         add(size)
     }
     private func add(_ size: String = "") {
@@ -51,7 +51,7 @@ final class ServersUITests: ScreenTest {
         XCTAssert(app.buttons["Draw again"].waitForExistence(timeout: patience))
         XCTAssert(studio.paths.contains("/v1/images/generations") && !server.paths.contains("/v1/images/generations") && studio.chats.isEmpty)
 
-        openSettings()
+        openSettings(); tap("Server")
         tap("Image model")
         seen("Same server")
         keep("job")

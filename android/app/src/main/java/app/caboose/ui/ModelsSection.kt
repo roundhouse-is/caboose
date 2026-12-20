@@ -151,7 +151,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
             TextAction(when { missing.startsWith("Voice") -> "Add voice"; "voice" in missing -> "Add pictures and voice"; else -> "Add pictures" }) { onServer(ADD_SERVER) }
         }
     } else {
-        TextAction("Add another server") { onServer(ADD_SERVER) }
+        Box(Modifier.offset(x = (-8).dp)) { TextAction("Add another server", C.text) { onServer(ADD_SERVER) } }
     }
 }
 

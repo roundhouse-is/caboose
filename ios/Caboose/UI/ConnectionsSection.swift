@@ -61,6 +61,7 @@ struct ConnectionsSection: View {
         let rows = allRows(groups: groups, listLoaded: listLoaded, canUseTools: canUseTools)
         let needsYou = ConnRules.needsYouCount(rows)
 
+        Form {
         Section {
             ForEach(groups, id: \.self) { group in
                 GroupLabel(title: group.title)
@@ -72,7 +73,7 @@ struct ConnectionsSection: View {
                         NavigationLink { SearchView() } label: { ConnectionRowView(row: row) }
                     }
                 case .memory:
-                    NavigationLink { MemView() } label: { ConnectionRowView(row: memoryRow) }
+                    NavigationLink { MemView() } label: { ConnectionRowView(row: memoryRow, showsAction: false) }
                 case .mail:
                     if app.mail.all.isEmpty {
                         Button { onAddMail() } label: { ConnectionRowView(row: ConnRules.mailEmptyRow()) }
@@ -92,7 +93,7 @@ struct ConnectionsSection: View {
                             NavigationLink { ConnectionView(connection: conn) } label: { ConnectionRowView(row: serviceRow(conn)) }
                         }
                         Button("Add a service") { onAddService() }
-                            .voice(.body)
+                            .buttonStyle(MainButton()).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     }
                 case .thisPhone:
                     ForEach(phoneRows) { row in
@@ -106,6 +107,8 @@ struct ConnectionsSection: View {
         } footer: {
             foot("Everything Caboose connects to. Keys and sign-ins stay on this iPhone.")
         }
+        }
+        .settingsPage("Connections")
         .task { await refreshNotifs() }
         .onChange(of: scenePhase) { _, now in
             if now == .active {

@@ -21,7 +21,7 @@ final class AskAnotherUITests: ScreenTest {
         seen("Both are fine.")
         XCTAssertEqual(server.chats.last?.model, "auto")
 
-        openSettings()
+        openSettings(); tap("Server")
         tap("Second opinion, Off")
         tap("small-9b")
         XCTAssert(app.buttons["Second opinion, small-9b"].waitForExistence(timeout: patience))

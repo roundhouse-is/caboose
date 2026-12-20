@@ -45,6 +45,7 @@ final class CalendarShotsUITests: ScreenTest {
         // 2. The calendar list in Tools, with the account's calendars and the Proton link under Calendars.
         reach("What Caboose may do")
         tap("What Caboose may do")
+        tap("Look at this phone")
         tap("Calendars")
         reach("From mail accounts and links")
         shot("list-\(tag)")

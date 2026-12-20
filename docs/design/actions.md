@@ -67,7 +67,7 @@ By day, never by a guess of what matters most. Groups have a fixed order, and a 
 
 ## Where it lives
 
-The bottom bar on Android has five tabs: Chat, Library, Live, Timetable and Tools. The iPhone has [no tab bar](iphone.md#screens): Chats is the root, with Folders and the Timetable on it.
+The bottom bar on Android has three tabs: Chats, Live and Timetable. The iPhone has [no tab bar](iphone.md#screens): Chats is the root, with Folders and the Timetable on it.
 
 | | A. Top of Timetable | B. A tab of its own | C. In Chat |
 |---|---|---|---|

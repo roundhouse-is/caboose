@@ -58,6 +58,7 @@ final class AuditPolishUITests: ScreenTest {
         relaunch(size: "normal", env: ["CABOOSE_SERVER_URL": server.url])
         seen("What are we working on?")
         openSettings()
+        tap("Server")
         seen("Models")
         XCTAssert(app.buttons["Second opinion, Off"].waitForExistence(timeout: patience), "Second opinion row should show Off")
 
@@ -159,14 +160,9 @@ final class AuditPolishUITests: ScreenTest {
         relaunch(size: "largest", env: ["CABOOSE_SERVER_URL": server.url])
         seen("What are we working on?")
         openSettings()
-        let toolsBtn = button("What Caboose may do")
-        scrollTo(toolsBtn, name: "What Caboose may do")
-        toolsBtn.tap()
-        seen("In Connections")
-        let web = app.staticTexts["Web search"].firstMatch
-        let builtIn = app.staticTexts["Built in"].firstMatch
-        XCTAssert(web.waitForExistence(timeout: patience))
-        XCTAssert(builtIn.waitForExistence(timeout: patience))
-        XCTAssertGreaterThanOrEqual(builtIn.frame.minY, web.frame.maxY - 2, "Built in should stack below Web search at largest text")
+        tap("What Caboose may do")
+        seen("Auto mode")
+        let auto = app.staticTexts["Auto mode"].firstMatch
+        XCTAssert(auto.waitForExistence(timeout: patience))
     }
 }

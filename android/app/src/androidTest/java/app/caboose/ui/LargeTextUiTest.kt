@@ -418,7 +418,11 @@ class LargeTextUiTest {
         assertTrue("metadata wraps and is not cut", !layout.hasVisualOverflow && layout.lineCount > 1)
     }
 
-    @Test fun settingsNamesTheToolsListAndKeepsTheStateWhole() {
+    @Test fun settingsHasEightRowsAndMore(): Unit = runBlocking {
+        val server = ModelServer(ModelServer.FIRST, "https://roundhouse.invalid", "Roundhouse")
+        val models = listOf(RhModel("chat", "text", "Chat", alias = false, tools = true), RhModel("speaks", "speech", "Speaks", alias = false, tools = false))
+        Catalog.put(ModelServer.FIRST, SavedList(models = models, state = ListState.Full), keep = false)
+        Prefs.get(ctx).update { it.copy(servers = listOf(server)).choose(ModelJob.Chat, "chat").choose(ModelJob.Tts, "speaks") }
         lateinit var vmApp: AppVm
         rule.runOnIdle { vmApp = AppVm(app) }
         rule.setContent {
@@ -431,9 +435,13 @@ class LargeTextUiTest {
                 }
             }
         }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Tools").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("the Settings row is named Tools", rule.onAllNodesWithText("Tools").fetchSemanticsNodes().size == 1)
-        rule.onAllNodesWithText("Connections", substring = true).assertCountEquals(0)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("What Caboose may do").fetchSemanticsNodes().isNotEmpty() }
+        for (name in listOf("Server", "Connections", "What Caboose may do", "Your instructions", "Voice", "Look", "Backup", "More")) {
+            assertTrue("$name is a row", rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty())
+        }
+        rule.onAllNodesWithText("Tools").assertCountEquals(0)
+        rule.onAllNodesWithText("Models").assertCountEquals(0)
+        rule.onAllNodesWithText("Skills").assertCountEquals(0)
     }
 
     @Test fun settingsListWrapsTheStateAsOneUnit() {

@@ -44,7 +44,7 @@ struct ConnectionsHeaderView: View {
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
-                    Stencil("Connections", Ink.soft)
+                    Stencil("Tools", Ink.soft)
                     if needsYou == 1 {
                         Stencil("1 needs you", Ink.amberText)
                     } else if needsYou > 1 {
@@ -53,7 +53,7 @@ struct ConnectionsHeaderView: View {
                 }
             } else {
                 HStack(spacing: 4) {
-                    Stencil("Connections", Ink.soft)
+                    Stencil("Tools", Ink.soft)
                     if needsYou == 1 {
                         Stencil("· 1 needs you", Ink.amberText)
                     } else if needsYou > 1 {
@@ -63,7 +63,7 @@ struct ConnectionsHeaderView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(ConnRules.heading(needsYou: needsYou))
+        .accessibilityLabel(needsYou <= 0 ? "Tools" : needsYou == 1 ? "Tools, 1 needs you" : "Tools, \(needsYou) need you")
     }
 }
 
@@ -71,10 +71,13 @@ struct ConnectionsHeaderView: View {
 /// and either a state word or a trailing/stacked action pill.
 struct ConnectionRowView: View {
     let row: ConnRow
+    /// False for a row that opens a page, where its chevron is the one way in and a pill would be a second.
+    var showsAction = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var pill: String? { showsAction ? row.action : nil }
     private var stackTrailing: Bool {
-        typeSize.isAccessibilitySize || (row.action?.count ?? 0) > 12
+        typeSize.isAccessibilitySize || (pill?.count ?? 0) > 12
     }
 
     var body: some View {
@@ -94,6 +97,7 @@ struct ConnectionRowView: View {
             }
         }
         .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .onChange(of: row.state) { _, newState in
             AccessibilityNotification.Announcement("\(row.name): \(newState.tag)").post()
@@ -114,19 +118,24 @@ struct ConnectionRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     private var trailingBadge: some View {
-        if let action = row.action {
+        if !showsAction, row.action != nil {
+            EmptyView()
+        } else if let action = row.action {
             Text(action)
                 .voice(.smallStrong, actionColor)
+                .multilineTextAlignment(.leading)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(Ink.surface))
                 .overlay(Capsule().strokeBorder(Ink.edge, lineWidth: 1))
-                .fixedSize(horizontal: true, vertical: true)
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
         } else {
             Text(row.tag)
                 .voice(.smallStrong, tagColor)

@@ -43,7 +43,7 @@ class SettingsIndex(selected: String) {
     companion object {
         private val groups = listOf(
             "" to listOf("Tools", "Models", "Voice", "Your instructions", "Skills"),
-            "On this phone" to listOf("Bank app", "Lock", "Reply help", "Calls", "Browser", "Screen control", "Python"),
+            "On this phone" to listOf("Bank app", "Lock", "Reply help", "Calls", "Browser", "Control this screen", "Run code"),
             "App" to listOf("Suggestions", "Look", "Backup", "About"),
         )
         private val known = groups.flatMap { it.second }
@@ -70,7 +70,7 @@ fun sectionShown(title: String, info: SectionInfo = SectionInfo()): Boolean {
 
 /** A Settings row title and its state: side by side when both fit, otherwise the state stands below as one unit. No word is broken. */
 @Composable
-private fun SettingsRowMain(title: String, info: SectionInfo, modifier: Modifier = Modifier) =
+internal fun SettingsRowMain(title: String, info: SectionInfo, modifier: Modifier = Modifier) =
     androidx.compose.ui.layout.Layout(content = {
         Text(title, style = T.body, color = C.text)
         if (info.state.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -119,37 +119,8 @@ fun SettingsList(ix: SettingsIndex, onPick: (String) -> Unit) {
 
 private const val LIST_DP = 240
 
-/** [start] names the section another screen asked for. Back from it leaves Settings, because that is where the user came from. */
+/** [start] names the page another screen asked for. Settings is the same 8 rows on both phones. */
 @Composable
 fun SettingsPanes(win: Win, app: AppVm, start: String = "", onBack: () -> Unit, onServer: (String) -> Unit, onConnections: () -> Unit = {}) {
-    val from = rememberSaveable { start }
-    var picked by rememberSaveable { mutableStateOf(from) }
-    val ix = remember { SettingsIndex(picked) }
-    ix.beside = win.split
-    fun pick(t: String) { ix.selected = t; picked = t }
-    val inSection = !win.split && ix.shown.isNotEmpty()
-    val up = { if (inSection && ix.shown != from) pick("") else onBack() }
-    BackHandler(inSection && ix.shown != from) { pick("") }
-    Row(Modifier.fillMaxSize()) {
-        if (win.split) {
-            Column(Modifier.width(LIST_DP.dp).fillMaxHeight().background(C.bg).pane("Settings")) {
-                ScreenBar("Settings", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-                    ix.titles.forEach { t ->
-                        val on = t == ix.shown
-                        val open = ix.info[t]?.open
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.focusRing().clickable(role = Role.Tab) { if (open != null) open() else pick(t) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.width(4.dp).height(24.dp).background(if (on) C.accent else C.bg))
-                            Text(t, style = if (on) T.bold else T.body, color = if (on) C.text else C.text2)
-                        }
-                    }
-                }
-            }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(C.line))
-        }
-        Box(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) {
-            CompositionLocalProvider(LocalSettingsIndex provides ix) { Constrained(win) { SettingsScreen(app, up, onServer, onPick = ::pick, onConnections = onConnections) } }
-        }
-    }
+    SettingsHomePanes(win, app, start, onBack, onServer, onConnections)
 }

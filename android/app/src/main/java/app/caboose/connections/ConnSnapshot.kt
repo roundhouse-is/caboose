@@ -209,7 +209,7 @@ object ConnSnapshot {
                 perm = Manifest.permission.READ_CALENDAR,
                 granted = calRead,
                 allowedLine = if (calWrite) "Allowed, to read your events and add new ones" else "Allowed, to read your events",
-                notAskedLine = "Asked the first time Caboose needs your calendar",
+                notAskedLine = "Asked the first time Caboose needs your\u00A0calendar",
                 refusedLine = "Blocked in phone settings",
             ),
             permRow(

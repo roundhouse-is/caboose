@@ -12,7 +12,7 @@ final class SkillUITests: ScreenTest {
         tap("New chat"); say("Pack my bag"); seen("How long is the trip?")
         XCTAssert(server.chats[2].body.contains("- pack-a-bag: Pack a bag for a trip."))
         XCTAssert(server.chats[3].body.contains("[skill pack-a-bag v1 mine, "))
-        openSettings(); tap("Skills"); tap("pack-a-bag"); seen("Write the list.")
+        openSettings(); tap("More"); tap("Skills"); tap("pack-a-bag"); seen("Write the list.")
         tap("Delete"); seen("Its older versions go too."); tap("Delete")
         XCTAssert(app.staticTexts["pack-a-bag"].waitForNonExistence(timeout: 5))
     }

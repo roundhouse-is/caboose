@@ -303,7 +303,7 @@ fun TimetableScreen(
     Box(Modifier.fillMaxSize()) {
     ListDetail(win, win.split && shown != null, "Timetable", "Run", detail = { shown?.let { a -> key(a.id) { RunPane(a, runs, onOpenChat, { Scheduler.runNow(ctx, a) }, { editingId = a.id }, { pause(a) }, { delete(a) }) } } }) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true }; IconBtn(Ic.Gear, "Settings", onClick = onSettings) }
+        ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
         mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             YourTurnSection(

@@ -74,3 +74,4 @@ Entries from December 2026.
 - [The owner's answers to open questions](20-owner-answers.md)
 - [Showing a mail in a folder](20-mail-view.md)
 - [One search and one home on both phones](20-ux-shell-slice-18.md)
+- [Settings with Tools folded in, on both phones](20-ux-shell-slice-17.md)

@@ -877,11 +877,9 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 if (big) MsgAction("New chat", Ic.Plus) { vm.newChat() } else null,
                 if (big) MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() } else null,
                 if (big && input.isBlank() && attach.isEmpty() && !busy && onTalk != null && caps.live && (convId != null || temporary)) MsgAction("Talk in this chat", Ic.Wave) { focus.clearFocus(); onTalk() } else null,
-                if (big && gear) MsgAction("Settings", Ic.Gear, run = onSettings) else null,
             ), C.text, "More for this chat")
             if (!big) {
                 IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
-                if (gear) IconBtn(Ic.Gear, "Settings", onClick = onSettings)
             }
         }
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)

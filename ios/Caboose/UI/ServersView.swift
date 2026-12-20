@@ -221,7 +221,7 @@ private struct PickModel: View {
     var body: some View {
         NavigationStack {
             List { ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.id, detail: m.can) { pick(m.id); dismiss() } } }
-                .scrollContentBackground(.hidden).grounded().modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(title).toolbarTitleDisplayMode(.inline)
+                .scrollContentBackground(.hidden).groundedFlush().modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(title).toolbarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
         }
     }

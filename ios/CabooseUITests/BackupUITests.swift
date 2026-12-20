@@ -9,7 +9,7 @@ final class BackupUITests: ScreenTest {
         open()
         say("Which side is the platform on?"); seen("On the left.")
         openSettings()
-        tap("Back up or restore")
+        tap("Backup")
         seen("Not backed up"); picture("1-none")
 
         tap("Set a passphrase")
@@ -50,7 +50,7 @@ final class BackupUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_DRIVE"] = server.url
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         open(); openSettings()
-        tap("Back up or restore")
+        tap("Backup")
         seen("Not backed up"); picture("large-1")
         tap("Google Drive"); picture("large-2")
         tap("Sign in with Google"); allowTheBrowser()

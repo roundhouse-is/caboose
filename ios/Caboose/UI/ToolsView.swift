@@ -1,34 +1,102 @@
 import SwiftUI
 
-/// The level of each tool of the app.
+/// The level of each tool of the app. The rows are the same groups as on Android.
 struct ToolsView: View {
     @Environment(AppModel.self) private var app
-    private var tools: [Tool] { Tools.listed(app.caps) }
-    private func on(_ names: [String]) -> [Tool] { tools.filter { names.contains($0.name) } }
-    private static let phone = ["calendar_add", CalendarRead.name, "reminder_add", "alarm_set", "timer_set", WhereTool.name, MapLink.name, NearTool.name]
+    private var tools: [Tool] { Tools.listed(app.caps).filter { $0.name != "skill" } }
+    private var groups: [(String, [Tool])] {
+        ToolGroups.of(tools).filter { $0.1.contains { $0.name != CalendarRead.name || app.calendarOffer.read } }
+    }
 
     var body: some View {
-        Form {
-            Group {
-                Section {
-                    NavigationLink { SearchView() } label: {
-                        valueRow("Web search", app.settings.search.label)
+        @Bindable var app = app
+        // Two cards on the ground. A list would draw a seam across the rows in a sheet.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(isOn: $app.settings.autoMode) { Text("Auto mode").voice(.body) }.tint(Ink.green)
+                    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).background(Ink.surface, in: .rect(cornerRadius: 20))
+                foot("Auto mode grants every approval until you turn it off.").padding(.horizontal, 16).padding(.bottom, 16)
+                VStack(spacing: 0) {
+                    ForEach(Array(groups.enumerated()), id: \.element.0) { i, g in
+                        if i > 0 { Rule().padding(.leading, 38) }
+                        NavigationLink { ToolGroupPage(name: g.0, tools: g.1) } label: {
+                            HStack(spacing: 8) {
+                                GroupLevelRow(name: g.0, level: level(g.1))
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Ink.faint).accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 6)
+                        }.buttonStyle(.plain)
                     }
-                    NavigationLink { MemView() } label: {
-                        valueRow("Memory", app.settings.mem.url.isEmpty ? "On this phone" : (app.settings.mem.on ? "Nowledge Mem" : "Off"))
-                    }
-                } header: { head("In Connections") } footer: { foot("Choose what searches the web and where long-term memory lives.") }
-
-                Section { ForEach(tools.filter { !Self.phone.contains($0.name) }) { LevelRow(tool: $0) } } header: { head("Web, memory, pictures and skills") }
-                Section {
-                    ForEach(on(Self.phone)) { LevelRow(tool: $0) }
-                    if let read = Tools.named(CalendarRead.name), app.settings.level(read) != .off { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
-                    NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) }
-                } header: { head("This iPhone") } footer: { foot("A tool that is off is not offered to the model. iOS asks its own question the first time a tool needs your calendar, reminders, alarms or location.") }
+                }
+                .background(Ink.surface, in: .rect(cornerRadius: 20))
             }
-            .listRowBackground(Ink.surface)
+            .padding(.horizontal, 16).padding(.vertical, 8)
         }
         .settingsPage("What Caboose may do")
+    }
+    private func level(_ list: [Tool]) -> Permission? {
+        let levels = Set(list.map { app.settings.level($0) })
+        return levels.count == 1 ? levels.first : nil
+    }
+}
+
+/// One group of tools with the level they share, or some on and some off.
+struct GroupLevelRow: View {
+    let name: String
+    let level: Permission?
+    var body: some View {
+        HStack(spacing: 10) {
+            Lamp(color: level == nil ? Ink.amber : level == .off ? Ink.faint : level == .ask ? Ink.amber : Ink.green, size: 10)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { Text(name).voice(.body); Spacer(minLength: 8); Text(level?.word ?? "Some on, some off").voice(.small, Ink.soft).fixedSize(horizontal: true, vertical: false) }
+                VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(level?.word ?? "Some on, some off").voice(.small, Ink.soft) }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(minHeight: 44).contentShape(.rect)
+    }
+}
+
+/// Some built-in tools with one level. The names and order match Android.
+struct ToolGroupPage: View {
+    let name: String
+    let tools: [Tool]
+    @Environment(AppModel.self) private var app
+    @State private var each = false
+
+    var body: some View {
+        let level = levels.count == 1 ? levels.first : nil
+        List {
+            Section {
+                ChoiceRow("All", [(Permission?.none, "Some on, some off")] + Permission.allCases.map { ($0, $0.word) }, level) { l in
+                    guard let l else { return }
+                    for t in tools { app.settings.levels[t.name] = l }
+                }
+            } footer: { foot(explanation(level)) }
+            .listRowBackground(Ink.surface)
+            Section {
+                ForEach(tools) { tool in LevelRow(tool: tool) }
+            } header: { head(tools.map(\.label).joined(separator: ", ")) }
+            .listRowBackground(Ink.surface)
+            if name == "Look at this phone" {
+                Section {
+                    if let read = Tools.named(CalendarRead.name), app.settings.level(read) != .off { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
+                    NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) }
+                }
+                .listRowBackground(Ink.surface)
+            }
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .settingsPage(name)
+    }
+    private var levels: Set<Permission> { Set(tools.map { app.settings.level($0) }) }
+    private func explanation(_ level: Permission?) -> String {
+        let them = tools.count == 1 ? "it" : "them"
+        return switch level {
+        case .some(.auto): "Caboose uses \(them) without asking."
+        case .some(.ask): "Caboose asks in the chat each time."
+        case .some(.off): "Caboose does not use \(them)."
+        case .none: "Some are on and some are off. Each one keeps its own setting until you pick one here for all."
+        }
     }
 }
 
@@ -43,6 +111,25 @@ struct LevelRow: View {
                 Text(tool.label).voice(.body)
             }
         }
+    }
+}
+
+/// The built-in tools as a person sees them, the same groups and names as on Android.
+struct ToolGroupDef { let name: String; let names: [String] }
+enum ToolGroups {
+    static let builtin = [
+        ToolGroupDef(name: "Search and read the web", names: ["web_search", "web_fetch", "open_url"]),
+        ToolGroupDef(name: "Use web pages", names: ["browser_open", "browser_read", "browser_click", "browser_type"]),
+        ToolGroupDef(name: "Read files and calculate", names: ["document_read", "code_run"]),
+        ToolGroupDef(name: "Memory and past chats", names: ["memory_save", "memory_search", "chats_search"]),
+        ToolGroupDef(name: "Look at this phone", names: ["calendar_read", "location_read", "trip_follow", "device_info"]),
+        ToolGroupDef(name: "Do things on this phone", names: ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
+        ToolGroupDef(name: "Cards, documents and parts", names: ["ui_show", "document_write", "bill_read", "letter_read", "delegate", "messages_read", "messages_draft", "shop"]),
+        ToolGroupDef(name: "About Caboose", names: [SelfHelp.statusName, SelfHelp.changeName]),
+    ]
+    static func of(_ tools: [Tool]) -> [(String, [Tool])] {
+        builtin.map { g in (g.name, tools.filter { g.names.contains($0.name) }) }.filter { !$0.1.isEmpty }
+            + tools.filter { t in builtin.allSatisfy { !$0.names.contains(t.name) } }.map { ($0.label, [$0]) }
     }
 }
 

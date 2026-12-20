@@ -1,0 +1,190 @@
+{
+  "cases": [
+    {
+      "id": "fresh_install",
+      "input": {
+        "platform": "android", "hasServer": false, "server": "Not set up", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": false,
+        "voice": false, "voiceLine": "Heart", "look": "System", "backup": "Not backed up",
+        "healthFolder": false, "lockState": "No screen lock",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": false, "calls": false, "callsNeed": false, "screenControl": false,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Not set up", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "look", "title": "Look", "value": "System", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 5\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 5\u00a0more",
+        "moreAmber": false
+      }
+    },
+    {
+      "id": "full_server",
+      "input": {
+        "platform": "android", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 1,
+        "tools": true, "autoMode": true, "instructionsSet": true,
+        "voice": true, "voiceLine": "Heart", "look": "Dark", "backup": "19 Dec",
+        "healthFolder": false, "lockState": "On",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": true, "calls": true, "callsNeed": false, "screenControl": true,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "1 needs you", "amber": true },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Auto mode on", "amber": true },
+          { "id": "instructions", "title": "Your instructions", "value": "Set", "amber": false },
+          { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
+          { "id": "look", "title": "Look", "value": "Dark", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 8\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 8\u00a0more",
+        "moreAmber": false
+      }
+    },
+    {
+      "id": "no_tools",
+      "input": {
+        "platform": "android", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": false, "autoMode": false, "instructionsSet": false,
+        "voice": false, "voiceLine": "Heart", "look": "System", "backup": "Not backed up",
+        "healthFolder": false, "lockState": "On",
+        "skills": false, "suggestions": true, "browser": false, "bank": true,
+        "replyHelp": false, "calls": false, "callsNeed": false, "screenControl": false,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "look", "title": "Look", "value": "System", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
+          { "id": "more", "title": "More", "value": "Suggestions, Bank app and 3\u00a0more", "amber": false }
+        ],
+        "more": ["Suggestions", "Bank app", "Run code", "Lock", "About"],
+        "moreValue": "Suggestions, Bank app and 3\u00a0more",
+        "moreAmber": false
+      }
+    },
+    {
+      "id": "no_voice",
+      "input": {
+        "platform": "android", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": false,
+        "voice": false, "voiceLine": "Heart", "look": "Light", "backup": "19 Dec",
+        "healthFolder": false, "lockState": "On",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": true, "calls": true, "callsNeed": false, "screenControl": false,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "look", "title": "Look", "value": "Light", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 7\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 7\u00a0more",
+        "moreAmber": false
+      }
+    },
+    {
+      "id": "health_folder",
+      "input": {
+        "platform": "android", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": true,
+        "voice": true, "voiceLine": "Heart", "look": "Dark", "backup": "19 Dec",
+        "healthFolder": true, "lockState": "Off",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": true, "calls": true, "callsNeed": false, "screenControl": true,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "lock", "title": "Lock", "value": "Off", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "Set", "amber": false },
+          { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
+          { "id": "look", "title": "Look", "value": "Dark", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 7\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "About"],
+        "moreValue": "Skills, Suggestions and 7\u00a0more",
+        "moreAmber": false
+      }
+    },
+    {
+      "id": "calls_permission_taken_back",
+      "input": {
+        "platform": "android", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": false,
+        "voice": false, "voiceLine": "Heart", "look": "System", "backup": "19 Dec",
+        "healthFolder": true, "lockState": "On",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": false, "calls": true, "callsNeed": true, "screenControl": false,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "lock", "title": "Lock", "value": "On", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "look", "title": "Look", "value": "System", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
+          { "id": "more", "title": "More", "value": "1 needs you", "amber": true }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Calls", "Run code", "About"],
+        "moreValue": "1 needs you",
+        "moreAmber": true
+      }
+    },
+    {
+      "id": "iphone_no_android_only_rows",
+      "input": {
+        "platform": "iphone", "hasServer": true, "server": "Roundhouse, connected", "connectionsNeed": 0,
+        "tools": true, "autoMode": false, "instructionsSet": false,
+        "voice": true, "voiceLine": "Heart", "look": "System", "backup": "Not backed up",
+        "healthFolder": false, "lockState": "On",
+        "skills": true, "suggestions": true, "browser": true, "bank": true,
+        "replyHelp": true, "calls": true, "callsNeed": true, "screenControl": true,
+        "python": true, "about": true
+      },
+      "expect": {
+        "top": [
+          { "id": "server", "title": "Server", "value": "Roundhouse, connected", "amber": false },
+          { "id": "connections", "title": "Connections", "value": "All on", "amber": false },
+          { "id": "may-do", "title": "What Caboose may do", "value": "Asks first", "amber": false },
+          { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
+          { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
+          { "id": "look", "title": "Look", "value": "System", "amber": false },
+          { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 3\u00a0more", "amber": false }
+        ],
+        "more": ["Skills", "Suggestions", "Browser", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 3\u00a0more",
+        "moreAmber": false
+      }
+    }
+  ]
+}

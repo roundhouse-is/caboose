@@ -64,7 +64,7 @@ final class EarShotsUITests: ScreenTest {
     private func unfit(_ theme: String, _ size: String, _ tag: String) throws {
         launch(theme, size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_GB": "4", "CABOOSE_SYSTEM_EAR_NONE": "1"])
         XCTAssertFalse(app.buttons["Live"].exists, "Live is shown when nothing can hear")
-        openSettings(); tap("Who listens")
+        openSettings(); tap("Voice"); tap("Who listens")
         seen("This iPhone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen.")
         XCTAssertFalse(button("Download").exists || button("Start it").exists, "a download that can only fail")
         shot("ios-ear-unfit-\(tag)")

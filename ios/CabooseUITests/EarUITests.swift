@@ -26,7 +26,7 @@ final class EarUITests: ScreenTest {
         seen("It is long."); shot("live")
         XCTAssert(server.chats.last?.body.contains(words) == true && !server.paths.contains("/v1/audio/transcriptions"))
         app.buttons["End Live"].tap()
-        openSettings(); tap("Who listens")
+        openSettings(); tap("Voice"); tap("Who listens")
         seen("Your voice stays here."); shot("settings")
         app.buttons["Delete the download for listening"].tap()
         XCTAssert(button("Download").waitForExistence(timeout: patience))
@@ -101,7 +101,7 @@ final class EarUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_CHAT_MODEL"] = "codex-r"
         open()
         XCTAssertFalse(app.buttons["Live"].exists, "Live is hidden when nothing can hear")
-        openSettings(); tap("Who listens")
+        openSettings(); tap("Voice"); tap("Who listens")
         seen("This iPhone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen.")
         XCTAssertFalse(button("Download").exists || button("Start it").exists, "a download that can only fail")
     }

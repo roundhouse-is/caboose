@@ -11,7 +11,7 @@ final class SpareUITests: ScreenTest {
         server.on("/v1/health") { _ in .json(200, #"{"all_models_loaded":[{"model_name":"Qwen","recipe_options":{"ctx_size":65536}}]}"#) }
         app.launchEnvironment["CABOOSE_CHAT_MODEL"] = "Qwen"
         open()
-        openSettings()
+        openSettings(); tap("Server")
         tap("Add a server"); tap("Type an address")
         tapFirst(app.textFields["Server address"], until: app.keyboards.firstMatch)
         write(studio.url.replacingOccurrences(of: "127.0.0.1", with: "localhost"))
@@ -38,7 +38,7 @@ final class SpareUITests: ScreenTest {
         seen("large-70b on Studio")
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'Message'")).firstMatch.waitForExistence(timeout: patience), "a message goes out now and does not wait")
         keep("answer")
-        openSettings()
+        openSettings(); tap("Server")
         let row = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Ask Studio while your computer is away'")).firstMatch
         for _ in 0..<4 where !row.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertEqual(row.value as? String, "1")

@@ -71,7 +71,7 @@ internal fun PermTag(perm: String, onClick: () -> Unit) {
     val col = when (perm) { "auto" -> C.green; "ask" -> C.amberText; else -> C.text3 }
     Box(Modifier.heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.border(2.dp, col, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 3.dp)) {
-            Text(levelWord(perm).uppercase(), style = T.label.copy(letterSpacing = 1.sp), color = col)
+            Text(levelWord(perm), style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = col)
         }
     }
 }
@@ -81,7 +81,7 @@ private fun openPhoneAppSettings(ctx: Context) {
 }
 
 @Composable
-fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}, searchDetail: String = "", searchSpike: Boolean = false) {
+fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}, searchDetail: String = "", searchSpike: Boolean = false, onBack: (() -> Unit)? = null, part: String = "connections") {
     val ctx = LocalContext.current
     val activity = ctx as? Activity
     val dao = remember { AppDb.get(ctx).dao() }
@@ -204,7 +204,8 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     val needsYou = remember(connRows) { ConnRules.needsYouCount(connRows) }
     val list = lists[s.of(ModelJob.Chat).id]
     val listLoaded = list != null && list.models.isNotEmpty()
-    val visibleGroups = remember(listLoaded, caps.tools) { ConnRules.visibleGroups("android", listLoaded, caps.tools) }
+    val visibleGroups = remember(listLoaded, caps.tools, part) { ConnRules.visibleGroups("android", listLoaded, caps.tools).filter { part != "connections" || it != ConnGroup.Server } }
+    val pageTitle = when (part) { "may-do" -> "What Caboose may do"; "connections" -> "Connections"; else -> "Tools" }
 
     val builtin: @Composable (Pair<String, List<ToolDef>>) -> Unit = { (name, tools) ->
         fun level(names: List<String>, lv: String) = app.prefs.update { ToolLevels.setAll(it, names, lv) }
@@ -236,18 +237,23 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     }
     if (sub != null && !win.split) { sub(); return }
     if (picked != null && !win.split) { BackHandler(onBack = back); builtin(picked); return }
-    ListDetail(win, win.split, "Tools", "Tool", detail = {
+    ListDetail(win, win.split, pageTitle, "Tool", detail = {
         if (sub != null) sub()
         else if (picked != null) builtin(picked)
-        else AuditPane(permissionAudit(s, builtins, servers.map { sv -> sv to model.tools[sv.id].orEmpty().map { it.name } }), servers.filter { it.enabled && model.tools[it.id] == null }.map { it.name }, s.autoMode)
+        else if (part == "may-do") AuditPane(permissionAudit(s, builtins, servers.map { sv -> sv to model.tools[sv.id].orEmpty().map { it.name } }), servers.filter { it.enabled && model.tools[it.id] == null }.map { it.name }, s.autoMode)
+        else Text("Choose a connection to see its state.", style = T.small, color = C.text2, modifier = Modifier.padding(16.dp))
     }) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Tools") { IconBtn(Ic.Plus, "Add a service") { show(adding = true) }; IconBtn(Ic.Gear, "Settings") { onSettings("") } }
+        ScreenBar(pageTitle, leading = if (onBack != null && !win.split) ({ IconBtn(Ic.Back, "Back", onClick = onBack) }) else null)
         Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            ConnectionsHeading(needsYou, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+            if (part != "may-do") ConnectionsHeading(needsYou, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
+            else {
+                SwitchRow("Auto mode", s.autoMode, "Auto mode grants every approval until you turn it off.") { v -> app.prefs.update { it.copy(autoMode = v) } }
+                Spacer(Modifier.height(8.dp))
+            }
 
-            visibleGroups.forEach { cg ->
+            if (part != "may-do") visibleGroups.forEach { cg ->
                 val groupRows = rowsByGroup[cg].orEmpty()
                 Section(cg.title, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 when (cg) {
@@ -336,9 +342,11 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
             }
 
             Spacer(Modifier.height(16.dp))
-            SkillsRow(caps, onSkills)
-            Section("What Caboose may do", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-            groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
+            if (part == "connections") {
+                Text("Everything Caboose connects to. Keys and sign-ins stay on this phone.", style = T.small, color = C.text2, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                groups.forEach { (name, tools) -> LevelRow(name, ToolLevels.one(tools.map { builtinLevel(s, it) }), picked = win.split && sub == null && group == name) { show(builtin = name) } }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }

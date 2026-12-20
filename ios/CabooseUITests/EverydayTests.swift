@@ -294,6 +294,7 @@ final class EverydayTests: ScreenTest {
 
         openSettings()
         tap("What Caboose may do")
+        tap("Look at this phone")
         tap("Calendars")
         let first = app.switches.firstMatch
         XCTAssert(first.waitForExistence(timeout: patience))
@@ -329,7 +330,7 @@ final class EverydayTests: ScreenTest {
         app.terminate()
         app.launchEnvironment["CABOOSE_FRESH"] = nil
         app.launch()
-        openSettings(); tap("What Caboose may do"); tap("Places you are told about")
+        openSettings(); tap("What Caboose may do"); tap("Look at this phone"); tap("Places you are told about")
         tap("End the alert for that point")
         seen("None right now")
     }
@@ -340,6 +341,7 @@ final class EverydayTests: ScreenTest {
         server.add(.words("From memory."), .words("They are brass."))
         open()
         openSettings()
+        tap("Connections")
         // The row of the chosen service stands under the Web search heading in Connections.
         tap("Built in")
         tap("Kagi")
@@ -371,6 +373,7 @@ final class EverydayTests: ScreenTest {
         server.add(.words("From the small one."))
         open()
         openSettings()
+        tap("Server")
         tap("Chat model")
         tap("small-9b")
         app.buttons["Done"].tap()

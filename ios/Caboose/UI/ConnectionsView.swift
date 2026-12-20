@@ -52,7 +52,7 @@ struct ConnectionsView: View {
                         }
                     } header: { head("Other services") }
                 }
-                Section { Button("Add a service") { adding = true }.voice(.strong, Ink.redText) } footer: {
+                Section { Button("Add a service") { adding = true }.buttonStyle(MainButton()).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)) } footer: {
                     foot("A service gives Caboose more tools, such as your notes or research papers. Every tool asks first until you decide otherwise.")
                 }
             }
@@ -254,8 +254,8 @@ struct ConnectionView: View {
                     if tools.isEmpty { Text("This service has no tools.").voice(.body, Ink.soft) } else {
                         Section {
                             let now = same(tools)
-                            ChoiceRow("All tools", (now == nil ? [(Permission?.none, "Mixed")] : []) + Permission.allCases.map { ($0, $0.word) }, now) { l in if let l { for t in tools { app.settings.levels[t.name] = l } } }
-                        } footer: { foot("Automatic runs without asking. Caboose does not use a tool that is off.") }
+                            ChoiceRow("All tools", (now == nil ? [(Permission?.none, "Some on, some off")] : []) + Permission.allCases.map { ($0, $0.word) }, now) { l in if let l { for t in tools { app.settings.levels[t.name] = l } } }
+                        } footer: { foot("Acts without asking runs the tool with no question. Caboose does not use a tool that is off.") }
                         Section {
                             if tools.count > 12 { TextField("Search tools", text: $words, prompt: Text("Search tools").foregroundStyle(Ink.faint)).voice(.body).autocorrectionDisabled() }
                             ForEach(tools.filter { t in words.isEmpty || [ToolWords.title(t.tool), t.tool.name, t.tool.description].contains { $0.localizedCaseInsensitiveContains(words) } }, id: \.name) { ToolRow(name: $0.name, tool: $0.tool) }
