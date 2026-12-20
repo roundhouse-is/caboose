@@ -1,5 +1,10 @@
 package app.caboose.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -180,6 +185,7 @@ internal fun SheetMoreMenu(actions: List<MsgAction>, tint: Color, label: String,
 /** The line after a move, with Undo and Open. At the largest text the buttons stand under the words on a solid ground. */
 @Composable
 internal fun MovedBar(said: String, onUndo: () -> Unit, onOpen: () -> Unit) {
+    val large = bigText() || LocalDensity.current.fontScale > 1.3f
     Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), border = C.inv, fill = C.inv) {
         if (large) Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(said, style = T.bold, color = C.onInv)
@@ -191,6 +197,51 @@ internal fun MovedBar(said: String, onUndo: () -> Unit, onOpen: () -> Unit) {
             Text(said, style = T.bold, color = C.onInv, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 6.dp))
             TextAction("Undo", C.onInv) { onUndo() }
             TextAction("Open", C.onInv) { onOpen() }
+        }
+    }
+}
+
+/** A check mark drawn with round strokes, clear at any size. */
+@Composable
+internal fun CheckMark(on: Boolean, modifier: Modifier = Modifier, box: Dp = 22.dp) {
+    val ink = C.bg
+    Box(modifier.size(box).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else C.bg).border(2.dp, if (on) C.text else C.edge, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+        if (on) Canvas(Modifier.size(box * 0.64f)) {
+            val w = size.width; val h = size.height; val stroke = 2.4.dp.toPx()
+            drawLine(ink, androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.52f), androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.78f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(ink, androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.78f), androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.22f), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** A tick at the left of a row in pick mode. */
+@Composable
+internal fun PickTick(on: Boolean, onClick: () -> Unit) {
+    val label = if (on) "picked" else "not picked"
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label }.padding(13.dp), contentAlignment = Alignment.Center) {
+        CheckMark(on)
+    }
+}
+
+/** The bar at the foot of a folder while some rows are picked. */
+@Composable
+internal fun PickBar(count: Int, onMove: () -> Unit, onOut: () -> Unit) {
+    val large = bigText() || LocalDensity.current.fontScale > 1.3f
+    Panel(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+        val body: @Composable ColumnScope.() -> Unit = {
+            Text("$count picked", style = T.bold, color = C.text)
+            if (count == 0) Text("Tap rows to pick.", style = T.small, color = C.text2)
+        }
+        if (large) Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            body()
+            PrimaryButton("Move", Modifier.fillMaxWidth(), enabled = count > 0) { onMove() }
+            OutlineButton("Not these", Modifier.fillMaxWidth()) { onOut() }
+        } else Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            body()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("Move", Modifier.weight(1f), enabled = count > 0) { onMove() }
+                OutlineButton("Not these", Modifier.weight(1f)) { onOut() }
+            }
         }
     }
 }

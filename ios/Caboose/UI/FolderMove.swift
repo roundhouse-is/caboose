@@ -64,8 +64,8 @@ struct FolderMoveSheet: View {
                 Text(target.title).voice(.small, Ink.soft).dynamicTypeSize(...DynamicTypeSize.accessibility2).fixedSize(horizontal: false, vertical: true)
                 if naming {
                     Stencil("Name").accessibilityAddTraits(.isHeader)
-                    TextField("Name", text: Binding { name } set: { name = FolderName.typed($0) })
-                        .voice(.body).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
+                    TextField("Name", text: Binding { name } set: { name = FolderName.typed($0) }, axis: .vertical)
+                        .voice(.body).lineLimit(1...3).padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
                         .background(Ink.surface, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
                         .accessibilityLabel("Name")
                     if let count = FolderName.counter(name) { Text(count).voice(.small, Ink.soft) }
@@ -113,5 +113,48 @@ struct FolderMoveSheet: View {
             .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 56).contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A tick at the left of a row in pick mode.
+struct PickTick: View {
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 5).fill(on ? Ink.text : Ink.ground).overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(on ? Ink.text : Ink.edge, lineWidth: 2) }
+                if on { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Ink.ground) }
+            }
+            .frame(width: 22, height: 22).frame(width: 48, height: 48).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(on ? "picked" : "not picked")
+        .accessibilityAddTraits(.isSelected)
+    }
+}
+
+/// The bar at the foot of a folder while some rows are picked.
+struct FolderPickBar: View {
+    let count: Int
+    let onMove: () -> Void
+    let onOut: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(count) picked").voice(.strong).accessibilityAddTraits(.isHeader)
+            if count == 0 { Text("Tap rows to pick.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if type.isAccessibilitySize {
+                Button("Move", action: onMove).buttonStyle(MainButton()).disabled(count == 0)
+                Button("Not these", action: onOut).buttonStyle(OutlineButton())
+            } else {
+                Pair {
+                    Button("Move", action: onMove).buttonStyle(MainButton()).disabled(count == 0)
+                    Button("Not these", action: onOut).buttonStyle(OutlineButton())
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.ground).overlay(alignment: .top) { Rule(heavy: true) }
     }
 }

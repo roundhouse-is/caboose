@@ -86,6 +86,9 @@ struct FolderPage: View {
     @State private var back: Back?
     /// The move sheet that is open.
     @State private var moving: FolderMoveTarget?
+    /// Picking several rows to move or take out together.
+    @State private var picking = false
+    @State private var picked = Set<Int>()
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
     @State private var since: Date??
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)?; var open: (() -> Void)? = nil }
@@ -144,6 +147,7 @@ struct FolderPage: View {
             List {
                 if let folder { if folder.state == .removed { gone(folder) } else { parts(folder) } } else { Text("This folder is no longer here.").voice(.body).padding(.vertical, 8).plainRow().listRowSeparator(.hidden) }
             }
+            .environment(\.editMode, .constant(picking ? EditMode.active : EditMode.inactive))
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
             // What a notice leads to may be there only when the mailboxes have answered, and what they bring may push it down.
             .task(id: goal) {
@@ -274,12 +278,15 @@ struct FolderPage: View {
                 },
                 onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
         }
-        healthSheets(shopSheets(base))
-            .safeAreaInset(edge: .bottom) {
-                if let back {
-                    UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
-                }
+        VStack(spacing: 0) {
+            healthSheets(shopSheets(base))
+            if picking {
+                FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } })
+            } else if let back {
+                UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
             }
+        }
+            .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
             .onDisappear {
                 if let folder, folder.isHealth { app.lock.screenLeft(screenToken) }
@@ -722,7 +729,8 @@ struct FolderPage: View {
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
         let statementChoice: [Choice] = f.isBills && f.state == .kept ? [Choice(label: "Check a bank statement", detail: "Read once to mark bills paid; not kept", icon: "doc.text.magnifyingglass") { statementPick = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
-        return orderChoices + healthMailChoice + whereChoice + statementChoice + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }] : []
+        return orderChoices + healthMailChoice + whereChoice + statementChoice + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -758,16 +766,16 @@ struct FolderPage: View {
         switch item {
         case .mail(let m):
             return (open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : [])
-                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: [m]) }]
+                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: [m]) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([m]) }]
         case .conversation(let t):
             return (open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : [])
-                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: t.mails) }]
+                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: t.mails) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick(t.mails) }]
         case .entry(let e):
             let manual = e.said || e.added
             let fromMail = !manual && !e.posted && e.mail > 0
             let label = fromMail ? "Move the mail it came from" : "Move to another folder"
             return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }])
-                + [Choice(label: label, detail: "Takes it and what it says to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }]
+                + [Choice(label: label, detail: "Takes it and what it says to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([e].compactMap { state.mail($0) }) }]
                 + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
@@ -784,8 +792,14 @@ struct FolderPage: View {
     private func startMove(mails: [FolderMail] = [], entries: [FolderEntry] = [], title: String = "") {
         moving = FolderMoveTarget.of(mails: mails, entries: entries, title: title)
     }
+    private func beginPick(_ mails: [FolderMail] = []) { picking = true; picked = Set(mails.map(\.id)) }
+    private func togglePick(_ ids: [Int]) {
+        if !ids.isEmpty && ids.allSatisfy({ picked.contains($0) }) { picked.subtract(ids) } else { picked.formUnion(ids) }
+    }
+    private func pickedMails() -> [FolderMail] { (folder?.mails ?? []).filter { picked.contains($0.id) } }
     private func performMove(_ t: FolderMoveTarget, _ to: Folder) {
         guard let folder else { return }
+        picking = false; picked = []
         let w = desk.work
         guard let r = w.move(from: folder, mails: t.mails, entries: t.entries, to: to) else {
             back = Back(said: "It could not be moved", undo: nil); return
@@ -795,6 +809,7 @@ struct FolderPage: View {
     }
     private func performMoveNew(_ t: FolderMoveTarget, _ name: String) {
         guard let folder else { return }
+        picking = false; picked = []
         let w = desk.work
         guard let r = w.moveNew(from: folder, mails: t.mails, entries: t.entries, name: name) else {
             back = Back(said: "It could not be moved", undo: nil); return
@@ -898,6 +913,9 @@ struct FolderPage: View {
             out: notThese,
             words: read,
             move: { rows in startMove(mails: rows) },
+            picking: picking,
+            isPicked: { rows in !rows.isEmpty && rows.allSatisfy { picked.contains($0.id) } },
+            pick: { rows in togglePick(rows.map(\.id)) },
             showAddButton: showAdd && sp?.isShopping != true,
             replaced: { swap in
                 back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
@@ -1455,14 +1473,29 @@ struct FolderPage: View {
 
     // MARK: Mails
 
-    private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
-        FolderLine(menu: menu ? "More for the conversation \(t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
-            Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+    @ViewBuilder private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
+        let ids = t.mails.map(\.id)
+        if picking {
+            HStack(spacing: 8) {
+                PickTick(on: !ids.isEmpty && ids.allSatisfy({ picked.contains($0) })) { togglePick(ids) }
+                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain)
+            }
+        } else {
+            FolderLine(menu: menu ? "More for the conversation \(t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
+                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+            }
         }
     }
-    private func mail(_ m: FolderMail, _ menu: Bool) -> some View {
-        FolderLine(menu: menu ? "More for this mail: \(m.subject)" : nil, more: { row = .mail(m); asks = true }) {
-            Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
+    @ViewBuilder private func mail(_ m: FolderMail, _ menu: Bool) -> some View {
+        if picking {
+            HStack(spacing: 8) {
+                PickTick(on: picked.contains(m.id)) { togglePick([m.id]) }
+                Button { togglePick([m.id]) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine)
+            }
+        } else {
+            FolderLine(menu: menu ? "More for this mail: \(m.subject)" : nil, more: { row = .mail(m); asks = true }) {
+                Button { read(m) } label: { MailLines(mail: m).frame(minHeight: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens this mail")
+            }
         }
     }
     /// The question of a mail that holds a booking of another trip to a place of this one.

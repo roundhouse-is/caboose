@@ -25,6 +25,11 @@ enum PaperWords {
         if p.file != nil || (p.paper == .bill || p.paper == .document) && !p.text.isBlank { return nil }
         return p.added ? "The file is no longer on this iPhone. Caboose still has its words." : "It is not on this iPhone yet. Tap Look now while you are online."
     }
+    static func waitingLine(_ missing: Int) -> String {
+        missing == 1
+            ? "1 mail has papers not on this iPhone yet. Tap Look now while you are online."
+            : "\(missing) mails have papers not on this iPhone yet. Tap Look now while you are online."
+    }
     static func kind(_ f: PaperFile) -> String { f.kind == PaperFile.pdf ? "PDF" : f.kind == PaperFile.pass ? "Pass" : "Picture" }
     static func size(_ f: PaperFile) -> String { ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file) }
     static let add = "It stays with this folder on your iPhone. The iPhone reads the words in it, and your server reads those words like the ones of a mail."
@@ -35,6 +40,9 @@ enum PaperWords {
 struct FolderPaperPart: View {
     let folder: Folder, state: FolderState, open: Bool, out: ([FolderMail]) -> Void, words: (FolderMail) -> Void
     var move: (([FolderMail]) -> Void)? = nil
+    var picking = false
+    var isPicked: ([FolderMail]) -> Bool = { _ in false }
+    var pick: (([FolderMail]) -> Void)? = nil
     var showAddButton = true
     /// A new picture took the place of a poor paper. The page offers Undo.
     var replaced: (PaperSwap) -> Void = { _ in }
@@ -79,7 +87,7 @@ struct FolderPaperPart: View {
             // When every paper has the same thing to say about why it is not here, it is said once above the list.
             if let said { Text(said).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
-            if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
+            if waiting > 0 { Text(PaperWords.waitingLine(waiting)).voice(.body).padding(.vertical, 8).plainRow() }
             if let bring {
                 if bring.active {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -107,13 +115,19 @@ struct FolderPaperPart: View {
         }
     }
 
-    private func line(_ g: PaperGroup, _ i: Int) -> some View {
+    @ViewBuilder private func line(_ g: PaperGroup, _ i: Int) -> some View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
         let target = g.words ?? g.rows.first { $0.file != nil }
         let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
         let findTitle: String? = target.flatMap { m -> String? in guard let fn = findLabel else { return nil }; return fn(m) }
         let showFind = findDoctor != nil && findTitle != nil
-        return VStack(alignment: .leading, spacing: 8) {
+        if picking, let pick {
+            HStack(spacing: 8) {
+                PickTick(on: isPicked(g.rows)) { pick(g.rows) }
+                Button { pick(g.rows) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }) }.buttonStyle(.plain)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
                 Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
@@ -136,13 +150,14 @@ struct FolderPaperPart: View {
                     .padding(.bottom, 6)
                     .accessibilityLabel("\(title): \(title)")
             }
+            }
         }
     }
     private func choices(_ g: PaperGroup) -> [Choice] {
         (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
             + (open && g.rows.contains { $0.file != nil } && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
-            + (move.map { act in [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { act(g.rows) }] } ?? [])
+            + (move.map { act in [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { act(g.rows) }] } ?? [])
     }
     /// Reads the paper again, and tells what changed in the line under it.
     private func again(_ g: PaperGroup) {

@@ -86,3 +86,4 @@ Entries from December 2026.
 - [One omni model](20-omni-model.md)
 - [Agent's computer (unkernel)](20-agent-computer.md)
 - [Move a mail to another folder by hand](20-move-a-mail-to-another-folder.md)
+- [Move some mails or papers into a new folder](20-move-some-to-a-new-folder.md)

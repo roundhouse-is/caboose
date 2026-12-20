@@ -30,6 +30,7 @@ class FolderMoveUiTest {
     private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
     private var trip = 0L
     private var car = 0L
+    private var takeShots = true
 
     private fun ms(iso: String) = java.time.Instant.parse(iso).toEpochMilli()
 
@@ -122,6 +123,76 @@ class FolderMoveUiTest {
     }
 
     @Test fun lightNormal() = tour("light", 1f, "light-normal")
+    private fun seedMore() = runBlocking<Unit> {
+        dao.dropEntries(dao.entriesOnce(trip).map { it.id })
+        dao.dropMails(dao.mailsOnce(trip).map { it.id })
+        dao.insertMails(listOf(
+            FolderMail(folderId = trip, account = "1", box = "all", uid = 3, messageId = "<o0@appliance.example>",
+                sender = "orders@appliance.example", senderName = "Appliance Shop", subject = "Delivery slot, order 30-207",
+                at = ms("2026-12-11T09:00:00Z"), text = "Delivery of order 30-207 on Monday.", number = "30-207", fits = "yes", place = FolderMail.IN,
+                readAt = ms("2026-12-11T09:01:00Z"), byPerson = true),
+            FolderMail(folderId = trip, account = "1", box = "all", uid = 4, messageId = "<o1@appliance.example>",
+                sender = "orders@appliance.example", senderName = "Appliance Shop", subject = "Order 30-118, washer",
+                at = ms("2026-12-12T09:00:00Z"), text = "Order 30-118: washer.", number = "30-118", fits = "yes", place = FolderMail.IN,
+                readAt = ms("2026-12-12T09:01:00Z"), byPerson = true),
+            FolderMail(folderId = trip, account = "1", box = "all", uid = 5, messageId = "<o2@appliance.example>",
+                sender = "orders@appliance.example", senderName = "Appliance Shop", subject = "Order 30-207, dryer",
+                at = ms("2026-12-13T09:00:00Z"), text = "Order 30-207: dryer.", number = "30-207", fits = "yes", place = FolderMail.IN,
+                readAt = ms("2026-12-13T09:01:00Z"), byPerson = true),
+        ))
+    }
+
+    private fun pickTour(theme: String, scale: Float, name: String, mutate: Boolean) {
+        seedPick()
+        show(theme, scale)
+        page.onNodeWithContentDescription("More for this folder").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Move some to another folder").fetchSemanticsNodes().isNotEmpty() }
+        shot("pick-$name-0-entry")
+        page.onNodeWithText("Move some to another folder").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("0 picked").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("0 picked").assertExists()
+        page.onNodeWithText("Tap rows to pick.").assertExists()
+        shot("pick-$name-0-pick")
+        page.onNodeWithText("Order 30-118, washer").performScrollTo().performClick()
+        page.onNodeWithText("1 picked").assertExists()
+        page.onNodeWithText("Delivery slot for 30-118").performScrollTo().performClick()
+        page.onNodeWithText("2 picked").assertExists()
+        shot("pick-$name-0-two")
+        page.onNodeWithText("Order 30-207, dryer").performScrollTo().performClick()
+        page.onNodeWithText("3 picked").assertExists()
+        shot("pick-$name-1-picked")
+        page.onNodeWithText("Move").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Move to").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Move to").assertExists()
+        page.waitUntil(5_000) { page.onAllNodesWithText("A new folder").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("A new folder").performClick()
+        page.onNodeWithContentDescription("Name").assertExists()
+        shot("pick-$name-2-name")
+        if (mutate) page.onNodeWithContentDescription("Name").performTextReplacement("Dryer claim")
+        if (name.endsWith("largest")) {
+            page.onNodeWithText("Back to folders").performScrollTo().assertExists()
+            shot("pick-$name-2-name-end")
+        }
+        val want = if (mutate) "Dryer claim" else "Order 30-207, dryer"
+        page.onNodeWithText("Create folder").performScrollTo().performClick()
+        page.waitUntil(10_000) { page.onAllNodesWithText("Moved to $want").fetchSemanticsNodes().isNotEmpty() }
+        shot("pick-$name-3-moved")
+    }
+
+    @Test fun pickThreeIntoANewFolder() {
+        takeShots = false
+        pickTour("light", 1f, "light-normal", mutate = true)
+        page.waitUntil(5_000) { runBlocking { dao.allOnce().any { it.name == "Dryer claim" && dao.mailsOnce(it.id).count { m -> m.place == FolderMail.IN && !m.isPaper } == 3 } } }
+        page.onNodeWithText("Undo").performClick()
+        page.waitUntil(5_000) { runBlocking { dao.allOnce().none { it.name == "Dryer claim" } && dao.mailsOnce(trip).count { it.place == FolderMail.IN && !it.isPaper } == 4 } }
+    }
+    @Test fun pickThreeIntoANewFolderLargest() {
+        pickTour("light", 2f, "light-largest", mutate = false)
+    }
+    @Test fun pickLightNormal() = pickTour("light", 1f, "light-normal", mutate = false)
+    @Test fun pickDarkNormal() = pickTour("dark", 1f, "dark-normal", mutate = false)
+    @Test fun pickDarkLargest() = pickTour("dark", 2f, "dark-largest", mutate = false)
+
     @Test fun darkNormal() = tour("dark", 1f, "dark-normal")
     @Test fun lightLargest() = tour("light", 2f, "light-largest")
     @Test fun darkLargest() = tour("dark", 2f, "dark-largest")

@@ -798,10 +798,15 @@ struct FolderWork {
     }
 
     /// Moves some items into a new folder, named from what was picked unless `name` says otherwise.
-    func moveNew(from: Folder, mails: [Int] = [], entries: [Int] = [], name: String = "") -> FolderMoveReceipt? {
+    func moveNew(from: Folder, mails: [Int] = [], entries: [Int] = [], name: String? = nil) -> FolderMoveReceipt? {
         let pickedMails = mails.compactMap { id in from.mails.first { $0.id == id } }
         let pickedEntries = entries.compactMap { id in from.entries.first { $0.id == id } }
-        let to = empty(name.isBlank ? FolderName.of(pickedMails, pickedEntries) : name)
+        let clean = name.map(FolderName.normalized).flatMap { $0.isEmpty ? nil : $0 }
+        let base = clean ?? FolderName.of(pickedMails, pickedEntries)
+        let others = store.everyFolder.flatMap { [$0.shown, $0.name] }
+        var title = base, n = 2
+        while FolderName.problem(title, others: others) != nil { title = FolderName.normalized("\(base) \(n)"); n += 1 }
+        let to = empty(title)
         guard let r = move(from: from, mails: mails, entries: entries, to: to, createdTo: true) else { store.context.delete(to); save(); return nil }
         return r
     }

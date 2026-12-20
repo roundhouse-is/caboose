@@ -145,6 +145,29 @@ class FolderMoveTest {
         }
     }
 
+    @Test fun someIntoANewFolderTakesTheirName() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Washing machine"))
+        val a = mail(10, subject = "Order 30-118, washer", messageId = "<a1@shop.example>").copy(sender = "orders@appliance.example", number = "30-118")
+        val b = mail(11, subject = "Re: Delivery slot for 30-207", messageId = "<b1@shop.example>", at = day + 1000).copy(sender = "orders@appliance.example", number = "30-207")
+        val c = mail(12, subject = "Order 30-207, dryer", messageId = "<b2@shop.example>", at = day + 2000).copy(sender = "orders@appliance.example", number = "30-207")
+        dao.insertMails(listOf(a, b, c))
+        val w = work(dao)
+        val r = w.moveNew(1, listOf(10L, 11L, 12L), emptyList(), name = null)
+        assertNotNull(r)
+        val made = dao.allOnce().single { it.name != "Washing machine" }
+        assertEquals("Order 30-207, dryer", made.name)
+        assertEquals(made.id, r!!.to)
+        assertEquals(3, dao.mailsOnce(made.id).count { !it.isPaper && it.place == FolderMail.IN })
+        w.undoMove(r)
+        assertEquals(1, dao.allOnce().size)
+        assertEquals(3, dao.mailsOnce(1).count { !it.isPaper && it.place == FolderMail.IN })
+        // A name typed by the person is used as it is.
+        val named = w.moveNew(1, listOf(10L, 11L, 12L), emptyList(), name = "Dryer claim")
+        assertNotNull(named)
+        assertEquals("Dryer claim", named!!.toName)
+    }
+
     @Test fun aHealthPaperStaysBehindTheLock() = runBlocking {
         val dao = FakeFolders()
         dao.insert(Folder(id = 1, name = "Your health", state = Folder.KEPT, createdAt = 1001, checkedAt = 1000, kind = Folder.HEALTH))

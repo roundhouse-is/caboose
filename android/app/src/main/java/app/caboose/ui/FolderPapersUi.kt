@@ -54,10 +54,14 @@ internal object PaperWords {
         p.added -> "The file is no longer on this phone. Caboose still has its words."
         else -> "It is not on this phone yet. Caboose gets it the next time it looks in your mail."
     }
+    fun waitingLine(missing: Int): String =
+        if (missing == 1) "1 mail has papers not on this phone yet. Tap Look now while you are online."
+        else "$missing mails have papers not on this phone yet. Tap Look now while you are online."
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Moves these rows to another folder. */ val move: ((List<FolderMail>) -> Unit)? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet(), val findDoctor: ((FolderMail) -> Unit)? = null, val findLabel: ((FolderMail) -> String?)? = null)
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Moves these rows to another folder. */ val move: ((List<FolderMail>) -> Unit)? = null,
+    val picking: Boolean = false, val isPicked: (List<FolderMail>) -> Boolean = { false }, val pick: ((List<FolderMail>) -> Unit)? = null, val select: ((List<FolderMail>) -> Unit)? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet(), val findDoctor: ((FolderMail) -> Unit)? = null, val findLabel: ((FolderMail) -> String?)? = null)
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable

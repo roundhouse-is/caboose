@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,16 +42,21 @@ import kotlinx.coroutines.withContext
 
 /** The words for a folder with many mails, see `docs/design/folder-many.md`. */
 internal object ManyWords {
+    private fun nbDay(ms: Long, now: Long = System.currentTimeMillis()): String = FolderWords.day(ms, now).replace(' ', '\u00A0')
     /** "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers." */
-    fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis(), hasMail: Boolean = true): String {
+    fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis(), hasMail: Boolean = true, omitDate: Boolean = false): String {
         val last = threads.flatMap { it.people }.maxByOrNull { it.at }
         val mails = threads.sumOf { it.mails.size }
         if (mails == 0 && papers == 0 && !hasMail) return ""
+        if (mails == 0) return if (papers == 0) "0 mails." else if (papers == 1) "1 paper." else "$papers papers."
+        val papersPart = if (papers > 0) (if (papers == 1) ", 1 paper" else ", $papers papers") else ""
+        if (omitDate && last != null) {
+            return "${if (last.own) "From you" else "From ${FolderWords.from(last)}"} \u00B7 ${FolderWords.mails(mails)}$papersPart."
+        }
         return buildString {
-            if (last != null) append("Last mail ${FolderWords.day(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
-            // A folder of papers alone has no mails to count.
-            if (mails > 0 || papers == 0) append(FolderWords.mails(mails))
-            if (papers > 0) append(if (mails > 0 || papers == 0) ", " else "").append(if (papers == 1) "1 paper" else "$papers papers")
+            if (last != null) append("Last mail ${nbDay(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
+            append(FolderWords.mails(mails))
+            append(papersPart)
             append('.')
         }
     }
@@ -112,13 +118,13 @@ internal object ManyWords {
      */
     /** The numbers on top, as the row kind `note` shows them, see [app.caboose.folders.RowKinds.key]. */
     fun key(numbers: List<FolderEntry>): List<FolderEntry> = app.caboose.folders.RowKinds.key(numbers)
-    fun from(g: FolderPapers.Group): String = if (g.mails <= 1) PaperWords.from(g.latest) else "In ${g.mails} mails, ${FolderWords.day(g.first.at)} to ${FolderWords.day(g.latest.at)}"
+    fun from(g: FolderPapers.Group): String = if (g.mails <= 1) PaperWords.from(g.latest) else "In ${g.mails} mails, ${nbDay(g.first.at)} to ${nbDay(g.latest.at)}"
 }
 
 /** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
 @Composable
 internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?, sure: ((FolderEntry) -> Unit)? = null) {
-    val factsText = if (hasMail || threads.isNotEmpty() || papers > 0) ManyWords.facts(threads, papers, hasMail = hasMail) else ""
+    val factsText = if (hasMail || threads.isNotEmpty() || papers > 0) ManyWords.facts(threads, papers, hasMail = hasMail, omitDate = said?.startsWith("The last mail came on ") == true) else ""
     val warned = app.caboose.folders.RowKinds.warned(numbers)
     val warnings = warned.mapNotNull(app.caboose.folders.RowKinds::warning)
     if (said.isNullOrBlank() && numbers.isEmpty() && warnings.isEmpty() && factsText.isEmpty() && !reading) return
@@ -137,16 +143,21 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
             }
         }
         val key = ManyWords.key(numbers)
-        if (key.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            key.forEach { e ->
+        if (key.isNotEmpty()) {
+            val drawBox: @Composable (FolderEntry, Modifier) -> Unit = { e, mod ->
                 val label = FolderWords.label(e)
                 // Every chip uses the same rounded box, border and padding whatever the value's length.
                 val shape = RoundedCornerShape(10.dp)
-                Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
+                Box(mod.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
                     // A number on top is in no list, so its chip is where it is put right, as the menu of a row does.
                     .combinedClickable(onClickLabel = "copy", role = Role.Button, onLongClickLabel = if (fix != null) "correct it" else null, onLongClick = fix?.let { { it(e) } }) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                     Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text)
                 }
+            }
+            if (bigText()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                key.forEach { e -> drawBox(e, Modifier.fillMaxWidth()) }
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                key.forEach { e -> drawBox(e, Modifier) }
             }
         }
         if (factsText.isNotEmpty() && factsText != said) Text(factsText, style = T.body, color = C.text2)
@@ -157,16 +168,26 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null,
+    picking: Boolean = false, isPicked: (Thread) -> Boolean = { false }, onPick: ((Thread) -> Unit)? = null, onSelect: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
         val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine) }
-        val actions = buildList {
-            if (open) add(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail and what it says" else "Takes out ${t.mails.size} mails and what they say") { onOut(t) })
-            if (onMove != null) add(MsgAction("Move to another folder", note = "Takes it and what it says to the folder you pick") { onMove(t) })
+        if (picking && onPick != null) {
+            val selected = isPicked(t)
+            Row(Modifier.fillMaxWidth().background(if (selected) C.surface2 else Color.Transparent).clickable(role = Role.Checkbox) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
+                PickTick(selected) { onPick(t) }
+                ThreadLines(t, Modifier.weight(1f).padding(vertical = 10.dp), shortDates, mailLine)
+            }
+        } else {
+            val actions = buildList {
+                if (open) add(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail, its dates and amounts. You can undo." else "Takes out ${t.mails.size} mails, their dates and amounts. You can undo.") { onOut(t) })
+                if (onMove != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { onMove(t) })
+                if (onSelect != null) add(MsgAction("Select", note = "Pick some to move together") { onSelect(t) })
+            }
+            if (actions.isEmpty()) row(Modifier)
+            else WithMenu(actions, "More for the conversation ${t.subject}", row)
         }
-        if (actions.isEmpty()) row(Modifier)
-        else WithMenu(actions, "More for the conversation ${t.subject}", row)
     } }
 }
 
@@ -184,7 +205,7 @@ internal fun shortMailDay(ms: Long, now: Long = System.currentTimeMillis()): Str
 private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
     val date = if (shortDates) shortMailDay(t.latest.at) else FolderWords.day(t.latest.at)
     Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
-    Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, date).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
+    Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, date.replace(' ', '\u00A0')).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
     val first = if (mailLine != null) mailLine(t.latest) else remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
     if (first.isNotEmpty()) Text(if (mailLine != null) glue(first) else first, style = T.body, color = C.text2)
 }
@@ -209,8 +230,9 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val menu = buildList {
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
                 if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
-                if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper and what it says" else "Takes out this paper from ${g.mails} mails") { g.rows.forEach(acts.out) })
-                if (acts.move != null) add(MsgAction("Move to another folder", note = "Takes it and what it says to the folder you pick") { acts.move.invoke(g.rows) })
+                if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper, its dates and amounts. You can undo." else "Takes out this paper from ${g.mails} mails, its dates and amounts. You can undo.") { g.rows.forEach(acts.out) })
+                if (acts.move != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { acts.move.invoke(g.rows) })
+                if (acts.select != null) add(MsgAction("Select", note = "Pick some to move together") { acts.select.invoke(g.rows) })
             }
             // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
@@ -225,10 +247,18 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                         gone?.let { Text(it, style = T.small, color = C.text2) }
                         if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
                     } }
-                    val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
-                    // At the largest text sizes the picture goes above the words, which need the whole line.
-                    if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
-                    else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
+                    val picking = acts.picking && acts.pick != null
+                    val m = (if (picking) row.clickable(role = Role.Checkbox) { acts.pick?.invoke(g.rows) }.line()
+                        else if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
+                    val body: @Composable () -> Unit = {
+                        // At the largest text sizes the picture goes above the words, which need the whole line.
+                        if (size.above) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
+                        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
+                    }
+                    if (picking) {
+                        val selected = acts.isPicked(g.rows)
+                        Row(Modifier.fillMaxWidth().background(if (selected) C.surface2 else Color.Transparent), verticalAlignment = Alignment.CenterVertically) { PickTick(selected) { acts.pick?.invoke(g.rows) }; Box(Modifier.weight(1f)) { Box(m) { body() } } }
+                    } else Box(m) { body() }
                 }
                 val findTarget = g.words ?: g.latest
                 val findText = acts.findLabel?.invoke(findTarget)?.takeIf { it.isNotBlank() }
@@ -245,9 +275,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             }
         }
         if (missing > 0) { if (groups.isNotEmpty()) Rule(); Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text)
-            // The control the sentence names stands under it, wherever the line about mail is.
-            if (look != null) OutlineButton("Look now", spoken = "Look for the papers now", onClick = look)
+            Text(PaperWords.waitingLine(missing), style = T.body, color = C.text)
         } }
     }
 }

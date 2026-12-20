@@ -143,6 +143,25 @@ import Testing
         #expect(to.mails == beforeTo && to.entries == beforeToEntries && to.state == .kept)
     }
 
+    @Test func someIntoANewFolderTakesTheirName() async throws {
+        let store = try Store.temporary()
+        let wash = folder("Washing machine")
+        var a = mail(10, from: "orders@appliance.example", subject: "Order 30-118, washer", messageId: "<a1@shop.example>"); a.number = "30-118"
+        var b = mail(11, from: "orders@appliance.example", subject: "Re: Delivery slot for 30-207", messageId: "<b1@shop.example>", at: day.addingTimeInterval(1)); b.number = "30-207"
+        var c = mail(12, from: "orders@appliance.example", subject: "Order 30-207, dryer", messageId: "<b2@shop.example>", at: day.addingTimeInterval(2)); c.number = "30-207"
+        add(wash, store, mails: [a, b, c])
+        let w = work(store)
+        let r = try #require(w.moveNew(from: wash, mails: [10, 11, 12], entries: [], name: nil))
+        let made = try #require(store.everyFolder.first { $0.name != "Washing machine" })
+        #expect(made.name == "Order 30-207, dryer" && made.id == r.to)
+        #expect(made.mails.filter { !$0.isPaper && $0.place == .inside }.count == 3)
+        w.undoMove(r)
+        #expect(store.everyFolder.count == 1)
+        #expect(wash.mails.filter { !$0.isPaper && $0.place == .inside }.count == 3)
+        let named = try #require(w.moveNew(from: wash, mails: [10, 11, 12], entries: [], name: "Dryer claim"))
+        #expect(named.toName == "Dryer claim")
+    }
+
     @Test func aHealthPaperStaysBehindTheLock() async throws {
         let store = try Store.temporary()
         let health = Folder(name: "Your health", at: Date(timeIntervalSince1970: 1_000)); health.kindName = Folder.healthKind; health.state = .kept

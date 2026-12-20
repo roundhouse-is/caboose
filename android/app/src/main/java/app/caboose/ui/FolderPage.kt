@@ -149,6 +149,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
     var moved by remember { mutableStateOf<FolderMoveReceipt?>(null) }
     var movedSaid by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     LaunchedEffect(id, isHealth, lockShut) {
@@ -199,8 +201,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
     fun notThese(l: List<FolderMail>) = away("Taken out of this folder") { w -> val old = w.decide(id, l.map { it.id }.toSet(), false); { it.undo(id, mails = old) } }
     fun startMove(mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList(), title: String = "") { moving = moveTargetFor(mails, entries, title) }
+    fun togglePick(ids: List<Long>) { picked = if (ids.isNotEmpty() && ids.all { it in picked }) picked - ids.toSet() else picked + ids.toSet() }
+    fun beginPick() { picking = true; picked = emptySet() }
+    fun pickedMails() = mails.filter { it.id in picked }
     fun finishMove(to: Folder?, newName: String? = null) {
-        val t = moving ?: return; moving = null
+        val t = moving ?: return; moving = null; picking = false; picked = emptySet()
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 val w = FolderDesk.work(ctx)
@@ -357,6 +362,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } else null,
+                if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
@@ -607,7 +613,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val covered = if (isHealth) FolderTold.of(f).covered.toSet() else emptySet()
             fun referralFor(p: FolderMail): FolderEntry? = entries.firstOrNull { it.kind == "person" && it.label == "referral" && it.sourceId == p.id && !it.gone }
             val canFindOnPaper = isHealth && canSearchPractice && !closed
-            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, move = { l -> startMove(mails = l) }, covered = covered,
+            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, move = { l -> startMove(mails = l) },
+                picking = picking, isPicked = { l -> l.isNotEmpty() && l.all { it.id in picked } }, pick = { l -> togglePick(l.map { it.id }) }, covered = covered,
                 findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
                 findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
             val hasDrive = remember(ctx) { app.caboose.folders.HealthBring.hasDriveProvider(ctx) }
@@ -622,7 +629,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
             ) { snack.showSnackbar(it) }
-            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
+            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
+                picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
                     Column(Modifier.fillMaxWidth()) {
@@ -643,11 +651,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (!closed && shopRole == null) ReminderSwitch(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
+        if (moved != null && !picking) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
+        if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) })
+        PassingMessage(snack, Modifier.fillMaxWidth())
     }
-        PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
-        if (moved != null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)) {
-            MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
-        }
     }
     if (!healthLocked) moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
     if (!healthLocked && renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->

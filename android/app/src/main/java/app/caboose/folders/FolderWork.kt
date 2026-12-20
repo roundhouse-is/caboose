@@ -1671,11 +1671,15 @@ class FolderWork(
     }
 
     /** Moves some items into a new folder, named from what was picked unless [name] says otherwise. */
-    suspend fun moveNew(from: Long, mails: List<Long> = emptyList(), entries: List<Long> = emptyList(), name: String = ""): FolderMoveReceipt? {
+    suspend fun moveNew(from: Long, mails: List<Long> = emptyList(), entries: List<Long> = emptyList(), name: String? = null): FolderMoveReceipt? {
         val f = dao.one(from) ?: return null
         val pickedMails = dao.mailsOnce(from).filter { it.id in mails }
         val pickedEntries = dao.entriesOnce(from).filter { it.id in entries }
-        val to = empty(name.ifBlank { FolderName.of(pickedMails, pickedEntries) })
+        val base = name?.let(FolderName::normalized)?.takeIf { it.isNotEmpty() } ?: FolderName.of(pickedMails, pickedEntries)
+        val others = dao.allOnce().map { it.shown } + dao.allOnce().map { it.name }
+        var title = base; var n = 2
+        while (FolderName.problem(title, others) != null) title = FolderName.normalized("$base ${n++}")
+        val to = empty(title)
         val r = move(from, mails, entries, to, createdTo = true)
         if (r == null) dao.drop(to)
         return r

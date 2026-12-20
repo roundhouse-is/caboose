@@ -92,4 +92,72 @@ final class FolderMoveUITests: ScreenTest {
             shot("\(tag)-3-moved")
         }
     }
+
+    private func pickRow(_ name: String) {
+        let b = button(name)
+        let list = app.collectionViews.firstMatch
+        for i in 0..<48 {
+            if b.exists && b.isHittable {
+                let low = max(b.frame.minY + 10, 140)
+                let high = min(b.frame.maxY - 10, list.frame.maxY - 30)
+                if low <= high {
+                    RunLoop.current.run(until: .now + 0.3)
+                    let y = (low + high) / 2
+                    b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: (y - b.frame.minY) / max(1, b.frame.height))).tap()
+                    return
+                }
+            }
+            if i < 28 { list.swipeUp(velocity: .fast) } else { list.swipeDown(velocity: .fast) }
+            RunLoop.current.run(until: .now + 0.15)
+        }
+        XCTAssert(b.exists && b.isHittable, "\(name) is not on the screen")
+    }
+
+    private func pickThree(_ tag: String, shots: Bool = false) {
+        launch(theme: tag.contains("dark") ? "dark" : "light", largest: tag.contains("largest"), shots: shots, seed: "pick")
+        tap("More for this folder")
+        seen("Move some to another folder")
+        shot("pick-\(tag)-0-entry")
+        tap("Move some to another folder")
+        seen("0 picked")
+        seen("Tap rows to pick.")
+        shot("pick-\(tag)-0-pick")
+        pickRow("Order 30-118, washer")
+        seen("1 picked")
+        pickRow("Delivery slot for 30-118")
+        seen("2 picked")
+        shot("pick-\(tag)-0-two")
+        pickRow("Order 30-207, dryer")
+        seen("3 picked")
+        shot("pick-\(tag)-1-picked")
+        tap("Move")
+        seen("Move to")
+        tap("A new folder")
+        seen("Name")
+        shot("pick-\(tag)-2-name")
+        if tag.hasSuffix("largest") {
+            swipeSheetUp()
+            seen("Back to folders")
+            shot("pick-\(tag)-2-name-end")
+        }
+        tap("Create folder")
+        seen("Moved to Order 30-207, dryer")
+        shot("pick-\(tag)-3-moved")
+    }
+
+    func testPickThreeIntoANewFolder() {
+        pickThree("light-normal")
+        tap("Open")
+        XCTAssert(app.navigationBars["Order 30-207, dryer"].waitForExistence(timeout: patience), "the new folder did not open under its name")
+    }
+
+    func testPickThreeIntoANewFolderAX5() {
+        pickThree("light-largest")
+    }
+
+    func testPickShots() {
+        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
+            pickThree(tag, shots: true)
+        }
+    }
 }

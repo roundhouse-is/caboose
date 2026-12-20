@@ -98,6 +98,8 @@ The moved mail leaves a copy out in its old folder together with the rest of its
 
 The line at the bottom says "Moved to Car service" with **Undo** and **Open**. **Undo** puts both folders back as they were, and nothing is learnt from the move. A paper in Your health stays behind the lock: nothing of Your health moves to another folder.
 
+**Move some to another folder** in the folder menu, or **Select** in a row menu on iPhone, turns on ticks. Tap the mails, conversations or papers to move together. The bar at the foot says how many are picked, with **Move to another folder** and **Not these**. Move opens the same folder sheet, where **A new folder** at the top takes a name from the picked mails that you can change. **Not these** takes all the picked rows out with one **Undo**.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.
