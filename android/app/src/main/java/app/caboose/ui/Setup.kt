@@ -342,7 +342,7 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
             }
             if (nothing) CheckCard(ServerLogic.Card(LampTone.Amber, "Nothing to paste", "Copy the address of your Roundhouse, or a key that starts with rh_. Both at once work too."))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", mono = true, label = "Server address") { f.url = it; f.edited() } }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", singleLine = false, mono = true, label = "Server address") { f.url = it.replace("\n", "").replace("\r", ""); f.edited() } }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() }; if (ask == Ask.Address) Text("Only if the server asks for one", style = T.small, color = C.text2) }
         val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
         val ear by PhoneEar.state.collectAsStateWithLifecycle()

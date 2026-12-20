@@ -84,7 +84,8 @@ struct ConnectView: View {
             if asksModel, !probing, probeCard == nil, !probeFailed, (list == nil || (list?.kinds == true && chatModel.isEmpty)) { model }
             if let problem { Text(problem).voice(.small, Ink.redText) }
             Button(help ? "Fewer details" : FirstRunChoices.connectHelp) { help.toggle() }
-                .buttonStyle(FixedWordButton())
+                .buttonStyle(WordButton(color: Ink.text))
+                .multilineTextAlignment(.leading)
             if help {
                 Text(roundhouse ? FirstRunChoices.roundhouseHelp : FirstRunChoices.addressHelp).voice(.small, Ink.soft)
             }

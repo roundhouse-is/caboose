@@ -441,6 +441,7 @@ struct ModelMenu: View {
     let list: ModelList
     @Binding var picked: String
     @State private var open = false
+    @ScaledMetric(relativeTo: .body) private var chevron: CGFloat = 15
     var body: some View {
         if !list.models(for: .chat).isEmpty { menu }
     }
@@ -448,8 +449,22 @@ struct ModelMenu: View {
         VStack(alignment: .leading, spacing: 6) {
             Stencil("Chat model", Ink.soft)
             Button { open = true } label: {
-                HStack { Text(picked.isEmpty ? "Pick a model" : picked).voice(.mono, picked.isEmpty ? Ink.faint : Ink.text); Spacer(); Image(systemName: "chevron.up.chevron.down").foregroundStyle(Ink.faint) }
-                    .padding(.horizontal, 16).frame(minHeight: 50).card(Ink.edge).contentShape(.rect)
+                HStack(spacing: 8) {
+                    Text(picked.isEmpty ? "Pick a model" : picked)
+                        .voice(.mono, picked.isEmpty ? Ink.faint : Ink.text)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: min(chevron, 22), weight: .semibold))
+                        .foregroundStyle(Ink.faint)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .card(Ink.edge)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain).choices($open, "Chat model") { list.models(for: .chat).map { m in Choice(label: m.id, on: m.id == picked) { picked = m.id } } }
         }
