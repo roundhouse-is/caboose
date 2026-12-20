@@ -242,7 +242,7 @@ A folder is a trip (`kind` `trip`) by the first rule of `TripKind.of` that fits 
 | Compare | A night with two stays |
 | A question | A booking outside the days the person set, asked once with **Yes** and **No** |
 
-Each part says where it comes from ("From the rental's mail of 2 Dec", "From the folder name", "You set this", "From your calendar"). The page shows the frame on top of a folder whose bookings make a trip or whose trip was set, with **Change** for **What is right?**: the stops with their days, **Add a stop**, the days of the trip and who travels. What the person sets is kept in `folders.trip` as JSON (`TripData`: `stops` with `place`, `from`, `to`, `source`; `from`, `to`, `who`, `hidden`, `dropped`, `seen`); the rest is worked out each time. A change has **Undo**, and a stop that a booking brought in since the last visit shows "Kornmark added, from Pension Lind's mail of 4 Dec" with **Undo**.
+Each part says where it comes from ("From the rental's mail of 2 Dec", "From the folder name", "You set this", "From your calendar"). The page shows the frame on top of a folder whose bookings make a trip or whose trip was set, with **Change** for **Change the trip**: the stops with their days, **Add a stop**, the days of the trip and who travels. What the person sets is kept in `folders.trip` as JSON (`TripData`: `stops` with `place`, `from`, `to`, `source`; `from`, `to`, `who`, `hidden`, `dropped`, `seen`); the rest is worked out each time. A change has **Undo**, and a stop that a booking brought in since the last visit shows "Kornmark added, from Pension Lind's mail of 4 Dec" with **Undo**.
 
 ### Two ways to a booking
 

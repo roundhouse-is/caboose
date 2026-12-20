@@ -114,7 +114,7 @@ There is no **How far back** step for a trip. The trip sets the window, and a pe
 | From | Home town, see [Plan the trip](plan-the-trip.md#when-plan-the-trip-shows) | Never at setup. Plan the trip asks it once when it needs it | Not on the page. It decides the way there and the free nights |
 | Mailboxes | The switches of step 2 | Step 2 | The status line of [Reading mail for a folder](mail-reading.md) |
 
-Each part shows where it came from in one small line: "From the rental's mail of 2 Dec", "From your calendar", "From the folder name", "You set this". A tap on the frame opens **What is right?** with the stops, the days and who, as an entry's edit sheet does. What the person sets stays; later mail can only add to it, as for [any entry](../architecture/folders.md#what-the-person-says).
+Each part shows where it came from in one small line: "From the rental's mail of 2 Dec", "From your calendar", "From the folder name", "You set this". A tap on the frame opens **Change the trip** with the stops, the days and who, as an entry's edit sheet does. Each day there is a button that says it ("Arrive Wed 23 Dec", or "Set arrival" while it is not set). A new stop's last day starts at its first, and **Add** refuses a stop that leaves before it arrives, with a plain sentence. **Remove** asks first. What the person sets stays; later mail can only add to it, as for [any entry](../architecture/folders.md#what-the-person-says).
 
 **Not sure yet** keeps the folder working: it searches with the place only, from 12 months back to today, and the card comes back once when a booking or a calendar event gives the days, with the days filled in: "Your rental gives Wed 23 to Wed 30 Dec." **Keep these** or **Change**.
 
@@ -131,7 +131,7 @@ A trip is an ordered list of stops. A trip to one town has one stop. The owner a
 | A rental car | The pick-up town, when no stay there gives a stop already | "From the rental's mail" |
 | A way that ends a day | The arrival town of a flight, train, bus or boat that arrives after 18:00 or after which nothing leaves that day, when no stay says otherwise | "From the train's mail" |
 | A calendar event | An event of a whole day or more at a town inside the frame, only with the calendar turned on | "From your calendar" |
-| The person | **Add a stop** in **What is right?**: a town and its nights | "You set this" |
+| The person | **Add a stop** in **Change the trip**: a town and its nights | "You set this" |
 
 **Order and days.** Stops are put in order by their first day, and the days of the stop come from its bookings: the first night to the morning it is left. A stop from the line without days takes its place in the order written until a booking gives it days. Two stops never share a night; when bookings say so, both stay and the day shows **Compare**: "Two stays on Sat 26 Dec: Hotel Brygga and Pension Lind."
 
@@ -193,7 +193,7 @@ The public version on a locked phone names no place: "A trip from a folder is to
 
 | Phase | When | On top, in order |
 |---|---|---|
-| Before | Until the day before the first day | The frame line with "in 4 days"; **Your turn** when a step is open; **Next** (the first booking); **Not booked yet** (way there, nights); the days, folded after the first two |
+| Before | Until the day before the first day | The frame line with "Starts in 4 days"; **Your turn** when a step is open; **Next** (the first booking); **Not booked yet** (way there, nights); the days, folded after the first two |
 | During | From the first day to the last, at the place's date | "Day 5 of 8, Sun 27 Dec" and the stop of today, or "Kornmark to Tindvik today" on a hop day; a gap of today first; **Next** with its address and **Map**; today's rows with their tickets; **Add an expense**; tomorrow folded; the days before folded |
 | After | From the day after the last day | **Expenses** with the receipts to look at and the total; a refund still promised; then the days, all folded |
 
@@ -256,7 +256,7 @@ The decision model gets the line only. The geocoder gets the place word only. Th
 
 ## Screen reader, largest text, light and dark
 
-- The frame line reads as one: "Trip to Selvhaven, Wednesday 23 to Wednesday 30 December, in 4 days. From the rental's mail of 2 December. Change, button."
+- The frame line reads as one: "Trip to Selvhaven, Wednesday 23 to Wednesday 30 December, starts in 4 days. From the rental's mail of 2 December. Change the trip, button."
 - The setup card is one heading per open part, then its field. A part that is filled reads its value and its source.
 - At the largest text the frame line wraps to as many lines as it needs, the day range shows as two lines (from, to), the setup buttons stack, and every button is 48 dp or 44 pt or more. Nothing is cut.
 - Solid surfaces, theme colours only. A free day and a missing night use words and a lamp, never colour alone.
@@ -267,13 +267,13 @@ Each slice is whole on its own: its shared cases first, seen failing, then the c
 
 ### Slice 1: the frame and stops
 
-**What the person gets.** A folder with bookings knows its stops and days by itself, shows the frame line with its sources, and **What is right?** changes them.
+**What the person gets.** A folder with bookings knows its stops and days by itself, shows the frame line with its sources, and **Change the trip** changes them.
 
 | Part | Rule |
 |---|---|
 | Code | `TripFrame.of(stated, bookings, line, calendar)`, pure, on both phones: stops, their days, who, the first and last day, each with its source. Android `folders/TripFrame.kt`, iPhone `Folders/TripFrame.swift` |
 | Data | What the person set, and the stops from the line, are stored; the rest is worked out each time, as `FolderTrip` is. Android `folders.trip` TEXT NOT NULL DEFAULT '' (JSON: `stops` with `place`, `from`, `to`, `source`, `hidden` gaps), with a migration. iPhone `Folder.tripData: Data?`, lightweight. In the locked backup on both |
-| Page | The frame line on top of any folder with a trip; **What is right?** with **Add a stop**, days and who; receipts with **Undo** |
+| Page | The frame line on top of any folder with a trip; **Change the trip** with **Add a stop**, days and who; receipts with **Undo** and the stop's name ("Undo Kornmark") |
 | Shared cases | `trips.json`, new `frames`: one rental; a stay and a flight; three stops from stays; a line with three towns and no days; a town twice; a change of train with no night; two stays on one night; a rebooked stop; all of a stop cancelled; the person's days against a later booking |
 | Seen failing | `frames` before `TripFrame` exists |
 
