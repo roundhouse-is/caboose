@@ -46,8 +46,7 @@ nonisolated enum FolderExpenses {
     }
 
     private static let totalLabel = Finder(#"(?i)\b(total|summe|gesamt|betrag|zu\s+zahlen|amount\s+due|total\s+due|paid|balance\s+due)\b"#)
-    private static let receiptWord = Finder(#"(?i)\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\b"#)
-    static let queryTerms = ["receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung"]
+    static let queryTerms = ["receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "stay", "booking", "reservation", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung"]
 
     static func parseInfo(_ e: FolderEntry) -> ExpenseInfo {
         guard let raw = e.plan, raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("{"),
@@ -211,10 +210,6 @@ nonisolated enum FolderExpenses {
         return (first, last.plus(days: 1))
     }
 
-    static func isReceiptCandidate(subject: String, sender: String, text: String) -> Bool {
-        receiptWord.hit("\(subject)\n\(sender)\n\(text.prefix(600))")
-    }
-
     /// The key that "Not these" keeps, also when the mail has no Message-ID.
     static func receiptKey(_ m: FolderMail) -> String { m.messageId.isEmpty ? "\(m.box):\(m.uid)" : m.messageId }
 
@@ -237,6 +232,12 @@ nonisolated enum FolderExpenses {
                 ("sender_name", .string(m.name)),
                 ("subject", .string(m.subject)),
                 ("text", .string(String(MailText.clean(FolderRead.fresh(m.text)).prefix(1500))))
+            )),
+            ("receipt", .obj(
+                ("merchant", .string(m.name.isBlank ? m.sender : m.name)),
+                ("place", .string("")),
+                ("day", .string(Day(m.at, zone).iso)),
+                ("amount", .string(Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""))
             ))
         )
     }

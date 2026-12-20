@@ -604,7 +604,7 @@ class FolderWork(
             if (day < win.first || day > win.second) continue
             if (m.messageId !in seenIds && "${m.account}:${m.uid}" !in seenUids &&
                 key !in dismissed && m.messageId !in dismissed &&
-                !m.own && !m.failed && FolderExpenses.isReceiptCandidate(m.subject, m.sender, m.text)) {
+                !m.own && !m.failed) {
                 // Without a decision model nothing is offered: a wrong receipt costs more than a missing one.
                 val yes = receipt(FolderRead.RECEIPT, FolderExpenses.receiptAsk(m, trip, win, zone)) ?: continue
                 if (!yes) continue
@@ -845,6 +845,11 @@ class FolderWork(
         val placed = if (belongs) FolderFit.settle(waits, key, others(id)) else waits
         val moved = (rest + placed).filter { n -> all.first { it.id == n.id } != n }
         dao.updateMails(moved)
+        if (!belongs && FolderState(all, dao.entriesOnce(id), zone).trip != null) {
+            val t = FolderTold.of(dao.one(id) ?: return@withLock moved.map { n -> all.first { it.id == n.id } })
+            val keys = picked.flatMap { m -> listOfNotNull(FolderExpenses.receiptKey(m), m.messageId.takeIf { it.isNotEmpty() }) }
+            dao.setTold(id, FolderTold.write(t.copy(notReceipts = (t.notReceipts + keys).distinct().takeLast(60))))
+        }
         // A mail that only waited gave the page nothing that would have to go.
         if (picked.any { it.place == FolderMail.IN }) settled(id)
         moved.map { n -> all.first { it.id == n.id } }
@@ -1648,10 +1653,15 @@ class FolderWork(
             .map { e -> e.copy(folderId = to, sourceId = if (e.source == FolderEntry.MAIL) idMap[e.sourceId] ?: movedPaperIdMap[e.sourceId] ?: e.sourceId else e.sourceId) }
         val movedEntryIds = movedEntries.map { it.id }.toSet()
         val oldEntries = fromEntries.filter { it.id !in movedEntryIds }
-        // What a Later moved with a step follows its key to the new folder.
+        // What a Later moved with a step follows its key to the new folder. A receipt moved out of a trip is not offered again.
         val fromTold = FolderTold.of(oldFrom); val toTold = FolderTold.of(oldTo)
         val keysToMove = fromTold.moved.filterKeys { k -> k.split(':').any { it in movedEntryIds.map(Long::toString) } }
-        val newFromTold = fromTold.copy(moved = fromTold.moved - keysToMove.keys)
+        val fromIsTrip = FolderState(fromMails, fromEntries, zone).trip != null
+        val movedReceiptKeys = if (fromIsTrip) movedMails.mapNotNull { byId[it] }.flatMap { m ->
+            listOfNotNull(FolderExpenses.receiptKey(m), m.messageId.takeIf { it.isNotEmpty() })
+        } else emptyList()
+        val newFromTold = fromTold.copy(moved = fromTold.moved - keysToMove.keys,
+            notReceipts = (fromTold.notReceipts + movedReceiptKeys).distinct().takeLast(60))
         val newToTold = toTold.copy(moved = toTold.moved + keysToMove)
         // Files of a moved paper or mail follow them.
         val movedFileIds = (movedMails + movedPapers).toSet()

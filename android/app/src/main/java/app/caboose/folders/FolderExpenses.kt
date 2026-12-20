@@ -54,8 +54,7 @@ object FolderExpenses {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val totalLabel = Regex("\\b(total|summe|gesamt|betrag|zu\\s+zahlen|amount\\s+due|total\\s+due|paid|balance\\s+due)\\b", RegexOption.IGNORE_CASE)
-    private val receiptQuery = listOf("receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung")
-    private val receiptWord = Regex("\\b(receipt|invoice|uber|bolt|taxi|restaurant|hotel|rechnung|quittung|beleg|payment|paid|order confirmation)\\b", RegexOption.IGNORE_CASE)
+    private val receiptQuery = listOf("receipt", "invoice", "uber", "bolt", "taxi", "ride", "hotel", "stay", "booking", "reservation", "rail", "flight", "train", "restaurant", "parking", "fuel", "bus", "rechnung", "quittung")
     private val dayFmt = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
     fun parseInfo(e: FolderEntry): ExpenseInfo =
@@ -216,11 +215,6 @@ object FolderExpenses {
         return first to last.plusDays(1)
     }
 
-    fun isReceiptCandidate(subject: String, sender: String, text: String): Boolean {
-        val hay = "$subject\n$sender\n${text.take(600)}"
-        return receiptWord.containsMatchIn(hay)
-    }
-
     /** The trip's days from its first day to the day after its last. */
     fun tripWindow(trip: FolderTrip): ClosedRange<LocalDate>? {
         val days = trip.days.map { it.day } + trip.stops.flatMap { listOfNotNull(it.day, it.endDay) }
@@ -268,6 +262,12 @@ object FolderExpenses {
                 put("sender_name", m.senderName)
                 put("subject", m.subject)
                 put("text", MailText.clean(FolderRead.fresh(m.text)).take(1_500))
+            })
+            put("receipt", buildJsonObject {
+                put("merchant", m.senderName.ifBlank { m.sender })
+                put("place", "")
+                put("day", Instant.ofEpochMilli(m.at).atZone(zone).toLocalDate().toString())
+                put("amount", Amounts.of(m.text).maxByOrNull { it.value }?.let { "${it.text} ${it.currency ?: "EUR"}" }.orEmpty())
             })
         }
     }

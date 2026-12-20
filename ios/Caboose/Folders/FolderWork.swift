@@ -570,7 +570,7 @@ struct FolderWork {
             guard day >= win.from, day <= win.before,
                   !seenIds.contains(m.messageId), !seenUids.contains("\(m.box):\(m.uid)"),
                   !dismissed.contains(key), !dismissed.contains(m.messageId),
-                  !m.own, !m.failed, FolderExpenses.isReceiptCandidate(subject: m.subject, sender: m.sender, text: m.text) else { continue }
+                  !m.own, !m.failed else { continue }
             // Without a decision model nothing is offered: a wrong receipt costs more than a missing one.
             guard let yes = await receipt(FolderRead.receipt, FolderExpenses.receiptAsk(m, trip, win, zone)), yes else { continue }
             let amt = Amounts.of(m.text).max { $0.value < $1.value }.map { "\($0.text) \($0.currency ?? "EUR")" } ?? ""
@@ -702,6 +702,13 @@ struct FolderWork {
             all = rest + FolderFit.settle(all.filter { $0.place == .waits }, FolderKey(rest), others(but: f.id))
         }
         f.mails = all
+        if !belongs, FolderState(old, f.entries, zone: zone).trip != nil {
+            let keys = picked.flatMap { m in [FolderExpenses.receiptKey(m), m.messageId].filter { !$0.isEmpty } }
+            var told = f.told
+            var seen = Set(told.notReceipts)
+            told.notReceipts = Array((told.notReceipts + keys).filter { seen.insert($0).inserted }.suffix(60))
+            f.told = told
+        }
         // A mail that only waited gave the page nothing that would have to go.
         if picked.contains(where: { $0.place == .inside }) { settle(f) } else { save() }
         let now = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
@@ -801,6 +808,11 @@ struct FolderWork {
         let keys = Dictionary(uniqueKeysWithValues: fromTold.moved.filter { k, _ in k.split(separator: ":").contains { Int($0).map(movedIds.contains) == true } })
         fromTold.moved = fromTold.moved.filter { !keys.keys.contains($0.key) }
         for (k, v) in keys { toTold.moved[k] = v }
+        if FolderState(fromMails, fromEntries, zone: zone).trip != nil {
+            let keys = explicitMails.compactMap { byId[$0] }.flatMap { m in [FolderExpenses.receiptKey(m), m.messageId].filter { !$0.isEmpty } }
+            var seen = Set(fromTold.notReceipts)
+            fromTold.notReceipts = Array((fromTold.notReceipts + keys).filter { seen.insert($0).inserted }.suffix(60))
+        }
         let oldFrom = FolderMoveSide(from), oldTo = FolderMoveSide(to)
         from.mails = oldMails; from.entries = keptEntries; from.told = fromTold; from.said = ""
         to.mails = newMails; to.entries = newEntries; to.told = toTold; to.said = ""

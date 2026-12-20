@@ -46,7 +46,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Trip expenses section: mail receipt offers with one-tap Add/Pick/Not these,
+ * Trip expenses section: mail receipt offers with one-tap Not this/Not these/Pick/Add,
  * per-currency and per-day totals, Compare items requiring confirmation, and Share for an expense claim.
  */
 @Composable
@@ -168,23 +168,23 @@ private fun ReceiptOffersCard(
                 color = C.text,
             )
             offers.take(4).forEach { o ->
-                val who = o.senderName.ifBlank { o.sender }
-                val line = listOf(MailText.header(o.subject).ifBlank { who }, o.amount).filter { it.isNotBlank() }.joinToString(" - ")
+                val line = listOf(ReceiptPicker.title(o), MailText.header(o.amount).trim()).filter { it.isNotBlank() }.joinToString(", ")
                 Text(line, style = T.body, color = C.text)
             }
             if (offers.size > 4) Text("And ${offers.size - 4} more", style = T.small, color = C.text2)
             val addLabel = when (offers.size) { 1 -> "Add"; 2 -> "Add both"; else -> "Add all" }
+            val dismissLabel = if (offers.size == 1) "Not this" else "Not these"
             if (bigText() || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f) {
                 Column(Modifier.offset(x = (-8).dp)) {
                     TextAction(addLabel, C.accentText) { if (!busy) onAddAll() }
                     if (offers.size > 1) TextAction("Pick", C.text) { if (!busy) onPick() }
-                    TextAction("Not these", C.text2) { if (!busy) onDismiss() }
+                    TextAction(dismissLabel, C.text2) { if (!busy) onDismiss() }
                 }
             } else {
                 Row(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextAction(addLabel, C.accentText) { if (!busy) onAddAll() }
+                    TextAction(dismissLabel, C.text2) { if (!busy) onDismiss() }
                     if (offers.size > 1) TextAction("Pick", C.text) { if (!busy) onPick() }
-                    TextAction("Not these", C.text2) { if (!busy) onDismiss() }
+                    TextAction(addLabel, C.accentText) { if (!busy) onAddAll() }
                 }
             }
         }

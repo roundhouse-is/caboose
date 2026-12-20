@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Trip expenses section: mail receipt offers with one-tap Add/Pick/Not these,
+/// Trip expenses section: mail receipt offers with one-tap Not this/Not these/Pick/Add,
 /// per-currency and per-day totals, Compare items requiring resolution, and Share for an expense claim.
 struct FolderExpensesView: View {
     let folder: Folder
@@ -38,25 +38,35 @@ struct FolderExpensesView: View {
     private var offersCard: some View {
         let count = offers.count
         let addLabel = count == 1 ? "Add" : count == 2 ? "Add both" : "Add all"
+        let dismissLabel = count == 1 ? "Not this" : "Not these"
         return VStack(alignment: .leading, spacing: 8) {
             Text(count == 1 ? "Receipt found from your trip days" : "\(count) receipts found from your trip days").voice(.strong)
             ForEach(offers.prefix(4)) { o in
-                let who = o.senderName.isBlank ? o.sender : o.senderName
-                let line = [MailText.header(o.subject).isBlank ? who : MailText.header(o.subject), o.amount].filter { !$0.isEmpty }.joined(separator: " - ")
+                let line = [ReceiptPicker.title(o), MailText.header(o.amount).trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: ", ")
                 Text(line).voice(.body)
             }
             if count > 4 { Text("And \(count - 4) more").voice(.small, Ink.soft) }
-            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Button(addLabel) {
-                    Task {
-                        try? await app.folders.work.acceptReceipts(folder, offers)
-                        app.folders.word(folder) { _ in }
-                    }
+            let addButton = Button(addLabel) {
+                Task {
+                    try? await app.folders.work.acceptReceipts(folder, offers)
+                    app.folders.word(folder) { _ in }
                 }
-                .buttonStyle(WordButton(color: Ink.redText))
-                if count > 1 { Button("Pick") { picking = true }.buttonStyle(WordButton(color: Ink.text)) }
-                Button("Not these") { app.folders.work.dismissReceipts(folder, offers) }.buttonStyle(WordButton(color: Ink.soft))
+            }
+            .buttonStyle(WordButton(color: Ink.redText))
+            let pickButton = Button("Pick") { picking = true }.buttonStyle(WordButton(color: Ink.text))
+            let dismissButton = Button(dismissLabel) { app.folders.work.dismissReceipts(folder, offers) }.buttonStyle(WordButton(color: Ink.soft))
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    addButton
+                    if count > 1 { pickButton }
+                    dismissButton
+                }
+            } else {
+                HStack(spacing: 12) {
+                    dismissButton
+                    if count > 1 { pickButton }
+                    addButton
+                }
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)

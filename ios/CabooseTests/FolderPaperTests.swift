@@ -230,3 +230,79 @@ import UIKit
         #expect(t.stops.filter { $0.entry.mail != first.entry.mail }.allSatisfy { t.papers($0).isEmpty })
     }
 }
+
+// MARK: Trip receipts by the decision model alone
+
+extension FolderPaperTests {
+    private final class ReceiptBox: MailBackend, @unchecked Sendable {
+        let items: [Mail], own: String
+        init(_ items: [Mail], own: String) { self.items = items; self.own = own }
+        func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] {
+            let w = c.split(separator: "\"").dropFirst().first.map(String.init) ?? ""
+            return Array(items.filter { w.isEmpty || ($0.subject + "\n" + $0.parsed.text + "\n" + $0.from).localizedCaseInsensitiveContains(w) }.prefix(limit))
+        }
+        func get(all: Bool, _ uid: Int) async throws -> Mail? { items.first { $0.uid == uid } }
+        func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+        func saveDraft(_ raw: Data) async throws {}
+        func send(_ to: [String], _ raw: Data) async throws { Issue.record("nothing is sent") }
+    }
+    private static let own = "mara@example.test"
+    private func at(_ iso: String) -> Date { When.date(iso) ?? .distantPast }
+    private func full(_ uid: Int, _ from: String, _ name: String, _ subject: String, _ iso: String, _ id: String, _ text: String) -> Mail {
+        Mail(uid: uid, from: from, name: name, to: Self.own, subject: subject, date: at(iso), id: id, unread: false, parsed: Parsed(text: text, links: []))
+    }
+    private func tripFolder(_ store: Store) throws -> Folder {
+        let f = Folder(name: "Trip to Lyon", at: at("2026-12-01T09:00:00+00:00"))
+        f.state = .kept; f.checked = at("2026-12-17T08:00:00+00:00"); store.context.insert(f); store.number(f)
+        f.entries = [
+            FolderEntry(id: 1, kind: .plan, words: "Train to Lyon", value: "2026-12-12T09:00", quote: "Train to Lyon", mail: 0, at: at("2026-12-01T09:00:00+00:00"),
+                        plan: Leg(type: Leg.train, number: "TGV 1", from: TripSpot(name: "Paris", code: "PAR"), to: TripSpot(name: "Lyon", code: "LYS"), end: "2026-12-12T13:00").text),
+            FolderEntry(id: 2, kind: .plan, words: "Train home", value: "2026-12-16T18:00", quote: "Train home", mail: 0, at: at("2026-12-01T09:00:00+00:00"),
+                        plan: Leg(type: Leg.train, number: "TGV 2", from: TripSpot(name: "Lyon", code: "LYS"), to: TripSpot(name: "Paris", code: "PAR"), end: "2026-12-16T22:00").text),
+        ]
+        try store.context.save()
+        return f
+    }
+    private func receiptWork(_ store: Store, _ box: ReceiptBox) -> FolderWork {
+        var b = Mailbox(Self.own, Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box })
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } },
+                          now: { When.date("2026-12-17T12:00:00+00:00") ?? .distantPast }, zone: TimeZone(identifier: "Europe/Lisbon")!, language: "English")
+    }
+
+    @Test func aHotelMailFromAnotherCityIsNotOffered() async throws {
+        let hotel = full(1, "desk@seeblick.example", "Hotel Seeblick", "Your stay in Zurich", "2026-12-14T18:00:00+00:00", "<seeblick@hotel.example>", "Your stay in Zurich, 13 to 14 December. Total 240.00 EUR.")
+        let store = try Store.temporary(), f = try tripFolder(store)
+        var asked: [String] = []
+        var w = receiptWork(store, ReceiptBox([hotel], own: Self.own))
+        w.receipt = { _, state in asked.append(state["mail"]?["subject"]?.text ?? ""); return false }
+        try await w.look(f.id)
+        #expect(asked == ["Your stay in Zurich"], "the decision model is asked about every mail of the trip days")
+        #expect(f.told.receipts.isEmpty)
+    }
+
+    @Test func noDecisionModelNoOffer() async throws {
+        let taxi = full(1, "receipts@taxis.example", "Taxis Lyon", "Your ride receipt", "2026-12-14T21:15:00+00:00", "<taxi@rides.example>", "Thank you for riding with Taxis Lyon on 14 December 2026. Total paid: 14.20 EUR.")
+        let store = try Store.temporary(), f = try tripFolder(store)
+        var w = receiptWork(store, ReceiptBox([taxi], own: Self.own))
+        w.receipt = { _, _ in nil }
+        try await w.look(f.id)
+        #expect(f.told.receipts.isEmpty)
+    }
+
+    @Test func movedOutReceiptNeverComesBack() async throws {
+        let taxi = full(1, "receipts@taxis.example", "Taxis Lyon", "Your ride receipt", "2026-12-14T21:15:00+00:00", "<taxi@rides.example>", "Thank you for riding with Taxis Lyon on 14 December 2026. Total paid: 14.20 EUR.")
+        let store = try Store.temporary(), trip = try tripFolder(store)
+        let other = Folder(name: "Car service", at: at("2026-12-02T09:00:00+00:00")); other.state = .kept; store.context.insert(other); store.number(other)
+        var m = FolderMail(id: trip.numbered(), box: 1, uid: 1, messageId: "<taxi@rides.example>", sender: taxi.from, name: taxi.name, subject: taxi.subject, at: taxi.date ?? at("2026-12-14T21:15:00+00:00"), text: taxi.parsed.text)
+        m.place = .inside; m.fits = .yes; m.read = true; m.readAt = m.at; m.byPerson = true
+        trip.mails = [m]
+        var w = receiptWork(store, ReceiptBox([taxi], own: Self.own))
+        w.receipt = { _, _ in true }
+        _ = try #require(w.move(from: trip, mails: [m.id], entries: [], to: other))
+        #expect(trip.told.notReceipts.contains("<taxi@rides.example>"))
+        trip.mails.removeAll { $0.id == m.id }
+        try await w.look(trip.id)
+        #expect(trip.told.receipts.isEmpty)
+    }
+}
