@@ -3,7 +3,11 @@ import Foundation
 /// The folders in a backup, as Android keeps them in its tables. Dates are milliseconds, 0 for none. The ids count through all folders, because
 /// the tables hold the rows of every folder together.
 nonisolated struct FolderCopy: Codable {
-    struct Row: Codable { var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int?, told: String?, given: String?, kind: String?, locked: Bool?, trip: String? }
+    struct Row: Codable {
+        var id: Int, name: String, state: String, createdAt: Int, checkedAt: Int?, said: String?, seenAt: Int?, told: String?, given: String?, kind: String?, locked: Bool?, trip: String?
+        /// Its `Recipe` as text, as the kind is carried.
+        var recipe: String? = nil
+    }
     struct Mail: Codable {
         var id: Int, folderId: Int, account: String, box: String, uid: Int, messageId: String?, refs: String?, sender: String, senderName: String?, subject: String, at: Int, text: String, hosts: String?
         var own: Bool?, newsletter: Bool?, failed: Bool?, fits: String?, number: String?, place: String?, why: String?, byPerson: Bool?, readAt: Int?, foundAt: Int?
@@ -54,7 +58,7 @@ nonisolated struct FolderCopy: Codable {
             return n
         }
         for f in all {
-            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil, given: f.given.isEmpty ? nil : f.given, kind: f.kindName.isEmpty ? nil : f.kindName, locked: nil, trip: f.trip.text.isEmpty ? nil : f.trip.text))
+            c.folders.append(.init(id: f.code, name: f.name, state: f.stateName, createdAt: f.created.milliseconds, checkedAt: f.checked.milliseconds, said: f.said, seenAt: f.seen?.milliseconds ?? 0, told: nil, given: f.given.isEmpty ? nil : f.given, kind: f.kindName.isEmpty ? nil : f.kindName, locked: nil, trip: f.trip.text.isEmpty ? nil : f.trip.text, recipe: f.recipe.isEmpty ? nil : f.recipe))
             var mails: [Int: Int] = [:], ids: [Int: Int] = [:]
             let rows = f.mails
             for (i, m) in rows.enumerated() { mails[m.id] = c.mails.count + i + 1 }
@@ -93,7 +97,7 @@ nonisolated struct FolderCopy: Codable {
         func message(_ n: Int) -> UUID { if let id = messages[n] ?? gone[n] { return id }; let id = UUID(); gone[n] = id; return id }
         return folders.filter { [Folder.State.kept, .closed].contains(Folder.State(rawValue: $0.state)) }.map { r in
             let f = Folder(name: r.name, at: Date(milliseconds: r.createdAt))
-            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = TripData.of(r.trip ?? "")
+            f.code = r.id; f.stateName = r.state; f.checked = Self.time(r.checkedAt) ?? f.created; f.given = r.given ?? ""; f.kindName = r.kind ?? ""; f.trip = TripData.of(r.trip ?? ""); f.recipe = r.recipe ?? ""
             if let seen = Self.time(r.seenAt) { f.saw(seen) }
             f.mails = (mails[r.id] ?? []).map { m in var o = Self.mail(m); if let n = m.file, let r = files[n] { o.file = file(r) }; return o }
             f.entries = (entries[r.id] ?? []).compactMap { e in Self.entry(e) { message(e.sourceId) } }

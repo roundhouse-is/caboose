@@ -257,11 +257,20 @@ private struct Undoes: ViewModifier {
 /// What was just done, and the way back.
 struct UndoBar: View {
     let said: String, undo: (() -> Void)?
+    /// In the page itself, at its margins, and not over its bottom.
+    var inline = false
+    /// Room above and below the words that grows with the text, so wrapped words never touch the edge of the bar.
+    @ScaledMetric(relativeTo: .footnote) private var room: CGFloat = 6
     var body: some View {
-        HStack { Text(said).voice(.small, Ink.ground).frame(maxWidth: .infinity, alignment: .leading); if let undo { Button("Undo", action: undo).buttonStyle(WordButton(color: Ink.ground)) } }.frame(minHeight: 44)
-            .padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, 16).padding(.bottom, 8)
+        // On one line where it fits, else the words over Undo, never broken beside it.
+        ViewThatFits(in: .horizontal) {
+            HStack { Text(said).voice(.small, Ink.ground).fixedSize().frame(maxWidth: .infinity, alignment: .leading); undoButton }
+            VStack(alignment: .leading, spacing: 0) { Text(said).voice(.small, Ink.ground).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading); undoButton }
+        }
+        .frame(minHeight: 44).padding(.vertical, room).padding(.horizontal, 16).background(Ink.text, in: .rect(cornerRadius: 14)).padding(.horizontal, inline ? 0 : 16).padding(.bottom, inline ? 0 : 8)
             .onAppear { AccessibilityNotification.Announcement(said).post() }
     }
+    @ViewBuilder private var undoButton: some View { if let undo { Button("Undo", action: undo).buttonStyle(WordButton(color: Ink.ground)) } }
 }
 extension View {
     func undoes() -> some View { modifier(Undoes()) }

@@ -24,7 +24,8 @@ struct FolderLine<Content: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
             content.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
-            if let menu { Button(menu, systemImage: "ellipsis", action: more).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target() }
+            // Inset to the margin of the page, so that it never touches the edge of the screen.
+            if let menu { Button(menu, systemImage: "ellipsis", action: more).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.soft).target().padding(.trailing, 8) }
         }
     }
 }
@@ -109,10 +110,14 @@ private struct FolderDoubt: View {
         VStack(alignment: .leading, spacing: 3) {
             if entry.said { Text(FolderWords.said(entry)).voice(.small, Ink.soft) }
             if entry.mine, !entry.said || !(entry.was ?? "").isEmpty { Text("You wrote this").voice(.small, Ink.soft) }
-            if !entry.sure {
+            // A number warned about on top has its warning and its This is right there only.
+            if !entry.sure, !RowKinds.warned(state.numbers).contains(where: { $0.id == entry.id }) {
                 Text(entry.doubt == .new ? "New. Check it" : "Compare").voice(.smallStrong, Ink.amberText)
                 Text(advice).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                if acts.open { Button("This is right") { acts.sure(entry) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("This is right: \(entry.words) \(FolderState.shown(entry))") }
+                if acts.open {
+                    Button("This is right") { acts.sure(entry) }.buttonStyle(OutlineButton()).padding(.top, 6)
+                        .accessibilityLabel("This is right: \(entry.words) \(FolderState.shown(entry))")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -120,7 +125,7 @@ private struct FolderDoubt: View {
     private var advice: String {
         let paper = entry.posted ? "letter" : "mail"
         if entry.doubt != .new { return "It does not agree with its sentence in the \(paper)." }
-        guard let old = state.known(entry) else { return "Anybody can ask for this in a \(paper). Ask them in a way you know." }
+        guard let old = state.known(entry) else { return RowKinds.check }
         return "Anybody can ask for this in a \(paper). Call them on the number from \(FolderWords.day(old.at)): \(old.value)"
     }
 }

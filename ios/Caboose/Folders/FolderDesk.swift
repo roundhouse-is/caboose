@@ -123,6 +123,15 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         start = nil
         return f
     }
+    /// Starts Your bills (or finds the kept one) and clears the guided start.
+    func startBills() -> Folder {
+        let f = work.startBills()
+        carried = nil
+        start = nil
+        return f
+    }
+    /// Your bills, or nil before it is started.
+    var bills: Folder? { app.store.folders.first(where: \.isBills) }
     /// What the page of a folder says once when it opens, such as why something could not go in while it was started.
     var notes: [UUID: String] = [:]
     /// Puts a copy of one of the app's own documents, attached files or pictures into `f`. A document or a file goes as its words, a picture as
@@ -140,6 +149,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         } catch { return app.told(error, "The paper could not be kept.") }
         read(f.id)
         return nil
+    }
+    /// Puts the paper of a bill card into `f` and reads it. Gives the row of the paper there, for Undo.
+    func keepBill(_ f: Folder, _ pdf: Data?, text: String, name: String) throws -> Int {
+        let paper = try work.addBill(f.id, pdf, text: text, name: name)
+        read(f.id)
+        return paper
     }
     /// Puts the mail `id`, as a tool names it, into the folder `f`. Gives what to tell the person.
     func put(_ f: Folder, mail id: String) async -> String {

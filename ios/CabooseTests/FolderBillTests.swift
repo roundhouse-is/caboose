@@ -31,6 +31,7 @@ import Testing
             #expect(kept.map(shown) == (x["entries"]?.items ?? []).map { shown(entry($0, paper: 1, at: at)) }, "\(id): entries")
             #expect(FolderBill.name(name: folder["name"]?.text ?? "", given: folder["given"]?.text ?? "", boxes: boxes, papers + mails, kept) == x["name"]?.text, "\(id): name")
             #expect(FolderBill.line(boxes: boxes, said: folder["said"]?.text ?? "", state, today: today) == x["line"]?.text, "\(id): line")
+            #expect(FolderBill.page(boxes: boxes, said: folder["said"]?.text ?? "", state, today: today) == x["page"]?.text, "\(id): page")
             #expect(FolderBill.readsMail(boxes: boxes, papers + mails) == x["mailLine"]?.flag, "\(id): mail line")
             #expect(ManyWords.key(state.numbers).map(\.value) == (x["key"]?.items ?? []).compactMap(\.text), "\(id): key")
         }

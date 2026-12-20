@@ -145,6 +145,19 @@ struct FolderWork {
         save()
         return f
     }
+    /// Your bills, made once: kept, with its recipe and no mailbox.
+    @discardableResult func startBills() -> Folder {
+        if let existing = store.folders.first(where: \.isBills) { return existing }
+        let f = Folder(name: FolderBill.yours, at: now())
+        f.kindName = Folder.bills
+        f.recipe = Recipes.builtin(Folder.bills).map(Recipes.text) ?? ""
+        f.state = .kept
+        f.said = Folder.none
+        store.context.insert(f)
+        store.number(f)
+        save()
+        return f
+    }
     static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
     enum PutStatus { case added, already, movedFromWaits }
     struct AddMailResult {

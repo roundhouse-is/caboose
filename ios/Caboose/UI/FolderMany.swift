@@ -59,11 +59,11 @@ enum ManyWords {
 
 /// The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it.
 struct FolderSummary: View {
-    /// The size of body text at this text size, so that a number in a chip can be set in the bold face of the same font. `.bold()` does not change the app's own face.
-    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
     let said: String?, numbers: [FolderEntry], threads: [Conversation], papers: Int, reading: Bool
     /// Puts a number right, as the menu of a row does. A number on top is in no list. Nil in a closed folder.
     var fix: ((FolderEntry) -> Void)?
+    /// This is right, for a warned number. Nil in a closed folder.
+    var sure: ((FolderEntry) -> Void)?
     @State private var copied: Int?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -71,9 +71,16 @@ struct FolderSummary: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let said, !said.isBlank { Text(said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
                 // A field shown only when it is wrong: it comes before the numbers, as the thing to check first.
-                ForEach(RowKinds.warnings(numbers), id: \.self) { Text($0).voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+                // One warning for each, with what to do and the word that it is right; its row does not say it again.
+                ForEach(RowKinds.warned(numbers)) { e in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(RowKinds.warning(e) ?? "").voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                        Text(RowKinds.check).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        if let sure { Button("This is right") { sure(e) }.buttonStyle(OutlineButton()).accessibilityLabel("This is right: \(FolderWords.label(e)) \(e.value)") }
+                    }
+                }
                 let key = ManyWords.key(numbers)
-                if !key.isEmpty { Wrap(gap: 8) { ForEach(key) { number($0) } } }
+                if !key.isEmpty { VStack(alignment: .leading, spacing: 8) { ForEach(key) { number($0) } } }
                 Text(ManyWords.facts(threads, papers: papers)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if reading { Text("Caboose is still reading these mails.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
@@ -88,22 +95,19 @@ struct FolderSummary: View {
             copied = e.id
             AccessibilityNotification.Announcement("Copied").post()
         }
-        let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
-        // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
-        return ViewThatFits(in: .horizontal) {
-            chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
-            chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
+        // Its name, the number, and Tap to copy, as a number of the list says it.
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(label).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+            Text(e.value).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Text(copied == e.id ? "Copied" : "Tap to copy").voice(.small, Ink.soft)
         }
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // A tap copies and a long press puts it right. A button would copy as well when the long press ends.
         .onTapGesture(perform: copy).onLongPressGesture { fix?(e) }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
         .accessibilityAction { copy() }
         .accessibilityActions { if let fix { Button("Not right") { fix(e) } } }
-    }
-    private func chip(_ text: some View, corner: CGFloat) -> some View {
-        text.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
-            .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect(cornerRadius: corner, style: .circular))
     }
 }
 
@@ -179,7 +183,7 @@ struct PaperGroupLine: View {
                 Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                if let gone { Text(gone).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
+                if let gone { Text(gone).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 if let n = app.folders.rereading, g.rows.contains(where: { $0.id == n }) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
                 }
@@ -440,6 +444,7 @@ struct NewFolderPage: View {
             }
             Stencil("Or keep track of", Ink.soft).padding(.top, 10).accessibilityAddTraits(.isHeader)
             healthRowButton
+            billsRowButton
             shoppingButton
         }
     }
@@ -477,6 +482,11 @@ struct NewFolderPage: View {
                         label: existing == nil ? HealthWords.startSpoken : HealthWords.openYourHealth) {
             if let existing { openFolder(existing) } else { set { $0.healthCard = true } }
         }
+    }
+
+    private var billsRowButton: some View {
+        let existing = desk.bills, title = existing == nil ? FolderBill.yours : "Open Your bills"
+        return startRow(title, "Bills and what is left to pay", label: title) { openFolder(existing ?? desk.startBills()) }
     }
 
     private var healthServerName: String {

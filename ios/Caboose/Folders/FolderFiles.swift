@@ -287,6 +287,21 @@ extension FolderWork {
         return swap
     }
 
+    /// The paper of a bill card in a chat: its file when there is one, and the words it was read from. Gives its row in the folder.
+    func addBill(_ id: UUID, _ pdf: Data?, text: String, name: String) throws -> Int {
+        guard let f = kept(id) else { throw ToolFault("This folder is not open any more.") }
+        let words = MailText.clean(text)
+        var file: PaperFile?
+        if let pdf {
+            if FolderFiles.used(f.mails) + pdf.count > FolderPapers.room { throw ToolFault("The papers of this folder take \(FolderPapers.roomMB) MB already. Take some out to make room.") }
+            do { file = try FolderFiles.put(store, pdf, PaperFile.pdf, complete: false) } catch { throw ToolFault("This iPhone has too little free space for the paper.") }
+        } else if words.isEmpty { throw ToolFault("There are no words in it to keep.") }
+        let at = now()
+        add(f, FolderPapers.added(.bill, name.isBlank ? FolderPapers.name(Day(at, zone), Set(f.mails.map(\.subject))) : String(MailText.header(name).prefix(120)), file, now: at, text: words))
+        save()
+        return f.mails.map(\.id).max() ?? 0
+    }
+
     /// A paper that has only words, such as a document of the app. Throws why it could not be kept.
     func addWords(_ id: UUID, _ how: FolderPaper, _ name: String, _ text: String) throws {
         let words = MailText.clean(text)

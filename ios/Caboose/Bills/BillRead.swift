@@ -47,6 +47,10 @@ nonisolated struct Bill: Codable, Equatable, Sendable {
     var original: String?
     /// The server was needed for it and did not answer.
     var unread = false
+    /// Your bills that its paper went into by itself, and the row of the paper there, for Undo. See `BillsKeep`.
+    var keptIn: UUID?, keptPaper: Int?
+    /// It went out of Your bills again, or came from there, so it does not go in by itself.
+    var keepDone: Bool?
 
     /// Old bills that went to the bank app stay kept. A new bill counts only after Keep.
     var isKept: Bool { !forgotten && (keep == .kept || (keep == nil && used)) }

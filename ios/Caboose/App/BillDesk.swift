@@ -30,7 +30,7 @@ nonisolated extension Bill {
         put(&original); put(&payee.cut); put(&account.cut); put(&amount.cut); put(&reference.cut); put(&due.cut)
     }
     /// Without the payee, because the model sees the titles of other chats when it searches them.
-    static func title(_ now: Date = .now) -> String { "Bill of \(now.formatted(.dateTime.day().month(.wide)))" }
+    static func title(_ now: Date = .now) -> String { "Bill of \(now.formatted(BillWords.dayMonth))" }
 
     /// The lines that a person has to compare.
     var amber: Bool { !matched && [payee, account, amount, reference, due, particulars, codeField, biller].contains { $0.mark == .compare } }
@@ -92,7 +92,7 @@ extension ChatModel {
     /// a bill, and nothing is sent. Anything else is read as a letter, and when money is all that one wants the bill takes over.
     private func take(_ pdf: Data?, and more: Paper = Paper()) async throws {
         let paper = try await look(pdf) + more, b = paper.bill(today: Self.today())
-        func bill() async { _ = put(await finish(b, paper.lines, pdf)) }
+        func bill() async { keepInYours(put(await finish(b, paper.lines, pdf)), pdf, paper.lines) }
         if b.kind == .several || b.kind != .nothing && !paper.codes.isEmpty || b.kind == .pay && [b.payee, b.amount, b.reference].allSatisfy({ $0.value != nil }) { return await bill() }
         switch try await letter(paper, pdf, here: false) {
         case .note(let n) where n.letter.onlyPay && b.kind == .pay: store.removeMedia(n.media); await bill()
@@ -110,6 +110,42 @@ extension ChatModel {
             let b = paper.bill(today: Self.today())
             if b.kind == .nothing { hint = paper.poor ? LetterSay.poor : Self.noBill } else { _ = put(await finish(b, paper.lines, pdf)) }
         }
+    }
+    /// The card of a bill of Your bills, read again from its paper as a scan reads it, for Pay on its case. It is in the folder already.
+    func payFrom(_ file: Data?, kind: String, words: String) {
+        reads("Reading the bill") { [self] in
+            var pdf = file
+            if let file, kind != PaperFile.pdf { pdf = await BillEye.pages([file]) }
+            let paper = try await pdf == nil ? Paper(pages: [words.components(separatedBy: .newlines)]) : look(pdf)
+            let b = paper.bill(today: Self.today())
+            guard b.kind != .nothing else { hint = paper.poor ? LetterSay.poor : Self.noBill; return }
+            var made = await finish(b, paper.lines, pdf)
+            made.keepDone = true
+            _ = put(made)
+        }
+    }
+    /// A bill to pay goes into Your bills by itself once there is one, and its card says so. See `BillsKeep`.
+    private func keepInYours(_ e: Entry, _ pdf: Data?, _ lines: [String]) {
+        guard let f = app.folders.bills, let b = e.bill, BillsKeep.keeps(b, temporary: temporary, yours: true) else { return }
+        keepIn(e, f, pdf, lines)
+    }
+    private func keepIn(_ e: Entry, _ f: Folder, _ pdf: Data?, _ lines: [String]) {
+        guard let b = e.bill else { return }
+        do {
+            let paper = try app.folders.keepBill(f, pdf, text: lines.joined(separator: "\n"), name: b.payee.value.map(BillWords.paper) ?? "")
+            change(e) { $0.keptIn = f.id; $0.keptPaper = paper }
+        } catch { hint = app.told(error, "The bill could not be kept in Your bills.") }
+    }
+    /// Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it.
+    func keptOut(_ e: Entry) {
+        guard let b = e.bill else { return }
+        if let id = b.keptIn, let paper = b.keptPaper, let f = app.store.folder(id) { app.folders.word(f) { $0.decide(f, paper, belongs: false) } }
+        change(e) { $0 = BillsKeep.out($0) }
+    }
+    /// Starts Your bills from a card, with this bill in it.
+    func startBills(_ e: Entry) {
+        let f = app.folders.work.startBills()
+        keepIn(e, f, e.bill?.original.flatMap(store.data), [])
     }
     /// Asks for what the rules left open, and cuts out the places that a person has to compare.
     private func finish(_ bill: Bill, _ lines: [String], _ pdf: Data?) async -> Bill {

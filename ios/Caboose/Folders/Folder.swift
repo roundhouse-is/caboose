@@ -10,14 +10,18 @@ import SwiftData
     /// The model was asked for the sentences and nothing that it wrote holds.
     static let none = " "
     static let healthKind = "health"
+    /// The kind of Your bills, drawn by its recipe.
+    nonisolated static let bills = "bills"
     var id = UUID()
     /// What a backup and a chat call it, where the `id` is too long. 0 until it has one, see `Store.number`.
     var code = 0
     var name = ""
     /// The name the person gave it. Empty when it goes by `name`. Later naming never writes it.
     var given = ""
-    /// Empty for regular folders, "health" for Your health.
+    /// Empty for regular folders, "health" for Your health, "bills" for Your bills.
     var kindName = ""
+    /// Its `Recipe` as text, checked when it was kept. Empty for the general folder, or a page in code. The default lets an older store open.
+    var recipe = ""
     /// Unused since round 1: kept in the schema only. One lock now covers every health folder, see `AppLock`.
     var locked = false
     var stateName = State.offer.rawValue
@@ -57,6 +61,7 @@ import SwiftData
     /// The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's.
     var shown: String { let g = given.trimmingCharacters(in: .whitespacesAndNewlines); return g.isEmpty ? name : g }
     var isHealth: Bool { kindName == Self.healthKind }
+    var isBills: Bool { kindName == Self.bills }
     var state: State { get { State(rawValue: stateName) ?? .removed } set { stateName = newValue.rawValue } }
 
     /// What was said of its reminders, and the switch for them.
@@ -78,7 +83,7 @@ import SwiftData
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
     /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
-    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = isHealth ? Self.none : "" }
+    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = isHealth || isBills ? Self.none : "" }
     /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.
     func letter(_ letter: UUID, done: [FolderEntry]) {
         func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.words == b.words && a.quote == b.quote }

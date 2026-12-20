@@ -584,10 +584,16 @@ struct FolderPage: View {
 
     // MARK: Where it stands
 
+    /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
-        let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
-        let sp = shopPage
-        title(f)
+        if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
+            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) } }, ask: { ask(f) }, add: { addRequest = AddRequest(choice: .menu) },
+                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept) })
+        } else {
+            general(f)
+        }
+    }
+    private func readLine(_ f: Folder) -> some View {
         FolderReadLine(folder: f.id) { label in
             switch label {
             case "Try now": desk.look(f.id, asked: true)
@@ -596,6 +602,31 @@ struct FolderPage: View {
             }
         }
         .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+    }
+    private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
+        FolderPaperPart(
+            folder: f,
+            state: state,
+            open: f.state == .kept,
+            out: notThese,
+            words: read,
+            showAddButton: showAdd && sp?.isShopping != true,
+            replaced: { swap in
+                back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
+            },
+            explain: f.isHealth ? { explainPaper(f, $0) } : nil,
+            canExplain: f.isHealth ? { canExplain($0) } : nil
+        )
+    }
+    @ViewBuilder private func mailsPart(_ open: Bool) -> some View {
+        let threads = Conversations.of(state.inside)
+        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
+    }
+    @ViewBuilder private func general(_ f: Folder) -> some View {
+        let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
+        let sp = shopPage
+        title(f)
+        readLine(f)
         if let sp, sp.isShopping {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             ShopFolderPart(
@@ -712,23 +743,13 @@ struct FolderPage: View {
         let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person && $0.label == "practice") }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
-        let drawn = state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }
+        // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
+        let carded = state.bills.isEmpty ? [] : Set(state.stepCards.map(\.id))
+        let drawn = (state.trip == nil ? state.timeline : state.timeline.filter { $0.kind != .plan || !$0.sure }).filter { !carded.contains($0.id) }
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
-        FolderPaperPart(
-            folder: f,
-            state: state,
-            open: open,
-            out: notThese,
-            words: read,
-            showAddButton: sp?.isShopping != true,
-            replaced: { swap in
-                back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
-            },
-            explain: f.isHealth ? { explainPaper(f, $0) } : nil,
-            canExplain: f.isHealth ? { canExplain($0) } : nil
-        )
-        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
+        paperPart(f, sp)
+        mailsPart(open)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
@@ -774,8 +795,8 @@ struct FolderPage: View {
                 }
             }
             if let trip = state.trip { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
-                let said = state.empty ? nil : FolderBill.line(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
-                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil)
+                let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
+                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
             }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
                 stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
@@ -784,7 +805,12 @@ struct FolderPage: View {
                         if FolderReply.canReply(state, e) {
                             Button("Reply") { replying = e }.buttonStyle(MainButton()).accessibilityLabel("Reply: \(e.words)")
                         }
-                        Button("Done") { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(e.words)")
+                        // A bill to pay is done once it is paid, so its card says so, as the main action.
+                        if e.label == FolderBill.pay {
+                            Button("I paid it") { did(f, step: e) }.buttonStyle(MainButton()).accessibilityLabel("I paid it: \(e.words)")
+                        } else {
+                            Button("Done") { did(f, step: e) }.buttonStyle(OutlineButton()).accessibilityLabel("Done: \(e.words)")
+                        }
                     }
                     if let turn = remind?.openTurn(e.id) {
                         Button("Later") { later(turn) }.buttonStyle(OutlineButton()).accessibilityLabel("Later, remind me tomorrow")
@@ -894,9 +920,9 @@ struct FolderPage: View {
     /// When the mailboxes were looked at, and the way to do it now for who does not pull the page down.
     private func checked(_ f: Folder) -> some View {
         let old = f.state == .kept && Date.now.timeIntervalSince(f.checked) > 86_400
-        return Wrap(gap: 14) {
-            Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
-            if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Look for new mails now") }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true)
+            if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Look for new mails now") }
         }
     }
 

@@ -646,8 +646,10 @@ enum Debug {
 
     /// With `CABOOSE_SEED_BILL=folder`: a folder made from a scan of an invented payment reminder, as reading it leaves it without a model.
     /// With `changed`, a mail from the payee after the scan names another account, which the folder warns about.
+    /// With `yours`: Your bills with five invented bills around today, one of each state, as the `one-of-each` case of bills.json.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
+        if billSeed == "yours" { return seedYours(app, router: router) }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -684,6 +686,62 @@ enum Debug {
         ctx.insert(f)
         try? ctx.save()
         router.path = [.folder(f.id)]
+    }
+    @MainActor
+    private static func seedYours(_ app: AppModel, router: Router) {
+        if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context, zone = TimeZone.current, today = Day(.now, zone)
+        for old in app.store.everyFolder where old.isBills { ctx.delete(old) }
+        try? ctx.save()
+        let f = app.folders.work.startBills()
+        let at = Moment(today.plus(days: -25), 540).date(zone)
+        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String)] = [
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804"),
+            ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7"),
+            ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812"),
+            ("Kraftraum Studio", "29.00", today.plus(days: -18), today.plus(days: -1), "M-2211"),
+            ("Malerbetrieb Lindner", "1,250.00", nil, nil, "AN-0412"),
+        ]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var mails: [FolderMail] = [], entries: [FolderEntry] = []
+        for s in seeded {
+            let words = [s.payee, "Rechnung", "Betrag \(s.amount) EUR", s.due.map { String(format: "Bitte zahlen Sie bis zum %02d.%02d.%04d.", $0.day, $0.month, $0.year) },
+                         "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: \(s.reference)"].compactMap(\.self)
+            // A camera scan, as on Android: a picture of the invented page, kept as the file of the paper.
+            let file = (Self.scan(words)).flatMap { try? FolderFiles.put(app.store, $0, "image/jpeg") }
+            var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
+            paper.id = f.numbered(); paper.read = true; paper.readAt = at
+            mails.append(paper)
+            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference)
+            var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: words.first { $0.hasPrefix("Bitte") } ?? words[2], mail: paper.id, at: at)
+            step.id = f.numbered(); step.yours = true; step.due = info.due
+            step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }
+            entries.append(step)
+            if let paid = s.paid {
+                let when = Moment(paid, 1080).date(zone)
+                entries.append(FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: "Done", mail: 0, message: UUID(), at: when, fix: .mine, fixed: when))
+            }
+        }
+        f.mails = mails
+        f.entries = entries
+        f.settle(zone)
+        try? ctx.save()
+        router.path = [.folder(f.id)]
+    }
+    /// A page of invented words as a camera takes it, for a seeded scan.
+    private static func scan(_ lines: [String]) -> Data? {
+        let box = CGRect(x: 0, y: 0, width: 620, height: 877), format = UIGraphicsImageRendererFormat()
+        // Large enough to be seen on the small picture of the paper.
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: box.size, format: format).jpegData(withCompressionQuality: 0.8) { c in
+            UIColor(white: 0.96, alpha: 1).setFill(); c.fill(box)
+            for (i, l) in lines.enumerated() {
+                (l as NSString).draw(in: CGRect(x: 40, y: 50 + i * 120, width: 540, height: 110), withAttributes: [.font: UIFont.boldSystemFont(ofSize: i == 0 ? 52 : 38), .foregroundColor: UIColor.black])
+            }
+        }
     }
     static var browserSeed: String? { env["CABOOSE_SEED_BROWSER"].flatMap { $0.isEmpty ? nil : $0 } }
 

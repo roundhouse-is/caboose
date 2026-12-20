@@ -9,6 +9,8 @@ nonisolated enum FolderBill {
         var payee = "", amount = "", currency = "", due = "", counted = false, account = "", reference = ""
     }
     static let defaultName = "New folder"
+    /// The name of the folder of all bills, see `FolderWork.startBills`.
+    static let yours = "Your bills"
     static let pay = "pay"
 
     /// The bill on `text`, or nil when it asks for nothing to be paid to an account.
@@ -81,6 +83,14 @@ nonisolated enum FolderBill {
         guard let d = Day(i.due) else { return "\(head). It names no day." }
         if d < today { return "\(head). The pay-by day was \(day(d, today))." }
         return "\(head), to pay by \(day(d, today))" + (i.counted ? ", counted from the date of the bill." : ".")
+    }
+
+    /// The sentence on top of the folder page. While the bill's step is open it says nothing the Your turn card under it says: only that the
+    /// day was counted, when it was. Nil where a model's sentence stands, as for `line`. The same as Android's `FolderBill.page`.
+    static func page(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
+        guard let line = line(boxes: boxes, said: said, state, today: today) else { return nil }
+        guard let (e, i) = state.bills.last, state.stepCards.contains(where: { $0.id == e.id }) else { return line }
+        return i.counted && !i.due.isEmpty ? "The pay-by day is counted from the date of the bill." : ""
     }
 
     /// True when the app draws the sentence from the bill and asks no model: a folder of papers only that holds a bill.

@@ -14,6 +14,7 @@ struct BillCard: View {
     @State private var bellOff = false
     @State private var copied = false
     @State private var looks: URL?
+    @State private var more = false
 
     private var open: Bool { bill.kind == .pay && !bill.ready }
     private var edge: Color { bill.differs.isEmpty ? open ? Ink.amber : Ink.edge : Ink.red }
@@ -33,6 +34,7 @@ struct BillCard: View {
         .quickLookPreview($looks)
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Did your bank app open without the details?", ways)
+        .choices($more, "More for this bill", mores)
     }
     private var head: some View {
         HStack(spacing: 8) { Stencil("Bill"); Lamp(color: bill.differs.isEmpty ? open || bill.left != nil ? Ink.amber : Ink.green : Ink.red); Stencil(word, Ink.text) }
@@ -54,8 +56,26 @@ struct BillCard: View {
         case .credit: noNeed("This bill says that you get money back. You may not need to pay.")
         case .pay, .nothing:
             BillFields(bill: bill, store: chat.store)
-            if bill.kind == .pay { keepQuestion }
+            // A bill that went into Your bills by itself has its payee kept there, so it does not ask again.
+            if bill.kind == .pay, BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) != .kept { keepQuestion }
             next
+            yours
+        }
+    }
+    /// Where the bill went by itself, with the way back, or the offer to start Your bills.
+    @ViewBuilder private var yours: some View {
+        switch BillsKeep.line(bill, temporary: chat.temporary, yours: app.folders.bills != nil) {
+        case .kept:
+            // The links of the card, each on its line as the others are.
+            Text("Kept in your bills.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Pair {
+                Button("Undo") { chat.keptOut(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Undo, take it out of Your bills")
+                Button("Not a bill") { chat.keptOut(entry) }.buttonStyle(OutlineButton()).accessibilityLabel("Not a bill, take it out of Your bills")
+            }
+        case .start:
+            Text("Your bills keeps this bill and the next ones in one place.").voice(.body).fixedSize(horizontal: false, vertical: true)
+            Button("Start Your bills") { chat.startBills(entry) }.buttonStyle(OutlineButton())
+        case .none: EmptyView()
         }
     }
     @ViewBuilder private var keepQuestion: some View {
@@ -105,7 +125,7 @@ struct BillCard: View {
                 Button("Not yet") { asksReminder = !chat.temporary && bill.reminder == nil; chat.unpaid(entry) }.buttonStyle(OutlineButton())
                 Button("Paid") { asksReminder = false; chat.paid(entry) }.buttonStyle(MainButton())
             }
-            Button("It opened without the details") { otherWays = true }.buttonStyle(BillWord())
+            Button("It opened without the details") { otherWays = true }.buttonStyle(OutlineButton())
         }
     }
     private var reminds: some View {
@@ -125,10 +145,10 @@ struct BillCard: View {
         if let at = bill.reminder, at > .now {
             Wrap(gap: 12) {
                 Text("Caboose reminds you on \(BillWords.day(BillCheck.day(at)) ?? "").").voice(.small).frame(minHeight: 48)
-                Button("Do not remind me") { chat.forgetReminder(entry) }.buttonStyle(BillWord())
+                Button("Do not remind me") { chat.forgetReminder(entry) }.buttonStyle(OutlineButton())
             }
         }
-        if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(BillWord()) }
+        if bellOff { Text("Notifications are off for Caboose.").voice(.small, Ink.redText); OpenSettings().buttonStyle(OutlineButton()) }
     }
     /// What the bills before this one say about it.
     @ViewBuilder private var known: some View {
@@ -140,7 +160,7 @@ struct BillCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber); Text(words).voice(.strong).frame(maxWidth: .infinity, alignment: .leading) }
             .padding(12).background(Ink.amberFill, in: .rect(cornerRadius: 10)).accessibilityElement(children: .combine)
     }
-    @ViewBuilder private var shows: some View { if bill.original != nil { Button("Show the bill", action: look).buttonStyle(BillWord()) } }
+    @ViewBuilder private var shows: some View { if bill.original != nil { Button("Show the bill", action: look).buttonStyle(OutlineButton()) } }
     private func look() { looks = bill.original.flatMap(chat.store.data).flatMap { BillFile.write($0, "Bill.pdf") } }
     private func differ(_ d: Bill.Differ) -> some View {
         Group {
@@ -172,7 +192,7 @@ struct BillCard: View {
         Group {
             Text("Compare the amber lines with your bill.").voice(.body)
             Button("They match") { chat.change(entry) { $0.matched = true } }.buttonStyle(MainButton())
-            Button("Change details") { sheet = .form }.buttonStyle(BillWord())
+            Button("Change details") { sheet = .form }.buttonStyle(OutlineButton())
         }
     }
     private var pay: some View {
@@ -182,7 +202,13 @@ struct BillCard: View {
             if drawable {
                 Button("Open in my bank app", action: hand).buttonStyle(MainButton()).disabled(making)
                 // Without a link nothing is filled in: the picture of the code is read in the bank app.
-                if PaymentPicture.link(bill) == nil { Text(BillWords.opensEmpty).voice(.body) }
+                if PaymentPicture.link(bill) == nil {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(BillWords.opensEmpty).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        ForEach(Array(BillWords.scanSteps.enumerated()), id: \.offset) { i, s in Text("\(i + 1). \(s)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 Text(BillWords.leaving).voice(.small, Ink.soft)
             } else {
                 Text("Copy the details into your bank app, in the order it asks for them.").voice(.small)
@@ -193,20 +219,28 @@ struct BillCard: View {
         }
     }
     private var drawable: Bool { PaymentPicture.code(bill) != nil }
-    private var tools: some View {
-        Wrap(gap: 18) {
-            if drawable {
-                Button("Copy details", action: copyAll).buttonStyle(BillWord())
-                Button("Show the code") { sheet = .code }.buttonStyle(BillWord())
+    /// At most two more buttons beside the main one; the rest are in More, in the same order as on Android.
+    @ViewBuilder private var tools: some View {
+        if drawable {
+            Pair {
+                Button("Show the code") { sheet = .code }.buttonStyle(OutlineButton())
+                Button("Copy details", action: copyAll).buttonStyle(OutlineButton())
             }
-            if !chat.temporary, bill.reminder == nil { Button("Remind me") { asksReminder = true }.buttonStyle(BillWord()) }
-            Button("Change details") { sheet = .form }.buttonStyle(BillWord())
-            shows
-            if drawable { Button("Other ways") { otherWays = true }.buttonStyle(BillWord()) }
-            // A notice of a fine or a fee has more days than the one to pay by.
-            if bill.original != nil { Button("What else does it say?") { chat.letter(of: entry) }.buttonStyle(BillWord()).disabled(chat.scanning != nil) }
         }
-        .padding(.bottom, -8)
+        if !mores().isEmpty { Button("More") { more = true }.buttonStyle(OutlineButton()).accessibilityLabel("More for this bill") }
+    }
+    private func mores() -> [Choice] {
+        // The actions both phones have come first, in the order of Android; then what only this phone has.
+        var all: [Choice] = []
+        if !chat.temporary, bill.reminder == nil { all.append(Choice(label: "Remind me", icon: "bell") { asksReminder = true }) }
+        all.append(Choice(label: "I paid it", icon: "checkmark.circle") { asksReminder = false; chat.paid(entry) })
+        // A notice of a fine or a fee has more days than the one to pay by.
+        if bill.original != nil, chat.scanning == nil { all.append(Choice(label: "What else does it say?", icon: "text.magnifyingglass") { chat.letter(of: entry) }) }
+        if bill.due.value == nil { all.append(Choice(label: "Add the date to pay by", icon: "calendar") { sheet = .form }) }
+        all.append(Choice(label: "Change details", icon: "pencil") { sheet = .form })
+        if bill.original != nil { all.append(Choice(label: "Show the bill", icon: "doc") { look() }) }
+        if drawable { all.append(Choice(label: "Other ways", icon: "ellipsis.circle") { otherWays = true }) }
+        return all
     }
 
     // MARK: Handing over
@@ -267,7 +301,7 @@ private struct BillPaid: View {
                 Text("Noted as paid on \(bill.paid.flatMap { BillWords.day(BillCheck.day($0)) } ?? ""). " + (temporary ? "This chat is temporary, so it is not kept." : "The bill is filed in this chat.")).voice(.body)
             }
             .accessibilityElement(children: .combine)
-            Button("It is not paid", action: undo).buttonStyle(BillWord())
+            Button("It is not paid", action: undo).buttonStyle(OutlineButton())
         }
     }
 }
@@ -280,7 +314,9 @@ enum BillSheet: Identifiable {
 /// What a card says about what does not fit.
 enum BillWords {
     /// For a bank app that gets the picture of the code and no link: what to do there.
-    static let opensEmpty = "Your bank app opens empty. Start a transfer there, tap the scan icon and pick the code from your photos."
+    static let opensEmpty = "Your bank app opens empty."
+    static let fromCode = "Read from the QR code"
+    static let scanSteps = ["Start a transfer in your bank app.", "Tap its scan icon.", "Pick the code from your photos."]
     static let leaving = "Your bank app shows the transfer. Check it there. Only you can send it. Your bank checks the name. Stop if it warns you."
     static func keep(_ payee: String) -> String { "Keep \(payee) and this account for next time?" }
     static func end(_ account: String) -> String { "...\(account.suffix(3))" }
@@ -290,8 +326,12 @@ enum BillWords {
     static func country(_ code: String) -> String { Locale(identifier: "en").localizedString(forRegionCode: code) ?? code }
     static func abroad(_ a: Bill.Abroad) -> String { "This account is in \(country(a.account)), the sender is in \(country(a.sender)). That can be right." }
     static func day(_ day: String?) -> String? {
-        BillCheck.date(day).map { d in d.formatted(Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) || abs(d.timeIntervalSinceNow) < 180 * 86_400 ? .dateTime.day().month(.wide) : .dateTime.day().month(.wide).year()) }
+        BillCheck.date(day).map { d in d.formatted(Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) || abs(d.timeIntervalSinceNow) < 180 * 86_400 ? dayMonth : dayMonth.year()) }
     }
+    /// "20 December" in every region, as the rest of the app writes a day, and not "20. December".
+    nonisolated static var dayMonth: Date.FormatStyle { Date.FormatStyle(locale: Locale(identifier: "en_GB")).day().month(.wide) }
+    /// The name of the paper of a bill kept in a folder.
+    nonisolated static func paper(_ payee: String) -> String { "A bill from \(payee)" }
     static func due(_ b: Bill, today: String = BillCheck.day(.now)) -> String? {
         guard let v = b.due.value, let d = day(v) else { return nil }
         let from = b.due.mark == .printed ? " From the letter." : ""
@@ -299,7 +339,7 @@ enum BillWords {
     }
     static func mark(_ m: Bill.Mark, scheme: String? = nil, field: String = "") -> String? {
         switch m {
-        case .code: "From the code"
+        case .code: fromCode
         case .sum: "Number checks out"
         case .adds: "Adds up"
         case .compare: scheme == "au" && field == "reference" ? "Compare with the bill" : "Compare"
@@ -321,30 +361,39 @@ struct BillWord: ButtonStyle {
 }
 
 /// Copies one field and says so on that row for two seconds.
-private struct BillCopyButton: View {
+struct BillCopyButton: View {
     let title: String, value: String
+    /// Beside the buttons of a page, as they are; on the card, a small pill in its row.
+    var outline = false
     @State private var copied = false
     @State private var taps = 0
     private var noun: String { title == "CRN" ? "CRN" : title.lowercased() }
     var body: some View {
-        Button {
-            UIPasteboard.general.string = value
-            copied = true
-            taps += 1
-            AccessibilityNotification.Announcement("\(title) copied").post()
-        } label: {
-            Text(copied ? "Copied" : "Copy").voice(.smallStrong, Ink.redText)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .frame(minWidth: 44, minHeight: 44)
-                .overlay { RoundedRectangle(cornerRadius: 22, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
-                .contentShape(.rect(cornerRadius: 22, style: .circular))
+        Group {
+            if outline {
+                Button(copied ? "Copied" : "Copy", action: copy).buttonStyle(OutlineButton())
+            } else {
+                Button(action: copy) {
+                    Text(copied ? "Copied" : "Copy").voice(.smallStrong, Ink.redText)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .overlay { RoundedRectangle(cornerRadius: 22, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }
+                        .contentShape(.rect(cornerRadius: 22, style: .circular))
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
         .accessibilityLabel(copied ? "Copied \(noun)" : "Copy \(noun)")
         .task(id: taps) {
             guard taps > 0 else { return }
             if (try? await Task.sleep(for: .seconds(2))) != nil, !Task.isCancelled { copied = false }
         }
+    }
+    private func copy() {
+        UIPasteboard.general.string = value
+        copied = true
+        taps += 1
+        AccessibilityNotification.Announcement("\(title) copied").post()
     }
 }
 
@@ -378,11 +427,15 @@ struct BillFields: View {
         let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         return layout {
             VStack(alignment: .leading, spacing: 4) {
-                if name { Text(title).voice(.small, Ink.soft) }
+                let shown = f.mark == .compare && bill.matched ? (bill.scheme == "au" && key == "reference" ? "Compare with the bill" : "You compared it") : BillWords.mark(f.mark, scheme: bill.scheme, field: key)
+                // What was read from the code is said once above the fields.
+                let said = shown.flatMap { m in m == BillWords.fromCode || f.mark == .compare && !look && !bill.matched ? nil : m }
+                // How a line was read stands in brackets after its name, as "Account (read from the QR code)"; what to compare stays on its own.
+                let inName = name && !look && said != nil
+                if name { Text(inName ? "\(title) (\(said!.prefix(1).lowercased() + said!.dropFirst()))" : title).voice(.small, Ink.soft) }
                 Text(words).voice(voice).textSelection(.enabled)
                 if look, let c = f.cut { PictureView(store: store, file: c, label: "This place on the bill").accessibilityHidden(true) }
-                let shown = f.mark == .compare && bill.matched ? (bill.scheme == "au" && key == "reference" ? "Compare with the bill" : "You compared it") : BillWords.mark(f.mark, scheme: bill.scheme, field: key)
-                if let m = shown, f.mark != .compare || look || bill.matched { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
+                if let m = said, !inName { Text(m).voice(look ? .smallStrong : .small, look ? Ink.amberText : Ink.soft) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

@@ -99,8 +99,11 @@ extension View {
 
 extension View {
     /// A screen on paper or coal whose bars are just as solid, down to what is behind the keyboard. Nothing that scrolls shows through behind a title.
-    func grounded() -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { Ink.ground.ignoresSafeArea(.all, edges: .bottom) } }
+    func grounded() -> some View { ground(under: .all) }
+    /// The same, but the ground under the keyboard does not cover the strip of the home indicator, so what scrolls runs to the bottom of the screen.
+    func groundedFlush() -> some View { ground(under: .keyboard) }
+    private func ground(under region: SafeAreaRegions) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { Ink.ground.ignoresSafeArea(region, edges: .bottom) } }
             .background(Ink.ground).toolbarBackground(Ink.ground, for: .navigationBar, .bottomBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 }

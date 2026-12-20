@@ -61,12 +61,22 @@ nonisolated enum RowKinds {
     /// that the person has not looked at. A first account is no change.
     static func warnings(_ numbers: [FolderEntry]) -> [String] {
         var out: [String] = []
+        for e in warned(numbers) { if let w = said[e.label], !out.contains(w) { out.append(w) } }
+        return out
+    }
+    /// The numbers that `warnings` speaks of, the first of each kind, so that the warning on top carries their This is right and their rows do not
+    /// say it again.
+    static func warned(_ numbers: [FolderEntry]) -> [FolderEntry] {
+        var out: [FolderEntry] = []
         for e in numbers where e.kind == .number && seen(note, field(e)) == .warning && !e.sure && e.doubt == .new
             && numbers.contains(where: { $0.sure && $0.label == e.label && $0.at < e.at && plain($0.value) != plain(e.value) }) {
-            if let w = said[e.label], !out.contains(w) { out.append(w) }
+            if said[e.label] != nil, !out.contains(where: { $0.label == e.label }) { out.append(e) }
         }
         return out
     }
+    static func warning(_ e: FolderEntry) -> String? { said[e.label] }
+    /// What to do about a new account, under its warning.
+    static let check = "Call them on a number you already know before you pay."
 
     private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.uppercased() }
     private static let note = "note", first = ["case", "order", "booking"]
