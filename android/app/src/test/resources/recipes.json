@@ -4,7 +4,10 @@
     "kinds": "Each row kind with the visibility of each field, set in code: row (in the list), warning (in the row only when something is wrong), open (on the item's own page), locked (only after the folder's lock), never (not shown).",
     "lower": "A recipe may move a field only towards less: row, warning, open, locked, never. ok says whether the move is taken.",
     "keys": "The numbers on top of the general folder: sure numbers whose field is row: the case, then the order or booking, then the rest, two at most.",
-    "warnings": "What a row of the general folder says when a field of visibility warning is wrong."
+    "warnings": "What a row of the general folder says when a field of visibility warning is wrong.",
+    "blocks": "The block catalogue: each block with the settings a recipe may give it. Any other block or setting fails the check.",
+    "check": "A recipe is data. check says whether it passes the schema, and why when it fails: the code of the first fault. A recipe that fails draws the general folder.",
+    "builtin": "The built-in recipes, as both apps hold them."
   },
   "kinds": {
     "bill": {
@@ -314,6 +317,619 @@
         }
       ],
       "warnings": []
+    }
+  ],
+  "blocks": {
+    "summary": [
+      "keys"
+    ],
+    "turn": [],
+    "due": [
+      "date",
+      "show"
+    ],
+    "section": [
+      "of",
+      "by",
+      "group",
+      "rows",
+      "sort",
+      "show",
+      "fields"
+    ],
+    "row": [
+      "rows",
+      "fields"
+    ],
+    "group": [
+      "rule"
+    ],
+    "totals": [
+      "period"
+    ],
+    "steps": [],
+    "details": [
+      "fields"
+    ],
+    "timeline": [
+      "show"
+    ],
+    "papers": [],
+    "mails": [],
+    "status": [],
+    "actions": [
+      "actions"
+    ]
+  },
+  "lists": {
+    "actions": [
+      "pay",
+      "paid",
+      "track",
+      "order",
+      "reply",
+      "cancel",
+      "add",
+      "ask"
+    ],
+    "groups": [
+      "case",
+      "order",
+      "visit",
+      "same_number",
+      "same_thread",
+      "sum_adds_up",
+      "same_day_and_name"
+    ],
+    "sorts": [
+      "pay_by",
+      "next_charge",
+      "order_by",
+      "day",
+      "when",
+      "newest",
+      "name"
+    ],
+    "dates": [
+      "pay_by",
+      "next_charge",
+      "order_by",
+      "return_by",
+      "day",
+      "when"
+    ],
+    "periods": [
+      "month",
+      "year"
+    ],
+    "by": [
+      "category",
+      "day",
+      "state"
+    ],
+    "sections": [
+      "bills",
+      "medical",
+      "subscriptions",
+      "one_off",
+      "fines",
+      "taxes",
+      "medicines",
+      "appointments",
+      "results",
+      "diagnoses",
+      "people",
+      "orders",
+      "watches",
+      "notes"
+    ]
+  },
+  "builtin": {
+    "bills": {
+      "v": 1,
+      "blocks": [
+        {
+          "block": "due",
+          "date": "pay_by",
+          "show": 3
+        },
+        {
+          "block": "totals",
+          "period": "month"
+        },
+        {
+          "block": "section",
+          "by": "category",
+          "group": "case",
+          "rows": "bill",
+          "sort": "pay_by",
+          "show": 5
+        },
+        {
+          "block": "section",
+          "of": "subscriptions",
+          "rows": "subscription",
+          "sort": "next_charge",
+          "show": 5
+        },
+        {
+          "block": "papers"
+        },
+        {
+          "block": "mails"
+        }
+      ]
+    }
+  },
+  "check": [
+    {
+      "id": "your-bills",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "due",
+            "date": "pay_by",
+            "show": 3
+          },
+          {
+            "block": "totals",
+            "period": "month"
+          },
+          {
+            "block": "section",
+            "by": "category",
+            "group": "case",
+            "rows": "bill",
+            "sort": "pay_by",
+            "show": 5
+          },
+          {
+            "block": "section",
+            "of": "subscriptions",
+            "rows": "subscription",
+            "sort": "next_charge",
+            "show": 5
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "mails"
+          }
+        ]
+      },
+      "ok": true,
+      "fault": "",
+      "why": "The built-in recipe of Your bills passes."
+    },
+    {
+      "id": "flat-renovation",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "summary"
+          },
+          {
+            "block": "turn"
+          },
+          {
+            "block": "section",
+            "of": "notes",
+            "by": "day",
+            "rows": "note",
+            "sort": "newest",
+            "show": 10
+          },
+          {
+            "block": "papers"
+          }
+        ]
+      },
+      "ok": true,
+      "fault": "",
+      "why": "A recipe a model may propose: known blocks, a known row kind, a fixed section."
+    },
+    {
+      "id": "account-lowered",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "fields": {
+              "account": "open",
+              "reference": "locked"
+            }
+          }
+        ]
+      },
+      "ok": true,
+      "fault": "",
+      "why": "Fields moved towards less."
+    },
+    {
+      "id": "not-json",
+      "recipe": "{\"v\":1,\"blocks\":[",
+      "ok": false,
+      "fault": "not_json",
+      "why": "Text that is not JSON."
+    },
+    {
+      "id": "no-blocks",
+      "recipe": {
+        "v": 1,
+        "blocks": []
+      },
+      "ok": false,
+      "fault": "empty",
+      "why": "A recipe with no blocks draws nothing."
+    },
+    {
+      "id": "newer-version",
+      "recipe": {
+        "v": 2,
+        "blocks": [
+          {
+            "block": "papers"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "version",
+      "why": "A recipe of a newer catalogue draws the general folder."
+    },
+    {
+      "id": "unknown-block",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "chart"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "block",
+      "why": "A block the app does not know."
+    },
+    {
+      "id": "colour",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "papers",
+            "colour": "#ff0000"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "setting",
+      "why": "No recipe holds colours."
+    },
+    {
+      "id": "text",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "title": "Pay these now!"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "setting",
+      "why": "No recipe holds text: a heading comes from the fixed sections."
+    },
+    {
+      "id": "markup",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "papers"
+          }
+        ],
+        "html": "<b>Bills</b>"
+      },
+      "ok": false,
+      "fault": "setting",
+      "why": "Nothing but the version and the blocks."
+    },
+    {
+      "id": "unknown-row-kind",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "invoice"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "kind",
+      "why": "A recipe cannot invent a row kind."
+    },
+    {
+      "id": "unknown-field",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "fields": {
+              "iban_last4": "row"
+            }
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "field",
+      "why": "A recipe cannot invent a field."
+    },
+    {
+      "id": "account-raised",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "fields": {
+              "account": "row"
+            }
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "raised",
+      "why": "The account is never raised into the list."
+    },
+    {
+      "id": "never-lowered",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "row",
+            "rows": "note",
+            "fields": {
+              "pin": "never"
+            }
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "raised",
+      "why": "A field that is never shown cannot be named."
+    },
+    {
+      "id": "fields-without-kind",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "of": "bills",
+            "fields": {
+              "amount": "open"
+            }
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "kind",
+      "why": "Fields need the row kind they belong to."
+    },
+    {
+      "id": "unknown-action",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "actions",
+            "actions": [
+              "pay",
+              "send_money"
+            ]
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "action",
+      "why": "Actions are a fixed list, each with its gate."
+    },
+    {
+      "id": "unknown-group",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "group": "same_colour"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "group",
+      "why": "Grouping rules are a fixed list."
+    },
+    {
+      "id": "unknown-sort",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "rows": "bill",
+            "sort": "random"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "sort",
+      "why": "Sorts are a fixed list."
+    },
+    {
+      "id": "unknown-section",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "section",
+            "of": "urgent",
+            "rows": "bill"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "section",
+      "why": "Sections are a fixed list; their words are the app's."
+    },
+    {
+      "id": "unknown-date",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "due",
+            "date": "birthday"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "date",
+      "why": "Date fields are a fixed list."
+    },
+    {
+      "id": "show-too-many",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "due",
+            "date": "pay_by",
+            "show": 50
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "number",
+      "why": "Show counts are 1 to 20, and 3 at most for due."
+    },
+    {
+      "id": "show-not-number",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "timeline",
+            "show": "all"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "number",
+      "why": "A count is a whole number."
+    },
+    {
+      "id": "too-many-blocks",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          },
+          {
+            "block": "papers"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "number",
+      "why": "At most 20 blocks."
+    },
+    {
+      "id": "turn-twice",
+      "recipe": {
+        "v": 1,
+        "blocks": [
+          {
+            "block": "turn"
+          },
+          {
+            "block": "turn"
+          }
+        ]
+      },
+      "ok": false,
+      "fault": "twice",
+      "why": "Only section, row and group may come more than once."
     }
   ]
 }

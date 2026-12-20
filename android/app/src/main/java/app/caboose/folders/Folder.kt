@@ -31,6 +31,8 @@ data class Folder(
     @ColumnInfo(defaultValue = "''") val boxes: String = "",
     /** What the person set of a trip, and the stops of its line, as [TripData] text. Blank when nothing is set. */
     @ColumnInfo(defaultValue = "''") val trip: String = "",
+    /** Its [Recipe] as text, checked when it was kept. Blank for the general folder, or a page in code. */
+    @ColumnInfo(defaultValue = "''") val recipe: String = "",
 ) {
     /** The name that is shown, sent to a model, matched and searched: the person's when there is one, else the app's. */
     val shown: String get() = given.ifBlank { name }
@@ -47,6 +49,7 @@ data class Folder(
         const val NONE = " "
         const val NOT_FILED = "no"
         const val HEALTH = "health"
+        const val BILLS = "bills"
     }
 }
 
@@ -347,6 +350,9 @@ internal val MIGRATION_19_20 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `au
 
 /** The name a person gave a folder. */
 internal val MIGRATION_20_21 = listOf("ALTER TABLE `folders` ADD COLUMN `given` TEXT NOT NULL DEFAULT ''")
+
+/** The recipe of a folder, see [Recipes]. */
+internal val MIGRATION_RECIPE = listOf("ALTER TABLE `folders` ADD COLUMN `recipe` TEXT NOT NULL DEFAULT ''")
 
 /** The kind of folder: blank for an ordinary one, health for Your health. */
 internal val MIGRATION_21_22 = listOf("ALTER TABLE `folders` ADD COLUMN `kind` TEXT NOT NULL DEFAULT ''")
