@@ -282,11 +282,13 @@ Every mockup renders light and dark themes, normal and largest text, with invent
 | **Phase 2: Browser + polish** | Isolated desktop browser MCP tools with live trace and dual Stop, typed-code meeting fallback, **Stay awake on power**, store compliance audit | Scenario 2 passes; App Store and Play declarations prepared |
 | **Phase 3: Two-way viewport** | Optional RAM-only desktop chat window streaming from phone; optional opaque `WakeProvider` | Zero desktop chat persistence verified; `Your health` (`AppLock`) stays excluded |
 
-## 5. Open questions for the owner
+## 5. Owner decisions
 
-| # | Question | Options and trade-offs | Recommendation |
-|---|---|---|---|
-| 1 | Relax the `AGENTS.md` non-goal to allow Phase 0 spikes? | **Yes (spike first):** measures real Tendril mobile latency and S/M/L fit before committing to a build. **No:** keep LAN-only own-computer path until demanded. | **Yes, authorize Phase 0 spikes only** before editing app code. |
-| 2 | Default relay setting for away-from-home connections? | **Public Tendril relay on by default** (with plain disclosure + self-hosted URL option): QR works everywhere out of the box. **LAN / self-hosted only:** zero third-party metadata, but fails away from home for non-technical users. | **Public Tendril relay on by default** with clear disclosure and easy self-hosted override. |
-| 3 | Embedded inference engine choice? | **Lemonade (`lemond`):** matches Nocturne, multi-backend, auto-manages models. **Bare `llama-server`:** smaller footprint and simpler flags, fewer built-in audio/speech endpoints. | **Use `lemond`** if `docs/design/omni-model.md` confirms clean support for the target omni model; otherwise start Phase 1 with `llama-server`. |
-| 4 | When to build the two-way desktop chat viewport? | **Defer to Phase 3:** keeps Phase 1-2 focused and guarantees zero split-brain chat state. **Pull into Phase 1:** lets desktop users type right away, roughly doubling UI scope. | **Defer to Phase 3.** Validate phone-core tools and local model first. |
+Recorded on 20 December 2026. **The work stops at discovery for now: the spikes are deferred until the owner decides to take this further.**
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | The `AGENTS.md` non-goal and the Phase 0 spikes | Spikes may run when the work goes ahead, but nothing changes on `main` (no `AGENTS.md` edit, no app or desktop code) until the owner has committed to building it. Spikes, when they run, stay on branches. |
+| 2 | Relay for away from home | A relay on by default, stated plainly, with the person's own relay one setting away. Caboose may also host a relay dedicated to Caboose instead of the public Tendril relay. |
+| 3 | Embedded inference engine | As recommended: Lemonade where it serves the target model cleanly, with `llama-server` as the lighter cross-platform alternative. |
+| 4 | Two-way desktop chat window | Phase 3, after the tools and the local model prove themselves. |
