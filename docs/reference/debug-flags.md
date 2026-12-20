@@ -8,42 +8,81 @@ tags: [debug, testing]
 
 # Debug launch flags
 
+A new flag goes in its feature's section, in name order.
+
 ## Android
 
 Debug builds read these `am start` extras. Release builds ignore them. They are read at cold start only, so force-stop the app first.
 
+### Bills
+
 | Extra | Type | Effect |
 |---|---|---|
-| `rh_url`, `rh_key` | string | Preload the gateway and skip onboarding. The key travels in adb arguments, so use it on test devices only. |
+| `seed_bill`, `seed_bill_theme` | string | With any value such as `test` (`BillBuild` in debug builds), opens a chat with a ready test bill for Muster Praxis GmbH, 1.00 euro, reference `TEST 4711`, to tap through the hand-over to your own bank app. All data is invented; do not send the transfer. With `folder`, opens a folder made from a scan of an invented payment reminder, as reading it leaves it without a model; with `changed`, the same folder with a later mail that names another account, for the warning on top. With `yours`, opens **Your bills** with eight invented bills around today: one due in 11 days, one in 2 days, one 4 days late, one marked paid yesterday, one without a pay-by day, and three more for the other sections, one of them with an amount that did not check out. Each has the section a decision model would have chosen. With `medical`, the same page with five invented bills for the medical section: two bills of one visit, one of another doctor and one with no visit, and Your health holds the appointment of the first visit. With `kept`, the test bill's card says it was kept in Your bills by itself, which it starts if needed. `seed_bill_theme=light` or `dark` sets the look. |
+
+### Calendar
+
+| Extra | Type | Effect |
+|---|---|---|
+| `seed_calendars`, `seed_calendar_screen`, `seed_calendar_theme` | string | With `demo` (`CalendarSeed` in debug builds), seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result is a day list from CalDAV; `seed_calendar_screen` is `tools`, `account` or `timetable`, and `seed_calendar_theme` sets the look to `light` or `dark`. |
+
+### Chats and shell
+
+| Extra | Type | Effect |
+|---|---|---|
 | `rh_compact` | boolean | On cold start, compact the newest chat as if it ran on an 8k model, to exercise the summary path. |
 | `rh_drop` | string | Comma-separated model kinds to hide from the model list (`image_generation`, `audio`, `speech`), to see the UI adapt to a server without them. |
 | `rh_research_seed` | string | On cold start, open a pre-seeded research chat in state `plan`, `running`, or `report` for layout and screenshot checks. |
-| `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API. Kept until it is set to blank or the app's data is cleared. |
-| `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
-| `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
-| `ear_unfit` | boolean | Pretend `EarFit` fails, as on a phone below 6 GB of memory, to see the phone's own speech recognizer take over. |
-| `system_ear_words` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording or live turn instead of calling Android. |
-| `system_ear_none` | boolean | Fake that the phone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen. |
-| `ear_url` | string | The base address of a stand-in hearing model with one file, `words.txt`, whose content is `How long is the platform?`. Its download, check and start go through the same steps as the real model, and it then hears those words. |
-| `ear_fit` | string | `ok`, `memory` or `chip` makes the phone report that it can run the hearing model, or that it is below the memory or chip limit. |
-| `ear_fail_start` | boolean | The stand-in model downloads and then fails to start, as a model that cannot run on this phone does. |
-| `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
 | `seed_actions` | string | With `demo`, seeds invented **Your turn** items across Waiting for your OK, Overdue, Today, Tomorrow, Later and No day (`ActionsBuild` in debug builds). With `empty`, removes seeded demo items. |
+| `seed_browser_approval`, `browser_approval_theme` | string | With `send` or `buy`, opens the browser panel on a seeded send or buy approval card for screenshots, and optionally sets `light` or `dark`. |
+| `seed_browser_private`, `browser_private_theme` | string | With `read` or `private`, seeds an invented chat with a read card in chat or an active private browser task card for screenshots, and optionally sets `light` or `dark`. |
 | `seed_connections`, `seed_screen` | string | With `demo` / `fresh` / `settings` / `offer` (`ConnSeed` in debug builds), seeds invented Connections states (server, Kagi, Mem, mail, services and Wikipedia-only offer chat) and lands directly on `tools`, `settings`, `settings_suggestions` or `chat`. |
-| `seed_selfhelp`, `selfhelp_theme` | string | With `fault`, `well`, `change` or `undo` (`SelfHelpBuild` in debug builds), seeds the self-help state card in a chat (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) and optionally sets the look to `light` or `dark`. |
-| `seed_probe`, `seed_probe_theme` | string | With `before`, `running`, `done` or `mammouth` (`ProbeBuild` in debug builds), seeds an invented server and chat model, or a Mammouth server with chat and image models, and opens Settings, Models for the manual probe screenshots; `seed_probe_theme=light` or `dark` sets the look. |
-| `seed_search`, `seed_search_theme`, `seed_search_detail` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots. `seed_search_theme=light` or `dark` sets the look. `service` opens the page named by `seed_search_detail`, `brave` when not set. |
+| `seed_messages`, `messages_theme`, `seed_page` | string | With `chats`, `summary`, `nothing` or `draft` (`MessagesBuild` in debug builds), seeds invented kept WhatsApp chats, a listening and count gap, or a requested draft card in a chat, optionally sets the look to `light` or `dark`, and opens the chat list or the page named by `seed_page` such as `chat:fam:WhatsApp:summarise`. |
 | `seed_pages`, `seed_pages_theme` | With `readout`, `chart`, `novision` or `library`, seeds an invented page-reading state for screenshots: a read-out card with a picture line, a chat answer with an invented chart, the no-vision caption line, or a scanned file read by the server with its PDF kept. `seed_pages_theme=light` or `dark` sets the look. |
 | `seed_parts`, `parts_theme` | With `running` or `done`, seeds an invented chat with a delegated job in parts for screenshots, and optionally sets the look to `light` or `dark`. |
+| `seed_probe`, `seed_probe_theme` | string | With `before`, `running`, `done` or `mammouth` (`ProbeBuild` in debug builds), seeds an invented server and chat model, or a Mammouth server with chat and image models, and opens Settings, Models for the manual probe screenshots; `seed_probe_theme=light` or `dark` sets the look. |
 | `seed_screen_route`, `screen_route_theme` | string | Full flavor only. With `direct` or `fallback`, seeds an invented chat with the screen-lane trace card showing a direct route or screen fallback, and optionally sets the look to `light` or `dark`. |
-| `seed_browser_private`, `browser_private_theme` | string | With `read` or `private`, seeds an invented chat with a read card in chat or an active private browser task card for screenshots, and optionally sets `light` or `dark`. |
-| `seed_browser_approval`, `browser_approval_theme` | string | With `send` or `buy`, opens the browser panel on a seeded send or buy approval card for screenshots, and optionally sets `light` or `dark`. |
-| `seed_messages`, `messages_theme`, `seed_page` | string | With `chats`, `summary`, `nothing` or `draft` (`MessagesBuild` in debug builds), seeds invented kept WhatsApp chats, a listening and count gap, or a requested draft card in a chat, optionally sets the look to `light` or `dark`, and opens the chat list or the page named by `seed_page` such as `chat:fam:WhatsApp:summarise`. |
-| `seed_calendars`, `seed_calendar_screen`, `seed_calendar_theme` | string | With `demo` (`CalendarSeed` in debug builds), seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result is a day list from CalDAV; `seed_calendar_screen` is `tools`, `account` or `timetable`, and `seed_calendar_theme` sets the look to `light` or `dark`. |
+| `seed_search`, `seed_search_theme`, `seed_search_detail` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots. `seed_search_theme=light` or `dark` sets the look. `service` opens the page named by `seed_search_detail`, `brave` when not set. |
+| `seed_selfhelp`, `selfhelp_theme` | string | With `fault`, `well`, `change` or `undo` (`SelfHelpBuild` in debug builds), seeds the self-help state card in a chat (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) and optionally sets the look to `light` or `dark`. |
+
+### Health
+
+| Extra | Type | Effect |
+|---|---|---|
 | `seed_health`, `seed_health_theme`, `seed_health_region` | string | With `start`, `card`, `mail-step`, `someone`, `someone-order`, `someone-start`, `bring`, `bring-first`, `bring-busy`, `missing`, `page`, `page-diagnoses`, `check`, `order`, `order-form`, `order-mail`, `redeem`, `covered`, `turn`, `explain`, `locked`, `locked-page` or `lock-settings` (`HealthBuild` in debug builds), seeds invented health folder screens and data: New folder with **Your health**, its start card, step 2 mail search, a health folder for someone else (Mum), its **Order now** sheet, New folder with **Health of someone else**, added papers summary, first-time notice and busy reading state, a paper whose file is no longer on the phone, Your health with medicines, diagnoses and papers (or scrolled to **Diagnoses**), waiting items under **Check these**, the **Order now** sheet (phone, web form or mail), Germany E-Rezept redeem state, a paper marked with covered Data Matrix codes, Your turn, an Explain chat with its fixed card, Library with **Your health, locked**, the locked page, or Settings **Lock**. `seed_health_theme=light` or `dark` sets the look; `seed_health_region=DE` or `GB` sets the region the seed counts with (`DE` by default). |
+
+### Shopping
+
+| Extra | Type | Effect |
+|---|---|---|
 | `seed_shop`, `seed_shop_theme` | string | With `start`, `empty`, `find`, `find_keeping`, `find_kept`, `merged`, `folder`, `order`, `order_more`, `asked`, `noreply`, `delivered`, `chat`, `chat_card`, `receipt`, `draft`, `deal`, `turn`, `late`, `paper_turned`, `paper_server`, `paper_poor`, `share`, `shops`, `group`, `piece`, `alert` or `listing` (`ShopBuild` in debug builds), seeds invented Your shopping states and opens the folder, order, deal card, chat or Timetable; `seed_shop_theme=light` or `dark` sets the look. `find` shows the card of found orders with one row under **Not sure about**; `find_keeping` the card while it keeps three orders, the keeping line in its place; `find_kept` the line after it, "3 orders kept"; `merged` three kept Kornhaus orders of one order, which merge when the folder opens. `order_more` shows the Voltwerk order with model sentences, an invoice PDF, **Add to calendar** and the line for its own folder. `asked` shows a late order page marked as asked with Undo. `noreply` shows Your turn with a shop that takes no replies, for the address banner. `late` shows Your turn with a late order, a missing order and a customs row. `chat_card` shows the order card in a chat with **Track the parcel**. `receipt` shows an order page from a Kornhaus receipt photo. `share` opens a new chat with a shared product link and the **Watch its price** row. `shops` opens the **Add a watch** draft with three shops from the name "Tern NV2 2 TB". `group` opens a watch at three shops with the card and dashed 30-day line. `piece` opens the **Cheaper per pair than last time** deal card for merino socks. `alert` opens **Watching** with an alert question asks about Tern NV2 2 TB. `listing` opens a listing check card with one **Stop**, one **Ask** and two **Seen** lines. `paper_turned`, `paper_server` and `paper_poor` open the page of a camera paper, a customer receipt that was read on the phone, read by the server, or too poorly to show. |
-| `seed_bill`, `seed_bill_theme` | string | With any value such as `test` (`BillBuild` in debug builds), opens a chat with a ready test bill for Muster Praxis GmbH, 1.00 euro, reference `TEST 4711`, to tap through the hand-over to your own bank app. All data is invented; do not send the transfer. With `folder`, opens a folder made from a scan of an invented payment reminder, as reading it leaves it without a model; with `changed`, the same folder with a later mail that names another account, for the warning on top. With `yours`, opens **Your bills** with eight invented bills around today: one due in 11 days, one in 2 days, one 4 days late, one marked paid yesterday, one without a pay-by day, and three more for the other sections, one of them with an amount that did not check out. Each has the section a decision model would have chosen. With `medical`, the same page with five invented bills for the medical section: two bills of one visit, one of another doctor and one with no visit, and Your health holds the appointment of the first visit. With `kept`, the test bill's card says it was kept in Your bills by itself, which it starts if needed. `seed_bill_theme=light` or `dark` sets the look. |
+
+### Trip
+
+| Extra | Type | Effect |
+|---|---|---|
 | `seed_trip`, `seed_trip_theme` | string | With `before` or `after` (`TripBuild` in debug builds), seeds an invented Lisbon trip with bookings, mail receipts and expenses, including the old bad offers and out-of-window refund for `before`, and opens the trip page. With `frame`, seeds an invented trip of three stops whose line names the first, with two stops new since the last visit, and opens its page. With `start`, opens step 1 of a new folder with the line "Selvhaven trip December 2026" and a geocoder that knows Selvhaven. With `calendar`, opens step 2 of that trip with Your calendar; with `where`, step 3 of a trip named "Trip" that asks Where to?; with `when`, the page of that trip after its first look, whose card asks When?; with `known`, the frame trip after Not sure yet, whose card brings the days once; `seed_trip_theme=light` or `dark` sets the look. |
+
+### Voice
+
+| Extra | Type | Effect |
+|---|---|---|
+| `ear_fail_start` | boolean | The stand-in model downloads and then fails to start, as a model that cannot run on this phone does. |
+| `ear_fit` | string | `ok`, `memory` or `chip` makes the phone report that it can run the hearing model, or that it is below the memory or chip limit. |
+| `ear_unfit` | boolean | Pretend `EarFit` fails, as on a phone below 6 GB of memory, to see the phone's own speech recognizer take over. |
+| `ear_url` | string | The base address of a stand-in hearing model with one file, `words.txt`, whose content is `How long is the platform?`. Its download, check and start go through the same steps as the real model, and it then hears those words. |
+| `mic_wav` | string | WAV files with `:` between them, by full path or by name in the app's files folder. Live, realtime or not, and dictation hear them in place of the microphone, at the pace of a microphone: 2 seconds of silence, a file, 2 seconds of silence, the next file, and silence after the last. Each file is heard once. Any rate and mono or stereo, made 16-bit mono at the rate the app records at. Blank turns it off. For an emulator, which has no sound. |
+| `system_ear_none` | boolean | Fake that the phone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen. |
+| `system_ear_words` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording or live turn instead of calling Android. |
+
+### Other
+
+| Extra | Type | Effect |
+|---|---|---|
+| `drive_base` | string | Use a stand-in for Google at this address for [Drive backup](../architecture/drive-backup.md): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. Kept until it is set to blank or the app's data is cleared, because the backup job also starts without the app. The build needs a [Google client](../usage/build-and-run.md#google-drive), and a made-up id is enough. |
+| `rh_url`, `rh_key` | string | Preload the gateway and skip onboarding. The key travels in adb arguments, so use it on test devices only. |
+| `svc_base` | string | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API. Kept until it is set to blank or the app's data is cleared. |
+| `svc_no_listener` | boolean | Sign in as on a phone that lets no app listen: the page ends with a code to paste. |
 
 Debug builds also log Kagi spike step ids and HTTP status codes under the tag `CabooseKagi`, never tokens, verifiers or query words:
 
@@ -80,46 +119,88 @@ adb shell am start -a android.intent.action.VIEW -d is.roundhouse.caboose://live
 
 Debug builds read these from the launch environment. Release builds do not have the code. `simctl` passes a variable on when its name starts with `SIMCTL_CHILD_`.
 
+### Bills
+
 | Variable | Effect |
 |---|---|
-| `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
-| `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
-| `CABOOSE_FRESH` | Start as after an install: chats, memory, settings, keys and place alerts are deleted |
-| `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
-| `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on. The planned notices of a folder come the same way |
-| `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
-| `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API |
-| `CABOOSE_DRIVE` | Use a stand-in for Google at this address for backups to [Google Drive](../architecture/drive-backup.md#on-iphone): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. The build needs no Google client |
-| `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
-| `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
-| `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
-| `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
-| `CABOOSE_FORCE_EAR_UNFIT` | `1` | Pretend `EarFit` fails, as on an iPhone below 6 GB of memory, to see the phone's own speech recognizer take over |
-| `CABOOSE_SYSTEM_EAR_WORDS` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording instead of calling Apple's recognizer |
-| `CABOOSE_SYSTEM_EAR_NONE` | `1` | Fake that the iPhone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen |
-| `CABOOSE_EAR_GB` | A number of GB of memory for the hearing model to see, such as `4`, for the screens where it does not fit |
-| `CABOOSE_EAR_START_FAIL` | The stand-in speech model downloads and then fails to start |
-| `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
-| `CABOOSE_SEED_ACTIONS` | With `demo`, seeds invented **Your turn** items (stopped run, overdue bill, today folder step, tomorrow letter, later bill and `You decide` ask) offline for screenshots. With `empty`, clears seeded items |
-| `CABOOSE_SEED_CONNECTIONS` | With `demo`, `fresh`, `settings` or `offer`, seeds invented Connections fixtures offline for layout and screenshot checks |
-| `CABOOSE_SEED_SCREEN` | Used with seeded fixtures (`timetable`, `chats`, `newchat`, `settings`, `settings_suggestions`, `chat`) to land directly on that screen and suppress startup prompts and background refresh |
-| `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
-| `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
+| `CABOOSE_SEED_BILL`, `CABOOSE_SEED_THEME` | With `folder`, opens a folder made from a scan of an invented payment reminder, as reading it leaves it without a model; with `changed`, the same folder with a later mail that names another account, for the warning on top; with `yours`, Your bills with eight invented bills around today: to pay, due soon, late, paid yesterday, without a pay-by day and three more, each in the section a decision model would have chosen. As `seed_bill` does on Android. `medical` is the page for the visit line, as on Android |
+| `CABOOSE_SEED_ORDER`, `CABOOSE_SEED_THEME` | With `order`, seeds an invented order answer with `Ships to` and a DPD tracking link, plus an unrelated Leipzig trip folder not attached to the chat |
+
+### Calendar
+
+| Variable | Effect |
+|---|---|
 | `CABOOSE_SEED_CALENDARS`, `CABOOSE_SEED_THEME` | With `demo`, seeds an invented app-password account with CalDAV calendars, a read-only Proton link and a Timetable run whose result shows an event from CalDAV; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
-| `CABOOSE_SEED_SELFHELP`, `CABOOSE_SEED_THEME` | With `fault`, `well`, `change` or `undo`, seeds the self-help state card (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) in a chat for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
-| `CABOOSE_SEED_PROBE`, `CABOOSE_SEED_THEME` | With `before`, `running`, `done` or `mammouth`, seeds an invented server and chat model, or a Mammouth server with chat and image models, and opens Settings, Models for the manual probe screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+
+### Chats and shell
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
+| `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
+| `CABOOSE_LOCK`, `CABOOSE_LOCK_PROMPT` | With `on`, `off` or `none`, pretends the iPhone has a screen lock or none for lock screenshots and UI tests; `CABOOSE_LOCK_PROMPT=no` makes the prompt refuse. Debug builds only |
+| `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on. The planned notices of a folder come the same way |
+| `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
+| `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
+| `CABOOSE_SEARCH_SEED`, `CABOOSE_SEED_THEME`, `CABOOSE_SEARCH_DETAIL` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look; `CABOOSE_SEARCH_DETAIL` picks the service page, `brave` when not set |
+| `CABOOSE_SEED_ACTIONS` | With `demo`, seeds invented **Your turn** items (stopped run, overdue bill, today folder step, tomorrow letter, later bill and `You decide` ask) offline for screenshots. With `empty`, clears seeded items |
+| `CABOOSE_SEED_BROWSER`, `CABOOSE_BROWSER_URL`, `CABOOSE_BROWSER_URL2`, `CABOOSE_SEED_THEME` | With `read`, `send`, `buy` or `signin`, opens the browser panel on a local fixture address for screenshots: a read page, a waiting send or buy approval, or your turn to sign in. With `readcard`, `private` or `sites`, seeds a read card in chat, a private browser task card, or Settings with invented signed-in sites. With `tasks`, seeds two chats with active browser tasks from `CABOOSE_BROWSER_URL` and `CABOOSE_BROWSER_URL2` for the two-task card line, panel switcher and list. `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_CONNECTIONS` | With `demo`, `fresh`, `settings` or `offer`, seeds invented Connections fixtures offline for layout and screenshot checks |
 | `CABOOSE_SEED_MESSAGES`, `CABOOSE_SEED_THEME` | With `draft`, seeds a chat with an invented requested draft card for layout and screenshot checks; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_NAV`, `CABOOSE_SEED_THEME` | With `chats`, seeds invented chats with a linked folder, an unseen answer, a marked row and a kept temporary chat for layout and screenshot checks. With `live`, launches straight into standalone Live with `CABOOSE_SEED_THEME=light` or `dark`. With `trip`, seeds the invented trip of three stops of `seed_trip=frame` and opens its page. With `tripstart`, opens step 1 of a new folder with the line of that trip, as `seed_trip=start` does. With `tripcalendar`, `tripwhere`, `tripwhen` and `tripknown`, opens what `seed_trip=calendar`, `where`, `when` and `known` open |
 | `CABOOSE_SEED_PAGES`, `CABOOSE_SEED_THEME` | With `readout`, `chart`, `novision` or `library`, seeds an invented page-reading state for screenshots: a read-out card with a picture line, a chat answer with an invented chart, the no-vision caption line, or a scanned file read by the server with its PDF kept; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_SEED_PARTS`, `CABOOSE_SEED_THEME` | With `running` or `done`, seeds an invented chat with a delegated job in parts for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
-| `CABOOSE_SEED_ORDER`, `CABOOSE_SEED_THEME` | With `order`, seeds an invented order answer with `Ships to` and a DPD tracking link, plus an unrelated Leipzig trip folder not attached to the chat |
-| `CABOOSE_SEED_BILL`, `CABOOSE_SEED_THEME` | With `folder`, opens a folder made from a scan of an invented payment reminder, as reading it leaves it without a model; with `changed`, the same folder with a later mail that names another account, for the warning on top; with `yours`, Your bills with eight invented bills around today: to pay, due soon, late, paid yesterday, without a pay-by day and three more, each in the section a decision model would have chosen. As `seed_bill` does on Android. `medical` is the page for the visit line, as on Android |
-| `CABOOSE_SEED_SHOP`, `CABOOSE_SEED_THEME` | With `start`, `empty`, `find`, `find_keeping`, `merged`, `folder`, `order`, `order_more`, `asked`, `noreply`, `delivered`, `chat`, `chat_card`, `draft`, `deal`, `turn`, `late`, `receipt`, `paper_turned`, `paper_server`, `paper_poor`, `share`, `shops`, `group`, `piece`, `alert` or `listing`, seeds invented Your shopping states offline for UI tests and screenshots (New folder step 1, empty folder with **Find them**, start card "4 orders, 8 mails" with one row under **Not sure about**, the keeping line in place of the card while it keeps three orders, three kept Kornhaus orders of one order that merge when the folder opens, populated folder, Voltwerk order page, Voltwerk order page with model sentences, an invoice PDF and a kept folder, a late order page marked as asked with Undo, Your turn with a shop that takes no replies for the address banner, Fjellbrook delivered order with return day, chat answer with **Keep this order in Your shopping?**, the order card in a chat with **Track the parcel**, watch draft sheet, deal card sheet, Your turn with `parcel_today`, `return_day` and `deal`, Your turn with `order_late`, `order_missing` and a customs ask, or an order page from a Kornhaus receipt); `CABOOSE_SEED_THEME=light` or `dark` sets the look |
-| `CABOOSE_SEED_PLACES` | Towns, with a comma between them, that the geocoder is said to know, so that UI tests can use invented places |
-| `CABOOSE_SEED_NAV`, `CABOOSE_SEED_THEME` | With `chats`, seeds invented chats with a linked folder, an unseen answer, a marked row and a kept temporary chat for layout and screenshot checks. With `live`, launches straight into standalone Live with `CABOOSE_SEED_THEME=light` or `dark`. With `trip`, seeds the invented trip of three stops of `seed_trip=frame` and opens its page. With `tripstart`, opens step 1 of a new folder with the line of that trip, as `seed_trip=start` does. With `tripcalendar`, `tripwhere`, `tripwhen` and `tripknown`, opens what `seed_trip=calendar`, `where`, `when` and `known` open |
-| `CABOOSE_SEED_BROWSER`, `CABOOSE_BROWSER_URL`, `CABOOSE_BROWSER_URL2`, `CABOOSE_SEED_THEME` | With `read`, `send`, `buy` or `signin`, opens the browser panel on a local fixture address for screenshots: a read page, a waiting send or buy approval, or your turn to sign in. With `readcard`, `private` or `sites`, seeds a read card in chat, a private browser task card, or Settings with invented signed-in sites. With `tasks`, seeds two chats with active browser tasks from `CABOOSE_BROWSER_URL` and `CABOOSE_BROWSER_URL2` for the two-task card line, panel switcher and list. `CABOOSE_SEED_THEME=light` or `dark` sets the look |
-| `CABOOSE_SEARCH_SEED`, `CABOOSE_SEED_THEME`, `CABOOSE_SEARCH_DETAIL` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look; `CABOOSE_SEARCH_DETAIL` picks the service page, `brave` when not set |
+| `CABOOSE_SEED_PROBE`, `CABOOSE_SEED_THEME` | With `before`, `running`, `done` or `mammouth`, seeds an invented server and chat model, or a Mammouth server with chat and image models, and opens Settings, Models for the manual probe screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_SCREEN` | Used with seeded fixtures (`timetable`, `chats`, `newchat`, `settings`, `settings_suggestions`, `chat`) to land directly on that screen and suppress startup prompts and background refresh |
+| `CABOOSE_SEED_SELFHELP`, `CABOOSE_SEED_THEME` | With `fault`, `well`, `change` or `undo`, seeds the self-help state card (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) in a chat for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
+
+### Health
+
+| Variable | Effect |
+|---|---|
 | `CABOOSE_SEED_HEALTH`, `CABOOSE_SEED_THEME`, `CABOOSE_SEED_REGION` | With `start`, `card`, `mail-step`, `someone`, `someone-order`, `someone-start`, `someone-whose`, `new-step1-ready`, `new-step2`, `new-step3`, `bring`, `bring-first`, `bring-busy`, `missing`, `page`, `page-diagnoses`, `check`, `order`, `order-form`, `order-mail`, `order-mail-draft`, `redeem`, `redeem-ask`, `redeem-card`, `covered`, `medicine`, `turn`, `explain`, `locked`, `locked-page`, `locked-chat` or `locked-explain-list`, seeds invented **Your health** folder states offline for screenshots and UI tests; `CABOOSE_SEED_THEME=light` or `dark` sets the look; `CABOOSE_SEED_REGION=DE` or `GB` sets the region (`DE` by default) |
-| `CABOOSE_LOCK`, `CABOOSE_LOCK_PROMPT` | With `on`, `off` or `none`, pretends the iPhone has a screen lock or none for lock screenshots and UI tests; `CABOOSE_LOCK_PROMPT=no` makes the prompt refuse. Debug builds only |
+
+### Mail
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
+| `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
+
+### Shopping
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_SEED_SHOP`, `CABOOSE_SEED_THEME` | With `start`, `empty`, `find`, `find_keeping`, `merged`, `folder`, `order`, `order_more`, `asked`, `noreply`, `delivered`, `chat`, `chat_card`, `draft`, `deal`, `turn`, `late`, `receipt`, `paper_turned`, `paper_server`, `paper_poor`, `share`, `shops`, `group`, `piece`, `alert` or `listing`, seeds invented Your shopping states offline for UI tests and screenshots (New folder step 1, empty folder with **Find them**, start card "4 orders, 8 mails" with one row under **Not sure about**, the keeping line in place of the card while it keeps three orders, three kept Kornhaus orders of one order that merge when the folder opens, populated folder, Voltwerk order page, Voltwerk order page with model sentences, an invoice PDF and a kept folder, a late order page marked as asked with Undo, Your turn with a shop that takes no replies for the address banner, Fjellbrook delivered order with return day, chat answer with **Keep this order in Your shopping?**, the order card in a chat with **Track the parcel**, watch draft sheet, deal card sheet, Your turn with `parcel_today`, `return_day` and `deal`, Your turn with `order_late`, `order_missing` and a customs ask, or an order page from a Kornhaus receipt); `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+
+### Trip
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_SEED_PLACES` | Towns, with a comma between them, that the geocoder is said to know, so that UI tests can use invented places |
+
+### Voice
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
+| `CABOOSE_EAR_GB` | A number of GB of memory for the hearing model to see, such as `4`, for the screens where it does not fit |
+| `CABOOSE_EAR_START_FAIL` | The stand-in speech model downloads and then fails to start |
+| `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |
+| `CABOOSE_FORCE_EAR_UNFIT` | `1` | Pretend `EarFit` fails, as on an iPhone below 6 GB of memory, to see the phone's own speech recognizer take over |
+| `CABOOSE_MIC_WAV` | WAV files on the Mac with `:` between them. Live hears one for each turn in place of the microphone, then silence |
+| `CABOOSE_SYSTEM_EAR_NONE` | `1` | Fake that the iPhone has no speech recognizer of its own, to see the words where neither Parakeet nor it can listen |
+| `CABOOSE_SYSTEM_EAR_WORDS` | string | Fake the phone's own speech recognizer: it counts as available and returns these words for each recording instead of calling Apple's recognizer |
+
+### Other
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_DRIVE` | Use a stand-in for Google at this address for backups to [Google Drive](../architecture/drive-backup.md#on-iphone): `/auth`, `/token`, `/drive/v3` and `/upload/drive/v3` below it. The build needs no Google client |
+| `CABOOSE_FRESH` | Start as after an install: chats, memory, settings, keys and place alerts are deleted |
+| `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
+| `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only, and Kagi spike step and HTTP lines under subsystem `is.roundhouse.caboose`, category `kagi` (no tokens or queries). Console on a Mac shows them for an iPhone on its cable.
