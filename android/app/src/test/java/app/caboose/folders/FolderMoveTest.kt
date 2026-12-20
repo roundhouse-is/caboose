@@ -179,4 +179,31 @@ class FolderMoveTest {
         assertEquals(1L, dao.mailsOnce(1).single().folderId)
         assertNull("a paper into Your health stays there", w.move(2, emptyList(), emptyList(), 1))
     }
+
+    @Test fun unsetMailCheckSaysNotCheckedYet() {
+        assertEquals("Mail not checked yet", app.caboose.ui.FolderWords.checked(0L, now = day))
+        assertEquals("Mail not checked yet", app.caboose.ui.FolderWords.checked(-100L, now = day))
+        assertTrue(app.caboose.ui.FolderWords.checked(day, now = day).startsWith("Mail checked today at "))
+    }
+
+    @Test fun emptyFactsAndWaitingPaperGrammar() {
+        assertEquals("0 mails.", app.caboose.ui.ManyWords.facts(emptyList(), 0, now = day))
+        assertEquals("", app.caboose.ui.ManyWords.facts(emptyList(), 0, now = day, hasMail = false))
+        val m = mail(10)
+        val t = Conversations.of(listOf(m))
+        assertEquals("From Garage Nordlicht \u00B7 1 mail.", app.caboose.ui.ManyWords.facts(t, 0, now = day, omitDate = true))
+        assertEquals("No mail yet", app.caboose.ui.FolderWords.standsShort(folder(1, "Dryer claim"), FolderState(emptyList(), emptyList(), zone)))
+        assertEquals("1 mail has papers not on this phone yet. Tap Look now while you are online.", app.caboose.ui.PaperWords.waitingLine(1))
+        assertEquals("3 mails have papers not on this phone yet. Tap Look now while you are online.", app.caboose.ui.PaperWords.waitingLine(3))
+    }
+
+    @Test fun moveTargetWordsHandleOneAndMany() {
+        val one = app.caboose.ui.moveTargetFor(listOf(mail(10)))
+        assertEquals("Moving: Service due for CA-8841", one.subtitle)
+        assertEquals("Moved to Car service", one.movedLine("Car service", false))
+        assertEquals("Moved to Your health. It will be locked with Your health.", one.movedLine("Your health", true))
+        val many = app.caboose.ui.moveTargetFor(listOf(mail(10), mail(11, messageId = "<b@x>"), mail(12, messageId = "<c@x>")))
+        assertEquals("Moving 3 mails", many.subtitle)
+        assertEquals("Moved 3 mails to Dryer claim", many.movedLine("Dryer claim", false))
+    }
 }

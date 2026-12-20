@@ -71,6 +71,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var kept: [String] = []
     /// ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back.
     var billsSince = ""
+    /// Pairs of folders that the person kept apart, as "a:b" with the smaller number first.
+    var apart: [String] = []
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -92,6 +94,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         closedOn = try c.get(.closedOn, "")
         kept = try c.get(.kept, [])
         billsSince = try c.get(.billsSince, "")
+        apart = try c.get(.apart, [])
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

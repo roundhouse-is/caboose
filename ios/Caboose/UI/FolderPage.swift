@@ -89,6 +89,7 @@ struct FolderPage: View {
     /// Picking several rows to move or take out together.
     @State private var picking = false
     @State private var picked = Set<Int>()
+    @State private var joinPick = false
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
     @State private var since: Date??
     private struct Back: Identifiable { let id = UUID(), said: String, undo: (() -> Void)?; var open: (() -> Void)? = nil }
@@ -134,6 +135,8 @@ struct FolderPage: View {
     @State private var connecting = false
     @State private var statementPick = false
     @State private var statementState: StatementUi? = nil
+    @State private var titleHidden = false
+    @State private var scrollTop = 0
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -149,6 +152,8 @@ struct FolderPage: View {
             }
             .environment(\.editMode, .constant(picking ? EditMode.active : EditMode.inactive))
             .onChange(of: folder?.state) { reader.scrollTo(Self.top, anchor: .top) }
+            .onChange(of: scrollTop) { reader.scrollTo(Self.top, anchor: .top) }
+            .onChange(of: picking) { _, now in if now { reader.scrollTo(AnyHashable("Mails"), anchor: .top) } }
             // What a notice leads to may be there only when the mailboxes have answered, and what they bring may push it down.
             .task(id: goal) {
                 guard let goal else { return }
@@ -187,12 +192,11 @@ struct FolderPage: View {
             if isHealthLocked, let folder {
                 lockedGate(folder)
             } else {
-                list.listStyle(.plain).scrollContentBackground(.hidden).grounded()
+                list.listStyle(.plain).scrollContentBackground(.hidden).clipped().grounded()
             }
         }
         .choices($missing, "This letter is not on this iPhone any more.")
         .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
-        .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
         .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
@@ -249,6 +253,7 @@ struct FolderPage: View {
                 FolderMoveSheet(from: folder, target: t) { to in performMove(t, to) } onNew: { name in performMoveNew(t, name) }
             }
         }
+        .sheet(isPresented: $joinPick) { if let folder { FolderJoinSheet(from: folder) { other, name in performJoin(other, name) } } }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         .sheet(item: $termSource) { t in
             let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
@@ -281,11 +286,13 @@ struct FolderPage: View {
         VStack(spacing: 0) {
             healthSheets(shopSheets(base))
             if picking {
-                FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } })
+                FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
             } else if let back {
                 UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
             }
         }
+            .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
+            .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
             .onDisappear {
@@ -639,7 +646,11 @@ struct FolderPage: View {
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
-        if !(type.isAccessibilitySize && folder.flatMap(boardingDeck)?.visible == true) {
+        if picking || titleHidden, let folder {
+            ToolbarItem(placement: .principal) {
+                Text(folder.shown).voice(.strong).lineLimit(1)
+            }
+        } else if !(type.isAccessibilitySize && folder.flatMap(boardingDeck)?.visible == true) {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -672,7 +683,9 @@ struct FolderPage: View {
         .grounded()
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.plainRow().listRowSeparator(.hidden).id(Self.top)
+        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }
+            .onAppear { titleHidden = false }.onDisappear { titleHidden = true }
+            .plainRow().listRowSeparator(.hidden).id(Self.top)
     }
 
     // MARK: What can be done
@@ -729,7 +742,7 @@ struct FolderPage: View {
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
         let statementChoice: [Choice] = f.isBills && f.state == .kept ? [Choice(label: "Check a bank statement", detail: "Read once to mark bills paid; not kept", icon: "doc.text.magnifyingglass") { statementPick = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
-        let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }] : []
+        let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
         return orderChoices + healthMailChoice + whereChoice + statementChoice + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
@@ -765,17 +778,17 @@ struct FolderPage: View {
         let open = folder?.state == .kept
         switch item {
         case .mail(let m):
-            return (open ? [Choice(label: "Not this", detail: "Takes out the mail and what it says", icon: "minus.circle") { notThis(m) }] : [])
-                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: [m]) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([m]) }]
+            return (open ? [Choice(label: "Not this", detail: "Takes out the mail, its dates and amounts. You can undo.", icon: "minus.circle") { notThis(m) }] : [])
+                + [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { startMove(mails: [m]) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([m]) }]
         case .conversation(let t):
             return (open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : [])
-                + [Choice(label: "Move to another folder", detail: "Takes it and what it says to the folder you pick", icon: "folder") { startMove(mails: t.mails) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick(t.mails) }]
+                + [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { startMove(mails: t.mails) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick(t.mails) }]
         case .entry(let e):
             let manual = e.said || e.added
             let fromMail = !manual && !e.posted && e.mail > 0
             let label = fromMail ? "Move the mail it came from" : "Move to another folder"
             return (manual ? [] : [Choice(label: e.posted ? "Open its letter" : state.mail(e)?.isPaper == true ? "Open its paper" : "Open its mail", icon: e.posted ? "doc.text" : "envelope") { read(e) }])
-                + [Choice(label: label, detail: "Takes it and what it says to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([e].compactMap { state.mail($0) }) }]
+                + [Choice(label: label, detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([e].compactMap { state.mail($0) }) }]
                 + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
     }
@@ -797,6 +810,16 @@ struct FolderPage: View {
         if !ids.isEmpty && ids.allSatisfy({ picked.contains($0) }) { picked.subtract(ids) } else { picked.formUnion(ids) }
     }
     private func pickedMails() -> [FolderMail] { (folder?.mails ?? []).filter { picked.contains($0.id) } }
+    private func performJoin(_ other: Folder, _ name: String) {
+        guard let folder else { return }
+        Task {
+            guard let r = await desk.work.join(keep: folder, other: other, name: name) else {
+                back = Back(said: "These folders could not be put together", undo: nil); return
+            }
+            scrollTop += 1
+            back = Back(said: "Put together as \(r.toName)", undo: { desk.work.undoMove(r) })
+        }
+    }
     private func performMove(_ t: FolderMoveTarget, _ to: Folder) {
         guard let folder else { return }
         picking = false; picked = []
@@ -804,8 +827,7 @@ struct FolderPage: View {
         guard let r = w.move(from: folder, mails: t.mails, entries: t.entries, to: to) else {
             back = Back(said: "It could not be moved", undo: nil); return
         }
-        let said = "Moved to \(r.toName)" + (to.isHealth ? ". It will be locked with Your health." : "")
-        showMoved(r, said)
+        showMoved(r, t.movedLine(r.toName, isHealth: to.isHealth))
     }
     private func performMoveNew(_ t: FolderMoveTarget, _ name: String) {
         guard let folder else { return }
@@ -814,9 +836,10 @@ struct FolderPage: View {
         guard let r = w.moveNew(from: folder, mails: t.mails, entries: t.entries, name: name) else {
             back = Back(said: "It could not be moved", undo: nil); return
         }
-        showMoved(r, "Moved to \(r.toName)")
+        showMoved(r, t.movedLine(r.toName, isHealth: false))
     }
     private func showMoved(_ r: FolderMoveReceipt, _ said: String) {
+        scrollTop += 1
         back = Back(said: said, undo: { desk.work.undoMove(r) }, open: { router.path.append(.folder(r.to)) })
     }
     private func notThis(_ m: FolderMail) { notThese([m]) }
@@ -937,7 +960,7 @@ struct FolderPage: View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         let sp = shopPage
         let compactTitle = type.isAccessibilitySize && boardingDeck(f)?.visible == true
-        if !compactTitle { title(f) }
+        if !picking && !compactTitle { title(f) }
         readLine(f)
         if let sp, sp.isShopping {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
@@ -1381,11 +1404,11 @@ struct FolderPage: View {
     }
     /// When the mailboxes were looked at, and the way to do it now for who does not pull the page down.
     private func checked(_ f: Folder) -> some View {
-        let old = f.state == .kept && Date.now.timeIntervalSince(f.checked) > 86_400
-        return VStack(alignment: .leading, spacing: 12) {
+        let old = f.state == .kept && f.checked.timeIntervalSince1970 > 0 && Date.now.timeIntervalSince(f.checked) > 86_400
+        return VStack(alignment: .leading, spacing: 2) {
             Text(FolderWords.checked(f.checked)).voice(.small, old ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true)
-            if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Look for new mails now") }
-        }
+            if f.state == .kept, desk.busy[f.id]?.runs != true { Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(WordButton(color: Ink.text)).frame(maxWidth: .infinity, alignment: .leading).accessibilityLabel("Look for new mails now") }
+        }.padding(.trailing, 8)
     }
 
     /// The mail or entry a row's provenance names, so it stands once per mail on a screen.

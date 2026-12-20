@@ -151,6 +151,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var movedSaid by remember { mutableStateOf("") }
     var picking by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var mailsY by remember { mutableFloatStateOf(-1f) }
+    var joinPick by remember { mutableStateOf(false) }
+    var joining by remember { mutableStateOf<Folder?>(null) }
     var addingAt by remember { mutableStateOf<Pair<AddChoice, LocalDate?>?>(null) }
     LaunchedEffect(id) { if (FolderDesk.addPaper.value == id) { FolderDesk.addPaper.value = null; addingAt = AddChoice.Photo to null } }
     LaunchedEffect(id, isHealth, lockShut) {
@@ -175,6 +178,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         }
     }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
+    LaunchedEffect(picking) { if (picking && mailsY >= 0f) scroll.scrollTo(mailsY.toInt()) }
     val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null); val remind = folderReminders(read, state)
     val f = read
     if (f?.createdAt == -1L) return
@@ -202,7 +206,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     fun notThese(l: List<FolderMail>) = away("Taken out of this folder") { w -> val old = w.decide(id, l.map { it.id }.toSet(), false); { it.undo(id, mails = old) } }
     fun startMove(mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList(), title: String = "") { moving = moveTargetFor(mails, entries, title) }
     fun togglePick(ids: List<Long>) { picked = if (ids.isNotEmpty() && ids.all { it in picked }) picked - ids.toSet() else picked + ids.toSet() }
-    fun beginPick() { picking = true; picked = emptySet() }
+    fun beginPick(initial: List<FolderMail> = emptyList()) { picking = true; picked = initial.map { it.id }.toSet() }
     fun pickedMails() = mails.filter { it.id in picked }
     fun finishMove(to: Folder?, newName: String? = null) {
         val t = moving ?: return; moving = null; picking = false; picked = emptySet()
@@ -213,11 +217,21 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             }
             if (r == null) { snack.showSnackbar("It could not be moved."); return@launch }
             val health = withContext(Dispatchers.IO) { FolderDesk.dao(ctx).one(r.to)?.kind == Folder.HEALTH }
-            movedSaid = "Moved to ${r.toName}" + if (health) ". It will be locked with Your health." else ""
+            movedSaid = t.movedLine(r.toName, health)
             moved = r
+            scroll.scrollTo(0)
         }
     }
     fun undoMoved(r: FolderMoveReceipt) { moved = null; scope.launch { withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoMove(r) } } }
+    fun performJoin(other: Folder, name: String) {
+        joining = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { FolderDesk.work(ctx).join(id, other.id, name) }
+            if (r == null) { snack.showSnackbar("These folders could not be put together."); return@launch }
+            scroll.scrollTo(0)
+            if (snack.offerUndo(ctx, "Put together as ${r.toName}")) withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoMove(r) }
+        }
+    }
     LaunchedEffect(moved) { if (moved != null) { kotlinx.coroutines.delay(15_000); moved = null } }
     val copies by remember(id) { dao.filed(id) }.collectAsStateWithLifecycle(emptyList())
     /** Deletes the folder, where it can be undone. With [there] its copies in the drive go as well, once the page is left. */
@@ -363,6 +377,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 if (f.kind == Folder.BILLS && !closed) MsgAction("Check a bank statement", note = "Read once to mark bills paid; not kept") { statementPick.launch(arrayOf("application/pdf", "image/*", "text/plain", "text/csv")) } else null,
                 if (shopRole == null && !isHealth) MsgAction("Move some to another folder", note = "Pick some to move or split") { beginPick() } else null,
+                if (shopRole == null && !isHealth) MsgAction("Put together with another folder", note = "Combine both into one folder") { joinPick = true } else null,
                 MsgAction("Rename", note = "Give it a name of your own", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 if (f.kind == Folder.TRIP) MsgAction("Not a trip", note = "It shows as an ordinary folder, and stays one") { scope.launch {
                     val old = FolderDesk.work(ctx).setTrip(id, false) ?: return@launch
@@ -438,7 +453,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }
-            val does = RowActs(!closed, { state.mail(it)?.isPaper == true }, show, sure, { fixing = it.id }, { e -> startMove(entries = listOf(e)) })
+            val does = RowActs(!closed, { state.mail(it)?.isPaper == true }, show, sure, { fixing = it.id }, { e -> startMove(entries = listOf(e)) }, { e -> beginPick(listOfNotNull(state.mail(e))) })
             val openChat: (Long) -> Unit = { msgId ->
                 scope.launch {
                     val cid = withContext(Dispatchers.IO) { AppDb.get(ctx).dao().message(msgId)?.conversationId }
@@ -571,7 +586,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (afterTrip) expenses()
             if (trip != null && clock != null) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
             if (!afterTrip) expenses()
-            val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
+            val old = !closed && f.checkedAt > 0L && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
             val emptyWithoutMail = mailRead?.first == false && mails.isEmpty() && entries.isEmpty() && groups.isEmpty() && trip == null && !isHealth
             if (shopRole != null && mailRead?.first == false || emptyWithoutMail) {
@@ -594,9 +609,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     Text(ReadLine.CONNECT_TRIP, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp))
                     TextAction("Connect mail", C.text) { Links.wanted.value = Place.Mail() }
                 }
-                FolderMailBar.CHECKED -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FolderMailBar.CHECKED -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
-                    if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
+                    if (!closed && now?.running != true) Box(Modifier.offset(x = (-8).dp)) { TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } } }
                 }
                 FolderMailBar.LOOK_ONLY -> if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
                 FolderMailBar.NONE -> {}
@@ -614,7 +629,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             fun referralFor(p: FolderMail): FolderEntry? = entries.firstOrNull { it.kind == "person" && it.label == "referral" && it.sourceId == p.id && !it.gone }
             val canFindOnPaper = isHealth && canSearchPractice && !closed
             val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, move = { l -> startMove(mails = l) },
-                picking = picking, isPicked = { l -> l.isNotEmpty() && l.all { it.id in picked } }, pick = { l -> togglePick(l.map { it.id }) }, covered = covered,
+                picking = picking, isPicked = { l -> l.isNotEmpty() && l.all { it.id in picked } }, pick = { l -> togglePick(l.map { it.id }) }, select = { l -> beginPick(l) }, covered = covered,
                 findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
                 findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
             val hasDrive = remember(ctx) { app.caboose.folders.HealthBring.hasDriveProvider(ctx) }
@@ -629,8 +644,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
             ) { snack.showSnackbar(it) }
-            ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
-                picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
+            Box(Modifier.onGloballyPositioned { mailsY = it.positionInParent().y }) {
+                ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
+                    picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) },
+                    onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
+            }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
                 Some(state.waiting) { m ->
                     Column(Modifier.fillMaxWidth()) {
@@ -652,11 +670,13 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }
         if (moved != null && !picking) MovedBar(movedSaid, onUndo = { undoMoved(moved!!) }, onOpen = { val r = moved!!; moved = null; Links.wanted.value = Place.Folder(r.to) })
-        if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) })
+        if (picking) PickBar(picked.size, onMove = { if (picked.isNotEmpty()) moving = moveTargetFor(pickedMails()) }, onOut = { val l = pickedMails(); picking = false; picked = emptySet(); if (l.isNotEmpty()) notThese(l) }, onCancel = { picking = false; picked = emptySet() })
         PassingMessage(snack, Modifier.fillMaxWidth())
     }
     }
     if (!healthLocked) moving?.let { t -> MoveSheet(id, t, { moving = null }, { to -> finishMove(to) }) { name -> finishMove(null, name) } }
+    if (!healthLocked && joinPick) JoinPickSheet(id, f?.shown.orEmpty(), { joinPick = false }) { o -> joinPick = false; joining = o }
+    if (!healthLocked) joining?.let { o -> if (f != null) JoinSheet(f, o, { joining = null }, { joining = null; joinPick = true }) { name -> performJoin(o, name) } }
     if (!healthLocked && renaming && f != null) RenameFolderSheet(f, onClose = { renaming = false }) { said, old ->
         renaming = false
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
@@ -793,10 +813,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
 }
 
 /** What the rows of entries can do. Nothing is changed in a closed folder. */
-private class RowActs(val open: Boolean, val paper: (FolderEntry) -> Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val move: (FolderEntry) -> Unit) {
+private class RowActs(val open: Boolean, val paper: (FolderEntry) -> Boolean, val show: (FolderEntry) -> Unit, val sure: (FolderEntry) -> Unit, val fix: (FolderEntry) -> Unit, val move: (FolderEntry) -> Unit, val select: (FolderEntry) -> Unit) {
     fun menu(e: FolderEntry) = buildList {
         if (e.source == FolderEntry.MAIL) add(MsgAction(if (paper(e)) "Open its paper" else "Open its mail") { show(e) })
-        add(MsgAction(if (e.source == FolderEntry.MAIL) "Move the mail it came from" else "Move to another folder", note = "Takes it and what it says to the folder you pick") { move(e) })
+        add(MsgAction(if (e.source == FolderEntry.MAIL) "Move the mail it came from" else "Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { move(e) })
+        if (e.source == FolderEntry.MAIL) add(MsgAction("Select", note = "Pick some to move together") { select(e) })
         if (open) add(MsgAction("Not right", note = "Correct it or take it out") { fix(e) })
     }
 }

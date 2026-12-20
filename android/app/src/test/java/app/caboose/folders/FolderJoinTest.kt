@@ -1,0 +1,112 @@
+package app.caboose.folders
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Putting two folders together, with one Undo for both. The same cases on the iPhone. */
+class FolderJoinTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val day = LocalDate.of(2026, 12, 14).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private fun folder(id: Long, name: String, given: String = "", state: String = Folder.KEPT, created: Long = 1000L, told: String = "") =
+        Folder(id = id, name = name, state = state, createdAt = created, checkedAt = 1000L, said = Folder.NONE, given = given, told = told)
+    private fun mail(id: Long, folder: Long, messageId: String, subject: String = "Mail", at: Long = day) =
+        FolderMail(id = id, folderId = folder, account = "1", box = "all", uid = id, messageId = messageId, sender = "help@shop.example",
+            senderName = "Shop", subject = subject, at = at, text = subject, place = FolderMail.IN, fits = "yes", readAt = at, byPerson = true)
+    private fun work(dao: FakeFolders, same: suspend (String, String) -> Boolean? = { _, _ -> null }) =
+        FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { day }, zone, same = same)
+
+    @Test fun oneCopyOfASharedMail() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Washing machine", created = 2000)); dao.insert(folder(2, "New washing machine", created = 1000))
+        val sharedKeep = mail(10, 1, "<shared@shop.example>", "Claim KL-4471")
+        val uniqueKeep = mail(11, 1, "<keep@shop.example>", "Delivery")
+        val sharedOther = mail(20, 2, "<shared@shop.example>", "Claim KL-4471 again")
+        val uniqueOther = mail(21, 2, "<other@shop.example>", "Repair visit")
+        dao.insertMails(listOf(sharedKeep, uniqueKeep, sharedOther, uniqueOther))
+        val eKeep = FolderEntry(id = 30, folderId = 1, kind = "number", label = "case", words = "Case number", value = "KL-4471", quote = "Claim KL-4471", source = FolderEntry.MAIL, sourceId = 10, at = day)
+        val eOther = FolderEntry(id = 40, folderId = 2, kind = "number", label = "case", words = "Case number", value = "KL-4471", quote = "Claim KL-4471 again", source = FolderEntry.MAIL, sourceId = 20, at = day + 1000)
+        val eVisit = FolderEntry(id = 41, folderId = 2, kind = "event", words = "Repair visit booked", quote = "Repair visit", source = FolderEntry.MAIL, sourceId = 21, at = day + 1000)
+        dao.insertEntries(listOf(eKeep, eOther, eVisit))
+        val r = work(dao).join(1, 2)
+        assertNotNull(r)
+        val mails = dao.mailsOnce(1).filter { it.place == FolderMail.IN && !it.isPaper }
+        assertEquals(listOf("<shared@shop.example>", "<keep@shop.example>", "<other@shop.example>").toSet(), mails.map { it.messageId }.toSet())
+        assertEquals(3, mails.size)
+        val unique = mails.single { it.messageId == "<other@shop.example>" }
+        val visit = dao.entriesOnce(1).single { it.id == 41L || it.words == "Repair visit booked" }
+        assertEquals(unique.id, visit.sourceId)
+        val shared = mails.single { it.messageId == "<shared@shop.example>" }
+        assertTrue(dao.entriesOnce(1).filter { it.kind == "number" }.all { it.sourceId == shared.id })
+        assertEquals(Folder.REMOVED, dao.one(2)!!.state)
+    }
+
+    @Test fun twinStepsStayOnce() = runBlocking {
+        val dao = FakeFolders()
+        dao.insert(folder(1, "Washing machine", created = 2000)); dao.insert(folder(2, "New washing machine", created = 1000))
+        val m1 = mail(10, 1, "<m1@shop.example>", "Pay the invoice"); val m2 = mail(20, 2, "<m2@shop.example>", "Settle the bill")
+        dao.insertMails(listOf(m1, m2))
+        val s1 = FolderEntry(id = 50, folderId = 1, kind = "step", who = "person", words = "Pay the invoice", due = "2026-12-20", quote = "Pay the invoice.", source = FolderEntry.MAIL, sourceId = 10, at = day)
+        val s2 = FolderEntry(id = 60, folderId = 2, kind = "step", who = "person", words = "Settle the bill", due = "2026-12-21", quote = "Settle the bill.", source = FolderEntry.MAIL, sourceId = 20, at = day + 1000)
+        dao.insertEntries(listOf(s1, s2))
+        val same: suspend (String, String) -> Boolean? = { a, b -> (a == "Pay the invoice" && b == "Settle the bill") || (a == "Settle the bill" && b == "Pay the invoice") }
+        assertNotNull(work(dao, same).join(1, 2))
+        val entries = dao.entriesOnce(1)
+        assertEquals(setOf("Pay the invoice", "Settle the bill"), entries.filter { it.kind == "step" }.map { it.words }.toSet())
+        val ids = dao.mailsOnce(1).associate { it.messageId to it.id }
+        assertEquals(setOf(ids.getValue("<m1@shop.example>"), ids.getValue("<m2@shop.example>")), entries.filter { it.kind == "step" }.map { it.sourceId }.toSet())
+        val state = FolderState(dao.mailsOnce(1), entries, zone)
+        assertEquals(1, state.stepCards.size)
+    }
+
+    @Test fun givenNameWins() = runBlocking {
+        data class Case(val keepName: String, val keepGiven: String, val keepAt: Long, val otherName: String, val otherGiven: String, val otherAt: Long, val want: String, val change: String? = null)
+        val cases = listOf(
+            Case("Washing machine", "My washer", 1000, "New washing machine", "Other name", 2000, "My washer"),
+            Case("Older name", "", 1000, "Newer name", "The person's name", 2000, "The person's name"),
+            Case("Older name", "", 1000, "Newer name", "", 2000, "Older name"),
+            Case("Kept name", "", 2000, "Older name", "", 1000, "Older name"),
+            Case("Kept name", "", 2000, "Older name", "", 1000, "Chosen name", "Chosen name"),
+        )
+        for ((i, c) in cases.withIndex()) {
+            val dao = FakeFolders()
+            dao.insert(folder(1, c.keepName, c.keepGiven, created = c.keepAt)); dao.insert(folder(2, c.otherName, c.otherGiven, created = c.otherAt))
+            assertNotNull(work(dao).join(1, 2, c.change))
+            assertEquals("case $i", c.want, dao.one(1)!!.shown)
+        }
+    }
+
+    @Test fun remindersOffOnlyIfBothOff() = runBlocking {
+        for ((a, b, want) in listOf(Triple(true, false, false), Triple(false, true, false), Triple(true, true, true), Triple(false, false, false))) {
+            val dao = FakeFolders()
+            dao.insert(folder(1, "One", told = FolderTold.write(FolderTold(off = a))))
+            dao.insert(folder(2, "Two", told = FolderTold.write(FolderTold(off = b))))
+            assertNotNull(work(dao).join(1, 2))
+            assertEquals("$a and $b", want, FolderTold.of(dao.one(1)!!).off)
+        }
+    }
+
+    @Test fun undoBringsBothBack() = runBlocking {
+        val dao = FakeFolders()
+        val told1 = FolderTold.write(FolderTold(off = true, moved = mapOf("turn:50:2026-12-20" to "2026-12-21")))
+        val told2 = FolderTold.write(FolderTold(apart = listOf("1:2")))
+        dao.insert(folder(1, "Washing machine", created = 2000, told = told1)); dao.insert(folder(2, "New washing machine", given = "New washer", created = 1000, told = told2))
+        val m1 = mail(10, 1, "<m1@shop.example>", "Claim KL-4471"); val m2 = mail(20, 2, "<m2@shop.example>", "Repair visit")
+        dao.insertMails(listOf(m1, m2))
+        val e1 = FolderEntry(id = 50, folderId = 1, kind = "step", who = "person", words = "Pay the invoice", quote = "Pay it", source = FolderEntry.ADDED, sourceId = 0, at = day)
+        val e2 = FolderEntry(id = 60, folderId = 2, kind = "event", words = "Visit booked", quote = "Visit", source = FolderEntry.MAIL, sourceId = 20, at = day)
+        dao.insertEntries(listOf(e1, e2))
+        val before1 = dao.one(1)!!; val before1Mails = dao.mailsOnce(1).map { it.copy() }; val before1Entries = dao.entriesOnce(1).map { it.copy() }
+        val before2 = dao.one(2)!!; val before2Mails = dao.mailsOnce(2).map { it.copy() }; val before2Entries = dao.entriesOnce(2).map { it.copy() }
+        val w = work(dao)
+        val r = w.join(1, 2)
+        assertNotNull(r)
+        w.undoMove(r!!)
+        assertEquals(before1, dao.one(1)); assertEquals(before2, dao.one(2))
+        assertEquals(before1Mails, dao.mailsOnce(1)); assertEquals(before1Entries, dao.entriesOnce(1))
+        assertEquals(before2Mails, dao.mailsOnce(2)); assertEquals(before2Entries, dao.entriesOnce(2))
+    }
+}

@@ -171,4 +171,31 @@ import Testing
         #expect(work(store).move(from: health, mails: [10], entries: [], to: other) == nil)
         #expect(health.mails.map(\.id) == [10])
     }
+
+    @Test func unsetMailCheckSaysNotCheckedYet() {
+        #expect(FolderWords.checked(Date(timeIntervalSince1970: 0), now: day, zone: zone) == "Mail not checked yet")
+        #expect(FolderWords.checked(Date(timeIntervalSince1970: -100), now: day, zone: zone) == "Mail not checked yet")
+        #expect(FolderWords.checked(day, now: day, zone: zone).hasPrefix("Mail checked today at "))
+    }
+
+    @Test func emptyFactsAndWaitingPaperGrammar() {
+        #expect(ManyWords.facts([], papers: 0, now: day) == "0 mails.")
+        #expect(ManyWords.facts([], papers: 0, now: day, hasMail: false) == "")
+        let m = mail(10)
+        let t = Conversations.of([m])
+        #expect(ManyWords.facts(t, papers: 0, now: day, omitDate: true) == "From Garage Nordlicht \u{00B7} 1 mail.")
+        #expect(FolderWords.standsShort(folder("Dryer claim"), FolderState([], [], zone: zone)) == "No mail yet")
+        #expect(PaperWords.waitingLine(1) == "1 mail has papers not on this iPhone yet. Tap Look now while you are online.")
+        #expect(PaperWords.waitingLine(3) == "3 mails have papers not on this iPhone yet. Tap Look now while you are online.")
+    }
+
+    @Test func moveTargetWordsHandleOneAndMany() {
+        let one = FolderMoveTarget.of(mails: [mail(10)])
+        #expect(one.subtitle == "Moving: Service due for CA-8841")
+        #expect(one.movedLine("Car service", isHealth: false) == "Moved to Car service")
+        #expect(one.movedLine("Your health", isHealth: true) == "Moved to Your health. It will be locked with Your health.")
+        let many = FolderMoveTarget.of(mails: [mail(10), mail(11, messageId: "<b@x>"), mail(12, messageId: "<c@x>")])
+        #expect(many.subtitle == "Moving 3 mails")
+        #expect(many.movedLine("Dryer claim", isHealth: false) == "Moved 3 mails to Dryer claim")
+    }
 }

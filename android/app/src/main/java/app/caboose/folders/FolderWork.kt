@@ -22,6 +22,17 @@ class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean)
 
 /** Finds the mails of a matter, reads them, and keeps the folder in line with what was read. Free of Android, so the steps can be tested. */
 
+
+/** What two folders put together are called, and the key for a pair kept apart. */
+object FolderJoin {
+    fun name(keep: Folder, other: Folder): String {
+        val given = keep.given.ifBlank { other.given }
+        if (given.isNotBlank()) return given
+        return (if (other.createdAt < keep.createdAt) other else keep).name
+    }
+    fun apartKey(a: Long, b: Long): String = if (a <= b) "$a:$b" else "$b:$a"
+}
+
 /** What a move changed on both sides, enough to put either back exactly. */
 class FolderMoveReceipt(
     val from: Long,
@@ -66,6 +77,8 @@ class FolderWork(
     internal val billMail: suspend (BillMail.MailFacts) -> Map<String, Double>? = { null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
+    /** True for Your shopping itself, which sorts its own mails. */
+    internal val isShopping: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
     internal val isCheckedCarrier: suspend (orderId: Long, sender: String, text: String) -> Boolean = { _, _, _ -> false },
     /** Where each folder's mailbox cursors are kept, when they are stored on the phone. */
@@ -1685,6 +1698,123 @@ class FolderWork(
         return r
     }
 
+
+    /**
+     * Puts folders [keep] and [other] together into [keep], keeping one copy of a shared mail and both steps that the decision model says are
+     * one. Reminders are off only if both were off, and the name the person gave wins; otherwise the older folder's. Returns the change for
+     * Undo, or null when they cannot be put together.
+     */
+    suspend fun join(keep: Long, other: Long, name: String? = null): FolderMoveReceipt? = writing.withLock {
+        if (keep == other) return@withLock null
+        val k = dao.one(keep)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
+        val o = dao.one(other)?.takeIf { it.state != Folder.REMOVED } ?: return@withLock null
+        if (k.kind == Folder.HEALTH || o.kind == Folder.HEALTH) return@withLock null
+        if (isOrder(keep) || isOrder(other) || isShopping(keep) || isShopping(other)) return@withLock null
+        val keepMails = dao.mailsOnce(keep); val otherMails = dao.mailsOnce(other)
+        val keepEntries = dao.entriesOnce(keep); val otherEntries = dao.entriesOnce(other)
+        val keepFiles = dao.allFiles().filter { it.folderId == keep }; val otherFiles = dao.allFiles().filter { it.folderId == other }
+        var nextMail = (dao.allMails().maxOfOrNull { it.id } ?: 0L) + 1
+        var nextEntry = (dao.allEntries().maxOfOrNull { it.id } ?: 0L) + 1
+        var nextFile = (dao.allFiles().maxOfOrNull { it.id } ?: 0L) + 1
+        val mergedMails = keepMails.toMutableList()
+        val mailMap = HashMap<Long, Long>()
+        val otherFilesByMail = otherFiles.associateBy { it.mailId }
+        val fileMap = HashMap<Long, Long>()
+        // Mails first, then papers, so that a paper knows its mail's new number.
+        for (pass in 0..1) for (m in otherMails) {
+            if ((if (pass == 0) m.isPaper else !m.isPaper)) continue
+            val phase = if (pass == 0) !m.isPaper else m.isPaper; if (!phase) continue
+            val twin = mergedMails.firstOrNull { FolderFit.same(it) == FolderFit.same(m) }
+            if (twin != null) {
+                mailMap[m.id] = twin.id
+                if (twin.place != FolderMail.IN && m.place == FolderMail.IN) {
+                    val i = mergedMails.indexOfFirst { it.id == twin.id }
+                    mergedMails[i] = twin.copy(place = FolderMail.IN, byPerson = true, why = "")
+                }
+            } else {
+                val id = nextMail++
+                val origFile = m.isPaper && m.file != 0L
+                val f = if (origFile) otherFilesByMail[m.file] else null
+                var fileId = 0L
+                if (f != null) { val fid = nextFile++; fileMap[f.id] = fid; fileId = fid }
+                val part = if (m.isPaper && m.part != 0L) mailMap[m.part] ?: m.part else m.part
+                mergedMails += m.copy(id = id, folderId = keep, part = part, file = fileId)
+                mailMap[m.id] = id
+            }
+        }
+        // Files of papers that were used are copied to the kept folder.
+        val newFiles = otherFiles.mapNotNull { f ->
+            val fid = fileMap[f.id] ?: return@mapNotNull null
+            f.copy(id = fid, folderId = keep, mailId = mailMap[f.mailId] ?: f.mailId)
+        }
+        val entryMap = HashMap<Long, Long>()
+        val copiedFromOther = HashSet<Long>()
+        val mergedEntries = keepEntries.toMutableList()
+        for (e in otherEntries) {
+            val id = nextEntry++
+            entryMap[e.id] = id; copiedFromOther += id
+            val sourceId = if (e.source == FolderEntry.MAIL) mailMap[e.sourceId] ?: e.sourceId else e.sourceId
+            mergedEntries += e.copy(id = id, folderId = keep, sourceId = sourceId)
+        }
+        for (i in mergedEntries.indices) {
+            val rb = mergedEntries[i].replacedBy ?: continue
+            entryMap[rb]?.let { mergedEntries[i] = mergedEntries[i].copy(replacedBy = it) }
+        }
+        // What the decision model says are two steps of one task stay once, with both sources kept.
+        val keepStepIds = keepEntries.filter { it.kind == "step" && !it.gone }.map { it.id }
+        val crossTwin = ArrayList<Pair<Long, Long>>()
+        val sameCache = HashMap<Pair<String, String>, Boolean>()
+        for (id in copiedFromOther) {
+            val b = mergedEntries.firstOrNull { it.id == id && it.kind == "step" && !it.gone } ?: continue
+            for (aid in keepStepIds) {
+                val a = mergedEntries.firstOrNull { it.id == aid } ?: continue
+                if (a.who != b.who) continue
+                val key = a.words to b.words
+                val yes = sameCache.getOrPut(key) { same(a.words, b.words) == true }
+                if (yes) crossTwin += aid to id
+            }
+        }
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone) { a, b -> sameCache[a.words to b.words] }
+        for ((aid, bid) in crossTwin) {
+            val ai = settled.indexOfFirst { it.id == aid }; val bi = settled.indexOfFirst { it.id == bid }
+            if (ai >= 0 && bi >= 0 && settled[ai].replacedBy == null && settled[bi].replacedBy == null) {
+                settled = settled.toMutableList().also { it[bi] = settled[bi].copy(replacedBy = aid) }
+            }
+        }
+        // What the folders know: reminders off only if both were off.
+        val kt = FolderTold.of(k); val ot = FolderTold.of(o)
+        fun remapKey(key: String): String = key.split(':').mapIndexed { i, p -> if (i > 0) p.toLongOrNull()?.let { entryMap[it]?.toString() } ?: p else p }.joinToString(":")
+        fun remapMap(m: Map<String, String>) = m.mapKeys { remapKey(it.key) }
+        val mergedTold = FolderTold(
+            off = kt.off && ot.off,
+            day = maxOf(kt.day, ot.day),
+            said = remapMap(ot.said) + kt.said,
+            moved = remapMap(ot.moved) + kt.moved,
+            out = (kt.out + ot.out).distinct(),
+            draft = kt.draft ?: ot.draft?.let { d -> d.copy(mail = mailMap[d.mail] ?: d.mail) },
+            replies = (kt.replies + ot.replies.map { r -> r.copy(step = entryMap[r.step] ?: r.step, mail = mailMap[r.mail] ?: r.mail) }).distinct(),
+            more = maxOf(kt.more, ot.more),
+            receipts = (kt.receipts + ot.receipts).distinctBy { it.key },
+            notReceipts = (kt.notReceipts + ot.notReceipts).distinct(),
+            health = (kt.health + ot.health.mapNotNull { mailMap[it] }).distinct(),
+            apart = (kt.apart + ot.apart).distinct(),
+        )
+        val finalName = name?.let(FolderName::normalized)?.takeIf { it.isNotEmpty() } ?: FolderJoin.name(k, o)
+        val given = if (finalName == k.name) "" else finalName
+        val newKeep = k.copy(given = given, state = if (k.state == Folder.KEPT || o.state == Folder.KEPT) Folder.KEPT else Folder.CLOSED,
+            said = "", told = FolderTold.write(mergedTold))
+        if (mergedMails.size > keepMails.size) dao.insertMails(mergedMails.filter { it.id !in keepMails.map { m -> m.id }.toSet() })
+        if (newFiles.isNotEmpty()) { newFiles.forEach { dao.insertFile(it) } }
+        if (settled.size > keepEntries.size) dao.insertEntries(settled.filter { it.id !in keepEntries.map { e -> e.id }.toSet() })
+        dao.updateEntries(settled.filter { s -> keepEntries.any { it.id == s.id && it != s } })
+        dao.updateMails(mergedMails.filter { m -> keepMails.any { it.id == m.id && it != m } })
+        dao.updateFolder(newKeep)
+        dao.updateFolder(o.copy(state = Folder.REMOVED))
+        FolderMoveReceipt(from = keep, to = other, fromName = k.shown, toName = newKeep.shown, oldFrom = k, oldTo = o,
+            oldFromMails = keepMails, oldToMails = otherMails, oldFromEntries = keepEntries, oldToEntries = otherEntries,
+            oldFromFiles = keepFiles, oldToFiles = otherFiles, removedTo = true)
+    }
+
     /** Puts both folders back as they were before [r]. */
     suspend fun undoMove(r: FolderMoveReceipt) = writing.withLock {
         // Drop copies that did not exist before the move.
@@ -1699,6 +1829,9 @@ class FolderWork(
         if (r.oldFromMails.isNotEmpty()) dao.updateMails(r.oldFromMails + r.oldToMails)
         if (r.oldFromEntries.isNotEmpty() || r.oldToEntries.isNotEmpty()) dao.updateEntries(r.oldFromEntries + r.oldToEntries)
         val allFiles = dao.allFiles()
+        val hadFiles = (r.oldFromFiles + r.oldToFiles).map { it.id }.toSet()
+        val extraFiles = allFiles.filter { it.folderId == r.from || it.folderId == r.to }.map { it.id }.filter { it !in hadFiles }
+        if (extraFiles.isNotEmpty()) dao.dropFiles(extraFiles)
         val restoreFiles = (r.oldFromFiles + r.oldToFiles).filter { f -> allFiles.any { it.id == f.id } }
         if (restoreFiles.isNotEmpty()) dao.updateFiles(restoreFiles)
         dao.updateFolder(r.oldFrom)

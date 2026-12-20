@@ -19,6 +19,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,7 +54,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** What is being moved, and the words for the sheet and the line afterwards. */
-internal data class MoveTarget(val mails: List<Long> = emptyList(), val entries: List<Long> = emptyList(), val title: String, val note: String, val suggested: String)
+internal data class MoveTarget(val mails: List<Long> = emptyList(), val entries: List<Long> = emptyList(), val title: String, val note: String, val suggested: String) {
+    val subtitle: String get() = if (mails.size > 1) "Moving ${FolderWords.mails(mails.size)}" else "Moving: $title"
+    fun movedLine(toName: String, isHealth: Boolean): String =
+        (if (mails.size > 1) "Moved ${FolderWords.mails(mails.size)} to $toName" else "Moved to $toName") +
+            if (isHealth) ". It will be locked with Your health." else ""
+}
 
 internal fun moveTargetFor(mails: List<FolderMail>, entries: List<FolderEntry> = emptyList(), title: String = ""): MoveTarget {
     val first = mails.filter { !it.isPaper }.maxByOrNull { it.at } ?: mails.maxByOrNull { it.at }
@@ -101,30 +117,66 @@ internal fun MoveSheet(fromId: Long, target: MoveTarget, onClose: () -> Unit, on
     }
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    val others = remember(shelf) { shelf.filter { it.state == Folder.KEPT || it.state == Folder.CLOSED }.map { it.shown } }
+    val problem = if (!naming || FolderName.normalized(name).isEmpty()) null else FolderName.problem(name, others)
+    val canCreate = FolderName.normalized(name).isNotEmpty() && problem == null
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var field by remember(naming) { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+    LaunchedEffect(naming) {
+        if (naming) {
+            field = TextFieldValue(name, TextRange(0, name.length))
+            withFrameNanos { }
+            runCatching { focus.requestFocus() }
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, scrimColor = Color.Black.copy(alpha = if (C.dark) 0.65f else 0.45f), shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SheetTitle("Move to")
-                Text(target.title, style = T.small, color = C.text2)
-                if (naming) {
-                    Stencil("Name")
-                    Field(name, "Name", label = "Name") { name = FolderName.typed(it) }
-                    if (FolderName.counter(name) != null) Text(FolderName.counter(name)!!, style = T.small, color = C.text2)
-                    PrimaryButton("Create folder", Modifier.fillMaxWidth(), enabled = FolderName.normalized(name).isNotEmpty()) { onNew(FolderName.normalized(name)) }
-                    OutlineButton("Back to folders", Modifier.fillMaxWidth()) { naming = false }
-                } else {
-                    SheetRow("A new folder", "Named from what you move") { name = target.suggested; naming = true }
-                    open.forEach { row -> key(row.folder.id) {
-                        val extra = if (row.folder.kind == Folder.HEALTH) " It will be locked with Your health." else ""
-                        SheetRow(row.folder.shown, row.line + extra) { onMove(row.folder) }
-                    } }
-                    if (closed.isNotEmpty()) {
-                        Rule()
-                        SheetRow("Closed folders", "${closed.size} closed") { showClosed = !showClosed }
-                        if (showClosed) closed.forEach { row -> key(row.folder.id) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetTitle(if (naming) "New folder" else "Move to") }
+                    IconBtn(Ic.Close, "Close", C.text, onClick = onClose)
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(target.subtitle, style = T.small, color = C.text2)
+                    if (naming) {
+                        Stencil("Folder name")
+                        BasicTextField(
+                            value = field,
+                            onValueChange = { v ->
+                                val clean = FolderName.typed(v.text)
+                                name = clean
+                                field = if (clean == v.text) v else v.copy(text = clean, selection = TextRange(v.selection.start.coerceAtMost(clean.length), v.selection.end.coerceAtMost(clean.length)))
+                            },
+                            textStyle = T.body.copy(color = C.text),
+                            cursorBrush = SolidColor(C.accent),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(C.bg).border(2.dp, C.edge, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 12.dp).focusRequester(focus).semantics { contentDescription = "Folder name" },
+                        )
+                        if (FolderName.counter(name) != null) Text(FolderName.counter(name)!!, style = T.small, color = C.text2)
+                        if (problem != null) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Image(rememberVectorPainter(Ic.Warn), null, colorFilter = ColorFilter.tint(C.accentText), modifier = Modifier.size(18.dp))
+                            Text(problem, style = T.small, color = C.accentText)
+                        }
+                        PrimaryButton("Create folder", Modifier.fillMaxWidth(), enabled = canCreate) { onNew(FolderName.normalized(name)) }
+                        OutlineButton("Pick another folder", Modifier.fillMaxWidth()) { naming = false }
+                    } else {
+                        SheetRow("A new folder", "Named from what you move") { name = target.suggested; naming = true }
+                        open.forEach { row -> key(row.folder.id) {
                             val extra = if (row.folder.kind == Folder.HEALTH) " It will be locked with Your health." else ""
                             SheetRow(row.folder.shown, row.line + extra) { onMove(row.folder) }
                         } }
+                        if (closed.isNotEmpty()) {
+                            Rule()
+                            SheetRow("Closed folders", "${closed.size} closed") { showClosed = !showClosed }
+                            if (showClosed) closed.forEach { row -> key(row.folder.id) {
+                                val extra = if (row.folder.kind == Folder.HEALTH) " It will be locked with Your health." else ""
+                                SheetRow(row.folder.shown, row.line + extra) { onMove(row.folder) }
+                            } }
+                        }
                     }
                 }
             }
@@ -143,20 +195,24 @@ internal fun SheetTitle(text: String) =
 internal fun ActionSheet(title: String, actions: List<MsgAction>, onClose: () -> Unit, onRun: (MsgAction) -> Unit) {
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, scrimColor = Color.Black.copy(alpha = if (C.dark) 0.65f else 0.45f), shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SheetTitle(title)
-                Panel {
-                    actions.forEachIndexed { i, a ->
-                        if (i > 0) Rule()
-                        Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = Role.Button) { onRun(a) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(a.label, style = T.bold, color = C.text)
-                            if (a.note.isNotEmpty()) Text(a.note, style = T.small, color = C.text2)
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetTitle(title) }
+                    IconBtn(Ic.Close, "Close", C.text, onClick = onClose)
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Panel {
+                        actions.forEachIndexed { i, a ->
+                            if (i > 0) Rule()
+                            Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(role = Role.Button) { onRun(a) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(a.label, style = T.bold, color = if (a.danger) C.accentText else C.text)
+                                if (a.note.isNotEmpty()) Text(a.note, style = T.small, color = C.text2)
+                            }
                         }
                     }
                 }
-                OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
             }
         }
     }
@@ -188,13 +244,13 @@ internal fun MovedBar(said: String, onUndo: () -> Unit, onOpen: () -> Unit) {
     val large = bigText() || LocalDensity.current.fontScale > 1.3f
     Panel(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), border = C.inv, fill = C.inv) {
         if (large) Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(said, style = T.bold, color = C.onInv)
+            Text(said, style = T.body, color = C.onInv)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 TextAction("Undo", C.onInv) { onUndo() }
                 TextAction("Open", C.onInv) { onOpen() }
             }
         } else Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(said, style = T.bold, color = C.onInv, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 6.dp))
+            Text(said, style = T.body, color = C.onInv, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 6.dp))
             TextAction("Undo", C.onInv) { onUndo() }
             TextAction("Open", C.onInv) { onOpen() }
         }
@@ -225,22 +281,128 @@ internal fun PickTick(on: Boolean, onClick: () -> Unit) {
 
 /** The bar at the foot of a folder while some rows are picked. */
 @Composable
-internal fun PickBar(count: Int, onMove: () -> Unit, onOut: () -> Unit) {
+internal fun PickBar(count: Int, onMove: () -> Unit, onOut: () -> Unit, onCancel: () -> Unit) {
     val large = bigText() || LocalDensity.current.fontScale > 1.3f
-    Panel(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
-        val body: @Composable ColumnScope.() -> Unit = {
-            Text("$count picked", style = T.bold, color = C.text)
+    Column(Modifier.fillMaxWidth().background(C.bg).navigationBarsPadding()) {
+        Rule(thick = true)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (large) 8.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(if (large) 6.dp else 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$count picked", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                if (count > 0) TextAction("Cancel", C.text, onClick = onCancel)
+            }
             if (count == 0) Text("Tap rows to pick.", style = T.small, color = C.text2)
-        }
-        if (large) Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            body()
-            PrimaryButton("Move", Modifier.fillMaxWidth(), enabled = count > 0) { onMove() }
-            OutlineButton("Not these", Modifier.fillMaxWidth()) { onOut() }
-        } else Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            body()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val secondaryLabel = if (count == 0) "Cancel" else "Not these"
+            val secondaryAction = if (count == 0) onCancel else onOut
+            if (large) {
+                PrimaryButton("Move", Modifier.fillMaxWidth(), enabled = count > 0) { onMove() }
+                OutlineButton(secondaryLabel, Modifier.fillMaxWidth()) { secondaryAction() }
+            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlineButton(secondaryLabel, Modifier.weight(1f)) { secondaryAction() }
                 PrimaryButton("Move", Modifier.weight(1f), enabled = count > 0) { onMove() }
-                OutlineButton("Not these", Modifier.weight(1f)) { onOut() }
+            }
+        }
+    }
+}
+
+/** The folders that two folders can be put together with. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun JoinPickSheet(fromId: Long, fromName: String, onClose: () -> Unit, onPick: (Folder) -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { FolderDesk.dao(ctx) }
+    val shop = remember { AppDb.get(ctx).shop() }
+    val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
+    val lockRevision = AppLock.revision
+    val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf<List<MoveFolderRow>>(emptyList()) }
+    var closed by remember { mutableStateOf<List<MoveFolderRow>>(emptyList()) }
+    LaunchedEffect(shelf, lockRevision, settings) {
+        val excluded = withContext(Dispatchers.IO) { shop.allPages().map { it.folderId }.toSet() }
+        val usable = shelf.filter {
+            it.id != fromId && it.id !in excluded && it.kind != Folder.HEALTH && (it.state == Folder.KEPT || it.state == Folder.CLOSED)
+        }
+        val loaded = withContext(Dispatchers.IO) {
+            usable.map { f ->
+                val mails = dao.mailsOnce(f.id); val entries = dao.entriesOnce(f.id)
+                val state = FolderState(mails, entries)
+                MoveFolderRow(f, FolderWords.standsShort(f, state), state.next != null, mails.maxOfOrNull { it.at } ?: 0L)
+            }
+        }
+        open = loaded.filter { it.folder.state == Folder.KEPT }.sortedWith(compareByDescending<MoveFolderRow> { it.needs }.thenByDescending { it.latest })
+        closed = loaded.filter { it.folder.state == Folder.CLOSED }.sortedByDescending { it.latest }
+    }
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, scrimColor = Color.Black.copy(alpha = if (C.dark) 0.65f else 0.45f), shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetTitle("Put together with") }
+                    IconBtn(Ic.Close, "Close", C.text, onClick = onClose)
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (fromName.isNotBlank()) Text("Joining $fromName", style = T.small, color = C.text2)
+                    open.forEach { row -> key(row.folder.id) { SheetRow(row.folder.shown, row.line) { onPick(row.folder) } } }
+                    closed.forEach { row -> key(row.folder.id) { SheetRow(row.folder.shown, row.line) { onPick(row.folder) } } }
+                }
+            }
+        }
+    }
+}
+
+/** The sheet that puts two folders together, with the name that wins and can be changed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun JoinSheet(keep: Folder, other: Folder, onClose: () -> Unit, onBack: () -> Unit, onConfirm: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { FolderDesk.dao(ctx) }
+    val shelf by remember { dao.shelf() }.collectAsStateWithLifecycle(emptyList())
+    val others = remember(shelf, keep.id, other.id) { shelf.filter { it.id != keep.id && it.id != other.id }.map { it.shown } }
+    val start = FolderJoin.name(keep, other)
+    var name by rememberSaveable(keep.id, other.id) { mutableStateOf(start) }
+    var field by remember(keep.id, other.id) { mutableStateOf(TextFieldValue(name, TextRange(name.length))) }
+    val problem = if (FolderName.normalized(name).isEmpty()) null else FolderName.problem(name, others)
+    val canGo = FolderName.normalized(name).isNotEmpty() && problem == null
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(name) {
+        if (field.text != name) field = TextFieldValue(name, TextRange(name.length))
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, scrimColor = Color.Black.copy(alpha = if (C.dark) 0.65f else 0.45f), shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SheetTitle("Put together") }
+                    IconBtn(Ic.Close, "Close", C.text, onClick = onClose)
+                }
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${keep.shown} and ${other.shown} become one folder.", style = T.body, color = C.text)
+                    Stencil("Name")
+                    BasicTextField(
+                        value = field,
+                        onValueChange = { v ->
+                            val clean = FolderName.typed(v.text)
+                            name = clean
+                            field = if (clean == v.text) v else v.copy(text = clean, selection = TextRange(v.selection.start.coerceAtMost(clean.length), v.selection.end.coerceAtMost(clean.length)))
+                        },
+                        textStyle = T.body.copy(color = C.text),
+                        cursorBrush = SolidColor(C.accent),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(C.bg).border(2.dp, C.edge, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp).semantics { contentDescription = "Name" },
+                    )
+                    FolderName.counter(name)?.let { Text(it, style = T.small, color = C.text2) }
+                    if (problem != null) Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Image(rememberVectorPainter(Ic.Warn), null, colorFilter = ColorFilter.tint(C.accentText), modifier = Modifier.size(18.dp))
+                        Text(problem, style = T.small, color = C.accentText)
+                    }
+                    PrimaryButton("Put together", Modifier.fillMaxWidth(), enabled = canGo) { onConfirm(FolderName.normalized(name)) }
+                    OutlineButton("Pick another folder", Modifier.fillMaxWidth()) { onBack() }
+                    Text("Steps, dates, expenses and reminders of both stay. A mail in both is kept once.", style = T.small, color = C.text2)
+                }
             }
         }
     }

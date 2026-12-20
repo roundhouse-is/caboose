@@ -71,6 +71,8 @@ data class FolderTold(
     val kept: List<String> = emptyList(),
     /** ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back. */
     val billsSince: String = "",
+    /** Pairs of folders that the person kept apart, as "a:b" with the smaller number first. */
+    val apart: List<String> = emptyList(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

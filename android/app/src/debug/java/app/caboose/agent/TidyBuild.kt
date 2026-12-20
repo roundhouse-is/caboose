@@ -119,6 +119,7 @@ object TidyBuild {
             "join" -> {
                 val wash = folder("Washing machine", created = now - 20000)
                 val other = folder("New washing machine", created = now - 9000)
+                folder("Dryer claim", created = now - 3000)
                 val m1 = fdao.insertMail(mail(1, wash, "help@shop.example", "Shop", "Claim KL-4471",
                     "2026-12-01T09:00:00Z", "<wash1@shop.example>", "Your claim KL-4471 is open.", "KL-4471"))
                 val m2 = fdao.insertMail(mail(2, other, "help@shop.example", "Shop", "Claim KL-4471 again",

@@ -87,3 +87,4 @@ Entries from December 2026.
 - [Agent's computer (unkernel)](20-agent-computer.md)
 - [Move a mail to another folder by hand](20-move-a-mail-to-another-folder.md)
 - [Move some mails or papers into a new folder](20-move-some-to-a-new-folder.md)
+- [Put two folders together](20-put-two-folders-together.md)

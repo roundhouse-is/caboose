@@ -100,6 +100,8 @@ The line at the bottom says "Moved to Car service" with **Undo** and **Open**. *
 
 **Move some to another folder** in the folder menu, or **Select** in a row menu on iPhone, turns on ticks. Tap the mails, conversations or papers to move together. The bar at the foot says how many are picked, with **Move to another folder** and **Not these**. Move opens the same folder sheet, where **A new folder** at the top takes a name from the picked mails that you can change. **Not these** takes all the picked rows out with one **Undo**.
 
+**Put together with another folder** in a folder's menu joins two folders. Pick the other folder, check the name in **Name** and tap **Put together**. The name you gave a folder wins; otherwise the older folder's name is kept, and you can change it. A mail in both is kept once. Steps, dates, expenses, names and reminders of both stay; two steps that your server's check says ask for the same task stay once, with both sources, and reminders are off afterward only if they were off in both. Your health is never put together with another folder, and neither are Your shopping and its order pages. The other folder is gone as if deleted, with **Undo** on the line at the bottom that puts both folders back.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.

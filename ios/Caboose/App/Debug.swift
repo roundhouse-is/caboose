@@ -2544,6 +2544,7 @@ enum Debug {
             router.path = [.folder(wash.id)]
         case "join":
             let wash = folder("Washing machine", created: now.addingTimeInterval(-20)), other = folder("New washing machine", created: now.addingTimeInterval(-9))
+            _ = folder("Dryer claim", created: now.addingTimeInterval(-3))
             let m1 = mail(1, wash, "help@shop.example", "Shop", "Claim KL-4471", "2026-12-01T09:00:00Z", "<wash1@shop.example>", "Your claim KL-4471 is open.", "KL-4471")
             let m2 = mail(2, other, "help@shop.example", "Shop", "Claim KL-4471 again", "2026-12-02T09:00:00Z", "<wash2@shop.example>", "About claim KL-4471.", "KL-4471")
             let n1 = FolderEntry(id: wash.numbered(), kind: .number, label: "case", words: "Case number", value: "KL-4471", quote: "Your claim KL-4471 is open.", mail: m1.id, at: date("2026-12-01T09:00:00Z"))

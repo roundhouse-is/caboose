@@ -99,6 +99,7 @@ object FolderDesk {
         follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
         billMail = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
+        isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
         isCheckedCarrier = { fid, sender, text ->
             val db = AppDb.get(ctx)
             val page = db.shop().page(fid) ?: return@FolderWork false

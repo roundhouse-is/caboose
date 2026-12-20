@@ -17,6 +17,17 @@ struct FolderMoveSide {
     }
 }
 
+
+/// What two folders put together are called, and the key for a pair kept apart.
+nonisolated enum FolderJoin {
+    static func name(_ keep: Folder, _ other: Folder) -> String {
+        let given = keep.given.isBlank ? other.given : keep.given
+        if !given.isBlank { return given }
+        return (other.created < keep.created ? other : keep).name
+    }
+    static func apartKey(_ a: Int, _ b: Int) -> String { a <= b ? "\(a):\(b)" : "\(b):\(a)" }
+}
+
 /// What a move changed on both sides, enough to put either back exactly.
 struct FolderMoveReceipt {
     let from: UUID, to: UUID, fromName: String, toName: String
@@ -809,6 +820,102 @@ struct FolderWork {
         let to = empty(title)
         guard let r = move(from: from, mails: mails, entries: entries, to: to, createdTo: true) else { store.context.delete(to); save(); return nil }
         return r
+    }
+
+
+    /// Puts folders `keep` and `other` together into `keep`, keeping one copy of a shared mail and both steps that the decision model says
+    /// are one. Reminders are off only if both were off, and the name the person gave wins; otherwise the older folder's. Nil when they
+    /// cannot be put together.
+    func join(keep: Folder, other: Folder, name: String? = nil) async -> FolderMoveReceipt? {
+        guard keep.id != other.id, keep.state != .removed, other.state != .removed else { return nil }
+        if keep.isHealth || other.isHealth { return nil }
+        if store.shopPage(for: keep.id) != nil || store.shopPage(for: other.id) != nil { return nil }
+        let oldFrom = FolderMoveSide(keep), oldTo = FolderMoveSide(other)
+        let keepMails = keep.mails, otherMails = other.mails
+        let keepEntries = keep.entries, otherEntries = other.entries
+        var mergedMails = keepMails
+        var mailMap: [Int: Int] = [:]
+        for pass in 0..<2 {
+            for m in otherMails {
+                if pass == 0 && m.isPaper { continue }
+                if pass == 1 && !m.isPaper { continue }
+                if let twin = mergedMails.first(where: { FolderFit.same($0) == FolderFit.same(m) }) {
+                    mailMap[m.id] = twin.id
+                    if twin.place != .inside, m.place == .inside, let i = mergedMails.firstIndex(where: { $0.id == twin.id }) {
+                        mergedMails[i].place = .inside; mergedMails[i].byPerson = true; mergedMails[i].why = nil
+                    }
+                } else {
+                    var copy = m
+                    copy.id = keep.numbered(); copy.place = m.place
+                    if m.isPaper, let part = m.part { copy.part = mailMap[part] ?? part }
+                    mailMap[m.id] = copy.id
+                    mergedMails.append(copy)
+                }
+            }
+        }
+        var entryMap: [Int: Int] = [:]
+        var copiedFromOther = Set<Int>()
+        var mergedEntries = keepEntries
+        for e in otherEntries {
+            var x = e
+            x.id = keep.numbered(); entryMap[e.id] = x.id; copiedFromOther.insert(x.id)
+            if !e.said && !e.added && e.mail > 0 { x.mail = mailMap[e.mail] ?? e.mail }
+            mergedEntries.append(x)
+        }
+        for i in mergedEntries.indices {
+            if let r = mergedEntries[i].replaced, let n = entryMap[r] { mergedEntries[i].replaced = n }
+        }
+        let keepStepIds = keepEntries.filter { $0.kind == .step && !$0.gone }.map(\.id)
+        var crossTwin: [(Int, Int)] = []
+        var cache: [String: Bool] = [:]
+        func key(_ a: String, _ b: String) -> String { a + "\u{1F}" + b }
+        for bid in copiedFromOther {
+            guard let b = mergedEntries.first(where: { $0.id == bid && $0.kind == .step && !$0.gone }) else { continue }
+            for aid in keepStepIds {
+                guard let a = mergedEntries.first(where: { $0.id == aid }), a.yours == b.yours else { continue }
+                let k = key(a.words, b.words)
+                if cache[k] == nil { cache[k] = await same(a.words, b.words) == true }
+                if cache[k] == true { crossTwin.append((aid, bid)) }
+            }
+        }
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone: zone) { a, b in cache[key(a.words, b.words)] }
+        for (aid, bid) in crossTwin {
+            guard let ai = settled.firstIndex(where: { $0.id == aid }), let bi = settled.firstIndex(where: { $0.id == bid }),
+                  settled[ai].replaced == nil, settled[bi].replaced == nil else { continue }
+            settled[bi].replaced = aid
+        }
+        let kt = keep.told, ot = other.told
+        func remapKey(_ k: String) -> String {
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).enumerated().map { i, part -> String in
+                if i > 0, let n = Int(part), let mapped = entryMap[n] { return String(mapped) }
+                return String(part)
+            }
+            return p.joined(separator: ":")
+        }
+        func remapMap(_ m: [String: String]) -> [String: String] { Dictionary(uniqueKeysWithValues: m.map { (remapKey($0.key), $0.value) }) }
+        var told = FolderTold()
+        told.off = kt.off && ot.off
+        told.day = max(kt.day, ot.day)
+        told.said = remapMap(ot.said).merging(kt.said) { _, new in new }
+        told.moved = remapMap(ot.moved).merging(kt.moved) { _, new in new }
+        told.draft = kt.draft ?? ot.draft.map { d in var d = d; d.mail = mailMap[d.mail] ?? d.mail; return d }
+        told.replies = (kt.replies + ot.replies.map { r in var r = r; r.step = entryMap[r.step] ?? r.step; r.mail = mailMap[r.mail] ?? r.mail; return r }).reduce(into: []) { out, r in if !out.contains(r) { out.append(r) } }
+        told.more = max(kt.more, ot.more)
+        var seenReceipt = Set<String>()
+        told.receipts = (kt.receipts + ot.receipts).filter { seenReceipt.insert($0.id).inserted }
+        var seenNot = Set<String>()
+        told.notReceipts = (kt.notReceipts + ot.notReceipts).filter { seenNot.insert($0).inserted }
+        told.health = Array(Set(kt.health + ot.health.compactMap { mailMap[$0] })).sorted()
+        var seenApart = Set<String>()
+        told.apart = (kt.apart + ot.apart).filter { seenApart.insert($0).inserted }
+        let finalName = name.map(FolderName.normalized).flatMap { $0.isEmpty ? nil : $0 } ?? FolderJoin.name(keep, other)
+        keep.mails = mergedMails; keep.entries = settled; keep.told = told
+        keep.given = finalName == keep.name ? "" : finalName
+        keep.state = keep.state == .kept || other.state == .kept ? .kept : .closed
+        keep.said = ""
+        other.state = .removed
+        save()
+        return FolderMoveReceipt(from: keep.id, to: other.id, fromName: oldFrom.name, toName: keep.shown, oldFrom: oldFrom, oldTo: oldTo, createdTo: false, removedTo: true)
     }
 
     /// Puts both folders back as they were before `r`.
