@@ -1102,14 +1102,6 @@ struct FolderPage: View {
                     onAddToWallet: { walletPass = WalletTarget(pass: $0) }
                 )
             }
-            if !boardingKey(f).isEmpty {
-                Color.clear.frame(height: 0)
-                    .task(id: boardingKey(f)) {
-                        let folderURL = FolderFiles.folder(app.store)
-                        let papers = state.papers
-                        paperCodes = await TravelCodeStore.forPapers(storeFolder: folderURL, papers: papers)
-                    }
-            }
             if let card = setupCard(f, tripFrame(f)) {
                 TripSetupCard(card: card, frame: tripFrame(f), today: Day(.now, .current), days: { a, b in
                     var d = f.trip; d.from = a; d.to = b
@@ -1172,6 +1164,12 @@ struct FolderPage: View {
             if state.stepCards.isEmpty, f.isHealth, let dueMed = nearestMedicineTurn(f) {
                 healthTurnCard(f, dueMed.entry, dueMed.plan).id(FolderSpot.Part.next)
             }
+        }
+        .task(id: boardingKey(f)) {
+            guard !boardingKey(f).isEmpty else { return }
+            let folderURL = FolderFiles.folder(app.store)
+            let papers = state.papers
+            paperCodes = await TravelCodeStore.forPapers(storeFolder: folderURL, papers: papers)
         }
     }
     private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
