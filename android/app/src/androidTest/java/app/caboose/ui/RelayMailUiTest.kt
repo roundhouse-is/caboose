@@ -77,7 +77,7 @@ class RelayMailUiTest {
         page.onNodeWithText("Your booking number is 4400112233.", substring = true).assertExists()
         page.onAllNodesWithText("Manage this mask", substring = true).assertCountEquals(0)
         page.onAllNodesWithText("Begin Email", substring = true).assertCountEquals(0)
-        page.onNodeWithText("The text of the mail says 11:00. The trip uses 10:00, from the booking details sent with the mail.").assertExists()
+        page.onNodeWithText("The text of the mail says 11:00. The booking details sent with it say 10:00, which Caboose uses.").assertExists()
         shot("relay-$tag-3-mail")
     }
 

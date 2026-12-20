@@ -1155,12 +1155,12 @@ struct FolderMailPage: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); if mail.reader != .poor { Rule(); text } }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); if mail.reader != .poor { Rule(); if mail.isPaper { text } else { look(mail) } } }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
             }
             // The place is there once its row is laid out.
             .onChange(of: laid) { if laid, !place.quote.isEmpty, cut.found { reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
         }
-        .grounded().navigationTitle(mail?.isPaper == true ? "Paper" : "Mail").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+        .grounded().navigationTitle(mail?.isPaper == true ? "Paper" : "Mail").toolbarTitleDisplayMode(.inline)
         .onAppear(perform: load)
     }
     private func head(_ m: FolderMail) -> some View {
@@ -1177,12 +1177,17 @@ struct FolderMailPage: View {
                 }
             } else {
                 Text(FolderWords.from(m)).voice(.strong)
-                Text(m.sender).voice(.small, Ink.soft)
+                Text(MailCard.breakable(m.sender)).voice(.small, Ink.soft)
             }
             Text(FolderWords.day(m.at)).voice(.small, Ink.soft)
             if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
-            BookingNotes(notes: BookingDiff.notes(m, app.store.folder(place.folder)?.entries ?? [])).padding(.top, 4)
             if !cut.found { Text("The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(place.quote)\"").voice(.body, Ink.amberText).padding(.top, 8) }
+        }
+    }
+    private func look(_ m: FolderMail) -> some View {
+        MailLookView(mail: m, entries: (app.store.folder(place.folder)?.entries ?? []).filter { $0.mail == m.id }, quote: place.quote) { mark in
+            let c = Self.cut(m.text, mark)
+            VStack(alignment: .leading, spacing: 12) { words(c.before); if !c.line.characters.isEmpty { Text(c.line).voice(.body) }; words(c.after) }.textSelection(.enabled)
         }
     }
     private var text: some View {

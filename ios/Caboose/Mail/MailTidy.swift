@@ -121,4 +121,11 @@ nonisolated enum MailTidy {
         }
         return out
     }
+
+    /// `t` in the shape of a `MailLook.Look`, so one view shows both a kept look and the tidy text of an older mail.
+    static func look(_ t: Tidy) -> MailLook.Look {
+        MailLook.Look(blocks: t.body.map { p -> MailLook.Block in
+            switch p { case .row(let l, let v): return .row(l, v); case .para(let s): return .para(s) }
+        }, smallPrint: t.smallPrint)
+    }
 }

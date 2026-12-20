@@ -1034,4 +1034,44 @@ final class FolderUITests: ScreenTest {
         XCTAssertLessThanOrEqual(subject.frame.maxX, app.frame.width, "and stays inside the screen")
         XCTAssertFalse(subject.label.contains("\u{2026}"))
     }
+
+    private func openMailPage(_ seed: String, large: Bool = false) {
+        app.launchEnvironment["CABOOSE_SEED_SHOP"] = seed
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launch()
+        let row = app.staticTexts[seed == "mailcar" ? "Your booking 4400112233 is confirmed" : "Your stay at Hotel Example is booked"].firstMatch
+        seen(seed == "mailcar" ? "Car to Exampletown" : "Stay in Sampletown")
+        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
+        XCTAssert(row.isHittable)
+        row.tap()
+        XCTAssert(app.navigationBars["Mail"].waitForExistence(timeout: patience))
+    }
+
+    /// The card is the first thing of a kept mail: its rows come before the mail, and the mail is in its shape with the small print folded.
+    func testMailCardFirst() {
+        openMailPage("mailcar")
+        let card = app.staticTexts["What this mail adds"].firstMatch, mail = app.staticTexts["The mail"].firstMatch
+        XCTAssert(card.waitForExistence(timeout: patience))
+        for _ in 0..<6 where !mail.exists { app.swipeUp() }
+        XCTAssertLessThan(card.frame.minY, mail.frame.minY == 0 ? .infinity : mail.frame.minY)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pick-up, Sun 27 Dec 2026, 10:00'")).firstMatch.exists, "the row says the time that the trip uses")
+        XCTAssert(app.staticTexts["The text of the mail says 11:00. The booking details sent with it say 10:00, which Caboose uses."].exists)
+        XCTAssert(app.buttons["Copy booking number"].exists)
+        XCTAssert(app.buttons["Map"].exists)
+        XCTAssert(app.buttons["Show the whole mail"].exists)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Small print and links, '")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'All rights reserved'")).firstMatch.exists, "the small print is folded")
+    }
+
+    /// One tap shows every word of the mail, in place of its shape.
+    func testWholeMail() {
+        openMailPage("mailhotel")
+        let whole = app.buttons["Show the whole mail"]
+        for _ in 0..<8 where !whole.isHittable { app.swipeUp() }
+        whole.tap()
+        XCTAssert(app.staticTexts["The whole mail"].waitForExistence(timeout: patience))
+        XCTAssert(app.buttons["Hide the whole mail"].exists)
+    }
 }

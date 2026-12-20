@@ -116,9 +116,9 @@ Values are written the way a person says them: "Sun 27 Dec 2026, 10:00", "312.40
 
 The old note goes. When the booking data and the words agree, nothing is said. When they differ (`Bookings.Booked.doubt`, or a field where `Bookings.join` took the data over the words), the row shows the value the folder uses and, under it, in the normal text colour beside an amber lamp:
 
-> The text of the mail says 11:00. The trip uses 10:00, from the booking details sent with the mail.
+> The text of the mail says 11:00. The booking details sent with it say 10:00, which Caboose uses.
 
-For a hotel: "The text of the mail says Sat 9 Jan. The trip uses Fri 8 Jan, from the booking details sent with the mail." A screen reader reads the row, then this line. The same line on both phones.
+For a hotel: "The text of the mail says Sat 9 Jan. The booking details sent with it say Fri 8 Jan, which Caboose uses." A screen reader reads the row, then this line. The same line on both phones.
 
 ### The mail in its shape
 

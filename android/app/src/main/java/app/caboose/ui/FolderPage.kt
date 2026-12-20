@@ -171,8 +171,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val threads = remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
     if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { m ->
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
-        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id && Leg.of(it)?.data == true }.mapNotNull { BookingDiff.line(it.value, it.quote) } }, { viewed.value = it.id }) { open = null }
-        else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id && Leg.of(it)?.data == true }.mapNotNull { BookingDiff.line(it.value, it.quote) }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
+        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id } }, { viewed.value = it.id }) { open = null }
+        else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
         return
     }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
@@ -809,7 +809,7 @@ internal fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Int
 
 /** The copy of a mail, at [quote]. Its links are words here and lead nowhere. */
 @Composable
-private fun MailPage(m: FolderMail, quote: String, notes: List<String>, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onTake: () -> Unit, onBack: () -> Unit) {
+private fun MailPage(m: FolderMail, quote: String, mailEntries: List<FolderEntry>, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onTake: () -> Unit, onBack: () -> Unit) {
     val scroll = rememberScrollState(); val mark = C.amberBg
     val at = remember(m.id, quote) { FolderCheck.find(m.text, quote) }
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; var top by remember { mutableFloatStateOf(0f) }
@@ -821,12 +821,11 @@ private fun MailPage(m: FolderMail, quote: String, notes: List<String>, files: L
                 Text(m.subject.ifBlank { if (m.isPaper) "Paper" else "No subject" }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
                 if (m.isPaper) Text(PaperWords.from(m), style = T.bold, color = C.text) else {
                     Text(FolderWords.from(m), style = T.bold, color = C.text)
-                    Text(m.sender, style = T.small, color = C.text2)
+                    Text(app.caboose.mail.MailCard.breakable(m.sender), style = T.small, color = C.text2)
                     Text(FolderWords.day(m.at), style = T.small, color = C.text2)
                 }
                 if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
             }
-            BookingNotes(notes)
             val poor = m.isPaper && m.reader == app.caboose.scan.Reader.POOR
             if (poor) {
                 Text("The phone could not read this picture well, so its words are not shown. Nothing was made from it.", style = T.body, color = C.text)
@@ -837,8 +836,12 @@ private fun MailPage(m: FolderMail, quote: String, notes: List<String>, files: L
             }
             if (files.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.forEach { x -> FileAction(x, named = true, onFile) } }
             if (quote.isNotEmpty() && at == null) Text("The sentence of this entry is not in the ${if (m.isPaper) "paper" else "mail"}: \"$quote\"", style = T.body, color = C.amberText)
-            if (!poor) SelectionContainer(Modifier.onGloballyPositioned { top = it.positionInParent().y }) {
-                Text(buildAnnotatedString { append(m.text.ifBlank { if (m.isPaper) "No words were found in it." else "This mail has no text." }); at?.let { addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text, onTextLayout = { laid = it })
+            if (!poor && !m.isPaper) MailLookView(m, mailEntries, quote) { mark ->
+                val hit = remember(m.id, mark) { FolderCheck.find(m.text, mark) }
+                SelectionContainer { Text(buildAnnotatedString { append(m.text.ifBlank { "This mail has no text." }); hit?.let { addStyle(SpanStyle(background = C.amberBg, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text) }
+            }
+            if (!poor && m.isPaper) SelectionContainer(Modifier.onGloballyPositioned { top = it.positionInParent().y }) {
+                Text(buildAnnotatedString { append(m.text.ifBlank { "No words were found in it." }); at?.let { addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text, onTextLayout = { laid = it })
             }
         }
     }

@@ -35,6 +35,10 @@ class ContrastTest {
     }
     /** The lamp beside a folder's status line is a mark, so it is seen beside the words on every ground. */
     @Test fun theReadLampIsSeenOnEveryGround() = assertEquals(emptyList<String>(), tooWeak(3.0) { onAll("amber lamp" to amber, "green lamp" to green) })
+    /** The mail page: labels and values on the card and the page, the sentence marked on amber, and the lamp of the note on the card. */
+    @Test fun theMailPageIsRead() = assertEquals(emptyList<String>(), tooWeak(4.5) {
+        mapOf("label on card" to (text2 to surface), "value on card" to (text to surface), "label on page" to (text2 to bg), "marked sentence" to (text to amberBg), "marked label" to (text2 to amberBg), "compare mark" to (amberText to surface))
+    } + tooWeak(3.0) { mapOf("note lamp" to (amber to surface)) })
     @Test fun theMeasureIsRight() {
         assertEquals(21.0, ratio(Color.Black, Color.White), 0.01)
         assertEquals(4.54, ratio(Color(0xFF767676), Color.White), 0.01)

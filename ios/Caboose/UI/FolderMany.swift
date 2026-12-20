@@ -267,7 +267,6 @@ struct ConversationPage: View {
             .onChange(of: laid) { if laid { reader.scrollTo(aim, anchor: .top) } }
         }
         .grounded().navigationTitle("Mail").toolbarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .paperOpen($opening) { router.path.append(.mail(FolderPlace(folder: folder, mail: $0.id))) }
         .onAppear { if opened.isEmpty { opened = [aim] } }
     }
@@ -290,9 +289,12 @@ struct ConversationPage: View {
                 .accessibilityValue(open ? "open" : "closed").accessibilityHint(open ? "Closes this mail" : "Opens this mail")
             if open {
                 VStack(alignment: .leading, spacing: 10) {
-                    BookingNotes(notes: BookingDiff.notes(m, app.store.folder(folder)?.entries ?? []))
                     ForEach(mine) { paperButton($0.paper, $0.again) }
-                    MailWords(text: m.text, earlier: earlier.map(\.text), quote: m.id == target ? quote : "")
+                    if m.why == .unreadable { EmptyView() } else {
+                        MailLookView(mail: m, entries: (app.store.folder(folder)?.entries ?? []).filter { $0.mail == m.id }, quote: m.id == target ? quote : "", own: MailBody.split(MailBody.reflow(m.text), earlier: earlier.map(\.text)).own) { mark in
+                            MailWords(text: m.text, earlier: earlier.map(\.text), quote: mark)
+                        }
+                    }
                 }
                 .padding(.horizontal, 14).padding(.bottom, 14)
             }
@@ -303,7 +305,7 @@ struct ConversationPage: View {
         VStack(alignment: .leading, spacing: 3) {
             if open {
                 Text(FolderWords.from(m)).voice(.strong)
-                if !m.own { Text(m.sender).voice(.small, Ink.soft) }
+                if !m.own { Text(MailCard.breakable(m.sender)).voice(.small, Ink.soft) }
                 Text(FolderWords.day(m.at) + (m.auto ? ", automatic reply" : "")).voice(.small, Ink.soft)
                 if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
                 if m.why == .unreadable { Text(FolderWords.unreadable).voice(.body) }

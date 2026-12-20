@@ -220,7 +220,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
  * mail to open and the sentence to mark in it.
  */
 @Composable
-internal fun ConversationPage(t: Thread, at: Long, quote: String, papers: List<FolderMail>, files: List<FolderFile>, notesOf: (FolderMail) -> List<String>, onFile: (FolderFile) -> Unit, onBack: () -> Unit) {
+internal fun ConversationPage(t: Thread, at: Long, quote: String, papers: List<FolderMail>, files: List<FolderFile>, entriesOf: (FolderMail) -> List<FolderEntry>, onFile: (FolderFile) -> Unit, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     val target = t.mails.firstOrNull { it.id == at } ?: t.latest
@@ -238,7 +238,7 @@ internal fun ConversationPage(t: Thread, at: Long, quote: String, papers: List<F
                 val mine = papers.filter { it.part == m.id && it.place == FolderMail.IN }.mapNotNull { p -> files.firstOrNull { it.id == p.file }?.let { p to it } }
                 val repeat = mine.associate { (_, f) -> f.id to shown[same(f)] }.filterValues { it != null }.mapValues { it.value!! }; mine.forEach { (_, f) -> shown.putIfAbsent(same(f), m.at) }
                 Panel(Modifier.then(if (m.id == target.id && top < 0) Modifier.onGloballyPositioned { top = it.positionInParent().y } else Modifier)) {
-                    if (m.id in opened) MailOpen(m, t.mails.take(i), if (m.id == target.id) quote else "", mine, repeat, notesOf(m), onFile) { opened = opened - m.id }
+                    if (m.id in opened) MailOpen(m, t.mails.take(i), if (m.id == target.id) quote else "", mine, repeat, entriesOf(m), onFile) { opened = opened - m.id }
                     else MailClosed(m, t.mails.take(i)) { opened = opened + m.id }
                 }
             }
@@ -256,31 +256,21 @@ private fun MailClosed(m: FolderMail, earlier: List<FolderMail>, onOpen: () -> U
     }
 
 @Composable
-private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, papers: List<Pair<FolderMail, FolderFile>>, repeat: Map<Long, Long>, notes: List<String>, onFile: (FolderFile) -> Unit, onClose: () -> Unit) =
+private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, papers: List<Pair<FolderMail, FolderFile>>, repeat: Map<Long, Long>, entries: List<FolderEntry>, onFile: (FolderFile) -> Unit, onClose: () -> Unit) =
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(onClickLabel = "close", role = Role.Button, onClick = onClose).padding(14.dp)
             .semantics(mergeDescendants = true) { stateDescription = "open" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.from(m), style = T.bold, color = C.text)
-            if (!m.own) Text(m.sender, style = T.small, color = C.text2)
+            if (!m.own) Text(app.caboose.mail.MailCard.breakable(m.sender), style = T.small, color = C.text2)
             Text(FolderWords.day(m.at) + if (m.auto) ", automatic reply" else "", style = T.small, color = C.text2)
             if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
         }
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (m.why == FolderMail.UNREADABLE) Text(FolderWords.UNREADABLE, style = T.body, color = C.text)
-            BookingNotes(notes)
             papers.forEach { (p, f) -> PaperButton(p, f, repeat[f.id], onFile) }
-            MailWords(m.text, earlier.map { it.text }, quote)
+            if (m.why != FolderMail.UNREADABLE) MailLookView(m, entries, quote, own = remember(m.id) { MailBody.split(m.text, earlier.map { it.text }).own }) { mark -> MailWords(m.text, earlier.map { it.text }, mark) }
         }
     }
-
-/** Where the booking details of a mail give another time than its words, what the mail says and what the folder uses. Nothing when they agree. */
-@Composable
-internal fun BookingNotes(notes: List<String>) = notes.forEach { line ->
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.padding(top = 6.dp)) { Lamp(C.amber) }
-        Text(line, style = T.small, color = C.text, modifier = Modifier.weight(1f))
-    }
-}
 
 /** The same file, also when an older folder kept it twice. */
 private fun same(f: FolderFile) = "${f.size} ${f.mime} ${f.name.lowercase()}"

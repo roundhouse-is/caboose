@@ -13,29 +13,9 @@ nonisolated enum BookingDiff {
         return given.isEmpty || given.contains(used) ? nil : given.first
     }
 
-    static func line(value: String, quote: String, noun: String = "trip") -> String? {
+    static func line(value: String, quote: String) -> String? {
         guard let said = said(value: value, quote: quote), let t = value.firstIndex(of: "T") else { return nil }
-        return "The text of the mail says \(said). The \(noun) uses \(value[value.index(after: t)...].prefix(5)), from the booking details sent with the mail."
+        return "The text of the mail says \(said). The booking details sent with it say \(value[value.index(after: t)...].prefix(5)), which Caboose uses."
     }
 
-    /// The notes for the mail `m`, one for each booking of it whose details changed a time.
-    static func notes(_ m: FolderMail, _ entries: [FolderEntry]) -> [String] {
-        entries.filter { $0.mail == m.id && Leg.of($0)?.data == true }.compactMap { line(value: $0.value, quote: $0.quote) }
-    }
-}
-
-import SwiftUI
-
-/// The notes of `BookingDiff`, each beside an amber lamp. The lamp is only a mark; the words say it.
-struct BookingNotes: View {
-    let notes: [String]
-    var body: some View {
-        ForEach(notes, id: \.self) { line in
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Lamp(color: Ink.amber).accessibilityHidden(true)
-                Text(line).voice(.small).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-        }
-    }
 }

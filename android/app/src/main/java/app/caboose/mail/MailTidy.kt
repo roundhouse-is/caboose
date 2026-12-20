@@ -100,4 +100,7 @@ object MailTidy {
         }
         return Tidy(body, small)
     }
+
+    /** [t] in the shape of a [MailLook.Look], so one view shows both a kept look and the tidy text of an older mail. */
+    fun look(t: Tidy) = MailLook.Look(t.body.map { when (it) { is Part.Row -> MailLook.Block.Row(it.label, it.value); is Part.Para -> MailLook.Block.Para(it.text) } }, t.smallPrint)
 }

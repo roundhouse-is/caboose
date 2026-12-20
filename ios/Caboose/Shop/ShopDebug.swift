@@ -131,6 +131,60 @@ enum ShopDebug {
             try? app.store.context.save()
             router.path = [.folder(trip.id)]
 
+        case "mailcar", "mailhotel":
+            // One kept mail with its look, a card of entries and a booking whose time differs from its words, for `MailPageUITests`.
+            for b in app.mail.all { app.mail.remove(b) }
+            let car = mode == "mailcar", at = Date(timeIntervalSince1970: 1796116320)
+            let html = car ? #"""
+<html><body>
+<div style="font-size:11px"><a href="https://rentacar.example/view">View this mail in your browser</a></div>
+<h1>Your booking 4400112233 is confirmed</h1>
+<p>Hello Mara, thank you for booking with Rentacar Example. Your car is reserved.</p>
+<table><tr><td>Booking number:</td><td>4400112233</td></tr><tr><td>Pick-up:</td><td>Sun 27 Dec 2026, 11:00 at Example Airport Station</td></tr>
+<tr><td>Return:</td><td>Sun 3 Jan 2027, 09:00</td></tr><tr><td>Car:</td><td>Compact, manual</td></tr><tr><td>Total price:</td><td>312.40 EUR, paid</td></tr></table>
+<p>Free cancellation until 24 December 2026, 18:00.</p>
+<p>Please bring your driving licence and a credit card in the name of the driver.</p>
+<p><a href="https://rentacar.example/manage?id=88a1">Manage booking</a></p>
+<div><a href="https://rentacar.example/unsub">Unsubscribe</a> | <a href="https://rentacar.example/privacy">Privacy policy</a></div>
+<p style="font-size:11px">Rentacar Example GmbH, Musterstrasse 1, 12345 Exampletown</p>
+<p style="font-size:11px">(c) 2026 Rentacar Example GmbH. All rights reserved.</p></body></html>
+"""# : #"""
+<html><body>
+<h1>Your stay at Hotel Example is booked</h1>
+<p>Dear Mara, we look forward to welcoming you.</p>
+<table><tr><td>Reservation:</td><td>HX-5521-88</td></tr><tr><td>Check-in:</td><td>Fri 8 Jan 2027, from 15:00</td></tr>
+<tr><td>Check-out:</td><td>Sun 10 Jan 2027, by 11:00</td></tr><tr><td>Room:</td><td>Double room, breakfast included</td></tr><tr><td>Total:</td><td>268.00 EUR</td></tr></table>
+<p>Free cancellation until 6 January 2027, 18:00. After that the first night is charged.</p>
+<p>Reception is open day and night. Hotel Example, Beispielweg 5, 54321 Sampletown, +49 30 5550142.</p>
+<div><a href="https://hotel.example/unsub">Unsubscribe</a> | <a href="https://hotel.example/privacy">Privacy policy</a></div>
+<p style="font-size:11px">(c) 2026 Hotel Example AG</p></body></html>
+"""#
+            let trip = Folder(name: "Trip", at: at)
+            trip.given = car ? "Car to Exampletown" : "Stay in Sampletown"
+            trip.state = .kept; trip.checked = .now; trip.said = Folder.none
+            app.store.context.insert(trip)
+            app.store.number(trip)
+            var m = FolderMail(id: trip.numbered(), box: 1, uid: 1, sender: car ? "service@rentacar.example" : "service@hotel.example", name: car ? "Rentacar Example" : "Hotel Example",
+                subject: car ? "Your booking 4400112233 is confirmed" : "Your stay at Hotel Example is booked", at: at, text: MailText.seen(html))
+            m.look = MailLook.encode(MailLook.of(html))
+            m.place = .inside; m.read = true; m.filed = .now
+            trip.mails = [m]
+            func entry(_ kind: FolderEntry.Kind, _ value: String, _ quote: String, label: String = "", plan: String = "") -> FolderEntry {
+                var e = FolderEntry(kind: kind, label: label, value: value, quote: quote, mail: m.id, at: at); e.id = trip.numbered(); e.plan = plan.isEmpty ? nil : plan; return e
+            }
+            let leg = car
+                ? Leg(type: Leg.car, name: "Rentacar Example", booking: "4400112233", from: TripSpot(name: "Example Airport Station", address: "Flughafenallee 1, 12345 Exampletown", phone: "+49 30 5550100"), end: "2027-01-03T09:00", data: true)
+                : Leg(type: Leg.stay, name: "Hotel Example", booking: "HX-5521-88", from: TripSpot(name: "Hotel Example", address: "Beispielweg 5, 54321 Sampletown", phone: "+49 30 5550142"), end: "2027-01-10T11:00", data: true)
+            trip.entries = car ? [
+                entry(.plan, "2026-12-27T10:00", "Pick-up: Sun 27 Dec 2026, 11:00", plan: leg.text),
+                entry(.money, "312.40 EUR", "Total price: 312.40 EUR, paid", label: "Price"),
+                entry(.deadline, "2026-12-24T18:00", "Free cancellation until 24 December 2026, 18:00", label: "Free cancellation")] : [
+                entry(.plan, "2027-01-08T15:00", "Check-in: Fri 8 Jan 2027, from 15:00", plan: leg.text),
+                entry(.money, "268.00 EUR", "Total: 268.00 EUR", label: "Price"),
+                entry(.deadline, "2027-01-06T18:00", "Free cancellation until 6 January 2027, 18:00", label: "Free cancellation")]
+            try? app.store.context.save()
+            router.path = [.folder(trip.id)]
+
         case "order":
             let shopping = app.shop.openOrCreateShopping()
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")

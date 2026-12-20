@@ -15,8 +15,8 @@ object BookingDiff {
         return if (given.isEmpty() || used in given) null else given.first()
     }
 
-    fun line(value: String, quote: String, noun: String = "trip"): String? {
+    fun line(value: String, quote: String): String? {
         val said = said(value, quote) ?: return null
-        return "The text of the mail says $said. The $noun uses ${value.substringAfter('T').take(5)}, from the booking details sent with the mail."
+        return "The text of the mail says $said. The booking details sent with it say ${value.substringAfter('T').take(5)}, which Caboose uses."
     }
 }
