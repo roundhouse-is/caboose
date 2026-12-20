@@ -224,7 +224,7 @@ final class ShopUITests: ScreenTest {
         let size = large ? "largest" : "normal"
         launchSeed("find", theme: theme, large: large)
         seen("4 orders found in your mail")
-        seen("Not sure about")
+        seen("Not sure these are orders")
         shot("review-before-\(theme)-\(size)")
         if large {
             for _ in 0..<4 { app.swipeUp() }
@@ -236,6 +236,8 @@ final class ShopUITests: ScreenTest {
         shot("review-after-\(theme)-\(size)")
         tap("Done")
         seen("Merino socks, 3 pairs")
+        XCTAssertTrue(app.staticTexts["Tern NV2 2 TB"].exists)
+        XCTAssertFalse(app.staticTexts["Espresso beans 1 kg"].exists)
         shot("review-list-\(theme)-\(size)")
         app.terminate()
         launchSeed("find_keeping", theme: theme, large: large)
@@ -246,7 +248,7 @@ final class ShopUITests: ScreenTest {
         app.terminate()
         launchSeed("merged", theme: theme, large: large)
         seen("Espresso beans 1 kg")
-        shot("review-merged-\(theme)-\(size)")
+        shot("merge-old-\(theme)-\(size)")
         app.terminate()
     }
 

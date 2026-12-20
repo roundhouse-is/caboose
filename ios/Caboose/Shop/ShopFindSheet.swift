@@ -86,7 +86,7 @@ struct ShopFindSheet: View {
                 .card(Ink.edge)
             }
             if !doubt.isEmpty {
-                Stencil("Not sure about", Ink.soft)
+                Stencil("Not sure these are orders", Ink.soft)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {

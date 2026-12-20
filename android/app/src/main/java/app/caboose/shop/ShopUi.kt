@@ -183,7 +183,7 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
             Text(FindCard.heading(rows), style = T.bold, color = C.text)
             if (sure.isNotEmpty()) Column { sure.forEach { row(it) } }
             if (doubt.isNotEmpty()) {
-                Section("Not sure about")
+                Section("Not sure these are orders")
                 Column { doubt.forEach { row(it) } }
             }
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

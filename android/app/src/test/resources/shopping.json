@@ -4371,7 +4371,7 @@
   ]
  },
  "findCard": {
-  "about": "The card of found orders (FindCard). Every row has a tick the person can change: sure rows start ticked, rows under Not sure about start unticked, and the keep button keeps only the ticked rows. The count line counts the rows shown.",
+  "about": "The card of found orders (FindCard). Every row has a tick the person can change: sure rows start ticked, rows under Not sure these are orders start unticked, and the keep button keeps only the ticked rows. The count line counts the rows shown.",
   "cases": [
    {
     "name": "sure rows start ticked and doubtful ones do not",
