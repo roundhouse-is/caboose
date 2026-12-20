@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat: photo and inline menu card (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --red-bg: #311914;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --red-bg: #f3d9ce;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 32px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 18px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  font-size: 14px;
+  line-height: 1.32;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 860px; font-size: 20px; line-height: 1.24; }
+
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+}
+.ios .status { height: 42px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 24px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  min-height: 48px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 4px; min-height: 46px; }
+.bar-btn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+.ios .bar-btn.round {
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.bar-btn svg { width: 20px; height: 20px; }
+.bar-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios .bar-title {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 17px;
+  text-transform: none;
+  text-align: center;
+}
+.big .bar-title { font-size: 22px; }
+.big .ios .bar-title { font-size: 20px; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 6px 12px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.big .screen { padding: 8px 11px 6px; gap: 7px; }
+
+/* User photo message */
+.msg-user {
+  align-self: flex-end;
+  max-width: 82%;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  border-radius: 16px 16px 4px 16px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.big .msg-user { max-width: 96%; padding: 6px; }
+.photo-frame {
+  background: #efe6cf;
+  color: #1c1a15;
+  border: 1.5px solid #9f947c;
+  border-radius: 9px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  position: relative;
+}
+.photo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1.5px solid #756b55;
+  padding-bottom: 2px;
+  margin-bottom: 1px;
+}
+.photo-title {
+  font-family: Georgia, serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #1c1a15;
+}
+.photo-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #3f392c;
+}
+.photo-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: Georgia, serif;
+  font-size: 9px;
+  line-height: 1.22;
+  color: #2b271e;
+}
+.photo-line span:last-child { font-family: var(--font-mono); font-size: 8.5px; white-space: nowrap; }
+.msg-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 0 3px;
+}
+.big .msg-caption { font-size: 18px; }
+.big .photo-line { display: none; }
+.big .photo-line.keep { display: flex; font-size: 11px; }
+.big .photo-title { font-size: 11px; }
+
+/* Assistant 1-sentence reply */
+.msg-ai {
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--text);
+  font-weight: 600;
+}
+.big .msg-ai { font-size: 18px; line-height: 1.25; }
+
+/* Inline menu card */
+.menu-card {
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.big .menu-card { padding: 8px 9px; gap: 6px; }
+
+.mc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mc-title { font-size: 15px; font-weight: 800; color: var(--text); line-height: 1.15; }
+.mc-sub { font-size: 11.5px; color: var(--text-2); line-height: 1.2; }
+.mc-link {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent-text);
+  white-space: nowrap;
+  padding-top: 2px;
+}
+.big .mc-head { flex-direction: column; gap: 2px; }
+.big .mc-title { font-size: 20px; }
+.big .mc-sub { font-size: 15px; }
+.big .mc-link { font-size: 15px; padding-top: 0; }
+
+.source-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  font-size: 11px;
+  color: var(--text-2);
+  line-height: 1.18;
+}
+.source-bar strong { color: var(--text); font-weight: 700; }
+.big .source-bar { font-size: 14.5px; padding: 5px 7px; }
+
+.lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.lamp.amber { background: var(--lamp-amber); }
+.lamp.red { background: var(--accent); }
+.lamp.green { background: var(--lamp-green); }
+.big .lamp { width: 10px; height: 10px; }
+
+.pref-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.pill.red { background: var(--red-bg); border-color: var(--accent); }
+.pill.amber { background: var(--amber-bg); border-color: var(--lamp-amber); }
+.pill.green { background: var(--green-bg); border-color: var(--lamp-green); }
+.big .pill { font-size: 14px; padding: 2px 8px; }
+
+.stencil {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.big .stencil { font-size: 13.5px; letter-spacing: 0.06em; }
+
+.block-box {
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  padding: 4px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+.block-orig { font-size: 10.5px; color: var(--text-2); font-weight: 600; }
+.big .block-orig { font-size: 13.5px; }
+
+.dish {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2.5px 0;
+  border-bottom: 1.5px solid var(--line);
+}
+.dish:last-child { border-bottom: 0; padding-bottom: 1px; }
+.dish.dim {
+  background: var(--red-bg);
+  border: 1.5px solid var(--accent);
+  border-radius: 7px;
+  padding: 3px 6px;
+  margin-top: 2px;
+}
+.dish.amber-box {
+  background: var(--amber-bg);
+  border: 1.5px solid var(--lamp-amber);
+  border-radius: 7px;
+  padding: 3px 6px;
+  margin-top: 2px;
+}
+.dish-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dish-name { font-size: 12px; font-weight: 800; color: var(--text); line-height: 1.14; }
+.dish-orig { font-size: 10.5px; color: var(--text-2); line-height: 1.14; }
+.dish-price {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  flex: none;
+}
+.dish-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.3px;
+  color: var(--text-2);
+  line-height: 1.14;
+}
+.dish-note strong { color: var(--text); font-weight: 700; }
+.big .dish-top { flex-direction: column; gap: 1px; }
+.big .dish-name { font-size: 17px; }
+.big .dish-orig { font-size: 14px; }
+.big .dish-price { font-size: 15px; }
+.big .dish-note { font-size: 13.5px; }
+
+.more-btn {
+  width: 100%;
+  min-height: 30px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1.5px solid var(--edge);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.big .more-btn { min-height: 44px; font-size: 16.5px; }
+
+.btn-row { display: flex; gap: 6px; }
+.btn {
+  flex: 1;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: transparent;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+.btn.main { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.big .btn-row { flex-direction: column-reverse; gap: 5px; }
+.big .btn { width: 100%; flex: none; min-height: 44px; font-size: 16.5px; }
+
+/* Composer dock */
+.dock {
+  flex: none;
+  padding: 6px 12px 4px;
+  background: var(--bg);
+  border-top: 2px solid var(--line);
+}
+.ios .dock { border-top: 1.5px solid var(--line); }
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 3px 4px 3px 11px;
+}
+.plus-ic { width: 26px; height: 26px; display: grid; place-items: center; color: var(--text); flex: none; }
+.comp-ph { flex: 1; font-size: 15px; color: var(--text-2); }
+.big .comp-ph { font-size: 19px; }
+.send-arch {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px 999px 6px 6px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.send-arch svg { width: 18px; height: 18px; }
+
+.home-ind {
+  flex: none;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.home-ind::after {
+  content: "";
+  width: 112px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-2);
+}
+.ios .home-ind::after { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <h1>Chat: photo and inline menu card</h1>
+    <div class="sub">Gasthaus Kornmühle | Camera photo (DE to EN) | Sun 20 Dec 2026 | Invented data only</div>
+  </div>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure><figcaption>Android / Dark / Normal</figcaption><div class="phone" data-theme="dark">
+        <div class="status"><span>19:15</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame" aria-label="Photo of German paper menu">
+              <div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div>
+              <div class="photo-line keep"><span>Waldpilzsuppe mit Thymian (L)</span><span>8,50</span></div>
+              <div class="photo-line"><span>Knuspriger Erdnusssalat (E)</span><span>11,00</span></div>
+              <div class="photo-line"><span>Käsespätzle (A, C, G)</span><span>14,20</span></div>
+              <div class="photo-line"><span>Ofengemüse mit Chiliöl</span><span>16,50</span></div>
+            </div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">I read Gasthaus Kornmühle: 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head">
+              <div><div class="mc-title">Gasthaus Kornmühle</div><div class="mc-sub">German to English · 11 dishes</div></div>
+              <span class="mc-link">Open full menu</span>
+            </div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · Today, 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span><span class="pill green">Vegetarian</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">2 picks</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, loves mushrooms</div>
+              </div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Roasted vegetables, chilli oil</div><div class="dish-orig">Ofengemüse mit Chiliöl</div></div><span class="dish-price">16.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, likes spicy</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters</span><span class="block-orig">Vorspeisen</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L (celery)</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">No listed allergens match. Confirm with staff.</div>
+              </div>
+              <div class="dish dim">
+                <div class="dish-top"><div><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div></div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (E, listed)</strong></div>
+              </div>
+              <div class="dish amber-box">
+                <div class="dish-top"><div><div class="dish-name">Cheese spaetzle</div><div class="dish-orig">Käsespätzle · A, C, G</div></div><span class="dish-price">14.20 EUR</span></div>
+                <div class="dish-note"><span class="lamp amber"></span><strong>Contains lactose (G, listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>Android / Light / Normal</figcaption><div class="phone" data-theme="light">
+        <div class="status"><span>19:15</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame" aria-label="Photo of German paper menu">
+              <div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div>
+              <div class="photo-line keep"><span>Waldpilzsuppe mit Thymian (L)</span><span>8,50</span></div>
+              <div class="photo-line"><span>Knuspriger Erdnusssalat (E)</span><span>11,00</span></div>
+              <div class="photo-line"><span>Käsespätzle (A, C, G)</span><span>14,20</span></div>
+              <div class="photo-line"><span>Ofengemüse mit Chiliöl</span><span>16,50</span></div>
+            </div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">I read Gasthaus Kornmühle: 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head">
+              <div><div class="mc-title">Gasthaus Kornmühle</div><div class="mc-sub">German to English · 11 dishes</div></div>
+              <span class="mc-link">Open full menu</span>
+            </div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · Today, 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span><span class="pill green">Vegetarian</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">2 picks</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, loves mushrooms</div>
+              </div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Roasted vegetables, chilli oil</div><div class="dish-orig">Ofengemüse mit Chiliöl</div></div><span class="dish-price">16.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, likes spicy</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters</span><span class="block-orig">Vorspeisen</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L (celery)</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">No listed allergens match. Confirm with staff.</div>
+              </div>
+              <div class="dish dim">
+                <div class="dish-top"><div><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div></div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (E, listed)</strong></div>
+              </div>
+              <div class="dish amber-box">
+                <div class="dish-top"><div><div class="dish-name">Cheese spaetzle</div><div class="dish-orig">Käsespätzle · A, C, G</div></div><span class="dish-price">14.20 EUR</span></div>
+                <div class="dish-note"><span class="lamp amber"></span><strong>Contains lactose (G, listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Dark / Normal</figcaption><div class="phone ios" data-theme="dark">
+        <div class="status"><span>19:15</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame" aria-label="Photo of German paper menu">
+              <div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div>
+              <div class="photo-line keep"><span>Waldpilzsuppe mit Thymian (L)</span><span>8,50</span></div>
+              <div class="photo-line"><span>Knuspriger Erdnusssalat (E)</span><span>11,00</span></div>
+              <div class="photo-line"><span>Käsespätzle (A, C, G)</span><span>14,20</span></div>
+              <div class="photo-line"><span>Ofengemüse mit Chiliöl</span><span>16,50</span></div>
+            </div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">I read Gasthaus Kornmühle: 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head">
+              <div><div class="mc-title">Gasthaus Kornmühle</div><div class="mc-sub">German to English · 11 dishes</div></div>
+              <span class="mc-link">Open full menu</span>
+            </div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · Today, 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span><span class="pill green">Vegetarian</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">2 picks</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, loves mushrooms</div>
+              </div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Roasted vegetables, chilli oil</div><div class="dish-orig">Ofengemüse mit Chiliöl</div></div><span class="dish-price">16.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, likes spicy</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters</span><span class="block-orig">Vorspeisen</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L (celery)</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">No listed allergens match. Confirm with staff.</div>
+              </div>
+              <div class="dish dim">
+                <div class="dish-top"><div><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div></div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (E, listed)</strong></div>
+              </div>
+              <div class="dish amber-box">
+                <div class="dish-top"><div><div class="dish-name">Cheese spaetzle</div><div class="dish-orig">Käsespätzle · A, C, G</div></div><span class="dish-price">14.20 EUR</span></div>
+                <div class="dish-note"><span class="lamp amber"></span><strong>Contains lactose (G, listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Light / Normal</figcaption><div class="phone ios" data-theme="light">
+        <div class="status"><span>19:15</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame" aria-label="Photo of German paper menu">
+              <div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div>
+              <div class="photo-line keep"><span>Waldpilzsuppe mit Thymian (L)</span><span>8,50</span></div>
+              <div class="photo-line"><span>Knuspriger Erdnusssalat (E)</span><span>11,00</span></div>
+              <div class="photo-line"><span>Käsespätzle (A, C, G)</span><span>14,20</span></div>
+              <div class="photo-line"><span>Ofengemüse mit Chiliöl</span><span>16,50</span></div>
+            </div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">I read Gasthaus Kornmühle: 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head">
+              <div><div class="mc-title">Gasthaus Kornmühle</div><div class="mc-sub">German to English · 11 dishes</div></div>
+              <span class="mc-link">Open full menu</span>
+            </div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · Today, 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span><span class="pill green">Vegetarian</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">2 picks</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, loves mushrooms</div>
+              </div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Roasted vegetables, chilli oil</div><div class="dish-orig">Ofengemüse mit Chiliöl</div></div><span class="dish-price">16.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, likes spicy</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters</span><span class="block-orig">Vorspeisen</span></div>
+              <div class="dish">
+                <div class="dish-top"><div><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L (celery)</div></div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">No listed allergens match. Confirm with staff.</div>
+              </div>
+              <div class="dish dim">
+                <div class="dish-top"><div><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div></div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (E, listed)</strong></div>
+              </div>
+              <div class="dish amber-box">
+                <div class="dish-top"><div><div class="dish-name">Cheese spaetzle</div><div class="dish-orig">Käsespätzle · A, C, G</div></div><span class="dish-price">14.20 EUR</span></div>
+                <div class="dish-note"><span class="lamp amber"></span><strong>Contains lactose (G, listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (Android 200%, iPhone AX5)</div>
+    <div class="phones">
+      <figure><figcaption>Android / Dark / Largest</figcaption><div class="phone big" data-theme="dark">
+        <div class="status"><span>19:15</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame"><div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div><div class="photo-line keep"><span>Waldpilzsuppe (L)</span><span>8,50</span></div></div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">Read 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head"><div class="mc-title">Gasthaus Kornmühle</div><span class="mc-link">Open full menu</span></div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">1 of 2</span></div>
+              <div class="dish">
+                <div class="dish-top"><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, mushrooms</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters · Vorspeisen</span></div>
+              <div class="dish dim">
+                <div class="dish-top"><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>Android / Light / Largest</figcaption><div class="phone big" data-theme="light">
+        <div class="status"><span>19:15</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame"><div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div><div class="photo-line keep"><span>Waldpilzsuppe (L)</span><span>8,50</span></div></div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">Read 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head"><div class="mc-title">Gasthaus Kornmühle</div><span class="mc-link">Open full menu</span></div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">1 of 2</span></div>
+              <div class="dish">
+                <div class="dish-top"><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, mushrooms</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters · Vorspeisen</span></div>
+              <div class="dish dim">
+                <div class="dish-top"><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Dark / Largest</figcaption><div class="phone ios big" data-theme="dark">
+        <div class="status"><span>19:15</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame"><div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div><div class="photo-line keep"><span>Waldpilzsuppe (L)</span><span>8,50</span></div></div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">Read 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head"><div class="mc-title">Gasthaus Kornmühle</div><span class="mc-link">Open full menu</span></div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">1 of 2</span></div>
+              <div class="dish">
+                <div class="dish-top"><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, mushrooms</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters · Vorspeisen</span></div>
+              <div class="dish dim">
+                <div class="dish-top"><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Light / Largest</figcaption><div class="phone ios big" data-theme="light">
+        <div class="status"><span>19:15</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="msg-user">
+            <div class="photo-frame"><div class="photo-top"><span class="photo-title">Speisekarte · Kornmühle</span><span class="photo-tag">DE</span></div><div class="photo-line keep"><span>Waldpilzsuppe (L)</span><span>8,50</span></div></div>
+            <div class="msg-caption">Read this menu</div>
+          </div>
+          <div class="msg-ai">Read 11 dishes, 2 picks for you.</div>
+          <section class="menu-card">
+            <div class="mc-head"><div class="mc-title">Gasthaus Kornmühle</div><span class="mc-link">Open full menu</span></div>
+            <div class="source-bar"><span class="lamp green"></span><span><strong>Camera photo</strong> · 19:15</span></div>
+            <div class="pref-strip"><span class="pill red">No peanuts</span><span class="pill amber">No lactose</span></div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Good for you</span><span class="block-orig">1 of 2</span></div>
+              <div class="dish">
+                <div class="dish-top"><div class="dish-name">Wild mushroom soup</div><div class="dish-orig">Waldpilzsuppe mit Thymian · L</div><span class="dish-price">8.50 EUR</span></div>
+                <div class="dish-note">Matches: vegetarian, mushrooms</div>
+              </div>
+            </div>
+            <div class="block-box">
+              <div class="block-head"><span class="stencil">Starters · Vorspeisen</span></div>
+              <div class="dish dim">
+                <div class="dish-top"><div class="dish-name">Crispy peanut salad</div><div class="dish-orig">Knuspriger Erdnusssalat · E</div><span class="dish-price">11.00 EUR</span></div>
+                <div class="dish-note"><span class="lamp red"></span><strong>Contains peanuts (listed)</strong></div>
+              </div>
+            </div>
+            <div class="more-btn"><span>8 more dishes</span><span>Expand</span></div>
+            <div class="btn-row"><span class="btn">Show original</span><span class="btn main">Tell the staff</span></div>
+          </section>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

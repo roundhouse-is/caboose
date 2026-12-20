@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat: follow-up from kept menu (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --red-bg: #311914;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --red-bg: #f3d9ce;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 32px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 18px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 860px; font-size: 20px; line-height: 1.25; }
+
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+}
+.ios .status { height: 42px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 24px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  min-height: 48px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 4px; min-height: 46px; }
+.bar-btn { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 20px; height: 20px; }
+.bar-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios .bar-title { font-family: var(--font-body); font-weight: 800; font-size: 17px; text-transform: none; text-align: center; }
+.big .bar-title { font-size: 22px; }
+.big .ios .bar-title { font-size: 20px; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .screen { padding: 8px 11px 6px; gap: 8px; }
+
+/* Collapsed menu anchor */
+.anchor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.anchor-bar strong { color: var(--text); font-weight: 800; }
+.anchor-link { font-size: 12px; font-weight: 800; color: var(--accent-text); white-space: nowrap; }
+.lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; margin-right: 4px; }
+.lamp.green { background: var(--lamp-green); }
+.big .anchor-bar { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 15px; padding: 6px 9px; }
+.big .anchor-link { font-size: 15px; }
+
+.msg-user {
+  align-self: flex-end;
+  max-width: 84%;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  border-radius: 16px 16px 4px 16px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+.big .msg-user { max-width: 96%; font-size: 19px; padding: 7px 11px; }
+
+.msg-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13.8px;
+  line-height: 1.38;
+  color: var(--text);
+}
+.big .msg-ai { gap: 5px; font-size: 17.5px; line-height: 1.26; }
+
+.prov-line {
+  font-size: 11.5px;
+  color: var(--text-2);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.big .prov-line { font-size: 14px; }
+
+.drinks-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.drink-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1.5px solid var(--line);
+}
+.drink-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.drink-en { font-size: 13px; font-weight: 800; color: var(--text); line-height: 1.18; }
+.drink-de { font-size: 11.5px; color: var(--text-2); line-height: 1.2; }
+.drink-price { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; flex: none; }
+.big .drink-row { flex-direction: column; gap: 1px; padding: 4px 0; }
+.big .drink-en { font-size: 17px; }
+.big .drink-de { font-size: 14px; }
+.big .drink-price { font-size: 15px; }
+
+.more-note { font-size: 12px; font-weight: 700; color: var(--text-2); padding-top: 3px; }
+.big .more-note { font-size: 14.5px; }
+
+.privacy-note {
+  margin-top: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-2);
+  line-height: 1.25;
+}
+.privacy-note strong { color: var(--text); }
+.big .privacy-note { font-size: 14px; padding: 5px 8px; }
+
+.dock { flex: none; padding: 6px 12px 4px; background: var(--bg); border-top: 2px solid var(--line); }
+.ios .dock { border-top: 1.5px solid var(--line); }
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  border-radius: 999px;
+  min-height: 44px;
+  padding: 3px 4px 3px 11px;
+}
+.plus-ic { width: 26px; height: 26px; display: grid; place-items: center; color: var(--text); flex: none; }
+.comp-ph { flex: 1; font-size: 15px; color: var(--text-2); }
+.big .comp-ph { font-size: 19px; }
+.send-arch {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px 999px 6px 6px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.send-arch svg { width: 18px; height: 18px; }
+
+.home-ind { flex: none; height: 15px; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.home-ind::after { content: ""; width: 112px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::after { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <h1>Chat: follow-up from kept menu</h1>
+    <div class="sub">Gasthaus Kornmühle | No photo re-read, no food notes sent | Sun 20 Dec 2026 | Invented data only</div>
+  </div>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure><figcaption>Android / Dark / Normal</figcaption><div class="phone" data-theme="dark">
+        <div class="status"><span>19:18</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>Two dishes list no dairy or animal allergens, though neither is marked vegan: <strong>Roasted vegetables, chilli oil</strong> (Ofengemüse mit Chiliöl, 16.50 EUR) and <strong>Wild mushroom soup</strong> (Waldpilzsuppe mit Thymian, 8.50 EUR, lists celery L). Ask staff whether the soup uses butter or meat stock.</p>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <p>Here are the four drinks on the menu:</p>
+            <div class="drinks-card">
+              <div class="drink-row"><div><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb · 0,4 l</div></div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle · 0,4 l</div></div><span class="drink-price">4.50 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Light lager on tap</div><div class="drink-de">Helles vom Fass · 0,5 l · A: gluten</div></div><span class="drink-price">4.80 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Herbal tea</div><div class="drink-de">Kräutertee · Tasse</div></div><span class="drink-price">3.60 EUR</span></div>
+            </div>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="privacy-note"><span>Answered from the kept menu without reading the photo again. <strong>Your food notes stayed on this phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>Android / Light / Normal</figcaption><div class="phone" data-theme="light">
+        <div class="status"><span>19:18</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>Two dishes list no dairy or animal allergens, though neither is marked vegan: <strong>Roasted vegetables, chilli oil</strong> (Ofengemüse mit Chiliöl, 16.50 EUR) and <strong>Wild mushroom soup</strong> (Waldpilzsuppe mit Thymian, 8.50 EUR, lists celery L). Ask staff whether the soup uses butter or meat stock.</p>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <p>Here are the four drinks on the menu:</p>
+            <div class="drinks-card">
+              <div class="drink-row"><div><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb · 0,4 l</div></div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle · 0,4 l</div></div><span class="drink-price">4.50 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Light lager on tap</div><div class="drink-de">Helles vom Fass · 0,5 l · A: gluten</div></div><span class="drink-price">4.80 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Herbal tea</div><div class="drink-de">Kräutertee · Tasse</div></div><span class="drink-price">3.60 EUR</span></div>
+            </div>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="privacy-note"><span>Answered from the kept menu without reading the photo again. <strong>Your food notes stayed on this phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Dark / Normal</figcaption><div class="phone ios" data-theme="dark">
+        <div class="status"><span>19:18</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>Two dishes list no dairy or animal allergens, though neither is marked vegan: <strong>Roasted vegetables, chilli oil</strong> (Ofengemüse mit Chiliöl, 16.50 EUR) and <strong>Wild mushroom soup</strong> (Waldpilzsuppe mit Thymian, 8.50 EUR, lists celery L). Ask staff whether the soup uses butter or meat stock.</p>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <p>Here are the four drinks on the menu:</p>
+            <div class="drinks-card">
+              <div class="drink-row"><div><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb · 0,4 l</div></div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle · 0,4 l</div></div><span class="drink-price">4.50 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Light lager on tap</div><div class="drink-de">Helles vom Fass · 0,5 l · A: gluten</div></div><span class="drink-price">4.80 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Herbal tea</div><div class="drink-de">Kräutertee · Tasse</div></div><span class="drink-price">3.60 EUR</span></div>
+            </div>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="privacy-note"><span>Answered from the kept menu without reading the photo again. <strong>Your food notes stayed on this phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Light / Normal</figcaption><div class="phone ios" data-theme="light">
+        <div class="status"><span>19:18</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>Two dishes list no dairy or animal allergens, though neither is marked vegan: <strong>Roasted vegetables, chilli oil</strong> (Ofengemüse mit Chiliöl, 16.50 EUR) and <strong>Wild mushroom soup</strong> (Waldpilzsuppe mit Thymian, 8.50 EUR, lists celery L). Ask staff whether the soup uses butter or meat stock.</p>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <p>Here are the four drinks on the menu:</p>
+            <div class="drinks-card">
+              <div class="drink-row"><div><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb · 0,4 l</div></div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle · 0,4 l</div></div><span class="drink-price">4.50 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Light lager on tap</div><div class="drink-de">Helles vom Fass · 0,5 l · A: gluten</div></div><span class="drink-price">4.80 EUR</span></div>
+              <div class="drink-row"><div><div class="drink-en">Herbal tea</div><div class="drink-de">Kräutertee · Tasse</div></div><span class="drink-price">3.60 EUR</span></div>
+            </div>
+            <div class="prov-line">From the Gasthaus Kornmühle menu in this chat</div>
+          </div>
+          <div class="privacy-note"><span>Answered from the kept menu without reading the photo again. <strong>Your food notes stayed on this phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (Android 200%, iPhone AX5)</div>
+    <div class="phones">
+      <figure><figcaption>Android / Dark / Largest</figcaption><div class="phone big" data-theme="dark">
+        <div class="status"><span>19:18</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>None are marked vegan. Roasted vegetables (16.50 EUR) and Wild mushroom soup (8.50 EUR) list no dairy. Ask staff about butter or stock.</p>
+            <div class="prov-line">From the kept menu</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <div class="drinks-card">
+              <div class="drink-row"><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb</div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle</div><span class="drink-price">4.50 EUR</span></div>
+              <div class="more-note">2 more drinks in menu</div>
+            </div>
+          </div>
+          <div class="privacy-note"><span>Kept menu used. <strong>Food notes stayed on phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>Android / Light / Largest</figcaption><div class="phone big" data-theme="light">
+        <div class="status"><span>19:18</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>None are marked vegan. Roasted vegetables (16.50 EUR) and Wild mushroom soup (8.50 EUR) list no dairy. Ask staff about butter or stock.</p>
+            <div class="prov-line">From the kept menu</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <div class="drinks-card">
+              <div class="drink-row"><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb</div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle</div><span class="drink-price">4.50 EUR</span></div>
+              <div class="more-note">2 more drinks in menu</div>
+            </div>
+          </div>
+          <div class="privacy-note"><span>Kept menu used. <strong>Food notes stayed on phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Dark / Largest</figcaption><div class="phone ios big" data-theme="dark">
+        <div class="status"><span>19:18</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>None are marked vegan. Roasted vegetables (16.50 EUR) and Wild mushroom soup (8.50 EUR) list no dairy. Ask staff about butter or stock.</p>
+            <div class="prov-line">From the kept menu</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <div class="drinks-card">
+              <div class="drink-row"><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb</div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle</div><span class="drink-price">4.50 EUR</span></div>
+              <div class="more-note">2 more drinks in menu</div>
+            </div>
+          </div>
+          <div class="privacy-note"><span>Kept menu used. <strong>Food notes stayed on phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+
+      <figure><figcaption>iPhone / Light / Largest</figcaption><div class="phone ios big" data-theme="light">
+        <div class="status"><span>19:18</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+        <header class="bar"><span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Dinner chat</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header>
+        <div class="screen">
+          <div class="anchor-bar">
+            <span><span class="lamp green"></span><strong>Gasthaus Kornmühle</strong> · 11 dishes</span>
+            <span class="anchor-link">Open menu</span>
+          </div>
+          <div class="msg-user">What is vegan here?</div>
+          <div class="msg-ai">
+            <p>None are marked vegan. Roasted vegetables (16.50 EUR) and Wild mushroom soup (8.50 EUR) list no dairy. Ask staff about butter or stock.</p>
+            <div class="prov-line">From the kept menu</div>
+          </div>
+          <div class="msg-user">Translate the drinks</div>
+          <div class="msg-ai">
+            <div class="drinks-card">
+              <div class="drink-row"><div class="drink-en">Cloudy apple spritzer</div><div class="drink-de">Apfelschorle naturtrüb</div><span class="drink-price">4.20 EUR</span></div>
+              <div class="drink-row"><div class="drink-en">Elderflower lemonade</div><div class="drink-de">Holunderblüten-Schorle</div><span class="drink-price">4.50 EUR</span></div>
+              <div class="more-note">2 more drinks in menu</div>
+            </div>
+          </div>
+          <div class="privacy-note"><span>Kept menu used. <strong>Food notes stayed on phone.</strong></span></div>
+        </div>
+        <div class="dock"><div class="composer"><span class="plus-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 5v14M5 12h14"/></svg></span><span class="comp-ph">Message</span><span class="send-arch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 19V6M6 12l6-6 6 6"/></svg></span></div></div>
+        <div class="home-ind" aria-hidden="true"></div>
+      </div></figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

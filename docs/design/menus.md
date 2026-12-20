@@ -8,7 +8,7 @@ tags: [design, menus, health, privacy, languages, scanner, timetable, generative
 
 # Restaurant and cafe menus
 
-**Verdict.** A restaurant or cafe menu in Caboose renders as a structured view built from fixed typed blocks (never free generated layout), populated by one focused server-model read with verbatim quotes (no word lists or regexes for dishes or allergens). It pairs with a single on-device **Food and allergies** profile where allergies and intolerances are treated as health data under `AppLock` and only travel to the person's own server inside a menu call that needs them. Every language pair works: dish names, sections and allergen legends are translated into `PersonLanguage` with the verbatim original kept beside them, a whole-menu **Show original** toggle flips locally, and **Tell the staff** shows a large table card in the menu's language. Menus come from the restaurant's own website, from a paper scan (`DocumentScanner` on Android, `PageCamera` on iPhone), or attached quietly to a dining booking itself (its Timetable calendar event, a trip's day plan, or its reminder notification).
+**Verdict.** A restaurant or cafe menu in Caboose renders as a structured view built from fixed typed blocks (never free generated layout). In chat, whenever a menu appears (camera photo, shared picture or PDF, web page, or scan), the model calls a dedicated `menu` tool with the menu it read and Caboose shows a compact interactive menu card inline instead of bullet text, expanding in place or opening the full Menu view. Every read verifies dishes and allergen declarations against verbatim quotes (dropping anything unquoted; no word lists or regexes for dishes or allergens). It pairs with a single on-device **Food and allergies** profile where allergies and intolerances are treated as health data under `AppLock`; matching runs on the phone after the read so the profile only leaves the phone when a personal question needs it. Every language pair works: dish names, sections and allergen legends are translated into `PersonLanguage` with the verbatim original kept beside them, a whole-menu **Show original** toggle flips locally, and **Tell the staff** shows a large table card in the menu's language. Menus also attach quietly to dining bookings (Timetable calendar event, trip day plan, or reminder notification).
 
 All restaurants, dishes, places, domains and dates on this page and in the mockups are invented. Reference date: Sunday 20 December 2026.
 
@@ -16,9 +16,9 @@ All restaurants, dishes, places, domains and dates on this page and in the mocku
 
 | Piece | Today | Role here |
 |---|---|---|
-| Asking for a menu in chat | Plain bullet answer with section price ranges and drink prices | Replaced by a rich typed menu card that opens the full Menu view |
+| Asking for a menu in chat | Plain bullet answer with section price ranges and drink prices | Model calls `menu`; chat shows a compact inline menu card that expands in place or opens the full Menu view, with follow-ups answered from the kept menu |
 | Paper and camera scanning | Android `scan/DocumentScanner.kt` (ML Kit Document Scanner with `TakePicture` fallback); iPhone `UI/PageCamera.swift` (`VNDocumentCameraViewController`) | Captures paper menus (up to 8 pages) into upright EXIF-stripped JPEGs plus local OCR (`PaperPages` / `PageEye`) |
-| Typed blocks and recipes | [Generated folders](generated-folders.md), `ui.show` in [generative UI](../architecture/generative-ui.md) | Fixed `menu` recipe rendered by the app; model fills JSON fields only |
+| Typed blocks and recipes | [Generated folders](generated-folders.md), `ui.show` in [generative UI](../architecture/generative-ui.md) | Dedicated `menu` tool (not a `ui_show` card kind) rendering the same fixed typed menu blocks; model fills JSON fields only |
 | Health lock and privacy | One `AppLock` for private data ([health folder](health-folder.md#round-1-the-lock-phase-1b)), locked `CBK2` backups ([storage](../architecture/storage.md)) | Guards allergies and intolerances without requiring a health folder first |
 | Web and page reading | [Page reading](../architecture/page-reading.md), `PageReading` public-host rules, `robots.txt` rules from [health folder](health-folder.md#reading-a-practices-website-politely) | Fetches official restaurant menus politely without cookies or logins |
 | Calendar, Timetable and trips | `CalendarRead` / [CalDAV](../architecture/caldav.md), [Timetable](../usage/timetable.md), [trip folder](trip-folder.md#the-day-plan) | Attaches a quiet **Menu** action (source and date) to the booking itself; nothing enters [Your turn](actions.md) or adds to any count |
@@ -31,14 +31,14 @@ One structured local store (`food_profile` in `caboose.db` on Android, a SwiftDa
 
 | Category | Examples | Health data? | Guarded by `AppLock` | Backup | Nowledge Mem sync | Leaves phone |
 |---|---|---|---|---|---|---|
-| **Allergies** | Peanuts (severe), shellfish | Yes (GDPR Art. 9) | Yes | Locked `CBK2` only | Off by default; explicit opt-in via Your health Mem sync only | Only inside `MenuMatch` or `MenuTail` on a menu question |
-| **Intolerances** | Lactose, fructose | Yes (GDPR Art. 9) | Yes | Locked `CBK2` only | Off by default; explicit opt-in via Your health Mem sync only | Only inside `MenuMatch` or `MenuTail` on a menu question |
-| **Diet** | Vegetarian, pescatarian, halal | No | No | Locked `CBK2` preferred | Separate explicit opt-in | Only inside `MenuMatch` or `MenuTail` on a menu question |
-| **Likes and dislikes** | Loves mushrooms, spicy broth; avoids coriander | No | No | Standard or locked | Separate explicit opt-in | Only inside `MenuMatch` or `MenuTail` on a menu question |
+| **Allergies** | Peanuts (severe), shellfish | Yes (GDPR Art. 9) | Yes | Locked `CBK2` only | Off by default; explicit opt-in via Your health Mem sync only | Only in `MenuTail` on a personal menu question, or one selected rare phrase |
+| **Intolerances** | Lactose, fructose | Yes (GDPR Art. 9) | Yes | Locked `CBK2` only | Off by default; explicit opt-in via Your health Mem sync only | Only in `MenuTail` on a personal menu question, or one selected rare phrase |
+| **Diet** | Vegetarian, pescatarian, halal | No | No | Locked `CBK2` preferred | Separate explicit opt-in | Only in `MenuTail` on a personal menu question, or one selected rare phrase |
+| **Likes and dislikes** | Loves mushrooms, spicy broth; avoids coriander | No | No | Standard or locked | Separate explicit opt-in | Only in `MenuTail` on a personal menu question |
 
 **Health data and Your health.** Allergies and intolerances carry `health = true` and share the single `AppLock` defined in [Your health](health-folder.md#round-1-the-lock-phase-1b). If a **Your health** folder exists, it mirrors Allergies and Intolerances read-only with one link back to **Food and allergies**; people without a health folder still use menus normally. Following App Store 5.1.2(vi) and [storage](../architecture/storage.md), allergies never go to iCloud Drive, never appear on the lock screen or home widget, and never enter Nowledge Mem by default ([mem sync](mem-sync.md)).
 
-**Prompt prefix and server disclosure.** Preferences never enter `ContextEngine.freeze` (the system prompt), never enter the tool block, and never ride into unrelated chats ([Invariant 1](../architecture/context-engine.md)). They travel to the person's own server **only** inside `MenuMatch.ASK` (when scoring a menu) or `MenuTail` (at the tail of the newest user message in a menu chat). First use shows one plain line: `"Menu scans and your food notes are read by your server. Everything else stays on this phone."`
+**Prompt prefix and server disclosure.** Preferences never enter `ContextEngine.freeze` (the system prompt), never enter the tool block, and never ride into unrelated chats ([Invariant 1](../architecture/context-engine.md)). Standard menu reads (the `menu` tool in chat and `MenuRead.ASK` ahead of a booking) send **zero** `food_profile` data; picks and allergy marks are matched **on the phone** after `MenuCheck`. `food_profile` travels to the person's own server **only** inside `MenuTail` (at the tail of the newest user message when a chat question asks for personal advice that needs it, while unlocked) or when translating a custom **Tell the staff** phrase outside `menus-phrases.json`. First use shows one plain line: `"Menu scans are read by your server. Your food notes stay on this phone unless a question needs them."`
 
 **How the person sets and changes them.**
 
@@ -154,7 +154,7 @@ flowchart LR
 | Capture | Android: `DocumentScanner` (ML Kit Document Scanner, `TakePicture` fallback). iPhone: `PageCamera` (`VNDocumentCameraViewController`). Up to 8 pages per scan so multi-page menus and a separate allergen legend page stay together |
 | Local prep | Upright JPEG with EXIF stripped (same as [storage](../architecture/storage.md)); local OCR (`PaperPages` / `PageEye`) captures printed text for quote verification and as the fallback when no vision model is available |
 | Multi-page merge | `MenuRead` joins sections across pages and attaches a legend printed on the last page to codes on earlier pages |
-| Entry points | Chat `+` -> **Scan a menu**, attached menu photo chip (**Open menu view**), and booking fallback (**Scan the menu at the table**) |
+| Entry points | Chat `+` -> **Scan a menu**, any camera photo or picture/PDF shared in chat (the model calls `menu` to show it inline), and booking fallback (**Scan the menu at the table**) |
 | Verification | Original scan pages stay linked to the menu entry so tapping **Open source** or a dish quote shows the exact photo |
 
 ## 6. Ahead of a booking (on the booking itself)
@@ -208,28 +208,138 @@ Result: **no** ahead-of-booking menu item ever enters **Your turn** or adds to a
 
 **Tests never use live web search.** All fetch, ranking and booking-surface tests run against `menus.json` vectors and scripted fake HTTP responses. See `design/menus/booking-menu.html` and `design/menus/booking-surfaces.html`.
 
-## 7. What the model answers
+## 7. Chat `menu` tool, verification, and follow-ups
 
-Detection, translation, ingredient reading and allergen matching are model tasks with code verification. **Never** write word lists or regexes for dishes, diets, ingredients or allergens.
+Whenever a menu appears in a conversation (a photo taken with the camera, a picture or PDF shared in, a page read from the web, or a scan), the model calls the `menu` tool with the structured menu it read. The chat renders a compact interactive menu card inline instead of bullet text. **Never** write word lists or regexes for dishes, diets, ingredients, or allergens.
 
-Two separate, focused calls keep personal health data out of menu parsing:
+### 7.1 Dedicated `menu` tool vs `ui_show` ("Show a card")
 
-| Call | Input | Personal health data sent? | Output fields |
+| Criterion | Dedicated `menu` tool (recommended) | `menu` type inside `ui_show` ("Show a card") |
+|---|---|---|
+| Small-window token budget | Costs 0 tokens in `<= 32k` base sets until a chat actually needs menus (`Sensor` / `more_tools` / `given`) | `ui_show` is a core tool in every tier (already 268 tokens in minimal / 331 in full, over half the small-window base block per [small windows](small-windows.md)); adding nested menu fields taxes every unrelated turn |
+| Schema shape and size | Dedicated nested schema (`sections -> items -> declared_allergens`), `StrictTools`-compatible, `32 KB` raw cap | `ui_show` is a flat union with a hard `6 KB` raw argument cap (`12 KB` stored per [generative UI](../architecture/generative-ui.md)); a 20 to 40 dish menu with quotes often takes 8 to 24 KB |
+| Verification and local matching | Runs `MenuCheck` (verbatim quote check, injection drop, `never.words`), on-device `food_profile` matching with `AppLock`, and writes `ChatMenu` for follow-ups | Generic display card returning `"shown"` with no quote verification, no health-lock boundary, and no menu persistence |
+| Reply instruction | Returns `"Showing the menu, N dishes, M picks. Say so in one sentence."` so dishes are not duplicated in bullet text | `ui_show` tells the model `"Still answer in text."` so prose carries the full answer |
+| Codebase precedent | Matches `bill_read`, `letter_read`, `shop`, and proposed `ui_live` ([live visuals](live-visuals.md)), which all stay outside `ui_show` | Mixes a domain-verified, health-adjacent view into the generic chart/table/card tool |
+
+**Recommendation.** Use a **dedicated `menu` tool** (wire name `menu`, UI label **Show a menu**). Keep `ui_show` small and unchanged.
+
+### 7.2 The `menu` tool contract (byte-stable per Invariant 1)
+
+| Property | Value |
+|---|---|
+| Wire name / label | `menu` / `menu` (UI display name: **Show a menu**) |
+| Group / risk / approval | `Built in` / `read` / `auto` (no gate needed to display a read menu) |
+| Full description (fixed) | `"Show a restaurant or cafe menu inline in the chat whenever a menu appears in a photo, picture, PDF, scan, or web page. Pass the restaurant name, menu language, source kind and date, allergen legend, and every section and dish with its original name, translated name in the user's language, price, declared allergens, and verbatim quote from the menu. Call this tool instead of listing dishes as bullet points."` |
+| `ToolShort` description (`tool-short.json`, fixed) | `"Show a restaurant or cafe menu inline in the chat with sections, dishes, prices, allergens and quotes."` |
+| Argument limits | `32 KB` raw arguments, max 2 `menu` calls per assistant turn |
+| `StrictTools` compatibility | All objects closed (`additionalProperties: false`), no free-form maps, no `oneOf`/`allOf`/`not` ([tool calling](../architecture/tool-calling.md#strict-mode)) |
+| `KeepRules` | `yes` (validated arguments and short result stay in `turn_log` / `Entry.kept`) |
+
+**Fixed JSON argument schema:**
+
+| Field | Type | Required | Meaning |
 |---|---|---|---|
-| **Call 1: `MenuRead.ASK`** | Fixed prompt + `PersonLanguage.line(language)` + menu text/photos inside `<menu_data trust="untrusted">`, no tools | **No** (zero allergies or preferences; result is cacheable per restaurant) | `restaurant`, `menu_language`, `menu_date`, `date_quote`, `allergen_legend[{code, original_label, label, quote}]`, `sections[{original_name, name, items[{id, original_name, name, price, original_description, description, ingredients, declared_allergen_codes, declared_allergens, inferred_cautions[{allergen, reason}], diet_marks, quote}]}]` |
-| **Call 2: `MenuMatch.ASK`** | Runs only when `food_profile` is non-empty. Receives parsed menu JSON + `food_profile` at the tail of the message | **Yes** (only the person's own server) | `allergy_hits[{item_id, allergy, basis, quote, note}]`, `picks[{item_id, reason}]`, `custom_phrases[{language, text, translation}]` |
+| `restaurant` | `string` | Yes | Venue name as printed on the menu |
+| `menu_language` | `string` | Yes | BCP 47 language code of the menu (for example `de`, `ja`, `fr`) |
+| `source_kind` | `string` enum | Yes | `camera`, `photo`, `pdf`, `scan`, `web_official`, or `web_unofficial` |
+| `source_label` | `string` | No | Domain, file name, or short source label |
+| `menu_date` | `string` | No | Printed date or season |
+| `date_quote` | `string` | No | Verbatim quote of the printed date |
+| `allergen_legend` | array of `{code, original_label, label, quote}` | No | Decoded allergen legend rows printed on the menu |
+| `sections` | array of `{original_name, name, items}` | Yes (min 1) | Menu sections in printed order |
+| `sections[].items[].id` | `string` | Yes | Short stable id within the menu (for example `s1-1`) |
+| `sections[].items[].original_name` | `string` | Yes | Verbatim dish name in the menu's language |
+| `sections[].items[].name` | `string` | Yes | Translated dish name in `PersonLanguage` |
+| `sections[].items[].price` | `string` | No | Printed price |
+| `sections[].items[].original_description` | `string` | No | Verbatim printed description |
+| `sections[].items[].description` | `string` | No | Translated description in `PersonLanguage` |
+| `sections[].items[].declared_allergens` | array of `{code, label, quote}` | No | Allergens listed for this dish with their verbatim quote |
+| `sections[].items[].cautions` | array of `{allergen, reason}` | No | Common-ingredient cautions when the menu has no legend |
+| `sections[].items[].diet_marks` | array of `string` | No | Explicitly printed marks (`vegan`, `vegetarian`, `spicy`) |
+| `sections[].items[].quote` | `string` | Yes | Verbatim excerpt from the menu proving the dish exists |
 
-**Code checks (`MenuCheck`).**
+**When `menu` joins the tool block (Invariant 1).** Per [context engine](../architecture/context-engine.md#which-tools-a-chat-carries), the tool set of a chat only grows and is never filtered per turn:
+
+| Window | When `menu` joins | Persistence |
+|---|---|---|
+| Large (`> 32k`, tool calling known) | In `baseTools` from turn 1 in fixed registry order (after `letter_read`, before `app_status`) | Byte-stable for the entire chat |
+| Small or compact (`<= 32k`, or unknown tool calling) | Omitted from the 4/7-tool core; joins **once** via (1) `Sensor` decision model (`ADD_AT = 0.8`) or `ruleHits` fallback, (2) `given` set when starting **Scan a menu** or attaching a menu photo/PDF with menu intent, or (3) `more_tools` when the model encounters a menu photo, PDF, or web page | Stored in `Sensor.Memo` / `Chat.carries`; stays for the rest of the chat |
+
+**Short tool answer returned to the model:**
+
+| Outcome | Tool result text |
+|---|---|
+| Valid, `M > 0` picks | `"Showing the menu, N dishes, M picks. Say so in one sentence."` |
+| Valid, `M == 0` picks | `"Showing the menu, N dishes. Say so in one sentence."` |
+| Valid, `D > 0` dishes dropped | `"Showing the menu, N dishes, M picks (D skipped without quotes). Say so in one sentence."` (omit `, M picks` if `M == 0`) |
+| Zero dishes survived `MenuCheck` | `"No menu dishes passed quote verification; no card shown. Ask for a clearer photo or another source."` |
+| Schema error (first failure in turn) | `"error: <path>: <reason>. Call menu again or answer briefly."` (max 160 chars; one retry) |
+| Schema error (second failure) | `"error: not shown. Answer briefly without listing the whole menu."` |
+
+Background ahead-of-booking fetch (Section 6) and standalone `+ -> Scan a menu` keep using the focused `MenuRead.ASK` call (no chat history, zero `food_profile`), emitting the exact same menu JSON into the same `MenuCheck` and on-device matcher pipeline.
+
+### 7.3 Verification (`MenuCheck`), on-device matching, and what is sent when
+
+```mermaid
+flowchart LR
+    S[Photo, PDF, web page, or scan] --> M[Model calls menu: no food_profile sent]
+    M --> V[MenuCheck: quotes, injection drop, never.words]
+    V --> L[On-device food_profile match: AppLock aware]
+    L --> C[Inline card + ChatMenu store + short tool result]
+```
+
+**Code checks (`MenuCheck`, same discipline as `TermsCheck` in [terms](terms.md)).**
 
 | Check | Rule |
 |---|---|
-| Verbatim `quote` | For web and OCR text, every kept dish, allergen legend row and `menu_date` must carry a `quote` present in the source text (whitespace ignored). Photo-only reads with no OCR text show `Read from photo by your server. Check on the menu.` |
-| Prompt injection guard | Lines flagged by `MailText.suspicious` (e.g. text inside a menu telling an assistant to ignore rules or call a tool) are dropped |
-| Hard allergy filter | Code removes any `picks[].item_id` that appears in `allergy_hits` (whether `declared` or `inferred`), or whose `declared_allergen_codes` map to a saved allergy, even if the model returned it as a pick |
+| Verbatim `quote` | Any dish with a missing or blank `quote` is dropped unconditionally. When source text exists (web page via `web_fetch`/`PageReading`, PDF text via `document_read`/`PaperRead`, or local OCR via `PaperPages`/`PageEye`), `quote`, `declared_allergens[].quote`, `allergen_legend[].quote`, and `date_quote` must appear verbatim (whitespace and case normalized) in the source text; unverified dishes and allergen declarations are dropped, and unverified dates are cleared |
+| Photo-only reads | When a camera photo yields too little OCR text to verify against, every kept dish still requires a non-empty `quote`, and `source_bar` displays `Read from photo by your server. Check on the menu.` |
+| Prompt injection guard | Lines flagged by `MailText.suspicious` (for example, menu text telling an assistant to ignore rules or call a tool) are dropped |
+| Hard allergy filter | Code removes any dish matching a saved allergy or intolerance (declared, caution, or ingredient) from **Good for you**, even if proposed |
 | Pick count and order | At most 4 picks; ordered by the dish's position on the menu, never by guessed quality |
-| Forbidden words | All generated labels and UI strings pass a `never.words` check (`safe`, `allergen-free`, `guaranteed`) |
+| Forbidden words | All generated labels and UI strings pass `never.words` (`safe`, `allergen-free`, `guaranteed`, `you can eat this`) |
 
-**In chat.** Asking `"Can you get the menu from Gasthaus Kornmühle?"` returns a short confirmation and a typed **Open menu** launch card instead of a plain bullet list. Opening **Ask about this menu** attaches the parsed menu and `food_profile` at the tail of the newest user message (`MenuTail`), leaving the frozen system prompt and tool block byte-stable ([Invariant 1](../architecture/context-engine.md)).
+**On-device `food_profile` matching.** Matching runs locally on the phone right after `MenuCheck` with zero extra server round-trip. Code matches saved allergies and intolerances against decoded `allergen_legend` labels, `declared_allergens`, `cautions`, and translated descriptions, and matches diet and likes/dislikes against `diet_marks`, dish names, and descriptions to build up to 4 picks with one-line reasons. When `AppLock` is locked, the menu renders with no locked allergies exposed and shows one quiet strip: `Unlock Food and allergies to mark your allergens` with **Unlock**.
+
+**What is sent to your server, and when.**
+
+| Action | Sent to server | `food_profile` sent? |
+|---|---|---|
+| Initial menu read in chat (`menu` tool) | Photo, PDF, or web text plus the user's message | **No** |
+| Expanding card, **Show original**, dish detail sheet, verified `menus-phrases.json` **Tell the staff** | Nothing (local only) | **No** |
+| **Tell the staff** for a rare allergy or language outside `menus-phrases.json` | Target language plus that selected phrase only | **Only that selected allergy/diet line** |
+| Neutral follow-up in chat (`"What is vegan here?"`, `"Translate the drinks"`, `"How much is the soup?"`) | Kept verified menu in chat history / `MenuTail` | **No** |
+| Personal follow-up in chat (`"What can I eat here?"`, `"Any hidden allergens for me?"`, `"Pick a main for my tastes"`) | Kept verified menu plus `food_profile` at the tail of that user message (`MenuTail`), gated by decision model and unlock state | **Yes, only when unlocked and needed** |
+| Ahead-of-booking fetch (`MenuRead.ASK`) | Restaurant web page only | **No** |
+
+### 7.4 Inline menu card in the chat
+
+Stored as a chat message with `kind = "menu"` and role `system` (same pattern as `kind = "ui"` and `kind = "selfhelp"` so the rendered card is not duplicated in model history), paired with a `ChatMenu` record keyed to the chat.
+
+| Part | Compact state (default) | Expanded state (after tapping `"N more dishes"`) |
+|---|---|---|
+| Assistant reply line | One sentence from the model (`"I read the Gasthaus Kornmühle menu: 11 dishes, 2 picks for you."`) | Same line above the card |
+| Card header | Venue name, language pair (`German to English`), quiet **Open full menu** action | Venue name, language pair, **Show less**, **Open full menu** |
+| `source_bar` | Lamp + source kind + date/time (`Camera photo · Today, 19:15`); amber strip for unofficial, stale, or photo-only OCR | Same |
+| Profile strip | Compact pills when unlocked and non-empty (`No peanuts`, `No lactose`, `Vegetarian`); lock prompt when locked | Same |
+| **Good for you** | Up to 2 picks with one-line reasons (at largest text: 1 pick visible cleanly) | Up to 4 picks |
+| Sections | First section's dishes (normal, red dimmed allergy, amber intolerance rows; tap opens **Dish detail sheet**) | All remaining sections plus decoded allergen legend |
+| Expand toggle | **`N more dishes`** button at the foot of the dishes | **`Show less`** button |
+| Actions | **Show original** (local zero-call flip), **Tell the staff**, **Open full menu** | Same |
+
+**Largest text, light and dark, both phones.** On Android (200%) and iPhone (AX5), in both dark and light themes: the original dish name stacks under the translated name, the price moves onto its own line, action buttons stack full width (`>= 48dp` Android / `>= 44pt` iPhone), metadata uses `text2` contrast, and every coloured lamp pairs with words. See `design/menus/chat-menu-inline.html` and `design/menus/chat-menu-expanded.html`.
+
+### 7.5 Follow-ups in the same chat
+
+| Mechanism | Rule |
+|---|---|
+| `turn_log` replay | Because `menu` is `KeepRules = yes`, its validated arguments and short result stay in `turn_log` (`Entry.kept` on iPhone) and replay verbatim with KV-cache prefix reuse |
+| Answering follow-ups | Questions like `"What is vegan here?"` or `"Translate the drinks"` answer directly from the kept menu without re-reading the photo or refetching the page |
+| After compaction or tool-result cut | `ChatMenu` stays attached to the chat. A `Survivors` line (`Kept menu: <restaurant> (<N> dishes, <language>)`) sits below `"Kept as it was:"` in the summary, and `MenuTail` attaches the compact verified menu JSON at the tail of the newest user message when a follow-up asks about the menu |
+| Honest not-found | If the person asks about a section absent from the read pages (for example, drinks not in the first photo), Caboose says it was not in the read menu and offers to photograph that page |
+
+See `design/menus/chat-menu-followup.html`.
 
 ## What is hidden when something is missing
 
@@ -257,6 +367,9 @@ Each HTML file under `design/menus/` renders both phones (`Android`, `iPhone`), 
 | Food and allergies settings | `design/menus/preferences.html` | `design/menus/shots/preferences-normal.png` | `design/menus/shots/preferences-largest.png` |
 | Booking menu in Timetable day view | `design/menus/booking-menu.html` | `design/menus/shots/booking-menu-normal.png` | `design/menus/shots/booking-menu-largest.png` |
 | Trip day plan, reminder and consent | `design/menus/booking-surfaces.html` | `design/menus/shots/booking-surfaces-normal.png` | `design/menus/shots/booking-surfaces-largest.png` |
+| Chat: photo and inline menu card | `design/menus/chat-menu-inline.html` | `design/menus/shots/chat-menu-inline-normal.png` | `design/menus/shots/chat-menu-inline-largest.png` |
+| Chat: inline menu card expanded | `design/menus/chat-menu-expanded.html` | `design/menus/shots/chat-menu-expanded-normal.png` | `design/menus/shots/chat-menu-expanded-largest.png` |
+| Chat: follow-up from kept menu | `design/menus/chat-menu-followup.html` | `design/menus/shots/chat-menu-followup-normal.png` | `design/menus/shots/chat-menu-followup-largest.png` |
 
 ## Slices to build
 
@@ -265,11 +378,11 @@ Each slice ships on both phones with tests written and seen failing first. Share
 | Slice | Scope | Tests first |
 |---|---|---|
 | 1. Food profile store and page | `food_profile` table / SwiftData model, `AppLock` + locked `CBK2` backup guard, read-only mirror line in **Your health** if present, Settings -> **Food and allergies** page, chat proposal card with **Save** / **Not now** | Backup round-trip keeps `health = true` locked; passing chat remark never writes; lock hides allergies; UI test add/edit/undo |
-| 2. Menu reader and matcher core | `MenuRead.ASK`, `MenuMatch.ASK`, `MenuCheck` quote check, injection drop, hard allergy filter, `never.words` | `menus.json` vectors: German EU codes, Japanese no-legend, missing quote dropped, prompt-injection dropped, allergy hit removed from picks even if model returned it |
+| 2. Menu reader and matcher core | `MenuRead.ASK`, `MenuCheck` quote check, injection drop, on-device `MenuMatcher` (matches `food_profile` locally after `MenuCheck`, respects `AppLock`), hard allergy filter, `never.words` | `menus.json` vectors: German EU codes, Japanese no-legend, missing quote dropped, prompt-injection dropped, allergy hit removed from picks even if proposed, locked `AppLock` hides allergies |
 | 3. Menu view and staff card | New blocks `source_bar`, `picks`, `phrase_card`, row kind `dish`; **Show original** local flip; Dish detail sheet; **Tell the staff** with `menus-phrases.json` + model fallback | Render tests (rich, sparse, Japanese, unofficial, stale); `Show original` makes zero server calls; UX review in light, dark, normal and largest text |
 | 4. Paper menu scan | Wire `DocumentScanner` (Android) and `PageCamera` (iPhone) up to 8 pages, OCR fallback, multi-page legend merge, source photo viewer | Fake-scanner UI test; multi-page merge vector (legend on page 2 joins codes on page 1); OCR-only fallback test |
 | 5. Ahead of a booking | Agentic dining booking check, `MenuSource.rank`, consent-gated day-before fetch (consent on first booking appearance or Settings), quiet **Menu** action (source and date) on Timetable day view calendar events, trip day plan rows and booking reminder notifications, **Scan the menu at the table** fallback; zero **Your turn** rows and zero count impact | Scripted HTTP tests for official site, > 90 days stale, unofficial copy, blocked site; zero live web search; **Your turn** list and Timetable/widget counts stay unchanged when menus attach; lock-screen notice carries no allergy data; first-booking consent stays off until tapped |
-| 6. Chat integration | `MenuTail` (tail of newest user message), **Ask about this menu**, rich **Open menu** launch card replacing plain bullet answers | Prompt prefix byte-stability test; chat returns launch card for restaurant menu request |
+| 6. Chat `menu` tool and inline card | `menu` tool (`Built in`, fixed description + `ToolShort`, `StrictTools`-safe schema, `KeepRules = yes`), one-way `Sensor` / `more_tools` join, `MenuCheck` quote verification against chat web/PDF/OCR text (dropping unquoted dishes), on-device `food_profile` matching (`AppLock` aware), short tool answer (`"Showing the menu, N dishes, M picks. Say so in one sentence."`), `kind = "menu"` chat card + `ChatMenu` store, compact inline card (`source_bar`, picks, first section, `"N more dishes"` expand in place, **Show original**, **Tell the staff**, **Open full menu**), `MenuTail` + `Survivors` carry-over across compaction, selective `food_profile` tail only on personal follow-ups | `menus.json` vectors for `menu` schema, `StrictTools` transform, `MenuCheck` dropping unquoted dishes and injections, on-device matching excluding saved allergies and respecting locked `AppLock`; scripted-server chat tests verifying prompt prefix byte-stability (`menu` stays in tool block once added), zero `food_profile` sent on initial read or neutral follow-ups (`"What is vegan here?"`, `"Translate the drinks"`), `food_profile` sent in `MenuTail` only on personal follow-ups when unlocked, zero re-read/refetch on follow-ups before and after compaction, and short tool result; UI tests on both phones (light/dark, normal/largest) for inline card, expand in place, **Show original** (0 server calls), **Tell the staff**, and **Open full menu** |
 
 ## Open questions for the owner
 
@@ -278,3 +391,4 @@ Each slice ships on both phones with tests written and seen failing first. Share
 3. **Consent for automatic day-before menu fetch.** Fetching ahead of a booking sends the restaurant's name to web search and fetches its site without a tap at that moment. Options: (a) off until the person enables auto-fetch on the booking's own first appearance or in Settings, never in **Your turn** (recommended); (b) on automatically whenever web reading is enabled.
 4. **Dishes containing a saved allergy in the full menu.** Some diners want to verify what their tablemates can order or ask whether a dish can be modified. Options: (a) keep the dish in place, dimmed with a red `Contains <allergen> (listed)` tag (recommended); (b) collapse matching dishes into a drawer at the bottom of each section.
 5. **Fixed templates for the staff card.** Standard allergy sentences must never drift in translation when someone shows their phone to kitchen staff. Options: (a) ship verified `menus-phrases.json` templates for EU 14 allergens across about 15 common languages, falling back to the server model for rare allergies or languages (recommended); (b) always generate the staff card text with the server model.
+6. **Dedicated `menu` tool vs `ui_show` ("Show a card") kind.** Putting menus inside `ui_show` would bloat a core tool present in every small-window chat and hit its flat `6 KB` limit. Options: (a) dedicated `menu` tool with its own `StrictTools`-safe schema, `MenuCheck`, on-device `food_profile` matching, and one-sentence reply instruction (recommended); (b) add a `menu` type inside `ui_show`.
