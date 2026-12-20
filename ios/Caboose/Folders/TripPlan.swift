@@ -39,7 +39,7 @@ nonisolated struct TripPlan: Sendable {
         guard let a = frame.first, !frame.month else { return TripPhase(name: "", line: "", place: "") }
         let b = frame.last ?? a
         if today < a { let off = today.days(to: a); return TripPhase(name: TripPhase.before, line: off == 1 ? "Starts tomorrow" : "Starts in \(off) days", place: "") }
-        if today > b { return TripPhase(name: TripPhase.after, line: "Ended \(TripFrame.short(b))", place: "") }
+        if today > b { return TripPhase(name: TripPhase.after, line: "", place: "") }
         let n = a.days(to: today) + 1, all = a.days(to: b) + 1
         let i = plan.sections.firstIndex { s in s.days.contains { $0.day == today } }
         let place: String

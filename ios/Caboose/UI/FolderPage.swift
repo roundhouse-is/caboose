@@ -1124,7 +1124,7 @@ struct FolderPage: View {
             default: return 0..<min(2, all.count)
             }
         }()
-        if range.lowerBound > 0 { more(range.lowerBound == 1 ? "Show the day before" : "Show the \(range.lowerBound) days before") }
+        if range.lowerBound > 0 { more(range.lowerBound == 1 ? "Show the other day" : "Show the other \(range.lowerBound) days") }
         ForEach(Array(all.enumerated()).filter { range.contains($0.offset) }, id: \.offset) { i, x in
             if i == range.lowerBound || all[i - 1].section.stop.key != x.section.stop.key {
                 Text(x.section.title).voice(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
@@ -1137,7 +1137,7 @@ struct FolderPage: View {
         }
         if range.upperBound < all.count {
             let n = all.count - range.upperBound
-            more(p.phase.name == TripPhase.after ? "Show the \(all.count) days of the trip" : p.phase.name == TripPhase.during ? (n == 1 ? "Show the day after" : "Show the \(n) days after") : "Show the \(n) more days")
+            more(p.phase.name == TripPhase.after ? "Show the days" : n == 1 ? "Show the other day" : "Show the other \(n) days")
         }
         if acts.calendar, !trip.over(.now) {
             Button("Add the trip to your calendar") { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
