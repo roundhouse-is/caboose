@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop tray and pairing QR (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+
+.pair-grid { display: flex; gap: 24px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.stage {
+  width: 784px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+}
+.stage.big {
+  flex-direction: column;
+  align-items: stretch;
+  font-size: 19px;
+  line-height: 1.28;
+}
+
+.tray {
+  width: 280px;
+  flex: none;
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .tray { width: 100%; }
+
+.pair-win {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.win-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 2px solid var(--text);
+  background: var(--bg);
+}
+.win-title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 20px;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.big .win-title { font-size: 24px; }
+.dots { display: flex; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); border: 1.5px solid var(--edge); }
+
+.win-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.qr-split { display: flex; gap: 14px; align-items: center; }
+.big .qr-split { flex-direction: column; align-items: flex-start; }
+
+.qr-frame {
+  width: 148px;
+  height: 148px;
+  flex: none;
+  background: #fffbf2;
+  border: 2px solid #141412;
+  border-radius: 10px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+}
+.big .qr-frame { width: 168px; height: 168px; }
+.qr-frame svg { width: 100%; height: 100%; display: block; }
+
+.stencil {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.big .stencil { font-size: 14px; letter-spacing: 0.06em; }
+
+.lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.lamp.green { background: var(--lamp-green); }
+.big .lamp { width: 12px; height: 12px; }
+
+.tray-head { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; color: var(--text); }
+.big .tray-head { font-size: 21px; }
+.tray-stat { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; color: var(--text); }
+.big .tray-stat { font-size: 18px; }
+
+.tray-row {
+  padding: 8px 0;
+  border-top: 1.5px solid var(--line);
+  font-size: 13px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tray-row strong { color: var(--text); }
+.big .tray-row { font-size: 17px; }
+
+.sas-box {
+  background: var(--surface-2);
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sas-code {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.big .sas-code { font-size: 20px; }
+.sas-words { font-size: 14px; font-weight: 800; color: var(--text); }
+.big .sas-words { font-size: 18px; }
+
+.meta-line { font-size: 13px; color: var(--text-2); line-height: 1.35; }
+.meta-line strong { color: var(--text); }
+.big .meta-line { font-size: 17px; }
+.mono { font-family: var(--font-mono); font-weight: 700; color: var(--text); }
+
+.btn-row { display: flex; gap: 10px; align-items: stretch; }
+.btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+}
+.btn.main { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.big .btn-row { flex-direction: column-reverse; gap: 8px; }
+.big .btn { min-height: 50px; font-size: 18px; width: 100%; flex: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Desktop tray and pairing</h1>
+    <div class="sub">System tray popover beside QR pairing dialog | Studio PC | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="pair-grid">
+      <figure>
+        <figcaption>Desktop / Dark / Normal</figcaption>
+        <div class="stage" data-theme="dark">
+          <aside class="tray">
+            <div class="tray-head">
+              <span class="lamp green"></span>
+              <span>Caboose Worker</span>
+            </div>
+            <div class="tray-stat">Connected · Maya's Pixel</div>
+            <div class="tray-row">
+              <strong>Connection</strong>
+              <span>Same Wi-Fi · Relay ready</span>
+            </div>
+            <div class="tray-row">
+              <strong>Local model</strong>
+              <span>Medium (M) · Idle (0.3 GB)</span>
+            </div>
+            <div class="tray-row">
+              <strong>Last activity</strong>
+              <span>Read boiler-warranty.pdf · 14:12</span>
+            </div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn main">Open</span>
+            </div>
+          </aside>
+
+          <section class="pair-win">
+            <header class="win-bar">
+              <div class="win-title">Pair your phone</div>
+              <div class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </header>
+            <div class="win-body">
+              <div class="qr-split">
+                <div class="qr-frame" aria-label="Sample pairing QR code">
+                  <svg viewBox="0 0 21 21" fill="#141412" shape-rendering="crispEdges">
+                    <path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z"/>
+                    <path d="M14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3z"/>
+                    <path d="M0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z"/>
+                    <path d="M9 0h2v1H9zM12 0h1v2h-1zM8 2h2v1H8zM11 2h2v2h-2zM9 4h1v2H9zM11 5h2v1h-2z"/>
+                    <path d="M0 8h2v2H0zM3 8h1v1H3zM5 8h2v2H5zM1 10h2v2H1zM4 11h2v1H4z"/>
+                    <path d="M8 7h2v2H8zM11 7h1v3h-1zM13 8h3v1h-3zM17 8h2v2h-2zM20 8h1v3h-1z"/>
+                    <path d="M8 10h2v2H8zM12 11h2v2h-2zM15 10h2v1h-2zM18 11h2v2h-2zM9 13h2v2H9z"/>
+                    <path d="M12 14h1v2h-1zM14 13h2v2h-2zM17 14h1v3h-1zM19 14h2v2h-2z"/>
+                    <path d="M8 16h2v1H8zM11 17h3v2h-3zM15 17h1v2h-1zM18 18h3v3h-3zM8 19h2v2H8zM12 20h3v1h-3zM16 20h1v1h-1z"/>
+                  </svg>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+                  <div class="stencil">Scan in Caboose</div>
+                  <p class="meta-line">Open <strong>Settings, Connections, Pair a computer</strong> on your phone and point it here.</p>
+                  <p class="meta-line">Code valid for <strong>14:20</strong></p>
+                  <p class="meta-line">Manual code:<br><span class="mono">TND-4F9K-22XQ-8N3P</span></p>
+                </div>
+              </div>
+              <div class="sas-box">
+                <div class="stencil">Check this code matches your phone</div>
+                <div class="sas-code">k4m9 p2vx 7qnw 3tbr</div>
+                <div class="sas-words">cedar · harbor · lantern</div>
+              </div>
+              <p class="meta-line">End-to-end encrypted. Relay sees connection timing only, never messages or files.</p>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Confirm phone</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Desktop / Light / Normal</figcaption>
+        <div class="stage" data-theme="light">
+          <aside class="tray">
+            <div class="tray-head">
+              <span class="lamp green"></span>
+              <span>Caboose Worker</span>
+            </div>
+            <div class="tray-stat">Connected · Maya's Pixel</div>
+            <div class="tray-row">
+              <strong>Connection</strong>
+              <span>Same Wi-Fi · Relay ready</span>
+            </div>
+            <div class="tray-row">
+              <strong>Local model</strong>
+              <span>Medium (M) · Idle (0.3 GB)</span>
+            </div>
+            <div class="tray-row">
+              <strong>Last activity</strong>
+              <span>Read boiler-warranty.pdf · 14:12</span>
+            </div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn main">Open</span>
+            </div>
+          </aside>
+
+          <section class="pair-win">
+            <header class="win-bar">
+              <div class="win-title">Pair your phone</div>
+              <div class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </header>
+            <div class="win-body">
+              <div class="qr-split">
+                <div class="qr-frame" aria-label="Sample pairing QR code">
+                  <svg viewBox="0 0 21 21" fill="#141412" shape-rendering="crispEdges">
+                    <path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z"/>
+                    <path d="M14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3z"/>
+                    <path d="M0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z"/>
+                    <path d="M9 0h2v1H9zM12 0h1v2h-1zM8 2h2v1H8zM11 2h2v2h-2zM9 4h1v2H9zM11 5h2v1h-2z"/>
+                    <path d="M0 8h2v2H0zM3 8h1v1H3zM5 8h2v2H5zM1 10h2v2H1zM4 11h2v1H4z"/>
+                    <path d="M8 7h2v2H8zM11 7h1v3h-1zM13 8h3v1h-3zM17 8h2v2h-2zM20 8h1v3h-1z"/>
+                    <path d="M8 10h2v2H8zM12 11h2v2h-2zM15 10h2v1h-2zM18 11h2v2h-2zM9 13h2v2H9z"/>
+                    <path d="M12 14h1v2h-1zM14 13h2v2h-2zM17 14h1v3h-1zM19 14h2v2h-2z"/>
+                    <path d="M8 16h2v1H8zM11 17h3v2h-3zM15 17h1v2h-1zM18 18h3v3h-3zM8 19h2v2H8zM12 20h3v1h-3zM16 20h1v1h-1z"/>
+                  </svg>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:0;">
+                  <div class="stencil">Scan in Caboose</div>
+                  <p class="meta-line">Open <strong>Settings, Connections, Pair a computer</strong> on your phone and point it here.</p>
+                  <p class="meta-line">Code valid for <strong>14:20</strong></p>
+                  <p class="meta-line">Manual code:<br><span class="mono">TND-4F9K-22XQ-8N3P</span></p>
+                </div>
+              </div>
+              <div class="sas-box">
+                <div class="stencil">Check this code matches your phone</div>
+                <div class="sas-code">k4m9 p2vx 7qnw 3tbr</div>
+                <div class="sas-words">cedar · harbor · lantern</div>
+              </div>
+              <p class="meta-line">End-to-end encrypted. Relay sees connection timing only, never messages or files.</p>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Confirm phone</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (zoomed desktop view)</div>
+    <div class="pair-grid">
+      <figure>
+        <figcaption>Desktop / Dark / Largest</figcaption>
+        <div class="stage big" data-theme="dark">
+          <aside class="tray">
+            <div class="tray-head">
+              <span class="lamp green"></span>
+              <span>Caboose Worker</span>
+            </div>
+            <div class="tray-stat">Connected · Maya's Pixel · Same Wi-Fi</div>
+            <div class="tray-row">
+              <strong>Local model</strong>
+              <span>Medium (M) · Idle (0.3 GB)</span>
+            </div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn main">Open</span>
+            </div>
+          </aside>
+
+          <section class="pair-win">
+            <header class="win-bar">
+              <div class="win-title">Pair your phone</div>
+              <div class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </header>
+            <div class="win-body">
+              <div class="qr-split">
+                <div class="qr-frame" aria-label="Sample pairing QR code">
+                  <svg viewBox="0 0 21 21" fill="#141412" shape-rendering="crispEdges">
+                    <path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z"/>
+                    <path d="M14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3z"/>
+                    <path d="M0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z"/>
+                    <path d="M9 0h2v1H9zM12 0h1v2h-1zM8 2h2v1H8zM11 2h2v2h-2zM9 4h1v2H9zM11 5h2v1h-2z"/>
+                    <path d="M0 8h2v2H0zM3 8h1v1H3zM5 8h2v2H5zM1 10h2v2H1zM4 11h2v1H4z"/>
+                    <path d="M8 7h2v2H8zM11 7h1v3h-1zM13 8h3v1h-3zM17 8h2v2h-2zM20 8h1v3h-1z"/>
+                    <path d="M8 10h2v2H8zM12 11h2v2h-2zM15 10h2v1h-2zM18 11h2v2h-2zM9 13h2v2H9z"/>
+                    <path d="M12 14h1v2h-1zM14 13h2v2h-2zM17 14h1v3h-1zM19 14h2v2h-2z"/>
+                    <path d="M8 16h2v1H8zM11 17h3v2h-3zM15 17h1v2h-1zM18 18h3v3h-3zM8 19h2v2H8zM12 20h3v1h-3zM16 20h1v1h-1z"/>
+                  </svg>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div class="stencil">Scan in Caboose</div>
+                  <p class="meta-line">Valid for <strong>14:20</strong></p>
+                  <p class="meta-line">Manual code: <span class="mono">TND-4F9K-22XQ-8N3P</span></p>
+                </div>
+              </div>
+              <div class="sas-box">
+                <div class="stencil">Match code on your phone</div>
+                <div class="sas-code">k4m9 p2vx 7qnw 3tbr</div>
+                <div class="sas-words">cedar · harbor · lantern</div>
+              </div>
+              <p class="meta-line">End-to-end encrypted. Relay sees timing only.</p>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Confirm phone</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Desktop / Light / Largest</figcaption>
+        <div class="stage big" data-theme="light">
+          <aside class="tray">
+            <div class="tray-head">
+              <span class="lamp green"></span>
+              <span>Caboose Worker</span>
+            </div>
+            <div class="tray-stat">Connected · Maya's Pixel · Same Wi-Fi</div>
+            <div class="tray-row">
+              <strong>Local model</strong>
+              <span>Medium (M) · Idle (0.3 GB)</span>
+            </div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn main">Open</span>
+            </div>
+          </aside>
+
+          <section class="pair-win">
+            <header class="win-bar">
+              <div class="win-title">Pair your phone</div>
+              <div class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+            </header>
+            <div class="win-body">
+              <div class="qr-split">
+                <div class="qr-frame" aria-label="Sample pairing QR code">
+                  <svg viewBox="0 0 21 21" fill="#141412" shape-rendering="crispEdges">
+                    <path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z"/>
+                    <path d="M14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3z"/>
+                    <path d="M0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z"/>
+                    <path d="M9 0h2v1H9zM12 0h1v2h-1zM8 2h2v1H8zM11 2h2v2h-2zM9 4h1v2H9zM11 5h2v1h-2z"/>
+                    <path d="M0 8h2v2H0zM3 8h1v1H3zM5 8h2v2H5zM1 10h2v2H1zM4 11h2v1H4z"/>
+                    <path d="M8 7h2v2H8zM11 7h1v3h-1zM13 8h3v1h-3zM17 8h2v2h-2zM20 8h1v3h-1z"/>
+                    <path d="M8 10h2v2H8zM12 11h2v2h-2zM15 10h2v1h-2zM18 11h2v2h-2zM9 13h2v2H9z"/>
+                    <path d="M12 14h1v2h-1zM14 13h2v2h-2zM17 14h1v3h-1zM19 14h2v2h-2z"/>
+                    <path d="M8 16h2v1H8zM11 17h3v2h-3zM15 17h1v2h-1zM18 18h3v3h-3zM8 19h2v2H8zM12 20h3v1h-3zM16 20h1v1h-1z"/>
+                  </svg>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;">
+                  <div class="stencil">Scan in Caboose</div>
+                  <p class="meta-line">Valid for <strong>14:20</strong></p>
+                  <p class="meta-line">Manual code: <span class="mono">TND-4F9K-22XQ-8N3P</span></p>
+                </div>
+              </div>
+              <div class="sas-box">
+                <div class="stencil">Match code on your phone</div>
+                <div class="sas-code">k4m9 p2vx 7qnw 3tbr</div>
+                <div class="sas-words">cedar · harbor · lantern</div>
+              </div>
+              <p class="meta-line">End-to-end encrypted. Relay sees timing only.</p>
+              <div class="btn-row">
+                <span class="btn">Cancel</span>
+                <span class="btn main">Confirm phone</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

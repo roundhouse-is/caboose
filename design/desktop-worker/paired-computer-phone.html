@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paired computer (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --red-bg: #311914;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --red-bg: #f3d9ce;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 960px; font-size: 20px; line-height: 1.26; }
+
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.bar-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 22px;
+  line-height: 1.05;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios .bar-title {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 18px;
+  text-transform: none;
+  text-align: center;
+}
+.big .bar-title { font-size: 24px; }
+.big.ios .bar-title { font-size: 22px; }
+.bar-spacer { width: 44px; flex: none; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .screen { padding: 10px 12px; gap: 9px; }
+
+.stencil {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.big .stencil { font-size: 14px; letter-spacing: 0.07em; }
+
+.lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.lamp.green { background: var(--lamp-green); }
+.lamp.off { background: transparent; border: 2px solid var(--edge); }
+.big .lamp { width: 12px; height: 12px; }
+
+.status-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--green-bg);
+  border: 2px solid var(--lamp-green);
+}
+.status-bar .lamp { margin-top: 5px; }
+.status-main { font-size: 15px; font-weight: 800; color: var(--text); }
+.status-sub { font-size: 13px; color: var(--text-2); margin-top: 1px; }
+.big .status-main { font-size: 19px; }
+.big .status-sub { font-size: 16px; }
+
+.card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.big .card { padding: 10px 11px; gap: 5px; }
+
+.item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1.5px solid var(--line);
+}
+.item-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.item-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.item-title { font-size: 15px; font-weight: 800; color: var(--text); }
+.item-sub { font-size: 13px; color: var(--text-2); line-height: 1.3; }
+.state-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  white-space: nowrap;
+  flex: none;
+}
+.big .item-row { flex-direction: column; align-items: flex-start; gap: 4px; padding: 7px 0; }
+.big .item-title { font-size: 19px; }
+.big .item-sub { font-size: 16px; }
+.big .state-tag { font-size: 14px; }
+
+.mono { font-family: var(--font-mono); font-size: 13px; color: var(--text); }
+.big .mono { font-size: 16px; }
+
+.note-line { font-size: 13px; color: var(--text-2); line-height: 1.35; }
+.big .note-line { font-size: 16px; line-height: 1.28; }
+
+.pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.big .pill { font-size: 15px; padding: 4px 10px; }
+
+.btn-row { display: flex; gap: 10px; align-items: stretch; }
+.btn {
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+}
+.btn.danger { border-color: var(--accent); color: var(--accent-text); }
+.big .btn-row { flex-direction: column; gap: 8px; }
+.big .btn { min-height: 50px; font-size: 18px; width: 100%; flex: none; }
+
+.home-ind {
+  flex: none;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.home-ind::after { content: ""; width: 112px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::after { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Paired computer</h1>
+    <div class="sub">Settings, Connections | Studio PC status and allowed tools | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Same Wi-Fi</div>
+                <div class="status-sub">Relay ready when you leave home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model on this computer</div>
+              <div class="item-main">
+                <div class="item-title">Medium (M) · Ready</div>
+                <div class="item-sub">Measured 42 tok/s · Fits in graphics memory</div>
+              </div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">Documents/House, Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf · Ask each time</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Turned off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Tool switches live on Studio PC. Turning a switch off there stops the tool here right away.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Same Wi-Fi</div>
+                <div class="status-sub">Relay ready when you leave home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model on this computer</div>
+              <div class="item-main">
+                <div class="item-title">Medium (M) · Ready</div>
+                <div class="item-sub">Measured 42 tok/s · Fits in graphics memory</div>
+              </div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">Documents/House, Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf · Ask each time</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Turned off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Tool switches live on Studio PC. Turning a switch off there stops the tool here right away.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Same Wi-Fi</div>
+                <div class="status-sub">Relay ready when you leave home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model on this computer</div>
+              <div class="item-main">
+                <div class="item-title">Medium (M) · Ready</div>
+                <div class="item-sub">Measured 42 tok/s · Fits in graphics memory</div>
+              </div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">Documents/House, Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf · Ask each time</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Turned off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Tool switches live on Studio PC. Turning a switch off there stops the tool here right away.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Same Wi-Fi</div>
+                <div class="status-sub">Relay ready when you leave home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model on this computer</div>
+              <div class="item-main">
+                <div class="item-title">Medium (M) · Ready</div>
+                <div class="item-sub">Measured 42 tok/s · Fits in graphics memory</div>
+              </div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">Documents/House, Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf · Ask each time</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Turned off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Tool switches live on Studio PC. Turning a switch off there stops the tool here right away.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (200% Android, AX5 iPhone)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Wi-Fi</div>
+                <div class="status-sub">Relay ready away from home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model</div>
+              <div class="item-title">Medium (M) · Ready</div>
+              <div class="item-sub">42 tok/s · Fits in GPU</div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">2 folders</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Switches live on Studio PC.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Wi-Fi</div>
+                <div class="status-sub">Relay ready away from home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model</div>
+              <div class="item-title">Medium (M) · Ready</div>
+              <div class="item-sub">42 tok/s · Fits in GPU</div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">2 folders</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Switches live on Studio PC.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Wi-Fi</div>
+                <div class="status-sub">Relay ready away from home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model</div>
+              <div class="item-title">Medium (M) · Ready</div>
+              <div class="item-sub">42 tok/s · Fits in GPU</div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">2 folders</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Switches live on Studio PC.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">Studio PC</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="status-bar">
+              <span class="lamp green"></span>
+              <div>
+                <div class="status-main">Connected · Wi-Fi</div>
+                <div class="status-sub">Relay ready away from home.</div>
+              </div>
+            </div>
+            <section class="card">
+              <div class="stencil">Model</div>
+              <div class="item-title">Medium (M) · Ready</div>
+              <div class="item-sub">42 tok/s · Fits in GPU</div>
+              <div class="pill-row">
+                <span class="pill">Chat</span>
+                <span class="pill">Photos</span>
+                <span class="pill">Tools</span>
+              </div>
+            </section>
+            <section class="card">
+              <div class="stencil">Allowed tools</div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Files</div>
+                  <div class="item-sub">2 folders</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Terminal</div>
+                  <div class="item-sub">Projects/invoice-pdf</div>
+                </div>
+                <span class="state-tag"><span class="lamp green"></span>Ask</span>
+              </div>
+              <div class="item-row">
+                <div class="item-main">
+                  <div class="item-title">Browser</div>
+                  <div class="item-sub">Off on Studio PC</div>
+                </div>
+                <span class="state-tag"><span class="lamp off"></span>Off</span>
+              </div>
+            </section>
+            <p class="note-line">Switches live on Studio PC.</p>
+            <div style="flex:1"></div>
+            <div class="btn-row">
+              <span class="btn">Pause</span>
+              <span class="btn danger">Unpair</span>
+            </div>
+          </div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

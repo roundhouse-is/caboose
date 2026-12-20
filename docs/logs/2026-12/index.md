@@ -82,3 +82,4 @@ Entries from December 2026.
 - [Google ML Kit Document Scanner on Android](20-android-document-scanner.md)
 - [The look of terms and talking with them](20-terms-look.md)
 - [Restaurant and cafe menus](20-menus.md)
+- [Paired desktop worker](20-desktop-worker.md)
