@@ -26,7 +26,7 @@ A bill with a payment code needs no server. A bill with only words is read on th
 
 | Word beside a line | Meaning |
 |---|---|
-| **From the code** | It stands in the payment code of the bill |
+| **Read from the QR code** | It stands in the payment code of the bill |
 | **Number checks out** | The check digits of the number are right, including the Inland Revenue sum of a New Zealand account. That finds a misread digit. It does not say whose account it is |
 | **Adds up** | The lines of the bill add up to the amount, or it stands there twice |
 | **Compare**, amber | Only you can confirm it. The same line of your bill is shown under it. On a BPAY bill the reference says **Compare with the bill**: no public check exists for it |

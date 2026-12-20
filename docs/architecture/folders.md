@@ -343,7 +343,7 @@ A paper the person put in is no stranger's ask, so neither is marked **New. Chec
 | Part | Rule |
 |---|---|
 | Name | The payee, when the folder still has the app's first name "New folder" and the person gave none |
-| Where it stands | Drawn by the app from the newest bill: "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec." It names no step, since **Your turn** under it does. No model sentence is asked for, since one could promise an answer that no bill brings (`FolderBill.drawn`). A folder that also reads mail shows the model's sentence when there is one, and this sentence while there is none |
+| Where it stands | Drawn by the app from the newest bill (`FolderBill.line`): "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec." The card in a chat carries it. On the page (`FolderBill.page`) it is left out while the bill's step is open, since **Your turn** under it says the same; only "The pay-by day is counted from the date of the bill." stays when it was. No model sentence is asked for, since one could promise an answer that no bill brings (`FolderBill.drawn`). A folder that also reads mail shows the model's sentence when there is one, and this sentence while there is none |
 | Mail line | Neither **Look now** nor **Connect mail**: nothing is looked for |
 
 An account is never one of the numbers on top, in any folder, see [Row kinds](#row-kinds). The cases are under `folders` in `bills.json`, read by `FolderBillTest` and `FolderBillTests` on the iPhone. See [Your bills](../design/bills-folder.md).
@@ -368,6 +368,49 @@ An account is never one of the numbers on top, in any folder, see [Row kinds](#r
 | Warnings | `RowKinds.warnings`: an account read as **New. Check it** that is not the sure account before it, ignoring spaces, puts "New account. Check before paying." in amber under **Where it stands**, above the numbers. A first account, the same account written another way, or one the person said is right, says nothing |
 
 The table and the cases are in `recipes.json`, read by `RowKindsTest` and `RowKindsTests` on the iPhone.
+
+## Recipes
+
+A folder may keep a **recipe**: which blocks it has, in order, and how each groups, sorts and shows its rows. `Recipes` (Android `folders/Recipes.kt`, iPhone `Folders/Recipes.swift`) holds the block catalogue and checks a recipe as data. It is kept as text in `recipe` on the folder and drawn the same way on every visit. A model may propose one; it never draws one.
+
+| Check | Fails with |
+|---|---|
+| Text that is not JSON, or a key beside `v` and `blocks` | `not_json`, `setting` |
+| `v` other than 1, no blocks, more than 20 | `version`, `empty`, `number` |
+| A block not in the catalogue, or a setting it does not take: a colour, a title, markup | `block`, `setting` |
+| A row kind or field not in [Row kinds](#row-kinds), fields without their kind | `kind`, `field` |
+| A field moved towards more, or one that is `never` | `raised` |
+| An action, grouping rule, sort, section, date field or period not in its fixed list | `action`, `group`, `sort`, `section`, `date`, `period` |
+| A count outside 1 to 20, or 3 for `due`; a block other than `section`, `row` or `group` twice | `number`, `twice` |
+
+| Block | Settings |
+|---|---|
+| `summary` | `keys` |
+| `turn`, `steps`, `papers`, `mails`, `status` | none |
+| `due` | `date`, `show` |
+| `section` | `of` or `by`, `group`, `rows`, `sort`, `show`, `fields` |
+| `row` | `rows`, `fields` |
+| `group` | `rule` |
+| `totals` | `period` |
+| `details` | `fields` |
+| `timeline` | `show` |
+| `actions` | `actions`, each with its own gate in code |
+
+A recipe holds no words: a section's heading is the app's, for one of the fixed sections. A recipe that fails, or a kept one that a later check refuses, draws the general folder. The catalogue, the lists, the built-in recipes and the cases are in `recipes.json`, read by `RecipesTest` and `RecipesTests` on the iPhone.
+
+### Your bills
+
+The first built-in recipe, kind `bills`, started by a tap on step 1 of New folder: `due` by pay-by day, `totals` by month, a `section` of cases by category with rows of kind `bill`, a `section` of subscriptions, `papers` and `mails`. It has no `summary` and no `turn`, so **To pay next** is the top of the page and nothing on it repeats a step. `BillCases` makes one case per bill of the folder (each step from [a paper that is a bill](#a-paper-that-is-a-bill)):
+
+| Part | Rule |
+|---|---|
+| State | Open more than 3 days ahead: "To pay". 3 days or fewer: amber "Due Mon 21 Dec", "Due today". After the day: red "Late, 4 days". Its step done: green "Paid 18 Dec, you said" |
+| Row | Name, amount, "Pay by Wed 30 Dec" or "No pay-by day", state. A screen reader reads it as one sentence, the state before the amount |
+| Order | Open cases by pay-by day, those without one after them, then the paid ones, newest first |
+| To pay next | Open cases with a day, soonest first, late ones too, three at most. A section below leaves them out, so each case stands once on the page |
+| Case page | Amount, pay-by day, state, paid to with the account and reference, each with **Copy**, the paper it came from. **Pay** opens the [bill card](bills.md) of that paper. **Paid** ends the step, with **Undo** |
+
+Until sections and totals are built, the cases stand under one heading, **Bills**. A bill scanned or shared in a chat goes into Your bills by itself once there is one, with **Undo** and **Not a bill** on its card; before that the card offers **Start Your bills**. The cases are under `cases` in `bills.json`, read by `BillCasesTest` and `BillCasesTests` on the iPhone. See [Your bills](../design/bills-folder.md).
 
 ## Many mails
 
@@ -435,7 +478,7 @@ A request that failed leaves its mails unread. The page says so and offers to tr
 
 ## Storage
 
-Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboose.db`, the last three deleted with their folder. They hold the plain words of mails and [papers](#papers), booking data and the names of files. A folder also has a `kind`: blank for an ordinary folder, `health` for **Your health**. Medicines, diagnoses and the practice are entries of the health folder with their own JSON in `plan` (`MedicineInfo`, `DiagnosisInfo`, `PracticeInfo`), read only by its parts; `FolderState` leaves them out of the timeline, the next step, the numbers and the sentences. An entry read from a paper waits with `doubt = awaits` until the person taps **Keep**, and `FolderTold.health` names the papers already read for them. `HealthOrders` counts the day a medicine runs out, its order day and its two reminders; `HealthRead` holds the fixed reading instructions and the checks of what a paper says. A locked health folder gives nothing to a page or a chat before the screen lock unlocks it, and asks again after five minutes away. `folder_filed` holds the copies in the [drive](#filed-in-the-drive) and no words. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`, version 18 `data`, `filesAt`, `plan` and the table of files, version 19 `paper`, `part`, `file`, `filed` and the table of copies, version 20 `auto` on `folder_mails`, version 21 `given` on `folders`, version 22 `kind` on `folders`, version 24 `reply` and `options` on `folder_entries`, version 26 `place` on `folder_entries`, and version 31 `trip` on `folders`. They are in a backup only when it is locked, with closed folders and without offers. The files that the person put in are in it as well. Those of mails are fetched from the mailbox again and not read twice. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
+Tables `folders`, `folder_mails`, `folder_entries` and `folder_files` in `caboose.db`, the last three deleted with their folder. They hold the plain words of mails and [papers](#papers), booking data and the names of files. A folder also has a `kind`: blank for an ordinary folder, `health` for **Your health**. Medicines, diagnoses and the practice are entries of the health folder with their own JSON in `plan` (`MedicineInfo`, `DiagnosisInfo`, `PracticeInfo`), read only by its parts; `FolderState` leaves them out of the timeline, the next step, the numbers and the sentences. An entry read from a paper waits with `doubt = awaits` until the person taps **Keep**, and `FolderTold.health` names the papers already read for them. `HealthOrders` counts the day a medicine runs out, its order day and its two reminders; `HealthRead` holds the fixed reading instructions and the checks of what a paper says. A locked health folder gives nothing to a page or a chat before the screen lock unlocks it, and asks again after five minutes away. `folder_filed` holds the copies in the [drive](#filed-in-the-drive) and no words. Version 16 of the database added `seenAt`, `foundAt`, `fix`, `fixedAt` and `was`, version 17 `told`, version 18 `data`, `filesAt`, `plan` and the table of files, version 19 `paper`, `part`, `file`, `filed` and the table of copies, version 20 `auto` on `folder_mails`, version 21 `given` on `folders`, version 22 `kind` on `folders`, version 24 `reply` and `options` on `folder_entries`, version 26 `place` on `folder_entries`, version 31 `trip` and version 32 `recipe` on `folders`. They are in a backup only when it is locked, with closed folders and without offers. The files that the person put in are in it as well. Those of mails are fetched from the mailbox again and not read twice. A restore puts them in place of those on the phone with the same ids, because a card in a chat names its folder by one. A deleted folder is marked and then removed when its page is left, or at the next start.
 
 ## On iPhone
 

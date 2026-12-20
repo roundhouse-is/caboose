@@ -281,7 +281,7 @@ Bills, cases and subscriptions stay on the phone, in the folder's entries, and i
 | Slice | What | Needs |
 |---|---|---|
 | 1. A bill folder that is not generic | A folder made from a bill: named after the payee, the pay-by day as an entry with its reminder, no mail line without a mailbox, no model sentence that a bill cannot hold, account out of the summary chips. Fixes what the owner saw, before anything below | Folder page, bill reading |
-| 2. Your bills and the case | Start by a tap, bills from scans and shares kept by themselves, one case per bill, row and case page, **Pay** through the bill card, **Paid** | Slice 1, Pay a bill |
+| 2. Your bills and the case | Start by a tap, bills from scans and shares kept by themselves, one case per bill, row and case page, **Pay** through the bill card, **Paid**. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 1, Pay a bill |
 | 3. Reminders join their invoice | The matching table, the sum check, Compare, states Reminder, Final notice, Collector, Late, the notices | Slice 2 |
 | 4. Sections and totals | Decision model question, the fallback rule, Move to another section, the month line | Slice 2 |
 | 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching | Slices 3 and 4 |

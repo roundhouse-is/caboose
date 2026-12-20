@@ -26,7 +26,7 @@ It reads codes on German, Austrian, other euro, Swiss, Slovak and Indian UPI bil
 
 | On the card | Meaning |
 |---|---|
-| **From the code** | The payment code says so |
+| **Read from the QR code** | The payment code says so |
 | **Number checks out** | The check sum of the account is right, including the Inland Revenue sum of a New Zealand account. It does not say whose account it is |
 | **Adds up** | Net and tax give this amount |
 | Amber, **Compare** | Nothing proves it. The place on your bill is shown beside it. Tap **They match** when you have compared. A BPAY reference says **Compare with the bill** because it has no public check |

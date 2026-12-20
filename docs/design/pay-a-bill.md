@@ -68,7 +68,7 @@ No payment link works in every country. The closest thing is **sharing the bill 
 | Due date | A real date, not more than a year away | It is written as "14 days" |
 | Payee | Same words in the code and on the page | It comes only from words |
 
-A field from a code is marked **From the code**, a field with a right check sum **Number checks out**, every other one **Compare**, beside a cut-out of the bill. A check sum finds a misread digit. It does not say whose account it is.
+A field from a code is said once above the fields, as **Read from the QR code**, a field with a right check sum **Number checks out**, every other one **Compare**, beside a cut-out of the bill. A check sum finds a misread digit. It does not say whose account it is.
 
 ### Bills without a code
 
