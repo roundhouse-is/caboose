@@ -87,6 +87,8 @@ enum ManyWords {
 
 /// The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it.
 struct FolderSummary: View {
+    /// The size of body text at this text size, so that a number in a chip can be set in the bold face of the same font. `.bold()` does not change the app's own face.
+    @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
     let said: String?, numbers: [FolderEntry], threads: [Conversation], papers: Int, reading: Bool
     /// Puts a number right, as the menu of a row does. A number on top is in no list. Nil in a closed folder.
     var fix: ((FolderEntry) -> Void)?
@@ -108,7 +110,7 @@ struct FolderSummary: View {
                     }
                 }
                 let key = ManyWords.key(numbers)
-                if !key.isEmpty { VStack(alignment: .leading, spacing: 8) { ForEach(key) { number($0) } } }
+                if !key.isEmpty { Wrap(gap: 8) { ForEach(key) { number($0) } } }
                 Text(ManyWords.facts(threads, papers: papers)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if reading { Text("Caboose is still reading these mails.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
@@ -123,19 +125,22 @@ struct FolderSummary: View {
             copied = e.id
             AccessibilityNotification.Announcement("Copied").post()
         }
-        // Its name, the number, and Tap to copy, as a number of the list says it.
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(label).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Text(e.value).voice(.strong).fixedSize(horizontal: false, vertical: true)
-            Text(copied == e.id ? "Copied" : "Tap to copy").voice(.small, Ink.soft)
+        let text = (Text(copied == e.id ? "Copied " : "\(label) ") + Text(e.value).font(Voice.strong.font(body17))).voice(.body).multilineTextAlignment(.leading)
+        // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
+        return ViewThatFits(in: .horizontal) {
+            chip(text.fixedSize(horizontal: true, vertical: false), corner: 24)
+            chip(text.fixedSize(horizontal: false, vertical: true), corner: 10)
         }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // A tap copies and a long press puts it right. A button would copy as well when the long press ends.
         .onTapGesture(perform: copy).onLongPressGesture { fix?(e) }
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel(copied == e.id ? "Copied, \(label) \(e.value)" : "\(label) \(e.value)").accessibilityHint("Copies it")
         .accessibilityAction { copy() }
         .accessibilityActions { if let fix { Button("Not right") { fix(e) } } }
+    }
+    private func chip(_ text: some View, corner: CGFloat) -> some View {
+        text.padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+            .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.rect(cornerRadius: corner, style: .circular))
     }
 }
 
@@ -310,7 +315,8 @@ struct ConversationPage: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(mine) { paperButton($0.paper, $0.again) }
                     if m.why == .unreadable { EmptyView() } else {
-                        MailLookView(mail: m, entries: (app.store.folder(folder)?.entries ?? []).filter { $0.mail == m.id }, quote: m.id == target ? quote : "", own: MailBody.split(MailBody.reflow(m.text), earlier: earlier.map(\.text)).own) { mark in
+                        let split = MailBody.split(MailBody.reflow(m.text), earlier: earlier.map(\.text))
+                        MailLookView(mail: m, entries: (app.store.folder(folder)?.entries ?? []).filter { $0.mail == m.id }, quote: m.id == target ? quote : "", own: split.own, quoted: split.quoted) { mark in
                             MailWords(text: m.text, earlier: earlier.map(\.text), quote: mark)
                         }
                     }
@@ -365,16 +371,34 @@ struct MailWords: View {
         let hit = !quote.isEmpty && FolderCheck.find(s.own, quote) == nil && FolderCheck.find(s.quoted, quote) != nil, shows = more ?? hit
         VStack(alignment: .leading, spacing: 10) {
             if !found { Text("The sentence of this entry is not in the mail: \"\(quote)\"").voice(.body, Ink.amberText) }
-            blocks(s.own.isBlank ? "This mail has no text." : s.own)
+            MailBlocks(text: s.own.isBlank ? "This mail has no text." : s.own, quote: quote)
             if !s.quoted.isEmpty {
                 Button(shows ? "Hide quoted text" : "Show quoted text") { more = !shows }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 44)
-                if shows { blocks(s.quoted) }
+                if shows { MailBlocks(text: s.quoted, quote: quote) }
             }
         }
         .textSelection(.enabled)
     }
-    /// Plain lines, and runs of `>` lines as a quote with a bar at the side.
-    private func blocks(_ text: String) -> some View {
+}
+
+/// The history a reply carries, folded behind **Show quoted text**. `quote` opens it and is marked.
+struct QuotedHistory: View {
+    let quoted: String, quote: String, own: String
+    @State private var more: Bool?
+    private var hit: Bool { !quote.isEmpty && FolderCheck.find(own, quote) == nil && FolderCheck.find(quoted, quote) != nil }
+    var body: some View {
+        let shows = more ?? hit
+        VStack(alignment: .leading, spacing: 10) {
+            Button(shows ? "Hide quoted text" : "Show quoted text") { more = !shows }.buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 44)
+            if shows { MailBlocks(text: quoted, quote: quote) }
+        }
+    }
+}
+
+/// Plain lines, and runs of `>` lines as a quote with a bar at the side. `quote` is marked.
+struct MailBlocks: View {
+    let text: String, quote: String
+    var body: some View {
         var parts: [(quoted: Bool, text: String)] = []
         for l in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let q = MailBody.quoted(l), body = q ? String(l.drop { $0 == ">" || $0 == " " || $0 == "\t" }) : String(l)

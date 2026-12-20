@@ -139,16 +139,13 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
         if (key.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             key.forEach { e ->
                 val label = FolderWords.label(e)
-                // A label, the value and how to copy it: three lines, so a block and not a pill, like the account rows.
-                val shape = RoundedCornerShape(10.dp)
+                // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
+                var lines by remember(e.id) { mutableIntStateOf(1) }
+                val shape = if (lines > 1) RoundedCornerShape(10.dp) else PillShape
                 Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
                     // A number on top is in no list, so its chip is where it is put right, as the menu of a row does.
                     .combinedClickable(onClickLabel = "copy", role = Role.Button, onLongClickLabel = if (fix != null) "correct it" else null, onLongClick = fix?.let { { it(e) } }) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    Column {
-                        Text(label, style = T.small, color = C.text2)
-                        Text(e.value, style = T.bold, color = C.text)
-                        Text("Tap to copy", style = T.small, color = C.text3)
-                    }
+                    Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text, onTextLayout = { lines = it.lineCount })
                 }
             }
         }
@@ -280,7 +277,10 @@ private fun MailClosed(m: FolderMail, earlier: List<FolderMail>, onOpen: () -> U
     }
 
 @Composable
-private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, papers: List<Pair<FolderMail, FolderFile>>, repeat: Map<Long, Long>, entries: List<FolderEntry>, onFile: (FolderFile) -> Unit, onClose: () -> Unit) =
+private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, papers: List<Pair<FolderMail, FolderFile>>, repeat: Map<Long, Long>, entries: List<FolderEntry>, onFile: (FolderFile) -> Unit, onClose: () -> Unit) {
+    val split = remember(m.id, m.text, earlier.size) {
+        MailBody.split(m.text, earlier.map { it.text }).let { MailBody.Split(MailBody.reflow(it.own), MailBody.reflow(it.quoted)) }
+    }
     Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).focusRing(CardShape).clickable(onClickLabel = "close", role = Role.Button, onClick = onClose).padding(14.dp)
             .semantics(mergeDescendants = true) { stateDescription = "open" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -292,9 +292,10 @@ private fun MailOpen(m: FolderMail, earlier: List<FolderMail>, quote: String, pa
         Column(Modifier.padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (m.why == FolderMail.UNREADABLE) Text(FolderWords.UNREADABLE, style = T.body, color = C.text)
             papers.forEach { (p, f) -> PaperButton(p, f, repeat[f.id], onFile) }
-            if (m.why != FolderMail.UNREADABLE) MailLookView(m, entries, quote, own = remember(m.id) { MailBody.split(m.text, earlier.map { it.text }).own }) { mark -> MailWords(m.text, earlier.map { it.text }, mark) }
+            if (m.why != FolderMail.UNREADABLE) MailLookView(m, entries, quote, own = split.own, quoted = split.quoted) { mark -> MailWords(m.text, earlier.map { it.text }, mark) }
         }
     }
+}
 
 /** The same file, also when an older folder kept it twice. */
 private fun same(f: FolderFile) = "${f.size} ${f.mime} ${f.name.lowercase()}"
@@ -327,7 +328,7 @@ internal fun MailWords(text: String, earlier: List<String>, quote: String) {
 
 /** Plain lines, and runs of `>` lines as a quote with a bar at the side. */
 @Composable
-private fun Blocks(text: String, quote: String) {
+internal fun Blocks(text: String, quote: String) {
     val parts = remember(text) {
         val out = ArrayList<Pair<Boolean, String>>()
         text.split('\n').forEach { l -> val q = l.trimStart().startsWith(">"); val body = if (q) l.trimStart().trimStart('>', ' ').let { s -> if (s.startsWith(">")) s.trimStart('>', ' ') else s } else l

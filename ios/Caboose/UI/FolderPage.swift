@@ -117,6 +117,7 @@ struct FolderPage: View {
     @State private var addReceipt = false
     @State private var screenToken = UUID()
     @State private var whereOpen = false
+    @State private var connecting = false
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -198,6 +199,7 @@ struct FolderPage: View {
             ShopReceiptSheet { said, undo in back = Back(said: said, undo: undo) }
         }
         .sheet(isPresented: $whereOpen) { if let folder { FolderWhereToLook(folder: folder) } }
+        .sheet(isPresented: $connecting) { AddMailView() }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -933,6 +935,8 @@ struct FolderPage: View {
             // A folder of papers only looks in no mailbox, so it has no line about mail.
             if FolderBill.readsMail(f), !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
                 checked(f).plainRow().listRowSeparator(.hidden)
+            } else if f.mails.isEmpty, f.entries.isEmpty, f.kindName != Folder.tripKind, !f.isHealth, app.mail.all.isEmpty {
+                Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
         }
         // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.

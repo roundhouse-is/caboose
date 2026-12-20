@@ -475,10 +475,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (!afterTrip) expenses()
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
-            if (readsMail && (f.boxIds().isNotEmpty() || FolderBill.newest(state) == null) || shopRole != null) {
+            val emptyWithoutMail = mailRead?.first == false && mails.isEmpty() && entries.isEmpty() && groups.isEmpty() && trip == null && !isHealth
+            if (shopRole != null && mailRead?.first == false || emptyWithoutMail) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+            else if (readsMail && (f.boxIds().isNotEmpty() || FolderBill.newest(state) == null) || shopRole != null) {
                 // A folder that reads mail shows when it looked, as on the iPhone; only Your shopping asks for a mailbox.
-                if (shopRole != null && mailRead?.first == false) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
-                else if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                     if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
                 }

@@ -87,33 +87,37 @@ class FolderCorrectionsUiTest {
 
     private fun tour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
-        page.onNodeWithText("You did your part. Wait for Velo Works").assertExists()
+        // The step done before the later mail asked again leaves the turn with the others.
+        page.onNodeWithText("Waiting for Velo Works", substring = true).assertExists()
         // The step asked again in the same words is news, without a struck line of itself.
         page.onAllNodesWithContentDescription("Before: Back up the bike computer", useUnmergedTree = true).assertCountEquals(0)
         shot("corr-$tag-1-top")
         page.onAllNodesWithText("Back up the bike computer").onFirst().performScrollTo(); shot("corr-$tag-1-news")
-        // Both numbers stand on top, as the person named them, and nowhere else.
-        page.onAllNodesWithText("Complaint ID C-30117").assertCountEquals(1); page.onAllNodesWithText("Case number 77810452").assertCountEquals(1)
-        page.onAllNodesWithText("NUMBERS AND PEOPLE").assertCountEquals(0)
+        // Only the case number is a row field on top; the complaint ID (other) stays in Numbers and people.
+        page.onAllNodesWithText("Case number 77810452").assertCountEquals(1)
+        page.onAllNodesWithText("Complaint ID C-30117").assertCountEquals(0)
+        page.onAllNodesWithText("NUMBERS AND PEOPLE").assertCountEquals(1)
         page.onAllNodesWithText("Customer account").assertCountEquals(0)
         page.onAllNodesWithText("Velo Works").assertCountEquals(0)
         page.onAllNodesWithText("Compare").assertCountEquals(0); page.onAllNodesWithText("New. Check it").assertCountEquals(0)
-        // A chip copies with a tap and is put right with a long press, which the screen reader offers as an action of its own.
-        val chip = page.onNodeWithText("Complaint ID C-30117")
-        chip.assert(SemanticsMatcher("correct it") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "correct it" })
-        chip.performSemanticsAction(SemanticsActions.OnLongClick)
+        // The complaint ID is corrected from its row menu.
+        page.onNodeWithContentDescription("More for Complaint ID C-30117").performScrollTo().performClick()
+        page.onNodeWithText("Not right").performClick()
         page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Name").assertExists()
         shot("corr-$tag-2-name")
         page.onNodeWithContentDescription("Number").performTextReplacement("C-30118")
         page.onNodeWithText("Save").performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Complaint ID C-30118").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("C-30118").fetchSemanticsNodes().isNotEmpty() }
         // The old number is only in the words of the mails.
         page.onAllNodesWithText("Complaint ID C-30117").assertCountEquals(0); page.onAllNodesWithText("C-30117").assertCountEquals(0)
         val held = runBlocking { FolderState(dao.mailsOnce(id), dao.entriesOnce(id)) }
         assertEquals("the stored correction", listOf("C-30118" to "Complaint ID", "77810452" to "Case number"), held.numbers.map { it.value to FolderWords.label(it) })
         assertTrue(held.numbers.all { it.mine })
         shot("corr-$tag-3-fixed")
-        page.onNodeWithText("Case number 77810452").performScrollTo().performTouchInput { longClick() }
+        // A chip on top copies with a tap and is put right with a long press, which the screen reader offers as an action of its own.
+        val chip = page.onNodeWithText("Case number 77810452")
+        chip.assert(SemanticsMatcher("correct it") { it.config.getOrNull(SemanticsActions.OnLongClick)?.label == "correct it" })
+        chip.performScrollTo().performTouchInput { longClick() }
         page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Number").assert(hasText("77810452"))
         shot("corr-$tag-4-case")
     }

@@ -72,8 +72,10 @@ class FolderDatesUiTest {
 
     private fun tour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
-        page.onNodeWithText("You did your part. Wait for Tern Repairs").assertExists()
-        // The promise is still in the timeline, but not the day that the card waits for.
+        // Each open step has its own card, and the old promise is not a day to wait for.
+        page.onNodeWithContentDescription("Done: Take out the passwords").assertExists()
+        page.onNodeWithContentDescription("Done: Pack the charger").assertExists()
+        page.onNodeWithText("Your turn: Take out the passwords", substring = true).assertExists()
         page.onAllNodesWithText("It was due by", substring = true).assertCountEquals(0)
         shot("dates-$tag-1-top")
         page.onNodeWithText("SINCE YOU LAST LOOKED").performScrollTo()

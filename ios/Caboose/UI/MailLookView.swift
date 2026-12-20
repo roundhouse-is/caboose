@@ -6,6 +6,8 @@ struct MailLookView<Whole: View>: View {
     let mail: FolderMail, entries: [FolderEntry], quote: String
     /// The words the tidy fallback reads, for a mail that has no look. The whole mail is `mail.text`.
     var own: String?
+    /// The history the reply carries, folded behind **Show quoted text** in a conversation.
+    var quoted: String = ""
     @ViewBuilder var whole: (String) -> Whole
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.openURL) private var openURL
@@ -46,6 +48,7 @@ struct MailLookView<Whole: View>: View {
                                 .accessibilityLabel(open ? "Hide small print" : "Small print and links, \(n) lines, closed")
                             if open { VStack(alignment: .leading, spacing: 6) { ForEach(Array(look.smallPrint.enumerated()), id: \.offset) { _, l in marked(l) { Text(l).voice(.small, Ink.soft).frame(maxWidth: .infinity, alignment: .leading) } } } }
                         }
+                        if !quoted.isEmpty { QuotedHistory(quoted: quoted, quote: active, own: own ?? mail.text) }
                     }
                     .textSelection(.enabled)
                 }

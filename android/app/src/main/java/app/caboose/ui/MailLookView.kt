@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
+import app.caboose.mail.MailBody
 import app.caboose.mail.MailCard
 import app.caboose.mail.MailLook
 import app.caboose.mail.MailTidy
@@ -33,7 +34,7 @@ import app.caboose.mail.MailTidy
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: String, modifier: Modifier = Modifier, own: String = m.text, whole: @Composable (String) -> Unit) {
+internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: String, modifier: Modifier = Modifier, own: String = m.text, quoted: String = "", whole: @Composable (String) -> Unit) {
     val ctx = LocalContext.current
     val card = remember(entries) { MailCard.of(entries) }
     val look = remember(m.look, own) { MailLook.decode(m.look).takeIf { it.blocks.isNotEmpty() || it.smallPrint.isNotEmpty() } ?: MailTidy.look(MailTidy.of(own)) }
@@ -41,6 +42,8 @@ internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: Stri
     fun inFold(q: String) = q.isNotEmpty() && look.smallPrint.any { FolderCheck.find(it, q) != null }
     var fold by rememberSaveable(m.id, quote) { mutableStateOf(inFold(quote)) }
     var all by rememberSaveable(m.id) { mutableStateOf(false) }
+    val quoteInHistory = quoted.isNotBlank() && quote.isNotEmpty() && FolderCheck.find(own, quote) == null && FolderCheck.find(quoted, quote) != null
+    var more by rememberSaveable(m.id, quote) { mutableStateOf(quoteInHistory) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!card.empty) CardPanel(card, onRow = { q -> if (q.isNotEmpty()) { all = false; if (inFold(q)) fold = true; mark = q } }, onCopy = { copyText(ctx, card.copy) }, onMap = { openMap(ctx, card.map) }, onCall = { dial(ctx, card.call) })
         if (all) { Section("The whole mail"); whole(mark) } else {
@@ -53,6 +56,10 @@ internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: Stri
                     Box(Modifier.offset(x = (-8).dp)) { TextAction(if (fold) "Hide small print" else "Small print and links, ${look.smallPrint.size} ${if (look.smallPrint.size == 1) "line" else "lines"}", C.text,
                         if (fold) "Hide small print" else "Small print and links, ${look.smallPrint.size} lines, closed") { fold = !fold } }
                     if (fold) SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { look.smallPrint.forEach { Marked(it, mark) { Text(it, style = T.small, color = C.text2) } } } }
+                }
+                if (quoted.isNotBlank()) {
+                    TextAction(if (more) "Hide quoted text" else "Show quoted text", C.text) { more = !more }
+                    if (more) Blocks(MailBody.reflow(quoted), quote)
                 }
             }
         }

@@ -131,7 +131,10 @@ class FolderManyUiTest {
         shot("after-$tag-1-top")
         page.onNodeWithText("Add a paper").performScrollTo()
         // The pages are known once the first page is drawn, away from the main thread.
-        page.waitUntil(5_000) { page.onAllNodesWithText("Scan, 2 pages").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) {
+            page.onAllNodesWithText("Scan, 2 pages").fetchSemanticsNodes().isNotEmpty() &&
+                page.onAllNodesWithText(", 1 page, ", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         page.onNodeWithText(", 1 page, ", substring = true).assertExists()
         shot("after-$tag-2-papers")
         page.onNodeWithText("Picture you sent").assertExists()
@@ -166,7 +169,8 @@ class FolderManyUiTest {
         page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 2 OF 3").assertExists()
         if (!mailbox) { page.onNodeWithText("Connect mail").assertExists(); page.onNodeWithText("Start").assertExists(); shot("new-$tag-2-connect-mail"); return }
         page.onNodeWithText("mara@post.example").assertExists(); shot("new-$tag-2-where")
-        page.onNodeWithText("Next").performClick(); page.onNodeWithText("STEP 3 OF 3").assertExists()
+        // One mailbox starts off; its button names it (mail-reading.md, "A source is off until turned on").
+        page.onNodeWithText("Look in post.example").performClick(); page.onNodeWithText("STEP 3 OF 3").assertExists()
         page.onNodeWithText("Last year").assertIsSelected(); shot("new-$tag-3-how-far")
         page.onNodeWithText("Back").performClick(); page.onNodeWithText("STEP 2 OF 3").assertExists()
     }

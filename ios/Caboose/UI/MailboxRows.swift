@@ -21,7 +21,7 @@ struct MailboxRows: View {
                 let ok = usable(b)
                 let label = VStack(alignment: .leading, spacing: 2) {
                     Text(name(b)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    if showAddress { Text(b.address.replacingOccurrences(of: "@", with: "@\u{200B}")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    if showAddress { Text(b.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                     if let note { Text(ok ? note(b) : "Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                     else if !ok { Text("Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
