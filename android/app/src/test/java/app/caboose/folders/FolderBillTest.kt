@@ -17,7 +17,7 @@ class FolderBillTest {
     @Test fun `a folder that holds a bill is drawn for a bill`() {
         val wrong = all.getValue("folders").jsonArray.mapNotNull { c ->
             val o = c.jsonObject; val id = o.str("id"); val today = LocalDate.parse(o.str("today")); val x = o.getValue("expect").jsonObject
-            val f = o.getValue("folder").jsonObject.let { Folder(id = 1, name = it.str("name")!!, given = it.str("given")!!, state = Folder.KEPT, createdAt = 0, boxes = if (o.getValue("boxes").jsonPrimitive.boolean) "a" else "") }
+            val f = o.getValue("folder").jsonObject.let { Folder(id = 1, name = it.str("name")!!, given = it.str("given")!!, said = it.str("said") ?: "", state = Folder.KEPT, createdAt = 0, boxes = if (o.getValue("boxes").jsonPrimitive.boolean) "a" else "") }
             val papers = o.getValue("papers").jsonArray.mapIndexed { i, p -> p.jsonObject.let { q ->
                 FolderMail(id = i + 1L, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = "Scan", at = 1_000, text = q.getValue("lines").jsonArray.joinToString("\n") { it.jsonPrimitive.content },
                     place = FolderMail.IN, paper = if (q.getValue("added").jsonPrimitive.boolean) FolderMail.CAMERA else FolderMail.ATTACHED, readAt = 2_000)

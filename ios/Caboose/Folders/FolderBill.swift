@@ -71,16 +71,25 @@ nonisolated enum FolderBill {
         return payee.isEmpty ? nil : payee
     }
 
-    /// The sentence on top of a folder of papers only that holds a bill, drawn from the bill alone. A model's sentence could say what a bill cannot
-    /// hold, such as an answer to wait for. Nil when the folder is not such a folder.
-    static func line(boxes: Set<Int>, _ state: FolderState, today: Day) -> String? {
-        guard !readsMail(boxes: boxes, state.mails), let (e, i) = state.bills.last else { return nil }
-        let who = i.payee.isEmpty ? "A bill." : "A bill from \(i.payee).", how = money(i) ?? "The amount"
-        let rest: String
-        if !state.stepCards.contains(where: { $0.id == e.id }) { rest = "\(how), paid, you said." }
-        else if let d = Day(i.due) { rest = d < today ? "\(how) to pay. The pay-by day was \(d.full)." : "\(how) to pay by \(d.full)" + (i.counted ? ", counted from the date of the bill." : ".") }
-        else { rest = "\(how) to pay. It names no day." }
-        return "\(who) \(rest)"
+    /// The sentence on top of a folder that holds a bill, drawn from the bill alone: always in a folder of papers only, see `drawn`, and in one
+    /// that reads mail while no model wrote a sentence. A model's sentence could say what a bill cannot hold, such as an answer to wait for. It
+    /// names no step: Your turn under it does. Nil when the folder holds no bill, or a model's sentence stands.
+    static func line(boxes: Set<Int>, said: String, _ state: FolderState, today: Day) -> String? {
+        guard !readsMail(boxes: boxes, state.mails) || said.isBlank, let (e, i) = state.bills.last else { return nil }
+        let head = (i.payee.isEmpty ? "A bill" : "A bill from \(i.payee)") + (money(i).map { ", \($0)" } ?? "")
+        guard state.stepCards.contains(where: { $0.id == e.id }) else { return "\(head), paid, you said." }
+        guard let d = Day(i.due) else { return "\(head). It names no day." }
+        if d < today { return "\(head). The pay-by day was \(day(d, today))." }
+        return "\(head), to pay by \(day(d, today))" + (i.counted ? ", counted from the date of the bill." : ".")
+    }
+
+    /// True when the app draws the sentence from the bill and asks no model: a folder of papers only that holds a bill.
+    static func drawn(boxes: Set<Int>, _ state: FolderState) -> Bool { !readsMail(boxes: boxes, state.mails) && state.bills.last != nil }
+
+    /// "Wed 30 Dec", with the year when it is not this year's.
+    static func day(_ d: Day, _ today: Day) -> String {
+        let s = "\(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday - 1]) \(d.day) \(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.month - 1])"
+        return d.year == today.year ? s : "\(s) \(d.year)"
     }
 
     private static let paying = Finder(#"(?i)zahl|überweis|begleich|fällig|\bpay|\bdue\b|\bsettle"#)

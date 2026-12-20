@@ -27,7 +27,8 @@ final class BillFolderShotsUITests: ScreenTest {
         app.terminate()
         XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_BILL": "folder", "CABOOSE_SEED_THEME": theme]
+        // The stand-in server of ScreenTest stays, so the page is drawn as with a server.
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_BILL"] = "folder"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
         let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A bill from Abrechnungsstelle Nord GmbH")).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: patience), "the sentence is drawn from the bill")
@@ -42,9 +43,11 @@ final class BillFolderShotsUITests: ScreenTest {
         app.terminate()
         XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_BILL": "changed", "CABOOSE_SEED_THEME": theme]
+        // The stand-in server of ScreenTest stays, so the page is drawn as with a server.
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_BILL"] = "changed"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
         XCTAssertTrue(app.staticTexts["New account. Check before paying."].waitForExistence(timeout: patience), "the changed account is a warning on top")
+        XCTAssertTrue(app.staticTexts["A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec."].exists, "the sentence names the bill, not the turn")
         let tag = "changed-\(theme)-\(size)"
         shot("iphone-\(tag)-0")
         for i in 1...2 { app.swipeUp(); shot("iphone-\(tag)-\(i)") }

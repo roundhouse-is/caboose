@@ -86,7 +86,10 @@ class PersonLanguageTest {
         val work = FolderWork(dao, { emptyList() }, { error("no model is asked") }, { 1_000 }, zone, "English")
         val kept = dao.insert(Folder(name = "Reparatur", state = Folder.KEPT, createdAt = 1, checkedAt = 1, said = "Die Reparatur ist fertig."))
         val offered = dao.insert(Folder(name = "Antrag", createdAt = 1, said = ""))
+        // The app's own sentence is in no language: it is not asked of a model again.
+        val own = dao.insert(Folder(name = "Abrechnungsstelle Nord GmbH", state = Folder.KEPT, createdAt = 1, checkedAt = 1, said = Folder.NONE))
         work.unsay()
+        assertEquals(Folder.NONE, dao.one(own)!!.said)
         assertEquals("", dao.one(kept)!!.said)
         assertEquals("Reparatur", dao.one(kept)!!.name)
         assertEquals("", dao.one(offered)!!.said)

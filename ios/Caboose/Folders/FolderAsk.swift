@@ -103,7 +103,7 @@ enum FolderAsk {
     static func top(_ w: FolderWhole) -> [String] {
         let s = w.state
         var top: [String] = []
-        if s.timeline.contains(where: \.current) { top.append("Where it stands: " + MailText.header(FolderBill.line(boxes: w.folder.boxIds, s, today: Day(.now, s.zone)) ?? (w.folder.said.isBlank ? s.own() : w.folder.said))) }
+        if s.timeline.contains(where: \.current) { top.append("Where it stands: " + MailText.header(FolderBill.line(boxes: w.folder.boxIds, said: w.folder.said, s, today: Day(.now, s.zone)) ?? (w.folder.said.isBlank ? s.own() : w.folder.said))) }
         if let n = s.next {
             let by = n.by.map { ", by \($0.full)" } ?? "", from = n.entry.map { " [\(source(w, $0))]" } ?? ""
             top.append("Whose turn: the \(n.yours ? "user's" : "others'"). \(MailText.header(n.words))\(by), since \(n.since.full)\(from)")

@@ -604,7 +604,8 @@ enum Debug {
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
         guard billSeed == "folder" || billSeed == "changed" else { return }
-        if !app.ready { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
+        // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
+        if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         let ctx = app.store.context, now = Date.now
@@ -627,6 +628,8 @@ enum Debug {
             var mail = FolderMail()
             mail.id = f.numbered(); mail.box = 1; mail.uid = 1; mail.sender = "service@abrechnung-nord.example"; mail.name = "Abrechnungsstelle Nord GmbH"
             mail.subject = "Neue Bankverbindung"; mail.at = later; mail.text = "Sehr geehrte Damen und Herren,\n\(line)\nMit freundlichen Grüßen"; mail.place = .inside; mail.read = true
+            // Its papers are fetched already, so the look on opening asks no mailbox the seed does not have.
+            mail.readAt = later; mail.filed = later
             f.mails.append(mail)
             var account = FolderEntry(kind: .number, label: "account", words: "Account", quote: line, mail: mail.id, at: later)
             account.id = f.numbered(); account.value = "DE02 1203 0000 0000 2020 51"; account.doubt = .new

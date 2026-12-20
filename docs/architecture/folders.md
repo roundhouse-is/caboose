@@ -329,7 +329,7 @@ A paper the person put in is no stranger's ask, so neither is marked **New. Chec
 | Part | Rule |
 |---|---|
 | Name | The payee, when the folder still has the app's first name "New folder" and the person gave none |
-| Where it stands | Drawn by the app from the newest bill: "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026." No model sentence is asked for, since one could promise an answer that no bill brings |
+| Where it stands | Drawn by the app from the newest bill: "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec." It names no step, since **Your turn** under it does. No model sentence is asked for, since one could promise an answer that no bill brings (`FolderBill.drawn`). A folder that also reads mail shows the model's sentence when there is one, and this sentence while there is none |
 | Mail line | Neither **Look now** nor **Connect mail**: nothing is looked for |
 
 An account is never one of the numbers on top, in any folder, see [Row kinds](#row-kinds). The cases are under `folders` in `bills.json`, read by `FolderBillTest` and `FolderBillTests` on the iPhone. See [Your bills](../design/bills-folder.md).

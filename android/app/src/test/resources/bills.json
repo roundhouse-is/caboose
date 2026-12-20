@@ -1502,7 +1502,7 @@
           }
         ],
         "name": "Abrechnungsstelle Nord GmbH",
-        "line": "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
+        "line": "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.",
         "mailLine": false,
         "key": [
           "2026-118804"
@@ -1557,18 +1557,19 @@
           }
         ],
         "name": null,
-        "line": "A bill. 64.00 EUR to pay by Tuesday 15 December 2026, counted from the date of the bill.",
+        "line": "A bill, 64.00 EUR, to pay by Tue 15 Dec, counted from the date of the bill.",
         "mailLine": false,
         "key": []
       }
     },
     {
       "id": "a-bill-among-mails",
-      "why": "A bill paper in a folder that reads a mailbox: the steps come from the bill, but the name, the model's sentences and the mail line stay.",
+      "why": "A bill paper in a folder that reads a mailbox: the steps come from the bill, but the name, the model's sentence and the mail line stay.",
       "today": "2026-12-19",
       "folder": {
         "name": "Kitchen repair",
-        "given": ""
+        "given": "",
+        "said": "The plumber has not answered yet."
       },
       "boxes": true,
       "mails": 2,
@@ -1616,6 +1617,65 @@
         ],
         "name": null,
         "line": null,
+        "mailLine": true,
+        "key": []
+      }
+    },
+    {
+      "id": "a-bill-among-mails-without-a-model-sentence",
+      "why": "The same folder before a model wrote a sentence, or with none to write it: the bill gives it. It names no step, since Your turn does.",
+      "today": "2026-12-19",
+      "folder": {
+        "name": "Kitchen repair",
+        "given": "",
+        "said": ""
+      },
+      "boxes": true,
+      "mails": 2,
+      "papers": [
+        {
+          "added": true,
+          "lines": [
+            "Abrechnungsstelle Nord GmbH",
+            "Postfach 12 34, 20999 Hamburg",
+            "Herrn Jonas Beispiel",
+            "Zahlungserinnerung",
+            "Rechnung Nr. 2026-118804 vom 03.11.2026",
+            "Behandlung vom 14.10.2026, Praxis Dr. med. Erika Muster",
+            "Rechnungsbetrag 187,40 EUR",
+            "Mahngebühr 2,50 EUR",
+            "Offener Betrag 189,90 EUR",
+            "Bitte überweisen Sie den offenen Betrag bis zum 30.12.2026.",
+            "Zahlungsempfänger: Abrechnungsstelle Nord GmbH",
+            "IBAN: DE89 3704 0044 0532 0130 00",
+            "Verwendungszweck: 2026-118804"
+          ]
+        }
+      ],
+      "model": [],
+      "expect": {
+        "entries": [
+          {
+            "kind": "step",
+            "label": "pay",
+            "who": "person",
+            "words": "Pay Abrechnungsstelle Nord GmbH, 189.90 EUR",
+            "value": "",
+            "due": "2026-12-30",
+            "quote": "Bitte überweisen Sie den offenen Betrag bis zum 30.12.2026."
+          },
+          {
+            "kind": "number",
+            "label": "account",
+            "who": "",
+            "words": "Account",
+            "value": "DE89 3704 0044 0532 0130 00",
+            "due": "",
+            "quote": "IBAN: DE89 3704 0044 0532 0130 00"
+          }
+        ],
+        "name": null,
+        "line": "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.",
         "mailLine": true,
         "key": []
       }
@@ -1724,7 +1784,7 @@
           }
         ],
         "name": null,
-        "line": "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.",
+        "line": "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.",
         "mailLine": false,
         "key": []
       }

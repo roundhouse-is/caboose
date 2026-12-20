@@ -71,23 +71,31 @@ object FolderBill {
     }
 
     /**
-     * The sentence on top of a folder of papers only that holds a bill, drawn from the bill alone. A model's sentence could say what a bill
-     * cannot hold, such as an answer to wait for. Null when the folder is not such a folder.
+     * The sentence on top of a folder that holds a bill, drawn from the bill alone: always in a folder of papers only, see [drawn], and in one
+     * that reads mail while no model wrote a sentence. A model's sentence could say what a bill cannot hold, such as an answer to wait for. It
+     * names no step: Your turn under it does. Null when the folder holds no bill, or a model's sentence stands.
      */
     fun line(f: Folder, state: FolderState, today: LocalDate): String? {
-        if (readsMail(f, state.mails)) return null
+        if (readsMail(f, state.mails) && f.said.isNotBlank()) return null
         val (e, i) = newest(state) ?: return null
-        val who = i.payee.ifEmpty { null }?.let { "A bill from $it." } ?: "A bill."
-        val how = money(i) ?: "The amount"
+        val head = (i.payee.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
         val open = state.stepCards.any { it.id == e.id }
-        val rest = when {
-            !open -> "$how, paid, you said."
-            i.due.isEmpty() -> "$how to pay. It names no day."
-            LocalDate.parse(i.due) < today -> "$how to pay. The pay-by day was ${FolderState.on(LocalDate.parse(i.due))}."
-            else -> "$how to pay by ${FolderState.on(LocalDate.parse(i.due))}" + (if (i.counted) ", counted from the date of the bill." else ".")
+        val due = i.due.ifEmpty { null }?.let(LocalDate::parse)
+        return when {
+            !open -> "$head, paid, you said."
+            due == null -> "$head. It names no day."
+            due < today -> "$head. The pay-by day was ${day(due, today)}."
+            else -> "$head, to pay by ${day(due, today)}" + (if (i.counted) ", counted from the date of the bill." else ".")
         }
-        return "$who $rest"
     }
+
+    /** True when the app draws the sentence of [f] from its bill and asks no model: a folder of papers only that holds a bill. */
+    fun drawn(f: Folder, state: FolderState): Boolean = !readsMail(f, state.mails) && newest(state) != null
+
+    /** "Wed 30 Dec", with the year when it is not this year's. */
+    fun day(d: LocalDate, today: LocalDate): String = d.format(if (d.year == today.year) SHORT else SHORT_YEAR)
+    private val SHORT = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+    private val SHORT_YEAR = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.ENGLISH)
 
     const val PAY = "pay"
     private val PAYING = Regex("(?i)zahl|überweis|begleich|fällig|\\bpay|\\bdue\\b|\\bsettle")

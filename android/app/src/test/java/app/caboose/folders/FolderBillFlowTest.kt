@@ -33,7 +33,7 @@ class FolderBillFlowTest {
         val step = state.stepCards.single()
         assertEquals("Pay Abrechnungsstelle Nord GmbH, 189.90 EUR", step.words); assertEquals("2026-12-30", step.due)
         assertTrue("a bill the person scanned is no stranger's ask", step.sure)
-        assertEquals("A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026.", FolderBill.line(f, state, LocalDate.parse("2026-12-19")))
+        assertEquals("A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.", FolderBill.line(f, state, LocalDate.parse("2026-12-19")))
         assertEquals(listOf("DE89 3704 0044 0532 0130 00"), state.numbers.filter { it.label == "account" }.map { it.value })
     }
 }

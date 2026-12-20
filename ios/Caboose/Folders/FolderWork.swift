@@ -861,10 +861,10 @@ struct FolderWork {
         return out
     }
 
-    /// The sentences of every folder go, so that the next reading writes them in the person's language. Entries and names stay: the person has
+    /// The sentences of every folder go, so that the next reading writes them in the person's language. `Folder.none`, the app's own, is in no language and stays. Entries and names stay: the person has
     /// seen and corrected them, and the steps of later mails are matched by their words.
     func unsay() {
-        for f in store.everyFolder where !f.said.isEmpty { f.said = "" }
+        for f in store.everyFolder where !f.said.isEmpty && f.said != Folder.none { f.said = "" }
         save()
     }
 
@@ -940,7 +940,7 @@ struct FolderWork {
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // Health folders and trips show no model-written sentences on top.
         // A bill is drawn by the app as well: a model's sentence could promise an answer that no bill brings.
-        if f.isHealth || state.trip != nil || FolderBill.line(boxes: f.boxIds, state, today: today) != nil { f.said = Folder.none; save(); return }
+        if f.isHealth || state.trip != nil || FolderBill.drawn(boxes: f.boxIds, state) { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

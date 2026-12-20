@@ -853,7 +853,7 @@ class FolderWork(
      * The person's language is not the one the sentences on top were written in, so they are asked for again at the next look. The words
      * of the entries and the names stay: the person has seen them and may have put them right, and a step is known again by its words.
      */
-    suspend fun unsay() = writing.withLock { dao.allOnce().filter { it.said.isNotEmpty() }.forEach { dao.setSaid(it.id, "") } }
+    suspend fun unsay() = writing.withLock { dao.allOnce().filter { it.said.isNotEmpty() && it.said != Folder.NONE }.forEach { dao.setSaid(it.id, "") } }
 
     /** Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand. */
     suspend fun say(id: Long) {
@@ -864,7 +864,7 @@ class FolderWork(
         if (state.trip != null) { dao.setSaid(id, Folder.NONE); return }
         val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
         // A bill is drawn by the app: a model's sentence could promise an answer that no bill brings.
-        if (dao.one(id)?.let { FolderBill.line(it, state, today) } != null) { dao.setSaid(id, Folder.NONE); return }
+        if (dao.one(id)?.let { FolderBill.drawn(it, state) } == true) { dao.setSaid(id, Folder.NONE); return }
         val m = model(); val facts = state.facts(name, today)
         val said = state.taken(m.ask(FolderRead.say(language), facts)) ?: state.taken(m.ask(FolderRead.say(language), facts)) ?: Folder.NONE
         // The person may have corrected something meanwhile. Then it is asked again.
