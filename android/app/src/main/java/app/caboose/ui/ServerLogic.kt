@@ -15,6 +15,7 @@ import app.caboose.net.Checked
 import app.caboose.net.HomeProgram
 import app.caboose.net.NeedsPicture
 import app.caboose.net.Service
+import app.caboose.speech.EarCan
 import app.caboose.speech.EarModel
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
@@ -31,9 +32,9 @@ object ServerLogic {
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
     /** [guessed] is true when no scheme was typed, so only https was tried. [chat] is the model a names-only probe kept. */
-    fun card(c: Checked, guessed: Boolean = false, chat: String = ""): Card = when (c) {
+    fun card(c: Checked, guessed: Boolean = false, chat: String = "", phoneSpeaks: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can, system: Boolean = SystemEar.available): Card = when (c) {
         is Checked.Listed -> when {
-            c.list.state != ListState.Names -> Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list))
+            c.list.state != ListState.Names -> Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list, phoneSpeaks, ear, system))
             chat.isNotBlank() -> Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", "Chats now use $chat.")
             else -> Card(LampTone.Amber, "Trying each model")
         }
@@ -54,11 +55,27 @@ object ServerLogic {
     /** Every chat model can give a second opinion or run research, so a list says nothing new about those jobs. */
     private val listed = ModelJob.entries - ModelJob.Second - ModelJob.Research
 
-    fun offers(l: SavedList): String {
+    fun offers(l: SavedList, phoneSpeaks: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can, system: Boolean = SystemEar.available): String {
         if (l.state != ListState.Full) return if (l.state == ListState.None) "It has no model list." else "It gives names but not what each model does."
-        val (yes, no) = listed.partition { l.forJob(it).isNotEmpty() }
-        return listOfNotNull(yes.takeIf { it.isNotEmpty() }?.let { "Lists: " + it.joinToString(", ") { j -> j.noun } + "." },
-            no.takeIf { it.isNotEmpty() }?.let { "Does not list: " + it.joinToString(", ") { j -> j.noun } + "." }).joinToString("\n")
+        val (yes, missing) = listed.partition { l.forJob(it).isNotEmpty() }
+        val phoneListens = ear == EarCan.Hear || (ear == EarCan.No && system)
+        val loadListens = ear == EarCan.Load
+        val coversStt = ModelJob.Stt in missing && (phoneListens || loadListens)
+        val coversTts = ModelJob.Tts in missing && phoneSpeaks
+        val speech = when {
+            coversStt && coversTts && loadListens -> "Speech: this phone speaks, and listens after a download."
+            coversStt && coversTts -> "Speech: this phone listens and speaks."
+            coversStt && loadListens -> "Speech: this phone listens after a download."
+            coversStt -> "Speech: this phone listens."
+            coversTts -> "Speech: this phone speaks."
+            else -> null
+        }
+        val no = missing.filterNot { (it == ModelJob.Stt && coversStt) || (it == ModelJob.Tts && coversTts) }
+        return listOfNotNull(
+            yes.takeIf { it.isNotEmpty() }?.let { "Lists: " + it.joinToString(", ") { j -> j.noun } + "." },
+            speech,
+            no.takeIf { it.isNotEmpty() }?.let { "Does not list: " + it.joinToString(", ") { j -> j.noun } + "." },
+        ).joinToString("\n")
     }
 
     fun probing(model: String, n: Int, count: Int): Card =

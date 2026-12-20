@@ -5,13 +5,82 @@ import app.caboose.agent.ListState
 import app.caboose.agent.SavedList
 import app.caboose.data.Settings
 import app.caboose.net.Checked
+import app.caboose.net.RhModel
+import app.caboose.speech.EarCan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerLogicTest {
-    private fun names(vararg ids: String) = SavedList(models = ids.map { app.caboose.net.RhModel(it, "text", it, alias = false) }, state = ListState.Names)
+    private fun names(vararg ids: String) = SavedList(models = ids.map { RhModel(it, "text", it, alias = false) }, state = ListState.Names)
+    private fun full(vararg models: RhModel) = SavedList(models = models.toList())
+    private fun model(id: String, kind: String = "text", decision: Boolean = false) = RhModel(id, kind, id, alias = false, decision = decision)
+
+    @Test fun offersSaysWhichSpeechJobsThePhoneCovers() {
+        val chatOnly = full(model("llama"))
+        assertEquals(
+            "Lists: chat.\nDoes not list: images, speech to text, text to speech, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = false, ear = EarCan.No, system = false),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone speaks.\nDoes not list: images, speech to text, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = true, ear = EarCan.No, system = false),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens.\nDoes not list: images, text to speech, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = false, ear = EarCan.Hear, system = false),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens after a download.\nDoes not list: images, text to speech, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = false, ear = EarCan.Load, system = false),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens.\nDoes not list: images, text to speech, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = false, ear = EarCan.No, system = true),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens after a download.\nDoes not list: images, text to speech, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = false, ear = EarCan.Load, system = true),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = true, ear = EarCan.Hear, system = false),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = true, ear = EarCan.No, system = true),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone speaks, and listens after a download.\nDoes not list: images, decisions.",
+            ServerLogic.offers(chatOnly, phoneSpeaks = true, ear = EarCan.Load, system = false),
+        )
+        assertEquals(
+            "Lists: chat, speech to text.\nSpeech: this phone speaks.\nDoes not list: images, decisions.",
+            ServerLogic.offers(full(model("llama"), model("hear", "audio")), phoneSpeaks = true, ear = EarCan.Hear, system = false),
+        )
+        assertEquals(
+            "Lists: chat, text to speech.\nSpeech: this phone listens.\nDoes not list: images, decisions.",
+            ServerLogic.offers(full(model("llama"), model("say", "speech")), phoneSpeaks = true, ear = EarCan.Hear, system = false),
+        )
+        assertEquals(
+            "Lists: chat, speech to text, text to speech.\nDoes not list: images, decisions.",
+            ServerLogic.offers(full(model("llama"), model("hear", "audio"), model("say", "speech")), phoneSpeaks = true, ear = EarCan.Hear, system = false),
+        )
+        assertEquals(
+            "Lists: chat, images, speech to text, text to speech, decisions.",
+            ServerLogic.offers(
+                full(model("llama"), model("img", "image_generation"), model("hear", "audio"), model("say", "speech"), model("dec", "decision", decision = true)),
+                phoneSpeaks = true,
+                ear = EarCan.Hear,
+                system = false,
+            ),
+        )
+        assertEquals(
+            "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images, decisions.",
+            ServerLogic.card(Checked.Listed(chatOnly), phoneSpeaks = true, ear = EarCan.Hear, system = false).body,
+        )
+    }
 
     @Test fun noCardAsksToPickAModelForEachJob() {
         val list = names("a", "b")

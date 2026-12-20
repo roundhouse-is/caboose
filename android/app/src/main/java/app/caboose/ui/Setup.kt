@@ -47,6 +47,7 @@ import app.caboose.net.ServicePages
 import app.caboose.speech.EarState
 import app.caboose.speech.PhoneEar
 import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import app.caboose.work.Scheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -343,7 +344,10 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", mono = true, label = "Server address") { f.url = it; f.edited() } }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() }; if (ask == Ask.Address) Text("Only if the server asks for one", style = T.small, color = C.text2) }
-        serverCard(f)?.let { c -> ProbeOutcome(f, if (f.found == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(f.found!!, f.url) else c) { connect() } }
+        val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+        val ear by PhoneEar.state.collectAsStateWithLifecycle()
+        val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+        serverCard(f, voices.isNotEmpty(), ear.can, system)?.let { c -> ProbeOutcome(f, if (f.found == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(f.found!!, f.url) else c) { connect() } }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
         if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) && it.state != ListState.Names } == true) AskChatModel(f, f.key.trim())
         if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))

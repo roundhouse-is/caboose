@@ -174,10 +174,27 @@ extension View {
 }
 
 nonisolated enum CheckWords {
-    /// What the server says it has. It is not proof that a model works, so the word is "lists".
-    static func offers(_ l: ModelList) -> String {
-        let yes = Job.kinds.filter { !l.models(for: $0).isEmpty }, no = Job.kinds.filter { l.models(for: $0).isEmpty }
-        return [yes.isEmpty ? "" : "Lists: \(yes.map(\.noun).joined(separator: ", ")).", no.isEmpty ? "" : "Does not list: \(no.map(\.noun).joined(separator: ", "))."].filter { !$0.isEmpty }.joined(separator: "\n")
+    /// What the server says it has, and whether this phone covers missing speech jobs. It is not proof that a model works, so the word is "lists".
+    static func offers(_ l: ModelList, phoneSpeaks: Bool = false, ear: EarCan = .no, system: Bool = false) -> String {
+        let yes = Job.kinds.filter { !l.models(for: $0).isEmpty }, missing = Job.kinds.filter { l.models(for: $0).isEmpty }
+        let phoneListens = ear == .hear || (ear == .no && system)
+        let loadListens = ear == .load
+        let coversStt = missing.contains(.hear) && (phoneListens || loadListens)
+        let coversTts = missing.contains(.speak) && phoneSpeaks
+        let speech: String? = switch (coversStt, coversTts, loadListens) {
+        case (true, true, true): "Speech: this phone speaks, and listens after a download."
+        case (true, true, false): "Speech: this phone listens and speaks."
+        case (true, false, true): "Speech: this phone listens after a download."
+        case (true, false, false): "Speech: this phone listens."
+        case (false, true, _): "Speech: this phone speaks."
+        case (false, false, _): nil
+        }
+        let no = missing.filter { !($0 == .hear && coversStt) && !($0 == .speak && coversTts) }
+        return [
+            yes.isEmpty ? nil : "Lists: \(yes.map(\.noun).joined(separator: ", ")).",
+            speech,
+            no.isEmpty ? nil : "Does not list: \(no.map(\.noun).joined(separator: ", ")).",
+        ].compactMap { $0 }.joined(separator: "\n")
     }
 }
 
@@ -186,13 +203,14 @@ struct CheckCard: View {
     let found: Checked, guessed: Bool
     /// What its models do is asked on the next page.
     var adds = false
+    @Environment(AppModel.self) private var app
     var body: some View { let (lamp, title, detail) = words; NoteCard(color: lamp, title: title, line: detail) }
     private var words: (Color, String, String) {
         switch found {
         case .listed(let l):
             let n = "Connected, \(l.models.count == 1 ? "1 model" : "\(l.models.count) models")"
             guard l.kinds else { return (Ink.amber, n, "This server gives names but not what each model does." + (adds ? "" : " Only chat is offered.")) }
-            return (Ink.green, n, CheckWords.offers(l))
+            return (Ink.green, n, CheckWords.offers(l, phoneSpeaks: app.phone.ready, ear: app.ear.can, system: app.ear.attached && SystemEar.available))
         case .noList: return (Ink.amber, "It answers, but has no model list", adds ? "You type the model names on the next page." : "Type the name of the chat model yourself.")
         case .empty: return (Ink.amber, "Connected, no models", "Add a model on the server, then check again.")
         case .refused: return (Ink.red, "The server refused this key", "")

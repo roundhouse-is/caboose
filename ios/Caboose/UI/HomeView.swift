@@ -6,12 +6,12 @@ nonisolated enum HomeWords {
     enum Tone { case good, unsure, bad }
 
     /// What was found on the typed computer, or what to do about it. Nil for what is said about any server.
-    static func card(_ c: Checked, _ typed: String, _ program: HomeProgram? = nil) -> Card? {
+    static func card(_ c: Checked, _ typed: String, _ program: HomeProgram? = nil, phoneSpeaks: Bool = false, ear: EarCan = .no, system: Bool = false) -> Card? {
         let name = program?.label ?? "The server"
         switch c {
         case .listed(let l):
             if program != nil, l.models(for: .chat).isEmpty { return Card(lamp: .unsure, title: "Found \(name), but no model to chat with", line: "Get a chat model in \(name) on the computer, then connect again.") }
-            return Card(lamp: .good, title: "Found \(program?.label ?? "it") at \(Address.bare(typed))", line: l.kinds ? CheckWords.offers(l) : "It gives names but not what each model does. Only chat is offered.")
+            return Card(lamp: .good, title: "Found \(program?.label ?? "it") at \(Address.bare(typed))", line: l.kinds ? CheckWords.offers(l, phoneSpeaks: phoneSpeaks, ear: ear, system: system) : "It gives names but not what each model does. Only chat is offered.")
         case .empty: return Card(lamp: .unsure, title: "\(name) has no models yet", line: program == .lmStudio ? "Load a chat model in LM Studio on the computer, then connect again." : "Get a chat model on the computer, then connect again.")
         case .noAnswer, .notAServer, .shut:
             if HomeServer.isPhone(typed) { return Card(lamp: .bad, title: "That address means this iPhone", line: "localhost and 127.0.0.1 only work on the computer itself. Use its address on your Wi-Fi.") }
@@ -111,7 +111,7 @@ struct HomeView: View {
             }
             if let r = result {
                 if let twin { KnownServer(server: twin) } else if list?.kinds == false { EmptyView() }
-                else if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
+                else if let c = HomeWords.card(r.found, address, r.program, phoneSpeaks: app.phone.ready, ear: app.ear.can, system: app.ear.attached && SystemEar.available) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
                 else { CheckCard(found: r.found, guessed: false) }
                 ForEach(r.others, id: \.self) { o in Button("Use \(Address.bare(o)) instead") { address = o; find() }.buttonStyle(WordButton(color: Ink.text)) }
             }

@@ -52,6 +52,10 @@ import app.caboose.net.OpenRouter
 import app.caboose.net.Rh
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
+import app.caboose.speech.EarCan
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -127,14 +131,19 @@ class ServerForms {
 }
 
 /** The card for what the check found, including the probe of a names-only server. */
-fun serverCard(f: ServerForm): ServerLogic.Card? {
+fun serverCard(
+    f: ServerForm,
+    phoneSpeaks: Boolean = PhoneVoice.ready,
+    ear: EarCan = PhoneEar.can,
+    system: Boolean = SystemEar.available,
+): ServerLogic.Card? {
     val c = f.found ?: return null
     f.probeCard?.let { return it }
     if (c is Checked.Listed && c.list.state == ListState.Names) {
         if (f.probeRefused) return ServerLogic.Card(LampTone.Red, "The server refused this key")
         if (f.probeNone) return ServerLogic.noAnswer(c.list.models.size, c.list.models.firstOrNull()?.id.orEmpty())
     }
-    return ServerLogic.card(c, f.guessed, f.chat)
+    return ServerLogic.card(c, f.guessed, f.chat, phoneSpeaks, ear, system)
 }
 
 /** The card for what a check found, and Try again under it when no model of a names-only server answered. Nothing else competes with it. */
@@ -176,7 +185,10 @@ private fun Login(f: ServerForm, keyHint: String, onHttp: () -> Unit, onOpen: (S
         CheckCard(ServerLogic.Card(LampTone.Amber, "You already have this server"))
         TextAction("Open") { onOpen(f.twin) }
     }
-    serverCard(f)?.let { CheckCard(it) }
+    val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+    val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+    serverCard(f, voices.isNotEmpty(), ear.can, system)?.let { CheckCard(it) }
     if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth(), onClick = onHttp)
 }
 
@@ -508,7 +520,10 @@ fun ServerScreen(app: AppVm, id: String, onBack: () -> Unit, onOpen: (String) ->
         } else if (service == null) PrimaryButton(if (f.busy) "Checking" else "Save and check", Modifier.fillMaxWidth(), enabled = !f.busy && f.url.isNotBlank() && problem == null) { save() }
 
         // The check result says the same.
-        if (f.list == null) lists[id]?.let { l -> Stencil("What it offers", C.text2); Text(ServerLogic.offers(l), style = T.body, color = C.text)
+        val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+        val ear by PhoneEar.state.collectAsStateWithLifecycle()
+        val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+        if (f.list == null) lists[id]?.let { l -> Stencil("What it offers", C.text2); Text(ServerLogic.offers(l, voices.isNotEmpty(), ear.can, system), style = T.body, color = C.text)
             l.forJob(ModelJob.Decisions).takeIf { it.isNotEmpty() }?.let { Jobs.usual(ModelJob.Decisions, l) }?.let { m -> if (Decide(sv, m).failed()) Text("Decisions: listed, but did not work.", style = T.body, color = C.text) } }
         Stencil("Used for", C.text2)
         val jobs = ServerLogic.jobsOf(s, id, lists)

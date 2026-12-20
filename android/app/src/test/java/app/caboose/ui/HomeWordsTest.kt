@@ -5,6 +5,7 @@ import app.caboose.agent.Room
 import app.caboose.agent.SavedList
 import app.caboose.data.*
 import app.caboose.net.*
+import app.caboose.speech.EarCan
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -24,6 +25,7 @@ class HomeWordsTest {
         val draw = SavedList(listOf(RhModel("d", "image_generation", "d", false)), program = HomeProgram.Lemonade)
         assertEquals("Found Lemonade, but no model to chat with", HomeWords.card(Checked.Listed(draw), at, HomeProgram.Lemonade).title)
         assertEquals("Found Lemonade at 192.168.1.20:13305", HomeWords.card(Checked.Listed(list(chat(0, false))), at, HomeProgram.Lemonade).title)
+        assertEquals("Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images, decisions.", HomeWords.card(Checked.Listed(list(chat(0, false))), at, HomeProgram.Lemonade, phoneSpeaks = true, ear = EarCan.Hear, system = false).body)
         assertEquals("names alone rule nothing out", LampTone.Green, HomeWords.card(Checked.Listed(list(chat(0, null)).copy(state = ListState.Names)), at, HomeProgram.Ollama).tone)
     }
     @Test fun aSmallWindowIsToldOnlyWhenItIsReal() {

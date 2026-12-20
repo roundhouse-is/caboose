@@ -29,18 +29,22 @@ import app.caboose.net.HomeBeacon
 import app.caboose.net.HomeProgram
 import app.caboose.net.HomeServer
 import app.caboose.net.RhModel
+import app.caboose.speech.EarCan
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** What Caboose says about a program on one's own computer. */
 object HomeWords {
     /** What was found on the typed computer, or what to do about it. */
-    fun card(c: Checked, typed: String, program: HomeProgram? = null): ServerLogic.Card {
+    fun card(c: Checked, typed: String, program: HomeProgram? = null, phoneSpeaks: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can, system: Boolean = SystemEar.available): ServerLogic.Card {
         val name = program?.label ?: "The server"
         return when {
             c is Checked.Listed && program != null && ServerLogic.options(ModelServer("", ""), c.list, ModelJob.Chat).isEmpty() ->
                 ServerLogic.Card(LampTone.Amber, "Found $name, but no model to chat with", "Get a chat model in $name on the computer, then connect again.")
-            c is Checked.Listed -> ServerLogic.Card(LampTone.Green, "Found ${program?.label ?: "it"} at ${typed.substringAfter("://")}", ServerLogic.card(c).body)
+            c is Checked.Listed -> ServerLogic.Card(LampTone.Green, "Found ${program?.label ?: "it"} at ${typed.substringAfter("://")}", ServerLogic.card(c, phoneSpeaks = phoneSpeaks, ear = ear, system = system).body)
             c == Checked.Empty -> ServerLogic.Card(LampTone.Amber, "$name has no models yet", if (program == HomeProgram.LmStudio) "Load a chat model in LM Studio on the computer, then connect again." else "Get a chat model on the computer, then connect again.")
             c in nobody && HomeServer.isPhone(typed) -> ServerLogic.Card(LampTone.Red, "That address means this phone", "localhost and 127.0.0.1 only work on the computer itself. Use its address on your Wi-Fi.")
             c == Checked.Shut -> ServerLogic.Card(LampTone.Red, "The computer is there, but keeps the phone out", "The program is not running, or it only answers its own computer. Do step 1 there, then connect again.")

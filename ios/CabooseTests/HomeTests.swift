@@ -347,6 +347,7 @@ struct HomeServerTests {
         #expect(HomeWords.card(.empty, at, .lemonade)?.title == "Lemonade has no models yet")
         let draws = Checked.listed(ModelList(models: [ServerModel(id: "d", kind: "image_generation")], program: .lemonade))
         #expect(HomeWords.card(draws, at, .lemonade)?.title == "Found Lemonade, but no model to chat with" && HomeWords.card(listed, at, .lemonade)?.title == "Found Lemonade at 192.168.1.20:13305")
+        #expect(HomeWords.card(listed, at, .lemonade, phoneSpeaks: true, ear: .hear, system: false)?.line == "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images.")
     }
     @Test func aSmallWindowIsToldOnlyWhenItIsReal() {
         func tight(_ window: Int, _ loaded: Bool?, _ p: HomeProgram? = .ollama) -> HomeWords.Tight? { HomeWords.tight(ModelList(models: [ServerModel(id: "m", window: window, loaded: loaded)], program: p), "m") }

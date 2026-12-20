@@ -38,6 +38,9 @@ import app.caboose.net.OpenRouter
 import app.caboose.net.Rh
 import app.caboose.net.Service
 import app.caboose.net.ServicePages
+import app.caboose.speech.PhoneEar
+import app.caboose.speech.PhoneVoice
+import app.caboose.speech.SystemEar
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -310,7 +313,10 @@ fun ColumnScope.HomeComputer(f: ServerForm, others: List<String>, onOther: (Stri
     var program by rememberSaveable { mutableStateOf(HomeGuide.Lemonade) }
     var tapped by remember { mutableStateOf("") }
     if (f.list == null) OnWifi(!f.busy) { tapped = it; onOther(it) }
-    val card = @Composable { f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program)) } }
+    val voices by PhoneVoice.voices.collectAsStateWithLifecycle()
+    val ear by PhoneEar.state.collectAsStateWithLifecycle()
+    val system by SystemEar.availableFlow.collectAsStateWithLifecycle()
+    val card = @Composable { f.found?.let { CheckCard(HomeWords.card(it, f.url, f.program, voices.isNotEmpty(), ear.can, system)) } }
     // Who tapped up there would not see it at the end of the page.
     val above = f.list == null && tapped.isNotEmpty() && tapped == f.url
     if (above) card()

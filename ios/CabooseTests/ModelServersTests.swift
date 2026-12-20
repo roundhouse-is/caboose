@@ -71,6 +71,22 @@ import Testing
     @Test func theWordsOfAServer() {
         #expect(ServerWords.needs([.images]) == "Images need it." && ServerWords.needs([.speak]) == "Text to speech needs it." && ServerWords.needs([.chat, .images, .hear]) == "Chats, images and speech to text need it.")
     }
+    @Test func offersSaysWhichSpeechJobsThePhoneCovers() {
+        let chatOnly = list(Self.home, ServerModel(id: "llama"))
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: false, ear: .no, system: false) == "Lists: chat.\nDoes not list: images, speech to text, text to speech.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: true, ear: .no, system: false) == "Lists: chat.\nSpeech: this phone speaks.\nDoes not list: images, speech to text.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: false, ear: .hear, system: false) == "Lists: chat.\nSpeech: this phone listens.\nDoes not list: images, text to speech.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: false, ear: .load, system: false) == "Lists: chat.\nSpeech: this phone listens after a download.\nDoes not list: images, text to speech.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: false, ear: .no, system: true) == "Lists: chat.\nSpeech: this phone listens.\nDoes not list: images, text to speech.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: false, ear: .load, system: true) == "Lists: chat.\nSpeech: this phone listens after a download.\nDoes not list: images, text to speech.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: true, ear: .hear, system: false) == "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: true, ear: .no, system: true) == "Lists: chat.\nSpeech: this phone listens and speaks.\nDoes not list: images.")
+        #expect(CheckWords.offers(chatOnly, phoneSpeaks: true, ear: .load, system: false) == "Lists: chat.\nSpeech: this phone speaks, and listens after a download.\nDoes not list: images.")
+        #expect(CheckWords.offers(list(Self.home, ServerModel(id: "llama"), ServerModel(id: "hear", kind: "audio")), phoneSpeaks: true, ear: .hear, system: false) == "Lists: chat, speech to text.\nSpeech: this phone speaks.\nDoes not list: images.")
+        #expect(CheckWords.offers(list(Self.home, ServerModel(id: "llama"), ServerModel(id: "say", kind: "speech")), phoneSpeaks: true, ear: .hear, system: false) == "Lists: chat, text to speech.\nSpeech: this phone listens.\nDoes not list: images.")
+        #expect(CheckWords.offers(list(Self.home, ServerModel(id: "llama"), ServerModel(id: "hear", kind: "audio"), ServerModel(id: "say", kind: "speech")), phoneSpeaks: true, ear: .hear, system: false) == "Lists: chat, speech to text, text to speech.\nDoes not list: images.")
+        #expect(CheckWords.offers(list(Self.home, ServerModel(id: "llama"), ServerModel(id: "img", kind: "image_generation"), ServerModel(id: "hear", kind: "audio"), ServerModel(id: "say", kind: "speech")), phoneSpeaks: true, ear: .hear, system: false) == "Lists: chat, images, speech to text, text to speech.")
+    }
 
     // MARK: A backup
 
