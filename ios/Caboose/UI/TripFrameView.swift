@@ -6,11 +6,14 @@ struct TripFrameLine: View {
     let frame: TripFrame, today: Day, open: Bool
     /// Stops that a booking brought in, with their receipt, until the page is left.
     let receipts: [(key: String, words: String)]
+    /// Where in the trip it is: the line and the stop of today. Blank for a month and without days.
+    var phase = TripPhase(name: "", line: "", place: "")
     let undo: (String) -> Void, change: () -> Void, answer: (TripAsk, Bool) -> Void
     @Environment(\.dynamicTypeSize) private var type
 
     private var heard: String {
-        let soon = frame.soon(today).isEmpty ? "" : Self.startsIn(frame.soon(today)).prefix(1).lowercased() + Self.startsIn(frame.soon(today)).dropFirst()
+        let line = phase.line.isEmpty ? Self.startsIn(frame.soon(today)) : phase.line
+        let soon = frame.soon(today).isEmpty && phase.line.isEmpty ? "" : line.prefix(1).lowercased() + line.dropFirst() + (phase.place.isEmpty ? "" : ", \(phase.place)")
         return [frame.places.isEmpty ? "Trip to a place not known yet" : "Trip to \(frame.places)", frame.heard, soon].filter { !$0.isEmpty }.joined(separator: ", ") + "." + (frame.days.isEmpty ? "" : " \(frame.days).")
     }
 
@@ -26,7 +29,10 @@ struct TripFrameLine: View {
                     if big, let a = frame.first, let b = frame.last, a != b, !frame.month { Text(TripFrame.short(a) + " to").voice(.body); Text(TripFrame.short(b)).voice(.body) }
                     else { Text(frame.spoken).voice(.body) }
                 } else { Text("The days are not known yet").voice(.body) }
-                if !soon.isEmpty { Text(TripFrameLine.startsIn(soon)).voice(.body) }
+                if !phase.line.isEmpty {
+                    Text(phase.line).voice(.body)
+                    if !phase.place.isEmpty { Text(phase.place).voice(.strong) }
+                } else if !soon.isEmpty { Text(TripFrameLine.startsIn(soon)).voice(.body) }
                 if !frame.days.isEmpty { Text(TripFrameLine.nbsp(frame.days)).voice(.small) }
             }
             .fixedSize(horizontal: false, vertical: true)

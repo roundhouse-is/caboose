@@ -25,6 +25,9 @@ enum Debug {
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Caboose"))
     }
 
+    /// The day that a trip page takes for today (`CABOOSE_SEED_TODAY=2026-12-26`), so a screenshot can show the trip on a hop day.
+    static var today: Day? { env["CABOOSE_SEED_TODAY"].flatMap { Day($0) } }
+
     static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?

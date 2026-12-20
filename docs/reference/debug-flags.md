@@ -179,6 +179,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | Variable | Effect |
 |---|---|
 | `CABOOSE_SEED_PLACES` | Towns, with a comma between them, that the geocoder is said to know, so that UI tests can use invented places |
+| `CABOOSE_SEED_TODAY` | With `CABOOSE_SEED_NAV=trip` on iPhone, the day (`2026-12-28`) that a trip page counts from, so a screenshot can show the trip before it, on a hop day or after it |
 
 ### Voice
 

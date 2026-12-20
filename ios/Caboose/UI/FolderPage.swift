@@ -816,7 +816,12 @@ struct FolderPage: View {
                 }
                 asked(acts); news(acts)
             }
-            if let trip = trip(f) { days(trip, tripActs(open)) }
+            if let trip = trip(f) {
+                if let p = tripPlan(f), !p.plan.sections.isEmpty {
+                    if p.phase.name == TripPhase.after { expenses(f, open) }
+                    planDays(trip, p, tripActs(open))
+                } else { days(trip, tripActs(open)) }
+            }
             if f.isHealth {
                 if open {
                     HealthCheckPart(
@@ -854,7 +859,7 @@ struct FolderPage: View {
                 )
                 HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
             }
-            FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
+            if tripPlan(f)?.phase.name != TripPhase.after { expenses(f, open) }
             // A folder of papers only looks in no mailbox, so it has no line about mail.
             if FolderBill.readsMail(f), !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
                 checked(f).plainRow().listRowSeparator(.hidden)
@@ -881,12 +886,35 @@ struct FolderPage: View {
         Stencil(name).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden).id(spot.map(AnyHashable.init) ?? AnyHashable(name))
         rows()
     }
+    /// The day and the time that the trip page counts from. A debug build can set the day, to show a trip on a hop day.
+    private var tripToday: Day { tripNow(.now).map { Day($0, .current) } ?? Day(.now, .current) }
+    private func tripNow(_ d: Date) -> Date? {
+        #if DEBUG
+        if let day = Debug.today { return Moment(day, 9 * 60).date(.current) }
+        #endif
+        return nil
+    }
+    /// **I have a place**: the night stays out of Not booked yet.
+    private func hide(_ g: TripGap, _ f: Folder) {
+        var d = f.trip; d.hidden.append(g.key)
+        let old = app.folders.setTrip(f, d)
+        back = Back(said: "Noted. It is out of Not booked yet.") { app.folders.setTrip(f, old) }
+    }
+    @ViewBuilder private func expenses(_ f: Folder, _ open: Bool) -> some View {
+        FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }
+    }
+    /// The days of a trip folder by stop, with the gaps and the phase, when its frame has days.
+    private func tripPlan(_ f: Folder) -> (frame: TripFrame, plan: TripPlan, phase: TripPhase)? {
+        guard f.kindName == Folder.tripKind, let t = trip(f), let frame = tripFrame(f) else { return nil }
+        let plan = TripPlan.of(frame, t.booked(), hidden: f.trip.hidden)
+        return (frame, plan, TripPlan.phase(frame, plan, tripToday))
+    }
     /// The frame of a trip: shown for a folder whose bookings make a trip, or whose trip the person or the line set.
     /// The day view: a trip folder has one with a single booking.
     private func trip(_ f: Folder) -> FolderTrip? { f.kindName == Folder.tripKind ? state.dayTrip : state.trip }
     private func tripFrame(_ f: Folder) -> TripFrame? {
         guard trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil, !f.trip.not else { return nil }
-        return state.frame(f.trip, line: f.shown, today: Day(.now, .current), calendar: f.trip.calendar ? tripEvents : [])
+        return state.frame(f.trip, line: f.shown, today: tripToday, calendar: f.trip.calendar ? tripEvents : [])
     }
     /// The card on top of a trip after its first look. The look is done at once for a folder here: it has the time it was made.
     private func setupCard(_ f: Folder, _ frame: TripFrame?) -> TripSetup.Card? {
@@ -922,7 +950,7 @@ struct FolderPage: View {
                 change: { var d = f.trip; d.returned = true; app.folders.setTrip(f, d); framing = true })
             }
             if let frame = tripFrame(f) {
-                TripFrameLine(frame: frame, today: Day(.now, .current), open: f.state == .kept, receipts: receipts,
+                TripFrameLine(frame: frame, today: tripToday, open: f.state == .kept, receipts: receipts, phase: tripPlan(f)?.phase ?? TripPhase(name: "", line: "", place: ""),
                     undo: { key in receipts.removeAll { $0.key == key }; var d = f.trip; d.dropped.append(key); app.folders.setTrip(f, d) },
                     change: { framing = true }) { ask, yes in
                     var d = f.trip
@@ -942,9 +970,14 @@ struct FolderPage: View {
                     }
                 }
             }
-            if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
+            if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
                 FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
+            }
+            if let p = tripPlan(f), f.state == .kept {
+                // Before the trip every gap is said once; during it, those of today; after it, none.
+                let gaps = p.phase.name == TripPhase.during ? p.plan.gaps.filter { $0.day == tripToday } : p.phase.name == TripPhase.after ? [] : p.plan.gaps
+                if !gaps.isEmpty { TripGapsPanel(gaps: gaps, open: true) { hide($0, f) } }
             }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
                 stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))
@@ -1079,6 +1112,44 @@ struct FolderPage: View {
     }
 
     /// Each day of the journey. Those that are over are out of the way.
+    /// The days under the stop they are in: free days say so, a hop day starts with its way. Before the trip two days show, during it today,
+    /// after it none; the rest is a tap away.
+    @ViewBuilder private func planDays(_ trip: FolderTrip, _ p: (frame: TripFrame, plan: TripPlan, phase: TripPhase), _ acts: TripActs) -> some View {
+        let all = p.plan.sections.flatMap { s in s.days.map { (section: s, day: $0) } }, today = tripToday
+        let range: Range<Int> = {
+            if allDays { return 0..<all.count }
+            switch p.phase.name {
+            case TripPhase.during: let i = all.firstIndex { $0.day.day >= today } ?? 0; return i..<min(i + 1, all.count)
+            case TripPhase.after: return 0..<0
+            default: return 0..<min(2, all.count)
+            }
+        }()
+        if range.lowerBound > 0 { more(range.lowerBound == 1 ? "Show the day before" : "Show the \(range.lowerBound) days before") }
+        ForEach(Array(all.enumerated()).filter { range.contains($0.offset) }, id: \.offset) { i, x in
+            if i == range.lowerBound || all[i - 1].section.stop.key != x.section.stop.key {
+                Text(x.section.title).voice(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+            }
+            if let d = trip.days.first(where: { $0.day == x.day.day }) {
+                TripDayPart(trip: trip, day: hopFirst(d, x.day.hop), acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+            } else {
+                TripFreeDay(day: x.day.day, acts: acts).padding(.top, 16).plainRow().listRowSeparator(.hidden)
+            }
+        }
+        if range.upperBound < all.count {
+            let n = all.count - range.upperBound
+            more(p.phase.name == TripPhase.after ? "Show the \(all.count) days of the trip" : p.phase.name == TripPhase.during ? (n == 1 ? "Show the day after" : "Show the \(n) days after") : "Show the \(n) more days")
+        }
+        if acts.calendar, !trip.over(.now) {
+            Button("Add the trip to your calendar") { acts.add(trip.days.flatMap(\.rows).filter { !$0.ends }.map(\.stop)) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        }
+    }
+    /// The way of a hop day comes first, under the town it arrives in.
+    private func hopFirst(_ d: TripDay, _ hop: Int?) -> TripDay {
+        guard let hop else { return d }
+        return TripDay(day: d.day, rows: d.rows.filter { $0.stop.entry.id == hop } + d.rows.filter { $0.stop.entry.id != hop })
+    }
+    private func more(_ title: String) -> some View { Button(title) { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+
     @ViewBuilder private func days(_ trip: FolderTrip, _ acts: TripActs) -> some View {
         let from = { let n = trip.current(.now); return n >= trip.days.count ? 0 : n }()
         if from > 0, !allDays { Button(from == 1 ? "Show the day before" : "Show the \(from) days before") { allDays = true }.buttonStyle(OutlineButton()).padding(.top, 16).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }

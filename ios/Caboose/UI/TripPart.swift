@@ -72,21 +72,29 @@ struct TripTop: View {
     }
 }
 
+/// The title of a day with its Add, as the day of a booking and a day with nothing planned have it.
+private struct TripDayHead: View {
+    let day: Day, acts: TripActs
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if acts.open, let addOnDay = acts.addOnDay {
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
+                Text(FolderTrip.on(day)).voice(.strong).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                Button("Add") { addOnDay(day) }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add to \(FolderTrip.on(day))")
+            }
+        } else {
+            Text(FolderTrip.on(day)).voice(.strong).accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
 /// One day of the journey, with its bookings.
 struct TripDayPart: View {
     let trip: FolderTrip, day: TripDay, acts: TripActs
-    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if acts.open, let addOnDay = acts.addOnDay {
-                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-                layout {
-                    Text(FolderTrip.on(day.day)).voice(.strong).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    Button("Add") { addOnDay(day.day) }.buttonStyle(WordButton(color: Ink.redText)).accessibilityLabel("Add to \(FolderTrip.on(day.day))")
-                }
-            } else {
-                Text(FolderTrip.on(day.day)).voice(.strong).accessibilityAddTraits(.isHeader)
-            }
+            TripDayHead(day: day.day, acts: acts)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(day.rows.enumerated()), id: \.offset) { i, r in
                     if i > 0 { Rule() }
@@ -96,6 +104,36 @@ struct TripDayPart: View {
             .padding(.leading, 14).padding(.vertical, 6).card()
         }
         .padding(.trailing, 8)
+    }
+}
+
+/// A day of the frame with nothing booked.
+struct TripFreeDay: View {
+    let day: Day, acts: TripActs
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TripDayHead(day: day, acts: acts)
+            Text("Nothing planned").voice(.body).frame(maxWidth: .infinity, alignment: .leading).padding(14).card()
+        }
+        .padding(.trailing, 8)
+    }
+}
+
+/// Gaps in the folder, said once: a night without a stay, a hop without a way. A night has **I have a place**; a hop has no button yet.
+struct TripGapsPanel: View {
+    let gaps: [TripGap], open: Bool, hide: (TripGap) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Stencil("Not booked yet", Ink.text)
+            ForEach(Array(gaps.enumerated()), id: \.offset) { i, g in
+                if i > 0 { Rule() }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(TripFrameLine.nbsp(g.words)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    if g.canHide, open { Button("I have a place") { hide(g) }.buttonStyle(OutlineButton()).accessibilityLabel("I have a place: \(g.words)") }
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
     }
 }
 
