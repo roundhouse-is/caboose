@@ -198,6 +198,8 @@ class BillsMailShotsUiTest {
         page.onAllNodesWithText("Funkwelle Mobil", substring = true).onFirst().performScrollTo().performClick()
         waitText("in your statement")
         assertNoEmailSource()
+        waitText("Not in the papers yet")
+        assertFalse("End date not known shown under How to end it", page.onAllNodes(hasText("End date not known", substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isNotEmpty())
         shot("android-case-paid-statement-$tag")
         page.onAllNodesWithContentDescription("Back to Your bills").onLast().performClick()
         page.waitUntil(8_000) {

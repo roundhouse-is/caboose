@@ -111,6 +111,10 @@ object BillSubs {
     data class Sub(
         val id: Long, val name: String, val what: String, val money: String, val next: String, val end: String,
         val cancelBy: LocalDate?, val yearly: Boolean, val cancelUrl: String, val sub: Data, val case: BillCase,
+        /** On the subscription card: how to cancel (notice, cancel link) when read, else "Not in the papers yet". */
+        val howToEnd: String = "Not in the papers yet",
+        /** On the subscription card: when the term ends (and cancel-by day when earlier), or empty when not known. */
+        val ends: String = "",
     ) {
         val displayName get() = if (what.isEmpty()) name else "$name, $what"
     }
@@ -134,8 +138,10 @@ object BillSubs {
         val printed = FolderCheck.date(d.cancelBy.value)
         val start = FolderCheck.date(d.start.value)
         val termPeriod = period(d.term.value)
-        val notice = period(d.notice.value) ?: Period(0, "day")
-        val computed = if (printed == null && start != null && termPeriod != null) subDay(addDay(start, termPeriod).minusDays(1), notice) else null
+        val noticePeriod = period(d.notice.value)
+        val notice = noticePeriod ?: Period(0, "day")
+        val termEnd = if (start != null && termPeriod != null) addDay(start, termPeriod).minusDays(1) else null
+        val computed = if (printed == null && termEnd != null) subDay(termEnd, notice) else null
         val cancelBy = printed ?: computed
         val end = when {
             cancelBy != null -> "Cancel by ${longDay(cancelBy, today)}"
@@ -144,8 +150,27 @@ object BillSubs {
             termNone -> "Cancel any time"
             else -> "End date not known"
         }
+        val cancelHost = d.cancelUrl.value.takeIf { it.isNotEmpty() }?.let { runCatching { URI(it).host }.getOrNull()?.lowercase().orEmpty() }.orEmpty()
+        val howParts = buildList {
+            when {
+                termNone && noticePeriod != null && noticePeriod.n > 0 -> add("Cancel any time, ${d.notice.value.trim()} notice")
+                termNone -> add("Cancel any time")
+                noticePeriod != null && noticePeriod.n == 0 -> add("No notice period")
+                noticePeriod != null -> add("${d.notice.value.trim()} notice")
+            }
+            if (cancelHost.isNotEmpty()) add("online at $cancelHost")
+        }
+        val howToEnd = if (howParts.isEmpty()) "Not in the papers yet" else howParts.joinToString(", ").replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
+        val ends = when {
+            termEnd != null && cancelBy != null && cancelBy != termEnd -> "${longDay(termEnd, today)}, cancel by ${longDay(cancelBy, today)}"
+            termEnd != null -> longDay(termEnd, today)
+            cancelBy != null -> "Cancel by ${longDay(cancelBy, today)}"
+            termNone && d.billing == MONTH -> "At month end"
+            termNone && d.billing == YEAR -> "At year end"
+            else -> ""
+        }
         val yearly = months(termPeriod) >= 12 || months(period(d.renewal.value)) >= 12 || d.billing == YEAR
-        return Sub(c.id, c.name, d.what, money, next, end, cancelBy, yearly, d.cancelUrl.value, d, c)
+        return Sub(c.id, c.name, d.what, money, next, end, cancelBy, yearly, d.cancelUrl.value, d, c, howToEnd, ends)
     }
 
     /** The subscriptions of a folder, soonest next charge first, with those without a day after them. */

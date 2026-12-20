@@ -298,7 +298,8 @@ struct BillCasePage: View {
                     if !sub.what.isEmpty { line("What for") { Text(sub.what.prefix(1).uppercased() + sub.what.dropFirst()).voice(.body).fixedSize(horizontal: false, vertical: true) } }
                     if !sub.money.isEmpty { line("Amount") { Text(sub.money).voice(.body).fixedSize(horizontal: false, vertical: true) } }
                     if !sub.next.isEmpty { line("Next charge") { Text(sub.next.replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body).fixedSize(horizontal: false, vertical: true) } }
-                    line("How to end it") { Text(sub.end).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    line("How to end it") { Text(sub.howToEnd).voice(.body).fixedSize(horizontal: false, vertical: true) }
+                    if !sub.ends.isEmpty { line("Ends") { Text(sub.ends).voice(.body).fixedSize(horizontal: false, vertical: true) } }
                     if !sub.sub.term.value.isEmpty { clauseLine("Term", sub.sub) }
                     if !sub.sub.notice.value.isEmpty { clauseLine("Notice period", sub.sub, clause: sub.sub.notice) }
                     if !sub.sub.renewal.value.isEmpty { clauseLine("Renewal", sub.sub, clause: sub.sub.renewal) }

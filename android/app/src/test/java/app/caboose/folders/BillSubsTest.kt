@@ -36,6 +36,8 @@ class BillSubsTest {
         assertEquals(id, e.str("money"), s.money)
         assertEquals(id, e.str("next"), s.next)
         assertEquals(id, e.str("end"), s.end)
+        assertEquals(id, e.str("howToEnd"), s.howToEnd)
+        assertEquals(id, e.str("ends"), s.ends)
         assertEquals(id, o["expect"]!!.jsonObject["cancelBy"]?.jsonPrimitive?.contentOrNull.orEmpty(), s.cancelBy?.toString().orEmpty())
         assertEquals(id, e.getValue("yearly").jsonPrimitive.boolean, s.yearly)
         assertEquals(id, e.str("cancelUrl"), s.cancelUrl)

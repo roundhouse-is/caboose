@@ -4883,6 +4883,8 @@
           "money": "29.00 EUR a month, 348.00 EUR a year",
           "next": "Sun 3 Jan",
           "end": "Cancel by Sun 28 Feb 2027",
+          "howToEnd": "No notice period",
+          "ends": "Sun 28 Feb 2027",
           "cancelBy": "2027-02-28",
           "yearly": true,
           "cancelUrl": ""
@@ -4920,6 +4922,8 @@
           "money": "12.99 EUR a month, 155.88 EUR a year",
           "next": "Sun 3 Jan",
           "end": "Cancel by Thu 28 Jan 2027",
+          "howToEnd": "1 month notice",
+          "ends": "Sun 28 Feb 2027, cancel by Thu 28 Jan 2027",
           "cancelBy": "2027-01-28",
           "yearly": true,
           "cancelUrl": ""
@@ -4961,6 +4965,8 @@
           "money": "29.00 EUR a month, 348.00 EUR a year",
           "next": "Sun 3 Jan",
           "end": "Cancel by Sun 28 Feb 2027",
+          "howToEnd": "3 months notice",
+          "ends": "Sun 28 Feb 2027",
           "cancelBy": "2027-02-28",
           "yearly": true,
           "cancelUrl": ""
@@ -4990,6 +4996,8 @@
           "money": "84.00 EUR a month, 1,008.00 EUR a year",
           "next": "Sun 3 Jan",
           "end": "Cancel any time, ends at month end",
+          "howToEnd": "Cancel any time",
+          "ends": "At month end",
           "cancelBy": "",
           "yearly": false,
           "cancelUrl": ""
@@ -5015,6 +5023,8 @@
           "money": "44.99 EUR a month, 539.88 EUR a year",
           "next": "Sun 3 Jan",
           "end": "End date not known",
+          "howToEnd": "Not in the papers yet",
+          "ends": "",
           "cancelBy": "",
           "yearly": false,
           "cancelUrl": ""
@@ -5044,6 +5054,8 @@
           "money": "104.17 EUR a month, 1,250.00 EUR a year",
           "next": "Sun 3 Jan",
           "end": "Cancel any time, ends at year end",
+          "howToEnd": "Cancel any time",
+          "ends": "At year end",
           "cancelBy": "",
           "yearly": true,
           "cancelUrl": ""
@@ -5073,6 +5085,74 @@
           "money": "12.99 EUR a month, 155.88 EUR a year",
           "next": "Sun 3 Jan",
           "end": "End date not known",
+          "howToEnd": "Online at streambox.example",
+          "ends": "",
+          "cancelBy": "",
+          "yearly": false,
+          "cancelUrl": "https://streambox.example/cancel"
+        }
+      },
+      {
+        "id": "printed-only",
+        "why": "A printed cancel-by date without notice or cancel link keeps How to end it separate from Ends.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "gym",
+            "billing": "month",
+            "cancelBy": {
+              "value": "2027-02-28",
+              "quote": "Kündigen bis 28.02.2027"
+            }
+          }
+        },
+        "expect": {
+          "name": "Kraftraum Studio, gym",
+          "money": "29.00 EUR a month, 348.00 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel by Sun 28 Feb 2027",
+          "howToEnd": "Not in the papers yet",
+          "ends": "Cancel by Sun 28 Feb 2027",
+          "cancelBy": "2027-02-28",
+          "yearly": false,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "notice-and-cancel-url",
+        "why": "Notice and a cancel link combine under How to end it even without an end date.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "StreamBox",
+          "amount": "12.99",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "streaming",
+            "billing": "month",
+            "notice": {
+              "value": "1 month",
+              "quote": "Kündigungsfrist: 1 Monat"
+            },
+            "cancelUrl": {
+              "value": "https://streambox.example/cancel",
+              "quote": "Kündigung unter https://streambox.example/cancel"
+            }
+          }
+        },
+        "expect": {
+          "name": "StreamBox, streaming",
+          "money": "12.99 EUR a month, 155.88 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "End date not known",
+          "howToEnd": "1 month notice, online at streambox.example",
+          "ends": "",
           "cancelBy": "",
           "yearly": false,
           "cancelUrl": "https://streambox.example/cancel"

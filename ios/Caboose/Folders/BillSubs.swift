@@ -83,6 +83,10 @@ nonisolated enum BillSubs {
     struct Sub: Equatable, Sendable {
         let id: Int, name: String, what: String, money: String, next: String, end: String
         let cancelBy: Day?, yearly: Bool, cancelUrl: String, sub: Data, `case`: BillCase
+        /// On the subscription card: how to cancel (notice, cancel link) when read, else "Not in the papers yet".
+        let howToEnd: String
+        /// On the subscription card: when the term ends (and cancel-by day when earlier), or empty when not known.
+        let ends: String
         var displayName: String { what.isEmpty ? name : "\(name), \(what)" }
     }
 
@@ -102,8 +106,10 @@ nonisolated enum BillSubs {
         let next = due.map { shortDay($0, today) } ?? ""
         let termNone = d.term.value.lowercased() == none
         let printed = FolderCheck.date(d.cancelBy.value), start = FolderCheck.date(d.start.value)
-        let termPeriod = period(d.term.value), notice = period(d.notice.value) ?? Period(n: 0, unit: "day")
-        let computed: Day? = printed == nil && start != nil && termPeriod != nil ? sub(add(start!, termPeriod!).plus(days: -1), notice) : nil
+        let termPeriod = period(d.term.value), noticePeriod = period(d.notice.value)
+        let notice = noticePeriod ?? Period(n: 0, unit: "day")
+        let termEnd: Day? = start != nil && termPeriod != nil ? add(start!, termPeriod!).plus(days: -1) : nil
+        let computed: Day? = printed == nil && termEnd != nil ? sub(termEnd!, notice) : nil
         let cancelBy = printed ?? computed
         let end: String
         if let cancelBy { end = "Cancel by \(longDay(cancelBy, today))" }
@@ -111,8 +117,29 @@ nonisolated enum BillSubs {
         else if termNone && d.billing == year { end = "Cancel any time, ends at year end" }
         else if termNone { end = "Cancel any time" }
         else { end = "End date not known" }
+        let cancelHost = d.cancelUrl.value.isEmpty ? "" : (URL(string: d.cancelUrl.value)?.host?.lowercased() ?? "")
+        var howParts: [String] = []
+        if termNone, let noticePeriod, noticePeriod.n > 0 { howParts.append("Cancel any time, \(d.notice.value.trimmingCharacters(in: .whitespaces)) notice") }
+        else if termNone { howParts.append("Cancel any time") }
+        else if let noticePeriod, noticePeriod.n == 0 { howParts.append("No notice period") }
+        else if let _ = noticePeriod { howParts.append("\(d.notice.value.trimmingCharacters(in: .whitespaces)) notice") }
+        if !cancelHost.isEmpty { howParts.append("online at \(cancelHost)") }
+        let howToEnd: String
+        if howParts.isEmpty {
+            howToEnd = "Not in the papers yet"
+        } else {
+            let joined = howParts.joined(separator: ", ")
+            howToEnd = joined.prefix(1).uppercased() + joined.dropFirst()
+        }
+        let ends: String
+        if let termEnd, let cancelBy, cancelBy != termEnd { ends = "\(longDay(termEnd, today)), cancel by \(longDay(cancelBy, today))" }
+        else if let termEnd { ends = longDay(termEnd, today) }
+        else if let cancelBy { ends = "Cancel by \(longDay(cancelBy, today))" }
+        else if termNone && d.billing == month { ends = "At month end" }
+        else if termNone && d.billing == year { ends = "At year end" }
+        else { ends = "" }
         let yearly = months(termPeriod) >= 12 || months(period(d.renewal.value)) >= 12 || d.billing == year
-        return Sub(id: c.id, name: c.name, what: d.what, money: money, next: next, end: end, cancelBy: cancelBy, yearly: yearly, cancelUrl: d.cancelUrl.value, sub: d, case: c)
+        return Sub(id: c.id, name: c.name, what: d.what, money: money, next: next, end: end, cancelBy: cancelBy, yearly: yearly, cancelUrl: d.cancelUrl.value, sub: d, case: c, howToEnd: howToEnd, ends: ends)
     }
 
     /// The subscriptions of a folder, soonest next charge first, with those without a day after them.

@@ -273,7 +273,8 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         if (sub.what.isNotEmpty()) CaseLine("What for") { Text(sub.what.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ENGLISH) else it.toString() }, style = T.body, color = C.text) }
                         if (sub.money.isNotEmpty()) CaseLine("Amount") { Text(sub.money, style = T.body, color = C.text) }
                         if (sub.next.isNotEmpty()) CaseLine("Next charge") { Text(sub.next.replace(' ', '\u00A0'), style = T.body, color = C.text) }
-                        CaseLine("How to end it") { Text(sub.end, style = T.body, color = C.text) }
+                        CaseLine("How to end it") { Text(sub.howToEnd, style = T.body, color = C.text) }
+                        if (sub.ends.isNotEmpty()) CaseLine("Ends") { Text(sub.ends, style = T.body, color = C.text) }
                         listOf("Term" to sub.sub.term, "Notice period" to sub.sub.notice, "Renewal" to sub.sub.renewal).forEach { (label, cl) ->
                             if (cl.value.isNotEmpty()) CaseLine(label) {
                                 Text(cl.value, style = T.body, color = C.text)

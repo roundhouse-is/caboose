@@ -48,6 +48,8 @@ import Testing
             #expect(s.money == e["money"]?.text, "\(id)")
             #expect(s.next == e["next"]?.text, "\(id)")
             #expect(s.end == e["end"]?.text, "\(id)")
+            #expect(s.howToEnd == e["howToEnd"]?.text, "\(id)")
+            #expect(s.ends == e["ends"]?.text, "\(id)")
             #expect((s.cancelBy?.iso ?? "") == (e["cancelBy"]?.text ?? ""), "\(id)")
             #expect(s.yearly == (e["yearly"]?.flag ?? false), "\(id)")
             #expect(s.cancelUrl == e["cancelUrl"]?.text, "\(id)")

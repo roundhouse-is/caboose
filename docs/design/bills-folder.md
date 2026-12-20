@@ -196,6 +196,8 @@ A reminder that arrives after **Paid** opens the case again with one line: "Abre
 | In the case | From |
 |---|---|
 | Term, notice period, renewal | The contract or the confirmation, each with its sentence. Days are counted in code, never by the model, as in [Life admin](life-admin.md#the-shared-piece) |
+| How to end it | How to cancel (notice, cancel link on the provider's domain) when the model read it, else "Not in the papers yet" |
+| Ends | When known, its own line: the end date (and cancel-by day when earlier), "At month end", or "At year end" |
 | Charges seen | Each invoice, mail or statement line, as steps |
 | Price changes | "12.99 since 1 October, before 10.99", from the paper that announced it |
 | **Write to cancel** | Opens the provider's own cancel page when a paper links one on its domain, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |

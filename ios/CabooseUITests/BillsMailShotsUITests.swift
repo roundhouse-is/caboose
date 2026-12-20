@@ -126,6 +126,8 @@ final class BillsMailShotsUITests: ScreenTest {
         bring(funk); funk.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'in your statement'")).firstMatch.waitForExistence(timeout: patience))
         assertNoEmailSource()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Not in the papers yet'")).firstMatch.exists, "How to end it should say Not in the papers yet")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'End date not known'")).firstMatch.exists, "End date not known should not appear on subscription card")
         shot("ios-case-paid-statement-\(tag)")
 
         // case-again + paid-write + confirm
