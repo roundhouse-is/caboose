@@ -133,10 +133,66 @@ object MailText {
     // ---- HTML to visible text ----
 
     internal val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<")
-    /** What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA. */
-    internal val unseen = Regex("(?s)<!--.*?(?:-->|$)|<!\\[CDATA\\[.*?(?:]]>|$)|<![^>]*>|<\\?[^>]*>")
-    /** Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag. */
-    internal val code = Regex("(?is)<(script|style|head|title|noscript|template|svg|xml)\\b[^>]*>.*?</\\1\\s*>")
+    private val codeNames = listOf("script", "style", "head", "title", "noscript", "template", "svg", "xml")
+
+    private fun wordEnd(s: String, at: Int) = at >= s.length || !(s[at].isLetterOrDigit() || s[at] == '_')
+
+    /**
+     * [html] without what is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA, and
+     * the elements whose content is code or settings, taken out whole since a `<` inside them would read as a tag. By hand and in one pass over
+     * each kind: a regex with `[^>]*` or `.*?` after every `<` of a mail that never closes one reads to its end again and again, which for a few
+     * hundred thousand signs takes minutes, and no clock reaches into it. What cannot match from here on is remembered, so each is read once.
+     */
+    internal fun seenOnly(html: String): String = stripCode(stripUnseen(html))
+
+    private fun stripUnseen(s: String): String {
+        if ('<' !in s) return s
+        val out = StringBuilder(s.length); var i = 0; var noGt = false
+        while (i < s.length) {
+            val lt = s.indexOf('<', i)
+            if (lt < 0) { out.append(s, i, s.length); break }
+            out.append(s, i, lt)
+            var next = -1
+            if (s.startsWith("<!--", lt)) next = s.indexOf("-->", lt + 4).let { if (it < 0) s.length else it + 3 }
+            else if (s.startsWith("<![CDATA[", lt)) next = s.indexOf("]]>", lt + 9).let { if (it < 0) s.length else it + 3 }
+            else if (!noGt && (s.startsWith("<!", lt) || s.startsWith("<?", lt))) { val e = s.indexOf('>', lt + 2); if (e < 0) noGt = true else next = e + 1 }
+            if (next < 0) { out.append('<'); i = lt + 1 } else i = next
+        }
+        return out.toString()
+    }
+
+    /** The index after `</name>` that closes what opened before [from], or -1. */
+    private fun closeOf(s: String, name: String, from: Int): Int {
+        var j = from
+        while (true) {
+            j = s.indexOf("</", j)
+            if (j < 0) return -1
+            if (s.regionMatches(j + 2, name, 0, name.length, ignoreCase = true)) {
+                var k = j + 2 + name.length
+                while (k < s.length && s[k].isWhitespace()) k++
+                if (k < s.length && s[k] == '>') return k + 1
+            }
+            j += 2
+        }
+    }
+
+    private fun stripCode(s: String): String {
+        if ('<' !in s) return s
+        val out = StringBuilder(s.length); var i = 0; var noGt = false; val noClose = HashSet<String>()
+        while (i < s.length) {
+            val lt = s.indexOf('<', i)
+            if (lt < 0) { out.append(s, i, s.length); break }
+            out.append(s, i, lt)
+            var next = -1
+            val name = codeNames.firstOrNull { s.regionMatches(lt + 1, it, 0, it.length, ignoreCase = true) && wordEnd(s, lt + 1 + it.length) }
+            if (name != null && !noGt && name !in noClose) {
+                val gt = s.indexOf('>', lt + 1 + name.length)
+                if (gt < 0) noGt = true else closeOf(s, name, gt + 1).let { if (it < 0) noClose += name else next = it }
+            }
+            if (next < 0) { out.append('<'); i = lt + 1 } else i = next
+        }
+        return out.toString()
+    }
     internal val dropped = setOf("script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml")
     internal val void = setOf("br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr")
     internal val block = setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside")
@@ -201,9 +257,9 @@ object MailText {
         val stack = ArrayList<Pair<String, Boolean>>()   // element name, hides its content
         var hiding = 0; var quote = 0
         fun pop(to: Int) { while (stack.size > to) { val (n, h) = stack.removeAt(stack.lastIndex); if (h) hiding--; if (n == "blockquote") quote-- } }
-        for (m in tag.findAll(code.replace(unseen.replace(html.take(MOST_HTML), ""), ""))) {
+        for (m in tag.findAll(seenOnly(html.take(MOST_HTML)))) {
             // A mail is read within its bounds, however large or deep it is. What lies beyond is left out.
-            if (out.length > most || (++n and 1023) == 0 && System.nanoTime() > until) break
+            if (out.length > most || (++n and 15) == 0 && System.nanoTime() > until) break
             val text = m.groups[4]?.value
             if (text != null) {
                 if (hiding > 0) continue
@@ -228,8 +284,10 @@ object MailText {
             if (hides) hiding++
             if (name == "blockquote") quote++
         }
-        return clean(out.toString().lines().joinToString("\n") { it.replace(Regex("[ \\t\\u00a0]+"), " ").trim() }.let { quoteGaps.replace(it, "") })
+        return clean(out.toString().lines().joinToString("\n") { it.replace(lineBlanks, " ").trim() }.let { quoteGaps.replace(it, "") })
     }
+
+    private val lineBlanks = Regex("[ \\t\\u00a0]+")
 
     /** A quote mark on a line of its own, left where the quoted words began after it. */
     private val quoteGaps = Regex("(?m)^(> ?)+$")

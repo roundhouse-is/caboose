@@ -81,10 +81,91 @@ nonisolated enum MailText {
     // MARK: HTML
 
     static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<"), spaces = Finder(#"[ \t ]+"#)
-    /// What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA.
-    static let unseen = Finder(#"(?s)<!--.*?(?:-->|$)|<!\[CDATA\[.*?(?:]]>|$)|<![^>]*>|<\?[^>]*>"#)
-    /// Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag.
-    static let code = Finder(#"(?is)<(script|style|head|title|noscript|template|svg|xml)\b[^>]*>.*?</\1\s*>"#)
+    private static let codeNames: [[UInt8]] = ["script", "style", "head", "title", "noscript", "template", "svg", "xml"].map { Array($0.utf8) }
+
+    /// `html` without what is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA, and
+    /// the elements whose content is code or settings, taken out whole since a `<` inside them would read as a tag. By hand and in one pass over
+    /// each kind: a regex with `[^>]*` or `.*?` after every `<` of a mail that never closes one reads to its end again and again, which for a few
+    /// hundred thousand signs takes minutes, and no clock reaches into it. What cannot match from here on is remembered, so each is read once.
+    static func seenOnly(_ html: String) -> String { String(decoding: stripCode(stripUnseen(Array(html.utf8))), as: UTF8.self) }
+
+    private static let lt = UInt8(ascii: "<"), gt = UInt8(ascii: ">")
+
+    private static func find(_ s: [UInt8], _ needle: String, from: Int) -> Int? {
+        let n = Array(needle.utf8)
+        guard from >= 0, s.count >= n.count, from <= s.count - n.count else { return nil }
+        var i = from
+        while i <= s.count - n.count {
+            guard let j = s[i...].firstIndex(of: n[0]), j <= s.count - n.count else { return nil }
+            if s[j..<j + n.count].elementsEqual(n) { return j }
+            i = j + 1
+        }
+        return nil
+    }
+
+    private static func starts(_ s: [UInt8], _ at: Int, _ w: String) -> Bool { let n = Array(w.utf8); return at >= 0 && at + n.count <= s.count && s[at..<at + n.count].elementsEqual(n) }
+
+    private static func lower(_ b: UInt8) -> UInt8 { b >= 65 && b <= 90 ? b + 32 : b }
+
+    private static func starts(_ s: [UInt8], _ at: Int, name: [UInt8]) -> Bool {
+        guard at >= 0, at + name.count <= s.count else { return false }
+        for (k, c) in name.enumerated() where lower(s[at + k]) != c { return false }
+        return true
+    }
+
+    private static func wordEnd(_ s: [UInt8], _ at: Int) -> Bool {
+        guard at < s.count else { return true }
+        let b = s[at]
+        return !(b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95 || b >= 128)
+    }
+
+    private static func stripUnseen(_ s: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []; out.reserveCapacity(s.count)
+        var i = 0, noGt = false
+        while i < s.count {
+            guard let at = s[i...].firstIndex(of: lt) else { out += s[i...]; break }
+            out += s[i..<at]
+            var next = -1
+            if starts(s, at, "<!--") { next = (find(s, "-->", from: at + 4).map { $0 + 3 }) ?? s.count }
+            else if starts(s, at, "<![CDATA[") { next = (find(s, "]]>", from: at + 9).map { $0 + 3 }) ?? s.count }
+            else if !noGt, starts(s, at, "<!") || starts(s, at, "<?") {
+                if let e = s[(at + 2)...].firstIndex(of: gt) { next = e + 1 } else { noGt = true }
+            }
+            if next < 0 { out.append(lt); i = at + 1 } else { i = next }
+        }
+        return out
+    }
+
+    /// The index after `</name>` that closes what opened before `from`, or nil.
+    private static func closeOf(_ s: [UInt8], _ name: [UInt8], _ from: Int) -> Int? {
+        var j = from
+        while let at = find(s, "</", from: j) {
+            if starts(s, at + 2, name: name) {
+                var k = at + 2 + name.count
+                while k < s.count, s[k] == 32 || s[k] >= 9 && s[k] <= 13 { k += 1 }
+                if k < s.count, s[k] == gt { return k + 1 }
+            }
+            j = at + 2
+        }
+        return nil
+    }
+
+    private static func stripCode(_ s: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []; out.reserveCapacity(s.count)
+        var i = 0, noGt = false, noClose = Set<Int>()
+        while i < s.count {
+            guard let at = s[i...].firstIndex(of: lt) else { out += s[i...]; break }
+            out += s[i..<at]
+            var next = -1
+            if !noGt, let k = codeNames.indices.first(where: { starts(s, at + 1, name: codeNames[$0]) && wordEnd(s, at + 1 + codeNames[$0].count) }), !noClose.contains(k) {
+                if let g = s[(at + 1 + codeNames[k].count)...].firstIndex(of: gt) {
+                    if let e = closeOf(s, codeNames[k], g + 1) { next = e } else { noClose.insert(k) }
+                } else { noGt = true }
+            }
+            if next < 0 { out.append(lt); i = at + 1 } else { i = next }
+        }
+        return out
+    }
     static let dropped: Set = ["script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml"]
     static let empty: Set = ["br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr"]
     static let blocks: Set = ["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside"]
@@ -153,34 +234,36 @@ nonisolated enum MailText {
         var out = "", open: [(name: String, hides: Bool)] = [], hiding = 0, quote = 0, n = 0
         let until = Date().addingTimeInterval(seconds)
         func pop(_ to: Int) { while open.count > to { let e = open.removeLast(); if e.hides { hiding -= 1 }; if e.name == "blockquote" { quote -= 1 } } }
-        for m in tag.groups(code.replacing(unseen.replacing(String(html.prefix(mostHtml))) { _ in "" }) { _ in "" }) {
+        // Lazily, and the clock is read every 16 tokens: a token that never closes costs a scan to the end of the text.
+        tag.until(seenOnly(String(html.prefix(mostHtml)))) { m in
             n += 1
-            if out.utf8.count > most || n % 1024 == 0 && Date() > until { break }
+            if out.utf8.count > most || n % 16 == 0 && Date() > until { return false }
             if let t = m[4] {
-                guard hiding == 0 else { continue }
+                guard hiding == 0 else { return true }
                 let t = entities(t)
-                guard quote > 0 else { out += t; continue }
+                guard quote > 0 else { out += t; return true }
                 for (i, l) in t.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                     if i > 0 { out += "\n" }
                     if out.isEmpty || out.hasSuffix("\n"), !l.allSatisfy(\.isWhitespace) { out += String(repeating: "> ", count: quote) }
                     out += l
                 }
-                continue
+                return true
             }
-            guard let name = m[2]?.lowercased() else { continue }
+            guard let name = m[2]?.lowercased() else { return true }
             let about = m[3] ?? ""
             if m[1] == "/" {
                 if let i = open.lastIndex(where: { $0.name == name }) { pop(i) }
                 if hiding == 0 { if blocks.contains(name) { out += "\n" } else if cells.contains(name) { out += " " } }
-                continue
+                return true
             }
             // A row breaks the line where it ends, so rows of a table stand on lines one after another.
             if blocks.contains(name), name != "tr", hiding == 0 { out += "\n" }
-            if empty.contains(name) || about.trimmingCharacters(in: .whitespaces).hasSuffix("/") || open.count >= deepest { continue }
+            if empty.contains(name) || about.trimmingCharacters(in: .whitespaces).hasSuffix("/") || open.count >= deepest { return true }
             let hides = dropped.contains(name) || hiddenStyle.hit(about) || hiddenMark.hit(about)
             open.append((name, hides))
             if hides { hiding += 1 }
             if name == "blockquote" { quote += 1 }
+            return true
         }
         return clean(quoteGaps.replacing(out.split(separator: "\n", omittingEmptySubsequences: false).map { spaces.replacing(String($0)) { _ in " " }.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")) { _ in "" })
     }

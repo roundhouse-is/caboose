@@ -114,7 +114,7 @@ nonisolated enum MailLook {
         let root = Node(tag: "root")
         var stack: [Frame] = []
         var hiding = 0, nodes = 0, visible = 0, tokens = 0
-        let cleaned = MailText.code.replacing(MailText.unseen.replacing(String(html.prefix(MailText.mostHtml))) { _ in "" }) { _ in "" }
+        let cleaned = MailText.seenOnly(String(html.prefix(MailText.mostHtml)))
         MailText.tag.until(cleaned) { m in
             tokens += 1
             if visible > MailText.most || nodes > maxNodes || (tokens % 16 == 0 && Date() > until) { return false }

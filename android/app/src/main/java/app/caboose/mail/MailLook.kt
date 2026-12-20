@@ -135,7 +135,7 @@ object MailLook {
         var nodes = 0
         var visible = 0
         var tokens = 0
-        val cleaned = MailText.code.replace(MailText.unseen.replace(html.take(MailText.MOST_HTML), ""), "")
+        val cleaned = MailText.seenOnly(html.take(MailText.MOST_HTML))
         for (m in MailText.tag.findAll(cleaned)) {
             if (visible > MailText.MOST || nodes > MAX_NODES || ((++tokens and 15) == 0 && System.nanoTime() > until)) break
             val raw = m.groups[4]?.value
