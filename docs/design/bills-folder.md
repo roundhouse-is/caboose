@@ -177,7 +177,7 @@ Reminder, final notice and collector come from the paper's own words, read by th
 | How | Words in the case |
 |---|---|
 | The person tapped **Paid** after the bank app | "Paid 21 Dec, you said" |
-| A receipt or "payment received" mail from the creditor | "Paid, Stromwerk's mail of 22 Dec" |
+| A receipt or "payment received" mail from the creditor | "Paid 22 Dec, by mail" |
 | A line in a bank statement the person shared, with the same amount and reference | "Paid 21 Dec, in your statement" |
 | A newer paper that shows the amount as settled | "Paid, Stromwerk's yearly statement" |
 | Direct debit day passed, nothing returned | "Collected 2 Jan, not checked" |
@@ -286,7 +286,7 @@ Bills, cases and subscriptions stay on the phone, in the folder's entries, and i
 | 4. Sections and totals | Decision model question, the fallback rule, Move to another section, the month line. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 2 |
 | 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching. Cases of one visit stand under a line, and slice 3 joins them by row 3, see [Your bills](../architecture/folders.md#your-bills) | Slice 4 |
 | 6. Subscriptions | Term, notice period and cancel-by from contracts, per month and per year, **Cancel**, the 14-day row. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 4 |
-| 7. Mail and statements | Invoice mails from mailboxes turned on, paid from a creditor's mail or a shared statement | Slice 3, [Reading mail for a folder](mail-reading.md) |
+| 7. Mail and statements | Invoice mails from mailboxes turned on, paid from a creditor's mail or a shared statement. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 3, [Reading mail for a folder](mail-reading.md) |
 
 Each slice is built on both phones, with shared cases in `bills.json` for the matching and the sum: a reminder that adds up, one that does not, two invoices of one payee with different numbers, a medical bill and a lab bill of one treatment day, and a payment that crossed a reminder.
 
