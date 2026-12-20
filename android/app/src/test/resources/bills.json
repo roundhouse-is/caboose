@@ -11,7 +11,8 @@
     "misread": "With any one digit changed, each of these fails its check.",
     "answers": "What a model said about a page, and what of it counts: only words that are on the page.",
     "new fields": "scheme: nz (New Zealand account), au (BPAY) or upi (a UPI code). biller, particulars, code: fields of those bills; null elsewhere.",
-    "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence on top drawn by the app, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top."
+    "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence on top drawn by the app, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top.",
+    "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first."
   },
   "bills": [
     {
@@ -1788,6 +1789,237 @@
         "mailLine": false,
         "key": []
       }
+    }
+  ],
+  "cases": [
+    {
+      "id": "one-of-each",
+      "why": "To pay, due soon, late, paid and a bill without a day, ordered by pay-by day with the paid one last and the one without a day before it.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-12-21",
+          "counted": false
+        },
+        {
+          "id": 3,
+          "payee": "Funkwelle Mobil",
+          "amount": "44.99",
+          "currency": "EUR",
+          "due": "2026-12-15",
+          "counted": false
+        },
+        {
+          "id": 4,
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2026-12-01",
+          "counted": false,
+          "paid": "2026-12-18"
+        },
+        {
+          "id": 5,
+          "payee": "Malerbetrieb Lindner",
+          "amount": "1,250.00",
+          "currency": "EUR",
+          "due": "",
+          "counted": false
+        }
+      ],
+      "rows": [
+        {
+          "id": 3,
+          "name": "Funkwelle Mobil",
+          "amount": "44.99 EUR",
+          "payBy": "Pay by Tue 15 Dec",
+          "state": "Late, 4 days",
+          "lamp": "red",
+          "spoken": "Funkwelle Mobil. Late, 4 days. 44 euros 99. Pay by Tuesday 15 December."
+        },
+        {
+          "id": 2,
+          "name": "Stromwerk Beispiel",
+          "amount": "84.00 EUR",
+          "payBy": "Pay by Mon 21 Dec",
+          "state": "Due Mon 21 Dec",
+          "lamp": "amber",
+          "spoken": "Stromwerk Beispiel. Due Monday 21 December. 84 euros. Pay by Monday 21 December."
+        },
+        {
+          "id": 1,
+          "name": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90 EUR",
+          "payBy": "Pay by Wed 30 Dec",
+          "state": "To pay",
+          "lamp": "",
+          "spoken": "Abrechnungsstelle Nord GmbH. To pay. 189 euros 90. Pay by Wednesday 30 December."
+        },
+        {
+          "id": 5,
+          "name": "Malerbetrieb Lindner",
+          "amount": "1,250.00 EUR",
+          "payBy": "No pay-by day",
+          "state": "To pay",
+          "lamp": "",
+          "spoken": "Malerbetrieb Lindner. To pay. 1,250 euros. No pay-by day."
+        },
+        {
+          "id": 4,
+          "name": "Kraftraum Studio",
+          "amount": "29.00 EUR",
+          "payBy": "",
+          "state": "Paid 18 Dec, you said",
+          "lamp": "green",
+          "spoken": "Kraftraum Studio. Paid 18 Dec, you said. 29 euros."
+        }
+      ],
+      "next": [
+        3,
+        2,
+        1
+      ]
+    },
+    {
+      "id": "due-today-and-next-year",
+      "why": "A bill due today says so; a day of another year names the year. Three days ahead is due soon, four is not.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Stadtwerke Beispiel",
+          "amount": "12.40",
+          "currency": "EUR",
+          "due": "2026-12-19",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Finanzamt Beispiel",
+          "amount": "310.00",
+          "currency": "EUR",
+          "due": "2027-01-08",
+          "counted": false
+        },
+        {
+          "id": 3,
+          "payee": "Versicherung Beispiel",
+          "amount": "96.10",
+          "currency": "EUR",
+          "due": "2026-12-22",
+          "counted": false
+        },
+        {
+          "id": 4,
+          "payee": "Hausverwaltung Beispiel",
+          "amount": "640.00",
+          "currency": "EUR",
+          "due": "2026-12-23",
+          "counted": false
+        }
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "name": "Stadtwerke Beispiel",
+          "amount": "12.40 EUR",
+          "payBy": "Pay by today",
+          "state": "Due today",
+          "lamp": "amber",
+          "spoken": "Stadtwerke Beispiel. Due today. 12 euros 40. Pay by today."
+        },
+        {
+          "id": 3,
+          "name": "Versicherung Beispiel",
+          "amount": "96.10 EUR",
+          "payBy": "Pay by Tue 22 Dec",
+          "state": "Due Tue 22 Dec",
+          "lamp": "amber",
+          "spoken": "Versicherung Beispiel. Due Tuesday 22 December. 96 euros 10. Pay by Tuesday 22 December."
+        },
+        {
+          "id": 4,
+          "name": "Hausverwaltung Beispiel",
+          "amount": "640.00 EUR",
+          "payBy": "Pay by Wed 23 Dec",
+          "state": "To pay",
+          "lamp": "",
+          "spoken": "Hausverwaltung Beispiel. To pay. 640 euros. Pay by Wednesday 23 December."
+        },
+        {
+          "id": 2,
+          "name": "Finanzamt Beispiel",
+          "amount": "310.00 EUR",
+          "payBy": "Pay by Fri 8 Jan 2027",
+          "state": "To pay",
+          "lamp": "",
+          "spoken": "Finanzamt Beispiel. To pay. 310 euros. Pay by Friday 8 January 2027."
+        }
+      ],
+      "next": [
+        1,
+        3,
+        4
+      ]
+    },
+    {
+      "id": "late-one-day-other-currency",
+      "why": "The day after the pay-by day is late by one day. Another currency is said by its code. A bill without a payee is called a bill.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Bergbahn Beispiel AG",
+          "amount": "48.50",
+          "currency": "CHF",
+          "due": "2026-12-18",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "",
+          "amount": "20.00",
+          "currency": "EUR",
+          "due": "2026-12-28",
+          "counted": false
+        }
+      ],
+      "rows": [
+        {
+          "id": 1,
+          "name": "Bergbahn Beispiel AG",
+          "amount": "48.50 CHF",
+          "payBy": "Pay by Fri 18 Dec",
+          "state": "Late, 1 day",
+          "lamp": "red",
+          "spoken": "Bergbahn Beispiel AG. Late, 1 day. 48.50 CHF. Pay by Friday 18 December."
+        },
+        {
+          "id": 2,
+          "name": "A bill",
+          "amount": "20.00 EUR",
+          "payBy": "Pay by Mon 28 Dec",
+          "state": "To pay",
+          "lamp": "",
+          "spoken": "A bill. To pay. 20 euros. Pay by Monday 28 December."
+        }
+      ],
+      "next": [
+        1,
+        2
+      ]
     }
   ]
 }
