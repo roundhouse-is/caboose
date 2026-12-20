@@ -76,7 +76,7 @@ object TripBuild {
         if (mode == "start") {
             // The town is invented, so the geocoder is told it.
             FolderDesk.places = { _, w -> w == "Selvhaven" }
-            FolderDesk.start.value = app.caboose.folders.FolderStart(about = "Selvhaven Trip December 2026")
+            FolderDesk.start.value = app.caboose.folders.FolderStart(about = "Selvhaven trip December 2026")
             return@runBlocking 0L
         }
         dao.deleteMessages("seed-trip"); dao.deleteConversation("seed-trip")

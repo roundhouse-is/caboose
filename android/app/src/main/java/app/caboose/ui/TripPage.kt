@@ -64,7 +64,7 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
             next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text) }
             Text(t.from(first.stop), style = T.small, color = C.text)
-            StopActions(t, first.stop, files, acts)
+            StopActions(t, first.stop, files, acts, card = true)
         }
     }
     t.tight(now).forEach { x -> Panel(border = C.amber) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,18 +169,20 @@ private fun Lands(s: Stop) {
 
 /** The map, the dialler, the tickets and the booking number. All of it works without a connection, as far as the other app does. */
 @Composable
-private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false, cancelled: Boolean = false) {
+private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false, cancelled: Boolean = false, card: Boolean = false) {
     val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
     val mails = t.mails(s); val own = if (cancelled) emptyList() else files.filter { it.mailId in mails }
     val place = if (cancelled) "" else if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
     val hasSourceAction = !s.entry.added && (!s.entry.said || (acts.openChat != null && s.entry.sourceId > 0L))
     if (own.isEmpty() && place.isEmpty() && at.phone.isEmpty() && !hasSourceAction) return
-    // The words of a text button stand 8 dp inside of it, and here they line up with the rest.
-    FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    // On the NEXT card they are buttons, with room between; in the timetable the words of a text button stand 8 dp inside of it, and
+    // there they line up with the rest.
+    @Composable fun act(text: String, spoken: String, run: () -> Unit) = if (card) OutlineButton(text, spoken = spoken, onClick = run) else TextAction(text, C.text, spoken, run)
+    FlowRow(if (card) Modifier.padding(top = 4.dp, bottom = 8.dp) else Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(if (card) 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(if (card) 8.dp else 0.dp)) {
         own.take(3).forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
-        if (place.isNotEmpty()) TextAction("Map", C.text, "Map of $place") { if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place) }
-        if (!cancelled && at.phone.isNotEmpty()) TextAction("Call", C.text, "Call ${at.phone}") { dial(ctx, at.phone) }
-        if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) TextAction("Open the chat", C.text, "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
-        else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) TextAction(if (t.paper(s)) "Open the paper" else "Open the mail", C.text, "Open source") { acts.show(s.entry) }
+        if (place.isNotEmpty()) act("Map", "Map of $place") { if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place) }
+        if (!cancelled && at.phone.isNotEmpty()) act("Call", "Call ${at.phone}") { dial(ctx, at.phone) }
+        if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) act("Open the chat", "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
+        else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) act(if (t.paper(s)) "Open the paper" else "Open the mail", "Open source") { acts.show(s.entry) }
     }
 }

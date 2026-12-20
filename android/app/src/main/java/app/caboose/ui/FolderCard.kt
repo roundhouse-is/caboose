@@ -400,8 +400,8 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
                 MsgAction("Delete", note = "Asks for your screen lock first") { deleteLocked() },
             ) else listOf(
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
-                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "It looks for new mails again") { scope.launch { dao.setState(f.id, Folder.KEPT); FolderDesk.look(ctx, f.id, now = true) } }
-                else MsgAction("Close folder", note = "It stays here to read and looks for no new mails") { scope.launch { dao.setState(f.id, Folder.CLOSED) } },
+                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { dao.setState(f.id, Folder.KEPT); FolderDesk.look(ctx, f.id, now = true) } }
+                else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { dao.setState(f.id, Folder.CLOSED) } },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = f },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )

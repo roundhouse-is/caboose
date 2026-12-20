@@ -176,6 +176,17 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
                         }
                         Section("Or keep track of", Modifier.padding(top = 10.dp))
+                        // Read again as the line changes: the place in it, as the geocoder knows it. A line with a place
+                        // puts the trip first, since that is what it most likely is.
+                        var tripPlace by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(s.about) { tripPlace = if (s.about.isBlank()) null else TripKind.place(s.about, "") { FolderDesk.places(ctx, it) } }
+                        val tripTitle = tripPlace?.let { "A trip to $it" } ?: "A trip"
+                        val tripRow = @Composable {
+                            StartRow(tripTitle, detail = "Days, stops and bookings in one place", spoken = "$tripTitle. Days, stops and bookings in one place") {
+                                set { it.copy(trip = true, about = it.about.ifBlank { "Trip" }, months = null, step = 2) }
+                            }
+                        }
+                        if (tripPlace != null) tripRow()
                         StartRow(if (health != null) HealthWords.OPEN_START else HealthWords.START, detail = HealthWords.START_DETAIL,
                             spoken = (if (health != null) HealthWords.OPEN_START else HealthWords.START_SPOKEN) + ". " + HealthWords.START_DETAIL) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
@@ -208,13 +219,7 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                                 Links.wanted.value = Place.Folder(id)
                             }
                         }
-                        // Read again as the line changes: the place in it, as the geocoder knows it.
-                        var tripPlace by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(s.about) { tripPlace = if (s.about.isBlank()) null else TripKind.place(s.about, "") { FolderDesk.places(ctx, it) } }
-                        val tripTitle = tripPlace?.let { "A trip to $it" } ?: "A trip"
-                        StartRow(tripTitle, detail = "Days, stops and bookings in one place", spoken = "$tripTitle. Days, stops and bookings in one place") {
-                            set { it.copy(trip = true, about = it.about.ifBlank { "Trip" }, months = null, step = 2) }
-                        }
+                        if (tripPlace == null) tripRow()
                     }
                     2 -> {
                         Display("Where to look?", 28)

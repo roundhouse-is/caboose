@@ -4,7 +4,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,10 +22,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.AnswerTag
 import app.caboose.agent.Fault
@@ -29,7 +37,7 @@ import app.caboose.mem.MemHub
 import app.caboose.share.ShareSheet
 
 /** One thing a message offers. Without an [icon] it is only ever in the menu. */
-class MsgAction(val label: String, val icon: ImageVector? = null, val lit: Boolean = false, val more: List<MsgAction> = emptyList(), /** Small, under the label. */ val note: String = "", /** What a screen reader says, when the label alone lacks its object. */ val spoken: String = "", val run: () -> Unit)
+class MsgAction(val label: String, val icon: ImageVector? = null, val lit: Boolean = false, val more: List<MsgAction> = emptyList(), /** Small, under the label. */ val note: String = "", /** What a screen reader says, when the label alone lacks its object. */ val spoken: String = "", /** It deletes or takes away: a sheet shows it in red. */ val danger: Boolean = false, val run: () -> Unit)
 
 /** What keeps a message inside Caboose. Two or more of them share one line of the menu, so that it stays short. */
 fun keepActions(l: List<MsgAction>): List<MsgAction> = if (l.size < 2) l else listOf(MsgAction("Keep in Caboose", more = l) {})
@@ -114,10 +122,15 @@ private fun Modifier.slim(height: androidx.compose.ui.unit.Dp) = layout { m, c -
 
 /** The rest of the actions on something, behind one button. */
 @Composable
-fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More actions", state: MutableState<Boolean> = remember { mutableStateOf(false) }) {
+fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More actions", state: MutableState<Boolean> = remember { mutableStateOf(false) }, /** Not blank: the actions open in a sheet with this title, in page-sized rows, as on the iPhone. */ title: String = "") {
     if (actions.isEmpty()) return
     var open by state
     var inside by remember(open) { mutableStateOf<MsgAction?>(null) }
+    if (title.isNotBlank()) {
+        IconBtn(Ic.More, label, tint) { open = true }
+        if (open) MenuSheet(title, inside?.more ?: actions, inside, { inside = null }, { open = false }) { a -> if (a.more.isEmpty()) { open = false; a.run() } else inside = a }
+        return
+    }
     Box {
         IconBtn(Ic.More, label, tint) { open = true }
         DropdownMenu(open, { open = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = BorderStroke(2.dp, C.edge)) {
@@ -127,5 +140,35 @@ fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More action
                 DropdownMenuItem(text = { if (a.note.isEmpty()) Text(a.label, style = T.body, color = C.text) else Column { Text(a.label, style = T.body, color = C.text); Text(a.note, style = T.small, color = C.text2) } }, onClick = { if (a.more.isEmpty()) { open = false; a.run() } else inside = a }, trailingIcon = if (a.more.isEmpty()) null else ({ MenuMark(Ic.Chevron) }), modifier = if (a.spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = a.spoken })
             }
         }
+    }
+}
+
+/** The actions of [MoreMenu] as a sheet: one row each, the label and its note at page size, a line between them. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MenuSheet(title: String, actions: List<MsgAction>, group: MsgAction?, onBack: () -> Unit, onClose: () -> Unit, onPick: (MsgAction) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(group?.label ?: title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.weight(1f).semantics { heading() })
+                IconBtn(Ic.Close, "Close", C.text, onClick = onClose)
+            }
+            if (group != null) MenuRow(MsgAction("Back") {}, Ic.Back) { onBack() }
+            actions.forEachIndexed { i, a ->
+                if (i > 0 || group != null) Rule()
+                MenuRow(a, if (a.more.isEmpty()) null else Ic.Chevron) { onPick(a) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(a: MsgAction, mark: ImageVector?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).then(if (a.spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = a.spoken }).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(a.label, style = T.body, color = if (a.danger) C.accentText else C.text)
+            if (a.note.isNotEmpty()) Text(a.note, style = T.body, color = C.text2)
+        }
+        if (mark != null) MenuMark(mark)
     }
 }

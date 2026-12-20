@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -14,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -34,7 +36,7 @@ private fun days(a: LocalDate?, b: LocalDate?): String = if (a == null) "No days
 @Composable
 internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, receipts: List<Pair<String, String>>, onUndo: (String) -> Unit, onChange: () -> Unit, onAnswer: (app.caboose.folders.TripAsk, Boolean) -> Unit) {
     val held = frame.stops.filter { !it.cancelled }; val soon = frame.soon(today)
-    val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
+    val heard = listOfNotNull("Trip to ${frame.places.ifEmpty { "a place not known yet" }}", frame.heard.ifEmpty { null }, soon.ifEmpty { null }?.let { startsIn(it).replaceFirstChar(Char::lowercase) }).joinToString(", ") + "." + frame.days.takeIf { it.isNotEmpty() }?.let { " $it." }.orEmpty()
     Panel {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.clearAndSetSemantics { contentDescription = heard }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -47,13 +49,15 @@ internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, re
                     if (bigText() && frame.first != frame.last && !frame.month) { Text(frame.first?.let(TripFrame::short).orEmpty() + " to", style = T.body, color = C.text); Text(frame.last?.let(TripFrame::short).orEmpty(), style = T.body, color = C.text) }
                     else Text(frame.spoken, style = T.body, color = C.text)
                 } else Text("The days are not known yet", style = T.body, color = C.text)
-                if (soon.isNotEmpty()) Text(soon.replaceFirstChar(Char::uppercase), style = T.body, color = C.text)
-                if (frame.days.isNotEmpty()) Text(frame.days, style = T.small, color = C.text2)
+                if (soon.isNotEmpty()) Text(startsIn(soon), style = T.body, color = C.text)
+                if (frame.days.isNotEmpty()) Text(nbsp(frame.days), style = T.small, color = C.text)
             }
             if (frame.who.isNotEmpty()) Text(frame.whoLine, style = T.body, color = C.text)
             if (open) receipts.forEach { (key, words) ->
-                Text(words, style = T.body, color = C.text, modifier = Told.padding(top = 4.dp))
-                TextAction("Undo", C.accentText, "Undo: $words") { onUndo(key) }
+                // The note says what came in and from where once; the button names the stop it takes back.
+                val place = frame.stops.firstOrNull { it.key == key }?.place.orEmpty()
+                Text(nbsp(words), style = T.body, color = C.text, modifier = Told.padding(top = 4.dp))
+                OutlineButton(if (place.isEmpty()) "Undo" else "Undo $place", Modifier.fillMaxWidth(), spoken = "Undo: $words") { onUndo(key) }
             }
             frame.compare.forEach { c -> Text("Compare. ${c.words}", style = T.body, color = C.amberText, modifier = Modifier.padding(top = 4.dp)) }
             if (open) frame.asks.forEach { a ->
@@ -63,7 +67,7 @@ internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, re
                     PrimaryButton("Yes") { onAnswer(a, true) }
                 }
             }
-            if (open) TextAction("Change", C.accentText, "Change the trip") { onChange() }
+            if (open) OutlineButton("Change the trip", Modifier.fillMaxWidth().padding(top = 4.dp)) { onChange() }
         }
     }
 }
@@ -71,7 +75,16 @@ internal fun TripFrameLine(frame: TripFrame, today: LocalDate, open: Boolean, re
 /** One stop as the sheet edits it. [key] is the stop of the bookings it was, blank for one of the person or the line. */
 private data class Edit(val place: String, val from: String, val to: String, val source: String, val key: String = "", val touched: Boolean = false)
 
-/** What is right?: the stops with their days, the days of the trip and who travels. What the person sets here stays. */
+/** "Starts in 3 days" or "Starts tomorrow"; "Day 2 of 8" as it is. */
+internal fun startsIn(soon: String) = if (soon.startsWith("Day")) soon else "Starts $soon"
+
+/** A day and its month stay on one line: "mail of 4 Dec" never breaks before "Dec". */
+internal fun nbsp(s: String): String = s.replace(Regex("(\\d) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"), "$1\u00A0$2")
+
+/** "Arrive Wed 23 Dec", or [unset] while the day is not set. */
+private fun dayWords(word: String, unset: String, iso: String): String = app.caboose.folders.FolderCheck.date(iso)?.let { "$word ${TripFrame.short(it)}" } ?: unset
+
+/** Change the trip: the stops with their days, the days of the trip and who travels. What the person sets here stays. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, onClose: () -> Unit, onSave: (TripData) -> Unit) {
@@ -80,6 +93,7 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
     val dropped = remember { mutableStateListOf<String>().apply { addAll(data.dropped) } }
     var first by remember { mutableStateOf(data.from) }; var last by remember { mutableStateOf(data.to) }
     var who by remember { mutableStateOf(frame.who.joinToString(", ")) }
+    var removing by remember { mutableStateOf(-1) }; var fault by remember { mutableStateOf("") }
     var town by remember { mutableStateOf("") }; var townFrom by remember { mutableStateOf("") }; var townTo by remember { mutableStateOf("") }
     fun pick(now: String, fallback: LocalDate?, set: (String) -> Unit) {
         val d = app.caboose.folders.FolderCheck.date(now) ?: fallback ?: today
@@ -92,54 +106,74 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
         onSave(data.copy(stops = named, from = first, to = if (first.isEmpty()) "" else last.ifEmpty { first }, who = keepWho, dropped = (dropped + edits.filter { it.touched && it.key.isNotEmpty() }.map { it.key }).distinct()))
     }
     val big = bigText()
+    if (removing in edits.indices) AlertDialog(onDismissRequest = { removing = -1 }, containerColor = C.surface, title = { Text("Remove ${edits[removing].place}?", style = T.bold, color = C.text) },
+        text = { Text("The stop goes out of the trip when you save. Cancel keeps all of it as it was.", style = T.small, color = C.text2) },
+        confirmButton = { TextAction("Remove", C.accentText) { val e = edits.removeAt(removing); removing = -1; if (e.key.isNotEmpty()) dropped += e.key } },
+        dismissButton = { TextAction("Keep it", C.text2) { removing = -1 } })
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("What is right?", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+        // Save and Cancel stay at the bottom, so at the largest text they are on screen while the stops scroll.
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Change the trip", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
             Section("Stops")
             if (edits.isEmpty()) Text("No stop yet. Add the towns where you stay.", style = T.body, color = C.text)
             edits.forEachIndexed { i, e ->
                 Panel(fill = C.bg) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(e.place, style = T.bold, color = C.text)
                     Text(days(app.caboose.folders.FolderCheck.date(e.from), app.caboose.folders.FolderCheck.date(e.to)), style = T.body, color = C.text)
-                    Text(if (e.touched) TripFrame.SET else e.source.let { if (it == TripStated.LINE) TripFrame.LINE else if (it == TripStated.MINE) TripFrame.SET else it }, style = T.small, color = C.text2)
+                    Text(nbsp(if (e.touched) TripFrame.SET else e.source.let { if (it == TripStated.LINE) TripFrame.LINE else if (it == TripStated.MINE) TripFrame.SET else it }), style = T.small, color = C.text)
                     ButtonPair {
-                        OutlineButton("First night", spoken = "First night in ${e.place}") { pick(e.from, frame.first) { d -> edits[i] = e.copy(from = d, to = e.to.takeIf { it > d }.orEmpty(), touched = true) } }
-                        OutlineButton("Leaves on", spoken = "Day you leave ${e.place}") { pick(e.to, app.caboose.folders.FolderCheck.date(e.from)?.plusDays(1)) { d -> edits[i] = edits[i].copy(to = d, touched = true) } }
+                        OutlineButton(dayWords("Arrive", "Set arrival", e.from), spoken = "Day you arrive in ${e.place}") { pick(e.from, frame.first) { d -> edits[i] = e.copy(from = d, to = e.to.takeIf { it > d }.orEmpty(), touched = true) } }
+                        OutlineButton(dayWords("Leave", "Set leave", e.to), spoken = "Day you leave ${e.place}") { pick(e.to, app.caboose.folders.FolderCheck.date(e.from)?.plusDays(1)) { d -> edits[i] = edits[i].copy(to = d, touched = true) } }
                     }
-                    TextAction("Take out", C.accentText, "Take out ${e.place}") { edits.removeAt(i); if (e.key.isNotEmpty()) dropped += e.key }
+                    TextAction("Remove", C.accentText, "Remove ${e.place}") { removing = i }
                 } }
             }
             Section("Add a stop")
             Field(town, "Town", label = "Town of the new stop") { town = it.replace("\n", " ") }
+            val leaveAt = app.caboose.folders.FolderCheck.date(townFrom) ?: frame.first
+            val arrive = { pick(townFrom, frame.first) { d -> townFrom = d; fault = ""; if (townTo.isNotEmpty() && townTo < d) townTo = "" } }
+            val leave = { pick(townTo, leaveAt) { d -> townTo = d; fault = "" } }
             if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton(townFrom.ifEmpty { "First night" }.let { app.caboose.folders.FolderCheck.date(it)?.let(TripFrame::short) ?: it }, Modifier.fillMaxWidth(), spoken = "First night of the new stop") { pick(townFrom, frame.first) { townFrom = it } }
-                OutlineButton(townTo.ifEmpty { "Leaves on" }.let { app.caboose.folders.FolderCheck.date(it)?.let(TripFrame::short) ?: it }, Modifier.fillMaxWidth(), spoken = "Day you leave the new stop") { pick(townTo, app.caboose.folders.FolderCheck.date(townFrom)?.plusDays(1)) { townTo = it } }
+                OutlineButton(dayWords("Arrive", "Set arrival", townFrom), Modifier.fillMaxWidth(), spoken = "Day you arrive at the new stop") { arrive() }
+                OutlineButton(dayWords("Leave", "Set leave", townTo), Modifier.fillMaxWidth(), spoken = "Day you leave the new stop") { leave() }
             } else ButtonPair {
-                OutlineButton(townFrom.ifEmpty { "First night" }.let { app.caboose.folders.FolderCheck.date(it)?.let(TripFrame::short) ?: it }, spoken = "First night of the new stop") { pick(townFrom, frame.first) { townFrom = it } }
-                OutlineButton(townTo.ifEmpty { "Leaves on" }.let { app.caboose.folders.FolderCheck.date(it)?.let(TripFrame::short) ?: it }, spoken = "Day you leave the new stop") { pick(townTo, app.caboose.folders.FolderCheck.date(townFrom)?.plusDays(1)) { townTo = it } }
+                OutlineButton(dayWords("Arrive", "Set arrival", townFrom), spoken = "Day you arrive at the new stop") { arrive() }
+                OutlineButton(dayWords("Leave", "Set leave", townTo), spoken = "Day you leave the new stop") { leave() }
             }
-            OutlineButton("Add the stop", Modifier.fillMaxWidth(), enabled = town.isNotBlank()) {
-                edits += Edit(town.trim(), townFrom, townTo.takeIf { it > townFrom }.orEmpty(), TripStated.MINE)
-                town = ""; townFrom = ""; townTo = ""
+            if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.accentText, modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+            OutlineButton("Add", Modifier.fillMaxWidth(), enabled = town.isNotBlank(), spoken = "Add the stop") {
+                val problem = app.caboose.folders.TripKind.stopFault(townFrom.ifEmpty { frame.first?.toString().orEmpty() }, townTo)
+                if (problem != null) fault = problem else {
+                    edits += Edit(town.trim(), townFrom, townTo.takeIf { it > townFrom }.orEmpty(), TripStated.MINE)
+                    town = ""; townFrom = ""; townTo = ""; fault = ""
+                }
             }
             Section("Days of the trip")
-            Text(if (first.isEmpty()) "${frame.spoken.ifEmpty { "Not known yet" }}. ${frame.days}".trim() else "${days(app.caboose.folders.FolderCheck.date(first), app.caboose.folders.FolderCheck.date(last))}. ${TripFrame.SET}", style = T.body, color = C.text)
+            // The days the frame already knows show on their buttons; a month alone is not a day.
+            val shownFirst = first.ifEmpty { frame.first?.takeIf { !frame.month }?.toString().orEmpty() }
+            val shownLast = last.ifEmpty { frame.last?.takeIf { !frame.month }?.toString().orEmpty() }
+            Text(nbsp(if (first.isEmpty()) "${frame.spoken.ifEmpty { "Not known yet" }}. ${frame.days}".trim() else "${days(app.caboose.folders.FolderCheck.date(first), app.caboose.folders.FolderCheck.date(last))}. ${TripFrame.SET}"), style = T.body, color = C.text)
             if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("First day", Modifier.fillMaxWidth(), spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
-                OutlineButton("Last day", Modifier.fillMaxWidth(), spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
+                OutlineButton(dayWords("First day", "Set the first day", shownFirst), Modifier.fillMaxWidth(), spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
+                OutlineButton(dayWords("Last day", "Set the last day", shownLast), Modifier.fillMaxWidth(), spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
             } else ButtonPair {
-                OutlineButton("First day", spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
-                OutlineButton("Last day", spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
+                OutlineButton(dayWords("First day", "Set the first day", shownFirst), spoken = "First day of the trip") { pick(first, frame.first) { first = it; if (last < it) last = it } }
+                OutlineButton(dayWords("Last day", "Set the last day", shownLast), spoken = "Last day of the trip") { pick(last, frame.last) { last = it; if (first.isEmpty()) first = frame.first?.toString() ?: it } }
             }
             if (first.isNotEmpty()) TextAction("Take the days from the bookings", C.accentText) { first = ""; last = "" }
             Section("Who travels")
             Field(who, "Names, with a comma between them", singleLine = false, label = "Who travels") { who = it.replace("\n", " ") }
-            if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("Save", Modifier.fillMaxWidth()) { save() }
-                OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
-            } else ButtonPair {
-                PrimaryButton("Save") { save() }
-                OutlineButton("Cancel", onClick = onClose)
+            }
+            Rule()
+            Box(Modifier.padding(16.dp)) {
+                if (big) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Save", Modifier.fillMaxWidth()) { save() }
+                    OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
+                } else ButtonPair {
+                    PrimaryButton("Save") { save() }
+                    OutlineButton("Cancel", onClick = onClose)
+                }
             }
         }
     }
