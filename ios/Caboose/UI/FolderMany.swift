@@ -401,7 +401,9 @@ struct NewFolderPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if s.healthCard {
+                if s.healthCard && s.healthStep == 2 {
+                    healthMailStep
+                } else if s.healthCard {
                     healthStartCard
                 } else {
                     Stencil("Step \(s.step) of 3", Ink.soft)
@@ -503,6 +505,16 @@ struct NewFolderPage: View {
         return chatServer.name.isBlank ? app.serverLineName : chatServer.name
     }
 
+    private var healthMailStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            heading(HealthWords.lookInMailTitle, HealthWords.lookInMailNote)
+            MailboxRows(boxes: boxes, on: s.boxes, onChange: { id, on in
+                set { if on { $0.boxes.insert(id) } else { $0.boxes.remove(id) } }
+            }, usable: { desk.usable($0) }, showAddress: true).card(Ink.edge)
+            if let b = boxes.first(where: { !desk.usable($0) }) { Button("Sign in again") { again = b }.buttonStyle(OutlineButton()) }
+        }
+    }
+
     private var healthStartCard: some View {
         let hasLock = app.lock.canUseDeviceLock
         let line = AppLock.startLine(canLock: hasLock, on: app.settings.lockOn)
@@ -584,9 +596,20 @@ struct NewFolderPage: View {
 
     private var buttons: some View {
         Pair {
-            if s.healthCard {
-                Button(HealthWords.back) { set { $0.healthCard = false } }.buttonStyle(OutlineButton())
-                Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
+            if s.healthCard && s.healthStep == 2 {
+                Button(HealthWords.back) { set { $0.healthStep = 1 } }.buttonStyle(OutlineButton())
+                Button(HealthWords.start) {
+                    let chosen = Set(boxes.filter { desk.usable($0) && s.boxes.contains($0.id) }.map(\.id))
+                    openFolder(desk.startHealth(boxes: chosen))
+                }.buttonStyle(MainButton())
+            } else if s.healthCard {
+                let usableBoxes = boxes.filter { desk.usable($0) }
+                Button(HealthWords.back) { set { $0.healthCard = false; $0.healthStep = 1 } }.buttonStyle(OutlineButton())
+                if !usableBoxes.isEmpty {
+                    Button(HealthWords.next) { set { $0.healthStep = 2; $0.boxes = Set(usableBoxes.map(\.id)) } }.buttonStyle(MainButton())
+                } else {
+                    Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
+                }
             } else {
                 switch s.step {
                 case 1:

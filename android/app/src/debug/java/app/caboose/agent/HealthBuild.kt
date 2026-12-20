@@ -57,7 +57,7 @@ object HealthBuild {
     data class Opened(val start: Boolean = false, val card: Boolean = false, val folderId: Long? = null, val order: Long? = null, val turn: Boolean = false, val chatId: String? = null, val screen: String? = null)
 
     fun apply(ctx: Context, mode: String, theme: String?, region: String): Opened {
-        if (mode == "start" || mode == "card" || mode == "lock-settings") {
+        if (mode == "start" || mode == "card" || mode == "mail-step" || mode == "lock-settings") {
             runBlocking(Dispatchers.IO) {
                 val fdao = AppDb.get(ctx).folders()
                 fdao.allOnce().filter { it.name == HealthWords.TITLE || it.kind == Folder.HEALTH }.forEach { fdao.drop(it.id) }
@@ -69,7 +69,7 @@ object HealthBuild {
                 }
             }
             if (mode == "lock-settings") return Opened(screen = "settings")
-            return Opened(start = true, card = mode == "card")
+            return Opened(start = true, card = mode == "card" || mode == "mail-step")
         }
         var out = Opened()
         runBlocking(Dispatchers.IO) {

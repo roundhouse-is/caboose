@@ -19,20 +19,23 @@ struct MailboxRows: View {
             ForEach(Array(boxes.enumerated()), id: \.element.id) { idx, b in
                 if idx > 0 { Rule() }
                 let ok = usable(b)
-                Toggle(isOn: Binding(get: { ok && on.contains(b.id) }, set: { onChange(b.id, $0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name(b)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                        if showAddress { Text(b.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        if let note { Text(ok ? note(b) : "Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        else if !ok { Text("Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                    }
-                    .multilineTextAlignment(.leading)
+                let label = VStack(alignment: .leading, spacing: 2) {
+                    Text(name(b)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    if showAddress { Text(b.address.replacingOccurrences(of: "@", with: "@\u{200B}")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    if let note { Text(ok ? note(b) : "Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    else if !ok { Text("Needs you to sign in again").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
-                .tint(Ink.green)
-                .disabled(!ok)
+                .multilineTextAlignment(.leading)
+                let binding = Binding(get: { ok && on.contains(b.id) }, set: { onChange(b.id, $0) })
+                let spoken = "\(name(b)), \(b.address), switch, \(ok && on.contains(b.id) ? "on" : "off")"
+                HStack(alignment: .center, spacing: 12) {
+                    label.frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle(name(b), isOn: binding).labelsHidden().tint(Ink.green).disabled(!ok).fixedSize()
+                }
                 .frame(minHeight: 56)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .accessibilityLabel("\(name(b)), \(b.address), switch, \(ok && on.contains(b.id) ? "on" : "off")")
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(spoken)
             }
         }
     }

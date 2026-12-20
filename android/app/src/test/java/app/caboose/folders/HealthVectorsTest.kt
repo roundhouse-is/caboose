@@ -379,4 +379,42 @@ class HealthVectorsTest {
         assertTrue("should find no Data Matrix after covering", HealthCover.findBoxes(HealthCover.luminance(covered), w, h).isEmpty())
     }
 
+    @Test fun mailSearchTermsAndTailExclusionMatchSharedVectors() {
+        val ms = doc.o("mail_search")
+        for (c in ms.a("cases")) {
+            val entries = c.a("entries").mapIndexed { i, e ->
+                FolderEntry(
+                    id = (i + 1).toLong(),
+                    kind = e.s("kind"),
+                    label = e.s("label"),
+                    value = e.s("value"),
+                    quote = "",
+                    confirmed = true,
+                )
+            }
+            val got = HealthMail.searchTerms(c.s("folder_name"), entries)
+            assertEquals(c.s("name"), c.strList("expect_terms"), got)
+        }
+        val sn = ms.o("since")
+        assertEquals(LocalDate.parse(sn.s("expect")), HealthMail.sinceDate(LocalDate.parse(sn.s("today"))))
+        // Tail exclusion still holds when a health folder contains mails.
+        val healthFolder = Folder(id = 9, name = "Your health", state = Folder.KEPT, createdAt = 1_000_000L, kind = Folder.HEALTH)
+        val mail = FolderMail(
+            id = 1,
+            folderId = 9,
+            account = "a",
+            box = "INBOX",
+            uid = 1,
+            sender = "rezepte@praxis-beispiel.example",
+            senderName = "Praxis Beispiel",
+            subject = "Ihr Rezept",
+            at = 1_000_000L,
+            text = "Abholbereit",
+            place = FolderMail.IN,
+        )
+        val whole = FolderWhole(healthFolder, listOf(mail), emptyList(), ZoneOffset.UTC)
+        assertTrue(FolderAsk.meant("when is Praxis Beispiel open?", listOf(whole)).isEmpty())
+        assertEquals(mapOf(9L to true), FolderAsk.meant("check Your health please", listOf(whole)))
+    }
+
 }

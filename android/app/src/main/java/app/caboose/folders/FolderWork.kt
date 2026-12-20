@@ -363,12 +363,20 @@ class FolderWork(
      */
     suspend fun look(id: Long): List<String> {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return emptyList(); val at = clock()
+        val isHealth = f.kind == Folder.HEALTH
+        val healthBoxes = if (isHealth) f.boxIds() else emptySet()
+        if (isHealth && healthBoxes.isEmpty()) return emptyList()
         val old = dao.mailsOnce(id); val key = FolderKey.of(old)
+        val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         // A search goes by whole days in the time of the mail server.
-        val since = Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
-        val words = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
+        val since = if (isHealth && old.none { !it.isPaper }) HealthMail.sinceDate(today).toString()
+            else Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
         val title = f.shown
-        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, folderId = id)
+        val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
+        val healthTerms = if (isHealth) HealthMail.searchTerms(title, dao.entriesOnce(id)).map { ImapSearch.build(text = it, after = since) } else emptyList()
+        val words = (baseTerms + healthTerms).distinct()
+        val reach = if (isHealth) Reach(boxes = healthBoxes) else Reach()
+        val (found, missed) = search(words.ifEmpty { listOf(ImapSearch.build(text = title, after = since)) }, PER_LOOK, reach = reach, folderId = id)
         val new = same(old + found).drop(old.size)
         if (new.isNotEmpty()) {
             val others = others(id); fun waits(l: List<FolderMail>) = l.filter { it.place == FolderMail.WAITS && !it.byPerson }

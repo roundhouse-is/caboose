@@ -319,11 +319,20 @@ struct FolderWork {
     /// Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits. Gives why
     /// a mailbox could not be asked, one sentence for each.
     func look(_ id: UUID) async throws -> [String] {
-        guard let f = open(id), !f.isHealth else { return [] }
+        guard let f = open(id) else { return [] }
+        let isHealth = f.isHealth
+        let healthBoxes = isHealth ? f.boxIds : []
+        if isHealth && healthBoxes.isEmpty { return [] }
         let at = now(), name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
         // A search goes by whole days in the time of the mail server.
-        let since = Day(f.checked, zone).plus(days: -2).iso, known = try Self.around(key, since: since, numbersToo: true)
-        let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook)
+        let today = Day(at, zone)
+        let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(f.checked, zone).plus(days: -2).iso
+        let baseTerms = try Self.around(key, since: since, numbersToo: true)
+        let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: f.entries).map { try ImapSearch.build(text: $0, after: since) } : []
+        var seenTerms = Set<String>()
+        let known = (baseTerms + healthTerms).filter { seenTerms.insert($0).inserted }
+        let reach = isHealth ? Reach(boxes: healthBoxes) : Reach()
+        let (found, missed) = try await search(known.isEmpty ? [ImapSearch.build(text: name, after: since)] : known, Self.perLook, reach)
         let new = Array(Self.same(old + found).dropFirst(old.count))
         if !new.isEmpty {
             func waits(_ l: [FolderMail]) -> [FolderMail] { l.filter { $0.place == .waits && !$0.byPerson } }

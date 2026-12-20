@@ -195,6 +195,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                         snack.showSnackbar("It did not come")
                     }
                 } else null,
+                if (isHealth && !lockGate && f.state != Folder.CLOSED) MsgAction(HealthWords.LOOK_IN_MAIL_MENU, note = "Search your mailboxes for health mails") {
+                    if (f.boxIds().isNotEmpty()) { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
+                    else if (hasMail) { where = true }
+                    else { Links.wanted.value = Place.Mail() }
+                } else null,
                 if (hasMail && f.state != Folder.CLOSED) MsgAction("Where to look", note = "Turn mailboxes on or off for this folder") { where = true } else null,
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = true }.takeUnless { isHealth && lockGate },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },

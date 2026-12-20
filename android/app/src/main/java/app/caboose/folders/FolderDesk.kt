@@ -43,7 +43,9 @@ data class FolderFound(val line: String = "", val card: String = "", val fault: 
 data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set<String> = emptySet(), val photos: Boolean = false, val months: Int? = null,
     val line: String = "", val fault: String = "", val made: Long = 0, val bring: FolderThing? = null,
     /** The start card of Your health is open on step 1. */
-    val healthCard: Boolean = false)
+    val healthCard: Boolean = false,
+    /** Health start card step: 1 = intro card, 2 = mail search step. */
+    val healthStep: Int = 1)
 
 /** The folders of the app: their work goes on when the page is closed. */
 object FolderDesk {
@@ -134,14 +136,18 @@ object FolderDesk {
         }
     }
 
-    /** Starts Your health with no mail search and no How far back, and opens its page. */
-    fun startHealth(ctx: Context, bring: FolderThing? = null) {
+    /** Starts Your health (with optional mailbox ids for mail search) and opens its page. */
+    fun startHealth(ctx: Context, bring: FolderThing? = null, boxes: Set<String> = emptySet()) {
         val app = ctx.applicationContext
         start.value = (start.value ?: FolderStart()).copy(line = "Starting", fault = "")
         ContextEngine.scope.launch(jobs) {
             try {
                 val w = work(app); val id = w.health()
                 w.healthStart(id)
+                if (boxes.isNotEmpty()) {
+                    daoSetBoxes(app, id, boxes)
+                    look(app, id, now = true)
+                }
                 bring?.let { t -> bring(app, id, t)?.let { told.value = id to it } }
                 start.value = null; Links.wanted.value = Place.Folder(id)
             } catch (e: CancellationException) {

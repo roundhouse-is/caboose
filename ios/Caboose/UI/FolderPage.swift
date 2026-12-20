@@ -495,8 +495,20 @@ struct FolderPage: View {
                 }
             }
         }
+        let healthMailChoice: [Choice] = f.isHealth && f.state == .kept ? [
+            Choice(label: HealthWords.lookInMailMenu, detail: "Search your mailboxes for health mails", icon: "envelope") {
+                if !f.boxIds.isEmpty {
+                    desk.look(f.id, asked: true)
+                } else if app.mail.all.contains(where: \.read) {
+                    whereOpen = true
+                } else {
+                    router.settingsFocus = .mailAdd
+                    router.showSettings = true
+                }
+            },
+        ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
-        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return orderChoices + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }, Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + healthMailChoice + whereChoice + all + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {

@@ -725,4 +725,53 @@ import Testing
         #expect(HealthCover.findBoxes(in: covered).isEmpty, "should find no Data Matrix after covering")
     }
 
+    // MARK: Slice 2c.1: Mail search
+
+    @Test func mailSearchTermsAndTailExclusionMatchSharedVectors() throws {
+        let ms = try #require(doc["mail_search"])
+        for c in ms["cases"]?.items ?? [] {
+            let entries = (c["entries"]?.items ?? []).enumerated().map { i, e in
+                FolderEntry(
+                    id: i + 1,
+                    kind: FolderEntry.Kind(rawValue: s(e, "kind")) ?? .number,
+                    label: s(e, "label"),
+                    words: "",
+                    value: s(e, "value"),
+                    quote: "",
+                    mail: 0,
+                    at: .now,
+                    confirmed: true
+                )
+            }
+            let got = HealthMail.searchTerms(folderName: s(c, "folder_name"), entries: entries)
+            let want = (c["expect_terms"]?.items ?? []).compactMap(\.text)
+            #expect(got == want, "\(s(c, "name"))")
+        }
+        let sn = try #require(ms["since"])
+        let today = try #require(Day(s(sn, "today")))
+        #expect(HealthMail.sinceDate(today: today).iso == s(sn, "expect"))
+        // Tail exclusion still holds when a health folder contains mails.
+        let hf = Folder(name: "Your health", at: .now)
+        hf.kindName = Folder.healthKind
+        hf.state = .kept
+        let m = FolderMail(
+            id: 1,
+            box: 1,
+            uid: 1,
+            sender: "rezepte@praxis-beispiel.example",
+            name: "Praxis Beispiel",
+            subject: "Ihr Rezept",
+            at: .now,
+            text: "Abholbereit",
+            own: false,
+            place: .inside
+        )
+        hf.mails = [m]
+        let whole = FolderWhole(hf, zone: .gmt)
+        #expect(FolderAsk.meant("when is Praxis Beispiel open?", [whole]).isEmpty)
+        #expect(FolderAsk.meant("check Your health please", [whole]) == [hf.id: true])
+        #expect(FolderTail.meant("when is Praxis Beispiel open?", [whole], own: nil).allSatisfy { $0.why == .shown })
+        #expect(FolderTail.meant("check Your health please", [whole], own: nil).filter { $0.why != .shown }.map { $0.w.folder.id } == [hf.id])
+    }
+
 }

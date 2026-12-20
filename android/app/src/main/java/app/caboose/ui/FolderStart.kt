@@ -85,9 +85,23 @@ private fun NewFolder(s: FolderStart) {
                 val only = boxes.singleOrNull()?.takeIf { it.trouble == null && !any }
                 ButtonPair(modifier) {
                     when {
+                        s.step == 1 && s.healthCard && s.healthStep == 2 -> {
+                            OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthStep = 1) } }
+                            PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) {
+                                val chosen = boxes.filter { it.id in s.boxes && it.trouble == null }.map { it.id }.toSet()
+                                FolderDesk.startHealth(ctx, boxes = chosen)
+                            }
+                        }
                         s.step == 1 && s.healthCard -> {
-                            OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false) } }
-                            PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
+                            val usableBoxes = boxes.filter { it.trouble == null }
+                            OutlineButton(HealthWords.START_BACK, enabled = !busy) { set { it.copy(healthCard = false, healthStep = 1) } }
+                            if (usableBoxes.isNotEmpty()) {
+                                PrimaryButton(HealthWords.NEXT, enabled = !busy) {
+                                    set { it.copy(healthStep = 2, boxes = usableBoxes.map { b -> b.id }.toSet()) }
+                                }
+                            } else {
+                                PrimaryButton(HealthWords.START_BUTTON, enabled = !busy) { FolderDesk.startHealth(ctx) }
+                            }
                         }
                         s.step == 1 -> { OutlineButton("Start empty", enabled = !busy) { gather(empty = true) }; PrimaryButton("Next", enabled = s.about.isNotBlank()) { set { it.copy(step = 2) } } }
                         s.step == 2 -> {
@@ -103,7 +117,14 @@ private fun NewFolder(s: FolderStart) {
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (s.step == 1 && s.healthCard) {
+                if (s.step == 1 && s.healthCard && s.healthStep == 2) {
+                    Display(HealthWords.LOOK_IN_MAIL_TITLE, 28)
+                    Text(HealthWords.LOOK_IN_MAIL_NOTE, style = T.body, color = C.text2)
+                    Panel {
+                        MailboxRows(boxes, s.boxes, onChange = { id, on -> set { it.copy(boxes = if (on) it.boxes + id else it.boxes - id) } })
+                    }
+                    if (boxes.any { it.trouble != null }) OutlineButton("Sign in again") { Links.wanted.value = Place.Mail(boxes.first { it.trouble != null }.id) }
+                } else if (s.step == 1 && s.healthCard) {
                     Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(HealthWords.TITLE, style = T.bold.copy(fontSize = 20.sp), color = C.text)
                         Text(HealthWords.START_TEXT, style = T.body, color = C.text)

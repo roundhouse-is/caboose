@@ -1604,5 +1604,34 @@
         "expect": null
       }
     ]
+  },
+  "mail_search": {
+    "how": "search_terms: folder name plus kept practice name plus kept non-patient person names, trimmed, non-blank, deduplicated preserving order. No fixed word list. since_date: exactly 2 years before today (YYYY-MM-DD).",
+    "cases": [
+      {
+        "name": "empty folder uses folder name only",
+        "folder_name": "Your health",
+        "entries": [],
+        "expect_terms": ["Your health"]
+      },
+      {
+        "name": "practice and people added without duplicates or patient",
+        "folder_name": "Mum's health",
+        "entries": [
+          {"kind": "person", "label": "patient", "value": "Mum"},
+          {"kind": "person", "label": "practice", "value": "Praxis Beispiel"},
+          {"kind": "person", "label": "", "value": "Dr. Lena Beispiel"},
+          {"kind": "person", "label": "pharmacy", "value": "Apotheke Beispiel"},
+          {"kind": "person", "label": "", "value": "praxis beispiel"},
+          {"kind": "medicine", "label": "", "value": "Ramipril"},
+          {"kind": "person", "label": "", "value": "   "}
+        ],
+        "expect_terms": ["Mum's health", "Praxis Beispiel", "Dr. Lena Beispiel", "Apotheke Beispiel"]
+      }
+    ],
+    "since": {
+      "today": "2026-12-20",
+      "expect": "2024-12-20"
+    }
   }
 }

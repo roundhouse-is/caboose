@@ -43,7 +43,7 @@ fun MailboxRows(
                 .padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = T.bold, color = C.text)
-                    if (showAddress && b.address.isNotBlank()) Text(b.address, style = T.small, color = C.text2)
+                    if (showAddress && b.address.isNotBlank()) Text(b.address.replace("@", "@\u200B"), style = T.small, color = C.text2)
                     if (extra.isNotBlank()) Text(extra, style = T.small, color = C.text2)
                 }
                 SwitchMark(b.id in on && enabled)

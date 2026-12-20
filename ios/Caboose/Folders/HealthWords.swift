@@ -219,6 +219,10 @@ nonisolated enum HealthWords {
     static let withMyCard = "With my card"
     static let noERezeptAppIOS = "No E-Rezept app answered on this iPhone."
     static let codesCovered = "Barcodes are hidden before upload."
+    static let lookInMailTitle = "Look in your mail too?"
+    static let lookInMailMenu = "Look in your mail"
+    static let lookInMailNote = "Caboose looks back 2 years. Turn off any mailbox you want to leave out."
+    static let next = "Next"
     static let notSet = "Not chosen"
     static let more = "More"
     static let less = "Less"
@@ -391,6 +395,10 @@ nonisolated enum HealthWords {
             withMyCard,
             noERezeptAppIOS,
             codesCovered,
+            lookInMailTitle,
+            lookInMailMenu,
+            lookInMailNote,
+            next,
             notSet,
         ]
     }

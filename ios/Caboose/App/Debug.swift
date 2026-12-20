@@ -180,6 +180,16 @@ enum Debug {
         case "card":
             app.folders.start = FolderStart(healthCard: true)
             router.path = [.newFolder]
+        case "mail-step":
+            var box = Mailbox("sam@example.org", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.org")
+            box.read = true
+            _ = try? app.mail.keep(box, "pass")
+            var box2 = Mailbox("sam.work@example.net", Provider(name: "Other", imap: "imap.example.net", smtp: "smtp.example.net"), user: "sam.work@example.net")
+            box2.read = true
+            _ = try? app.mail.keep(box2, "pass")
+            let keptIds = Set(app.mail.all.filter(\.read).map(\.id))
+            app.folders.start = FolderStart(boxes: keptIds, healthCard: true, healthStep: 2)
+            router.path = [.newFolder]
         case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine":
             let f = makeHealthFolder()
             populateRich(f)
