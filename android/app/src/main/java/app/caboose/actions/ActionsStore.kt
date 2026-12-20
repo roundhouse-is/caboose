@@ -521,6 +521,22 @@ object ActionsStore {
             )
         }
 
+        if (Prefs.get(ctx).value.shopGifts) {
+            for (g in app.caboose.shop.GiftDesk.rows(ctx)) {
+                val day = runCatching { LocalDate.parse(g.dueDay) }.getOrNull() ?: continue
+                out += ActionInput(
+                    id = "shop:gift:${g.eventKey}:${g.day}",
+                    kind = ActionKind.GIFT,
+                    title = g.label,
+                    fromKind = "Gift",
+                    fromName = "",
+                    at = day.minusDays(14).atStartOfDay(zone).toInstant().toEpochMilli().coerceAtMost(System.currentTimeMillis()),
+                    dueDay = day,
+                    target = ActionTarget.Gift(g.occasion, g.title, g.day, g.eventKey, g.person),
+                )
+            }
+        }
+
         for (r in db.reminders().allOnce()) {
             if (r.id in ownedReminders) continue
             val zdt = Instant.ofEpochMilli(r.at).atZone(zone)
@@ -743,6 +759,20 @@ object ActionsStore {
             )
         }
 
+        if (Prefs.get(ctx).value.shopGifts) {
+            for (g in app.caboose.shop.GiftDesk.rows(ctx)) {
+                val day = runCatching { LocalDate.parse(g.dueDay) }.getOrNull() ?: continue
+                out += MorningCandidate(
+                    id = "shop:gift:${g.eventKey}:${g.day}",
+                    label = g.label,
+                    at = day.atTime(9, 0),
+                    overdue = false,
+                    ownTime = false,
+                    done = false,
+                )
+            }
+        }
+
         val ownedReminders = HashSet<Long>()
         for (m in db.dao().ofKind(LetterNote.KIND)) {
             val note = LetterNote.of(m) ?: continue
@@ -927,6 +957,15 @@ object ActionsStore {
             runCatching { WidgetSync.render(ctx) }
         }
         undo
+    }
+
+    /** Marks a gift step done or skipped for this year, with Undo. */
+    suspend fun skipGift(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val t = row.input.target as? ActionTarget.Gift ?: return@withContext null
+        val target = app.caboose.shop.GiftTarget(t.occasion, t.title, t.day, t.eventKey, t.person)
+        val id = app.caboose.shop.GiftDesk.skip(ctx, target) ?: return@withContext null
+        bump()
+        suspend { app.caboose.shop.GiftDesk.dao(ctx).deleteGift(id); bump() }
     }
 
     /** Marks a parcel or order received, clearing did not come, with Undo. */

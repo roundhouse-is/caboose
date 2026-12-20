@@ -40,6 +40,7 @@ object SettingsRows {
         val more = buildList {
             if (i.skills) add(SettingsEntry("skills", "Skills"))
             if (i.suggestions) add(SettingsEntry("suggestions", "Suggestions"))
+            add(SettingsEntry("shopping", "Your shopping"))
             if (i.browser) add(SettingsEntry("browser", "Browser"))
             if (android && i.bank) add(SettingsEntry("bank", "Bank app"))
             if (android && i.replyHelp) add(SettingsEntry("replyHelp", "Reply help"))

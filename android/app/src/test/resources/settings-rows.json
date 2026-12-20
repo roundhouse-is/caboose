@@ -19,10 +19,10 @@
           { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
           { "id": "look", "title": "Look", "value": "System", "amber": false },
           { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
-          { "id": "more", "title": "More", "value": "Skills, Suggestions and 5\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 6\u00a0more", "amber": false }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Run code", "Lock", "About"],
-        "moreValue": "Skills, Suggestions and 5\u00a0more",
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Bank app", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 6\u00a0more",
         "moreAmber": false
       }
     },
@@ -46,10 +46,10 @@
           { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
           { "id": "look", "title": "Look", "value": "Dark", "amber": false },
           { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
-          { "id": "more", "title": "More", "value": "Skills, Suggestions and 8\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 9\u00a0more", "amber": false }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "Lock", "About"],
-        "moreValue": "Skills, Suggestions and 8\u00a0more",
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 9\u00a0more",
         "moreAmber": false
       }
     },
@@ -71,10 +71,10 @@
           { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
           { "id": "look", "title": "Look", "value": "System", "amber": false },
           { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
-          { "id": "more", "title": "More", "value": "Suggestions, Bank app and 3\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Suggestions, Your shopping and 4\u00a0more", "amber": false }
         ],
-        "more": ["Suggestions", "Bank app", "Run code", "Lock", "About"],
-        "moreValue": "Suggestions, Bank app and 3\u00a0more",
+        "more": ["Suggestions", "Your shopping", "Bank app", "Run code", "Lock", "About"],
+        "moreValue": "Suggestions, Your shopping and 4\u00a0more",
         "moreAmber": false
       }
     },
@@ -97,10 +97,10 @@
           { "id": "instructions", "title": "Your instructions", "value": "None", "amber": false },
           { "id": "look", "title": "Look", "value": "Light", "amber": false },
           { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
-          { "id": "more", "title": "More", "value": "Skills, Suggestions and 7\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 8\u00a0more", "amber": false }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Run code", "Lock", "About"],
-        "moreValue": "Skills, Suggestions and 7\u00a0more",
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Bank app", "Reply help", "Calls", "Run code", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 8\u00a0more",
         "moreAmber": false
       }
     },
@@ -125,10 +125,10 @@
           { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
           { "id": "look", "title": "Look", "value": "Dark", "amber": false },
           { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
-          { "id": "more", "title": "More", "value": "Skills, Suggestions and 7\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 8\u00a0more", "amber": false }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "About"],
-        "moreValue": "Skills, Suggestions and 7\u00a0more",
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Bank app", "Reply help", "Calls", "Control this screen", "Run code", "About"],
+        "moreValue": "Skills, Suggestions and 8\u00a0more",
         "moreAmber": false
       }
     },
@@ -154,7 +154,7 @@
           { "id": "backup", "title": "Backup", "value": "19 Dec", "amber": false },
           { "id": "more", "title": "More", "value": "1 needs you", "amber": true }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Bank app", "Calls", "Run code", "About"],
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Bank app", "Calls", "Run code", "About"],
         "moreValue": "1 needs you",
         "moreAmber": true
       }
@@ -179,10 +179,10 @@
           { "id": "voice", "title": "Voice", "value": "Heart", "amber": false },
           { "id": "look", "title": "Look", "value": "System", "amber": false },
           { "id": "backup", "title": "Backup", "value": "Not backed up", "amber": true },
-          { "id": "more", "title": "More", "value": "Skills, Suggestions and 3\u00a0more", "amber": false }
+          { "id": "more", "title": "More", "value": "Skills, Suggestions and 4\u00a0more", "amber": false }
         ],
-        "more": ["Skills", "Suggestions", "Browser", "Lock", "About"],
-        "moreValue": "Skills, Suggestions and 3\u00a0more",
+        "more": ["Skills", "Suggestions", "Your shopping", "Browser", "Lock", "About"],
+        "moreValue": "Skills, Suggestions and 4\u00a0more",
         "moreAmber": false
       }
     }

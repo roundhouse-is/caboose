@@ -281,6 +281,10 @@ private fun ActionItemRow(
         .padding(vertical = 8.dp)
 
     val stacked = big || bigText() || Adaptive.bigFont(LocalDensity.current.fontScale)
+    @Composable fun mainButton(modifier: Modifier = Modifier) {
+        if (row.kind == ActionKind.GIFT) PrimaryButton(btnLabel, modifier, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+        else OutlineButton(btnLabel, modifier, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+    }
     if (stacked) {
         Column(rowSem, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
@@ -293,7 +297,7 @@ private fun ActionItemRow(
                     rowMeta()
                 }
             }
-            OutlineButton(btnLabel, Modifier.fillMaxWidth(), spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+            mainButton(Modifier.fillMaxWidth())
             if (secondLabel != null) OutlineButton(secondLabel, Modifier.fillMaxWidth(), spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
         }
     } else if (secondLabel != null) {
@@ -303,16 +307,9 @@ private fun ActionItemRow(
                 rowWords(Modifier.weight(1f))
                 moreMenu()
             }
-            if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
-                ButtonPair {
-                    OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
-                    OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
-                }
-            } else {
-                ButtonPair {
-                    OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
-                    OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
-                }
+            ButtonPair {
+                OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+                mainButton()
             }
         }
     } else {

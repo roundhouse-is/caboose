@@ -7,6 +7,7 @@ import app.caboose.data.AppLock
 import app.caboose.folders.HealthWords
 import app.caboose.browser.BrowserStore
 import app.caboose.mem.MemHub
+import app.caboose.shop.GiftDesk
 import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
 import app.caboose.scan.ScanWords
@@ -210,6 +211,20 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                     s.suggestionsOn,
                     "Show one quiet card under an answer when a missing ability would have helped. Off turns every suggestion card off.",
                 ) { v -> app.prefs.update { it.copy(suggestionsOn = v) } }
+            }
+
+            Section("Your shopping", SettingsQuiet.state(if (s.shopGifts) "On" else "Off")) {
+                SwitchRow(
+                    "Birthday and Christmas reminders",
+                    s.shopGifts,
+                    "Birthdays and Christmas come to Your turn two weeks ahead. Off ends the steps; your gift lists stay.",
+                ) { v ->
+                    app.prefs.update { it.copy(shopGifts = v) }
+                    if (v && s.giftCalendars.isEmpty()) GiftDesk.calendarSheet.value = true
+                }
+                ActionRow("Calendars for birthdays", when (s.giftCalendars.size) { 0 -> "None"; 1 -> "1 chosen"; else -> "${s.giftCalendars.size} chosen" }, "Choose") {
+                    GiftDesk.calendarSheet.value = true
+                }
             }
 
             Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }

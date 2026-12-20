@@ -31,6 +31,11 @@ import java.time.ZoneId
 /** Debug builds only: invents the shopping seeds for screenshots (`seed_shop`, `seed_shop_theme`). */
 object ShopBuild {
     private var uid = 9000L
+    private var seedGiftCalendars: List<GiftCalendarInfo>? = null
+    private var seedGiftEvents: List<GiftDays.Event>? = null
+    fun giftCalendars(ctx: Context): List<GiftCalendarInfo>? = seedGiftCalendars
+    fun giftEvents(ctx: Context): List<GiftDays.Event>? = seedGiftEvents
+    fun giftSeed(calendars: List<GiftCalendarInfo>, events: List<GiftDays.Event>) { seedGiftCalendars = calendars; seedGiftEvents = events }
     private val zone get() = ZoneId.systemDefault()
     private fun at(d: LocalDate, h: Int, m: Int): Long = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
     private fun today(): LocalDate = LocalDate.now()
@@ -42,6 +47,10 @@ object ShopBuild {
         Catalog.put(ModelServer.FIRST, SavedList(listOf(RhModel("auto", "text", "auto", alias = true, tools = true)), state = ListState.Full), keep = false)
         runCatching { app.caboose.ui.GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "1 model") }
         ShopOffer.lines.value = emptyMap()
+        GiftOffers.lines.value = emptyMap()
+        GiftDesk.calendarSheet.value = false
+        seedGiftCalendars = null
+        seedGiftEvents = null
         ShopDesk.dealOpen.value = null
         ShopDesk.watchOpen.value = null
         ShopDesk.returnOrder.value = null
@@ -52,7 +61,7 @@ object ShopBuild {
         fun seedBox() {
             val mails = MailHub.accounts(ctx)
             mails.all.toList().forEach { mails.remove(it.id) }
-            val a = mails.save(MailAccount(kind = AccountKind.imap_password, address = "alex@example.com", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "pass", provider = "Fastmail"), target = "", now = System.currentTimeMillis())
+            val a = mails.save(MailAccount(kind = AccountKind.imap_password, address = "alex@example.com", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "pass", provider = "Example"), target = "", now = System.currentTimeMillis())
             a.setState(MailState.Connected, System.currentTimeMillis())
         }
         when (mode) {
@@ -367,8 +376,96 @@ object ShopBuild {
                 entry(oid, "event", label = "not_come", words = "You said it did not come, ${ShopText.day(d.toString())}", quote = "You said it did not come", sourceId = 0, at = at(d, 9, 0))
                 "timetable"
             }
+            "gift_offer" -> {
+                seedBox()
+                prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse")), shopGifts = false) }
+                val now = System.currentTimeMillis()
+                val dao = db.dao(); val cid = "seed-gift-chat"
+                dao.deleteMessages(cid); dao.deleteConversation(cid)
+                dao.upsert(Conversation(cid, "Mia's birthday", now - 60_000L, now))
+                dao.insert(Message(conversationId = cid, role = "user", content = "When is Mia's birthday?", createdAt = now - 50_000L))
+                val ans = dao.insert(Message(conversationId = cid, role = "assistant", content = "Mia's birthday is on Sat 16 Jan.", createdAt = now - 40_000L))
+                giftSeeds()
+                GiftOffers.lines.value = mapOf(cid to GiftOffers.Line(ans))
+                prefs.update { it.copy(suggestionLedger = it.suggestionLedger.recordShown(app.caboose.suggestions.SuggestionKind.Gifts.id, now, cid, ans.toString())) }
+                chat.open(cid)
+                "chat"
+            }
+            "gift_turn" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                giftSeeds()
+                prefs.update { it.copy(shopGifts = true, giftCalendars = setOf(1L)) }
+                "timetable"
+            }
+            "gift_calendars" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                giftSeeds()
+                prefs.update { it.copy(shopGifts = true, giftCalendars = setOf(1L)) }
+                GiftDesk.calendarSheet.value = true
+                "timetable"
+            }
+            "gift_settings" -> {
+                giftSeeds()
+                prefs.update { it.copy(shopGifts = true, giftCalendars = setOf(1L)) }
+                "settings:Your shopping"
+            }
+            "gift_ideas" -> {
+                seedBox()
+                prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse"))) }
+                val now = System.currentTimeMillis()
+                val dao = db.dao(); val cid = "seed-gift-chat"
+                dao.deleteMessages(cid); dao.deleteConversation(cid)
+                dao.upsert(Conversation(cid, "Gift ideas for Mia", now - 60_000L, now))
+                dao.insert(Message(conversationId = cid, role = "user", content = "Gift ideas for Mia's birthday on Sat 16 Jan", createdAt = now - 50_000L))
+                dao.insert(Message(conversationId = cid, role = "assistant", content = "Here are a few ideas for Mia. Keep any you like.", createdAt = now - 40_000L))
+                val day = nextBirthdayDay()
+                val target = GiftTarget(ShopGift.BIRTHDAY, "Mia's birthday", day.toString(), "cal1:mia", "")
+                val note = ShopIdeasNote(
+                    forWhom = "Mia", occasion = target.occasion, title = target.title, day = target.day, eventKey = target.eventKey, person = target.person, at = now,
+                    ideas = listOf(
+                        ShopIdeasNote.Idea("Blue enamel moka pot", "30 to 40 €", "https://pixelmarkt.example/moka-blue"),
+                        ShopIdeasNote.Idea("Merino hiking socks", "18 to 24 €", "https://fjellbrook.example/merino-socks"),
+                        ShopIdeasNote.Idea("Star map of her birthday", "25 to 35 €", ""),
+                    ),
+                )
+                dao.insert(Message(conversationId = cid, role = "system", kind = ShopIdeasNote.KIND, content = note.encode(), createdAt = now - 30_000L))
+                GiftChats.mark(ctx, cid, target)
+                giftSeeds()
+                chat.open(cid)
+                "chat"
+            }
+            "gift_lists" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val dao = ShopDesk.dao(ctx)
+                val now = System.currentTimeMillis()
+                val day = nextBirthdayDay().toString()
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday", day = day, eventKey = "cal1:mia", person = "", idea = "Blue enamel moka pot", price = "34 €", link = "https://pixelmarkt.example/moka-blue", state = ShopGift.IDEA, createdAt = now - 5000))
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday", day = day, eventKey = "cal1:mia", person = "", idea = "Merino hiking socks", price = "18 to 24 €", link = "https://fjellbrook.example/merino-socks", state = ShopGift.BOUGHT, createdAt = now - 4000))
+                val christmas = run { val d = today(); if (d.isAfter(LocalDate.of(d.year, 12, 25))) LocalDate.of(d.year + 1, 12, 25).toString() else LocalDate.of(d.year, 12, 25).toString() }
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = "Christmas", day = christmas, eventKey = "christmas", person = "", idea = "Harbour Lanterns board game", price = "29 €", link = "https://bytehaus.example/harbour-lanterns", state = ShopGift.IDEA, createdAt = now - 3000))
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = "Christmas", day = christmas, eventKey = "christmas", person = "", idea = "Linen apron", price = "22 €", link = "", state = ShopGift.GIVEN, createdAt = now - 2000))
+                "folder:$id"
+            }
             else -> ""
         }
+    }
+
+    private fun giftSeeds() {
+        val d = today()
+        seedGiftCalendars = listOf(GiftCalendarInfo(1L, "Family", "", true), GiftCalendarInfo(2L, "Holidays", "", false))
+        seedGiftEvents = listOf(GiftDays.Event("1", "mia", "Mia's birthday", d.plusDays(10).toString(), true, true))
+    }
+
+    private fun nextBirthdayDay(): LocalDate {
+        val d = today()
+        val thisYear = LocalDate.of(d.year, 1, 16)
+        return if (d.isAfter(thisYear)) LocalDate.of(d.year + 1, 1, 16) else thisYear
     }
 
     private suspend fun clear(ctx: Context) {
@@ -378,6 +475,7 @@ object ShopBuild {
         val cid = "seed-shop-chat"; db.dao().deleteMessages(cid); db.dao().deleteConversation(cid)
         ShopFind.state.value = emptyMap()
         ShopDesk.dao(ctx).clearRobots()
+        ShopDesk.dao(ctx).clearGifts()
     }
 
     private suspend fun addMail(ctx: Context, fid: Long, sender: String, name: String, subject: String, at: Long, text: String, hosts: String = "", number: String = "", place: String = FolderMail.IN): Long =

@@ -49,6 +49,20 @@ fun FolderOfferLine(m: Message, onYes: (FolderOffers.Line) -> Unit, other: @Comp
         app.caboose.shop.ShopOfferLine(m.conversationId, l)
         return
     }
+    val giftLines by app.caboose.shop.GiftOffers.lines.collectAsStateWithLifecycle()
+    LaunchedEffect(m.conversationId) { app.caboose.shop.GiftOffers.load(ctx, m.conversationId) }
+    giftLines[m.conversationId]?.takeIf { it.answer == m.id }?.let { line ->
+        SuggestionCard(
+            line = "Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas.",
+            button = "Turn it on",
+            onAccept = {
+                app.caboose.shop.GiftOffers.accept(ctx, m.conversationId, line)
+                app.caboose.shop.GiftDesk.calendarSheet.value = true
+            },
+            onDecline = { app.caboose.shop.GiftOffers.decline(ctx, m.conversationId, line) },
+        )
+        return
+    }
     val lines by FolderOffers.lines.collectAsStateWithLifecycle()
     LaunchedEffect(m.conversationId) { FolderOffers.load(ctx, m.conversationId) }
     val line = lines[m.conversationId]?.takeIf { it.answer == m.id } ?: return other()

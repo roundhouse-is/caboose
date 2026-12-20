@@ -46,6 +46,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val page by remember(id) { ShopDesk.dao(ctx).pageFlow(id) }.collectAsStateWithLifecycle(null)
     val orders by remember(id) { ShopDesk.dao(ctx).ordersFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val watches by remember(id) { ShopDesk.dao(ctx).watchesFlow(id) }.collectAsStateWithLifecycle(emptyList())
+    val gifts by remember(id) { ShopDesk.dao(ctx).giftsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val deals by remember(id) { ShopDesk.dao(ctx).openDealsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val allWatches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
     val mails by remember { MailHub.accounts(ctx) }.flow.collectAsStateWithLifecycle()
@@ -58,7 +59,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
     if (!closed) {
-        OutlineButton("Add", Modifier.fillMaxWidth()) { choosing = true }
+        OutlineButton("Add receipt or watch", Modifier.fillMaxWidth()) { choosing = true }
     }
     val linked = remember(mails) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
     val chosen = f.boxIds()
@@ -79,15 +80,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                 Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.", style = T.small, color = C.text2)
                 if (one == null) MailboxRows(linked, chosen, onChange = { boxId, on -> turnOn(boxId, on) })
                 val ready = one != null || linked.any { it.trouble == null && it.id in shown }
-                if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlineButton("No", Modifier.fillMaxWidth()) { ShopFind.no(ctx, id) }
-                    PrimaryButton("Find them", Modifier.fillMaxWidth(), enabled = ready) {
-                        scope.launch {
-                            if (one != null) FolderDesk.dao(ctx).setBoxes(id, one.id)
-                            ShopFind.find(ctx, id)
-                        }
-                    }
-                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                ButtonPair {
                     OutlineButton("No") { ShopFind.no(ctx, id) }
                     PrimaryButton("Find them", enabled = ready) {
                         scope.launch {
@@ -107,10 +100,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
                 Text(finding.kept, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told))
                 val undo = { scope.launch { ShopOrders.removeForUndo(ctx, finding.made); ShopFind.state.value = ShopFind.state.value - id }; Unit }
                 val done = { ShopFind.state.value = ShopFind.state.value - id }
-                if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton("Done", Modifier.fillMaxWidth()) { done() }
-                    OutlineButton("Undo", Modifier.fillMaxWidth()) { undo() }
-                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                ButtonPair {
                     OutlineButton("Undo") { undo() }
                     PrimaryButton("Done") { done() }
                 }
@@ -137,6 +127,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     }
     ShopOrdersPart(id, closed, orders, onOpenOrder, canFurther = hasMailbox && p.findAsked != ShopPage.ASK_NOT)
     ShopWatchesPart(id, closed, p, watches, hasMailbox, orders.isNotEmpty(), onOpenDeal, onSnack)
+    if (!closed || gifts.any { it.state != ShopGift.SKIP && it.idea.isNotBlank() }) ShopGiftsPart(id, closed, gifts, snack)
     if (!hasMailbox && orders.isEmpty() && watches.isEmpty()) {
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -187,10 +178,7 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
                 Section("Not sure these are orders")
                 Column { doubt.forEach { row(it) } }
             }
-            if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)
-                PrimaryButton(FindCard.keepLabel(picked.value.size), Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
-            } else ButtonPair {
+            ButtonPair {
                 OutlineButton("Not now", onClick = onNotNow)
                 PrimaryButton(FindCard.keepLabel(picked.value.size), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             }

@@ -103,9 +103,13 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                @Composable fun head(text: String) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Display(text, 28, modifier = Modifier.weight(1f))
+                    IconBtn(Ic.Close, "Close", C.text, onClose)
+                }
                 when {
                     groupMode -> {
-                        Display("Add a shop", 28)
+                        head("Add a shop")
                         if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.text, modifier = Told)
                         else {
                             Text("Link to the product page", style = T.small, color = C.text2)
@@ -113,12 +117,12 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                         }
                     }
                     fault.isNotEmpty() -> {
-                        Display(if (draft != null) "Add a watch" else "Add a watch", 28)
+                        head("Add a watch")
                         Text(fault, style = T.body, color = C.text, modifier = Told)
                         if (draft != null) DraftCardBody(draft!!, ticked, mark) { ticked = it }
                     }
                     reading -> {
-                        Display("Add a watch", 28)
+                        head("Add a watch")
                         TaskLine(if (input.trim().let { it.startsWith("http") || it.contains('/') }) "Reading the page..." else "Searching the web...")
                     }
                     draft != null -> {
@@ -131,7 +135,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                         }
                     }
                     else -> {
-                        Display("Add a watch", 28)
+                        head("Add a watch")
                         Text(if (canName) "Link or product name" else "Link to the product page", style = T.small, color = C.text2)
                         Field(input, if (canName) "https://shop.example/product or a product name" else "https://shop.example/product", label = if (canName) "Link or product name" else "Link to the product page") { input = it }
                         if (!canName) Text("Turn on web search to start from a product's name.", style = T.small, color = C.text2)
@@ -144,7 +148,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                         }
                         Text("Tell me when it costs", style = T.small, color = C.text2)
                         Field(mark, "90 €", label = "Tell me when it costs") { mark = it.replace("\n", " ") }
-                        Text(if (orderStart != null) "Leave empty to hear when it is cheaper per ${orderStart.unit.ifBlank { "piece" }} than last time." else "Leave empty to hear when it is the lowest Caboose has seen", style = T.small, color = C.text2)
+                        Text(if (orderStart != null) "Leave empty to hear when it is cheaper per ${orderStart.unit.ifBlank { "piece" }} than last time." else "Leave empty to hear when it is the lowest Caboose has seen.", style = T.small, color = C.text2)
                     }
                 }
                 Spacer(Modifier.height(4.dp))
@@ -166,20 +170,18 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                                     picks = picks,
                                     pieces = if (d.orderId > 0) parsedPieces else d.pieces,
                                 )
-                                ShopWatchDraft.create(ctx, folder, finalDraft)
+                                val made = ShopWatchDraft.create(ctx, folder, finalDraft)
+                                if (sheet.giftId > 0L) made.firstOrNull()?.let { wid -> GiftDesk.setWatch(ctx, sheet.giftId, wid) }
                                 onClose()
                             }
                             Unit
                         }
-                        if (bigText()) {
-                            PrimaryButton("Watch it", Modifier.fillMaxWidth(), onClick = act)
-                            OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
-                        } else ButtonPair {
+                        ButtonPair {
                             OutlineButton("Cancel", onClick = onClose)
                             PrimaryButton("Watch it", onClick = act)
                         }
                     }
-                    else -> OutlineButton(if (canName && !input.trim().let { it.startsWith("http") || it.contains('/') }) "Find it" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
+                    else -> PrimaryButton(if (canName && !input.trim().let { it.startsWith("http") || it.contains('/') }) "Find it" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
                 }
             }
         }
@@ -327,10 +329,7 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Is this price alert from $sender about ${best.title}?", style = T.bold, color = C.text)
                     Text("\"${alert.title}\"", style = T.small, color = C.text2)
-                    if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineButton("No", Modifier.fillMaxWidth()) { onAlert(alert, false) }
-                        PrimaryButton("Yes", Modifier.fillMaxWidth()) { onAlert(alert, true) }
-                    } else ButtonPair {
+                    ButtonPair {
                         OutlineButton("No") { onAlert(alert, false) }
                         PrimaryButton("Yes") { onAlert(alert, true) }
                     }

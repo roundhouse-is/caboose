@@ -71,6 +71,8 @@ sealed interface AgentEvent {
     data class ShopDraft(val note: app.caboose.shop.ShopDraftNote) : AgentEvent
     /** A listing check card the shop tool made. */
     data class ShopListing(val note: app.caboose.shop.ShopListingNote) : AgentEvent
+    /** A gift ideas card the shop tool made. */
+    data class ShopIdeas(val note: app.caboose.shop.ShopIdeasNote) : AgentEvent
 }
 
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
@@ -271,7 +273,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size

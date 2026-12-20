@@ -124,6 +124,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
             else -> onOpen(when (id) {
                 "skills" -> "section:Skills"
                 "suggestions" -> "section:Suggestions"
+                "shopping" -> "section:Your shopping"
                 "browser" -> "section:Browser"
                 "bank" -> "section:Bank app"
                 "scanning" -> "section:${ScanWords.SECTION}"

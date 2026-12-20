@@ -48,6 +48,8 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthWords
 import app.caboose.shop.ShopBuild
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.GiftDesk
+import app.caboose.shop.GiftCalendarHost
 import app.caboose.shop.ShopDealHost
 import app.caboose.shop.ShopWatchHost
 import app.caboose.net.ChatGptSignIn
@@ -435,6 +437,10 @@ class MainActivity : ComponentActivity() {
                             val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FolderDesk.dao(this@MainActivity).one(oid) }
                             if (f != null) { chat.returnDraft(f); goChat() }
                         }
+                        GiftDesk.startIdea.filterNotNull().collect { target ->
+                            GiftDesk.startIdea.value = null
+                            chat.giftIdeas(target); goChat()
+                        }
                     }
                     val convId by chat.convId.collectAsStateWithLifecycle()
                     val watchSelfHelp = { parts: List<String>? -> convId?.takeIf { it.isNotBlank() }?.let { SelfHelpTail.watch(this@MainActivity, it, parts ?: SelfHelp.PARTS) } }
@@ -519,6 +525,7 @@ class MainActivity : ComponentActivity() {
                         when {
                             dest.startsWith("folder:") -> { val id = dest.substringAfter(':').toLongOrNull() ?: 0L; if (id > 0) ChatNav.openFolder(nav, id) }
                             dest == "timetable" -> goDest(Dest.Timetable)
+                            dest.startsWith("settings:") -> goSettings(dest.substringAfter(':'))
                             dest == "chat" || dest == "start" -> goChat()
                         }
                     } }
@@ -636,6 +643,7 @@ class MainActivity : ComponentActivity() {
                     NewFolderHost()
                     ShopWatchHost()
                     ShopDealHost()
+                    GiftCalendarHost()
                 }
             }
         }

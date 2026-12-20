@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
 import app.caboose.shop.ShopWatchHost
+import app.caboose.shop.GiftCalendarHost
 import app.caboose.surfaces.Handoff
 import app.caboose.data.AppDb
 import app.caboose.folders.*
@@ -19,6 +20,12 @@ import app.caboose.mail.MailHub
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopPage
 import app.caboose.shop.ShopText
+import app.caboose.shop.GiftOffers
+import app.caboose.shop.GiftCalendarInfo
+import app.caboose.shop.GiftDays
+import app.caboose.shop.ShopBuild
+import app.caboose.data.Conversation
+import app.caboose.data.Message
 import app.caboose.shop.ShopTool
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -43,11 +50,19 @@ class ShopUiTest {
         shop.allPages().forEach { folders.drop(it.folderId) }
         folders.clear(); FolderDesk.start.value = null; Links.wanted.value = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+        shop.clearGifts(); shop.clearRobots()
+        GiftOffers.lines.value = emptyMap()
+        Prefs.get(ctx).update { it.copy(shopGifts = false, giftCalendars = emptySet()) }
+        ShopBuild.giftSeed(emptyList(), emptyList())
     }
     @After fun tidy() = runBlocking {
         shop.allPages().forEach { folders.drop(it.folderId) }
         folders.clear(); FolderDesk.start.value = null; Links.wanted.value = null
         MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+        shop.clearGifts(); shop.clearRobots()
+        GiftOffers.lines.value = emptyMap()
+        Prefs.get(ctx).update { it.copy(shopGifts = false, giftCalendars = emptySet()) }
+        ShopBuild.giftSeed(emptyList(), emptyList())
     }
 
     private fun withModel() {
@@ -86,8 +101,8 @@ class ShopUiTest {
         rule.onNodeWithText("Find them").assertIsNotEnabled()
         rule.onNodeWithText("Gmail").assertExists()
         rule.onNodeWithText("Posteo").assertExists()
-        rule.onNodeWithText("lena.hartwig@mail.example").assertExists()
-        rule.onNodeWithText("lena@posteo.example").assertExists()
+        rule.onNodeWithText("lena.hartwig@\u200Bmail.example").assertExists()
+        rule.onNodeWithText("lena@\u200Bposteo.example").assertExists()
     }
 
     @Test fun findThemNeedsOneOn() {
@@ -281,8 +296,8 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Watch its price").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Watch its price").assertExists()
         rule.onNodeWithText("Watch its price").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Add a watch").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("ADD A WATCH").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("ADD A WATCH").assertExists()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("https://bytehaus.example/p/tern-nv2-2tb").assertExists()
     }
@@ -310,5 +325,50 @@ class ShopUiTest {
         // One key at a time, as a person types: a space at the end of "DDR5" must stay.
         "DDR5 32GB".forEach { field.performTextInput(it.toString()) }
         rule.onNodeWithText("DDR5 32GB").assertExists()
+    }
+
+    @Test fun turnOnGiftOfferPickCalendarAndSeeGiftInYourTurn() {
+        val app = ctx.applicationContext as Application
+        val d = LocalDate.now()
+        val events = listOf(GiftDays.Event("1", "mia", "Mia's birthday", d.plusDays(10).toString(), true, true))
+        val calendars = listOf(GiftCalendarInfo(1L, "Family", "", true), GiftCalendarInfo(2L, "Holidays", "", false))
+        lateinit var vmApp: AppVm
+        lateinit var vmChat: ChatVm
+        var answerId = 0L
+        runBlocking {
+            ShopBuild.giftSeed(calendars, events)
+            val now = System.currentTimeMillis()
+            val cid = "gift-ui-chat"
+            val dao = AppDb.get(ctx).dao()
+            dao.deleteMessages(cid); dao.deleteConversation(cid)
+            dao.upsert(Conversation(cid, "Mia's birthday", now - 60_000, now))
+            dao.insert(Message(conversationId = cid, role = "user", content = "When is Mia's birthday?", createdAt = now - 50_000))
+            answerId = dao.insert(Message(conversationId = cid, role = "assistant", content = "Mia's birthday is on Sat 16 Jan.", createdAt = now - 40_000))
+            GiftOffers.lines.value = mapOf(cid to GiftOffers.Line(answerId))
+        }
+        val turn = mutableStateOf(false)
+        rule.runOnIdle {
+            vmApp = AppVm(app)
+            vmChat = ChatVm(app, SavedStateHandle())
+            vmChat.open("gift-ui-chat")
+        }
+        rule.setContent { CabooseTheme("light") {
+            if (!turn.value) {
+                ChatScreen(vmChat, vmApp, onLibrary = null)
+                GiftCalendarHost()
+            } else {
+                TimetableScreen(vmApp, Win(411, 900, 1f), onSettings = {}, onOpenChat = {})
+            }
+        } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Turn it on").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Turn it on").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Holidays").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Holidays").performClick()
+        rule.onNodeWithText("Done").performClick()
+        rule.waitUntil(5_000) { runBlocking { Prefs.get(ctx).value.shopGifts && Prefs.get(ctx).value.giftCalendars == setOf(1L, 2L) } }
+        rule.runOnIdle { turn.value = true }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("A gift: Mia's birthday", substring = true).assertExists()
+        rule.onNodeWithText("Christmas gifts").assertExists()
     }
 }

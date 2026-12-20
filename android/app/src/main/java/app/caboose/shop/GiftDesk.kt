@@ -1,0 +1,119 @@
+package app.caboose.shop
+
+import android.content.Context
+import app.caboose.agent.ContextEngine
+import app.caboose.calendar.CalendarAccess
+import app.caboose.data.AppDb
+import app.caboose.data.Prefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.LocalDate
+
+/** Gift lists, occasions and steps kept on the phone. */
+object GiftDesk {
+    val calendarSheet = MutableStateFlow(false)
+    val startIdea = MutableStateFlow<GiftTarget?>(null)
+
+    fun dao(ctx: Context) = ShopDesk.dao(ctx)
+
+    suspend fun calendarList(ctx: Context): List<GiftCalendarInfo> {
+        ShopBuild.giftCalendars(ctx)?.let { return it }
+        if (!CalendarAccess.has(ctx)) return emptyList()
+        return withContext(Dispatchers.IO) { GiftCalendar.calendars(ctx) }
+    }
+
+    suspend fun rows(ctx: Context): List<GiftDays.Row> {
+        val s = Prefs.get(ctx).value
+        if (!s.shopGifts) return emptyList()
+        val picked = s.giftCalendars.map { it.toString() }.toSet()
+        val events = ShopBuild.giftEvents(ctx) ?: if (picked.isEmpty() || !CalendarAccess.has(ctx)) emptyList() else withContext(Dispatchers.IO) { GiftCalendar.events(ctx, s.giftCalendars) }
+        val states = dao(ctx).allGiftsOnce().map { GiftDays.State(it.eventKey, it.occasion, it.title, it.day, it.person, it.state) }
+        return GiftDays.rows(events, picked, states, LocalDate.now().toString())
+    }
+
+    private suspend fun resolve(ctx: Context, folderId: Long, raw: GiftTarget, forWhom: String): GiftTarget {
+        if (raw.title.isNotBlank()) return raw
+        val who = forWhom.trim()
+        val rows = dao(ctx).giftsOnce(folderId).filter { it.state != ShopGift.SKIP && it.idea.isNotBlank() }
+        val match = if (who.isNotEmpty()) rows.firstOrNull { it.title.equals(who, true) || it.person.equals(who, true) || (it.occasion == ShopGift.CHRISTMAS && who.equals("Christmas", true)) } else null
+        if (match != null) return GiftTarget(match.occasion, match.title, match.day, match.eventKey, match.person)
+        if (who.equals("Christmas", true)) return GiftTarget(ShopGift.CHRISTMAS, "Christmas", "", "christmas", "")
+        val title = who.ifBlank { "Gift list" }
+        return GiftTarget(ShopGift.OTHER, title, "", "", title)
+    }
+
+    suspend fun addIdea(ctx: Context, target: GiftTarget, forWhom: String, idea: String, price: String, link: String): Long {
+        val folder = ShopOrders.ensureShopping(ctx)
+        val t = resolve(ctx, folder, target, forWhom)
+        val clean = idea.trim()
+        val safeLink = link.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") }.orEmpty()
+        return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = t.occasion.ifBlank { ShopGift.OTHER }, title = t.title, day = t.day, eventKey = t.eventKey,
+            person = t.person, idea = clean, price = price.trim(), link = safeLink, state = ShopGift.IDEA, createdAt = System.currentTimeMillis()))
+    }
+
+    suspend fun addByHand(ctx: Context, who: String, idea: String, price: String, link: String): Long = addIdea(ctx, GiftTarget(), who, idea, price, link)
+
+    suspend fun delete(ctx: Context, id: Long): ShopGift? {
+        val old = dao(ctx).allGiftsOnce().firstOrNull { it.id == id } ?: return null
+        dao(ctx).deleteGift(id)
+        return old
+    }
+
+    suspend fun restore(ctx: Context, old: ShopGift) {
+        dao(ctx).insertGift(old)
+    }
+
+    suspend fun setState(ctx: Context, id: Long, state: String) {
+        dao(ctx).setGiftState(id, state)
+    }
+
+    suspend fun skip(ctx: Context, target: GiftTarget): Long? {
+        val folder = ShopOrders.ensureShopping(ctx)
+        val rows = dao(ctx).giftsOnce(folder)
+        if (rows.any { it.state == ShopGift.SKIP && it.eventKey == target.eventKey && it.day == target.day }) return null
+        return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = target.occasion, title = target.title, day = target.day, eventKey = target.eventKey,
+            person = target.person, idea = "", price = "", link = "", state = ShopGift.SKIP, createdAt = System.currentTimeMillis()))
+    }
+
+    suspend fun setWatch(ctx: Context, giftId: Long, watchId: Long) { dao(ctx).setGiftWatch(giftId, watchId) }
+
+    suspend fun tailFor(ctx: Context, target: GiftTarget): String {
+        val folder = ShopDesk.shopping(ctx)?.id ?: return GiftIdeas.tail(target, emptyList())
+        return GiftIdeas.tail(target, dao(ctx).giftsOnce(folder))
+    }
+}
+
+/** The gift occasion a chat was opened for, so its ideas card knows where Keep puts an idea. */
+object GiftChats {
+    private const val PREFS = "shop_gift_chats"
+    private val map = MapSerializer(String.serializer(), GiftTarget.serializer())
+    private fun read(ctx: Context): Map<String, GiftTarget> = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString("chats", "").orEmpty().let { raw -> if (raw.isBlank()) emptyMap() else runCatching { Json.decodeFromString(map, raw) }.getOrDefault(emptyMap()) }
+    private fun write(ctx: Context, all: Map<String, GiftTarget>) =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("chats", Json.encodeToString(map, all)).apply()
+    fun mark(ctx: Context, chat: String, target: GiftTarget) { if (chat.isNotBlank()) write(ctx, read(ctx) + (chat to target)) }
+    fun of(ctx: Context, chat: String?): GiftTarget? = chat?.let { read(ctx)[it] }
+    fun forget(ctx: Context, chat: String) { write(ctx, read(ctx) - chat) }
+}
+
+/** The gift list and earlier ideas at the tail of the first message of a gift ideas chat. */
+object GiftTail {
+    private const val PREFS = "shop_gift_tail"
+    private val map = MapSerializer(String.serializer(), String.serializer())
+    private fun read(ctx: Context): Map<String, String> = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString("pending", "").orEmpty().let { raw -> if (raw.isBlank()) emptyMap() else runCatching { Json.decodeFromString(map, raw) }.getOrDefault(emptyMap()) }
+    private fun write(ctx: Context, all: Map<String, String>) =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("pending", Json.encodeToString(map, all)).apply()
+    fun mark(ctx: Context, chat: String, tail: String) { if (chat.isNotBlank() && tail.isNotBlank()) write(ctx, read(ctx) + (chat to tail)) }
+    fun consume(ctx: Context, chat: String): String {
+        val all = read(ctx).toMutableMap()
+        val tail = all.remove(chat) ?: return ""
+        write(ctx, all)
+        return tail
+    }
+}

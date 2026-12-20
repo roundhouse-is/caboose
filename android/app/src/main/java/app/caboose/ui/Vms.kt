@@ -206,6 +206,18 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun payPaper(file: java.io.File?, words: String) { newChat(); bills.payFrom(file, words) }
     /** A new chat about returning an order, with its page attached and the words in the composer, not sent. */
     fun returnDraft(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); draft.value = "Help me return this"; ComposerFocus.wanted.value = true }
+    /** Opens a new chat for gift ideas for [target], with its gift list and earlier ideas at the tail of the first message. */
+    fun giftIdeas(target: app.caboose.shop.GiftTarget) {
+        newChat()
+        val words = app.caboose.shop.GiftIdeas.message(target)
+        viewModelScope.launch {
+            val tail = withContext(Dispatchers.IO) { app.caboose.shop.GiftDesk.tailFor(ctx, target) }
+            send(words, emptyList(), "Text", title = "Gift ideas") { id ->
+                app.caboose.shop.GiftChats.mark(ctx, id, target)
+                app.caboose.shop.GiftTail.mark(ctx, id, tail)
+            }
+        }
+    }
     private fun pickSkill(f: SkillFull?) { skill.value = f; keep["skill"] = f?.row?.id }
     private val desk = FileDesk()
     /** The document that is open, see [DocDesk]. */
@@ -631,7 +643,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 is AgentEvent.Card -> cards.put(ev)
                 is AgentEvent.Writing -> { s.live.update { (it ?: LiveTurn()).wrote(ev.doc) }; papers.wrote(id, ev.doc) }
                 is AgentEvent.Doc -> docs += ev.card
-                is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing -> sheets += ev
+                is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> sheets += ev
                 is AgentEvent.SelfHelp -> SelfHelp.readState(ev.card)?.let { c -> selfCards[c.title] = ev.card }
                 is AgentEvent.Finished -> done = ev
                 is AgentEvent.MissingConnection -> if (ev.kind == app.caboose.connections.OfferKind.Mail) missingMail = true
@@ -727,7 +739,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 } else {
                     c.store(added = tagged, fault = fault)
                     if (tagged != null && !(fault == null && c.cut == null)) AskAnother.end(id, tagged, fault, c.cut, some = !c.nothingYet, failed = c.failed, first = false) { true }?.let { dao.insert(it) }
-                    if (fault == null && c.whole && on == null && !s.temp) { FolderOffers.think(ctx, s.db, id); app.caboose.shop.ShopOffer.think(ctx, s.db, id) }
+                    if (fault == null && c.whole && on == null && !s.temp) { FolderOffers.think(ctx, s.db, id); app.caboose.shop.ShopOffer.think(ctx, s.db, id); app.caboose.shop.GiftOffers.think(ctx, s.db, id) }
                 }
                 kept?.cancelAndJoin(); Away.journal.done(id)
                 s.live.value = null
@@ -1781,7 +1793,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
                     is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
-                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
+                    is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }
                     is AgentEvent.Card -> cards.put(ev)
@@ -1810,7 +1822,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                 folders.filter { folder.value == null }.forEach { f -> MadeRows.row(f, id, System.currentTimeMillis())?.let { dao.insert(it) } }
                 dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) }
                 (fault?.let { Fault.row(id, it, partial = full.isNotBlank()) } ?: cut?.let { Fault.row(id, it, partial = full.isNotBlank()) })?.let { dao.insert(it) }
-                if (fault == null && cut == null && finished && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id) }
+                if (fault == null && cut == null && finished && here?.turn?.temporary != true) { val db = into.value?.db ?: saved; FolderOffers.think(ctx, db, id); app.caboose.shop.ShopOffer.think(ctx, db, id); app.caboose.shop.GiftOffers.think(ctx, db, id) }
             }
             answering.value = false
             if (!voice.end()) saying.value = ""

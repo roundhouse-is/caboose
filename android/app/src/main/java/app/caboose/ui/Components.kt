@@ -238,15 +238,26 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
  * Buttons side by side at the same size, or one above the other as soon as one label does not fit on a line. So no word is ever broken.
  * Without [even] each gets what its label needs and the last one the rest, so a long label can stand beside a short one.
  */
-@Composable fun ButtonPair(modifier: Modifier = Modifier, gap: Dp = 8.dp, even: Boolean = true, content: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth()) { all, c ->
-    val space = gap.roundToPx(); val w = c.maxWidth; val half = (w - space * (all.size - 1)) / all.size.coerceAtLeast(1)
-    val needs = all.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }; val spare = w - needs.sum() - space * (all.size - 1)
-    val aside = if (even) needs.all { it <= half } else spare >= 0
-    val wide = needs.mapIndexed { i, n -> if (!aside) w else if (even) half else if (i == all.lastIndex) n + spare else n }
-    val tall = if (aside) all.zip(wide).maxOfOrNull { (b, x) -> b.minIntrinsicHeight(x) } ?: 0 else 0
-    val put = all.zip(wide) { b, x -> b.measure(androidx.compose.ui.unit.Constraints(x, x, tall)) }
-    val h = if (aside) put.maxOfOrNull { it.height } ?: 0 else put.sumOf { it.height } + space * (put.size - 1).coerceAtLeast(0)
-    layout(w, c.constrainHeight(h)) { var at = 0; put.forEach { p -> if (aside) { p.placeRelative(at, 0); at += p.width + space } else { p.placeRelative(0, at); at += p.height + space } } }
+@Composable fun ButtonPair(modifier: Modifier = Modifier, gap: Dp = 8.dp, even: Boolean = true, content: @Composable () -> Unit) {
+    // Large text stacks every pair, with the main action (the last one) on top.
+    val stack = bigText()
+    androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth()) { all, c ->
+        val space = gap.roundToPx(); val w = c.maxWidth; val half = (w - space * (all.size - 1)) / all.size.coerceAtLeast(1)
+        val needs = all.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }; val spare = w - needs.sum() - space * (all.size - 1)
+        val aside = !stack && if (even) needs.all { it <= half } else spare >= 0
+        val wide = needs.mapIndexed { i, n -> if (!aside) w else if (even) half else if (i == all.lastIndex) n + spare else n }
+        val tall = if (aside) all.zip(wide).maxOfOrNull { (b, x) -> b.minIntrinsicHeight(x) } ?: 0 else 0
+        val put = all.zip(wide) { b, x -> b.measure(androidx.compose.ui.unit.Constraints(x, x, tall)) }
+        val h = if (aside) put.maxOfOrNull { it.height } ?: 0 else put.sumOf { it.height } + space * (put.size - 1).coerceAtLeast(0)
+        layout(w, c.constrainHeight(h)) {
+            val order = if (aside) put.indices.toList() else put.indices.reversed().toList()
+            var at = 0
+            order.forEach { i ->
+                val p = put[i]
+                if (aside) { p.placeRelative(at, 0); at += p.width + space } else { p.placeRelative(0, at); at += p.height + space }
+            }
+        }
+    }
 }
 
 /** The answers on an approval card: no and yes at the same size, the lasting yes below and quieter. */

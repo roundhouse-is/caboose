@@ -101,10 +101,7 @@ fun ShopDraftCardRow(m: Message, temporary: Boolean) {
             }
             Unit
         }
-        if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Watch it", Modifier.fillMaxWidth(), onClick = act)
-            OutlineButton("Cancel", Modifier.fillMaxWidth()) { save(note.copy(state = "cancelled")) }
-        } else ButtonPair {
+        ButtonPair {
             OutlineButton("Cancel") { save(note.copy(state = "cancelled")) }
             PrimaryButton("Watch it", onClick = act)
         }
@@ -116,13 +113,10 @@ fun SharedShopRow(link: String, canCheck: Boolean, onWatch: () -> Unit, onCheck:
     Column(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Stencil("Shared", C.text2)
         Text("A link from ${ShopText.shopName(Closed.hostOf(link))}", style = T.small, color = C.text2)
-        if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Watch its price", Modifier.fillMaxWidth(), onClick = onWatch)
-            if (canCheck) OutlineButton("Check this listing", Modifier.fillMaxWidth(), onClick = onCheck)
-        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (canCheck) ButtonPair {
+            OutlineButton("Check this listing", onClick = onCheck)
             PrimaryButton("Watch its price", onClick = onWatch)
-            if (canCheck) OutlineButton("Check this listing", onClick = onCheck)
-        }
+        } else PrimaryButton("Watch its price", Modifier.fillMaxWidth(), onClick = onWatch)
     }
 }
 

@@ -98,10 +98,7 @@ private fun DealCard(w: ShopWatch, group: List<ShopWatch>, prices: List<ShopPric
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Is this price alert from ${ShopText.senderName(alert.sender)} about your watch?", style = T.bold, color = C.text)
                             Text("\"${alert.title}\"", style = T.small, color = C.text2)
-                            if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlineButton("No", Modifier.fillMaxWidth()) { scope.launch { ShopAlerts.answer(ctx, alert.id, false) } }
-                                PrimaryButton("Yes", Modifier.fillMaxWidth()) { scope.launch { ShopAlerts.answer(ctx, alert.id, true) } }
-                            } else ButtonPair {
+                            ButtonPair {
                                 OutlineButton("No") { scope.launch { ShopAlerts.answer(ctx, alert.id, false) } }
                                 PrimaryButton("Yes") { scope.launch { ShopAlerts.answer(ctx, alert.id, true) } }
                             }

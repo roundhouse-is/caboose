@@ -8,6 +8,8 @@ import app.caboose.shop.ShopDraftCardRow
 import app.caboose.shop.ShopDraftNote
 import app.caboose.shop.ShopListingNote
 import app.caboose.shop.ShopListingCardRow
+import app.caboose.shop.ShopIdeasNote
+import app.caboose.shop.ShopIdeasCardRow
 import app.caboose.documents.DocCard
 import app.caboose.folders.FolderTool
 import app.caboose.folders.DoctorTool
@@ -429,7 +431,6 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val served = m.model?.ifBlank { null }?.takeIf { AnswerTag.unusual(m.mediaPath, it, lists[chats]?.models.orEmpty()) }
                     val foot = listOfNotNull(served, m.cost?.takeIf { it > 0 }?.let(CostMeter::line)).joinToString(" · ")
                     if (foot.isNotEmpty()) Text(foot, style = T.mono.copy(fontSize = 12.sp), color = C.text3)
-                    if (last) FolderOfferLine(m, vm::keepTrack) { if (skills) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") } }
                     if (last) {
                         val offerCtx = LocalContext.current
                         val offerConvId by vm.convId.collectAsStateWithLifecycle()
@@ -547,6 +548,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
             MadeLine(m, canDraw, onSource, onModels) { vm.newPicture(m) }
             // Nothing is finished yet, so there is nothing to act on.
             if (m.id !in drawing) MessageActions(m, vm, last, canSpeak, speaking, skills, canDraw, another)
+            if (last) FolderOfferLine(m, vm::keepTrack) { if (skills) SkillOfferLine(m, steps) { vm.send("Save this as a skill.", emptyList(), "Text") } }
             if (next.isNotEmpty() && last) Text(next, style = T.small, color = C.text3)
         }
     }
@@ -1014,6 +1016,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
                         m.kind == ShopListingNote.KIND -> ShopListingCardRow(m)
                         m.kind == DoctorTool.KIND -> DoctorChatCardRow(m)
+                        m.kind == ShopIdeasNote.KIND -> ShopIdeasCardRow(m)
                         m.kind == "msgdraft" -> MessageDraftCardRow(m, temporary)
                         m.kind == DocCard.KIND -> DocumentRow(m, DocCard.of(m)?.doc.let { id -> papers == null || papers!!.any { it.id == id } }, vm.papers::open)
                         papers?.let { Reports.of(m, it) } != null -> papers?.let { Reports.of(m, it) }?.let { d -> ReportRow(d, vm.papers::open) }

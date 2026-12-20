@@ -138,7 +138,7 @@ fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More action
             val group = inside
             if (group != null) DropdownMenuItem(text = { Text(group.label, style = T.body, color = C.text2) }, onClick = { inside = null }, leadingIcon = { MenuMark(Ic.Back) }, modifier = Modifier.semantics { onClick("Back", null) })
             (group?.more ?: actions).forEach { a ->
-                DropdownMenuItem(text = { if (a.note.isEmpty()) Text(a.label, style = T.body, color = C.text) else Column { Text(a.label, style = T.body, color = C.text); Text(a.note, style = T.small, color = C.text2) } }, onClick = { if (a.more.isEmpty()) { open = false; a.run() } else inside = a }, trailingIcon = if (a.more.isEmpty()) null else ({ MenuMark(Ic.Chevron) }), modifier = if (a.spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = a.spoken })
+                DropdownMenuItem(text = { if (a.note.isEmpty()) Text(a.label, style = T.body, color = if (a.danger) C.accentText else C.text) else Column { Text(a.label, style = T.body, color = if (a.danger) C.accentText else C.text); Text(a.note, style = T.small, color = C.text2) } }, onClick = { if (a.more.isEmpty()) { open = false; a.run() } else inside = a }, trailingIcon = if (a.more.isEmpty()) null else ({ MenuMark(Ic.Chevron) }), modifier = if (a.spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = a.spoken })
             }
         }
     }

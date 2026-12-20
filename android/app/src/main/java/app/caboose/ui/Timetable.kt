@@ -44,6 +44,8 @@ import app.caboose.actions.ActionBoard
 import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
+import app.caboose.shop.GiftDesk
+import app.caboose.shop.GiftTarget
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopWatch
 import app.caboose.shop.ShopOrderActions
@@ -201,7 +203,21 @@ fun TimetableScreen(
         }
     }
 
+    fun markGift(row: ActionRow, said: String) {
+        scope.launch {
+            val undo = ActionsStore.skipGift(ctx, row) ?: return@launch
+            view.announceForAccessibility("$said. Undo is in the bar")
+            if (snack.offerUndo(ctx, said)) undo()
+        }
+    }
+
+    fun openGift(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.Gift ?: return
+        GiftDesk.startIdea.value = GiftTarget(t.occasion, t.title, t.day, t.eventKey, t.person)
+    }
+
     fun markHaveIt(row: ActionRow) {
+        if (row.kind == ActionKind.GIFT) { markGift(row, "Done"); return }
         if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
             scope.launch {
                 val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
@@ -303,6 +319,7 @@ fun TimetableScreen(
             is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
             is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
             is ActionTarget.SubscriptionCancel -> onOpenFolder(t.folderId, "cancel:${t.entryId}")
+            is ActionTarget.Gift -> openGift(row)
             ActionTarget.None -> {}
         }
     }
@@ -314,7 +331,7 @@ fun TimetableScreen(
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar("Timetable") { IconBtn(Ic.Plus, "New run") { sheet = true } }
         mailBanner?.let { note -> TurnBanner(note) { mailBanner = null } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             YourTurnSection(
                 board = board,
                 gates = openGates,
@@ -328,6 +345,7 @@ fun TimetableScreen(
                         ActionKind.PARCEL_TODAY -> markHaveIt(row)
                         ActionKind.WATCH_STILL -> keepStill(row)
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> markDone(row)
+                        ActionKind.GIFT -> openGift(row)
                         ActionKind.ORDER_LATE -> writeOrderMail(row)
                         ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL -> openSource(row)
                         ActionKind.APPROVAL -> {}
@@ -345,6 +363,7 @@ fun TimetableScreen(
                         "Return it" -> returnIt(row)
                         "Track" -> openAsks(row)
                         "Stop watching" -> stopStill(row)
+                        "No gift this year" -> markGift(row, "No gift this year")
                         else -> openSource(row)
                     }
                 },
@@ -356,10 +375,10 @@ fun TimetableScreen(
                     }
                 },
             )
+            Section("Runs")
             if (list.isEmpty() && futureReminders.isEmpty()) {
                 Empty("Nothing scheduled", "Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first. For a plain reminder, ask in a chat.")
             } else if (list.isNotEmpty()) {
-                Section("Runs")
                 Column(Modifier.fillMaxWidth().clip(CardShape).background(BoardBg).border(2.dp, if (C.dark) DarkC.line else Color(0xFF141412), CardShape).padding(2.dp)) {
                 // A row below says these three by itself.
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -585,10 +604,16 @@ private fun exactKeys(hint: String, secret: Boolean) = androidx.compose.foundati
 
 @Composable
 fun Field(value: String, hint: String, modifier: Modifier = Modifier, singleLine: Boolean = true, secret: Boolean = false, mono: Boolean = false, label: String = hint, onChange: (String) -> Unit) {
-    Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
+    val wrap = bigText()
+    val oneLine = singleLine && !wrap
+    val wraps = singleLine && wrap
+    Box(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(C.surface).border(2.dp, C.edge, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp).heightIn(min = 24.dp), contentAlignment = if (oneLine) Alignment.CenterStart else Alignment.TopStart) {
         // A hint of several lines is higher than the empty field, and would be a stop that says the name of the field again.
-        if (value.isEmpty()) Text(hint, modifier = if (label == hint) Modifier.clearAndSetSemantics {} else Modifier, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text2, maxLines = if (singleLine) upTo(1) else Int.MAX_VALUE, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        BasicTextField(value, onChange, singleLine = singleLine, textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
+        if (value.isEmpty()) Text(hint, modifier = if (label == hint) Modifier.clearAndSetSemantics {} else Modifier, style = if (mono) T.mono.copy(fontSize = 14.sp) else T.body, color = C.text3,
+            maxLines = if (oneLine) 1 else if (wraps) 4 else Int.MAX_VALUE, overflow = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip)
+        BasicTextField(value, { next -> onChange(if (singleLine) next.replace("\n", "") else next) }, singleLine = oneLine,
+            maxLines = if (wraps) 4 else if (singleLine) 1 else Int.MAX_VALUE,
+            textStyle = (if (mono) T.mono.copy(fontSize = 14.sp) else T.body).copy(color = C.text), cursorBrush = SolidColor(C.accent),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardOptions = if (secret || mono && (singleLine || '@' in hint || hint.startsWith("https://"))) exactKeys(hint, secret) else androidx.compose.foundation.text.KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label })
