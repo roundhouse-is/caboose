@@ -459,7 +459,7 @@ class MainActivity : ComponentActivity() {
                     } }
                     tripSeed?.let { mode -> LaunchedEffect(mode, tripTheme) {
                         val id = TripBuild.apply(this@MainActivity, mode, tripTheme)
-                        ChatNav.openFolder(nav, id)
+                        if (id > 0) ChatNav.openFolder(nav, id)
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)

@@ -21,7 +21,7 @@ import java.time.ZoneId
 
 /**
  * Debug builds only: invented trip receipts and expenses for screenshots from launch extras `seed_trip` (`before`, `after`, or `frame` for
- * a trip of three stops with its frame)
+ * a trip of three stops with its frame, or `start` for step 1 of a new folder with the line of a trip)
  * and `seed_trip_theme` (`light` or `dark`). All data is invented. Returns the folder id to open.
  */
 object TripBuild {
@@ -56,7 +56,7 @@ object TripBuild {
     }
 
     fun read(intent: Intent): Pair<String, String?>? =
-        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame") }
+        intent.getStringExtra("seed_trip")?.trim()?.lowercase()?.takeIf { it in setOf("before", "after", "frame", "start") }
             ?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
 
     fun apply(ctx: Context, mode: String, theme: String?): Long = runBlocking(Dispatchers.IO) {
@@ -73,6 +73,12 @@ object TripBuild {
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         fdao.allOnce().filter { it.name == NAME || it.name == FRAME }.forEach { fdao.drop(it.id) }
         if (mode == "frame") return@runBlocking frame(ctx, now)
+        if (mode == "start") {
+            // The town is invented, so the geocoder is told it.
+            FolderDesk.places = { _, w -> w == "Selvhaven" }
+            FolderDesk.start.value = app.caboose.folders.FolderStart(about = "Selvhaven Trip December 2026")
+            return@runBlocking 0L
+        }
         dao.deleteMessages("seed-trip"); dao.deleteConversation("seed-trip")
 
         val id = fdao.insert(Folder(name = NAME, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE))
