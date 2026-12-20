@@ -54,7 +54,10 @@ jobs:
           # A published release is never replaced, so a run for one could only fail in `publish`, after an hour of
           # builds and an approval of the signing. The log of the download there prints `digest-mismatch: error`,
           # which is a setting of the action and no failure.
-          [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is no draft: it is published already, or has no release" >&2; exit 1; }
+          # With contents: read a draft is not visible, so only a published release is looked for.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --silent 2>/dev/null; then
+            echo "$TAG is published already" >&2; exit 1
+          fi
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           # A tag on a side branch is never built or signed.
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
