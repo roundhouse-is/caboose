@@ -9,6 +9,7 @@
 #
 # Started by hand with an empty `tag` it builds the chosen branch and keeps the unsigned files with the
 # run. With the tag of a draft it builds, signs and publishes that one again, after a failure.
+# With `testflight_version` it sends that existing version to the external TestFlight group without rebuilding.
 # See docs/contribution/releases.md.
 name: release
 
@@ -24,9 +25,13 @@ on:
         description: "Tag of a draft release, vX.Y.Z (empty: build only, publish nothing)"
         type: string
         default: ""
+      testflight_version:
+        description: "Existing version X.Y.Z to send to TestFlight testers without rebuilding"
+        type: string
+        default: ""
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref }}
+  group: release-${{ inputs.tag || github.event.inputs.testflight_version || github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -39,15 +44,65 @@ jobs:
     timeout-minutes: 5
     outputs:
       ref: ${{ steps.plan.outputs.ref }}
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      bundle_id: ${{ steps.plan.outputs.bundle_id }}
     steps:
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          TESTFLIGHT_VERSION: ${{ github.event.inputs.testflight_version }}
         run: |
           set -euo pipefail
+          if [ -n "$TAG" ] && [ -n "$TESTFLIGHT_VERSION" ]; then
+            echo "Pass either tag or testflight_version, not both." >&2
+            exit 1
+          fi
+          read_bundle_id() {
+            gh api "repos/$GITHUB_REPOSITORY/contents/ios/project.yml?ref=$1" -H "Accept: application/vnd.github.raw" | python3 -c '
+          import re, sys
+          section = []
+          bundle_id = None
+          for raw in sys.stdin:
+              line = raw.split("#", 1)[0].rstrip("\r\n")
+              if not line.strip():
+                  continue
+              indent = len(line) - len(line.lstrip(" "))
+              if indent % 2 != 0:
+                  continue
+              depth = indent // 2
+              text = line.strip()
+              if ":" not in text:
+                  continue
+              key, value = text.split(":", 1)
+              key = key.strip()
+              value = value.strip().strip("\"\x27")
+              section = section[:depth] + [key]
+              if section == ["targets", "Caboose", "settings", "base", "PRODUCT_BUNDLE_IDENTIFIER"]:
+                  bundle_id = value
+                  break
+          if not bundle_id or not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", bundle_id):
+              print("Could not read a valid Caboose PRODUCT_BUNDLE_IDENTIFIER from ios/project.yml.", file=sys.stderr)
+              sys.exit(1)
+          print(bundle_id)
+          '
+          }
+          if [ -n "$TESTFLIGHT_VERSION" ]; then
+            [[ "$TESTFLIGHT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version (expected X.Y.Z): $TESTFLIGHT_VERSION" >&2; exit 1; }
+            bundle_id=$(read_bundle_id "$GITHUB_SHA")
+            {
+              echo "mode=distribute"
+              echo "version=$TESTFLIGHT_VERSION"
+              echo "bundle_id=$bundle_id"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$TAG" ]; then
-            echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            {
+              echo "ref=$GITHUB_SHA"
+              echo "mode=build"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $TAG" >&2; exit 1; }
@@ -65,10 +120,17 @@ jobs:
             identical | behind) ;;
             *) echo "$TAG is not on main ($status)" >&2; exit 1 ;;
           esac
-          echo "ref=$sha" >> "$GITHUB_OUTPUT"
+          bundle_id=$(read_bundle_id "$sha")
+          {
+            echo "ref=$sha"
+            echo "mode=release"
+            echo "version=${TAG#v}"
+            echo "bundle_id=$bundle_id"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
+    if: ${{ needs.plan.outputs.mode != 'distribute' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -120,6 +182,7 @@ jobs:
 
   build-ios:
     needs: plan
+    if: ${{ needs.plan.outputs.mode != 'distribute' }}
     runs-on: xcode-27
     timeout-minutes: 45
     env:
@@ -205,28 +268,36 @@ jobs:
           retention-days: 14
 
   testflight:
-    needs: [build, build-ios]
-    if: ${{ !cancelled() && needs.build-ios.result == 'success' && inputs.tag != '' && vars.IOS_SIGNING == 'true' }}
+    needs: [plan, build, build-ios]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && vars.IOS_SIGNING == 'true'
+      && ((needs.plan.outputs.mode == 'release' && needs.build-ios.result == 'success')
+      || needs.plan.outputs.mode == 'distribute') }}
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment: release-signing
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.plan.outputs.mode == 'release' }}
         with:
           name: unsigned-ios
           path: in
       # Apple keeps the certificate and signs with it, so there is none here. `make ios/export` does the same on a Mac.
       - name: Sign and send to TestFlight
+        if: ${{ needs.plan.outputs.mode == 'release' }}
         env:
           KEY: ${{ secrets.ASC_KEY }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           KEY_ISSUER: ${{ secrets.ASC_KEY_ISSUER }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_ID: ${{ needs.plan.outputs.bundle_id }}
         run: |
           set -euo pipefail
           (cd in && shasum -a 256 --check SHA256SUMS && tar -xzf Caboose.xcarchive.tar.gz)
+          archive_bundle=$(plutil -extract ApplicationProperties.CFBundleIdentifier raw in/Caboose.xcarchive/Info.plist)
+          [ "$archive_bundle" = "$BUNDLE_ID" ] || { echo "Archive bundle id $archive_bundle does not match $BUNDLE_ID" >&2; exit 1; }
           key="$RUNNER_TEMP/AuthKey.p8"
           trap 'rm -f "$key"' EXIT
           (umask 077 && printf '%s\n' "$KEY" > "$key")
@@ -268,7 +339,535 @@ jobs:
             codesign -dvv "$part" 2>&1 | grep -qE "^Authority=(Apple|iPhone) Distribution" || { echo "$part is not signed for the store" >&2; exit 1; }
           done
           plutil -replace destination -string upload in/store.plist
+          echo "UPLOAD_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           send sent
+      # Uses openssl for ES256 and Python's standard library only, so no third-party package runs with the key.
+      # Only TestFlight beta endpoints are called; nothing is ever submitted to the App Store itself.
+      - name: Send build to TestFlight testers
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          KEY_ISSUER: ${{ secrets.ASC_KEY_ISSUER }}
+          BUNDLE_ID: ${{ needs.plan.outputs.bundle_id }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BETA_GROUP: Friends & Family
+          POLL_INTERVAL_SECONDS: "30"
+          POLL_TIMEOUT_SECONDS: "2400"
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$KEY" > "$key")
+          unset KEY
+          KEY_FILE="$key" python3 - <<'PY'
+          from __future__ import annotations
+
+          import base64
+          import datetime
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          API_BASE = "https://api.appstoreconnect.apple.com"
+          RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
+          HEADER_SECRET_RE = re.compile(r"authorization|bearer|authenticationkey|cookie|token", re.I)
+          LONG_ID_RE = re.compile(r"[A-Za-z0-9_+/=.-]{20,}")
+          PATH_ID_RE = re.compile(r"/(?:[0-9a-fA-F-]{8,}|[0-9]{6,})(?=/|$)")
+          QUERY_RE = re.compile(r"\?[^ \"'>]*")
+
+
+          def b64url(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+          def der_to_raw_es256(der: bytes) -> bytes:
+              if len(der) < 8 or der[0] != 0x30:
+                  raise ValueError("unexpected ECDSA signature format")
+              pos = 1
+              seq_len = der[pos]
+              pos += 1
+              if seq_len == 0x81:
+                  if pos >= len(der):
+                      raise ValueError("truncated ECDSA signature length")
+                  seq_len = der[pos]
+                  pos += 1
+              elif seq_len & 0x80:
+                  raise ValueError("unexpected ECDSA sequence length")
+              if pos + seq_len != len(der):
+                  raise ValueError("ECDSA sequence length mismatch")
+              parts = []
+              for _ in range(2):
+                  if pos + 2 > len(der) or der[pos] != 0x02:
+                      raise ValueError("expected ECDSA integer")
+                  pos += 1
+                  item_len = der[pos]
+                  pos += 1
+                  if pos + item_len > len(der):
+                      raise ValueError("truncated ECDSA integer")
+                  val = der[pos : pos + item_len]
+                  pos += item_len
+                  if not val or (val[0] & 0x80):
+                      raise ValueError("invalid ECDSA integer")
+                  num = int.from_bytes(val, "big")
+                  if num <= 0 or num >= (1 << 256):
+                      raise ValueError("ECDSA integer out of range")
+                  parts.append(num.to_bytes(32, "big"))
+              if pos != len(der):
+                  raise ValueError("trailing bytes in ECDSA signature")
+              return parts[0] + parts[1]
+
+
+          def parse_iso8601(value: str) -> datetime.datetime | None:
+              if not value:
+                  return None
+              text = value.strip()
+              if text.endswith("Z"):
+                  text = text[:-1] + "+00:00"
+              # Python 3.9 rejects fractional seconds that are not 3 or 6 digits.
+              text = re.sub(r"\.\d+(?=[+-]\d{2}:\d{2}$|$)", "", text)
+              try:
+                  dt = datetime.datetime.fromisoformat(text)
+              except ValueError:
+                  return None
+              if dt.tzinfo is None:
+                  dt = dt.replace(tzinfo=datetime.timezone.utc)
+              return dt.astimezone(datetime.timezone.utc)
+
+
+          class NoCrossOriginRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise urllib.error.HTTPError(
+                      req.full_url, code, "unexpected redirect", headers, fp
+                  )
+
+
+          class AscError(Exception):
+              def __init__(self, message: str, status: int | None = None, errors: list | None = None):
+                  super().__init__(message)
+                  self.status = status
+                  self.errors = errors or []
+
+
+          class AscClient:
+              def __init__(self, key_file: str, key_id: str, key_issuer: str, api_base: str = API_BASE):
+                  self._key_file = key_file
+                  self._key_id = key_id
+                  self._key_issuer = key_issuer
+                  self._api_base = api_base.rstrip("/")
+                  self._token = ""
+                  self._token_exp = 0
+                  self._opener = urllib.request.build_opener(NoCrossOriginRedirect())
+
+              def _redact(self, text: str) -> str:
+                  cleaned = str(text)
+                  for secret in (self._key_id, self._key_issuer, self._token):
+                      if secret:
+                          cleaned = cleaned.replace(secret, "REDACTED")
+                  cleaned = QUERY_RE.sub("", cleaned)
+                  cleaned = LONG_ID_RE.sub("ID", cleaned)
+                  lines = [
+                      "[redacted line]" if HEADER_SECRET_RE.search(line) else line
+                      for line in cleaned.splitlines()
+                  ]
+                  return " ".join(lines)[:300]
+
+              def _get_token(self) -> str:
+                  now = int(time.time())
+                  if self._token and now < self._token_exp - 300:
+                      return self._token
+                  # Small negative skew protects against a runner clock slightly ahead of Apple's.
+                  iat = now - 30
+                  exp = iat + 900
+                  header = b64url(
+                      json.dumps({"alg": "ES256", "kid": self._key_id, "typ": "JWT"}, separators=(",", ":")).encode("utf-8")
+                  )
+                  payload = b64url(
+                      json.dumps(
+                          {"iss": self._key_issuer, "iat": iat, "exp": exp, "aud": "appstoreconnect-v1"},
+                          separators=(",", ":"),
+                      ).encode("utf-8")
+                  )
+                  signing_input = f"{header}.{payload}".encode("ascii")
+                  proc = subprocess.run(
+                      ["openssl", "dgst", "-sha256", "-sign", self._key_file],
+                      input=signing_input,
+                      stdout=subprocess.PIPE,
+                      stderr=subprocess.DEVNULL,
+                      check=False,
+                  )
+                  if proc.returncode != 0:
+                      raise AscError(f"openssl failed to sign the App Store Connect token (exit {proc.returncode}).")
+                  sig = b64url(der_to_raw_es256(proc.stdout))
+                  self._token = f"{header}.{payload}.{sig}"
+                  self._token_exp = exp
+                  return self._token
+
+              def _format_api_error(self, method: str, path: str, status: int, raw: bytes) -> AscError:
+                  parsed_errors = []
+                  parts = []
+                  try:
+                      doc = json.loads(raw.decode("utf-8"))
+                      if isinstance(doc, dict) and isinstance(doc.get("errors"), list):
+                          parsed_errors = [e for e in doc["errors"] if isinstance(e, dict)]
+                  except (UnicodeDecodeError, json.JSONDecodeError):
+                      pass
+                  for err in parsed_errors[:3]:
+                      bits = [
+                          self._redact(str(err.get(field, "")))
+                          for field in ("code", "title", "detail")
+                          if err.get(field)
+                      ]
+                      if bits:
+                          parts.append(": ".join(bits))
+                  summary = "; ".join(parts) if parts else "no error detail"
+                  return AscError(f"{method} {path} returned HTTP {status} ({summary}).", status=status, errors=parsed_errors)
+
+              def request(self, method: str, path: str, params: dict | None = None, body: dict | None = None):
+                  if path.startswith("http://") or path.startswith("https://"):
+                      parsed = urllib.parse.urlsplit(path)
+                      base_parsed = urllib.parse.urlsplit(self._api_base)
+                      if (parsed.scheme, parsed.netloc) != (base_parsed.scheme, base_parsed.netloc):
+                          raise AscError("Refusing to follow an API link to another host.")
+                      url = path
+                      display_path = PATH_ID_RE.sub("/ID", parsed.path)
+                  else:
+                      display_path = PATH_ID_RE.sub("/ID", path)
+                      query = urllib.parse.urlencode(params, doseq=True) if params else ""
+                      url = f"{self._api_base}{path}" + (f"?{query}" if query else "")
+                  data = None
+                  headers = {
+                      "Authorization": f"Bearer {self._get_token()}",
+                      "Accept": "application/json",
+                  }
+                  if body is not None:
+                      data = json.dumps(body).encode("utf-8")
+                      headers["Content-Type"] = "application/json"
+                  req = urllib.request.Request(url, data=data, headers=headers, method=method)
+                  try:
+                      with self._opener.open(req, timeout=60) as resp:
+                          raw = resp.read()
+                          if not raw:
+                              return None
+                          return json.loads(raw.decode("utf-8"))
+                  except urllib.error.HTTPError as exc:
+                      raw = exc.read()
+                      raise self._format_api_error(method, display_path, exc.code, raw) from None
+                  except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                      raise AscError(f"{method} {display_path} failed ({self._redact(exc)}).") from None
+
+              def get_all(self, path: str, params: dict | None = None) -> list:
+                  items = []
+                  next_url = path
+                  next_params = params
+                  seen = set()
+                  while next_url:
+                      if next_url in seen:
+                          raise AscError(f"GET {path} repeated a pagination link.")
+                      seen.add(next_url)
+                      doc = self.request("GET", next_url, params=next_params) or {}
+                      items.extend(doc.get("data") or [])
+                      next_url = (doc.get("links") or {}).get("next")
+                      next_params = None
+                  return items
+
+
+          def build_label(version: str, build: dict) -> str:
+              number = (build.get("attributes") or {}).get("version") or "?"
+              return f"{version} ({number})"
+
+
+          def sort_newest_first(builds: list) -> list:
+              def key_fn(item: dict):
+                  dt = parse_iso8601((item.get("attributes") or {}).get("uploadedDate") or "")
+                  return dt or datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+
+              return sorted(builds, key=key_fn, reverse=True)
+
+
+          def find_app_id(client: AscClient, bundle_id: str) -> str:
+              apps = client.get_all("/v1/apps", {"filter[bundleId]": bundle_id, "limit": "10"})
+              matches = [a for a in apps if (a.get("attributes") or {}).get("bundleId") == bundle_id]
+              if not matches:
+                  raise AscError(f"No app found in App Store Connect for bundle id {bundle_id}.")
+              if len(matches) > 1:
+                  raise AscError(f"Multiple apps found in App Store Connect for bundle id {bundle_id}.")
+              return matches[0]["id"]
+
+
+          def wait_for_build(
+              client: AscClient,
+              app_id: str,
+              version: str,
+              upload_started_at: datetime.datetime | None,
+              poll_interval: int,
+              poll_timeout: int,
+              deadline: float,
+          ) -> dict:
+              min_uploaded = upload_started_at - datetime.timedelta(seconds=60) if upload_started_at else None
+              saw_older = False
+              while True:
+                  try:
+                      doc = client.request(
+                          "GET",
+                          "/v1/builds",
+                          {
+                              "filter[app]": app_id,
+                              "filter[preReleaseVersion.version]": version,
+                              "sort": "-uploadedDate",
+                              "limit": "20",
+                          },
+                      ) or {}
+                  except AscError as exc:
+                      if exc.status is not None and exc.status not in RETRYABLE_STATUSES:
+                          raise
+                      print(f"Transient error while waiting for build {version}: {exc} Retrying in {poll_interval}s.")
+                  else:
+                      builds = sort_newest_first(doc.get("data") or [])
+                      selected = None
+                      for candidate in builds:
+                          if min_uploaded is None:
+                              selected = candidate
+                              break
+                          uploaded = parse_iso8601((candidate.get("attributes") or {}).get("uploadedDate") or "")
+                          if uploaded is not None and uploaded >= min_uploaded:
+                              selected = candidate
+                              break
+                          saw_older = True
+                      if selected is not None:
+                          attrs = selected.get("attributes") or {}
+                          label = build_label(version, selected)
+                          if attrs.get("expired"):
+                              raise AscError(f"Build {label} is expired.")
+                          state = attrs.get("processingState") or ""
+                          if state == "VALID":
+                              print(f"Build {label} finished processing (VALID).")
+                              return selected
+                          if state in ("FAILED", "INVALID"):
+                              raise AscError(f"Build {label} failed processing with state {state}.")
+                          print(f"Build {label} is {state or 'unknown'}; waiting {poll_interval}s.")
+                      elif saw_older:
+                          print(f"Waiting for newly uploaded build {version} (only older builds visible); waiting {poll_interval}s.")
+                      else:
+                          print(f"Build {version} not visible yet; waiting {poll_interval}s.")
+                  remaining = deadline - time.monotonic()
+                  if remaining <= 0:
+                      timeout_min = max(1, round(poll_timeout / 60))
+                      if saw_older:
+                          raise AscError(
+                              f"Timed out after {timeout_min} minutes waiting for newly uploaded build {version} (only older builds were visible)."
+                          )
+                      raise AscError(f"Timed out after {timeout_min} minutes waiting for build {version} to finish processing.")
+                  time.sleep(min(poll_interval, remaining))
+
+
+          def find_beta_group_id(client: AscClient, app_id: str, group_name: str, bundle_id: str) -> str:
+              groups = client.get_all("/v1/betaGroups", {"filter[app]": app_id, "limit": "200"})
+              matches = [g for g in groups if (g.get("attributes") or {}).get("name") == group_name]
+              if not matches:
+                  raise AscError(f"Beta group '{group_name}' not found for bundle id {bundle_id}.")
+              if len(matches) > 1:
+                  raise AscError(f"Multiple beta groups named '{group_name}' found for bundle id {bundle_id}.")
+              return matches[0]["id"]
+
+
+          def copy_whats_new_if_empty(
+              client: AscClient,
+              build_id: str,
+              label: str,
+              group_name: str,
+              group_builds: list,
+          ) -> None:
+              current_locs = client.get_all(f"/v1/builds/{build_id}/betaBuildLocalizations", {"limit": "200"})
+              by_locale = {}
+              for loc in current_locs:
+                  attrs = loc.get("attributes") or {}
+                  locale = attrs.get("locale")
+                  if locale:
+                      by_locale[locale] = (loc["id"], attrs.get("whatsNew") or "")
+              if any(text.strip() for _, text in by_locale.values()):
+                  print(f"Build {label} already has What to test text; keeping it.")
+                  return
+              for prev in sort_newest_first(group_builds):
+                  prev_id = prev.get("id")
+                  if not prev_id or prev_id == build_id:
+                      continue
+                  prev_locs = client.get_all(f"/v1/builds/{prev_id}/betaBuildLocalizations", {"limit": "200"})
+                  non_empty = []
+                  for loc in prev_locs:
+                      attrs = loc.get("attributes") or {}
+                      locale = attrs.get("locale")
+                      text = attrs.get("whatsNew") or ""
+                      if locale and text.strip():
+                          non_empty.append((locale, text))
+                  if not non_empty:
+                      continue
+                  prev_num = (prev.get("attributes") or {}).get("version") or "?"
+                  for locale, text in non_empty:
+                      if locale in by_locale:
+                          loc_id, _ = by_locale[locale]
+                          client.request(
+                              "PATCH",
+                              f"/v1/betaBuildLocalizations/{loc_id}",
+                              body={
+                                  "data": {
+                                      "type": "betaBuildLocalizations",
+                                      "id": loc_id,
+                                      "attributes": {"whatsNew": text},
+                                  }
+                              },
+                          )
+                      else:
+                          client.request(
+                              "POST",
+                              "/v1/betaBuildLocalizations",
+                              body={
+                                  "data": {
+                                      "type": "betaBuildLocalizations",
+                                      "attributes": {"locale": locale, "whatsNew": text},
+                                      "relationships": {
+                                          "build": {"data": {"type": "builds", "id": build_id}},
+                                      },
+                                  }
+                              },
+                          )
+                      print(f"Copied What to test text for {locale} from previous build ({prev_num}) in '{group_name}'.")
+                  return
+              print(f"No previous build in '{group_name}' had What to test text to copy.")
+
+
+          def is_already_submitted_error(exc: AscError) -> bool:
+              for err in exc.errors:
+                  code = str(err.get("code") or "")
+                  detail = f"{err.get('title') or ''} {err.get('detail') or ''}".lower()
+                  if code.startswith("STATE_ERROR") and any(
+                      phrase in detail for phrase in ("already submitted", "already in review", "already exists")
+                  ):
+                      return True
+              return False
+
+
+          def submit_for_beta_review(
+              client: AscClient,
+              build_id: str,
+              label: str,
+              poll_interval: int,
+              poll_timeout: int,
+              deadline: float,
+          ) -> None:
+              while True:
+                  detail_doc = client.request("GET", f"/v1/builds/{build_id}/buildBetaDetail") or {}
+                  ext_state = ((detail_doc.get("data") or {}).get("attributes") or {}).get("externalBuildState") or ""
+                  if ext_state != "PROCESSING":
+                      break
+                  remaining = deadline - time.monotonic()
+                  if remaining <= 0:
+                      timeout_min = max(1, round(poll_timeout / 60))
+                      raise AscError(f"Timed out after {timeout_min} minutes waiting for externalBuildState of build {label}.")
+                  print(f"Build {label} externalBuildState is PROCESSING; waiting {poll_interval}s.")
+                  time.sleep(min(poll_interval, remaining))
+              print(f"Build {label} externalBuildState is {ext_state or 'unknown'}.")
+              if ext_state in ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "IN_BETA_TESTING"):
+                  print(f"Build {label} is already submitted or approved for beta testing ({ext_state}).")
+                  return
+              if ext_state == "BETA_REJECTED":
+                  raise AscError(f"Build {label} was rejected by beta app review ({ext_state}).")
+              if ext_state in ("MISSING_EXPORT_COMPLIANCE", "PROCESSING_EXCEPTION", "EXPIRED"):
+                  raise AscError(f"Build {label} cannot be submitted for beta app review ({ext_state}).")
+              if ext_state != "READY_FOR_BETA_SUBMISSION":
+                  print(f"Build {label} is not READY_FOR_BETA_SUBMISSION ({ext_state or 'unknown'}); skipping beta review submission.")
+                  return
+              try:
+                  client.request(
+                      "POST",
+                      "/v1/betaAppReviewSubmissions",
+                      body={
+                          "data": {
+                              "type": "betaAppReviewSubmissions",
+                              "relationships": {
+                                  "build": {"data": {"type": "builds", "id": build_id}},
+                              },
+                          }
+                      },
+                  )
+                  print(f"Submitted build {label} for beta app review.")
+              except AscError as exc:
+                  if exc.status != 409:
+                      raise
+                  try:
+                      existing = client.request("GET", f"/v1/builds/{build_id}/betaAppReviewSubmission") or {}
+                  except AscError:
+                      existing = {}
+                  review_state = ((existing.get("data") or {}).get("attributes") or {}).get("betaReviewState") or ""
+                  if review_state in ("WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED"):
+                      print(f"Build {label} is already submitted for beta app review ({review_state}).")
+                      return
+                  if review_state == "REJECTED":
+                      raise AscError(f"Build {label} was rejected by beta app review.") from None
+                  if is_already_submitted_error(exc):
+                      print(f"Build {label} is already submitted for beta app review.")
+                      return
+                  raise
+
+
+          def main() -> int:
+              key_file = os.environ.pop("KEY_FILE")
+              key_id = os.environ.pop("KEY_ID")
+              key_issuer = os.environ.pop("KEY_ISSUER")
+              bundle_id = os.environ["BUNDLE_ID"]
+              version = os.environ["VERSION"]
+              group_name = os.environ["BETA_GROUP"]
+              poll_interval = int(os.environ.get("POLL_INTERVAL_SECONDS", "30"))
+              poll_timeout = int(os.environ.get("POLL_TIMEOUT_SECONDS", "2400"))
+              upload_started_raw = os.environ.get("UPLOAD_STARTED_AT", "")
+              upload_started_at = parse_iso8601(upload_started_raw) if upload_started_raw else None
+              if not key_id or not key_issuer:
+                  raise AscError("ASC_KEY_ID or ASC_KEY_ISSUER is empty.")
+              if not bundle_id or not version:
+                  raise AscError("BUNDLE_ID or VERSION is empty.")
+              if poll_interval <= 0 or poll_timeout <= 0:
+                  raise AscError("Poll interval and timeout must be positive.")
+
+              deadline = time.monotonic() + poll_timeout
+              client = AscClient(key_file, key_id, key_issuer)
+              app_id = find_app_id(client, bundle_id)
+              build = wait_for_build(client, app_id, version, upload_started_at, poll_interval, poll_timeout, deadline)
+              build_id = build["id"]
+              label = build_label(version, build)
+
+              group_id = find_beta_group_id(client, app_id, group_name, bundle_id)
+              group_builds = client.get_all(
+                  "/v1/builds",
+                  {"filter[app]": app_id, "filter[betaGroups]": group_id, "sort": "-uploadedDate", "limit": "200"},
+              )
+              copy_whats_new_if_empty(client, build_id, label, group_name, group_builds)
+
+              if any(b.get("id") == build_id for b in group_builds):
+                  print(f"Build {label} is already in '{group_name}'.")
+              else:
+                  client.request(
+                      "POST",
+                      f"/v1/betaGroups/{group_id}/relationships/builds",
+                      body={"data": [{"type": "builds", "id": build_id}]},
+                  )
+                  print(f"Added build {label} to '{group_name}'.")
+
+              submit_for_beta_review(client, build_id, label, poll_interval, poll_timeout, deadline)
+              return 0
+
+
+          if __name__ == "__main__":
+              try:
+                  sys.exit(main())
+              except AscError as exc:
+                  print(f"::error::{exc}", file=sys.stderr)
+                  sys.exit(1)
+          PY
 
   publish:
     needs: [plan, sign]
