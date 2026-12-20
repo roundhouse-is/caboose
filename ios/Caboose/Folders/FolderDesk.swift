@@ -73,6 +73,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.see = { @MainActor [app] in app.pageEye() }
         w.isPlace = { [app] word in await app.position.isPlace(word) }
         w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
+        w.links = { [app] fact, ids in await app.decide([TermsLink.ask], TermsLink.state(fact, ids), seconds: FolderDesk.wait).chance(TermsLink.ask.name).map { $0 >= TermsLink.enough } }
         w.receipt = { [app] question, state in await app.decide([question], state, seconds: FolderDesk.wait).chance(question.name).map { $0 >= FolderRead.receiptEnough } }
         return w
     }

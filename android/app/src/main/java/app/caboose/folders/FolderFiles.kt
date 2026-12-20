@@ -169,7 +169,7 @@ object FolderFiles {
             val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
             val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
             val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-            val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
+            val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
             dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
             if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
             if (wasCovered.get()) markCovered(dao, id, p.id)
@@ -188,7 +188,7 @@ object FolderFiles {
         val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
         val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
         val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-        val said = if (f.mime == FolderFile.PASS) PaperRead.Words("", "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
+        val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
         dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by)
         if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
         if (wasCovered.get()) markCovered(dao, folderId, p.id)
@@ -213,7 +213,7 @@ object FolderFiles {
         val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
         val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
         val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-        val said = withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
+        val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
         if (wasCovered.get()) markCovered(dao, paper.folderId, paper.id)
         if (said == null || said.by == Reader.POOR || said.text.isBlank()) return "It could not be read again, so the words stay as they were."
         dao.setWords(paper.id, said.text, System.currentTimeMillis(), said.by)

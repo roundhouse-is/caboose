@@ -12,7 +12,7 @@ extension FolderAsk {
         let change = s.timeline.first { $0.sure && s.changed($0) != nil && $0.kind != .step }.flatMap { old in s.changed(old).map { (old: old, new: $0) } }
         let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) }.joined(separator: "; ")
         let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
-        let lines = top(w) + [
+        let lines = top(w) + termCardLines(w) + [
             numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
             change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },
             last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },
@@ -63,6 +63,8 @@ struct FolderTail {
     var active: String? = nil
     static let none = FolderTail(cards: [])
     private static let most = 2
+    /// Fixed guidance at the tail for every folder: name the source, never show an email, and never turn a missing fact into a "no".
+    static let termsRule = "Use the merged terms from all its papers, naming the source and date for each rule. Never show an email address. Only say not included or 0 when a term entry carries a verbatim quote printing it; if no entry exists, say it was not found, list the checked sources, and offer to read the paper again. Name any failed read with the paper, what cannot be confirmed from it, and offer to try again. Separate general knowledge from facts in the papers."
 
     /// What goes out with the newest message. `tails` are those of the messages before it, as the model still sees them, and a card that stands
     /// there unchanged is not sent again.
@@ -86,6 +88,7 @@ struct FolderTail {
     static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool) -> Card {
         Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + " If the answer is in here, give it from this alone and name where it comes from. "
+                + termsRule + " "
                 + (tool ? "For anything else about it call \(MailTools.folder) with the name \(w.id)." : "If it is not, say so."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
              body: Kept.result(MailTools.folder, FolderAsk.card(w, room: room(window))))

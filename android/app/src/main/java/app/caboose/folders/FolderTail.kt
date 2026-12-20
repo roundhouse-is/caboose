@@ -35,10 +35,13 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
         /** Characters of one card in a window of [ctx] tokens. */
         fun room(ctx: Int) = if (ctx > 8_192) 1_200 else 600
         private const val MOST = 2
+        /** Fixed guidance at the tail for every folder: name the source, never show an email, and never turn a missing fact into a "no". */
+        const val TERMS_RULE = "Use the merged terms from all its papers, naming the source and date for each rule. Never show an email address. Only say not included or 0 when a term entry carries a verbatim quote printing it; if no entry exists, say it was not found, list the checked sources, and offer to read the paper again. Name any failed read with the paper, what cannot be confirmed from it, and offer to try again. Separate general knowledge from facts in the papers."
 
         /** [tool]: the chat can ask the folder for more. */
         internal fun card(w: FolderWhole, why: Why, news: String, ctx: Int, tool: Boolean) = Card(w, why,
             FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + " If the answer is in here, give it from this alone and name where it comes from. " +
+                TERMS_RULE + " " +
                 (if (tool) "For anything else about it call ${FolderTool.NAME} with the name ${w.id}." else "If it is not, say so."),
             // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
             KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx))))

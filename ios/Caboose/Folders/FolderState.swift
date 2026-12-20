@@ -24,6 +24,8 @@ nonisolated struct FolderState: Sendable {
     let people: [FolderEntry]
     /// Candidate doctor cards read from Find a doctor.
     let candidates: [FolderEntry]
+    /// Term facts, oldest first, kept out of the timeline.
+    let terms: [FolderEntry]
     /// Patient name when this health folder is for someone else, or empty for the user's own folder.
     let patient: String
     /// The journey, when the bookings make one.
@@ -41,7 +43,7 @@ nonisolated struct FolderState: Sendable {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
-        let all = kept.filter { !healthOnly($0) }
+        let all = kept.filter { !healthOnly($0) && $0.kind != .term }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; given = entries; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
@@ -50,6 +52,7 @@ nonisolated struct FolderState: Sendable {
         notices = kept.filter { $0.kind == .notice }
         people = kept.filter { $0.kind == .person && !$0.gone }
         candidates = kept.filter { $0.kind == .candidate && !$0.gone }
+        terms = kept.filter { $0.kind == .term }
         patient = kept.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
@@ -364,6 +367,7 @@ nonisolated struct FolderState: Sendable {
             var marked: [FolderEntry] = []
             // Oldest first, so that a number is known only when the one before it was not doubtful.
             for e in all {
+                if e.kind == .term { marked.append(e); continue }
                 let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
@@ -375,6 +379,7 @@ nonisolated struct FolderState: Sendable {
             let byId = Dictionary(marked.map { ($0.id, $0) }) { a, _ in a }
             return marked.map { e in
                 var e = e
+                if e.kind == .term { return e }
                 guard !e.gone else { return e }
                 e.replaced = follows[e.id] ?? (e.kind == .plan ? ahead[e.id] : over(e, sure))
                 // A number or name that is known for sure, or that the person put right, is no doubt where it comes again, whatever it is called there.
@@ -416,7 +421,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term: return nil
             }
         }
 

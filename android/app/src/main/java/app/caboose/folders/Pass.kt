@@ -16,6 +16,9 @@ class Pass(val from: String, val title: String, val fields: List<Pair<String, St
         MultiFormatWriter().encode(message, f, if (f == BarcodeFormat.CODE_128 || f == BarcodeFormat.PDF_417) 900 else 0, if (f == BarcodeFormat.CODE_128) 1 else 0, mapOf(EncodeHintType.CHARACTER_SET to "ISO-8859-1", EncodeHintType.MARGIN to 0))
     }.getOrNull() }
 
+    /** The printable fields as plain lines, for the terms reader when a pass comes alone or its mail left terms out. */
+    fun text(): String = (listOfNotNull(from.takeIf { it.isNotBlank() }, title.takeIf { it.isNotBlank() }) + fields.map { f -> listOf(f.first, f.second).filter { it.isNotBlank() }.joinToString(": ") }).joinToString("\n")
+
     companion object {
         const val NAME = "pass.json"
         private const val MAX = 1_000_000

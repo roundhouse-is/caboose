@@ -47,9 +47,51 @@ object FolderAsk {
         "${w.id}: ${MailText.header(w.folder.shown)}" + (if (w.folder.state == Folder.CLOSED) " (closed)" else "") + (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") + (if (numbers.isEmpty()) "" else ", $numbers")
     } + if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
-    private fun source(w: FolderWhole, e: FolderEntry): String = if (e.added) "the user added this on ${on(e.at, w.zone)}" else if (e.said) "the user said it on ${on(e.at, w.zone)}" else if (e.source == FolderEntry.LETTER) "letter on paper, ${on(e.at, w.zone)}" else {
-        val m = w.state.mail(e); if (m?.isPaper == true) "paper \"${MailText.header(m.subject)}\" " + (if (m.added) "that the user put in on " else "that came with a mail from ${MailText.header(m.senderName.ifBlank { m.sender })}, ") + on(m.at, w.zone)
-        else (if (m?.own == true) "mail the user wrote on " else "mail from ${MailText.header(m?.let { it.senderName.ifBlank { it.sender } } ?: "an unknown sender")}, ") + on(e.at, w.zone) + (m?.subject?.ifBlank { null }?.let { ", \"${MailText.header(it)}\"" } ?: "")
+    private fun source(w: FolderWhole, e: FolderEntry): String = when {
+        e.added || e.said -> SourceLabel.edit(e.at, w.zone)
+        e.source == FolderEntry.LETTER -> "letter on paper, ${on(e.at, w.zone)}"
+        else -> w.state.mail(e)?.let { SourceLabel.of(it, w.zone) } ?: "an unknown sender, ${on(e.at, w.zone)}"
+    }
+
+    /** The merged terms of [w], checked against their papers. */
+    fun terms(w: FolderWhole): AgreementTerms.Result = AgreementTerms.of(w.entries, w.mails, w.zone)
+
+    private fun termCardLines(w: FolderWhole): List<String> {
+        val res = terms(w)
+        val out = ArrayList<String>()
+        for (a in res.agreements) {
+            if (a.effective.isNotEmpty()) out += "Terms: " + a.effective.joinToString("; ") { "${it.fact.plainLabel}: ${it.fact.summary} [${it.source.name}, ${it.source.date}]" } + (if (a.cancelled) " (cancelled)" else "")
+            for (c in a.conflicts) out += "Compare ${c.first.fact.plainLabel}: ${c.first.fact.summary} vs ${c.second.fact.summary} [${c.first.source.name}, ${c.first.source.date}; ${c.second.source.name}, ${c.second.source.date}]"
+            for (line in a.asks) out += "Asks: ${line.fact.plainLabel}: ${line.fact.summary} [${line.source.name}, ${line.source.date}]"
+            if (a.termsLink.isNotBlank()) out += "More rules on ${SourceLabel.host(a.termsLink)}"
+            if (a.failedReads.isNotEmpty()) out += "Failed reads: " + a.failedReads.joinToString("; ") { "${it.name}, ${it.date}: ${it.reason}" }
+            if (a.sources.isNotEmpty()) out += "Checked sources: " + a.sources.joinToString("; ") { "${it.name}, ${it.date}" }
+        }
+        for (line in res.unlinked) out += "Unlinked term: ${line.fact.plainLabel}: ${line.fact.summary} [${line.source.name}, ${line.source.date}]"
+        return out
+    }
+
+    private fun termPageLines(w: FolderWhole): List<String> {
+        val res = terms(w)
+        val out = ArrayList<String>()
+        for (a in res.agreements) {
+            if (a.effective.isNotEmpty()) out += "- terms " + a.kind + (if (a.cancelled) " (cancelled)" else "") + ":"
+            for (line in a.effective) {
+                val f = line.fact
+                var text = "  ${f.plainLabel}: ${f.summary} [${line.source.name}, ${line.source.date}]"
+                if (line.before.isNotEmpty()) text += " Before: ${line.before.joinToString(", ") { it.fact.summary }}."
+                if (f.quote.isNotEmpty()) text += " Quote: \"${MailText.header(f.quote)}\""
+                out += text
+            }
+            for (c in a.conflicts) out += "  Compare ${c.first.fact.plainLabel}: ${c.first.fact.summary} [${c.first.source.name}, ${c.first.source.date}] vs ${c.second.fact.summary} [${c.second.source.name}, ${c.second.source.date}]. Quotes: \"${MailText.header(c.first.fact.quote)}\" and \"${MailText.header(c.second.fact.quote)}\""
+            for (line in a.asks) out += "  Asks: ${line.fact.plainLabel}: ${line.fact.summary} [${line.source.name}, ${line.source.date}]"
+            for (line in a.removed) out += "  Removed: ${line.fact.plainLabel}: ${line.fact.summary} [${line.source.name}, ${line.source.date}]"
+            if (a.termsLink.isNotBlank()) out += "  More rules on ${SourceLabel.host(a.termsLink)}, not read"
+            if (a.failedReads.isNotEmpty()) out += "  Failed reads: " + a.failedReads.joinToString("; ") { "${it.name}, ${it.date}: ${it.reason}" }
+            if (a.sources.isNotEmpty()) out += "  Checked sources: " + a.sources.joinToString("; ") { "${it.name}, ${it.date}" }
+        }
+        for (line in res.unlinked) out += "  Unlinked term: ${line.fact.plainLabel}: ${line.fact.summary} [${line.source.name}, ${line.source.date}]"
+        return out
     }
 
     private val kinds = mapOf("deadline" to "promised", "person" to "contact", Leg.KIND to "booking")
@@ -81,7 +123,8 @@ object FolderAsk {
         for (m in (w.state.inside + w.state.papers).sortedByDescending { it.at }) {
             val hit = FolderRead.fresh(m.text).lines().filter { l -> l.isNotBlank() && want.any { it in l.lowercase() } && !MailText.suspicious(l) }.take(LINES).joinToString("\n") { it.trim().take(400) }
             if (hit.isEmpty()) continue
-            val s = MailText.wrap(MailView("${w.id}-${m.id}", if (m.own) "the user" else if (m.added) "a paper that the user put in" else "${m.senderName} <${m.sender}>".trim(), m.subject, on(m.at, w.zone), hit))
+            val from = if (m.own) "the user" else if (m.added) "a paper that the user put in" else SourceLabel.name(m)
+            val s = MailText.wrap(MailView("${w.id}-${m.id}", from, m.subject, on(m.at, w.zone), hit))
             if (s.length > left || out.size == MAILS) break
             out += s; left -= s.length + 1
         }
@@ -97,10 +140,10 @@ object FolderAsk {
 
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
     fun page(w: FolderWhole, room: Int): String {
-        val s = w.state; val top = top(w)
+        val s = w.state; val top = top(w); val terms = termPageLines(w)
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
-        fun body(l: List<String>, o: List<String>) = (top + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
+        fun body(l: List<String>, o: List<String>, t: List<String> = terms) = (top + (if (t.isEmpty()) emptyList() else listOf("Terms:")) + t + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
         fun fenced(b: String) = fenced(w, b)
         // What the papers say is among the entries. Their names are for a question about a paper itself.
         val papers = s.papers.sortedByDescending { it.at }.let { l -> if (l.isEmpty()) "" else "\nPapers: " + l.take(LISTED).joinToString("; ") { "${MailText.header(it.subject)}, ${on(it.at, w.zone)}" } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }
@@ -109,9 +152,14 @@ object FolderAsk {
         fun fits(b: String) = b.length + frame <= room
         val whole = body(list.map { line(w, it, true) }, old.map { line(w, it, false) }); if (fits(whole + papers + mailsLine)) return fenced(whole + papers + mailsLine); if (fits(whole + papers)) return fenced(whole + papers); if (fits(whole)) return fenced(whole)
         val bare = list.map { line(w, it, false) }; body(bare, emptyList()).let { if (fits(it)) return fenced(it) }
+        // Keep the key terms when a small window has to choose, then the entries.
         var n = bare.size
-        while (n > 0 && !fits(body(bare.take(n), emptyList()) + LEFT)) n--
-        return fenced(body(bare.take(n), emptyList()) + LEFT)
+        while (n > 0 && !fits(body(bare.take(n), emptyList(), terms) + LEFT)) n--
+        val withTerms = body(bare.take(n), emptyList(), terms)
+        if (fits(withTerms + LEFT)) return fenced(withTerms + LEFT)
+        var t = terms.size
+        while (t > 0 && !fits(body(bare.take(n), emptyList(), terms.take(t)) + LEFT)) t--
+        return fenced(body(bare.take(n), emptyList(), terms.take(t)) + LEFT)
     }
     private const val LEFT = "\n[Older entries are left out]"
 
@@ -127,7 +175,7 @@ object FolderAsk {
         val last = s.timeline.firstOrNull { it.current && it.kind != "step" && it !in stops }
         val change = s.timeline.firstOrNull { it.sure && s.changed(it) != null && it.kind != "step" }?.let { old -> old to s.changed(old)!! }
         // All bookings and not what is next, which would change by itself.
-        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + stops.map { line(w, it, false) } + listOfNotNull(
+        val lines = (if (stops.isEmpty()) top(w) else top(w).filter { !it.startsWith(STANDS) }) + stops.map { line(w, it, false) } + termCardLines(w) + listOfNotNull(
             s.numbers.filter { it.sure }.take(CARD_NUMBERS).joinToString("; ") { e -> MailText.header(listOf(e.label.ifEmpty { e.words }, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(" ")) }.ifEmpty { null }?.let { "Numbers and people: $it" },
             change?.let { (old, new) -> "Last change: ${MailText.header(new.words)}: ${MailText.header(FolderState.shown(new))}, before ${MailText.header(FolderState.shown(old))} [${source(w, new)}]" },
             last?.takeIf { it.id != change?.second?.id }?.let { e -> "Newest: " + MailText.header(listOf(e.words, FolderState.shown(e)).filter { it.isNotEmpty() }.joinToString(": ")) + " [${source(w, e)}]" },

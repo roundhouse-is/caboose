@@ -395,8 +395,8 @@ class FolderCasesTest {
     @Test fun aPageForAChatNamesItsSourcesAndItsDoubts() = following {
         model.heard = listOf(call); work.tell(id, line(70, call))
         val p = FolderAsk.page(dao.whole(id), 16_000)
-        assertTrue(p, "number (case): KL-4471902 [mail from Kestrel Laptops, " in p); assertTrue(p, "2027" in p.substringAfter("Whose turn: the user's. Say yes or no to the repair of the hinge"))
-        assertTrue(p, "[the user said it on 4 January 2027]" in p); assertTrue(p, "NOT CONFIRMED" in p)
+        assertTrue(p, "number (case): KL-4471902 [Kestrel Laptops, 14 Dec]" in p); assertTrue(p, "2027" in p.substringAfter("Whose turn: the user's. Say yes or no to the repair of the hinge"))
+        assertTrue(p, "[You set this, 4 Jan]" in p); assertTrue(p, "NOT CONFIRMED" in p)
         assertEquals("one fence", 1, Regex("</email_data>").findAll(p).count()); assertTrue(p.trimEnd().endsWith("</email_data>"))
         for (room in listOf(900, 1_500, 4_000)) FolderAsk.page(dao.whole(id), room).let { assertTrue("$room: ${it.length}", it.length <= room && "Whose turn" in it) }
         assertTrue("1 mail" in FolderAsk.about(dao.whole(id), "", "x") || "mails wait" in FolderAsk.about(dao.whole(id), "", "x"))

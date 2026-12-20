@@ -44,13 +44,54 @@ enum FolderAsk {
     }
 
     static func source(_ w: FolderWhole, _ e: FolderEntry) -> String {
-        if e.added { return "the user added this on \(on(e.at, w))" }
-        if e.said { return "the user said it on \(on(e.at, w))" }
+        if e.added || e.said { return SourceLabel.edit(e.at, zone: w.state.zone) }
         if e.posted { return "letter on paper, \(on(e.at, w))" }
-        let m = w.state.mail(e), from = m.map { $0.name.isBlank ? $0.sender : $0.name } ?? "an unknown sender"
-        if let m, m.isPaper { return "paper \"\(MailText.header(m.subject))\" " + (m.added ? "that the user put in on " : "that came with a mail from \(MailText.header(from)), ") + on(m.at, w) }
-        let subject = m.flatMap { $0.subject.isBlank ? nil : ", \"\(MailText.header($0.subject))\"" } ?? ""
-        return (m?.own == true ? "mail the user wrote on " : "mail from \(MailText.header(from)), ") + on(e.at, w) + subject
+        if let m = w.state.mail(e) { return SourceLabel.of(m, zone: w.state.zone) }
+        return "an unknown sender, \(on(e.at, w))"
+    }
+
+    /// The merged terms of `w`, checked against their papers.
+    static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.folder.entries, mails: w.folder.mails, zone: w.state.zone) }
+
+    static func termCardLines(_ w: FolderWhole) -> [String] {
+        let res = terms(w)
+        var out: [String] = []
+        for a in res.agreements {
+            if !a.effective.isEmpty {
+                let facts = a.effective.map { "\($0.fact.plainLabel): \($0.fact.summary) [\($0.source.name), \($0.source.date)]" }.joined(separator: "; ")
+                out.append("Terms: \(facts)" + (a.cancelled ? " (cancelled)" : ""))
+            }
+            for c in a.conflicts { out.append("Compare \(c.first.fact.plainLabel): \(c.first.fact.summary) vs \(c.second.fact.summary) [\(c.first.source.name), \(c.first.source.date); \(c.second.source.name), \(c.second.source.date)]") }
+            for line in a.asks { out.append("Asks: \(line.fact.plainLabel): \(line.fact.summary) [\(line.source.name), \(line.source.date)]") }
+            if !a.termsLink.isEmpty { out.append("More rules on \(SourceLabel.host(a.termsLink))") }
+            if !a.failedReads.isEmpty { out.append("Failed reads: " + a.failedReads.map { "\($0.name), \($0.date): \($0.reason)" }.joined(separator: "; ")) }
+            if !a.sources.isEmpty { out.append("Checked sources: " + a.sources.map { "\($0.name), \($0.date)" }.joined(separator: "; ")) }
+        }
+        for line in res.unlinked { out.append("Unlinked term: \(line.fact.plainLabel): \(line.fact.summary) [\(line.source.name), \(line.source.date)]") }
+        return out
+    }
+
+    private static func termPageLines(_ w: FolderWhole) -> [String] {
+        let res = terms(w)
+        var out: [String] = []
+        for a in res.agreements {
+            if !a.effective.isEmpty { out.append("- terms \(a.kind)" + (a.cancelled ? " (cancelled)" : "") + ":") }
+            for line in a.effective {
+                let f = line.fact
+                var text = "  \(f.plainLabel): \(f.summary) [\(line.source.name), \(line.source.date)]"
+                if !line.before.isEmpty { text += " Before: " + line.before.map(\.fact.summary).joined(separator: ", ") + "." }
+                if !f.quote.isEmpty { text += " Quote: \"\(MailText.header(f.quote))\"" }
+                out.append(text)
+            }
+            for c in a.conflicts { out.append("  Compare \(c.first.fact.plainLabel): \(c.first.fact.summary) [\(c.first.source.name), \(c.first.source.date)] vs \(c.second.fact.summary) [\(c.second.source.name), \(c.second.source.date)]. Quotes: \"\(MailText.header(c.first.fact.quote))\" and \"\(MailText.header(c.second.fact.quote))\"") }
+            for line in a.asks { out.append("  Asks: \(line.fact.plainLabel): \(line.fact.summary) [\(line.source.name), \(line.source.date)]") }
+            for line in a.removed { out.append("  Removed: \(line.fact.plainLabel): \(line.fact.summary) [\(line.source.name), \(line.source.date)]") }
+            if !a.termsLink.isEmpty { out.append("  More rules on \(SourceLabel.host(a.termsLink)), not read") }
+            if !a.failedReads.isEmpty { out.append("  Failed reads: " + a.failedReads.map { "\($0.name), \($0.date): \($0.reason)" }.joined(separator: "; ")) }
+            if !a.sources.isEmpty { out.append("  Checked sources: " + a.sources.map { "\($0.name), \($0.date)" }.joined(separator: "; ")) }
+        }
+        for line in res.unlinked { out.append("  Unlinked term: \(line.fact.plainLabel): \(line.fact.summary) [\(line.source.name), \(line.source.date)]") }
+        return out
     }
     private static func kind(_ e: FolderEntry) -> String {
         switch e.kind {
@@ -92,7 +133,8 @@ enum FolderAsk {
             let hits = FolderRead.fresh(m.text).components(separatedBy: "\n").filter { l in !l.isBlank && want.contains { l.lowercased().contains($0) } && !MailText.suspicious(l) }
             guard !hits.isEmpty else { continue }
             let body = hits.prefix(lines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(400)) }.joined(separator: "\n")
-            let s = fence("\(w.id)-\(m.id)", from: m.added ? "a paper of the user" : m.own ? "the user" : "\(m.name) <\(m.sender)>".trimmingCharacters(in: .whitespaces), m.isPaper ? "Paper \(m.subject)" : m.subject, body, date: on(m.at, w))
+            let from = m.own ? "the user" : m.added ? "a paper of the user" : SourceLabel.name(m)
+            let s = fence("\(w.id)-\(m.id)", from: from, m.isPaper ? "Paper \(m.subject)" : m.subject, body, date: on(m.at, w))
             if s.count > left || out.count == mails { break }
             out.append(s); left -= s.count + 1
         }
@@ -113,13 +155,13 @@ enum FolderAsk {
     private static let cut = "\n[Older entries are left out]"
     /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
     static func page(_ w: FolderWhole, room: Int) -> String {
-        let s = w.state, top = Self.top(w)
+        let s = w.state, top = Self.top(w), termLines = termPageLines(w)
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }
         let mailLines = (s.inside + s.papers).sorted { $0.at < $1.at }.map { "m\($0.id): \(MailText.header($0.subject))" }
-        func body(_ l: some Sequence<String>, _ o: [String] = []) -> String {
+        func body(_ l: some Sequence<String>, _ o: [String] = [], _ t: [String] = termLines) -> String {
             let l = Array(l), ms = mailLines.isEmpty ? [] : ["Mails: " + mailLines.joined(separator: "; ")]
-            return (top + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
+            return (top + (t.isEmpty ? [] : ["Terms:"]) + t + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
         }
         func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
         let frame = fenced("").count
@@ -133,7 +175,11 @@ enum FolderAsk {
         if case let b = body(bare), fits(b) { return fenced(b) }
         var n = bare.count
         while n > 0, !fits(body(bare.prefix(n)) + cut) { n -= 1 }
-        return fenced(body(bare.prefix(n)) + cut)
+        let withTerms = body(bare.prefix(n), [], termLines)
+        if fits(withTerms + cut) { return fenced(withTerms + cut) }
+        var t = termLines.count
+        while t > 0, !fits(body(bare.prefix(n), [], Array(termLines.prefix(t))) + cut) { t -= 1 }
+        return fenced(body(bare.prefix(n), [], Array(termLines.prefix(t))) + cut)
     }
 
     /// What the app knows about the folder besides its entries. `news`: how the look for new mails just now went.

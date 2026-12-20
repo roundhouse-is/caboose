@@ -1,0 +1,130 @@
+package app.caboose.folders
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.time.temporal.ChronoUnit
+
+/** Pure display rules for the summary card and All terms: which rows show for a kind, deadlines counted in code, and urgency. */
+object TermsView {
+    data class Row(val label: String, val value: String, val line: AgreementTerms.TermLine, val conflict: AgreementTerms.TermConflict? = null) {
+        val before get() = line.before.joinToString(", ") { it.fact.summary }.ifEmpty { "" }
+    }
+    data class Deadline(val label: String, val main: String, val date: LocalDate, val days: String, val level: String, val line: AgreementTerms.TermLine)
+    data class Card(val title: String, val id: String, val deadline: Deadline?, val rows: List<Row>, val count: Int, val agreement: AgreementTerms.Agreement, val today: LocalDate)
+
+    private val travel = setOf("flight", "train", "bus", "boat", "stay", "car", "event")
+    private val full = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
+    private val fullTime = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
+    private val shortTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
+
+    fun title(kind: String) = if (kind == "flight" || kind == "train" || kind == "bus" || kind == "boat" || kind == "stay" || kind == "car" || kind == "event") "What your ticket allows" else "What this commits you to"
+
+    /** The adaptive key rows for each agreement kind, in the order of docs/design/terms-look.md. */
+    fun keyTopics(kind: String): List<String> = when (kind) {
+        "flight" -> listOf("allowance.bag_checked", "allowance.bag_cabin", "allowance.bag_underseat", "rights.changes", "plan_tier", "rights.refunds")
+        "subscription" -> listOf("notice_cancel.notice", "notice_cancel.cancel_how", "notice_cancel.renewal", "price")
+        "car" -> listOf("allowance.fuel", "allowance.mileage", "price.deposit", "bring", "included.excess", "excluded.excess")
+        "purchase" -> listOf("dates_term", "included", "excluded", "rights.warranty")
+        "insurance" -> listOf("included", "excluded", "included.excess", "excluded.excess", "deadlines.claim")
+        "lease", "telecom" -> listOf("dates_term", "notice_cancel.notice", "notice_cancel.renewal", "price")
+        "train", "bus", "boat" -> listOf("plan_tier", "dates_term", "rights.changes", "allowance", "allowance.bag_cabin", "allowance.bag_checked", "bring")
+        "stay" -> listOf("deadlines.checkin", "deadlines.checkout", "rights.cancel_free", "price", "included")
+        "event" -> listOf("deadlines.doors", "bring", "rights.refunds", "item_rules.bags", "item_rules.transfer")
+        "other" -> listOf("plan_tier", "price", "included", "notice_cancel")
+        else -> listOf("plan_tier", "price", "rights.changes", "rights.refunds", "allowance.bag_checked", "notice_cancel.notice")
+    }
+
+    fun dateOf(f: TermFact): LocalDate? {
+        val keys = listOf("until", "end", "start", "window", "date", "cancel_by")
+        for (k in keys) f.detail[k]?.let { v -> FolderCheck.date(v)?.let { return it } }
+        return null
+    }
+
+    fun whenText(f: TermFact, date: LocalDate): String {
+        val raw = listOf("until", "end", "start", "window", "date", "cancel_by").firstNotNullOfOrNull { k -> f.detail[k]?.takeIf { FolderCheck.date(it) != null } }.orEmpty()
+        val time = FolderCheck.time(raw)
+        return if (time != null) date.atTime(time).format(fullTime) else date.format(full)
+    }
+
+    fun shortWhen(f: TermFact, date: LocalDate): String {
+        val raw = listOf("until", "end", "start", "window", "date", "cancel_by").firstNotNullOfOrNull { k -> f.detail[k]?.takeIf { FolderCheck.date(it) != null } }.orEmpty()
+        val time = FolderCheck.time(raw)
+        return if (time != null) date.atTime(time).format(shortTime) else date.format(short)
+    }
+    private val short = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
+
+    fun daysText(date: LocalDate, today: LocalDate): String {
+        val d = ChronoUnit.DAYS.between(today, date)
+        return when {
+            d < 0 -> if (d == -1L) "Ended 1 day ago" else "Ended ${-d} days ago"
+            d == 0L -> "Today"
+            d == 1L -> "1 day left"
+            else -> "$d days left"
+        }
+    }
+
+    fun urgency(kind: String, date: LocalDate, today: LocalDate): String {
+        val d = ChronoUnit.DAYS.between(today, date)
+        return when {
+            d < 0 -> "passed"
+            d <= (if (kind in travel) 3 else 14) -> "urgent"
+            else -> "later"
+        }
+    }
+
+    private fun isDeadlineTopic(topic: String) =
+        topic.startsWith("deadlines") || topic == "rights.cancel_free" || topic == "rights.withdrawal" || topic == "rights.return" ||
+            topic == "notice_cancel.cancel_by" || topic == "notice_cancel.notice"
+
+    fun deadline(a: AgreementTerms.Agreement, kind: String, today: LocalDate): Deadline? {
+        val candidates = a.effective.mapNotNull { line ->
+            if (!isDeadlineTopic(line.fact.topic)) return@mapNotNull null
+            val date = dateOf(line.fact) ?: return@mapNotNull null
+            line to date
+        }.sortedWith(compareBy({ if (it.second < today) 1 else 0 }, { it.second }, { it.first.entry.at }))
+        val pick = candidates.firstOrNull() ?: return null
+        val (line, date) = pick
+        val main = line.fact.summary.ifBlank { line.fact.plainLabel }
+        return Deadline(line.fact.plainLabel, main, date, daysText(date, today), urgency(kind, date, today), line)
+    }
+
+    fun card(a: AgreementTerms.Agreement, kind: String, today: LocalDate): Card {
+        val dl = deadline(a, kind, today)
+        val conflictByTopic = a.conflicts.associateBy { it.second.entry.id }
+        val order = keyTopics(kind)
+        val rows = ArrayList<Row>()
+        for (topic in order) {
+            if (rows.size >= 4) break
+            val matches = a.effective.filter { it.fact.topic == topic || (topic == "allowance" && it.fact.topic.startsWith("allowance")) }
+            for (line in matches) {
+                if (rows.size >= 4) break
+                if (dl != null && line.entry.id == dl.line.entry.id) continue
+                rows += Row(line.fact.plainLabel, line.fact.summary, line, conflictByTopic[line.entry.id])
+            }
+        }
+        // Unmatched facts still show in the card if the kind has room, keeping the model's plain labels.
+        if (rows.isEmpty() && a.effective.isNotEmpty()) {
+            a.effective.filter { dl == null || it.entry.id != dl.line.entry.id }.take(4).forEach { rows += Row(it.fact.plainLabel, it.fact.summary, it, conflictByTopic[it.entry.id]) }
+        }
+        return Card(title(kind), a.id, dl, rows, a.effective.size, a, today)
+    }
+
+    fun scopeText(fact: TermFact, kind: String): String {
+        if (fact.scope == TermFact.LEG && fact.leg.isNotEmpty()) {
+            return when (kind) {
+                "flight" -> "Flight " + fact.leg
+                "train" -> "Train " + fact.leg
+                else -> "Leg " + fact.leg
+            }
+        }
+        if (fact.scope == TermFact.ITEM && fact.item.isNotEmpty()) return fact.item
+        return ""
+    }
+
+    fun rowLine(row: Row, includeSource: Boolean): String =
+        row.label + ": " + row.value + (if (row.before.isNotEmpty()) " (Before: ${row.before})" else "") +
+            (if (includeSource) " [${row.line.source.name}, ${row.line.source.date.takeUnless { it.isBlank() } ?: row.line.source.date}]" else "")
+
+    fun sourceLine(line: AgreementTerms.TermLine): String = "${line.source.name}, ${line.source.date}"
+}

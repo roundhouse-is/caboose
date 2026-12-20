@@ -101,7 +101,10 @@ enum FolderFiles {
     /// phone. A poor read on the phone says nothing. A pass holds only codes and names that its mail has too, so it is not read.
     @concurrent nonisolated static func words(_ url: URL, _ f: PaperFile, eye: (@Sendable (Data) async -> String?)? = nil) async -> Words {
         defer { clearPagePictures() }
-        guard f.kind != PaperFile.pass else { return Words() }
+        if f.kind == PaperFile.pass {
+            guard let d = try? Data(contentsOf: url), let p = Pass.of(d) else { return Words() }
+            return Words(text: MailText.clean(p.text).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
         if f.kind == PaperFile.pdf { return await pdf(PDFDocument(url: url), eye) }
         guard let d = try? Data(contentsOf: url) else { return Words() }
         if f.kind.hasPrefix("image/") {

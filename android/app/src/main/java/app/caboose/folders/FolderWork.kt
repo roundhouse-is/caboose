@@ -57,6 +57,8 @@ class FolderWork(
     internal val where: suspend (String) -> Boolean = { false },
     /** How sure the decision model is that a line is about travel. Null when there is no model. */
     internal val travel: suspend (String) -> Double? = { null },
+    /** Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Null when it has no answer. */
+    internal val links: suspend (TermFact, List<String>) -> Boolean? = { _, _ -> null },
 ) {
     private fun row(l: Linked, box: String, f: Full): FolderMail {
         val h = f.header; val own = h.from.equals(l.address, true); val check = f.parsed.header("authentication-results")
@@ -958,6 +960,11 @@ class FolderWork(
         }
         if (isBills) { joinBills(id); settlePaid(id, pendingPaid); sectionBills(id); subscribeBills(id) }
         if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
+        val folderNow = dao.one(id)
+        if (folderNow != null && folderNow.state == Folder.KEPT) {
+            val stateNow = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            if (folderNow.kind == Folder.TRIP || stateNow.plans.isNotEmpty() || stateNow.trip != null || stateNow.dayTrip != null) termsRead(id)
+        }
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
 
@@ -1018,6 +1025,70 @@ class FolderWork(
         val ids = dao.insertEntries(entries)
         settled(id)
         ids
+    }
+
+    /**
+     * Reads the terms of each agreement paper in a trip folder with the separate focused [TermsRead.ask] call, one paper at a time.
+     * A failure is recorded on that source and never hides the other papers; a paper that yields nothing stores nothing.
+     */
+    internal suspend fun termsRead(id: Long, onlyIds: Set<Long>? = null) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val all = dao.mailsOnce(id)
+        val todo = all.filter { m ->
+            m.place == FolderMail.IN && m.termsAt == 0L && (onlyIds == null || m.id in onlyIds) && FolderPapers.ready(m, all)
+        }.sortedBy { it.at }
+        if (todo.isEmpty()) return
+        val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Throwable) { return }
+        val system = TermsRead.ask(language)
+        for (source in todo) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val at = clock()
+            if (source.text.isBlank()) {
+                writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(termsAt = at, termsWhy = "unreadable") }) }
+                continue
+            }
+            val text = source.text
+            val chunks = TermsRead.pieces(text, (m.room - 400).coerceAtLeast(600))
+            val found = ArrayList<FolderEntry>()
+            var failed = ""
+            for (chunk in chunks) {
+                if (dao.one(id)?.state != Folder.KEPT) return
+                val input = TermsRead.input(f.shown, source, chunk, zone)
+                var got: List<FolderEntry>? = null
+                try {
+                    for (tryNo in 0..1) {
+                        val raw = m.ask(system, input)
+                        got = TermsRead.parsed(raw, text, id, source.id, source.at, zone)
+                        if (got != null) break
+                    }
+                } catch (e: CancellationException) { throw e
+                } catch (e: Throwable) { failed = TermsRead.reason(e); got = null }
+                if (got == null) { if (failed.isEmpty()) failed = "server"; break }
+                found += got
+            }
+            val existingNow = dao.entriesOnce(id)
+            val mailBy = dao.mailsOnce(id).associateBy { it.id }
+            val linked = found.map { e ->
+                val f = TermFact.of(e) ?: return@map e
+                if (f.agreement_id.isNotBlank() || f.leg.isNotBlank()) return@map e
+                val candidates = existingNow.mapNotNull { x ->
+                    val tf = TermFact.of(x) ?: return@mapNotNull null
+                    if (tf.agreement_id.isBlank() || tf.agreement_kind != f.agreement_kind) return@mapNotNull null
+                    if (mailBy[x.sourceId]?.sender?.equals(source.sender, true) != true) return@mapNotNull null
+                    tf.agreement_id
+                }.distinct()
+                if (candidates.size == 1 && links(f, candidates) == true) e.copy(plan = f.copy(agreement_id = candidates[0]).text()) else e
+            }
+            writing.withLock {
+                if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                val now = clock()
+                val existing = dao.entriesOnce(id).filter { it.kind == TermFact.KIND && it.sourceId == source.id }
+                val fresh = linked.distinctBy { "${it.quote}\u0000${it.label}\u0000${it.value}" }.filter { e -> existing.none { it.quote == e.quote && it.label == e.label && it.value == e.value } }
+                if (failed.isEmpty() && fresh.isNotEmpty()) dao.insertEntries(fresh)
+                if (fresh.isNotEmpty() && failed.isEmpty()) settled(id)
+                dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(termsAt = now, termsWhy = failed) })
+            }
+        }
     }
 
     /**
@@ -1255,6 +1326,27 @@ class FolderWork(
         val old = dao.entriesOnce(id).associateBy { it.id }
         dao.updateEntries(FolderState.settle(old.values.toList(), dao.mailsOnce(id), zone).filter { it != old[it.id] })
         dao.setSaid(id, "")
+    }
+
+    /** The person picked one side of a Compare of two terms: the other term goes, and the chosen one stays. */
+    suspend fun chooseTerm(id: Long, keep: Long, drop: Long) = writing.withLock {
+        val now = clock()
+        dao.updateEntries(dao.entriesOnce(id).filter { it.kind == TermFact.KIND && it.id in setOf(keep, drop) }.map {
+            if (it.id == drop) it.copy(fix = FolderEntry.GONE, fixedAt = now, confirmed = false) else it.copy(confirmed = true)
+        })
+        settled(id)
+    }
+
+    /** The person keeps both sides of a Compare. */
+    suspend fun keepBothTerms(id: Long, a: Long, b: Long) = writing.withLock {
+        dao.updateEntries(dao.entriesOnce(id).filter { it.kind == TermFact.KIND && it.id in setOf(a, b) }.map { it.copy(confirmed = true) })
+        settled(id)
+    }
+
+    /** Asks the terms reader to read one source again after a failed read. */
+    suspend fun retryTerms(id: Long, mailId: Long) {
+        writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == mailId }.map { it.copy(termsAt = 0, termsWhy = "") }) }
+        termsRead(id, setOf(mailId))
     }
 
     /** The person looked at a doubtful entry and it is right. */

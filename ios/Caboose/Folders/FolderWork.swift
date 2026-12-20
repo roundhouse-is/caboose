@@ -35,6 +35,8 @@ struct FolderWork {
     var isPlace: (String) async -> Bool = { _ in false }
     /// How sure the decision model is that a line is about travel. Nil when there is no model.
     var travel: (String) async -> Double? = { _ in nil }
+    /// Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Nil when it has no answer.
+    var links: (TermFact, [String]) async -> Bool? = { _, _ in nil }
 
     private static let terms = 4, perTerm = 20, perLook = 50, most = 40, snippet = 500
     /// How much of a mail says what it is about, and how many days before it the other mails of its sender are looked for.
@@ -722,6 +724,33 @@ struct FolderWork {
     @discardableResult func takeOut(_ f: Folder, _ id: Int) -> [FolderEntry] { change(f, id) { $0.fix = .gone; $0.fixed = now(); $0.confirmed = false } }
     /// The person looked at a doubtful entry and it is right.
     func confirm(_ f: Folder, _ id: Int) { change(f, id) { $0.confirmed = true } }
+    /// The person picked one side of a Compare of two terms: the other goes, and the chosen one stays.
+    @discardableResult func chooseTerm(_ f: Folder, keep: Int, drop: Int) -> [FolderEntry] {
+        let ids: Set<Int> = [keep, drop], old = f.entries.filter { ids.contains($0.id) }, at = now()
+        var all = f.entries
+        for i in all.indices where all[i].kind == .term && ids.contains(all[i].id) {
+            if all[i].id == drop { all[i].fix = .gone; all[i].fixed = at; all[i].confirmed = false } else { all[i].confirmed = true }
+        }
+        f.entries = all
+        settle(f)
+        return old
+    }
+    /// The person keeps both sides of a Compare.
+    @discardableResult func keepBothTerms(_ f: Folder, _ a: Int, _ b: Int) -> [FolderEntry] {
+        let ids: Set<Int> = [a, b], old = f.entries.filter { ids.contains($0.id) }
+        var all = f.entries
+        for i in all.indices where all[i].kind == .term && ids.contains(all[i].id) { all[i].confirmed = true }
+        f.entries = all
+        settle(f)
+        return old
+    }
+    /// Asks the terms reader to read one source again after a failed read.
+    func retryTerms(_ id: UUID, mailId: Int) async {
+        guard let f = open(id) else { return }
+        f.mails = f.mails.map { m in var m = m; if m.id == mailId { m.termsAt = .distantPast; m.termsWhy = "" }; return m }
+        save()
+        await termsRead(id, onlyIds: [mailId])
+    }
     @discardableResult private func change(_ f: Folder, _ id: Int, _ to: (inout FolderEntry) -> Void) -> [FolderEntry] {
         var all = f.entries
         guard let i = all.firstIndex(where: { $0.id == id }) else { return [] }
@@ -764,6 +793,10 @@ struct FolderWork {
             pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
         if open(id)?.isBills == true { await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
+        if let cur = open(id) {
+            let st = FolderState(cur.mails, cur.entries, zone: zone)
+            if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil { await termsRead(id) }
+        }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
     }
@@ -829,6 +862,73 @@ struct FolderWork {
         }
         if !inserted.isEmpty { settle(f) }
         return inserted
+    }
+
+    /// Reads the terms of each agreement paper in a trip folder with the separate focused `TermsRead.ask` call, one paper at a time.
+    /// A failure is recorded on that source and never hides the other papers; a paper that yields nothing stores nothing.
+    func termsRead(_ id: UUID, onlyIds: Set<Int>? = nil) async {
+        guard let f = open(id) else { return }
+        let all = f.mails
+        let todo = all.filter { $0.place == .inside && $0.termsAt.timeIntervalSince1970 <= 0 && (onlyIds?.contains($0.id) ?? true) && FolderPapers.ready($0, all) }.sorted { $0.at < $1.at }
+        guard !todo.isEmpty else { return }
+        let m: FolderModel
+        do { m = try await model() } catch { if Task.isCancelled { return }; return }
+        let system = TermsRead.ask(language: language)
+        for source in todo {
+            guard open(id) != nil else { return }
+            if source.text.isBlank {
+                if let cur = open(id) {
+                    cur.mails = cur.mails.map { o in var o = o; if o.id == source.id { o.termsAt = now(); o.termsWhy = "unreadable" }; return o }
+                    save()
+                }
+                continue
+            }
+            let text = source.text, chunks = TermsRead.pieces(text, room: max(600, m.room - 400))
+            var found: [FolderEntry] = [], failed = ""
+            for chunk in chunks {
+                guard open(id) != nil else { return }
+                let input = TermsRead.input(f.shown, source, text: chunk, zone: zone)
+                var got: [FolderEntry]?
+                for _ in 0..<2 where got == nil {
+                    do {
+                        let raw = try await m.ask(system, input)
+                        got = TermsRead.parsed(raw, text: text, folderId: f.code, sourceId: source.id, at: source.at, zone: zone)
+                    } catch {
+                        if Task.isCancelled { return }
+                        failed = TermsRead.reason(error); got = nil; break
+                    }
+                }
+                if let got { found += got } else { if failed.isEmpty { failed = "server" }; break }
+            }
+            guard let cur = open(id) else { return }
+            let existingNow = cur.entries, mailBy = Dictionary(cur.mails.map { ($0.id, $0) }) { a, _ in a }
+            var linked: [FolderEntry] = []
+            for e in found {
+                guard let f = TermFact.of(e), f.agreementId.isEmpty, f.leg.isEmpty else { linked.append(e); continue }
+                let candidates: [String] = existingNow.compactMap { x -> String? in
+                    guard let tf = TermFact.of(x), !tf.agreementId.isEmpty, tf.agreementKind == f.agreementKind else { return nil }
+                    guard mailBy[x.mail]?.sender.lowercased() == source.sender.lowercased() else { return nil }
+                    return tf.agreementId
+                }
+                let unique = Array(Set(candidates))
+                if unique.count == 1, await links(f, unique) == true, let id = unique.first {
+                    var f2 = f; f2.agreementId = id
+                    var e2 = e; e2.plan = f2.text
+                    linked.append(e2)
+                } else { linked.append(e) }
+            }
+            var seen = Set<String>()
+            let existing = cur.entries.filter { $0.kind == .term && $0.mail == source.id }
+            let fresh = linked.filter { e in
+                let key = e.quote + "\u{0}" + e.label + "\u{0}" + e.value
+                return seen.insert(key).inserted && !existing.contains { $0.quote == e.quote && $0.label == e.label && $0.value == e.value }
+            }
+            if failed.isEmpty, !fresh.isEmpty {
+                cur.entries = cur.entries + fresh.map { var e = $0; e.id = cur.numbered(); return e }
+            }
+            cur.mails = cur.mails.map { o in var o = o; if o.id == source.id { o.termsAt = now(); o.termsWhy = failed }; return o }
+            if failed.isEmpty, !fresh.isEmpty { settle(cur) } else { save() }
+        }
     }
 
     /// Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of `BillJoin`: the rows that code decides,

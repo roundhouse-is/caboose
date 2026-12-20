@@ -38,7 +38,7 @@ nonisolated enum FolderCheck {
             else if e.label == "paid_day" { named(e.value, e.quote, sent, e.said) }
             else { e.quote.range(of: e.value, options: .caseInsensitive) != nil }
         case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said) : true
-        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate: true
+        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }
         return e

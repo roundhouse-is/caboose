@@ -187,8 +187,14 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var reader: PaperReader?
     /// Kept as optional, so that mails stored before it read as written by a person.
     private var automatic: Bool?
+    /// When the terms reader finished on this source, success or failure. Nil until it was asked.
+    private var termsTime: Date?
+    /// Why the terms read failed: timeout, unreadable or server. Nil when it worked or was not asked.
+    private var termsProblem: String?
     /// A program sent it by itself, as an answer that someone is away (RFC 3834).
     var auto: Bool { get { automatic ?? false } set { automatic = newValue ? true : nil } }
+    var termsAt: Date { get { termsTime ?? .distantPast } set { termsTime = newValue.timeIntervalSince1970 > 0 ? newValue : nil } }
+    var termsWhy: String { get { termsProblem ?? "" } set { termsProblem = newValue.isEmpty ? nil : newValue } }
 
     /// The Reply-To header as the mail gave it, when there was one.
     var replyTo: String?
@@ -200,7 +206,7 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
 /// One thing that is known, with the sentence it comes from. Everything on the page is drawn from these. `at` is the time of its mail or
 /// message, which alone decides what is newer.
 nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
-    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate }
+    enum Kind: String, Codable { case event, deadline, appointment, step, number, person, money, plan, stage, item, expect, returns, act, invoice, medicine, diagnosis, notice, bill, subscription, candidate, term }
     /// `compare` when it does not agree with its sentence, `new` when a stranger could have asked for it, `asks` when it speaks against a decision
     /// of the person, `awaits` when read from a health paper and waiting for the person's Keep.
     enum Doubt: String, Codable { case compare, new, asks, awaits }

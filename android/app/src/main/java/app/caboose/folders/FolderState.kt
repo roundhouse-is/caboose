@@ -15,9 +15,11 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
     private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); l.filter { it.id !in gone && it.replacedBy !in gone } }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
-    private val newest = ordered.filter { !health(it) }
+    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND }
     private val now = newest.filter { it.current }
     private val byId = entries.associateBy { it.id }
+    /** Term facts, oldest first, including person edits. */
+    val terms: List<FolderEntry> = ordered.filter { it.kind == TermFact.KIND && !it.gone }
     /** Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them. */
     val health: List<FolderEntry> = ordered.filter { health(it) && !it.gone }
     /** The folder's people, the practice and patient included; the People part reads this list. */
@@ -343,7 +345,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             }
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {
-                if (health(e)) { marked += e; continue }
+                if (health(e) || e.kind == TermFact.KIND) { marked += e; continue }
                 val named = e.kind == "number" || e.kind == "person"; val free = e.fix.isEmpty() && !e.confirmed; var asks = false
                 if (free && e.kind == Leg.KIND) {
                     // What the person said about this very booking, unless they took the word of a later mail since.

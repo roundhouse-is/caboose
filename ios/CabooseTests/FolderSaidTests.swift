@@ -118,7 +118,7 @@ extension FolderTests {
         let (f, folder) = try await following()
         f.model.heard = answer([call]); _ = try await f.work.tell(folder.id, line(UUID(), call))
         let w = FolderWhole(folder, zone: zone), p = FolderAsk.page(w, room: 16_000)
-        #expect(p.contains("number (case): KL-4471902 [mail from Kestrel Laptops, ") && p.contains("Whose turn: the user's. Say yes or no to the repair of the hinge") && p.contains("[the user said it on 4 January 2027]") && p.contains("NOT CONFIRMED"), Comment(rawValue: p))
+        #expect(p.contains("number (case): KL-4471902 [Kestrel Laptops, 14 Dec]") && p.contains("Whose turn: the user's. Say yes or no to the repair of the hinge") && p.contains("[You set this, 4 Jan]") && p.contains("NOT CONFIRMED"), Comment(rawValue: p))
         #expect(p.components(separatedBy: "</email_data>").count == 2 && p.hasSuffix("</email_data>"), "one fence")
         for room in [900, 1_500, 4_000] { let l = FolderAsk.page(w, room: room); #expect(l.count <= room && l.contains("Whose turn")) }
         #expect(FolderAsk.about(w, news: "", checked: "x").contains("mails wait"))

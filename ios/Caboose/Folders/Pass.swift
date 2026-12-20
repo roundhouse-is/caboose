@@ -52,6 +52,11 @@ nonisolated struct Pass: Sendable {
                     format: code.map { s($0, "format") } ?? "", message: code?["message"] as? String ?? "", style: style)
     }
 
+    /// The fields as plain text, for the terms reader when a pass comes alone or its mail left terms out.
+    var text: String {
+        ([from, title].filter { !$0.isBlank } + fields.map { f in [f.label, f.value].filter { !$0.isBlank }.joined(separator: ": ") }).joined(separator: "\n")
+    }
+
     /// The code that is scanned at the gate, black on white with sharp edges. Nil when the pass has none.
     func code() -> UIImage? {
         guard !message.isEmpty else { return nil }
