@@ -205,8 +205,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         return out
     }
     func saw(_ f: Folder, _ news: Date) { f.saw(news); save() }
-    func close(_ f: Folder) { f.state = .closed; save() }
-    func open(_ f: Folder) { f.state = .kept; save(); look(f.id, asked: true) }
+    func close(_ f: Folder) { f.state = .closed; var t = f.told; t.closedOn = Day(.now, .current).iso; f.told = t; save() }
+    func open(_ f: Folder) { f.state = .kept; var t = f.told; t.closedOn = ""; f.told = t; save(); look(f.id, asked: true) }
     /// The person gives the folder `name`, or nil for Caboose's own name. Gives what `given` was, for Undo.
     @discardableResult func rename(_ f: Folder, _ name: String?) -> String { work.rename(f, name) }
     func restoreGiven(_ f: Folder, _ given: String) { work.restoreGiven(f, given) }

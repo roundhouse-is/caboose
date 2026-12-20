@@ -35,7 +35,10 @@ class FolderCare(private val work: FolderWork) {
     suspend fun closeAfterTrips(folders: List<Folder>): List<Long> = folders.mapNotNull { f ->
         FolderWork.writing.withLock {
             val g = dao.one(f.id) ?: return@withLock null; val d = endDay(g)?.takeIf { !now().toLocalDate().isBefore(it) } ?: return@withLock null
-            dao.setState(g.id, Folder.CLOSED); dao.setTrip(g.id, TripData.of(g.trip).copy(closed = true).text); g.id
+            dao.setState(g.id, Folder.CLOSED)
+            dao.setTrip(g.id, TripData.of(g.trip).copy(closed = true).text)
+            dao.setTold(g.id, FolderTold.write(FolderTold.of(g).copy(closedOn = now().toLocalDate().toString())))
+            g.id
         }
     }
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }

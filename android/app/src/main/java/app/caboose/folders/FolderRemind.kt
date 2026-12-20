@@ -63,6 +63,8 @@ data class FolderTold(
     val health: List<Long> = emptyList(),
     /** Ids of health papers that had a Data Matrix code covered before leaving the phone. */
     val covered: List<Long> = emptyList(),
+    /** Day the folder was closed (YYYY-MM-DD), cleared when reopened. */
+    val closedOn: String = "",
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.lifecycle.SavedStateHandle
 import androidx.compose.ui.graphics.asAndroidBitmap
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -280,18 +282,17 @@ class FolderManyUiTest {
         val scaleState = androidx.compose.runtime.mutableFloatStateOf(1f)
         page.setContent {
             val d = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(d.density, scaleState.floatValue)) { CabooseTheme("light") { ChatsScreen(chatVm!!, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
+            val c = Configuration(LocalConfiguration.current).apply { fontScale = scaleState.floatValue }
+            CompositionLocalProvider(LocalConfiguration provides c, LocalDensity provides Density(d.density, scaleState.floatValue)) { CabooseTheme("light") { ChatsScreen(chatVm!!, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
         }
         for (scale in listOf(1f, 2f)) {
             page.runOnIdle { scaleState.floatValue = scale }
             page.waitUntil(5_000) { page.onAllNodesWithText("Boiler service quote").fetchSemanticsNodes().isNotEmpty() }
             page.waitUntil(5_000) { page.onAllNodesWithText("All folders").fetchSemanticsNodes().isNotEmpty() }
-            page.onNodeWithText("30, 2 more need you").assertExists()
-            if (scale == 1f) {
-                val row = page.onNodeWithText("Boiler service quote").fetchSemanticsNode().boundsInRoot
-                val root = page.onRoot().fetchSemanticsNode().boundsInRoot
-                assertTrue("the first chat is in the window", row.top < root.bottom && row.bottom > root.top)
-            }
+            page.onNodeWithText(if (scale > 1.3f) "30, 3 need you" else "30, 2 need you").assertExists()
+            val row = page.onNodeWithText("Boiler service quote").fetchSemanticsNode().boundsInRoot
+            val root = page.onRoot().fetchSemanticsNode().boundsInRoot
+            assertTrue("the first chat is in the window at scale $scale", row.top < root.bottom && row.bottom > root.top)
         }
     }
 

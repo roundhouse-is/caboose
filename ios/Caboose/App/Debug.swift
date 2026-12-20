@@ -662,15 +662,64 @@ enum Debug {
             let today = Day(now, .current)
             let names = ["Rent", "Boiler service", "Kitchen repair", "Leipzig trip", "Car service"]
             let steps = ["Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Leipzig train", "Send the car to the garage"]
-            for i in 1...30 {
+            for i in 1...26 {
                 let name = i <= names.count ? names[i - 1] : "Matter \(String(format: "%02d", i))"
                 let f = Folder(name: name, at: now.addingTimeInterval(Double(-i * 60)))
                 f.state = .kept
                 f.checked = now
-                if i <= 5 {
-                    let due = today.plus(days: 12 - i).iso
-                    let entry = FolderEntry(id: f.numbered(), kind: .step, words: steps[i - 1], yours: true, due: due, quote: "Do it", mail: 0, at: now.addingTimeInterval(Double(-i * 60)))
+                f.saw(i >= 2 && i <= 5 ? now.addingTimeInterval(-6 * 86_400) : now)
+                if i == 1 {
+                    let entry = FolderEntry(id: f.numbered(), kind: .step, words: steps[0], yours: true, due: today.plus(days: 7).iso, quote: "Do it", mail: 0, at: now.addingTimeInterval(-60))
                     f.entries = [entry]
+                }
+                if i >= 2 && i <= 5 {
+                    let at = now.addingTimeInterval(-5 * 86_400 - Double(i) * 3600)
+                    f.mails = [FolderMail(id: f.numbered(), box: 1, uid: i, sender: "service@kestrel.example", name: "Kestrel Laptops", subject: "Update on your matter", at: at, text: "There is news about this matter.", place: .inside, read: true, readAt: at)]
+                }
+                if i == 6 {
+                    f.name = "Train tickets"
+                    f.kindName = Folder.tripKind
+                    f.trip = TripData(from: today.plus(days: -3).iso, to: today.plus(days: -2).iso)
+                }
+                if i == 7 {
+                    f.name = "Your shopping"
+                    ctx.insert(f)
+                    app.store.number(f)
+                    ctx.insert(ShopPage(folderId: f.id, role: "shopping"))
+                    for j in 1...2 {
+                        let order = Folder(name: "Order \(j)", at: now.addingTimeInterval(Double(-(100 + j) * 60)))
+                        order.state = .kept
+                        order.checked = now
+                        ctx.insert(order)
+                        app.store.number(order)
+                        ctx.insert(ShopPage(folderId: order.id, role: "order", parentId: f.id, number: "204\(j)", shop: "Kornhaus"))
+                    }
+                    continue
+                }
+                if i == 8 {
+                    f.entries = [FolderEntry(id: f.numbered(), kind: .event, words: "Policy renewed", quote: "Policy renewed", mail: 0, at: now.addingTimeInterval(-3 * 86_400))]
+                }
+                if i == 9 {
+                    f.mails = [FolderMail(id: f.numbered(), box: 1, uid: 1, sender: "service@kestrel.example", name: "Kestrel Laptops", subject: "Your repair", at: now.addingTimeInterval(-5 * 86_400), text: "The repair is booked.", place: .inside, read: true, readAt: now.addingTimeInterval(-5 * 86_400))]
+                }
+                ctx.insert(f)
+                app.store.number(f)
+            }
+            for (j, name) in ["Lisbon trip", "Old claim", "Winter coat", "Archived lease"].enumerated() {
+                let f = Folder(name: name, at: now.addingTimeInterval(Double(-(27 + j) * 60)))
+                f.state = .closed
+                f.checked = now
+                if j == 0 {
+                    f.kindName = Folder.tripKind
+                    f.trip = TripData(from: today.plus(days: -30).iso, to: today.plus(days: -24).iso, closed: true)
+                }
+                if j == 1 {
+                    var t = f.told
+                    t.closedOn = today.plus(days: -17).iso
+                    f.told = t
+                }
+                if j == 2 {
+                    f.entries = [FolderEntry(id: f.numbered(), kind: .money, label: "refund", words: "Refund", value: "49.00 EUR", quote: "Refunded 49.00 EUR", mail: 0, at: now.addingTimeInterval(-4 * 86_400))]
                 }
                 ctx.insert(f)
                 app.store.number(f)

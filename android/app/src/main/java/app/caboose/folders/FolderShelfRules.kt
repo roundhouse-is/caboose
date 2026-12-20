@@ -2,6 +2,7 @@ package app.caboose.folders
 
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 data class FolderNext(val yours: Boolean, val due: String? = null)
@@ -21,9 +22,18 @@ data class FolderItem(
     val lastMail: String? = null,
     val busy: Boolean = false,
     val stopped: Boolean = false,
+    val changed: String? = null,
+    val kind: String = "",
+    val tripFrom: String? = null,
+    val tripTo: String? = null,
+    val orders: Int = 0,
+    val mails: Int = 0,
+    val tripClosed: Boolean = false,
+    val refunded: Boolean = false,
+    val closedOn: String? = null,
 )
 
-data class FolderHome(val rows: List<FolderItem>, val allFolders: Int, val moreNeed: Int)
+data class FolderHome(val rows: List<FolderItem>, val allFolders: Int, val moreNeed: Int, val closed: Int = 0, val countLine: String = "")
 data class FolderGroup(val key: String, val title: String, val rows: List<FolderItem>)
 
 /** Which folders show on Chats and how the Folders page groups them. The same rule on both phones. */
@@ -77,7 +87,13 @@ object FolderShelfRules {
         val total = usable.size
         val all = if (total > drawn.size) total else 0
         val more = opens.filter { o -> rank(o, today) != null && selected.none { it.id == o.id } && o.id !in inTurn }.size
-        return FolderHome(drawn, all, more)
+        val closedCount = closed.size
+        val count = if (all == 0) "" else buildList {
+            add(total.toString())
+            if (more > 0) add("$more need${if (more == 1) "s" else ""} you")
+            if (closedCount > 0) add("$closedCount closed")
+        }.joinToString(", ")
+        return FolderHome(drawn, all, more, closedCount, count)
     }
 
     fun page(folders: List<FolderItem>, today: String): List<FolderGroup> {
@@ -99,11 +115,28 @@ object FolderShelfRules {
         return d.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
     }
 
+    private fun shortDay(d: LocalDate, now: LocalDate): String {
+        val year = if (d.year != now.year) " ${d.year}" else ""
+        return "${d.dayOfMonth} ${d.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))}$year"
+    }
+
+    private fun closedLine(f: FolderItem, now: LocalDate): String {
+        if (f.tripClosed) return "Closed after the trip"
+        if (f.refunded) return "Closed, refund received"
+        val cd = f.closedOn?.takeIf { it.isNotBlank() }?.let { FolderCheck.date(it) }
+        if (cd != null) return "Closed " + shortDay(cd, now)
+        val lm = f.lastMail?.takeIf { it.isNotBlank() }?.let { FolderCheck.date(it) }
+        if (lm != null) return "Closed, last mail " + shortDay(lm, now)
+        val ch = f.changed?.takeIf { it.isNotBlank() }?.let { FolderCheck.date(it) }
+        if (ch != null) return "Closed, changed " + shortDay(ch, now)
+        return "Closed"
+    }
+
     /** Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text. */
     fun stands(f: FolderItem, today: String, short: Boolean): String {
         if (f.locked) return ""
-        if (f.state == "closed") return "Closed folder"
         val now = date(today)
+        if (f.state == "closed") return closedLine(f, now)
         val n = f.next
         if (n != null) {
             val whose = if (n.yours) "Your turn" else "Their turn"
@@ -114,8 +147,51 @@ object FolderShelfRules {
             }
             return whose
         }
-        val lm = f.lastMail
-        if (!lm.isNullOrBlank()) return "Last mail " + label(date(lm), now, short = false, weekday = false)
-        return ""
+        val lm = f.lastMail?.takeIf { it.isNotBlank() }
+        val ch = f.changed?.takeIf { it.isNotBlank() }
+        if (lm != null && (ch == null || !date(ch).isAfter(date(lm)))) return "Mail " + mailDay(date(lm), now, short)
+        if (ch != null) return "Changed " + changedDay(date(ch), now, short)
+        return kind(f, now)
+    }
+
+    private fun mailDay(d: LocalDate, now: LocalDate, short: Boolean): String {
+        val off = ChronoUnit.DAYS.between(d, now)
+        return when {
+            off == 0L -> "today"
+            off in 1..6 -> "on " + d.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))
+            else -> "on " + label(d, now, short = short, weekday = false)
+        }
+    }
+
+    private fun changedDay(d: LocalDate, now: LocalDate, short: Boolean): String {
+        val off = ChronoUnit.DAYS.between(d, now)
+        return when {
+            off <= 0L -> "today"
+            off == 1L -> "yesterday"
+            off < 7L -> "$off days ago"
+            else -> "on " + label(d, now, short = short, weekday = false)
+        }
+    }
+
+    private fun kind(f: FolderItem, now: LocalDate): String = when (f.kind.lowercase()) {
+        "trip" -> {
+            val a = f.tripFrom?.let { FolderCheck.date(it) }
+            val b = f.tripTo?.let { FolderCheck.date(it) } ?: a
+            if (a == null) "Trip" else "Trip, " + span(a, b ?: a, now)
+        }
+        "shopping" -> if (f.orders > 0) "Your shopping, ${f.orders} order${if (f.orders == 1) "" else "s"}" else "Your shopping"
+        "health" -> "Your health"
+        "bills" -> "Your bills"
+        else -> if (f.mails > 0) "Folder, ${f.mails} mail${if (f.mails == 1) "" else "s"}" else "No mail yet"
+    }
+
+    private fun span(a: LocalDate, b: LocalDate, now: LocalDate): String {
+        fun d(x: LocalDate) = x.dayOfMonth.toString() + " " + x.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH))
+        val year = if (b.year != now.year) " ${b.year}" else ""
+        return when {
+            a == b -> d(a) + year
+            a.year == b.year && a.month == b.month -> "${a.dayOfMonth} to ${d(b)}$year"
+            else -> "${d(a)} to ${d(b)}$year"
+        }
     }
 }

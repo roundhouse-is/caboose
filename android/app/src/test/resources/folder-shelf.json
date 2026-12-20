@@ -10,7 +10,9 @@
         "home": {
           "rows": [],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [],
         "stands": {}
@@ -60,7 +62,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -74,8 +78,8 @@
         ],
         "stands": {
           "f1": {
-            "normal": "Last mail 16 December",
-            "short": "Last mail 16 December"
+            "normal": "Mail on Wed",
+            "short": "Mail on Wed"
           }
         }
       }
@@ -140,7 +144,9 @@
             "f3"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -232,7 +238,9 @@
             "f4"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -729,7 +737,9 @@
             "f3"
           ],
           "allFolders": 30,
-          "moreNeed": 2
+          "moreNeed": 2,
+          "closed": 0,
+          "count": "30, 2 need you"
         },
         "page": [
           {
@@ -1243,7 +1253,9 @@
             "f3"
           ],
           "allFolders": 30,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": "30"
         },
         "page": [
           {
@@ -1342,7 +1354,9 @@
         "home": {
           "rows": [],
           "allFolders": 3,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 3,
+          "count": "3, 3 closed"
         },
         "page": [
           {
@@ -1357,8 +1371,8 @@
         ],
         "stands": {
           "c2": {
-            "normal": "Closed folder",
-            "short": "Closed folder"
+            "normal": "Closed",
+            "short": "Closed"
           }
         }
       }
@@ -1423,7 +1437,9 @@
             "f3"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1470,7 +1486,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1520,7 +1538,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1570,7 +1590,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1620,7 +1642,9 @@
             "fh"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1708,7 +1732,9 @@
         "home": {
           "rows": [],
           "allFolders": 3,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": "3"
         },
         "page": [
           {
@@ -1767,7 +1793,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1809,7 +1837,9 @@
             "f1"
           ],
           "allFolders": 0,
-          "moreNeed": 0
+          "moreNeed": 0,
+          "closed": 0,
+          "count": ""
         },
         "page": [
           {
@@ -1821,6 +1851,838 @@
           }
         ],
         "stands": {}
+      }
+    },
+    {
+      "id": "closed_with_new",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Boiler repair",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c1",
+          "name": "Closed trip",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-19"
+          },
+          "activity": 200,
+          "newMails": 2,
+          "newMailAt": 190,
+          "stepAt": 0,
+          "lastMail": "2026-12-18",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 2,
+          "moreNeed": 0,
+          "closed": 1,
+          "count": "2, 1 closed"
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 1",
+            "rows": [
+              "f1"
+            ]
+          },
+          {
+            "key": "closed",
+            "title": "Closed · 1",
+            "rows": [
+              "c1"
+            ]
+          }
+        ],
+        "stands": {
+          "c1": {
+            "normal": "Closed, last mail 18 Dec",
+            "short": "Closed, last mail 18 Dec"
+          }
+        }
+      }
+    },
+    {
+      "id": "closed_four",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Open matter",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 500,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c1",
+          "name": "Closed 1",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 400,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c2",
+          "name": "Closed 2",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 300,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c3",
+          "name": "Closed 3",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c4",
+          "name": "Closed 4",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 5,
+          "moreNeed": 0,
+          "closed": 4,
+          "count": "5, 4 closed"
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 1",
+            "rows": [
+              "f1"
+            ]
+          },
+          {
+            "key": "closed",
+            "title": "Closed · 4",
+            "rows": [
+              "c1",
+              "c2",
+              "c3",
+              "c4"
+            ]
+          }
+        ],
+        "stands": {
+          "c1": {
+            "normal": "Closed",
+            "short": "Closed"
+          }
+        }
+      }
+    },
+    {
+      "id": "closed_reasons",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "c1",
+          "name": "Lisbon trip",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 700,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-01",
+          "busy": false,
+          "stopped": false,
+          "tripClosed": true,
+          "refunded": true,
+          "closedOn": "2026-12-03"
+        },
+        {
+          "id": "c2",
+          "name": "Winter coat",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 600,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-02",
+          "busy": false,
+          "stopped": false,
+          "refunded": true,
+          "closedOn": "2026-12-03"
+        },
+        {
+          "id": "c3",
+          "name": "Old claim",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 500,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-01",
+          "busy": false,
+          "stopped": false,
+          "closedOn": "2026-12-03"
+        },
+        {
+          "id": "c4",
+          "name": "Last year claim",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 400,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "closedOn": "2025-12-03"
+        },
+        {
+          "id": "c5",
+          "name": "Legacy mail",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 300,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-18",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c6",
+          "name": "Legacy changed",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "changed": "2026-12-17",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c7",
+          "name": "Archived lease",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [],
+          "allFolders": 7,
+          "moreNeed": 0,
+          "closed": 7,
+          "count": "7, 7 closed"
+        },
+        "page": [
+          {
+            "key": "closed",
+            "title": "Closed · 7",
+            "rows": [
+              "c1",
+              "c2",
+              "c3",
+              "c4",
+              "c5",
+              "c6",
+              "c7"
+            ]
+          }
+        ],
+        "stands": {
+          "c1": {
+            "normal": "Closed after the trip",
+            "short": "Closed after the trip"
+          },
+          "c2": {
+            "normal": "Closed, refund received",
+            "short": "Closed, refund received"
+          },
+          "c3": {
+            "normal": "Closed 3 Dec",
+            "short": "Closed 3 Dec"
+          },
+          "c4": {
+            "normal": "Closed 3 Dec 2025",
+            "short": "Closed 3 Dec 2025"
+          },
+          "c5": {
+            "normal": "Closed, last mail 18 Dec",
+            "short": "Closed, last mail 18 Dec"
+          },
+          "c6": {
+            "normal": "Closed, changed 17 Dec",
+            "short": "Closed, changed 17 Dec"
+          },
+          "c7": {
+            "normal": "Closed",
+            "short": "Closed"
+          }
+        }
+      }
+    },
+    {
+      "id": "second_line",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "s1",
+          "name": "State",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": null
+          },
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "s2",
+          "name": "Their turn",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": false,
+            "due": "2026-12-24"
+          },
+          "activity": 199,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "s3",
+          "name": "Recent mail",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 198,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-15",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "s4",
+          "name": "Old mail",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 197,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-01",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "s5",
+          "name": "Changed 3",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 196,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-17"
+        },
+        {
+          "id": "s6",
+          "name": "Changed old",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 195,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-01"
+        },
+        {
+          "id": "s7",
+          "name": "Changed today",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 194,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-20"
+        },
+        {
+          "id": "s8",
+          "name": "Changed yesterday",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 193,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-19"
+        },
+        {
+          "id": "s9",
+          "name": "Trip dates",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 192,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "trip",
+          "tripFrom": "2026-12-17",
+          "tripTo": "2026-12-18"
+        },
+        {
+          "id": "s10",
+          "name": "Shopping two",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 191,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "shopping",
+          "orders": 2
+        },
+        {
+          "id": "s11",
+          "name": "Shopping one",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 190,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "shopping",
+          "orders": 1
+        },
+        {
+          "id": "s12",
+          "name": "Health",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 189,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "health"
+        },
+        {
+          "id": "s13",
+          "name": "Bills",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 188,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "bills"
+        },
+        {
+          "id": "s14",
+          "name": "Folder mails",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 187,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "mails": 3
+        },
+        {
+          "id": "s15",
+          "name": "Folder one mail",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 186,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "mails": 1
+        },
+        {
+          "id": "s16",
+          "name": "Empty",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 185,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "s17",
+          "name": "Changed beats mail",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 184,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-18"
+        },
+        {
+          "id": "s18",
+          "name": "Mail beats change",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 183,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-18",
+          "busy": false,
+          "stopped": false,
+          "changed": "2026-12-10"
+        },
+        {
+          "id": "s19",
+          "name": "Trip one day",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 182,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "trip",
+          "tripFrom": "2026-12-17",
+          "tripTo": "2026-12-17"
+        },
+        {
+          "id": "s20",
+          "name": "Trip no dates",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 181,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false,
+          "kind": "trip"
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "s1",
+            "s2",
+            "s3"
+          ],
+          "allFolders": 20,
+          "moreNeed": 0,
+          "closed": 0,
+          "count": "20"
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 1",
+            "rows": [
+              "s1"
+            ]
+          },
+          {
+            "key": "open",
+            "title": "Open · 19",
+            "rows": [
+              "s2",
+              "s3",
+              "s4",
+              "s5",
+              "s6",
+              "s7",
+              "s8",
+              "s9",
+              "s10",
+              "s11",
+              "s12",
+              "s13",
+              "s14",
+              "s15",
+              "s16",
+              "s17",
+              "s18",
+              "s19",
+              "s20"
+            ]
+          }
+        ],
+        "stands": {
+          "s1": {
+            "normal": "Your turn",
+            "short": "Your turn"
+          },
+          "s2": {
+            "normal": "Their turn, by Thursday 24 December",
+            "short": "Their turn, by Thu 24 Dec"
+          },
+          "s3": {
+            "normal": "Mail on Tue",
+            "short": "Mail on Tue"
+          },
+          "s4": {
+            "normal": "Mail on 1 December",
+            "short": "Mail on 1 December"
+          },
+          "s5": {
+            "normal": "Changed 3 days ago",
+            "short": "Changed 3 days ago"
+          },
+          "s6": {
+            "normal": "Changed on 1 December",
+            "short": "Changed on 1 December"
+          },
+          "s7": {
+            "normal": "Changed today",
+            "short": "Changed today"
+          },
+          "s8": {
+            "normal": "Changed yesterday",
+            "short": "Changed yesterday"
+          },
+          "s9": {
+            "normal": "Trip, 17 to 18 Dec",
+            "short": "Trip, 17 to 18 Dec"
+          },
+          "s10": {
+            "normal": "Your shopping, 2 orders",
+            "short": "Your shopping, 2 orders"
+          },
+          "s11": {
+            "normal": "Your shopping, 1 order",
+            "short": "Your shopping, 1 order"
+          },
+          "s12": {
+            "normal": "Your health",
+            "short": "Your health"
+          },
+          "s13": {
+            "normal": "Your bills",
+            "short": "Your bills"
+          },
+          "s14": {
+            "normal": "Folder, 3 mails",
+            "short": "Folder, 3 mails"
+          },
+          "s15": {
+            "normal": "Folder, 1 mail",
+            "short": "Folder, 1 mail"
+          },
+          "s16": {
+            "normal": "No mail yet",
+            "short": "No mail yet"
+          },
+          "s17": {
+            "normal": "Changed 2 days ago",
+            "short": "Changed 2 days ago"
+          },
+          "s18": {
+            "normal": "Mail on Fri",
+            "short": "Mail on Fri"
+          },
+          "s19": {
+            "normal": "Trip, 17 Dec",
+            "short": "Trip, 17 Dec"
+          },
+          "s20": {
+            "normal": "Trip",
+            "short": "Trip"
+          }
+        }
       }
     }
   ]

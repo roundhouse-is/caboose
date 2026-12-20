@@ -192,7 +192,7 @@ object FolderWatch {
                 if (med != null) c.medicineOrdered(id, med)
             }
             ACTION_LATER -> c.later(id)
-            ACTION_CLOSE -> FolderDesk.dao(ctx).setState(id, Folder.CLOSED)
+            ACTION_CLOSE -> FolderDesk.close(ctx, id)
         }
         c.tell(id) { it.copy(out = emptyList()) }
         if (action != ACTION_GONE) hide(ctx, id)

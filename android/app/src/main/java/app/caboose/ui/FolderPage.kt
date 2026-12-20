@@ -213,7 +213,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val today = remember(f?.id) { LocalDate.now() }
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize()) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
-        fun reopen() { scope.launch { dao.setState(id, Folder.KEPT); FolderDesk.look(ctx, id, now = true) } }
+        fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
         ScreenBar(f?.shown ?: "Folder", calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             if (!gone) MoreMenu(listOfNotNull(
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
@@ -256,7 +256,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 else null,
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = true }.takeUnless { isHealth && lockGate },
                 if (closed) MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Open Your shopping" else "Open again", note = "New mail comes in again") { reopen() }
-                else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read. No new mail comes in") { scope.launch { dao.setState(id, Folder.CLOSED) } },
+                else MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Close Your shopping" else "Close folder", note = if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "It stops reading mails for orders and checking watches" else "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, id) } },
                 MsgAction(if (shopRole == app.caboose.shop.ShopPage.SHOPPING) "Delete" else "Delete folder", note = "Your mailbox and chats stay as they are", danger = true) { if (copies.any { !it.gone && it.source != Filed.DIR }) deleting = true else delete(false) }), C.text, "More for this folder", title = "Folder options")
         }
         // The page scrolls under the gesture bar, and its end stops above it.
@@ -324,7 +324,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     if (cid != null) Links.wanted.value = Place.Chat(cid)
                 }
             }
-            val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { dao.setState(id, Folder.CLOSED) } }
+            val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { FolderDesk.close(ctx, id) } }
             val clock = if (trip != null) rememberNow() else null
             val tripData = remember(f.trip) { TripData.of(f.trip) }
             val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not

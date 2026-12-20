@@ -119,6 +119,25 @@ object FolderDesk {
         } else ""
     }
 
+    /** Closes a folder and records the day it was closed. */
+    suspend fun close(ctx: Context, id: Long) = FolderWork.writing.withLock {
+        val d = dao(ctx)
+        val f = d.one(id) ?: return@withLock
+        d.setState(id, Folder.CLOSED)
+        d.setTold(id, FolderTold.write(FolderTold.of(f).copy(closedOn = java.time.LocalDate.now().toString())))
+    }
+
+    /** Reopens a closed folder, clears its closed date, and looks for new mail. */
+    suspend fun reopen(ctx: Context, id: Long) {
+        FolderWork.writing.withLock {
+            val d = dao(ctx)
+            val f = d.one(id) ?: return@withLock
+            d.setState(id, Folder.KEPT)
+            d.setTold(id, FolderTold.write(FolderTold.of(f).copy(closedOn = "")))
+        }
+        look(ctx, id, now = true)
+    }
+
     /** Reads what could not be read before, without a look at the mailbox. */
     fun rest(ctx: Context, id: Long): Job = run(ctx, id) { _, _ -> "" }
 

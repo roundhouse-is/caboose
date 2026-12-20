@@ -140,6 +140,8 @@ interface ShopDao {
     fun shoppingFlow(): Flow<Folder?>
     @Query("SELECT f.* FROM folders f JOIN shop_pages p ON p.folderId = f.id WHERE p.role = 'shopping' AND f.state != 'removed' ORDER BY f.id DESC LIMIT 1")
     suspend fun shoppingOnce(): Folder?
+    @Query("SELECT folderId FROM shop_pages WHERE role = 'shopping'") fun shoppingFolderIds(): Flow<List<Long>>
+    @Query("SELECT parentId FROM shop_pages WHERE role = 'order'") fun orderParents(): Flow<List<Long>>
     @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
     fun ordersFlow(parentId: Long): Flow<List<ShopPage>>
     @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")

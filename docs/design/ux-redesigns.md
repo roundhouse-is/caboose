@@ -431,7 +431,7 @@ A fourth tab for folders was not weighed again: the owner chose three tabs (slic
 
 1. At most **3 folder rows**, **2 at the largest text** (Android `bigText()`, iPhone `dynamicTypeSize.isAccessibilitySize`). Open folders only.
 2. Folders that need the person come first, in the order below. Free places go to the other open folders, the one with the newest mail, entry or paper first.
-3. When folders are left over, one more row: **All folders**, with the count on the right. If any left over need the person, the value says so in amber: "30, 2 more need you". Nothing that needs the person is hidden without a word.
+3. When folders are left over, one more row: **All folders**, with the count on the right. It names the total, how many left over need the person in amber, and how many are closed, each part left out when zero: "30, 2 need you, 4 closed". Nothing that needs the person is hidden without a word.
 4. If only one folder would be left over, it shows in place of **All folders**: the row would take the same room.
 
 With 3 open folders and none closed, Chats shows the same 3 rows as today, only in the new order. The person with few folders loses nothing.
@@ -447,7 +447,7 @@ With 3 open folders and none closed, Chats shows the same 3 rows as today, only 
 | 5 | New mails not yet seen | Newest mail first |
 | 6 | Not finished: reading stopped and waits for a tap | Newest first |
 
-Their turn on time, a folder only kept for its papers, and a busy folder still reading do not need the person. A closed folder never shows on Chats.
+Their turn on time, a folder only kept for its papers, and a busy folder still reading do not need the person. A closed folder never shows on Chats, also not when new mail or an entry arrives while it is closed.
 
 **The Folders page**, from **All folders**. Pushed over Chats; back returns to Chats.
 
@@ -456,7 +456,7 @@ Their turn on time, a folder only kept for its papers, and a busy folder still r
 | 1 | Title **Folders**, then **New folder** | As on Chats |
 | 2 | **Needs you · {n}** | Ranks 1 to 6, in that order |
 | 3 | **Open · {n}** | The other open folders, newest activity first |
-| 4 | **Closed · {n}** | Closed folders, newest first, 2 shown, then **Show {n} more closed**, as today |
+| 4 | **Closed · {n}** | Closed folders, newest first. 3 shown; with more than 3, then **Show {n} more closed** |
 
 A group with nothing is left out. Each row is the row of Chats, with the same menu: **Rename**, **Close folder** or **Open again**, **Share as PDF**, **Delete folder**. The page has no search, no sort and no filter: the box on Chats already finds folders by name (slice 18), and the order is chosen for the person.
 
@@ -469,8 +469,12 @@ A group with nothing is left out. Each row is the row of Chats, with the same me
 | Their turn, a day to come | "Their turn, by Monday 21 December" | "Their turn, by Mon 21 Dec" |
 | Their turn, the day passed | "Their turn, was due Thursday 17 December" | "Their turn, was due Thu 17 Dec" |
 | A day in another year | "Your turn, by Monday 4 January 2027" | "Your turn, by Mon 4 Jan 2027" |
-| No step | "Last mail 16 December" | The same |
-| Closed | "Closed folder" | The same |
+| No step, a mail | "Mail on Tue", or "Mail on 16 December" when older than 6 days | The same |
+| No step, changed | "Changed today", "Changed yesterday", "Changed 3 days ago", or "Changed on 16 December" when older than 6 days | The same |
+| No step, no mail or change | Its kind: "Trip, 17 to 18 Dec", "Your shopping, 2 orders", "Your health", "Your bills", "Folder, 3 mails", or "No mail yet" | The same |
+| Closed | "Closed after the trip", "Closed, refund received", "Closed 3 Dec", else "Closed, last mail 18 Dec", "Closed, changed 17 Dec", or "Closed" | The same |
+
+The second line takes the first that fits: its state when it has one, else when something last happened, else its kind. It is never the bare word "Folder". A changed day comes from the newest entry or paper; when mail and a change fall on the same day, the mail shows.
 
 Lines of ranks 1 to 4 are drawn in the amber text colour and bold; the words alone say it, so colour is never the only sign. "Was due" is the wording of slice 7's step card. The rule is the same as on the folder page: a day is passed when it is before today in the phone's zone.
 
@@ -482,9 +486,8 @@ Options weighed for the dot: drop the words and keep the dot (still on every row
 
 | Place | Words |
 |---|---|
-| Row under the folders on Chats | **All folders**, value "{n}" |
-| The same, some left over need the person | **All folders**, value "{n}, {m} more need(s) you" in amber |
-| Screen reader for that row | "All folders, 30. 2 more need you. Button" |
+| Row under the folders on Chats | **All folders**, value "{n}", then ", {m} need(s) you" in amber and ", {c} closed", each left out when zero: "30, 2 need you, 4 closed" |
+| Screen reader for that row | "All folders, 30, 2 need you, 4 closed. Button" |
 | Folders page title | **Folders** |
 | Groups | **Needs you · {n}**, **Open · {n}**, **Closed · {n}** |
 | Fold of closed folders | **Show {n} more closed** (unchanged) |
@@ -497,7 +500,7 @@ Gone: the year in a status line of the current year, and "by" before a day that 
 | What | From | To |
 |---|---|---|
 | Open folders past the third (second at the largest text) | Chats | The Folders page, behind **All folders** |
-| Closed folders | Chats, two then **Show more closed** | The Folders page, **Closed** |
+| Closed folders | Chats, two then **Show more closed** | The Folders page, **Closed**, 3 then **Show more closed** |
 | The order of folders | Day made, newest first | What needs the person, then newest activity |
 | **New folder** | Heading on Chats (Android), its own row (iPhone) | The heading on both, and on the Folders page |
 
@@ -508,8 +511,9 @@ Gone: the year in a status line of the current year, and "by" before a day that 
 | No folder | The line that says what a folder is, with **New folder**, as today |
 | 1 to 3 open, none closed (2 at the largest text) | All of them, no **All folders** |
 | 4 open at normal text | All 4: one left over shows in place of the row |
-| Only closed folders | No folder row; **All folders**, "{n}" |
-| More than 3 need the person | The first 3 by rank; the row says "{m} more need you" |
+| Only closed folders | No folder row; **All folders**, "{n}, {n} closed" |
+| A closed folder gets new mail or an entry | It stays off Chats; it shows in **Closed** with its new mails |
+| More than 3 need the person | The first 3 by rank; the row says "{m} need you" |
 | iPhone, a folder whose step stands in Your turn above on Chats | It is one of the 3, but it is not drawn again under Folders, and it does not count in "more need you": the person already sees it. With 3 such folders, Folders shows only **All folders**. On the Folders page it shows as usual. Android has Your turn on the Timetable tab, so nothing is skipped |
 | Locked health folder | Its row says only its locked words, as today. It ranks by its latest activity only, never in Needs you on Chats, so its place does not tell what is inside |
 | A shop order's folder | Left out, as today (`shop_pages` role `order` on Android, `orderIds` on iPhone) |
@@ -529,7 +533,7 @@ Each folder row reads as today: name, status line, new mails, then the actions *
 
 | Phone | Files | Tests, seen failing first |
 |---|---|---|
-| Android | `folders/FolderShelfRules.kt` (new, pure); `folders/Folder.kt` (`FolderDao.shelfMails()` and `shelfEntries()`, flows of the mails and entries of kept and closed folders, so the order is known before rows draw); `ui/FolderCard.kt` (`FolderShelf(home: Boolean)` reads the rule, draws the **All folders** row, order held while shown; `FolderWords.stands` takes `today` and `short`); `ui/FoldersPage.kt` (new: title, **New folder**, the three groups); `surfaces/Links.kt` (`Place.Folders`); `MainActivity.kt` (route `folders`); `data/LibraryLogic.kt` (`isUnseenAnswer(answerId, seenId, floor)`); `data/Prefs.kt` (`seenFloor`, set on the first run of the version and after a restore in `BackupCodec`) | Unit: `folders/FolderShelfRulesTest.kt` reads `folder-shelf.json`; `ui/LibraryLogicTest.kt` gains `noRecordBelowTheFloorIsSeen` and `anAnswerAfterTheFloorIsNew`. UI: `FolderManyUiTest.thirtyFoldersLeaveTheChatsOnTheFirstScreen` (30 seeded, the first chat row inside the window at font scale 1 and 2, **All folders** shows "30, 2 more need you"); `FolderManyUiTest.allFoldersOpensThePageInItsOrder`; `noFolderYetSaysWhatOneIs` and the `lightLargest`, `darkLargest` tours keep passing |
+| Android | `folders/FolderShelfRules.kt` (new, pure); `folders/Folder.kt` (`FolderDao.shelfMails()` and `shelfEntries()`, flows of the mails and entries of kept and closed folders, so the order is known before rows draw); `ui/FolderCard.kt` (`FolderShelf(home: Boolean)` reads the rule, draws the **All folders** row, order held while shown; `FolderWords.stands` takes `today` and `short`); `ui/FoldersPage.kt` (new: title, **New folder**, the three groups); `surfaces/Links.kt` (`Place.Folders`); `MainActivity.kt` (route `folders`); `data/LibraryLogic.kt` (`isUnseenAnswer(answerId, seenId, floor)`); `data/Prefs.kt` (`seenFloor`, set on the first run of the version and after a restore in `BackupCodec`) | Unit: `folders/FolderShelfRulesTest.kt` reads `folder-shelf.json`; `ui/LibraryLogicTest.kt` gains `noRecordBelowTheFloorIsSeen` and `anAnswerAfterTheFloorIsNew`. UI: `FolderManyUiTest.thirtyFoldersLeaveTheChatsOnTheFirstScreen` (30 seeded, the first chat row inside the window at font scale 1 and 2, **All folders** shows "30, 2 need you"); `FolderManyUiTest.allFoldersOpensThePageInItsOrder`; `noFolderYetSaysWhatOneIs` and the `lightLargest`, `darkLargest` tours keep passing |
 | iPhone | `Folders/FolderShelfRules.swift` (new, pure); `UI/FolderCard.swift` (`FolderShelf` takes the rule's rows, draws **All folders**, and **New folder** beside the heading; `FolderWords.stands` with `today` and `short`); `UI/FoldersPage.swift` (new); `App/CabooseApp.swift` (`Router.Page.folders` and its destination); `UI/ChatsView.swift` (passes the folders in Your turn as `inTurn`, holds the order while shown) | Unit: `CabooseTests/FolderTests.swift` gains `folderShelfFollowsTheSharedCases`. UI: `FolderUITests.testThirtyFoldersLeaveTheChatsInSight` (seeded, normal and AX5: a chat row is hittable without a scroll at normal text, **All folders** is, at AX5); `testAllFoldersOpensThePage`. `testItIsFoundAgainInTheLargestText` keeps passing |
 
 No data change on iPhone. On Android, one preference, `seenFloor`; no migration, the Room version stays. Light and dark use the existing amber text colours (`C.amberText`, `Ink.amberText`), measured by `ContrastTest` and `InkTests` as today.

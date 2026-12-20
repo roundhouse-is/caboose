@@ -435,7 +435,7 @@ import Testing
 
 struct FolderShelfRulesTests {
     private struct Doc: Decodable {
-        struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int }
+        struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int; let closed: Int; let count: String }
         struct Page: Decodable { let key: String; let title: String; let rows: [String] }
         struct Stands: Decodable { let normal: String; let short: String }
         struct Expect: Decodable { let home: Home; let page: [Page]; let stands: [String: Stands] }
@@ -452,6 +452,8 @@ struct FolderShelfRulesTests {
             #expect(home.rows.map(\.id) == c.expect.home.rows, "\(c.id): home rows")
             #expect(home.allFolders == c.expect.home.allFolders, "\(c.id): all folders")
             #expect(home.moreNeed == c.expect.home.moreNeed, "\(c.id): more need")
+            #expect(home.closed == c.expect.home.closed, "\(c.id): closed")
+            #expect(home.countLine == c.expect.home.count, "\(c.id): count")
             let page = FolderShelfRules.page(c.folders, today: c.today)
             #expect(page.map(\.key) == c.expect.page.map(\.key), "\(c.id): page keys")
             #expect(page.map(\.title) == c.expect.page.map(\.title), "\(c.id): page titles")

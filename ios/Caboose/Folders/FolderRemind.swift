@@ -45,6 +45,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var health: [Int] = []
     /// Ids of health papers that had a Data Matrix code covered before leaving the phone.
     var covered: [Int] = []
+    /// Day the folder was closed (YYYY-MM-DD), cleared when reopened.
+    var closedOn = ""
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -63,6 +65,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         healthOrdered = try c.get(.healthOrdered, "")
         health = try c.get(.health, [])
         covered = try c.get(.covered, [])
+        closedOn = try c.get(.closedOn, "")
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

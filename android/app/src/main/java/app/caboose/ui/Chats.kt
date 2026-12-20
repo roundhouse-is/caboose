@@ -356,7 +356,7 @@ fun ChatsScreen(
                 }
             })
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchField(q, "Search chats, files, memory", Modifier.focusRequester(find), spoken = "Search chats, folders, files and memory") { q = it }
+                SearchField(q, if (bigText()) "Search" else "Search chats, files, memory", Modifier.focusRequester(find), spoken = "Search chats, folders, files and memory") { q = it }
             }
             if (searching) {
                 val alike = groups.any { it.key == "similar" }

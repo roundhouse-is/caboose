@@ -31,6 +31,7 @@ import app.caboose.folders.*
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
 import app.caboose.shop.OrderStep
+import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopText
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -110,19 +111,65 @@ object FolderWords {
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
     /** Where a folder stands, in one line: whose turn and by when, else the day of the last mail. */
     fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false): String {
-        if (f.state == Folder.CLOSED && f.kind == Folder.TRIP && TripData.of(f.trip).closed) return "Closed after the trip"
         val n = s.next
+        val changedAt = maxOf(s.timeline.maxOfOrNull { it.at } ?: 0L, s.papers.maxOfOrNull { it.at } ?: 0L)
+        val kind = kindOf(f, f.name == ShopDesk.NAME)
+        val trip = if (f.kind == Folder.TRIP) s.frame(TripData.of(f.trip), f.shown, today) else null
         val item = FolderItem(
             id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
             next = n?.let { FolderNext(it.yours, it.by?.toString()) },
             lastMail = s.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+            changed = changedAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+            kind = kind,
+            tripFrom = trip?.first?.toString(), tripTo = trip?.last?.toString(),
+            mails = s.inside.size,
+            tripClosed = f.kind == Folder.TRIP && TripData.of(f.trip).closed,
+            refunded = s.timeline.any { it.kind == "money" && it.label == "refund" && it.current },
+            closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
         )
         return FolderShelfRules.stands(item, today.toString(), short)
     }
+
+    internal fun kindOf(f: Folder, shopping: Boolean = false): String = when {
+        f.kind == Folder.TRIP -> "trip"
+        f.kind == Folder.HEALTH -> "health"
+        f.kind == Folder.BILLS -> "bills"
+        shopping || f.name == ShopDesk.NAME -> "shopping"
+        else -> ""
+    }
+}
+
+/** One folder as the shelf rule sees it, from the rows that the shelf already holds. */
+internal fun folderItemOf(
+    f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, today: LocalDate,
+    locked: Boolean = false, busy: FolderBusy? = null, shopping: Boolean = false, orders: Int = 0,
+): FolderItem {
+    val state = FolderState(mails, entries)
+    val n = state.next
+    val fresh = FolderState.fresh(mails, f.seenAt)
+    val changedAt = maxOf(entries.maxOfOrNull { it.at } ?: 0L, mails.filter { it.isPaper }.maxOfOrNull { it.at } ?: 0L)
+    val kind = FolderWords.kindOf(f, shopping)
+    val trip = if (f.kind == Folder.TRIP) state.frame(TripData.of(f.trip), f.shown, today) else null
+    return FolderItem(
+        id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
+        locked = locked,
+        next = n?.let { FolderNext(it.yours, it.by?.toString()) },
+        activity = maxOf(f.createdAt, mails.maxOfOrNull { it.at } ?: 0L, entries.maxOfOrNull { it.at } ?: 0L),
+        newMails = fresh.size, newMailAt = fresh.maxOfOrNull { it.at } ?: 0L,
+        stepAt = n?.entry?.at ?: 0L,
+        lastMail = state.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+        busy = busy != null && busy.running, stopped = busy != null && !busy.running,
+        changed = changedAt.takeIf { it > 0 }?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+        kind = kind,
+        tripFrom = trip?.first?.toString(), tripTo = trip?.last?.toString(),
+        orders = orders, mails = state.inside.size,
+        tripClosed = f.kind == Folder.TRIP && TripData.of(f.trip).closed,
+        refunded = entries.any { it.kind == "money" && it.label == "refund" && it.current },
+        closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
+    )
 }
 
 internal const val ROWS_SHOWN = 6
-private const val CLOSED = 2
 
 /** Opens the page of a folder, from anywhere in the app. */
 private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
@@ -382,6 +429,9 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val allMails by remember { dao.shelfMails() }.collectAsStateWithLifecycle(emptyList())
     val allEntries by remember { dao.shelfEntries() }.collectAsStateWithLifecycle(emptyList())
     val busy by FolderDesk.busy.collectAsStateWithLifecycle(emptyMap())
+    val shopDao = remember { ShopDesk.dao(ctx) }
+    val shoppingIds by remember { shopDao.shoppingFolderIds() }.collectAsStateWithLifecycle(emptyList())
+    val orderParents by remember { shopDao.orderParents() }.collectAsStateWithLifecycle(emptyList())
     val l = all ?: return
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
@@ -389,26 +439,19 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val big = bigText()
     val mailsBy = remember(allMails) { allMails.groupBy { it.folderId } }
     val entriesBy = remember(allEntries) { allEntries.groupBy { it.folderId } }
-    val items = remember(l, mailsBy, entriesBy, busy, today) {
+    val shoppingSet = remember(shoppingIds) { shoppingIds.toSet() }
+    val orderCounts = remember(orderParents) { orderParents.groupingBy { it }.eachCount() }
+    val items = remember(l, mailsBy, entriesBy, busy, today, shoppingSet, orderCounts) {
         l.map { f ->
-            val mails = mailsBy[f.id].orEmpty(); val entries = entriesBy[f.id].orEmpty()
-            val state = FolderState(mails, entries)
-            val n = state.next
-            val b = busy[f.id]
-            val fresh = FolderState.fresh(mails, f.seenAt)
-            FolderItem(
-                id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
+            folderItemOf(
+                f, mailsBy[f.id].orEmpty(), entriesBy[f.id].orEmpty(), today,
                 locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx),
-                next = n?.let { FolderNext(it.yours, it.by?.toString()) },
-                activity = maxOf(f.createdAt, mails.maxOfOrNull { it.at } ?: 0L, entries.maxOfOrNull { it.at } ?: 0L),
-                newMails = fresh.size, newMailAt = fresh.maxOfOrNull { it.at } ?: 0L,
-                stepAt = n?.entry?.at ?: 0L,
-                lastMail = state.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
-                busy = b != null && b.running, stopped = b != null && !b.running,
+                busy = busy[f.id], shopping = f.id in shoppingSet, orders = orderCounts[f.id] ?: 0,
             )
         }
     }
     val byId = remember(l) { l.associateBy { it.id } }
+    val itemById = remember(items) { items.associateBy { it.id } }
     val rule = remember(items, big, home) {
         if (home) null else FolderShelfRules.page(items, today.toString())
     }
@@ -439,12 +482,12 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 MsgAction("Delete", note = "Asks for your screen lock first") { deleteLocked() },
             ) else listOf(
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
-                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { dao.setState(f.id, Folder.KEPT); FolderDesk.look(ctx, f.id, now = true) } }
-                else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { dao.setState(f.id, Folder.CLOSED) } },
+                if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { FolderDesk.reopen(ctx, f.id) } }
+                else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, f.id) } },
                 MsgAction("Share as PDF", note = "One document. You see it first") { sharing = f },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )
-            FolderShelfRow(f, mails, entries, actions, { renaming = f }, menu)
+            FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
         }
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -456,9 +499,9 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
             } }
             homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
             if ((homeRule?.allFolders ?: 0) > 0) {
-                val n = homeRule!!.allFolders; val more = homeRule.moreNeed
-                val value = if (more > 0) "$n, $more more need${if (more == 1) "s" else ""} you" else "$n"
-                val spoken = "All folders, $n." + (if (more > 0) " $more more need${if (more == 1) "s" else ""} you." else "") + " Button"
+                val more = homeRule!!.moreNeed
+                val value = homeRule.countLine
+                val spoken = "All folders, $value. Button"
                 val big = bigText()
                 Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
                     .clickable(role = Role.Button) { Links.wanted.value = Place.Folders }
@@ -475,7 +518,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         } else {
             rule.orEmpty().forEach { g -> key(g.key) {
                 Section(g.title, modifier = Modifier.padding(top = if (g.key == "needs") 4.dp else 12.dp, bottom = 4.dp))
-                val rows = if (g.key == "closed" && !whole && g.rows.size > 2 + 1) g.rows.take(2) else g.rows
+                val rows = if (g.key == "closed" && !whole && g.rows.size > 3) g.rows.take(3) else g.rows
                 rows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
                 if (g.key == "closed" && rows.size < g.rows.size) TextAction("Show ${g.rows.size - rows.size} more closed", C.text) { whole = true }
             } }
@@ -495,13 +538,13 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
+private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>, actions: List<MsgAction>, onRename: () -> Unit, menu: MutableState<Boolean>) {
     val ctx = LocalContext.current
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val today = LocalDate.now(); val big = bigText()
-    val line = if (locked) "" else remember(f.state, mails, entries, today, big) { FolderWords.stands(f, FolderState(mails, entries), today, big) }
+    val line = if (locked) "" else remember(item, today, big) { FolderShelfRules.stands(item, today.toString(), big) }
     val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
     val spoken = if (locked) title else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")

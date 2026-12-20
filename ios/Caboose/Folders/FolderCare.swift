@@ -24,7 +24,7 @@ extension FolderWork {
     /// Closes the trip folders whose time has come. Gives the ones that closed.
     @discardableResult func closeAfterTrips(_ folders: [Folder]) -> [UUID] {
         let closing = folders.filter { f in endDay(f).map { moment.day >= $0 } == true }
-        for f in closing { var t = f.trip; t.closed = true; f.trip = t; f.state = .closed }
+        for f in closing { var t = f.trip; t.closed = true; f.trip = t; var td = f.told; td.closedOn = moment.day.iso; f.told = td; f.state = .closed }
         if !closing.isEmpty { save() }
         return closing.map(\.id)
     }

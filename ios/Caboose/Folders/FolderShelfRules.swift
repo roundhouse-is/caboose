@@ -20,12 +20,23 @@ struct ShelfFolder: Codable, Equatable, Identifiable {
     let lastMail: String?
     let busy: Bool
     let stopped: Bool
+    var changed: String? = nil
+    var kind: String? = nil
+    var tripFrom: String? = nil
+    var tripTo: String? = nil
+    var orders: Int? = nil
+    var mails: Int? = nil
+    var tripClosed: Bool? = nil
+    var refunded: Bool? = nil
+    var closedOn: String? = nil
 }
 
 struct FolderHome: Equatable {
     let rows: [ShelfFolder]
     let allFolders: Int
     let moreNeed: Int
+    var closed: Int = 0
+    var countLine: String = ""
 }
 
 struct FolderGroup: Equatable {
@@ -96,7 +107,15 @@ enum FolderShelfRules {
         let total = usable.count
         let all = total > drawn.count ? total : 0
         let more = opens.filter { o in rank(o, today: today) != nil && !selected.contains { $0.id == o.id } && !inTurn.contains(o.id) }.count
-        return FolderHome(rows: drawn, allFolders: all, moreNeed: more)
+        let closedCount = closed.count
+        var count = ""
+        if all > 0 {
+            var parts = ["\(total)"]
+            if more > 0 { parts.append("\(more) need\(more == 1 ? "s" : "") you") }
+            if closedCount > 0 { parts.append("\(closedCount) closed") }
+            count = parts.joined(separator: ", ")
+        }
+        return FolderHome(rows: drawn, allFolders: all, moreNeed: more, closed: closedCount, countLine: count)
     }
 
     static func page(_ folders: [ShelfFolder], today: String) -> [FolderGroup] {
@@ -127,10 +146,70 @@ enum FolderShelfRules {
         return f.string(from: d)
     }
 
+    private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    private static func mailDay(_ d: Day, _ now: Day, _ short: Bool) -> String {
+        let off = d.days(to: now)
+        if off == 0 { return "today" }
+        if (1...6).contains(off) { return "on " + weekdays[d.weekday - 1] }
+        return "on " + label(d.iso, today: now.iso, short: short, weekday: false)
+    }
+
+    private static func changedDay(_ d: Day, _ now: Day, _ short: Bool) -> String {
+        let off = d.days(to: now)
+        if off <= 0 { return "today" }
+        if off == 1 { return "yesterday" }
+        if off < 7 { return "\(off) days ago" }
+        return "on " + label(d.iso, today: now.iso, short: short, weekday: false)
+    }
+
+    private static func span(_ a: Day, _ b: Day, _ now: Day) -> String {
+        func one(_ x: Day) -> String { "\(x.day) \(months[x.month - 1])" }
+        let year = b.year != now.year ? " \(b.year)" : ""
+        if a == b { return one(a) + year }
+        if a.year == b.year && a.month == b.month { return "\(a.day) to \(one(b))\(year)" }
+        return "\(one(a)) to \(one(b))\(year)"
+    }
+
+    private static func kindLine(_ f: ShelfFolder, _ now: Day) -> String {
+        switch (f.kind ?? "").lowercased() {
+        case "trip":
+            guard let a = f.tripFrom.flatMap({ Day($0) }) else { return "Trip" }
+            let b = f.tripTo.flatMap({ Day($0) }) ?? a
+            return "Trip, " + span(a, b, now)
+        case "shopping":
+            let n = f.orders ?? 0
+            return n > 0 ? "Your shopping, \(n) order\(n == 1 ? "" : "s")" : "Your shopping"
+        case "health":
+            return "Your health"
+        case "bills":
+            return "Your bills"
+        default:
+            let n = f.mails ?? 0
+            return n > 0 ? "Folder, \(n) mail\(n == 1 ? "" : "s")" : "No mail yet"
+        }
+    }
+
+    private static func shortDay(_ d: Day, _ now: Day) -> String {
+        let year = d.year != now.year ? " \(d.year)" : ""
+        return "\(d.day) \(months[d.month - 1])\(year)"
+    }
+
+    private static func closedLine(_ f: ShelfFolder, _ now: Day) -> String {
+        if f.tripClosed == true { return "Closed after the trip" }
+        if f.refunded == true { return "Closed, refund received" }
+        if let cd = f.closedOn.flatMap({ $0.isBlank ? nil : Day($0) }) { return "Closed " + shortDay(cd, now) }
+        if let lm = f.lastMail.flatMap({ $0.isBlank ? nil : Day($0) }) { return "Closed, last mail " + shortDay(lm, now) }
+        if let ch = f.changed.flatMap({ $0.isBlank ? nil : Day($0) }) { return "Closed, changed " + shortDay(ch, now) }
+        return "Closed"
+    }
+
     /// Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text.
     static func stands(_ f: ShelfFolder, today: String, short: Bool) -> String {
         if f.locked { return "" }
-        if f.state == "closed" { return "Closed folder" }
+        let now = Day(today) ?? Day(.now, .current)
+        if f.state == "closed" { return closedLine(f, now) }
         if let n = f.next {
             let whose = n.yours ? "Your turn" : "Their turn"
             if let due = n.due {
@@ -139,7 +218,10 @@ enum FolderShelfRules {
             }
             return whose
         }
-        if let lm = f.lastMail, !lm.isEmpty { return "Last mail " + label(lm, today: today, short: false, weekday: false) }
-        return ""
+        let lm = f.lastMail.flatMap { $0.isBlank ? nil : Day($0) }
+        let ch = f.changed.flatMap { $0.isBlank ? nil : Day($0) }
+        if let lm, ch == nil || !(ch! > lm) { return "Mail " + mailDay(lm, now, short) }
+        if let ch { return "Changed " + changedDay(ch, now, short) }
+        return kindLine(f, now)
     }
 }
