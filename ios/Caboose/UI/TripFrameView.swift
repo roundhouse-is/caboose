@@ -139,13 +139,12 @@ struct TripFrameSheet: View {
     }
 
     var body: some View {
-        // The title stays below the grabber and Save and Cancel stay at the bottom; the stops scroll between them.
+        // The title scrolls with the stops so large text keeps room above Save and Cancel.
         VStack(alignment: .leading, spacing: 0) {
-            Text("Change the trip").voice(.title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
-            Divider().overlay(Ink.line)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                Text("Change the trip").voice(.title).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 2).frame(maxWidth: .infinity, alignment: .leading)
                 Stencil("Stops").accessibilityAddTraits(.isHeader)
                 if edits.isEmpty { Text("No stop yet. Add the towns where you stay.").voice(.body) }
                 ForEach($edits) { $e in
@@ -181,7 +180,7 @@ struct TripFrameSheet: View {
                 Stencil("Who travels").accessibilityAddTraits(.isHeader).padding(.top, 8)
                 field("Who travels", $who, prompt: "Names, with a comma between them")
             }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
             Divider().overlay(Ink.line)

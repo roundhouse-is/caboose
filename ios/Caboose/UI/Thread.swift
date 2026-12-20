@@ -144,14 +144,14 @@ struct ApprovalCard: View {
         let lines = approval.summary.split(separator: "\n", maxSplits: 1).map(String.init)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) { Lamp(color: Ink.amber, pulse: true).firstLine(of: .label); Stencil("Needs your OK", Ink.text); Spacer(minLength: 0) }
-                .padding(.horizontal, 14).padding(.vertical, 10).background(Ink.amberFill)
+                .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 10).background(Ink.amberFill)
             if let plan = approval.plan {
                 EventPlanView(plan: plan, focus: $focus)
             } else {
                 let first = lines.first ?? approval.step.label, body = lines.count > 1 ? lines[1] : ""
                 let full = body.isEmpty ? first : first + "\n" + body
                 let fold = type.isAccessibilitySize && full.count > 30
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: type.isAccessibilitySize ? 2 : 6) {
                     (Text(first).font(Face.text(strongSize, 700)) + Text(body.isEmpty ? "" : "\n" + body).font(Face.text(smallSize)).foregroundColor(Ink.soft))
                         .multilineTextAlignment(.leading)
                         .lineLimit(fold && !expanded ? 3 : nil).fixedSize(horizontal: false, vertical: true)
@@ -160,16 +160,16 @@ struct ApprovalCard: View {
                         Button(expanded ? "Show less" : "Show more") { expanded.toggle() }.buttonStyle(WordButton(color: Ink.text))
                     }
                 }
-                .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 10 : 14)
+                .padding(.horizontal, 14).padding(.vertical, type.isAccessibilitySize ? 6 : 14)
             }
-            VStack(spacing: 2) {
+            VStack(spacing: type.isAccessibilitySize ? 0 : 2) {
                 Pair {
                     Button("Not now") { answer(.no) }.buttonStyle(OutlineButton())
                     Button("Allow once") { answer(.once) }.buttonStyle(MainButton()).disabled(open)
                 }
                 if !open { Button("Always for this tool") { answer(.always) }.buttonStyle(WordButton(color: Ink.text)) } else { Color.clear.frame(height: 8) }
             }
-            .padding([.horizontal, .bottom], 14).padding(.bottom, -8)
+            .padding([.horizontal, .bottom], type.isAccessibilitySize ? 10 : 14).padding(.bottom, -8)
         }
         .clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.amber, lineWidth: 2) }
         .sensoryFeedback(.warning, trigger: approval.id, condition: { _, _ in true })
