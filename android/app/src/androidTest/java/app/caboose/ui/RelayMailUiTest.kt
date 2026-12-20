@@ -53,7 +53,9 @@ class RelayMailUiTest {
 
     private fun show(theme: String, scale: Float, what: @androidx.compose.runtime.Composable () -> Unit) = page.setContent {
         val d = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { CabooseTheme(theme) { what() } }
+        // The configuration says the font scale too, as a phone with that setting does, so that layouts for large text apply.
+        val config = android.content.res.Configuration(androidx.compose.ui.platform.LocalConfiguration.current).apply { fontScale = scale }
+        CompositionLocalProvider(LocalDensity provides Density(d.density, scale), androidx.compose.ui.platform.LocalConfiguration provides config) { CabooseTheme(theme) { what() } }
     }
 
     private fun shot(name: String) {
