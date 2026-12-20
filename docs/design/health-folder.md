@@ -29,7 +29,7 @@ The first build takes the repeat order, diagnoses and **Explain this report** fr
 
 ## Who it is for
 
-One adult who looks after their own health papers on their own phone, often with one or two long-term medicines and a condition that needs a test once or twice a year. Also someone who keeps papers for a parent, though a folder for another person raises questions of its own (see [Open questions](#open-questions)). It is not for doctors, and it is not a way to talk to the practice.
+One adult who looks after their own health papers on their own phone, often with one or two long-term medicines and a condition that needs a test once or twice a year. Also someone who keeps papers for a parent, though a folder for another person raises questions of its own (see [Decisions](#decisions): one folder per person). It is not for doctors, and it is not a way to talk to the practice.
 
 ## What exists today
 
@@ -681,7 +681,7 @@ A health folder never joins a chat's tail by a sender or a number it holds; only
 | Action | Rule |
 |---|---|
 | Lock | `BiometricPrompt` with the device code as fallback on Android, `LocalAuthentication` on iPhone. Asked when the folder opens, and again after 5 minutes away. Library shows the row as "Your health, locked" without a step. The tool `folder` gives nothing of a locked folder to a chat started outside it, and says "the folder is locked" |
-| Storage | Files of the health folder kept with iOS complete protection. On Android the app's storage is encrypted by the system; a key held by the Keystore that needs the lock to open is a choice, see [Open questions](#open-questions) |
+| Storage | Files of the health folder kept with iOS complete protection. On Android the app's storage is encrypted by the system; a key held by the Keystore that needs the lock to open is not decided yet |
 | Share as PDF | The page and the papers, as for any folder, with what goes in shown first |
 | Save all papers | The papers as they came, in one zip, to a place the person picks |
 | Delete | Medicines, results, notices, people, reminders, papers, small pictures, search numbers. The question names what stays: mail, the health apps, the practice's records, older backups. **Undo** for a few seconds. Then a link to the permission screen of Health Connect or Apple Health to take back the reading |
