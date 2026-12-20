@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.caboose.scan.Originals
+import app.caboose.scan.ScanPlan
+import app.caboose.scan.rememberPaperScanner
 import app.caboose.folders.*
 import app.caboose.mail.MailFiles
 import app.caboose.net.told
@@ -98,7 +100,12 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend 
     }
     // The manifest declares the camera for Live, and Android then refuses to open the camera app until the permission is granted.
     val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) camera() else scope.launch { say("Camera is blocked. You can allow it in the settings of Android.") } }
-    fun shoot() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera() else allow.launch(Manifest.permission.CAMERA) }
+    fun shootPlain() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera() else allow.launch(Manifest.permission.CAMERA) }
+    val scanPaper = rememberPaperScanner(
+        onDelivered = { res -> add(FolderMail.CAMERA, ScanPlan.paperInputs(res.pdf, res.pages, FolderPapers.PER_MAIL), replace = replacing) { replacing = 0 } },
+        onFallback = ::shootPlain,
+    )
+    fun shoot() = scanPaper(ScanPlan.requestForPaper(FolderPapers.PER_MAIL))
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l -> add(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "") }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { add(FolderMail.SHARED, listOf(it), fileName(ctx, it)) } }
     // The guided start asked for photos and files.
@@ -115,8 +122,8 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend 
     fun clear() { pages.forEach { File(it).delete() }; pages = emptyList(); replacing = 0 }
     if (pages.isNotEmpty() && !busy) PickSheet(if (pages.size == 1) "1 page" else "${pages.size} pages", ::clear) {
         PrimaryButton("Put it in", Modifier.fillMaxWidth()) { add(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, replace = replacing, after = ::clear) }
-        if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shoot() }
-        OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shoot() }
+        if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shootPlain() }
+        OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shootPlain() }
     }
 }
 

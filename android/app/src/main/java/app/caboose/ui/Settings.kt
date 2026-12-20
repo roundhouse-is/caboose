@@ -9,6 +9,7 @@ import app.caboose.browser.BrowserStore
 import app.caboose.mem.MemHub
 import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
+import app.caboose.scan.ScanWords
 import app.caboose.automation.ScreenLane
 import app.caboose.calls.CallLane
 import app.caboose.browser.BrowserSettings
@@ -165,6 +166,12 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             Section("Skills", SettingsQuiet.state(if (caps.skills && skills) "On" else "Off")) { SkillsSettings(caps) }
 
             Section("Bank app", SettingsQuiet.state(s.bank.name.ifEmpty { "Not picked" })) { BankSettings(app.prefs, s.bank) }
+
+            Section(ScanWords.SECTION, SettingsQuiet.state(if (s.googleScanner) "On" else "Off")) {
+                SwitchRow(ScanWords.TITLE, s.googleScanner, ScanWords.DETAIL) { v ->
+                    app.prefs.update { it.copy(googleScanner = v) }
+                }
+            }
 
             val hasScreenLock = onReturn { AppLock.hasScreenLock(ctx).toString() } == "true"
             val lockState = when { !hasScreenLock -> HealthWords.LOCK_STATE_NO_SCREEN; s.lockOn -> HealthWords.LOCK_STATE_ON; else -> HealthWords.LOCK_STATE_OFF }

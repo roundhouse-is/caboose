@@ -140,6 +140,8 @@ dependencies {
     // Printed words on the photo of a bill. It has no network code and needs no Google services.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     tessdata("org.tesseract-ocr:deu:4.1.0@traineddata")
+    // Document scanning UI hosted by Google Play services; falls back to TakePicture when off or unavailable.
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")

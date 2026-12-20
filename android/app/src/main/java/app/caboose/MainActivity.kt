@@ -67,6 +67,8 @@ import app.caboose.agent.SelfHelpBuild
 import app.caboose.agent.HealthBuild
 import app.caboose.agent.TripBuild
 import app.caboose.agent.ProbeBuild
+import app.caboose.scan.ScannerBuild
+import app.caboose.scan.ScanWords
 import app.caboose.agent.SelfHelp
 import app.caboose.agent.SelfHelpTail
 import app.caboose.surfaces.Handoff
@@ -210,6 +212,7 @@ class MainActivity : ComponentActivity() {
         var shopTheme: String? = null
         var tripSeed: String? = null
         var tripTheme: String? = null
+        var scannerDest: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -272,6 +275,7 @@ class MainActivity : ComponentActivity() {
             CalendarSeed.read(this, i)
             if (CalendarSeed.active) calendarScreen = i.getStringExtra("seed_calendar_screen")?.takeIf { it.isNotBlank() } ?: "tools"
             if (connSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
+            scannerDest = ScannerBuild.read(this, i)
             i.getStringExtra("seed_messages")?.takeIf { it.isNotBlank() }?.let { mode ->
                 messagesChat = app.caboose.messages.MessagesBuild.seed(this, mode, i.getStringExtra("messages_theme"))
                 if (mode != "draft") startActivity(Intent(this, app.caboose.messages.MessagesActivity::class.java).putExtra("seed_page", i.getStringExtra("seed_page").orEmpty()))
@@ -440,6 +444,13 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     probeSeed?.let { mode -> LaunchedEffect(mode) { goSettings("Models") } }
+                    scannerDest?.let { dest -> LaunchedEffect(dest) {
+                        when {
+                            dest == "settings" -> goSettings(ScanWords.SECTION)
+                            dest == "chat" -> goChat()
+                            dest.startsWith("folder:") -> dest.substringAfter(':').toLongOrNull()?.let { ChatNav.openFolder(nav, it) }
+                        }
+                    } }
                     messagesChat?.let { id -> LaunchedEffect(id) { chat.open(id); goChat() } }
                     pagesSeed?.let { mode -> LaunchedEffect(mode, pagesTheme) {
                         PagesBuild.apply(this@MainActivity, mode, pagesTheme, chat)

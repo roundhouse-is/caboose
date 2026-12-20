@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
     val ctx = LocalContext.current
+    app.caboose.scan.WarmUpScanner()
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
     var choosing by rememberSaveable { mutableStateOf(false) }

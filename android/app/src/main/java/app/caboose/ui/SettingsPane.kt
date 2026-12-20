@@ -43,7 +43,7 @@ class SettingsIndex(selected: String) {
     companion object {
         private val groups = listOf(
             "" to listOf("Tools", "Models", "Voice", "Your instructions", "Skills"),
-            "On this phone" to listOf("Bank app", "Lock", "Reply help", "Calls", "Browser", "Control this screen", "Run code"),
+            "On this phone" to listOf("Bank app", "Scanning", "Lock", "Reply help", "Calls", "Browser", "Control this screen", "Run code"),
             "App" to listOf("Suggestions", "Look", "Backup", "About"),
         )
         private val known = groups.flatMap { it.second }

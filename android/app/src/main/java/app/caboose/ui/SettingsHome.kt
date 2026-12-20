@@ -40,6 +40,7 @@ import app.caboose.mem.MemStatus
 import app.caboose.messages.canListen
 import app.caboose.messages.openMessages
 import app.caboose.net.McpAuth
+import app.caboose.scan.ScanWords
 import app.caboose.skills.SkillPrefs
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -53,6 +54,7 @@ private fun startPage(start: String): String = when (start) {
     "More" -> "more"
     "Backup" -> "section:Backup"
     "Lock" -> "section:${HealthWords.LOCK_SECTION}"
+    "Scanning", ScanWords.SECTION -> "section:${ScanWords.SECTION}"
     "Suggestions" -> "section:Suggestions"
     "Skills" -> "section:Skills"
     "Your instructions" -> "section:Your instructions"
@@ -77,13 +79,13 @@ private fun topPage(id: String): String = when (id) {
 
 @Composable
 private fun SettingsEntryRow(e: SettingsEntry, note: String = "", onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SettingsRowMain(e.title, SectionInfo(e.value, amber = e.amber), Modifier.fillMaxWidth())
-            if (note.isNotEmpty()) Text(note, style = T.small, color = C.text2)
+    Column(Modifier.fillMaxWidth().heightIn(min = 52.dp).focusRing(CardShape).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingsRowMain(e.title, SectionInfo(e.value, amber = e.amber), Modifier.weight(1f))
+            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
         }
-        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+        if (note.isNotEmpty()) Text(note, style = T.small, color = C.text2)
     }
 }
 
@@ -112,7 +114,7 @@ private fun ServerSettingsPage(app: AppVm, onBack: () -> Unit, onServer: (String
 }
 
 @Composable
-private fun MoreSettingsPage(result: SettingsResult, onOpen: (String) -> Unit) {
+private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current
     val open: (String) -> Unit = { id ->
         when (id) {
@@ -124,6 +126,7 @@ private fun MoreSettingsPage(result: SettingsResult, onOpen: (String) -> Unit) {
                 "suggestions" -> "section:Suggestions"
                 "browser" -> "section:Browser"
                 "bank" -> "section:Bank app"
+                "scanning" -> "section:${ScanWords.SECTION}"
                 "python" -> "section:Run code"
                 "lock" -> "section:${HealthWords.LOCK_SECTION}"
                 "about" -> "section:About"
@@ -132,8 +135,19 @@ private fun MoreSettingsPage(result: SettingsResult, onOpen: (String) -> Unit) {
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        val what = mapOf("bank" to "Where a scanned bill opens", "replyHelp" to "Drafts replies to chats you pick", "calls" to "Notes on missed calls")
-        result.more.forEach { e -> key(e.id) { SettingsEntryRow(e, what[e.id].orEmpty()) { open(e.id) } } }
+        val what = mapOf(
+            "bank" to "Where a scanned bill opens",
+            "scanning" to ScanWords.TITLE,
+            "replyHelp" to "Drafts replies to chats you pick",
+            "calls" to "Notes on missed calls",
+        )
+        val entries = buildList {
+            result.more.forEach { e ->
+                add(e)
+                if (e.id == "bank") add(SettingsEntry("scanning", ScanWords.SECTION, if (scannerOn) "On" else "Off"))
+            }
+        }
+        entries.forEach { e -> key(e.id) { SettingsEntryRow(e, what[e.id].orEmpty()) { open(e.id) } } }
     }
 }
 
@@ -194,7 +208,15 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
         bank = true, replyHelp = caps.drafting && canListen(ctx), calls = CallLane.available,
         callsNeed = callState == "Needs access", screenControl = caps.research && ScreenLane.available, python = true, about = true,
     )
-    val result = remember(input) { SettingsRows.result(input) }
+    val rawResult = remember(input) { SettingsRows.result(input) }
+    val result = remember(rawResult) {
+        if (rawResult.moreAmber || rawResult.more.none { it.id == "bank" } || rawResult.more.size < 2) rawResult
+        else rawResult.copy(
+            top = rawResult.top.map { e ->
+                if (e.id != "more") e else e.copy(value = "${rawResult.more[0].title}, ${rawResult.more[1].title} and ${rawResult.more.size - 1}\u00A0more")
+            }
+        )
+    }
     val rootStart = rememberSaveable { startPage(start) }
     val stack = rememberSaveable { mutableStateOf(listOf<String>()) }
     val page = stack.value.lastOrNull() ?: rootStart
@@ -212,7 +234,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "connections" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "connections")
             page == "may-do" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "may-do")
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
-            page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result) { p -> push(p) } }
+            page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
             page.startsWith("section:") -> LegacySection(page.removePrefix("section:"), app, { pop() }, onServer)
             else -> Column(Modifier.fillMaxWidth().padding(16.dp)) { Text("Unknown page", style = T.body, color = C.text2) }
         }

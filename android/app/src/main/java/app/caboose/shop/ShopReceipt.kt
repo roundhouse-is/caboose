@@ -29,6 +29,8 @@ import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import app.caboose.mail.MailText
+import app.caboose.scan.ScanPlan
+import app.caboose.scan.rememberPaperScanner
 import app.caboose.ui.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -117,10 +119,15 @@ internal fun ShopReceiptSheet(shoppingId: Long, onClose: () -> Unit, onAdded: (L
     val allowCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) camera() else onFault("Camera is blocked. You can allow it in the settings of Android.")
     }
-    fun shoot() {
+    fun shootPlain() {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera()
         else allowCamera.launch(Manifest.permission.CAMERA)
     }
+    val scanPaper = rememberPaperScanner(
+        onDelivered = { res -> put(FolderMail.CAMERA, ScanPlan.paperInputs(res.pdf, res.pages, FolderPapers.PER_MAIL)) },
+        onFallback = ::shootPlain,
+    )
+    fun shoot() = scanPaper(ScanPlan.requestForReceipt(FolderPapers.PER_MAIL))
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l ->
         put(FolderMail.SHARED, l, if (l.size == 1) fileName(ctx, l[0]) else "")
     }
@@ -132,8 +139,8 @@ internal fun ShopReceiptSheet(shoppingId: Long, onClose: () -> Unit, onAdded: (L
         fun clear() { pages.forEach { File(it).delete() }; pages = emptyList() }
         PickSheet(if (pages.size == 1) "1 page" else "${pages.size} pages", ::clear) {
             PrimaryButton("Put it in", Modifier.fillMaxWidth()) { put(FolderMail.CAMERA, pages.map { Uri.fromFile(File(it)) }, after = ::clear) }
-            if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shoot() }
-            OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shoot() }
+            if (pages.size < FolderPapers.PER_MAIL) OutlineButton("Another page", Modifier.fillMaxWidth()) { shootPlain() }
+            OutlineButton("Take the last one again", Modifier.fillMaxWidth()) { File(pages.last()).delete(); pages = pages.dropLast(1); shootPlain() }
         }
         return
     }

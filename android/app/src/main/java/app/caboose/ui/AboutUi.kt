@@ -14,6 +14,7 @@ import app.caboose.speech.PhoneEar
 import app.caboose.BuildConfig
 import app.caboose.agent.Telemetry
 import app.caboose.agent.TurnStats
+import app.caboose.scan.ScanWords
 
 /** The last answer in figures, for someone looking into speed or cost. The only place that counts in tokens. */
 internal fun diagnostics(t: TurnStats): List<Pair<String, String>> = listOf(
@@ -48,6 +49,9 @@ fun AboutSection(caps: CapsReport) {
     TextAction("Tesseract licence") { browse(ctx, "https://github.com/tesseract-ocr/tesseract/blob/main/LICENSE") }
     TextAction("Leptonica licence") { browse(ctx, "http://www.leptonica.org/about-the-license.html") }
     TextAction("ZXing licence") { browse(ctx, "https://github.com/zxing/zxing/blob/master/LICENSE") }
+    Section(ScanWords.ABOUT_SECTION, modifier = Modifier.padding(top = 14.dp))
+    Text(ScanWords.ABOUT_BODY, style = T.small, color = C.text2)
+    TextAction(ScanWords.TERMS_LABEL) { browse(ctx, ScanWords.TERMS_URL) }
     Section("The last answer, in figures", modifier = Modifier.padding(top = 14.dp))
     last?.let { t ->
         diagnostics(t).forEach { (k, v) ->

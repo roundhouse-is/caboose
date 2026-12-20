@@ -43,6 +43,9 @@ import app.caboose.suggestions.SuggestionRules
 import app.caboose.mail.MailHub
 import app.caboose.agent.Meter
 import app.caboose.agent.KeepRules
+import app.caboose.scan.PaperPages
+import app.caboose.scan.ScanPlan
+import app.caboose.scan.rememberPaperScanner
 import app.caboose.agent.PartWords
 import app.caboose.agent.PastChats
 import app.caboose.agent.StepText
@@ -746,6 +749,31 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         }
     }
     fun camera() { if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera() else camPerm.launch(Manifest.permission.CAMERA) }
+    fun copyScanned(uris: List<Uri>): List<Uri> = uris.mapNotNull { u ->
+        runCatching {
+            val dest = vm.cameraFile()
+            (ctx.contentResolver.openInputStream(u) ?: return@mapNotNull null).use { input ->
+                dest.outputStream().use { input.copyTo(it) }
+            }
+            FileProvider.getUriForFile(ctx, ctx.packageName + ".files", dest)
+        }.getOrNull()
+    }
+    val scanPaper = rememberPaperScanner(
+        onDelivered = { res ->
+            if (camBill) {
+                vm.bills.scan(ScanPlan.paperInputs(res.pdf, res.pages, PaperPages.MAX_PAGES))
+            } else {
+                val room = (MAX_ATTACH - attach.size).coerceAtLeast(1)
+                val pages = res.pages.take(room)
+                scope.launch {
+                    val copied = withContext(Dispatchers.IO) { copyScanned(pages) }
+                    if (copied.isEmpty()) snack.showSnackbar("A picture could not be opened.")
+                    else add(copied.map { Attachment.Image(it, "photo") })
+                }
+            }
+        },
+        onFallback = ::camera,
+    )
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.attachFiles(uris) }
     var askMic by remember { mutableStateOf(false) }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -1166,12 +1194,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     PassingMessage(snack, Modifier.align(Alignment.BottomCenter).statusBarsPadding().imePadding().padding(bottom = with(density) { foot.toDp() }))
     }
     if (showAttach) AddSheet({ showAttach = false }, attach.size < MAX_ATTACH, caps.vision, { pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { camBill = false; camera() },
+        { camBill = false; scanPaper(ScanPlan.requestForChat(MAX_ATTACH - attach.size)) },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null },
         menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") },
         onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null)
-    if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
+    if (scanning) ScanSheet({ scanning = false }, { camBill = true; scanPaper(ScanPlan.requestForBill(PaperPages.MAX_PAGES)) }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false
         startMic()
