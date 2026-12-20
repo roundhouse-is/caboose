@@ -256,6 +256,44 @@ struct ChoiceLine: View {
     }
 }
 
+/// A row with its name on the left and its value pinned to the right edge.
+/// At accessibility text sizes every row puts its value on its own line aligned right.
+struct TrailingValueRow<Name: View, Value: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var spacing: CGFloat = 12
+    var stackedSpacing: CGFloat = 4
+    @ViewBuilder let name: Name
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: stackedSpacing) {
+                name
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                value
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .center, spacing: spacing) {
+                name
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                value
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// A row that says what is chosen and opens the list of the others.
 struct ChoiceRow<V: Hashable, Name: View>: View {
     let title: String, all: [(V, String)], value: V
@@ -264,12 +302,12 @@ struct ChoiceRow<V: Hashable, Name: View>: View {
     @State private var open = false
     var body: some View {
         Button { open = true } label: {
-            let now = HStack(spacing: 6) { Text(all.first { $0.0 == value }?.1 ?? "").voice(.small, Ink.soft); Image(systemName: "chevron.up.chevron.down").font(.caption.bold()).foregroundStyle(Ink.soft).accessibilityHidden(true) }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { name.fixedSize(); Spacer(minLength: 0); now.fixedSize() }
-                VStack(alignment: .leading, spacing: 4) { name; now }.frame(maxWidth: .infinity, alignment: .leading)
+            let now = HStack(spacing: 6) {
+                Text(all.first { $0.0 == value }?.1 ?? "").voice(.small, Ink.soft)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.bold()).foregroundStyle(Ink.soft).accessibilityHidden(true)
             }
-            .contentShape(.rect)
+            TrailingValueRow { name } value: { now }
+                .contentShape(.rect)
         }
         .buttonStyle(.plain).choices($open, title) { all.map { v, word in Choice(label: word, on: v == value) { pick(v) } } }
     }

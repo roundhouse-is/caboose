@@ -47,9 +47,10 @@ struct GroupLevelRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Lamp(color: level == nil ? Ink.amber : level == .off ? Ink.faint : level == .ask ? Ink.amber : Ink.green, size: 10)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { Text(name).voice(.body); Spacer(minLength: 8); Text(level?.word ?? "Some on, some off").voice(.small, Ink.soft).fixedSize(horizontal: true, vertical: false) }
-                VStack(alignment: .leading, spacing: 2) { Text(name).voice(.body); Text(level?.word ?? "Some on, some off").voice(.small, Ink.soft) }.frame(maxWidth: .infinity, alignment: .leading)
+            TrailingValueRow(stackedSpacing: 2) {
+                Text(name).voice(.body)
+            } value: {
+                Text(level?.word ?? "Some on, some off").voice(.small, Ink.soft)
             }
         }
         .frame(minHeight: 44).contentShape(.rect)
@@ -86,7 +87,7 @@ struct ToolGroupPage: View {
                 .listRowBackground(Ink.surface)
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .listStyle(.grouped).scrollContentBackground(.hidden).groundedFlush()
         .settingsPage(name)
     }
     private var levels: Set<Permission> { Set(tools.map { app.settings.level($0) }) }

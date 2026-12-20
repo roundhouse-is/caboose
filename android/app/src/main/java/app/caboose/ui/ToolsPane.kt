@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.Builtins
 import app.caboose.agent.Caps
@@ -85,15 +86,19 @@ private val LEVEL_BESIDE = 270.dp
 @Composable
 fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (picked) C.surface2 else C.bg).focusRing(CardShape).clickable(onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Under the name where the row is narrow for both.
+        // Under the name and aligned right where the row is narrow or text is large.
         BoxWithConstraints(Modifier.weight(1f)) {
             val under = bigText() || maxWidth < LEVEL_BESIDE
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
+            if (under) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(name, style = T.body, color = if (level != "off") C.text else C.text3)
-                    if (under) Text(levelWord(level), style = T.small, color = C.text2)
+                    Text(levelWord(level), style = T.small, color = C.text2, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                 }
-                if (!under) Text(levelWord(level), style = T.small, color = C.text2)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(name, style = T.body, color = if (level != "off") C.text else C.text3, modifier = Modifier.weight(1f))
+                    Text(levelWord(level), style = T.small, color = C.text2, textAlign = TextAlign.End)
+                }
             }
         }
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
