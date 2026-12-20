@@ -106,6 +106,7 @@ nonisolated struct FolderState: Sendable {
 
     /// The last day of the step `e` had passed when a newer mail came. A visit is over by the day, also without a reply.
     private func over(_ e: FolderEntry) -> Bool {
+        if FolderBill.of(e) != nil { return false }
         guard let d = FolderCheck.date(e.due) else { return false }
         if e.kind == .step, e.label == "visit" { return inside.contains { !$0.failed && day($0.at) > d } }
         return inside.contains { !$0.own && !$0.failed && $0.at > e.at && day($0.at) > d }
@@ -126,7 +127,12 @@ nonisolated struct FolderState: Sendable {
     private func ownAfter(_ e: FolderEntry, _ since: Date) -> Date? { inside.filter { $0.own && $0.at > since && answers(e, $0) }.map(\.at).min() }
     /// True when the person said after `since` that they did `e`. A Done on a card ends only the step with its words.
     private func didAt(_ e: FolderEntry, _ since: Date) -> Date? {
-        now.filter { d in d.said && d.label == FolderEntry.done && d.at > since && (d.quote != "Done" || Self.plain(d.words) == Self.plain(Self.did(e.words))) }.map(\.at).min()
+        now.filter { d in
+            d.label == FolderEntry.done && (
+                (d.said && BillMail.paidOf(d) == nil && d.at > since && (d.quote != "Done" || Self.plain(d.words) == Self.plain(Self.did(e.words)))) ||
+                (BillMail.paidOf(d) != nil && d.at >= since && Self.plain(d.words) == Self.plain(Self.did(e.words)))
+            )
+        }.map(\.at).min()
     }
     /// When the person said that they did the step `e`, which a later mail asks for again. The model is told what was done, and a step that has to
     /// be done once more gets words that say so, so the same words are the same step.
@@ -172,7 +178,7 @@ nonisolated struct FolderState: Sendable {
             if done[e.id] != nil || e.doubt == .new { return false }
             if !e.yours { return true }
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return (e.label == "visit" || ownAfter(e, since) == nil) && didAt(e, since) == nil
+            return (e.label == "visit" || FolderBill.of(e) != nil || ownAfter(e, since) == nil) && didAt(e, since) == nil
         }.sorted { a, b in
             let ay = a.yours ? 0 : 1, by = b.yours ? 0 : 1
             return (ay, a.due.isEmpty ? "9999" : a.due, a.id) < (by, b.due.isEmpty ? "9999" : b.due, b.id)
@@ -189,7 +195,7 @@ nonisolated struct FolderState: Sendable {
         let steps = all.filter { done[$0.id] == nil }, people = steps.filter(\.yours)
         let mineOpen = people.filter { e in
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return (e.label == "visit" || ownAfter(e, since) == nil) && didAt(e, since) == nil
+            return (e.label == "visit" || FolderBill.of(e) != nil || ownAfter(e, since) == nil) && didAt(e, since) == nil
         }
         guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
@@ -474,7 +480,7 @@ nonisolated struct FolderState: Sendable {
                 return !old.contains { same($0, e) } && (!old.isEmpty || e.label == "account" || m?.failed == true)
             case .step:
                 // Who may be forged can write what they like as the label, so the link and the amount count as well.
-                guard e.yours, !(m?.added == true && FolderBill.of(e) != nil) else { return false }
+                guard e.yours, !(FolderBill.of(e) != nil && m?.failed != true) else { return false }
                 if e.label == "pay" || m?.failed == true || money.contains(where: { $0.label == "asked" }) { return true }
                 guard let m else { return false }
                 if foreign(m).contains(where: { e.quote.range(of: $0, options: .caseInsensitive) != nil }) { return true }

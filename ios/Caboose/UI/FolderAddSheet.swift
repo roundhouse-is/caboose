@@ -10,6 +10,7 @@ struct FolderAddSheet: View {
     let folder: Folder
     var initialChoice: FolderAddChoice = .menu
     var dayPrefill: Day? = nil
+    var onCheckStatement: (() -> Void)? = nil
     let onAdded: (String, Int?) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -51,10 +52,11 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
+        self.onCheckStatement = onCheckStatement
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
         let d = dayPrefill.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now
@@ -110,6 +112,10 @@ struct FolderAddSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             if hasMailbox {
                 option("A mail", "Search your mailbox and add a thread") { step = .mail }
+                Rule()
+            }
+            if folder.isBills, let onCheckStatement {
+                option("A bank statement", "Read once to mark bills paid; not kept") { dismiss(); onCheckStatement() }
                 Rule()
             }
             option("A photo or file", "Camera, photos, PDF, ticket or receipt") { step = .photo }

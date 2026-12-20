@@ -47,12 +47,14 @@ struct Rule: View {
 }
 
 struct MainButton: ButtonStyle {
+    /// Wrap long labels across lines at largest text instead of shrinking them to fit on one line.
+    var wrap = false
     @Environment(\.isEnabled) private var on
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).lineLimit(type.isAccessibilitySize ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
+        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).lineLimit(type.isAccessibilitySize && !wrap ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize && !wrap ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize && !wrap ? 8 : 20).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: radius, style: .circular))
             .overlay { if !on { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) } }
             .opacity(configuration.isPressed ? 0.8 : 1)

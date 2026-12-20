@@ -144,17 +144,26 @@ struct FolderSummary: View {
     }
 }
 
-/// One conversation in the list of a folder: the subject, who and when, and the first line of the newest mail.
+/// One conversation in the list of a folder: the subject, who and when, and a short line (model-read summary for bills, else opening preview).
 struct ConversationRow: View {
     let conversation: Conversation
+    var shortDates = false
+    var mailLine: ((FolderMail) -> String)? = nil
+    private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    private static func shortMailDay(_ at: Date, now: Date = .now) -> String {
+        let d = Day(at, .current), t = Day(now, .current)
+        let base = "\(d.day) \(shortMonths[d.month - 1])"
+        return d.year == t.year ? base : "\(base) \(d.year)"
+    }
     var body: some View {
         let t = conversation, latest = t.latest
-        let first = ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
-        let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, FolderWords.day(latest.at)].compactMap(\.self).joined(separator: ", ")
+        let first = mailLine.map { $0(latest) } ?? ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
+        let date = shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)
+        let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, date].compactMap(\.self).joined(separator: ", ")
         VStack(alignment: .leading, spacing: 3) {
             Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong)
             Text(who).voice(.small, Ink.soft)
-            if !first.isEmpty { Text(first).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // The subject is cut on the screen, never for VoiceOver.
@@ -432,6 +441,7 @@ struct MailBlocks: View {
 struct NewFolderPage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
     @State private var connecting = false
     @State private var again: Mailbox?
@@ -489,6 +499,12 @@ struct NewFolderPage: View {
             tripPlace = line.isBlank ? nil : await TripKind.place(line, said: "") { await app.position.isPlace($0) }
         }
         .grounded().navigationTitle("New folder").toolbarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close", systemImage: "xmark") { if !busy { dismiss() } }.tint(Ink.text)
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }
         }
@@ -500,7 +516,8 @@ struct NewFolderPage: View {
     }
 
     private func heading(_ question: String, _ note: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) { Display(question, 30); if !note.isEmpty { Text(note).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) } }
+        let size: CGFloat = s.step == 2 && s.bills && type.isAccessibilitySize ? 38 : 30
+        return VStack(alignment: .leading, spacing: 8) { Display(question, size); if !note.isEmpty { Text(note).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) } }
     }
 
     private var about: some View {
@@ -587,7 +604,11 @@ struct NewFolderPage: View {
 
     private var billsRowButton: some View {
         let existing = desk.bills, title = existing == nil ? FolderBill.yours : "Open Your bills"
-        return startRow(title, "Bills and what is left to pay", label: title) { openFolder(existing ?? desk.startBills()) }
+        return startRow(title, "Bills and what is left to pay", label: title) {
+            if let existing { openFolder(existing) }
+            else if boxes.contains(where: { desk.usable($0) }) { set { $0.bills = true; $0.step = 2; $0.boxes = []; $0.months = 12 } }
+            else { openFolder(desk.startBills()) }
+        }
     }
 
     private var healthServerName: String {
@@ -677,14 +698,14 @@ struct NewFolderPage: View {
 
     private var look: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Where to look?", boxes.isEmpty ? "" : "Caboose searches these mailboxes for the matter and keeps what fits.")
+            heading("Where to look?", boxes.isEmpty ? "" : (s.bills ? "Caboose looks for invoice and payment mails in the mailboxes you turn on. Each starts off." : "Caboose searches these mailboxes for the matter and keeps what fits."))
             if boxes.isEmpty {
                 Text("Caboose can look in your mail once a mailbox is connected.").voice(.body).fixedSize(horizontal: false, vertical: true)
                 Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton())
             } else {
                 MailboxRows(boxes: boxes, on: s.boxes, onChange: { id, on in
                     set { if on { $0.boxes.insert(id) } else { $0.boxes.remove(id) } }
-                }, usable: { desk.usable($0) }, showAddress: true).card(Ink.edge)
+                }, usable: { desk.usable($0) }, showAddress: true).card()
                 if let b = boxes.first(where: { !desk.usable($0) }) { Button("Sign in again") { again = b }.buttonStyle(OutlineButton()) }
             }
             // Off until turned on; iOS asks for the calendar on that tap.
@@ -693,7 +714,9 @@ struct NewFolderPage: View {
                     if !on { set { $0.calendar = false } } else { Task { if await CalendarRead.ask() || app.calendars.hasReadable(off: app.settings.calendarsOff) { set { $0.calendar = true } } } }
                 }).card()
             }
-            toggle("Photos and files", "Add your own once the folder is made.", Binding { s.photos } set: { on in set { $0.photos = on } }).card()
+            if !s.bills {
+                toggle("Photos and files", "Add your own once the folder is made.", Binding { s.photos } set: { on in set { $0.photos = on } }).card()
+            }
         }
     }
 
@@ -743,58 +766,98 @@ struct NewFolderPage: View {
         }
     }
 
-    private var buttons: some View {
-        Pair {
-            if s.healthSomeone {
-                Button(HealthWords.back) { set { $0.healthSomeone = false; $0.healthPatient = "" } }.buttonStyle(OutlineButton())
-                if !s.healthPatient.isBlank {
-                    Button(HealthWords.start) { openFolder(desk.startHealth(patient: s.healthPatient)) }.buttonStyle(MainButton())
-                }
-            } else if s.healthCard && s.healthStep == 2 {
-                Button(HealthWords.back) { set { $0.healthStep = 1 } }.buttonStyle(OutlineButton())
-                Button(HealthWords.start) {
-                    let chosen = Set(boxes.filter { desk.usable($0) && s.boxes.contains($0.id) }.map(\.id))
-                    openFolder(desk.startHealth(boxes: chosen))
-                }.buttonStyle(MainButton())
-            } else if s.healthCard {
-                let usableBoxes = boxes.filter { desk.usable($0) }
-                Button(HealthWords.back) { set { $0.healthCard = false; $0.healthStep = 1 } }.buttonStyle(OutlineButton())
-                if !usableBoxes.isEmpty {
-                    Button(HealthWords.next) { set { $0.healthStep = 2; $0.boxes = Set(usableBoxes.map(\.id)) } }.buttonStyle(MainButton())
-                } else {
-                    Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
-                }
+    @ViewBuilder private var buttons: some View {
+        if s.step == 2 && s.bills {
+            let only = boxes.count == 1 && desk.usable(boxes[0]) ? boxes[0] : nil
+            let mainLabel: String = if any {
+                "Next"
+            } else if let b = only {
+                "Look in \(MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }))"
             } else {
-                switch s.step {
-                case 1:
-                    Button("Start empty") { gather(empty: true) }.buttonStyle(OutlineButton())
-                    if !s.about.isBlank {
-                        Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton())
+                "Start without mail"
+            }
+            let go: () -> Void = {
+                if any { set { $0.step = 3 } }
+                else if let b = only { set { $0.boxes = [b.id]; $0.step = 3 } }
+                else { openFolder(desk.startBills(boxes: [], since: "", photos: s.photos)) }
+            }
+            let back: () -> Void = { set { $0.step = 1; $0.bills = false; $0.boxes = [] } }
+            Group {
+                if type.isAccessibilitySize {
+                    VStack(spacing: 8) {
+                        Button(mainLabel, action: go).buttonStyle(MainButton(wrap: true))
+                        Button("Back", action: back).buttonStyle(OutlineButton(wrap: true))
                     }
-                case 2 where s.trip:
-                    // A trip goes on to Where to? when its line names no place, and gathers from here when it does.
-                    Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
-                    let only = boxes.count == 1 && desk.usable(boxes[0]) ? boxes[0] : nil
-                    let name = only.map { b in MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }) }
-                    Button(name.map { "Look in \($0)" } ?? (steps == 3 ? "Next" : TripSetup.go(mail: any))) {
-                        var x = s
-                        if let only { x.boxes = [only.id] }
-                        if steps == 3 { desk.start = x; set { $0.step = 3 } } else { gatherTrip(x) }
-                    }.buttonStyle(MainButton())
-                case 2:
-                    Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
-                    if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) }
-                    else if boxes.count == 1, desk.usable(boxes[0]) {
-                        let b = boxes[0], name = MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
-                        Button("Look in \(name)") { set { $0.boxes = [b.id]; $0.step = 3 } }.buttonStyle(MainButton())
-                    } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
-                default:
-                    Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
-                    if s.trip { if !s.place.isBlank { Button(TripSetup.go(mail: any)) { gatherTrip(s) }.buttonStyle(MainButton()) } } else { Button("Gather") { gather() }.buttonStyle(MainButton()) }
+                } else {
+                    HStack(spacing: 8) {
+                        Button(action: back) {
+                            Text("Back").voice(.strong).padding(.horizontal, 20).padding(.vertical, 12)
+                                .frame(minHeight: 50)
+                                .overlay { RoundedRectangle(cornerRadius: 25, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
+                                .contentShape(.rect(cornerRadius: 25, style: .circular))
+                        }
+                        .buttonStyle(.plain)
+                        Button(mainLabel, action: go).buttonStyle(MainButton())
+                    }
                 }
             }
+            .disabled(busy)
+        } else {
+            Pair {
+                if s.healthSomeone {
+                    Button(HealthWords.back) { set { $0.healthSomeone = false; $0.healthPatient = "" } }.buttonStyle(OutlineButton())
+                    if !s.healthPatient.isBlank {
+                        Button(HealthWords.start) { openFolder(desk.startHealth(patient: s.healthPatient)) }.buttonStyle(MainButton())
+                    }
+                } else if s.healthCard && s.healthStep == 2 {
+                    Button(HealthWords.back) { set { $0.healthStep = 1 } }.buttonStyle(OutlineButton())
+                    Button(HealthWords.start) {
+                        let chosen = Set(boxes.filter { desk.usable($0) && s.boxes.contains($0.id) }.map(\.id))
+                        openFolder(desk.startHealth(boxes: chosen))
+                    }.buttonStyle(MainButton())
+                } else if s.healthCard {
+                    let usableBoxes = boxes.filter { desk.usable($0) }
+                    Button(HealthWords.back) { set { $0.healthCard = false; $0.healthStep = 1 } }.buttonStyle(OutlineButton())
+                    if !usableBoxes.isEmpty {
+                        Button(HealthWords.next) { set { $0.healthStep = 2; $0.boxes = Set(usableBoxes.map(\.id)) } }.buttonStyle(MainButton())
+                    } else {
+                        Button(HealthWords.start) { openFolder(desk.startHealth()) }.buttonStyle(MainButton())
+                    }
+                } else {
+                    switch s.step {
+                    case 1:
+                        Button("Start empty") { gather(empty: true) }.buttonStyle(OutlineButton())
+                        if !s.about.isBlank {
+                            Button("Next") { set { $0.step = 2 } }.buttonStyle(MainButton())
+                        }
+                    case 2 where s.trip:
+                        // A trip goes on to Where to? when its line names no place, and gathers from here when it does.
+                        Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
+                        let only = boxes.count == 1 && desk.usable(boxes[0]) ? boxes[0] : nil
+                        let name = only.map { b in MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) }) }
+                        Button(name.map { "Look in \($0)" } ?? (steps == 3 ? "Next" : TripSetup.go(mail: any))) {
+                            var x = s
+                            if let only { x.boxes = [only.id] }
+                            if steps == 3 { desk.start = x; set { $0.step = 3 } } else { gatherTrip(x) }
+                        }.buttonStyle(MainButton())
+                    case 2:
+                        Button("Back") { set { $0.step = 1 } }.buttonStyle(OutlineButton())
+                        if any { Button("Next") { set { $0.step = 3 } }.buttonStyle(MainButton()) }
+                        else if boxes.count == 1, desk.usable(boxes[0]) {
+                            let b = boxes[0], name = MailName.of(MailName.Box(address: b.address, provider: b.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
+                            Button("Look in \(name)") { set { $0.boxes = [b.id]; $0.step = 3 } }.buttonStyle(MainButton())
+                        } else { Button("Start empty") { gather() }.buttonStyle(MainButton()) }
+                    default:
+                        Button("Back") { set { $0.step = 2 } }.buttonStyle(OutlineButton())
+                        if s.bills {
+                            let since = months == 0 ? "" : today.plus(months: -months).iso
+                            Button("Start Your bills") { openFolder(desk.startBills(boxes: s.boxes, since: since, photos: s.photos)) }.buttonStyle(MainButton())
+                        } else if s.trip { if !s.place.isBlank { Button(TripSetup.go(mail: any)) { gatherTrip(s) }.buttonStyle(MainButton()) } } else { Button("Gather") { gather() }.buttonStyle(MainButton()) }
+                    }
+                }
+            }
+            .disabled(busy)
         }
-        .disabled(busy)
     }
     private func gatherTrip(_ x: FolderStart) {
         desk.gather(x, since: tripSince) { f in

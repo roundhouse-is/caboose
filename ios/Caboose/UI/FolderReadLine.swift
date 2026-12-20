@@ -31,16 +31,19 @@ nonisolated struct ReadStatus: Equatable, Sendable {
 /// The one status line under the title of a folder: at most two short lines and one button.
 struct FolderReadLine: View {
     let folder: UUID
+    var openWhere: (() -> Void)? = nil
     var act: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo: .body) private var lampSize: CGFloat = 9
 
     var body: some View {
         if let s = FolderReadStatus.shared.byFolder[folder] {
             let words = ReadLine.of(s.state, cause: s.cause, name: s.name, time: s.time, count: s.count, of: s.of, others: s.others, more: s.more, iphone: true)
+            let dot = min(lampSize, 16)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 10) {
-                    if words.lamp == "amber" { Lamp(color: Ink.amber, pulse: s.state == .reading).padding(.top, 6) }
-                    else if words.lamp == "green" { Lamp(color: Ink.green).padding(.top, 6) }
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if words.lamp == "amber" { Lamp(color: Ink.amber, pulse: s.state == .reading, size: dot).firstLine(of: .strong) }
+                    else if words.lamp == "green" { Lamp(color: Ink.green, size: dot).firstLine(of: .strong) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(words.line).voice(.strong).fixedSize(horizontal: false, vertical: true)
                         if !words.second.isEmpty { Text(words.second).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
@@ -61,11 +64,13 @@ struct FolderReadLine: View {
                 }
                 if !words.button.isEmpty {
                     Button(words.button) { act(words.button) }
-                        .buttonStyle(OutlineButton())
-                        .frame(maxWidth: type.isAccessibilitySize ? .infinity : 220, alignment: .leading)
+                        .buttonStyle(OutlineButton(inline: !type.isAccessibilitySize, wrap: true))
+                        .frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.line)
+            .contentShape(.rect)
+            .onTapGesture { openWhere?() }
         }
     }
 }

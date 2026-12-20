@@ -371,7 +371,7 @@ struct BillCopyButton: View {
     var body: some View {
         Group {
             if outline {
-                Button(copied ? "Copied" : "Copy", action: copy).buttonStyle(OutlineButton())
+                Button(copied ? "Copied" : "Copy", action: copy).buttonStyle(OutlineButton(inline: true))
             } else {
                 Button(action: copy) {
                     Text(copied ? "Copied" : "Copy").voice(.smallStrong, Ink.redText)

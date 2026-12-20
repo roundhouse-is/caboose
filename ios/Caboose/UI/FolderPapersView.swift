@@ -92,7 +92,7 @@ struct FolderPaperPart: View {
             }
         }
         if open, showAddButton {
-            add.padding(.top, onBring == nil || busy || !fault.isEmpty || cameraOff ? 16 : 0).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            add.padding(.top, onBring == nil || busy || !fault.isEmpty || cameraOff ? 16 : 0).plainRow().listRowSeparator(.hidden)
                 // Asked for when the folder was started.
                 .onAppear {
                     if app.folders.addPaper == folder.id { app.folders.addPaper = nil; fault = ""; adding = true }
@@ -102,7 +102,7 @@ struct FolderPaperPart: View {
         }
         if open, let onBring {
             Button(HealthWords.bringInPapers, action: onBring).buttonStyle(OutlineButton())
-                .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                .padding(.top, 8).plainRow().listRowSeparator(.hidden)
         }
     }
 
@@ -127,13 +127,11 @@ struct FolderPaperPart: View {
                         .buttonStyle(OutlineButton(fill: true))
                         .accessibilityLabel("\(HealthWords.explainThisReport): \(title)")
                 }
-                .padding(.trailing, 8)
                 .padding(.bottom, 6)
             }
             if showFind, let target, let title = findTitle, let findDoctor {
                 Button(title) { findDoctor(target) }
                     .buttonStyle(OutlineButton())
-                    .padding(.trailing, 8)
                     .padding(.bottom, 6)
                     .accessibilityLabel("\(title): \(title)")
             }

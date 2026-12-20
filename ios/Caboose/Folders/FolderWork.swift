@@ -25,6 +25,8 @@ struct FolderWork {
     var creditor: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// The chances that a paper of Your bills follows one of the open cases, by `BillJoin.question`, or nil when the model gave none.
     var follows: (_ cases: [BillJoin.Group], _ info: FolderBill.Info) async -> [String: Double]? = { _, _ in nil }
+    /// The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Nil when the model gave none.
+    var billMail: (_ facts: BillMail.MailFacts) async -> [String: Double]? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
@@ -211,14 +213,16 @@ struct FolderWork {
         save()
         return f
     }
-    /// Your bills, made once: kept, with its recipe and no mailbox.
-    @discardableResult func startBills() -> Folder {
+    /// Your bills, made once: kept, with its recipe and the mailboxes the person turned on (empty by default).
+    @discardableResult func startBills(boxes: Set<Int> = [], since: String = "") -> Folder {
         if let existing = store.folders.first(where: \.isBills) { return existing }
         let f = Folder(name: FolderBill.yours, at: now())
         f.kindName = Folder.bills
         f.recipe = Recipes.builtin(Folder.bills).map(Recipes.text) ?? ""
         f.state = .kept
         f.said = Folder.none
+        if !boxes.isEmpty { f.setBoxes(boxes) }
+        if !since.isEmpty { var t = f.told; t.billsSince = since; f.told = t }
         store.context.insert(f)
         store.number(f)
         save()
@@ -386,12 +390,13 @@ struct FolderWork {
     /// a mailbox could not be asked, one sentence for each.
     func look(_ id: UUID) async throws -> [String] {
         guard let f = open(id) else { return [] }
+        let at = now(), today = Day(at, zone)
+        if f.isBills { return try await lookBills(f, at: at, today: today) }
         let isHealth = f.isHealth
         let healthBoxes = isHealth ? f.boxIds : []
         if isHealth && healthBoxes.isEmpty { return [] }
-        let at = now(), name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
+        let name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
         // A search goes by whole days in the time of the mail server.
-        let today = Day(at, zone)
         let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(f.checked, zone).plus(days: -2).iso
         let baseTerms = try Self.around(key, since: since, numbersToo: true)
         let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: f.entries).map { try ImapSearch.build(text: $0, after: since) } : []
@@ -422,6 +427,39 @@ struct FolderWork {
             if let w = trip?.window, f.trip.searched != w.key { var d = f.trip; d.searched = w.key; f.trip = d }
         }
         await lookReceipts(id, at: at)
+        save()
+        return missed
+    }
+
+    /// Looks in the mailboxes turned on for Your bills. Triage uses only the server decision model (`billMail`);
+    /// mails classified as `other` or left unanswered are kept bare as OUT so they are not asked again.
+    private func lookBills(_ f: Folder, at: Date, today: Day) async throws -> [String] {
+        let boxes = f.boxIds
+        guard !boxes.isEmpty else { return [] }
+        let old = f.mails
+        let hasMail = old.contains { !$0.isPaper }
+        let since = !hasMail ? (f.told.billsSince.isEmpty ? BillMail.sinceDate(today: today).iso : f.told.billsSince) : Day(f.checked, zone).plus(days: -2).iso
+        let criteria = try ImapSearch.build(after: since)
+        let (found, missed) = try await search([criteria], Self.perLook, Reach(boxes: boxes))
+        let new = Array(Self.same(old + found).dropFirst(old.count))
+        var placed: [FolderMail] = []
+        for m in new {
+            guard open(f.id) != nil else { return [] }
+            if m.own || m.newsletter || m.failed || MailText.suspicious(m.subject, m.text) {
+                var bare = Self.bare(m); bare.place = .out; bare.fits = .no; bare.found = at; placed.append(bare); continue
+            }
+            let facts = BillMail.MailFacts(senderName: m.name.isBlank ? m.sender : m.name, subject: m.subject, files: [], snippet: String(FolderRead.fresh(m.text).prefix(Self.snippet)))
+            let pick = BillMail.triage(await billMail(facts))
+            if pick == BillMail.triageBill || pick == BillMail.triagePaid {
+                var kept = m; kept.place = .inside; kept.fits = .yes; kept.found = at; placed.append(kept)
+            } else {
+                var bare = Self.bare(m); bare.place = .out; bare.fits = .no; bare.found = at; placed.append(bare)
+            }
+        }
+        if !placed.isEmpty, let cur = open(f.id) {
+            cur.mails += placed.map { var x = $0; x.id = cur.numbered(); return x }
+        }
+        if missed.isEmpty, let cur = open(f.id) { cur.checked = at }
         save()
         return missed
     }
@@ -716,15 +754,79 @@ struct FolderWork {
             f.mails = f.mails.map { old in var o = old; if o.why == .reading && !o.read { o.why = .unreadable; o.read = true; o.readAt = at }; return o }
             save()
         }
+        var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
         if !todo.isEmpty {
             progress(0, todo.count)
             let files = try await copy(id, todo)
-            try await entries(id, todo.map(\.id), files, progress)
+            pendingPaid = try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { await joinBills(id); await sectionBills(id); subscribeBills(id) }
+        if open(id)?.isBills == true { await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// Matches verified creditor payment confirmations against open cases and records DONE events with proof.
+    func settlePaid(_ id: UUID, _ reads: [BillMail.PaidRead]) {
+        guard !reads.isEmpty, let f = open(id) else { return }
+        let today = Day(now(), zone)
+        var changed = false
+        for r in reads {
+            let state = FolderState(f.mails, f.entries, zone: zone)
+            let cases = BillCases.of(state, zone: zone, today: today)
+            guard let hit = BillMail.matchPaid(r, cases: cases),
+                  let step = state.bills.first(where: { $0.0.id == hit })?.0 else { continue }
+            let paidDay = FolderCheck.date(r.day) ?? today
+            let paidDate = max(Moment(paidDay, 720).date(zone), step.at.addingTimeInterval(0.001))
+            let proof = BillMail.PaidProof(how: r.how, who: r.who, day: paidDay.iso, title: r.title, mail: r.mailId)
+            var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: r.quote, mail: r.mailId, at: paidDate)
+            done.plan = BillMail.writePaid(proof)
+            f.entries.append(done)
+            changed = true
+        }
+        if changed { settle(f) }
+    }
+
+    /// Outcome of reading a shared bank statement once in memory. The statement is never persisted.
+    struct StatementResult: Equatable, Sendable { var matches: [BillStatement.Match] = []; var serverError = false }
+
+    /// Reads `statementText` once through the server model and matches outgoing payments to open cases. Never stores the statement.
+    func checkStatement(_ id: UUID, text statementText: String) async -> StatementResult {
+        guard let f = open(id), f.isBills else { return StatementResult() }
+        let m: FolderModel
+        do { m = try await model() } catch { return StatementResult(serverError: true) }
+        let chunks = BillStatement.input(statementText, room: m.room)
+        guard !chunks.isEmpty else { return StatementResult() }
+        var payments: [BillStatement.Payment] = []
+        for chunk in chunks {
+            let raw: String
+            do { raw = try await m.ask(BillStatement.read, chunk) } catch { return StatementResult(serverError: true) }
+            payments += BillStatement.parse(raw, statementText: statementText)
+        }
+        let today = Day(now(), zone)
+        let cases = BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today)
+        return StatementResult(matches: BillStatement.match(payments, cases: cases))
+    }
+
+    /// Marks confirmed statement `matches` as paid with `how = statement`. Returns inserted entry ids for Undo.
+    @discardableResult func applyStatementMatches(_ id: UUID, matches: [BillStatement.Match]) -> [Int] {
+        guard !matches.isEmpty, let f = open(id) else { return [] }
+        let today = Day(now(), zone)
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        let openIds = Set(state.stepCards.map(\.id))
+        var inserted: [Int] = []
+        for m in matches where openIds.contains(m.caseId) {
+            guard let step = state.bills.first(where: { $0.0.id == m.caseId })?.0 else { continue }
+            let paidDay = FolderCheck.date(m.day) ?? today
+            let paidDate = max(Moment(paidDay, 720).date(zone), step.at.addingTimeInterval(0.001))
+            let proof = BillMail.PaidProof(how: BillMail.howStatement, day: paidDay.iso)
+            var done = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: m.quote, mail: 0, at: paidDate, fix: .mine, fixed: now())
+            done.plan = BillMail.writePaid(proof)
+            f.entries.append(done)
+            inserted.append(done.id)
+        }
+        if !inserted.isEmpty { settle(f) }
+        return inserted
     }
 
     /// Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of `BillJoin`: the rows that code decides,
@@ -1140,12 +1242,14 @@ struct FolderWork {
         })
     }
 
-    private func entries(_ id: UUID, _ todo: [Int], _ files: [Int: [String]], _ progress: (Int, Int) -> Void) async throws {
+    private func entries(_ id: UUID, _ todo: [Int], _ files: [Int: [String]], _ progress: (Int, Int) -> Void) async throws -> [BillMail.PaidRead] {
         if store.shopPage(for: id)?.isOrder == true {
             try await orderEntries(id, todo, progress)
-            return
+            return []
         }
         let m = try await model(), system = FolderRead.entries(language), f = try one(id), name = f.shown, zone = zone
+        let isBills = f.isBills
+        var pendingPaid: [BillMail.PaidRead] = []
         // Stays the same for all requests of this reading.
         let known = FolderRead.known(f.entries)
         let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
@@ -1179,7 +1283,8 @@ struct FolderWork {
             let at = now(), f = try one(id)
             let mails = f.mails, known = f.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
-            f.entries += ready.flatMap { id -> [FolderEntry] in
+            var replacedIds = Set<Int>()
+            let newEntries = ready.flatMap { id -> [FolderEntry] in
                 guard let m = byId[id] else { return found[id] ?? [] }
                 let checked = (found[id] ?? []).map { e -> FolderEntry in
                     guard m.isPaper, m.added, e.kind == .money, e.label == "paid" else { return e }
@@ -1190,14 +1295,28 @@ struct FolderWork {
                     out.plan = FolderExpenses.encodeInfo(info)
                     return out
                 }
-                // A paper that is a bill gives its step and account by the rules of the bill card, not by the model's reading.
-                let billed = m.isPaper ? FolderBill.merge(m, checked, FolderBill.read(m.text, today: Day(at, zone))) : checked.filter { $0.kind != .bill }
-                let read = m.isPaper ? FolderPapers.fit(m, billed, mails, known, zone: zone) : Bookings.join(m, billed)
+                // A paper that is a bill (or a mail in Your bills) gives its step and account by the rules of the bill card.
+                if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
+                let readBill = (m.isPaper || isBills) ? FolderBill.read(m.text, today: Day(at, zone)) : nil
+                var localReplaced = Set<Int>()
+                if isBills, m.isPaper, let parentId = m.part, readBill != nil {
+                    for e in known where e.mail == parentId && FolderBill.of(e) != nil && !e.gone {
+                        localReplaced.insert(e.id)
+                        replacedIds.insert(e.id)
+                    }
+                }
+                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, readBill) : checked.filter { $0.kind != .bill }
+                let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
+                let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone) : Bookings.join(m, billed)
                 return read.map { e in
                     guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }
                     var x = e; x.doubt = .compare; return x
                 }
             }.map { e in var e = e; e.id = f.numbered(); return e }
+            if !replacedIds.isEmpty {
+                f.entries.removeAll { replacedIds.contains($0.id) }
+            }
+            f.entries += newEntries
             f.mails = f.mails.map { old in
                 var o = old
                 if ready.contains(o.id) {
@@ -1214,6 +1333,7 @@ struct FolderWork {
             progress(open.count { $0.value == 0 }, todo.count)
         }
         if !lost.isEmpty { throw ToolFault(lost.count == 1 ? "1 mail could not be read." : "\(lost.count) mails could not be read.") }
+        return pendingPaid
     }
 
     /// A step that a later mail asks for again in other words keeps the words that the page showed, when the decision model says it is the same.

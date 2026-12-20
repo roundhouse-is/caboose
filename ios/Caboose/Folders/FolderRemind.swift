@@ -69,6 +69,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var closedOn = ""
     /// Term keys whose cancel row the person kept, so it does not come again for that term.
     var kept: [String] = []
+    /// ISO day (`YYYY-MM-DD`) the person chose as the start of Your bills mail reading. Blank uses 12 months back.
+    var billsSince = ""
 
     private static let most = 40
     private static func newest(_ d: [String: String]) -> [String: String] {
@@ -89,6 +91,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         covered = try c.get(.covered, [])
         closedOn = try c.get(.closedOn, "")
         kept = try c.get(.kept, [])
+        billsSince = try c.get(.billsSince, "")
     }
     init(_ text: String) { self = (try? JSONDecoder().decode(Self.self, from: Data(text.utf8))) ?? Self() }
     var text: String { self == Self() ? "" : (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }

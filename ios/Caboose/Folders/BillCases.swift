@@ -19,6 +19,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var compare: Compare?
     /// "Abrechnungsstelle Nord asks again after you said you paid on Fri 18 Dec." when a paper came after Paid, else blank.
     var again = ""
+    /// How the case was known to be paid (you, mail, statement, paper, debit), or nil when open or plain Done.
+    var paidProof: BillMail.PaidProof?
 }
 
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
@@ -35,7 +37,7 @@ nonisolated enum BillCases {
     private static let soon = 3
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
-    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1) -> BillCase {
+    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1, paidProof: BillMail.PaidProof? = nil) -> BillCase {
         let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
@@ -45,7 +47,8 @@ nonisolated enum BillCases {
         let left = due.map { today.days(to: $0) }
         let state: String, said: String, lamp: BillCase.Lamp
         if !open {
-            (state, said, lamp) = (paidWords(paid, today), paidWords(paid, today), .green)
+            let w = BillMail.paidWords(paidProof, paid: paid, today: today, caseName: name)
+            (state, said, lamp) = (w, w, .green)
         } else if info.kind == BillJoin.collector {
             let w = "With \(info.collector.isEmpty ? "a collector" : info.collector)"; (state, said, lamp) = (w, w, .red)
         } else if info.kind == BillJoin.finalNotice {
@@ -70,7 +73,7 @@ nonisolated enum BillCases {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
         let spoken = ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
-        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo)
+        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo, paidProof: paidProof)
     }
 
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.
@@ -95,7 +98,10 @@ nonisolated enum BillCases {
     static func of(_ state: FolderState, zone: TimeZone, today: Day) -> [BillCase] {
         let open = Set(state.stepCards.map(\.id))
         let bills = state.bills, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
-        let groups = BillJoin.groups(bills)
+        let groups = BillJoin.groups(bills).filter { g in
+            let newest = steps[g.newest.id]!
+            return !(newest.doubt == .new && !newest.sure)
+        }
         func papers(_ g: BillJoin.Group) -> [CasePaper] {
             var n = 0
             return g.items.map { x in
@@ -107,7 +113,9 @@ nonisolated enum BillCases {
         let cases: [BillCase] = groups.map { g in
             let newest = steps[g.newest.id]!, head = g.head.info
             let isOpen = open.contains(newest.id)
-            let paid = isOpen ? nil : paidBy(newest, state).map { Day($0.at, zone) }
+            let paidEntry = isOpen ? nil : paidBy(newest, state)
+            let paidProof = paidEntry.flatMap(BillMail.paidOf)
+            let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? paidEntry.map { Day($0.at, zone) }
             var info = g.newest.info
             if g.items.count > 1 {
                 info.creditor = head.creditor.isEmpty ? head.payee : head.creditor; info.section = head.section; info.how = head.how
@@ -115,11 +123,13 @@ nonisolated enum BillCases {
             }
             let text = state.mails.first { $0.id == newest.mail }?.text ?? ""
             let reminders = g.items.filter { $0.info.kind == BillJoin.reminder }.count
-            var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders)
+            var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
             c.papers = papers(g)
             c.sums = g.items.count > 1 ? BillJoin.sum(g.newest.info, g.items[g.items.count - 2].info)?.message ?? "" : ""
-            if isOpen, let back = g.items.dropLast().lazy.compactMap({ x in paidBy(steps[x.id]!, state).map { Day($0.at, zone) } }).first {
-                c.again = "\(c.name) asks again after you said you paid on \(FolderBill.day(back, today))."
+            if isOpen, let backEntry = g.items.dropLast().lazy.compactMap({ x in paidBy(steps[x.id]!, state) }).first {
+                let backProof = BillMail.paidOf(backEntry)
+                let backDay = backProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? Day(backEntry.at, zone)
+                c.again = BillMail.againWords(c.name, proof: backProof, paid: backDay, today: today)
             }
             return c
         }

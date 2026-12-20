@@ -124,6 +124,8 @@ struct FolderPage: View {
     @State private var screenToken = UUID()
     @State private var whereOpen = false
     @State private var connecting = false
+    @State private var statementPick = false
+    @State private var statementState: StatementUi? = nil
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
@@ -199,7 +201,7 @@ struct FolderPage: View {
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { let old = desk.word(folder) { $0.correct(folder, new) }; back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } } } } }
         .sheet(item: $addRequest) { req in
             if let folder {
-                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day) { msg, undoId in
+                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day, onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil) { msg, undoId in
                     if let undoId {
                         back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
                     } else {
@@ -214,6 +216,24 @@ struct FolderPage: View {
         }
         .sheet(isPresented: $whereOpen) { if let folder { FolderWhereToLook(folder: folder) } }
         .sheet(isPresented: $connecting) { AddMailView() }
+        .sheet(item: $statementState) { st in
+            BillStatementSheet(state: st) { chosen in
+                statementState = nil
+                guard let folder else { return }
+                let ids = desk.work.applyStatementMatches(folder.id, matches: chosen)
+                let msg = ids.count == 1 ? "Marked 1 bill paid" : "Marked \(ids.count) bills paid"
+                back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, ids) } }
+            }
+        }
+        .fileImporter(isPresented: $statementPick, allowedContentTypes: [.pdf, .image, .plainText, .commaSeparatedText]) { result in
+            if case .success(let url) = result, let folder {
+                statementState = .reading
+                Task {
+                    let res = await desk.checkStatement(folder.id, url: url)
+                    statementState = res.serverError ? .serverError : .ready(res.matches)
+                }
+            }
+        }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
@@ -340,6 +360,11 @@ struct FolderPage: View {
         }
     }
     private func appeared() {
+        if let folder, folder.isBills {
+            desk.syncBillsReadStatus(folder.id)
+            if desk.openWhere == folder.id { desk.openWhere = nil; whereOpen = true }
+            if let st = desk.openStatement, st.folder == folder.id { desk.openStatement = nil; statementState = st.state }
+        }
         if let folder, folder.isHealth {
             app.lock.screenShowed(screenToken)
             if app.lock.isLocked(folder) {
@@ -597,7 +622,7 @@ struct FolderPage: View {
         .grounded()
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(Self.top)
+        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }.plainRow().listRowSeparator(.hidden).id(Self.top)
     }
 
     // MARK: What can be done
@@ -652,8 +677,9 @@ struct FolderPage: View {
             },
         ] : []
         let whereChoice: [Choice] = app.mail.all.contains(where: \.read) && f.state == .kept ? [Choice(label: "Where to look", detail: "Turn mailboxes on or off for this folder", icon: "envelope") { whereOpen = true }] : []
+        let statementChoice: [Choice] = f.isBills && f.state == .kept ? [Choice(label: "Check a bank statement", detail: "Read once to mark bills paid; not kept", icon: "doc.text.magnifyingglass") { statementPick = true }] : []
         // The page has Add the trip to your calendar, so the menu does not repeat it; the order is that of Android.
-        return orderChoices + healthMailChoice + whereChoice + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+        return orderChoices + healthMailChoice + whereChoice + statementChoice + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -759,8 +785,8 @@ struct FolderPage: View {
     /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
-            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) } }, ask: { ask(f) }, add: { addRequest = AddRequest(choice: .menu) },
-                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept) })
+            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, ask: { ask(f) }, add: { addRequest = AddRequest(choice: .menu) },
+                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil) })
         } else {
             general(f)
         }
@@ -768,14 +794,15 @@ struct FolderPage: View {
     /// Without a status it draws nothing, and a row of nothing would still be as high as a list row is at the largest text.
     @ViewBuilder private func readLine(_ f: Folder) -> some View {
         if FolderReadStatus.shared.byFolder[f.id] != nil {
-            FolderReadLine(folder: f.id) { label in
+            FolderReadLine(folder: f.id, openWhere: { whereOpen = true }) { label in
                 switch label {
                 case "Try now": desk.look(f.id, asked: true)
                 case "Look further back": Task { await app.shop.findOrders(days: 730, maxMails: 600) }
+                case "Where to look": whereOpen = true
                 default: break
                 }
             }
-            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            .plainRow().listRowSeparator(.hidden)
         }
     }
     private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
@@ -809,9 +836,9 @@ struct FolderPage: View {
             findLabel: findLabel
         )
     }
-    @ViewBuilder private func mailsPart(_ open: Bool) -> some View {
+    @ViewBuilder private func mailsPart(_ open: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
         let threads = Conversations.of(state.inside)
-        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open).plainRow() } } }
+        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open, shortDates: shortDates, mailLine: mailLine).plainRow() } } }
     }
     @ViewBuilder private func general(_ f: Folder) -> some View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
@@ -968,7 +995,7 @@ struct FolderPage: View {
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         paperPart(f, sp)
-        mailsPart(open)
+        mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
@@ -1038,7 +1065,7 @@ struct FolderPage: View {
     }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
+            if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil { fault(f, b) } }
             if let deck = boardingDeck(f), deck.visible {
                 BoardingPassCard(
                     deck: deck,
@@ -1311,9 +1338,9 @@ struct FolderPage: View {
 
     // MARK: Mails
 
-    private func conversation(_ t: Conversation, _ menu: Bool) -> some View {
+    private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
         FolderLine(menu: menu ? "More for the conversation \(t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
-            Button { read(t.latest) } label: { ConversationRow(conversation: t) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+            Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
         }
     }
     private func mail(_ m: FolderMail, _ menu: Bool) -> some View {

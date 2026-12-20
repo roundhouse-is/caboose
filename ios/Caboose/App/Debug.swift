@@ -1251,6 +1251,7 @@ enum Debug {
             if billSeed == "subscriptions_turn" { router.path = [.timetable] }
             return
         }
+        if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
         if billSeed == "yours" || billSeed == "medical" || billSeed == "join" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
@@ -1434,6 +1435,135 @@ enum Debug {
         f.entries = entries
         f.settle(zone)
         try? ctx.save()
+        router.path = [.folder(f.id)]
+    }
+    /// Seeds slice 7 states (`mail`, `mail-slow`, `mail-where`, `statement`, `start-mail`) with invented data only.
+    /// Mailboxes use `.example` domains and status lines use provider names, never email addresses.
+    @MainActor
+    private static func seedMail(_ app: AppModel, router: Router, mode: String) {
+        if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Roundhouse")]; app.settings.out = false }
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        for b in app.mail.all where b.address.hasSuffix(".example") { app.mail.remove(b) }
+        var gBox = Mailbox("lena.hartwig@mail.example", Provider(name: "Gmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "lena.hartwig@mail.example")
+        gBox.read = true; gBox.send = true
+        _ = try? app.mail.keep(gBox, "invented")
+        var pBox = Mailbox("lena@posteo.example", Provider(name: "Posteo", imap: "imap.example.com", smtp: "smtp.example.com"), user: "lena@posteo.example")
+        pBox.read = true; pBox.send = true
+        _ = try? app.mail.keep(pBox, "invented")
+        let kept = app.mail.all.filter { $0.address.hasSuffix(".example") }
+        let gId = kept.first { $0.address == "lena.hartwig@mail.example" }?.id ?? 0
+        let pId = kept.first { $0.address == "lena@posteo.example" }?.id ?? 0
+
+        let ctx = app.store.context, zone = TimeZone.current, today = Day(.now, zone)
+        for old in app.store.everyFolder where old.isBills { ctx.delete(old) }
+        FolderReadStatus.shared.clear()
+        try? ctx.save()
+
+        if mode == "start-mail" {
+            app.folders.start = FolderStart(step: 2, boxes: [], months: 12, bills: true)
+            router.path = [.newFolder]
+            return
+        }
+
+        let f = app.folders.work.startBills(boxes: Set([gId, pId].filter { $0 != 0 }), since: BillMail.sinceDate(today: today).iso)
+        f.checked = .now
+        if mode == "mail-slow" {
+            let cursor = MailCursor(folderId: f.id, boxId: gId, cause: ReadCause.slow.rawValue, nextAt: Date.now.addingTimeInterval(30 * 60), failures: 1)
+            ctx.insert(cursor)
+            FolderReadStatus.shared.set(f.id, ReadStatus(state: .someFailing, cause: .slow, name: "Gmail", time: "18:40", others: "Posteo is read."))
+        } else {
+            FolderReadStatus.shared.set(f.id, ReadStatus(state: .allWell, time: "18:42"))
+        }
+
+        func fmt(_ d: Day) -> String { String(format: "%02d.%02d.%04d", d.day, d.month, d.year) }
+        func encode(_ info: FolderBill.Info) -> String? {
+            let e = JSONEncoder(); e.outputFormatting = .sortedKeys
+            return (try? e.encode(info)).map { String(decoding: $0, as: UTF8.self) }
+        }
+        let iban = "DE89370400440532013000"
+        var mails: [FolderMail] = [], entries: [FolderEntry] = []
+
+        // Case 1: Stromwerk Beispiel paid via creditor confirmation mail.
+        let inv1At = Moment(today.plus(days: -18), 540).date(zone)
+        let inv1Mail = FolderMail(id: f.numbered(), box: gId, uid: 101, messageId: "<inv-100@stromwerk.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Invoice R-100", at: inv1At, text: "Stromwerk Beispiel\nInvoice R-100\nAmount 84.00 EUR\nDue \(fmt(today.plus(days: -2)))\nIBAN: DE89 3704 0044 0532 0130 00", place: .inside, read: true, readAt: inv1At, filed: inv1At)
+        mails.append(inv1Mail)
+        let info1 = FolderBill.Info(payee: "Stromwerk Beispiel", amount: "84.00", currency: "EUR", due: today.plus(days: -2).iso, account: iban, reference: "R-100", section: "subscriptions", how: "model", number: "R-100", join: BillJoin.new)
+        var step1 = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(info1), quote: "Invoice R-100", mail: inv1Mail.id, at: inv1At)
+        step1.yours = true; step1.due = info1.due; step1.plan = encode(info1)
+        entries.append(step1)
+        let rcptDay = today.plus(days: -3)
+        let rcptAt = Moment(rcptDay, 14 * 60 + 15).date(zone)
+        let rcptMail = FolderMail(id: f.numbered(), box: gId, uid: 102, messageId: "<rcpt-100@stromwerk.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Payment received", at: rcptAt, text: "Thank you for your payment of 84.00 EUR received on \(fmt(rcptDay)) for invoice R-100.", place: .inside, read: true, readAt: rcptAt, filed: rcptAt)
+        mails.append(rcptMail)
+        var done1 = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step1.words), quote: "Payment received", mail: rcptMail.id, at: rcptAt)
+        done1.plan = BillMail.writePaid(BillMail.PaidProof(how: BillMail.howMail, who: "Stromwerk Beispiel", day: rcptDay.iso, mail: rcptMail.id))
+        entries.append(done1)
+
+        // Case 2: Funkwelle Mobil paid via shared bank statement.
+        let inv2At = Moment(today.plus(days: -16), 540).date(zone)
+        let inv2Mail = FolderMail(id: f.numbered(), box: pId, uid: 201, messageId: "<inv-99812@funkwelle.example>", sender: "rechnung@funkwelle.example", name: "Funkwelle Mobil", subject: "Invoice RE 99812", at: inv2At, text: "Funkwelle Mobil\nInvoice RE 99812\nAmount 44.99 EUR\nDue \(fmt(today.plus(days: -1)))\nIBAN: DE71 1102 2033 0123 4567 89", place: .inside, read: true, readAt: inv2At, filed: inv2At)
+        mails.append(inv2Mail)
+        let info2 = FolderBill.Info(payee: "Funkwelle Mobil", amount: "44.99", currency: "EUR", due: today.plus(days: -1).iso, account: "DE71110220330123456789", reference: "RE 99812", section: "subscriptions", how: "model", number: "RE 99812", join: BillJoin.new)
+        var step2 = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(info2), quote: "Invoice RE 99812", mail: inv2Mail.id, at: inv2At)
+        step2.yours = true; step2.due = info2.due; step2.plan = encode(info2)
+        entries.append(step2)
+        let stDay = today.plus(days: -4)
+        let stAt = Moment(stDay, 720).date(zone)
+        var done2 = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step2.words), quote: "SEPA Funkwelle Mobil RE 99812 44.99 EUR", mail: 0, message: UUID(), at: stAt, fix: .mine, fixed: stAt)
+        done2.plan = BillMail.writePaid(BillMail.PaidProof(how: BillMail.howStatement, day: stDay.iso))
+        entries.append(done2)
+
+        // Case 3: Reminder after Paid (for "I paid, write to them" and "Not paid after all").
+        let inv3At = Moment(today.plus(days: -30), 540).date(zone)
+        let inv3Mail = FolderMail(id: f.numbered(), box: gId, uid: 301, messageId: "<inv-118@nord.example>", sender: "service@abrechnung-nord.example", name: "Abrechnungsstelle Nord GmbH", subject: "Invoice 2026-118804", at: inv3At, text: "Abrechnungsstelle Nord GmbH\nInvoice 2026-118804\nAmount 187.40 EUR\nIBAN: DE89 3704 0044 0532 0130 00", place: .inside, read: true, readAt: inv3At, filed: inv3At)
+        mails.append(inv3Mail)
+        let info3 = FolderBill.Info(payee: "Abrechnungsstelle Nord GmbH", amount: "187.40", currency: "EUR", due: today.plus(days: -10).iso, account: iban, reference: "2026-118804", section: "medical", how: "model", creditor: "Praxis Dr. Muster", number: "2026-118804", join: BillJoin.new)
+        var step3 = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(info3), quote: "Invoice 2026-118804", mail: inv3Mail.id, at: inv3At)
+        step3.yours = true; step3.due = info3.due; step3.plan = encode(info3)
+        entries.append(step3)
+        let paid3Day = today.plus(days: -6)
+        let paid3At = Moment(paid3Day, 1080).date(zone)
+        var done3 = FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step3.words), quote: "Done", mail: 0, message: UUID(), at: paid3At, fix: .mine, fixed: paid3At)
+        done3.plan = BillMail.writePaid(BillMail.PaidProof(how: BillMail.howYou, day: paid3Day.iso))
+        entries.append(done3)
+        let rem3At = Moment(today.plus(days: -1), 600).date(zone)
+        let rem3Mail = FolderMail(id: f.numbered(), box: gId, uid: 302, messageId: "<rem-118@nord.example>", sender: "service@abrechnung-nord.example", name: "Abrechnungsstelle Nord GmbH", subject: "Payment reminder 2026-118804", at: rem3At, text: "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue \(fmt(today.plus(days: 11)))", place: .inside, read: true, readAt: rem3At, filed: rem3At)
+        mails.append(rem3Mail)
+        let info3r = FolderBill.Info(payee: "Abrechnungsstelle Nord GmbH", amount: "189.90", currency: "EUR", due: today.plus(days: 11).iso, account: iban, reference: "2026-118804", section: "medical", how: "model", creditor: "Praxis Dr. Muster", kind: BillJoin.reminder, word: "Zahlungserinnerung", number: "2026-118804", lines: [.init(label: "claim", amount: "187.40 EUR"), .init(label: "fee", amount: "2.50 EUR")], join: BillJoin.same, into: step3.id, rule: 1)
+        var step3r = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(info3r), quote: "Payment reminder", mail: rem3Mail.id, at: rem3At)
+        step3r.yours = true; step3r.due = info3r.due; step3r.plan = encode(info3r)
+        entries.append(step3r)
+
+        // Case 4: Open bill ready to match on statement sheet.
+        let inv4At = Moment(today.plus(days: -8), 540).date(zone)
+        let inv4Mail = FolderMail(id: f.numbered(), box: pId, uid: 401, messageId: "<inv-2211@kraftraum.example>", sender: "info@kraftraum.example", name: "Kraftraum Studio", subject: "Invoice M-2211", at: inv4At, text: "Kraftraum Studio\nInvoice M-2211\nAmount 29.00 EUR\nDue \(fmt(today.plus(days: 5)))", place: .inside, read: true, readAt: inv4At, filed: inv4At)
+        mails.append(inv4Mail)
+        let info4 = FolderBill.Info(payee: "Kraftraum Studio", amount: "29.00", currency: "EUR", due: today.plus(days: 5).iso, account: iban, reference: "M-2211", section: "subscriptions", how: "model", number: "M-2211", join: BillJoin.new)
+        var step4 = FolderEntry(id: f.numbered(), kind: .step, label: FolderBill.pay, words: FolderBill.words(info4), quote: "Invoice M-2211", mail: inv4Mail.id, at: inv4At)
+        step4.yours = true; step4.due = info4.due; step4.plan = encode(info4)
+        entries.append(step4)
+
+        f.mails = mails
+        f.entries = entries
+        f.settle(zone)
+        try? ctx.save()
+
+        if mode == "mail-where" { app.folders.openWhere = f.id }
+        if mode == "statement" {
+            let dayText = today.plus(days: -2).iso
+            let cases = BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today)
+            let kCase = cases.first { $0.name.contains("Kraftraum") }
+            let pCase = cases.first { $0.name.contains("Muster") }
+            let matches: [BillStatement.Match] = [
+                kCase.map { BillStatement.Match(caseId: $0.id, caseName: $0.name, amount: "29.00 EUR", day: dayText, reference: "M-2211", quote: "SEPA Kraftraum Studio M-2211 29.00 EUR") },
+                pCase.map { BillStatement.Match(caseId: $0.id, caseName: $0.name, amount: "189.90 EUR", day: dayText, reference: "2026-118804", quote: "SEPA Abrechnungsstelle Nord 2026-118804 189.90 EUR") },
+            ].compactMap(\.self)
+            app.folders.openStatement = (f.id, .ready(matches))
+        }
+        if mode == "statement-reading" { app.folders.openStatement = (f.id, .reading) }
+        if mode == "statement-empty" { app.folders.openStatement = (f.id, .ready([])) }
+        if mode == "statement-error" { app.folders.openStatement = (f.id, .serverError) }
         router.path = [.folder(f.id)]
     }
     /// A page of invented words as a camera takes it, for a seeded scan.

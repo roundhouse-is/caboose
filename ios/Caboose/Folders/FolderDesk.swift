@@ -11,6 +11,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     var place = ""
     /// Your calendar on step 2 of a trip.
     var calendar = false
+    /// The person tapped Your bills on step 1 with at least one mailbox connected.
+    var bills = false
     /// What the person set on the steps, for the trip of the new folder.
     var setup: TripData {
         let town = place.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,6 +34,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     var shoot: UUID?
     /// The paper that the picture taken by `shoot` takes the place of, 0 for none.
     var replacing = 0
+    /// Opens Where to look at once for a seeded folder.
+    var openWhere: UUID?
+    /// Opens the statement review sheet at once for a seeded folder.
+    var openStatement: (folder: UUID, state: StatementUi)?
     /// The last job of each folder. It waits for the one before it, so there is one at a time.
     @ObservationIgnored private var jobs: [UUID: (mark: UUID, task: Task<Void, Never>)] = [:]
     /// What the folders say by themselves goes by this, and the watch over it.
@@ -56,6 +62,9 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.follows = { [app] cases, info in
             guard let q = BillJoin.question(cases) else { return nil }
             return await app.decide([q], BillJoin.state(info), seconds: FolderDesk.wait).odds(BillJoin.asked)
+        }
+        w.billMail = { [app] facts in
+            await app.decide([BillMail.question], BillMail.state(facts), seconds: FolderDesk.wait).odds(BillMail.asked)
         }
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
         w.see = { @MainActor [app] in app.pageEye() }
@@ -156,12 +165,87 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         start = nil
         return f
     }
-    /// Starts Your bills (or finds the kept one) and clears the guided start.
-    func startBills() -> Folder {
-        let f = work.startBills()
+    /// Starts Your bills (or finds the kept one) and clears the guided start. Mailboxes stay off unless explicitly turned on.
+    func startBills(boxes: Set<Int> = [], since: String = "", photos: Bool = false) -> Folder {
+        let allowed = Set(mailboxes.filter { usable($0) && boxes.contains($0.id) }.map(\.id))
+        let f = work.startBills(boxes: allowed, since: since)
+        if !allowed.isEmpty { look(f.id, asked: true) }
+        if photos { addPaper = f.id }
         carried = nil
         start = nil
         return f
+    }
+
+    /// Updates the one status line for Your bills from its turned-on mailboxes and cursors. Never shows an email address.
+    @MainActor func syncBillsReadStatus(_ id: UUID) {
+        guard let f = app.store.folder(id), f.isBills, f.state == .kept else {
+            FolderReadStatus.shared.clear(id); return
+        }
+        let boxes = f.boxIds
+        if boxes.isEmpty {
+            if f.mails.contains(where: { !$0.isPaper }) { FolderReadStatus.shared.set(id, ReadStatus(state: .noneOn)) }
+            else { FolderReadStatus.shared.clear(id) }
+            return
+        }
+        let allBoxes = app.mail.all
+        let allNames = allBoxes.map { MailName.Box(address: $0.address, provider: $0.provider) }
+        let active = allBoxes.filter { boxes.contains($0.id) }
+        if active.isEmpty { FolderReadStatus.shared.set(id, ReadStatus(state: .noneOn)); return }
+        let rows = (try? app.store.context.fetch(FetchDescriptor<MailCursor>(predicate: #Predicate { $0.folderId == id }))) ?? []
+        let byBox = Dictionary(rows.map { ($0.boxId, $0) }) { a, _ in a }
+        let failing: [(Mailbox, ReadCause, Date?)] = active.compactMap { b in
+            let cur = byBox[b.id]
+            let cause = cur?.causeOrNil() ?? (!usable(b) ? .signedOut : nil)
+            return cause.map { (b, $0, cur?.nextAt) }
+        }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "HH:mm"
+        if failing.isEmpty {
+            if busy[id]?.looking == true { return }
+            FolderReadStatus.shared.set(id, ReadStatus(state: .allWell, time: fmt.string(from: f.checked)))
+            return
+        }
+        let first = failing[0]
+        let firstName = MailName.of(MailName.Box(address: first.0.address, provider: first.0.provider), allNames)
+        let time = fmt.string(from: first.2 ?? .now)
+        let status: ReadStatus
+        if failing.count < active.count {
+            let okNames = active.filter { b in !failing.contains { $0.0.id == b.id } }
+                .map { MailName.of(MailName.Box(address: $0.address, provider: $0.provider), allNames) }
+                .joined(separator: ", ")
+            status = ReadStatus(state: .someFailing, cause: first.1, name: firstName, time: time, others: "\(okNames) is read.")
+        } else if failing.allSatisfy({ $0.1 == first.1 }) {
+            status = ReadStatus(state: .allFailingSame, cause: first.1, time: time)
+        } else {
+            status = ReadStatus(state: .allFailingDifferent, cause: first.1, name: firstName, time: time, more: failing.count - 1)
+        }
+        FolderReadStatus.shared.set(id, status)
+    }
+
+    /// Reads a shared bank statement once in memory without persisting it to disk.
+    func checkStatement(_ id: UUID, url: URL) async -> FolderWork.StatementResult {
+        let leave = url.startAccessingSecurityScopedResource()
+        defer { if leave { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return .init(serverError: true) }
+        let ext = url.pathExtension.lowercased()
+        let text: String
+        if ["txt", "csv"].contains(ext), let s = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+            text = s
+        } else if let kind = FolderFiles.kind(data) {
+            let tmp = FileManager.default.temporaryDirectory.appending(path: "stmt-\(UUID().uuidString).\(ext.isEmpty ? "bin" : ext)")
+            do {
+                try data.write(to: tmp)
+            } catch {
+                return .init(serverError: true)
+            }
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            let words = await FolderFiles.words(tmp, PaperFile(name: tmp.lastPathComponent, kind: kind, size: data.count), eye: app.pageEye())
+            text = words.text
+        } else {
+            text = ""
+        }
+        guard !text.isBlank else { return .init() }
+        return await work.checkStatement(id, text: text)
     }
     /// Your bills, or nil before it is started.
     var bills: Folder? { app.store.folders.first(where: \.isBills) }
@@ -265,6 +349,9 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
     @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
         run(id) { [weak self] w in
+            #if DEBUG
+            if Debug.billSeed != nil, !asked { return "" }
+            #endif
             guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
             let retry = retryState(id).map { ReadRetry.due($0, now: .now, opening: !asked) } ?? false
             guard asked || w.due(f, asked: false) || retry else { return "" }
@@ -306,6 +393,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
             if let away { throw away }
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
+            syncBillsReadStatus(id)
         } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
         stay.end(done: left == nil)
         busy[id] = left
