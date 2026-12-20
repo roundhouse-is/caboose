@@ -500,7 +500,8 @@ class MainActivity : ComponentActivity() {
                     } }
                     tripSeed?.let { mode -> LaunchedEffect(mode, tripTheme) {
                         val id = TripBuild.apply(this@MainActivity, mode, tripTheme)
-                        if (id > 0) ChatNav.openFolder(nav, id)
+                        if (mode == "terms_chat") { chat.open("seed-terms"); goChat() }
+                        else if (id > 0) ChatNav.openFolder(nav, id)
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)

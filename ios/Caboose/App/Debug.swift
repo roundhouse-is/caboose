@@ -638,7 +638,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "terms", "termschat"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -920,6 +920,65 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if navSeed == "tripreceipts" {
             seedTripReceipts(app, router: router)
+            return
+        }
+        if navSeed == "terms" || navSeed == "termschat" {
+            let ctx = app.store.context, zone0 = TimeZone(identifier: "Europe/Oslo")!
+            for f in app.store.everyFolder where f.name == "Nordhavn trip" { ctx.delete(f) }
+            for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] where c.title == "Flight BX412 baggage" { ctx.delete(c) }
+            let f = Folder(name: "Nordhavn trip", at: .now)
+            f.given = "Nordhavn to Sodervik"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f); app.store.number(f)
+            func at(_ iso: String) -> Date { When.date(iso) ?? .now }
+            let confirmationText = "Beispiel Air booking BX412. Economy Light.\nCabin bag: 1 bag, 40 x 30 x 15 cm, 8 kg.\nFree change until 21 Dec 2026, 14:00.\nChanges after 21 Dec 2026: 45.00 EUR.\nRefunds: airport taxes only after cancel.\nFull baggage rules: https://airline.example/baggage-rules\nSeat fee: 0.00 EUR."
+            let seatText = "Seat fee: 14.00 EUR for seat 12A."
+            let passText = "Welcome aboard! Duty-free offers inside. Economy Light. Incheckat bagage / Checked baggage: 1 x 23 kg. Gate closes 15 min before departure."
+            func mail(_ uid: Int, _ sender: String, _ name: String, _ subject: String, _ iso: String, _ text: String, paper: FolderPaper? = nil, part: Int? = nil) -> FolderMail {
+                var m = FolderMail(); m.id = f.numbered(); m.box = 1; m.uid = uid; m.messageId = "<seed-terms-\(uid)@trip.example>"; m.sender = sender; m.name = name; m.subject = subject; m.at = at(iso); m.text = text
+                m.fits = .yes; m.place = .inside; m.read = true; m.readAt = at(iso); m.termsAt = Date.now
+                if let paper { m.paper = paper; m.part = part; m.filed = at(iso) }
+                return m
+            }
+            let confirm = mail(1, "confirmations@airline.example", "Booking confirmation", "Your booking BX412", "2026-11-04T09:00:00Z", confirmationText)
+            let seat = mail(2, "billing@airline.example", "Seat receipt", "Seat receipt", "2026-11-18T10:00:00Z", seatText)
+            let passMail = mail(3, "confirmations@airline.example", "Booking confirmation", "Boarding pass.pdf", "2026-12-19T09:00:00Z", passText, paper: .mail, part: confirm.id)
+            let t4 = at("2026-11-04T09:00:00Z"), t18 = at("2026-11-18T10:00:00Z"), t19 = at("2026-12-19T09:00:00Z")
+            func term(_ source: Int, _ whenAt: Date, _ topic: String, _ label: String, _ summary: String, _ quote: String, detail: [String: String] = [:], link: String = "") -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: quote, mail: source, at: whenAt)
+                e.plan = TermFact(agreementKind: "flight", agreementId: "K7M9P2", parties: "Beispiel Air", topic: topic, effect: TermFact.base, scope: TermFact.agreement, leg: "BX412", label: label, summary: summary, detail: detail, quote: quote, termsLink: link).text
+                return e
+            }
+            var leg = Leg(); leg.type = Leg.flight; leg.number = "BX412"; leg.name = "Beispiel Air"; leg.booking = "K7M9P2"
+            leg.from = TripSpot(name: "Nordhavn", code: "NOR", zone: "Europe/Oslo"); leg.to = TripSpot(name: "Sodervik", code: "SOD", zone: "Europe/Oslo")
+            leg.end = "2026-12-21T16:30"; leg.people = [Rider(name: "Ola Berg")]
+            var flightEntry = FolderEntry(id: f.numbered(), kind: .plan, words: "Flight to Sodervik", value: "2026-12-21T14:00", quote: "Beispiel Air booking BX412. Economy Light.", mail: confirm.id, at: t4)
+            flightEntry.plan = leg.text
+            f.mails = [confirm, seat, passMail]
+            f.entries = [
+                flightEntry,
+                term(confirm.id, t4, "allowance.bag_cabin", "Cabin bag", "1 bag, 40 x 30 x 15 cm, 8 kg", "Cabin bag: 1 bag, 40 x 30 x 15 cm, 8 kg.", link: "https://airline.example/baggage-rules"),
+                term(confirm.id, t4.addingTimeInterval(1), "rights.cancel_free", "Free change", "Change without fee until Mon 21 Dec 2026, 14:00", "Free change until 21 Dec 2026, 14:00.", detail: ["until": "2026-12-21T14:00"]),
+                term(confirm.id, t4.addingTimeInterval(2), "rights.changes", "Changes", "45.00 EUR after Mon 21 Dec", "Changes after 21 Dec 2026: 45.00 EUR.", detail: ["amount": "45.00 EUR"]),
+                term(confirm.id, t4.addingTimeInterval(3), "rights.refunds", "Refunds", "Airport taxes only after cancel", "Refunds: airport taxes only after cancel."),
+                term(confirm.id, t4.addingTimeInterval(4), "price.seat_fee", "Seat fee", "0.00 EUR", "Seat fee: 0.00 EUR.", detail: ["amount": "0.00 EUR"]),
+                term(seat.id, t18, "price.seat_fee", "Seat fee", "14.00 EUR", "Seat fee: 14.00 EUR for seat 12A.", detail: ["amount": "14.00 EUR"]),
+                term(passMail.id, t19, "plan_tier", "Fare", "Economy Light", "Economy Light."),
+                term(passMail.id, t19.addingTimeInterval(1), "allowance.bag_checked", "Checked bag", "1 bag, 23 kg", "Incheckat bagage / Checked baggage: 1 x 23 kg.", detail: ["count": "1", "weight": "23 kg", "language_note": "Shown in English from the Swedish and English line."]),
+                term(passMail.id, t19.addingTimeInterval(2), "deadlines.gate", "Gate closes", "15 min before departure", "Gate closes 15 min before departure."),
+            ]
+            if navSeed == "termschat" {
+                let c = Chat(title: "Flight BX412 baggage", system: "")
+                c.created = .now; c.changed = .now
+                ctx.insert(c)
+                let q = Entry(order: 0, role: .user, text: "Can I bring my games console on flight BX412?")
+                let a = Entry(order: 1, role: .assistant, text: "On flight BX412 you have 1 under-seat bag (40 x 30 x 15 cm, 8 kg, Booking confirmation, 4 Nov) and 1 checked bag (23 kg, Boarding pass.pdf, 19 Dec).\n\n> \"Incheckat bagage / Checked baggage: 1 x 23 kg.\"\n> Boarding pass.pdf, 19 Dec 2026\n\nI did not find any rule about games consoles or electronics in those papers. Your Booking confirmation (4 Nov) refers to airline.example for full baggage rules, which Caboose did not read. Want me to read it?")
+                ctx.insert(q); ctx.insert(a); q.chat = c; a.chat = c
+                try? ctx.save()
+                router.open(c)
+            } else {
+                try? ctx.save()
+                router.path = [.folder(f.id)]
+            }
             return
         }
         // Step 1 of a new folder with the line of the trip, for screens of A trip to. The town is invented, so the geocoder is told it.

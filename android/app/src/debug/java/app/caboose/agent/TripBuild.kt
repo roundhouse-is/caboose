@@ -23,6 +23,7 @@ import app.caboose.folders.Leg
 import app.caboose.folders.ReceiptOffer
 import app.caboose.folders.Rider
 import app.caboose.folders.Spot
+import app.caboose.folders.TermFact
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -317,12 +318,61 @@ object TripBuild {
         return id
     }
 
+    /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
+    private suspend fun terms(ctx: Context, now: Long, withChat: Boolean): Long {
+        val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val stated = app.caboose.folders.TripData(seen = emptyList())
+        fdao.allOnce().filter { it.name == "Nordhavn trip" }.forEach { fdao.drop(it.id) }
+        val id = fdao.insert(Folder(name = "Nordhavn trip", given = "Nordhavn to Sodervik", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text, kind = Folder.TRIP))
+        val confirmationText = "Beispiel Air booking BX412. Economy Light.\nCabin bag: 1 bag, 40 x 30 x 15 cm, 8 kg.\nFree change until 21 Dec 2026, 14:00.\nChanges after 21 Dec 2026: 45.00 EUR.\nRefunds: airport taxes only after cancel.\nFull baggage rules: https://airline.example/baggage-rules\nSeat fee: 0.00 EUR."
+        val seatText = "Seat fee: 14.00 EUR for seat 12A."
+        val passText = "Welcome aboard! Duty-free offers inside. Economy Light. Incheckat bagage / Checked baggage: 1 x 23 kg. Gate closes 15 min before departure."
+        suspend fun mail(uid: Long, sender: String, name: String, subject: String, whenIso: String, text: String, paper: String = "", part: Long = 0): Long =
+            fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid, messageId = "<seed-terms-$uid@trip.example>", sender = sender, senderName = name, subject = subject,
+                at = at(whenIso), text = text, fits = "yes", place = FolderMail.IN, readAt = at(whenIso), filesAt = if (paper.isNotEmpty()) at(whenIso) else 0, paper = paper, part = part, termsAt = now))
+        val confirm = mail(1, "confirmations@airline.example", "Booking confirmation", "Your booking BX412", "2026-11-04T09:00:00Z", confirmationText)
+        val seat = mail(2, "billing@airline.example", "Seat receipt", "Seat receipt", "2026-11-18T10:00:00Z", seatText)
+        val pass = mail(3, "confirmations@airline.example", "Booking confirmation", "Boarding pass.pdf", "2026-12-19T09:00:00Z", passText, paper = FolderMail.ATTACHED, part = confirm)
+        fun term(source: Long, whenMs: Long, topic: String, label: String, summary: String, quote: String, detail: Map<String, String> = emptyMap(), link: String = "") =
+            FolderEntry(folderId = id, kind = TermFact.KIND, label = label, words = label, value = summary, quote = quote, source = FolderEntry.MAIL, sourceId = source, at = whenMs,
+                plan = TermFact(agreement_kind = "flight", agreement_id = "K7M9P2", parties = "Beispiel Air", topic = topic, effect = TermFact.BASE, scope = TermFact.AGREEMENT, leg = "BX412",
+                    label = label, summary = summary, detail = detail, quote = quote, terms_link = link).text())
+        val t4 = at("2026-11-04T09:00:00Z"); val t18 = at("2026-11-18T10:00:00Z"); val t19 = at("2026-12-19T09:00:00Z")
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = confirm, kind = Leg.KIND, words = "Flight to Sodervik", value = "2026-12-21T14:00",
+                quote = "Beispiel Air booking BX412. Economy Light.", at = t4,
+                plan = Leg(type = Leg.FLIGHT, number = "BX412", name = "Beispiel Air", booking = "K7M9P2", from = Spot("Nordhavn", "NOR", zone = "Europe/Oslo"), to = Spot("Sodervik", "SOD", zone = "Europe/Oslo"),
+                    end = "2026-12-21T16:30", people = listOf(app.caboose.folders.Rider("Ola Berg"))).text),
+            term(confirm, t4, "allowance.bag_cabin", "Cabin bag", "1 bag, 40 x 30 x 15 cm, 8 kg", "Cabin bag: 1 bag, 40 x 30 x 15 cm, 8 kg.", link = "https://airline.example/baggage-rules"),
+            term(confirm, t4 + 1, "rights.cancel_free", "Free change", "Change without fee until Mon 21 Dec 2026, 14:00", "Free change until 21 Dec 2026, 14:00.", detail = mapOf("until" to "2026-12-21T14:00")),
+            term(confirm, t4 + 2, "rights.changes", "Changes", "45.00 EUR after Mon 21 Dec", "Changes after 21 Dec 2026: 45.00 EUR.", detail = mapOf("amount" to "45.00 EUR")),
+            term(confirm, t4 + 3, "rights.refunds", "Refunds", "Airport taxes only after cancel", "Refunds: airport taxes only after cancel."),
+            term(confirm, t4 + 4, "price.seat_fee", "Seat fee", "0.00 EUR", "Seat fee: 0.00 EUR.", detail = mapOf("amount" to "0.00 EUR")),
+            term(seat, t18, "price.seat_fee", "Seat fee", "14.00 EUR", "Seat fee: 14.00 EUR for seat 12A.", detail = mapOf("amount" to "14.00 EUR")),
+            term(pass, t19, "plan_tier", "Fare", "Economy Light", "Economy Light."),
+            term(pass, t19 + 1, "allowance.bag_checked", "Checked bag", "1 bag, 23 kg", "Incheckat bagage / Checked baggage: 1 x 23 kg.",
+                detail = mapOf("count" to "1", "weight" to "23 kg", "language_note" to "Shown in English from the Swedish and English line.")),
+            term(pass, t19 + 2, "deadlines.gate", "Gate closes", "15 min before departure", "Gate closes 15 min before departure."),
+        ))
+        if (withChat) {
+            val cid = "seed-terms"; dao.deleteMessages(cid); dao.deleteConversation(cid)
+            dao.upsert(app.caboose.data.Conversation(cid, "Flight BX412 baggage", now, now))
+            dao.insert(app.caboose.data.Message(conversationId = cid, role = "user", content = "Can I bring my games console on flight BX412?", createdAt = now))
+            val answer = "On flight BX412 you have 1 under-seat bag (40 x 30 x 15 cm, 8 kg, Booking confirmation, 4 Nov) and 1 checked bag (23 kg, Boarding pass.pdf, 19 Dec).\n\n" +
+                "> \"Incheckat bagage / Checked baggage: 1 x 23 kg.\"\n> Boarding pass.pdf, 19 Dec 2026\n\n" +
+                "I did not find any rule about games consoles or electronics in those papers. Your Booking confirmation (4 Nov) refers to airline.example for full baggage rules, which Caboose did not read. Want me to read it?"
+            dao.insert(app.caboose.data.Message(conversationId = cid, role = "assistant", content = answer, createdAt = now + 1000, model = "small-9b"))
+        }
+        return id
+    }
+
     fun read(intent: Intent): Pair<String, String?>? {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, "terms", "terms_chat")
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -344,6 +394,7 @@ object TripBuild {
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
+        if (mode == "terms" || mode == "terms_chat") return@runBlocking terms(ctx, now, withChat = mode == "terms_chat")
         if (mode == "frame") return@runBlocking frame(ctx, now)
         if (mode == "known") {
             // The person said Not sure yet, and the bookings now give the days, so the card comes back once.
