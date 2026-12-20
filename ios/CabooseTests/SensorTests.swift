@@ -23,9 +23,10 @@ import Testing
         #expect(Sensor.addAt == 0.8)
         #expect(Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.79]), ["a"]).isEmpty && Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.8]), ["a"]) == ["a"])
     }
-    @Test func everyOfferedToolIsAskedAboutAtASmallWindow() {
-        let kit = ToolKit(Tools.all, Budget.of(window: 8_192)), asked = Set(kit.missing.map(\.name)), carried = Set(kit.tools.map(\.name))
-        #expect(asked.count > 24 && Tools.all.allSatisfy { asked.contains($0.name) || carried.contains($0.name) })
+    @Test func aMailboxLateInALongListIsStillAskedAbout() {
+        // At 16k, 25 of the 41 tools of the app and the mail are missing, more than the 24 that were once asked about; the mail comes last.
+        let k = ToolKit(Tools.all + MailTools.all, Budget.of(window: 16_384)), asked = k.missing.map(\.name)
+        #expect(asked.count > 24 && MailTools.names.contains(asked.last ?? "") && asked.contains(MailTools.search))
     }
     @Test func onlyWhatIsMissingAndFitsIsAskedAbout() {
         let full = Budget.of(window: 131_072), small = Budget.of(window: 8_192), few = Array(Tools.all.prefix(8)), more = (1...6).map { tool("x__\($0)") }

@@ -33,6 +33,7 @@ class SensorTest {
     @Test fun candidatesSkipPlannedToolsAndAreNeverCapped() {
         val many = (1..60).map { tool("t$it") }
         assertEquals(60, Sensor.candidates(many, emptyList()).size)
+        assertEquals("t60", Sensor.candidates(many, many.take(5)).last().name)
         assertEquals(listOf("t3"), Sensor.candidates(many.take(3), many.take(2)).map { it.name })
     }
     @Test fun aMailboxLateInTheRegistryIsStillAskedAbout() = runTest {
