@@ -1761,9 +1761,10 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
         val folders = LinkedHashSet<AgentEvent.Offer>()
         val full = StringBuilder(); answering.value = true
         val language = LanguageSoFar { IcuNumbers.language(ctx, it, text) }
-        val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.maker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
-            play = { words, sound -> phase.value = LivePhase.Speaking; saying.value = words; speaker.play(sound.first, sound.second, prefs.value.ttsSpeed) },
-            failed = { if (fault == null) error.value = ReadAloud.why(it, prefs.value.ttsVoice) })
+        val voice = LiveVoice(this, { Speakable.Stream(text) { IcuNumbers.of(ctx, it) } }, WhoSpeaks.streamMaker(prefs, language::of) { e -> if (e is Unreachable) GatewayLink.down(e); if (!stepped) { stepped = true; wait.value = WhoSpeaks.STEPPED_IN } },
+            play = { words, sound -> speaker.play(sound, prefs.value.ttsSpeed) { phase.value = LivePhase.Speaking; saying.value = words } },
+            failed = { if (fault == null) error.value = ReadAloud.why(it, prefs.value.ttsVoice) },
+            close = { it.close() })
         voice.patient = thinksAloud
         val asked = android.os.SystemClock.elapsedRealtime(); wait.value = ""
         try {

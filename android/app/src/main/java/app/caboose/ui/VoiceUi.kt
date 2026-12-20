@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
+import app.caboose.audio.PcmStream
 import app.caboose.audio.ReadAloud
 import app.caboose.audio.Speaker
 import app.caboose.data.ModelJob
@@ -64,13 +65,13 @@ private class Trying(private val scope: CoroutineScope) {
     fun stop() { job?.cancel(); speaker.stop(); id = ""; playing = false }
 
     /** Plays [v], or stops it when it is the one that plays. [make] gets its sound, [wrong] has the words for a fault. */
-    fun hear(v: String, speed: Float, make: suspend () -> Pair<ByteArray, Int>, wrong: (Exception) -> String) {
+    fun hear(v: String, speed: Float, make: suspend () -> PcmStream, wrong: (Exception) -> String) {
         val again = id == v
         stop(); fault = ""
         if (again) return
         id = v
         job = scope.launch {
-            try { val (pcm, rate) = make(); playing = true; speaker.play(pcm, rate, speed)
+            try { val stream = make(); speaker.play(stream, speed) { playing = true }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = wrong(e) }
             if (id == v) { id = ""; playing = false }
         }
@@ -148,7 +149,7 @@ private fun PhoneVoiceList(app: AppVm, s: Settings, phone: List<LocalVoice>, lan
             PickRow(v.id == used, v.name, listOf(v.about, "On this phone").filter { it.isNotEmpty() }.joinToString(" \u00B7 "), trying.state(v.id)) {
                 app.prefs.update { it.copy(phoneVoices = it.phoneVoices + (now to v.id)) }
                 val voice = phone.first { it.id == v.id }
-                trying.hear(v.id, s.ttsSpeed, { PhoneVoice.speech(sample(voice.locale), voice) }) { ReadAloud.why(it, "") }
+                trying.hear(v.id, s.ttsSpeed, { PhoneVoice.speech(sample(voice.locale), voice).let { PcmStream.of(it.first, it.second) } }) { ReadAloud.why(it, "") }
             }
         }
     }
@@ -189,7 +190,7 @@ private fun ServerVoiceList(app: AppVm, s: Settings, trying: Trying) {
     /** Plays [v]. A typed name is kept only once the server has spoken in it. */
     fun hear(v: String, keep: Boolean) = trying.hear(v, s.ttsSpeed, {
         val now = app.prefs.value
-        Rh(now, ModelJob.Tts).speech(SAMPLE, Jobs.use(now, ModelJob.Tts)?.model.orEmpty(), v).also { if (keep) { app.prefs.update { it.copy(ttsVoice = v) }; typed = "" } }
+        Rh(now, ModelJob.Tts).speechStream(SAMPLE, Jobs.use(now, ModelJob.Tts)?.model.orEmpty(), v).also { if (keep) { app.prefs.update { it.copy(ttsVoice = v) }; typed = "" } }
     }) { e -> if (e is Unreachable) { GatewayLink.down(e); "" } else ReadAloud.why(e, v).let { if (it == ReadAloud.UNREADABLE) "The server could not speak in the voice ${Voices.name(s, v)}.${if (keep) " Check its name." else ""}" else it } }
 
     Text("For Read aloud, clips and Live. Tap a voice to use it and hear it.", style = T.small, color = C.text2)

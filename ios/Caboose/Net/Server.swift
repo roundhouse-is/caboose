@@ -507,12 +507,49 @@ nonisolated struct Server: ChatBackend, Sendable {
         return picture
     }
 
-    /// 16-bit mono PCM and its sample rate. A voice without a name is left to the server.
-    func speech(_ text: String, model: String, voice: String) async throws -> Sound {
+    /// Opens a 16-bit mono PCM stream and its sample rate. Bounded buffer with task backpressure.
+    func speechStream(_ text: String, model: String, voice: String) async throws -> SpeechStream {
         if model.isEmpty { throw Job.speak.unnamed }
         let who: [JSON.Field] = voice.isEmpty ? [] : [.init("voice", .string(voice))]
-        let (data, http) = try await post(path(.speak), .object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))]), timeout: 120)
-        return (data, http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000)
+        let body = JSON.object([.init("model", .string(model)), .init("input", .string(text))] + who + [.init("response_format", .string("pcm"))])
+        var r = try request(path(.speak), timeout: 120)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data(body.encoded.utf8)
+        let delegate = SpeechDelegate()
+        let outcome: SpeechDelegate.HeadOutcome
+        do {
+            outcome = try await delegate.start(r, on: Self.session)
+        } catch {
+            try Task.checkCancellation()
+            throw ServerError.unreachable.by(name)
+        }
+        switch outcome {
+        case .refused(let http, let data):
+            throw await explained(.refused(http.statusCode, body: data))
+        case .ok(let http):
+            let rate = http.value(forHTTPHeaderField: "x-roundhouse-sample-rate").flatMap(Double.init) ?? 24_000
+            let serverName = name
+            return SpeechStream(rate: rate, next: {
+                do { return try await delegate.next() }
+                catch {
+                    try Task.checkCancellation()
+                    throw ServerError.unreachable.by(serverName)
+                }
+            }, cancel: { delegate.cancel() })
+        }
+    }
+
+    /// 16-bit mono PCM and its sample rate. A voice without a name is left to the server.
+    func speech(_ text: String, model: String, voice: String) async throws -> Sound {
+        let stream = try await speechStream(text, model: model, voice: voice)
+        defer { stream.cancel() }
+        var data = Data()
+        while let chunk = try await stream.next() {
+            try Task.checkCancellation()
+            data.append(chunk)
+        }
+        return (data, stream.rate)
     }
 
     func transcribe(wav: Data, model: String) async throws -> String {
@@ -521,4 +558,209 @@ nonisolated struct Server: ChatBackend, Sendable {
         let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         return (o?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
+}
+
+private nonisolated final class SpeechDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private static let highWater = 64 * 1024
+    private static let lowWater = 32 * 1024
+    private static let maxError = 20_000
+
+    enum HeadOutcome: Sendable {
+        case ok(HTTPURLResponse)
+        case refused(HTTPURLResponse, Data)
+    }
+
+    private let lock = NSLock()
+    private var task: URLSessionDataTask?
+    private var head: CheckedContinuation<HeadOutcome, Error>?
+    private var errorResp: HTTPURLResponse?
+    private var errorBody = Data()
+    private var chunks: [Data] = []
+    private var buffered = 0
+    private var suspended = false
+    private var done = false
+    private var fault: Error?
+    private var waiter: CheckedContinuation<Data?, Error>?
+
+    func start(_ request: URLRequest, on session: URLSession) async throws -> HeadOutcome {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                let t = session.dataTask(with: request)
+                t.delegate = self
+                let go: Bool = lock.withLock {
+                    if done { return false }
+                    task = t
+                    head = c
+                    return true
+                }
+                if go { t.resume() } else { c.resume(throwing: CancellationError()) }
+            }
+        } onCancel: {
+            self.cancel()
+        }
+    }
+
+    func next() async throws -> Data? {
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                var resumeTask: URLSessionDataTask?
+                let immediate: Result<Data?, Error>? = lock.withLock {
+                    if !chunks.isEmpty {
+                        let first = chunks.removeFirst()
+                        buffered -= first.count
+                        if suspended, buffered <= Self.lowWater {
+                            suspended = false
+                            resumeTask = task
+                        }
+                        return .success(first)
+                    }
+                    if done {
+                        let f = fault
+                        fault = nil
+                        return f.map { .failure($0) } ?? .success(nil)
+                    }
+                    waiter = c
+                    return nil
+                }
+                resumeTask?.resume()
+                if let immediate { c.resume(with: immediate) }
+            }
+        } onCancel: {
+            self.cancel()
+        }
+    }
+
+    func cancel() {
+        let (t, h, w): (URLSessionDataTask?, CheckedContinuation<HeadOutcome, Error>?, CheckedContinuation<Data?, Error>?) = lock.withLock {
+            done = true
+            chunks.removeAll()
+            buffered = 0
+            suspended = false
+            defer { task = nil; head = nil; waiter = nil }
+            return (task, head, waiter)
+        }
+        t?.cancel()
+        h?.resume(throwing: CancellationError())
+        w?.resume(throwing: CancellationError())
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let http = response as? HTTPURLResponse else {
+            let h = lock.withLock { done = true; defer { head = nil; task = nil }; return head }
+            completionHandler(.cancel)
+            h?.resume(throwing: ServerError.unreachable)
+            return
+        }
+        if (200..<300).contains(http.statusCode) {
+            let h = lock.withLock {
+                if done { return nil as CheckedContinuation<HeadOutcome, Error>? }
+                defer { head = nil }
+                return head
+            }
+            if let h {
+                h.resume(returning: .ok(http))
+                completionHandler(.allow)
+            } else {
+                completionHandler(.cancel)
+            }
+        } else {
+            let cancelled = lock.withLock {
+                if done { return true }
+                errorResp = http
+                return false
+            }
+            completionHandler(cancelled ? .cancel : .allow)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        var waiterToResume: CheckedContinuation<Data?, Error>?
+        var shouldCancel = false
+        var shouldSuspend = false
+        lock.withLock {
+            if errorResp != nil {
+                let room = Self.maxError - errorBody.count
+                if room > 0 { errorBody.append(data.prefix(room)) }
+                if errorBody.count >= Self.maxError { shouldCancel = true }
+                return
+            }
+            if done { return }
+            if let w = waiter {
+                waiter = nil
+                waiterToResume = w
+            } else {
+                chunks.append(data)
+                buffered += data.count
+                if buffered >= Self.highWater, !suspended {
+                    suspended = true
+                    shouldSuspend = true
+                }
+            }
+        }
+        if shouldCancel { dataTask.cancel() }
+        if shouldSuspend { dataTask.suspend() }
+        waiterToResume?.resume(returning: data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        enum Finish {
+            case headOk(CheckedContinuation<HeadOutcome, Error>, HeadOutcome)
+            case headErr(CheckedContinuation<HeadOutcome, Error>, Error)
+            case body(CheckedContinuation<Data?, Error>, Result<Data?, Error>)
+            case none
+        }
+        let finish: Finish = lock.withLock {
+            self.task = nil
+            if let errHttp = errorResp, let h = head {
+                head = nil
+                done = true
+                return .headOk(h, .refused(errHttp, errorBody))
+            }
+            if let h = head {
+                head = nil
+                done = true
+                return .headErr(h, error ?? ServerError.unreachable)
+            }
+            done = true
+            if let w = waiter {
+                waiter = nil
+                return .body(w, error.map { .failure($0) } ?? .success(nil))
+            }
+            if let error { fault = error }
+            return .none
+        }
+        switch finish {
+        case .headOk(let h, let out): h.resume(returning: out)
+        case .headErr(let h, let err): h.resume(throwing: err)
+        case .body(let w, let res): w.resume(with: res)
+        case .none: break
+        }
+    }
+}
+
+/// A 16-bit mono PCM stream whose bytes arrive as the server makes them.
+/// Calling `cancel()` stops the underlying request from any thread.
+nonisolated final class SpeechStream: @unchecked Sendable {
+    let rate: Double
+    private let pull: @Sendable () async throws -> Data?
+    private let stop: @Sendable () -> Void
+
+    init(rate: Double, next: @escaping @Sendable () async throws -> Data?, cancel: @escaping @Sendable () -> Void) {
+        self.rate = rate
+        self.pull = next
+        self.stop = cancel
+    }
+
+    static func fixed(_ sound: Sound) -> SpeechStream {
+        let box = Mutex<Data?>(sound.pcm)
+        return SpeechStream(
+            rate: sound.rate,
+            next: { box.withLock { defer { $0 = nil }; return $0 } },
+            cancel: { box.withLock { $0 = nil } }
+        )
+    }
+
+    func next() async throws -> Data? { try await pull() }
+    func cancel() { stop() }
 }

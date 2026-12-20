@@ -668,17 +668,62 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
     private val NO_SPEECH = "[BLANK_AUDIO]"
     private val SHUT = listOf("refused", "connection reset", "unexpected end of stream")
 
-    /** Returns 16-bit mono PCM and its sample rate. */
-    suspend fun speech(text: String, model: String, voice: String): Pair<ByteArray, Int> {
+    /** Opens a 16-bit mono PCM stream and its sample rate. Closes the call on error or when the returned stream is closed. */
+    suspend fun speechStream(text: String, model: String, voice: String): app.caboose.audio.PcmStream {
         // At OpenRouter every model has voices of its own, and not every model says which.
         val by = if (sv.service == Service.OpenRouter) voicesOf(model).let { if (voice in it) voice else it.firstOrNull() } else voice
         val body = buildJsonObject { put("model", model); put("input", text); if (by != null) put("voice", by); put("response_format", "pcm") }
         val c = Http.client.newBuilder().readTimeout(2, TimeUnit.MINUTES).build()
-        return send(c, req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))) {
-            if (!it.isSuccessful) fail(it)
-            val rate = it.header("x-roundhouse-sample-rate")?.toIntOrNull() ?: Regex("rate=(\\d+)").find(it.header("Content-Type").orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 24000
-            val bytes = withContext(Dispatchers.IO) { it.body.bytes() }
-            bytes to rate
+        val conn = Connected()
+        val rq = req(ModelJob.Tts).post(body.toString().toRequestBody("application/json".toMediaType()))
+        val call = c.newCall(rq.tag(Connected::class.java, conn).build())
+        val resp = coroutineScope {
+            val got = AtomicBoolean(false)
+            val guard = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { if (!got.get()) call.cancel() }
+            }
+            try { call.await() }
+            catch (e: IOException) { currentCoroutineContext().ensureActive(); throw if (conn.yes) e else unreachable(e) }
+            finally { got.set(true); guard.cancel() }
+        }
+        if (!resp.isSuccessful) {
+            coroutineScope {
+                val done = AtomicBoolean(false)
+                val guard = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { if (!done.get()) call.cancel() }
+                }
+                try { resp.reading { fail(it) } }
+                finally { done.set(true); guard.cancel() }
+            }
+            error("unreachable")
+        }
+        val rate = resp.header("x-roundhouse-sample-rate")?.toIntOrNull()
+            ?: Regex("rate=(\\d+)").find(resp.header("Content-Type").orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+            ?: 24000
+        return app.caboose.audio.PcmStream(
+            rate = rate,
+            source = resp.body.byteStream(),
+            cancel = { c.dispatcher.executorService.execute { call.cancel() } },
+            closeSource = { runCatching { resp.close() } },
+        )
+    }
+
+    /** Returns 16-bit mono PCM and its sample rate. */
+    suspend fun speech(text: String, model: String, voice: String): Pair<ByteArray, Int> = coroutineScope {
+        val stream = speechStream(text, model, voice)
+        val done = AtomicBoolean(false)
+        val guard = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { if (!done.get()) stream.cancel() }
+        }
+        try {
+            val bytes = withContext(Dispatchers.IO) { stream.use { it.readBytes() } }
+            bytes to stream.rate
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            done.set(true); guard.cancel()
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { stream.close() } }
         }
     }
 

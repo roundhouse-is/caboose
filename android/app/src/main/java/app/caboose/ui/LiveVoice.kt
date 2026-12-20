@@ -5,6 +5,7 @@ import app.caboose.audio.Speakable
 import app.caboose.audio.SpeechMaker
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Says an answer in Live while it comes in, sentence by sentence. The answer never waits for the voice: the voice is far slower, and
@@ -13,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 internal class LiveVoice<T>(
     private val scope: CoroutineScope, private val words: () -> Speakable.Stream, private val maker: SpeechMaker<T>,
     private val play: suspend (String, T) -> Unit, private val failed: (Exception) -> Unit,
+    private val close: (T) -> Unit = {},
 ) {
     private val pending = StringBuilder()
     private var line = Line()
@@ -22,15 +24,56 @@ internal class LiveVoice<T>(
     private inner class Line {
         val todo = Channel<String>(Channel.UNLIMITED)
         @Volatile var silent = false
+        private val told = AtomicBoolean(false)
         private val clean = words()
         val job = scope.launch {
-            val sounds = Channel<Pair<String, T>>(2)
-            launch { for ((s, sound) in sounds) play(s, sound) }
+            val sounds = Channel<Pair<String, T>>(1, onUndeliveredElement = { close(it.second) })
+            val producer = coroutineContext[Job]
+            val player = launch {
+                try {
+                    for ((s, sound) in sounds) {
+                        try {
+                            play(s, sound)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            silent = true
+                            if (told.compareAndSet(false, true)) failed(e)
+                            sounds.cancel()
+                            producer?.cancel()
+                            return@launch
+                        } finally {
+                            close(sound)
+                        }
+                    }
+                } finally {
+                    sounds.cancel()
+                }
+            }
             // One failure is told and ends the speech of this turn: the rest would most likely fail too, each after a wait.
             try {
-                for (s in todo) clean.of(s).takeIf { it.isNotEmpty() }?.let { c -> maker.make(c).forEach { sounds.send(spoken(s) to it) } }
+                for (s in todo) clean.of(s).takeIf { it.isNotEmpty() }?.let { c ->
+                    val made = maker.make(c)
+                    for ((i, item) in made.withIndex()) {
+                        try {
+                            sounds.send(spoken(s) to item)
+                        } catch (e: Throwable) {
+                            for (j in i until made.size) close(made[j])
+                            throw e
+                        }
+                    }
+                }
                 maker.check()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { silent = true; failed(e) } finally { sounds.close() }
+                sounds.close()
+                player.join()
+            } catch (e: CancellationException) {
+                sounds.cancel()
+                throw e
+            } catch (e: Exception) {
+                silent = true
+                if (told.compareAndSet(false, true)) failed(e)
+                sounds.cancel()
+            }
         }
     }
 

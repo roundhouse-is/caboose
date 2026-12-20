@@ -18,11 +18,34 @@ extension AppModel {
 
     /// The voice for one answer. `language` says which one a text is in. `steppedIn` hears that the server failed and the iPhone reads the rest.
     func voiceMaker(_ language: @escaping (String) -> String?, steppedIn: @escaping () -> Void) -> SpeechMaker<Sound> {
+        let name = voice
+        return voiceMakerOf(
+            server: { try await self.speak($0, voice: name) },
+            phone: { try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices) },
+            steppedIn: steppedIn
+        )
+    }
+
+    /// The streaming voice for Live. Server speech streams as PCM arrives; iPhone speech wraps its buffer.
+    func voiceStreamMaker(_ language: @escaping (String) -> String?, steppedIn: @escaping () -> Void) -> SpeechMaker<SpeechStream> {
+        let name = voice
+        return voiceMakerOf(
+            server: { try await self.speakStream($0, voice: name) },
+            phone: { .fixed(try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices)) },
+            steppedIn: steppedIn
+        )
+    }
+
+    private func voiceMakerOf<T: Sendable>(
+        server: @escaping @MainActor (String) async throws -> T,
+        phone: @escaping @MainActor (String) async throws -> T,
+        steppedIn: @escaping () -> Void
+    ) -> SpeechMaker<T> {
         let name = voice, order = speakers
-        func ask(_ w: Who) -> @MainActor (String) async throws -> Sound {
+        func ask(_ w: Who) -> @MainActor (String) async throws -> T {
             switch w {
-            case .server: { try await self.speak($0, voice: name) }
-            case .phone: { try await self.phone.speak($0, language: language($0), chosen: self.settings.phoneVoices) }
+            case .server: server
+            case .phone: phone
             case .system: { _ in throw ToolFault("The system recognizer does not speak.") }
             }
         }

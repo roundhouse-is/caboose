@@ -163,53 +163,221 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     }
 }
 
+/// Minimal sink over `AVAudioEngine` + `AVAudioPlayerNode` so streaming playback, buffering and cancellation can be tested deterministically.
+@MainActor protocol SpeechSink: AnyObject {
+    func start(rate: Double, speed: Double) throws
+    func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws
+    func pause()
+    func resume()
+    func stop()
+}
+
+@MainActor private final class EngineSink: SpeechSink {
+    private let engine = AVAudioEngine()
+    private let player = AVAudioPlayerNode()
+    private var format: AVAudioFormat?
+    private var pitch: AVAudioUnitTimePitch?
+    private var running = false
+
+    func start(rate: Double, speed: Double) throws {
+        guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else {
+            throw ToolFault("The sound could not be played.")
+        }
+        format = fmt
+        engine.attach(player)
+        if abs(speed - 1.0) > 0.001 {
+            let tp = AVAudioUnitTimePitch()
+            tp.rate = Float(speed)
+            tp.pitch = 0
+            pitch = tp
+            engine.attach(tp)
+            engine.connect(player, to: tp, format: fmt)
+            engine.connect(tp, to: engine.mainMixerNode, format: fmt)
+        } else {
+            engine.connect(player, to: engine.mainMixerNode, format: fmt)
+        }
+        do { try engine.start() } catch { throw ToolFault("The sound could not be played.") }
+        running = true
+        player.play()
+    }
+
+    func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws {
+        guard let format else { throw ToolFault("The sound could not be played.") }
+        let n = pcm.count / 2
+        guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)), let out = b.floatChannelData?[0] else {
+            onPlayed()
+            return
+        }
+        b.frameLength = AVAudioFrameCount(n)
+        pcm.withUnsafeBytes { raw in
+            for i in 0..<n { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768 }
+        }
+        player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { _ in onPlayed() }
+        if running, !player.isPlaying { player.play() }
+    }
+
+    func pause() { player.pause() }
+    func resume() { if running { player.play() } }
+    func stop() {
+        running = false
+        player.stop()
+        engine.stop()
+    }
+}
+
 @Observable final class Speaker {
+    @MainActor private final class Playback {
+        let stream: SpeechStream
+        let sink: SpeechSink
+        var started = false
+        var stopped = false
+        var finished = false
+        var inFlightBytes = 0
+        var inFlightCount = 0
+        var generation = 0
+        var spaceWaiter: CheckedContinuation<Void, Never>?
+        var drainWaiter: CheckedContinuation<Void, Never>?
+
+        init(stream: SpeechStream, sink: SpeechSink) {
+            self.stream = stream
+            self.sink = sink
+        }
+
+        func wakeSpace() { let w = spaceWaiter; spaceWaiter = nil; w?.resume() }
+        func wakeDrain() { let w = drainWaiter; drainWaiter = nil; w?.resume() }
+
+        func cancel() {
+            stopped = true
+            generation += 1
+            stream.cancel()
+            sink.stop()
+            wakeSpace()
+            wakeDrain()
+        }
+    }
+
     private(set) var level = 0.0
     /// Paused from the Lock Screen, a headset or a call.
     private(set) var held = false
-    @ObservationIgnored private var now: AVAudioPlayer?
+    @ObservationIgnored private let makeSink: @MainActor () -> SpeechSink
+    @ObservationIgnored private var active: Playback?
     @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(makeSink: @escaping @MainActor () -> SpeechSink = { EngineSink() }) {
+        self.makeSink = makeSink
+    }
 
     /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off.
     func play(aloud s: Sound, speed: Double) async throws {
+        try await play(aloud: .fixed(s), speed: speed)
+    }
+
+    func play(aloud stream: SpeechStream, speed: Double, onStart: @escaping @MainActor () -> Void = {}) async throws {
         // Only a stall stops it: a refusal of iOS leaves the sound as it was set, as Remote.listen does.
         do { try await AudioSession.start(.listen) } catch let f as ToolFault { throw f } catch {}
         await going()
         try Task.checkCancellation()
-        try await play(s, speed: speed)
+        try await play(stream, speed: speed, onStart: onStart)
     }
+
     func hold(_ on: Bool) {
         held = on
-        if on { now?.pause() } else { if let now { Remote.listen(); _ = now.play() }; release() }
+        guard let active, active.started else { if !on { release() }; return }
+        if on { active.sink.pause() } else { Remote.listen(); active.sink.resume(); release() }
     }
-    /// Ends a pause without playing on, as when the reading is stopped.
-    func reset() { held = false; release() }
+
+    /// Ends playback or a pause without playing on, as when the reading is stopped.
+    func reset() {
+        held = false
+        active?.cancel()
+        release()
+    }
+
     private func release() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
-    private func going() async { while held, !Task.isCancelled { await withCheckedContinuation { waiting.append($0) } } }
-    private static let meter = Duration.milliseconds(50)
-    /// How long a player may say it is playing without moving: on a busy simulator it stayed in that state for minutes.
-    private static let stall = Duration.seconds(10)
+    private func going(_ stopCheck: (() -> Bool)? = nil) async {
+        while held, !Task.isCancelled, stopCheck?() != true {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { waiting.append($0) }
+            } onCancel: { Task { @MainActor in self.release() } }
+        }
+    }
+
     /// Plays 16-bit mono PCM to its end, or until the task is cancelled.
-    /// The player has the speed and keeps the pitch, because a server may refuse every speed but its own.
     func play(_ s: Sound, speed: Double) async throws {
-        let player = try AVAudioPlayer(data: Wave.wav(s.pcm, rate: s.rate))
-        player.isMeteringEnabled = true; player.enableRate = true; player.rate = Float(speed)
-        guard player.play() else { throw ToolFault("The sound could not be played.") }
-        now = player
-        defer { player.stop(); level = 0; now = nil }
-        // The level moves the ring around the voice. The player has no event for it, so it is read at that pace.
-        var at = player.currentTime, movedAt = ContinuousClock.now
-        while player.isPlaying || held {
-            try await Task.sleep(for: Self.meter)
-            if held {
-                movedAt = .now
-            } else {
-                let nowAt = player.currentTime
-                if abs(nowAt - at) > 0.001 { at = nowAt; movedAt = .now }
-                else if ContinuousClock.now - movedAt >= Self.stall { break }
+        try await play(.fixed(s), speed: speed)
+    }
+
+    /// Plays 16-bit mono PCM as chunks arrive, with a bounded queued byte buffer and clean stop/cancel.
+    func play(_ stream: SpeechStream, speed: Double, onStart: @escaping @MainActor () -> Void = {}) async throws {
+        let maxQueuedBytes = min(max(Int(stream.rate), 16_384), 65_536)
+        let playback = Playback(stream: stream, sink: makeSink())
+        active = playback
+        var carry: UInt8?
+        defer {
+            playback.generation += 1
+            playback.stream.cancel()
+            playback.sink.stop()
+            level = 0
+            if active === playback { active = nil }
+            playback.wakeSpace()
+            playback.wakeDrain()
+        }
+        try await withTaskCancellationHandler {
+            while !Task.isCancelled && !playback.stopped {
+                let raw: Data?
+                do {
+                    raw = try await playback.stream.next()
+                } catch is CancellationError {
+                    if playback.stopped { return }
+                    throw CancellationError()
+                } catch {
+                    if playback.stopped { return }
+                    throw error
+                }
+                guard let raw else { break }
+                if playback.stopped { return }
+                try Task.checkCancellation()
+                var chunk = Data()
+                if let c = carry { chunk.append(c); carry = nil }
+                chunk.append(raw)
+                if chunk.count % 2 == 1 {
+                    carry = chunk.removeLast()
+                }
+                guard !chunk.isEmpty else { continue }
+                if !playback.started {
+                    await going { playback.stopped }
+                    if playback.stopped { return }
+                    try Task.checkCancellation()
+                    try playback.sink.start(rate: stream.rate, speed: speed)
+                    playback.started = true
+                    onStart()
+                }
+                while playback.inFlightBytes >= maxQueuedBytes, playback.inFlightCount > 0, !Task.isCancelled, !playback.stopped {
+                    await withCheckedContinuation { playback.spaceWaiter = $0 }
+                }
+                if playback.stopped { return }
+                try Task.checkCancellation()
+                level = min(1, Wave.loudness(chunk) * 10)
+                let size = chunk.count
+                playback.inFlightBytes += size
+                playback.inFlightCount += 1
+                let g = playback.generation
+                try playback.sink.schedule(chunk) {
+                    Task { @MainActor [weak self] in
+                        guard let self, self.active === playback, playback.generation == g else { return }
+                        playback.inFlightBytes -= size
+                        playback.inFlightCount -= 1
+                        if playback.inFlightBytes < maxQueuedBytes || playback.inFlightCount == 0 { playback.wakeSpace() }
+                        if playback.finished, playback.inFlightCount == 0 { playback.wakeDrain() }
+                    }
+                }
             }
-            player.updateMeters()
-            level = min(1, pow(10, Double(player.averagePower(forChannel: 0)) / 20) * 6)
+            playback.finished = true
+            if playback.started, playback.inFlightCount > 0, !Task.isCancelled, !playback.stopped {
+                await withCheckedContinuation { playback.drainWaiter = $0 }
+            }
+        } onCancel: {
+            Task { @MainActor in playback.cancel() }
         }
     }
 }

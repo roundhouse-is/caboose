@@ -286,12 +286,13 @@ nonisolated enum LiveBack {
     func turn(_ text: String, look seen: Data? = nil) async {
         let name = chat.app.voice, own = chat.app.phone.own
         let language = LanguageSoFar { PhoneVoices.language(of: $0, question: text, own: own) }
-        let voice = LiveVoice(chat.app.voiceMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }, words: {
+        let voice = LiveVoice(chat.app.voiceStreamMaker(language.of) { [unowned self] in if !stepped { stepped = true; note = Who.steppedIn } }, words: {
             Speakable.Stream(before: text) { LocalNumbers.of(PhoneVoices.tell($0, own: own), own: own) }
-        }) { [unowned self] words, sound in
-            phase = .speaking; caption = words
-            try await speaker.play(sound, speed: chat.app.settings.speed)
-        } failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }
+        }, play: { [unowned self] words, sound in
+            try await speaker.play(sound, speed: chat.app.settings.speed) {
+                self.phase = .speaking; self.caption = words
+            }
+        }, failed: { [unowned self] in caption = ""; problem = Speech.why($0, voice: name) }, close: { $0.cancel() })
         voice.patient = thinksAloud
         chat.heard = { voice.add($0) }
         chat.unheard = { [unowned self] in

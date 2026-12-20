@@ -3,7 +3,7 @@ import Foundation
 /// Says an answer in Live while it comes in, sentence by sentence. The answer never waits for the voice: the voice is far slower, and
 /// a tag that says the words so far were thinking has to stop the first of them. See `Thinking`.
 final class LiveVoice<T: Sendable> {
-    private let maker: SpeechMaker<T>, play: (String, T) async throws -> Void, failed: (Error) -> Void
+    private let maker: SpeechMaker<T>, play: (String, T) async throws -> Void, failed: (Error) -> Void, close: (T) -> Void
     private let words: () -> Speakable.Stream
     private var rest = "", clean: Speakable.Stream
     private var queue: AsyncStream<(shown: String, said: String)>.Continuation?
@@ -11,20 +11,22 @@ final class LiveVoice<T: Sendable> {
     /// Speak only once the answer is whole. For a model that has already written its thinking as if it were an answer.
     var patient = false
 
-    init(_ maker: SpeechMaker<T>, words: @escaping () -> Speakable.Stream = { .init() }, play: @escaping (String, T) async throws -> Void, failed: @escaping (Error) -> Void) {
-        self.maker = maker; self.words = words; clean = words(); self.play = play; self.failed = failed
+    init(_ maker: SpeechMaker<T>, words: @escaping () -> Speakable.Stream = { .init() }, play: @escaping (String, T) async throws -> Void, failed: @escaping (Error) -> Void, close: @escaping (T) -> Void = { _ in }) {
+        self.maker = maker; self.words = words; clean = words(); self.play = play; self.failed = failed; self.close = close
         begin(after: nil)
     }
 
     private func begin(after old: Task<Void, Never>?) {
         let (sentences, queue) = AsyncStream<(shown: String, said: String)>.makeStream()
         self.queue = queue; clean = words()
-        line = Task { [maker, play, failed] in
+        line = Task { [maker, play, failed, close] in
             await old?.value
             do {
                 for await (shown, said) in sentences {
-                    for sound in try await maker.make(said) {
-                        try Task.checkCancellation()
+                    let made = try await maker.make(said)
+                    for (i, sound) in made.enumerated() {
+                        if Task.isCancelled { made[i...].forEach(close); throw CancellationError() }
+                        defer { close(sound) }
                         try await play(shown, sound)
                     }
                 }

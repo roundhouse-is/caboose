@@ -533,6 +533,15 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     private var nameless: Set<String> = [] { didSet { save(nameless, "nameless") } }
     var wantsVoice: Bool { nameless.contains(sight(model(.speak), settings.of(.speak))) }
     /// `voice` as it was when the reading began.
+    func speakStream(_ text: String, voice: String) async throws -> SpeechStream {
+        let model = model(.speak), s = settings.of(.speak), at = sight(model, s)
+        do { return try await client(s).speechStream(text, model: model, voice: voice) } catch let e as ServerError where voice.isEmpty && Speech.lacksVoice(e, text) {
+            nameless.insert(at)
+            throw Speech.unnamed
+        }
+    }
+
+    /// `voice` as it was when the reading began.
     func speak(_ text: String, voice: String) async throws -> Sound {
         let model = model(.speak), s = settings.of(.speak), at = sight(model, s)
         do { return try await client(s).speech(text, model: model, voice: voice) } catch let e as ServerError where voice.isEmpty && Speech.lacksVoice(e, text) {

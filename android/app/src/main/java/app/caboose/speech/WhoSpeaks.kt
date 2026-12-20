@@ -3,6 +3,7 @@ package app.caboose.speech
 import app.caboose.agent.Catalog
 import app.caboose.agent.Jobs
 import app.caboose.agent.SavedList
+import app.caboose.audio.PcmStream
 import app.caboose.audio.SpeechMaker
 import app.caboose.data.ModelJob
 import app.caboose.data.Prefs
@@ -27,11 +28,24 @@ object WhoSpeaks {
     const val STEPPED_IN = "Your server could not speak. This phone does for now."
 
     /** The voice for one answer. [language] says which one a text is in. [fell] hears that the server failed and the phone reads the rest. */
-    fun maker(prefs: Prefs, language: suspend (String) -> Locale?, fell: (Exception) -> Unit = {}): SpeechMaker<Pair<ByteArray, Int>> {
+    fun maker(prefs: Prefs, language: suspend (String) -> Locale?, fell: (Exception) -> Unit = {}): SpeechMaker<Pair<ByteArray, Int>> =
+        makerOf(prefs, language, { t, m -> Voices.speech(prefs, t, m) }, { t, l, v -> PhoneVoice.speech(t, l, v) }, fell)
+
+    /** The streaming voice for Live. Server speech streams as PCM arrives; phone speech wraps its buffer. */
+    fun streamMaker(prefs: Prefs, language: suspend (String) -> Locale?, fell: (Exception) -> Unit = {}): SpeechMaker<PcmStream> =
+        makerOf(prefs, language, { t, m -> Voices.speechStream(prefs, t, m) }, { t, l, v -> PhoneVoice.speech(t, l, v).let { PcmStream.of(it.first, it.second) } }, fell)
+
+    private fun <T> makerOf(
+        prefs: Prefs,
+        language: suspend (String) -> Locale?,
+        server: suspend (String, String) -> T,
+        phone: suspend (String, Locale?, Map<String, String>) -> T,
+        fell: (Exception) -> Unit,
+    ): SpeechMaker<T> {
         val s = prefs.value; val order = now(s)
-        fun ask(w: Who): suspend (String) -> Pair<ByteArray, Int> = when (w) {
-            Who.Server -> { t -> Voices.speech(prefs, t, Jobs.use(s, ModelJob.Tts)?.model.orEmpty()) }
-            Who.Phone -> { t -> PhoneVoice.speech(t, language(t), s.phoneVoices) }
+        fun ask(w: Who): suspend (String) -> T = when (w) {
+            Who.Server -> { t -> server(t, Jobs.use(s, ModelJob.Tts)?.model.orEmpty()) }
+            Who.Phone -> { t -> phone(t, language(t), s.phoneVoices) }
             Who.System -> error("The system recognizer does not speak")
         }
         val first = order.firstOrNull() ?: return SpeechMaker("") { throw RhException("Neither your server nor this phone has a voice.") }

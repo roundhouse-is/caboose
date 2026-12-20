@@ -49,6 +49,18 @@ object Voices {
     }
 
     /**
+     * Speech stream in the chosen voice. When the server says it has no such voice, its list is read once more, for the case that it was not
+     * there when the app asked before.
+     */
+    suspend fun speechStream(prefs: Prefs, text: String, model: String): app.caboose.audio.PcmStream {
+        val s = prefs.value; val rh = Rh(s, ModelJob.Tts)
+        return try { rh.speechStream(text, model, s.ttsVoice) } catch (e: RhException) {
+            if (!ReadAloud.aboutVoice(e, s.ttsVoice, text) || !settle(prefs)) throw e
+            rh.speechStream(text, model, prefs.value.ttsVoice)
+        }
+    }
+
+    /**
      * Speech in the chosen voice. When the server says it has no such voice, its list is read once more, for the case that it was not
      * there when the app asked before.
      */

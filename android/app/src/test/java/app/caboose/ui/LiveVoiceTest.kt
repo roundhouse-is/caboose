@@ -37,6 +37,16 @@ class LiveVoiceTest {
         val v = LiveVoice<String>(this, { Speakable.Stream() }, SpeechMaker("v") { throw java.io.IOException("no") }, { _, _ -> }, { told++ })
         v.add("One is here. Two is here. "); v.last(); assertFalse(v.end()); assertEquals(1, told)
     }
+    @Test fun aPlaybackFailureClosesStreamsAndIsToldOnce() = runBlocking {
+        var told = 0
+        val closed = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val v = LiveVoice<String>(this, { Speakable.Stream() }, SpeechMaker("v") { it }, { s, _ ->
+            if (s.startsWith("One")) throw java.io.IOException("dropped")
+        }, { told++ }, { closed += it })
+        v.add("One is here. Two is here. Three is here. "); v.last(); assertFalse(v.end())
+        assertEquals(1, told)
+        assertTrue(closed.contains("One is here."))
+    }
 
     // ---- cards that a model wrote as text ----
 
