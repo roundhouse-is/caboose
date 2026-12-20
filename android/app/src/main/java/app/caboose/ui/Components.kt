@@ -451,8 +451,14 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                     Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {
-                    val bar = C.line
-                    Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
+                    val paper = b.text.trimStart().startsWith("\"")
+                    if (paper) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(4.dp, 8.dp, 8.dp, 4.dp)).background(C.amberBg)) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().background(C.amber))
+                        Text(line(b.text), style = T.body, color = C.text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp).then(stop(b.text)))
+                    } else {
+                        val bar = C.line
+                        Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
+                    }
                 }
                 is Block.Table -> TableBlock(b) { line(it) }
                 is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))

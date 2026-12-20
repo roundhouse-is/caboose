@@ -161,6 +161,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     BackHandler(open != null) { open = null }
     LaunchedEffect(mails.size) { FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; open = it to "" } }
     val state = remember(mails, entries) { FolderState(mails, entries) }
+    val termsResult = remember(mails, entries) { AgreementTerms.of(entries, mails) }
     // Your health, for the visit of a medical bill in Your bills.
     val healthLink by produceState<HealthLink?>(null, read?.kind, entries) {
         value = if (read?.kind != Folder.BILLS) null else dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.let { h ->
@@ -233,6 +234,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     if (sharing && f != null) FolderShare(f, state, files) { sharing = false }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var framing by rememberSaveable { mutableStateOf(false) }
+    var termSource by remember { mutableStateOf<TermsView.Row?>(null) }
+    var termAll by remember { mutableStateOf<AgreementTerms.Agreement?>(null) }
+    var termCompare by remember { mutableStateOf<AgreementTerms.TermConflict?>(null) }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
@@ -452,6 +456,10 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 framing = false
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
+            if (trip != null) termsResult.agreements.forEach { a ->
+                val card = TermsView.card(a, a.kind, today)
+                if (card.count > 0) TermsCardView(card, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { termAll = a }, onAsk = if (closed) null else ({ onAsk(f) }))
+            }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
             if (plan != null && phase != null) TripGaps(plan, phase, today, !closed) { g ->
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(hidden = tripData.hidden + g.key)); if (snack.offerUndo(ctx, "Kept: you have a place for that night.")) FolderDesk.setTrip(ctx, id, old) }
@@ -629,6 +637,25 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     }
     if (!healthLocked) replying?.let { eid ->
         ReplySheet(id, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } }
+    }
+    termSource?.let { row ->
+        val s = row.line.entry.sourceId
+        val m = mails.firstOrNull { it.id == s }
+        val canOpen = s > 0L && m != null && !row.line.mine && row.line.entry.source != FolderEntry.LETTER
+        TermsSourceSheet(row, row.line.fact.agreement_kind.ifEmpty { termAll?.kind ?: "other" }, openLabel = if (m?.isPaper == true) "Open the paper" else "Open the mail",
+            onClose = { termSource = null }, onOpen = if (canOpen) ({ open = s to row.line.entry.quote; termSource = null }) else null)
+    }
+    termAll?.let { a ->
+        val kind = a.kind
+        TermsAllSheet(a, kind, today, onClose = { termAll = null },
+            onRow = { if (it.conflict != null) { termAll = null; termCompare = it.conflict } else { termAll = null; termSource = it } },
+            onCompare = { termAll = null; termCompare = it }, onAsk = if (read?.state == Folder.CLOSED) null else read?.let { folder -> { termAll = null; onAsk(folder) } },
+            onRetry = { mid -> termAll = null; scope.launch { FolderDesk.work(ctx).retryTerms(id, mid) } })
+    }
+    termCompare?.let { c ->
+        TermsCompareSheet(c, onClose = { termCompare = null },
+            onUse = { keep -> termCompare = null; val drop = listOf(c.first, c.second).first { it.entry.id != keep.entry.id }.entry.id; scope.launch { FolderDesk.work(ctx).chooseTerm(id, keep.entry.id, drop) } },
+            onKeepBoth = { termCompare = null; scope.launch { FolderDesk.work(ctx).keepBothTerms(id, c.first.entry.id, c.second.entry.id) } })
     }
     if (!healthLocked) medSheet?.let { sid ->
         val initial = if (sid > 0L) entries.firstOrNull { it.id == sid } else null

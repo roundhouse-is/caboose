@@ -313,6 +313,12 @@ struct MarkdownView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(fill, in: .rect(cornerRadius: 8))
                     .overlay(alignment: .leading) { Rectangle().fill(bar).frame(width: 3).padding(.vertical, 2) }
+            } else if t.trimmingCharacters(in: .whitespaces).hasPrefix("\"") {
+                line(t).fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10).padding(.leading, 14).padding(.trailing, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Ink.amberFill, in: .rect(cornerRadius: 8))
+                    .overlay(alignment: .leading) { Rectangle().fill(Ink.amber).frame(width: 3).padding(.vertical, 2) }
             } else {
                 line(t).foregroundStyle(Ink.soft).padding(.leading, 14).overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 3) }
             }

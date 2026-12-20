@@ -13,6 +13,7 @@ nonisolated enum Ink {
     /// `red` is the colour of the mark and of lamps. What carries words or a sign is filled with `button`.
     static let red = pair(0xE23A22, 0xE23A22), button = pair(0xD6341D, 0xD6341D, 0x9A2010, 0x9A2010), redText = pair(0xFF6A54, 0xB82914, 0xFF9583, 0x8A1C0A), onRed = pair(0xFFFBF2, 0xFFFBF2)
     static let amber = pair(0xF5B21B, 0xA66C00), amberFill = pair(0x382D13, 0xF6E9C9), amberText = pair(0xF5B21B, 0x805300, 0xF5B21B, 0x583900), green = pair(0x3DBE7F, 0x166E47, 0x5FD69A, 0x0D4A2E), greenFill = pair(0x1A2C21, 0xD7E1D4)
+    static let redFill = pair(0x311914, 0xF3D9CE)
     static let coal = pair(0x0C0C0A, 0x0C0C0A)
 
     /// The last two are for Increase Contrast.

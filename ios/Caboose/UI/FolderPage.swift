@@ -69,6 +69,9 @@ struct FolderPage: View {
     @State private var renaming = false
     /// What is right? of a trip is open.
     @State private var framing = false
+    @State private var termSource: TermSourceTarget?
+    @State private var termAll: TermAllTarget?
+    @State private var termCompare: TermCompareTarget?
     /// The events of the calendar inside the days of the trip, read only when the person turned Your calendar on for this folder.
     @State private var tripEvents: [TripEvent] = []
     /// Stops that a booking brought in, with their receipt, until the page is left.
@@ -236,6 +239,34 @@ struct FolderPage: View {
             }
         }
         .sheet(item: $replying) { e in if let folder { FolderReplySheet(folder: folder, entry: e) { back = Back(said: $0, undo: nil) } } }
+        .sheet(item: $termSource) { t in
+            let mail = folder?.mails.first { $0.id == t.row.line.entry.mail }
+            let canOpen = t.row.line.entry.mail > 0 && mail != nil && !t.row.line.mine && !t.row.line.entry.posted
+            TermsSourceSheet(target: t, openLabel: mail?.isPaper == true ? "Open the paper" : "Open the mail",
+                             onOpen: canOpen ? { read(t.row.line.entry) } : nil)
+        }
+        .sheet(item: $termAll) { t in
+            TermsAllSheet(target: t, today: Day(.now, state.zone),
+                          onRow: { row in
+                              DispatchQueue.main.async {
+                                  if let c = row.conflict { termCompare = TermCompareTarget(conflict: c) }
+                                  else { termSource = TermSourceTarget(row: row, kind: t.agreement.kind) }
+                              }
+                          },
+                          onCompare: { c in DispatchQueue.main.async { termCompare = TermCompareTarget(conflict: c) } },
+                          onAsk: folder.map { f in { ask(f) } },
+                          onRetry: { mid in Task { if let f = folder { await desk.work.retryTerms(f.id, mailId: mid); show() } } })
+        }
+        .sheet(item: $termCompare) { t in
+            let c = t.conflict
+            TermsCompareSheet(target: t,
+                onUse: { keep in
+                    guard let f = folder else { return }
+                    let drop = [c.first, c.second].first { $0.entry.id != keep.entry.id }?.entry.id ?? keep.entry.id
+                    desk.word(f) { $0.chooseTerm(f, keep: keep.entry.id, drop: drop) }
+                },
+                onKeepBoth: { if let f = folder { desk.word(f) { $0.keepBothTerms(f, c.first.entry.id, c.second.entry.id) } } })
+        }
         healthSheets(shopSheets(base))
             .safeAreaInset(edge: .bottom) { if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }) } }
             .onAppear(perform: appeared)
@@ -1130,6 +1161,22 @@ struct FolderPage: View {
                     TripFrameSheet(frame: frame, data: f.trip, today: Day(.now, .current)) { d in
                         let old = app.folders.setTrip(f, d)
                         back = Back(said: "Your trip is changed.") { app.folders.setTrip(f, old) }
+                    }
+                }
+            }
+            let terms = AgreementTerms.of(f.entries, mails: f.mails, zone: state.zone)
+            if trip(f) != nil || !terms.agreements.isEmpty {
+                let today = Day(.now, state.zone)
+                ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
+                    let card = TermsView.card(a, kind: a.kind, today: today)
+                    if card.count > 0 {
+                        TermsCardView(card: card,
+                            onRow: { row in
+                                if let c = row.conflict { termCompare = TermCompareTarget(conflict: c) }
+                                else { termSource = TermSourceTarget(row: row, kind: a.kind) }
+                            },
+                            onAll: { termAll = TermAllTarget(agreement: a) },
+                            onAsk: f.state == .kept ? { ask(f) } : nil)
                     }
                 }
             }
