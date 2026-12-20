@@ -42,6 +42,8 @@ struct FolderPaperPart: View {
     var covered: Set<Int> = []
     var bring: FolderDesk.BringState? = nil
     var onBring: (() -> Void)? = nil
+    var findDoctor: ((FolderMail) -> Void)? = nil
+    var findLabel: ((FolderMail) -> String?)? = nil
     @Environment(AppModel.self) private var app
     @State private var row: PaperGroup?
     @State private var asks = false
@@ -108,6 +110,8 @@ struct FolderPaperPart: View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
         let target = g.words ?? g.rows.first { $0.file != nil }
         let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
+        let findTitle: String? = target.flatMap { m -> String? in guard let fn = findLabel else { return nil }; return fn(m) }
+        let showFind = findDoctor != nil && findTitle != nil
         return VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
                 Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said) }
@@ -125,6 +129,13 @@ struct FolderPaperPart: View {
                 }
                 .padding(.trailing, 8)
                 .padding(.bottom, 6)
+            }
+            if showFind, let target, let title = findTitle, let findDoctor {
+                Button(title) { findDoctor(target) }
+                    .buttonStyle(OutlineButton())
+                    .padding(.trailing, 8)
+                    .padding(.bottom, 6)
+                    .accessibilityLabel("\(title): \(title)")
             }
         }
     }

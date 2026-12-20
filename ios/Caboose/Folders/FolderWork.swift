@@ -889,6 +889,26 @@ struct FolderWork {
                 existing.append(entry)
             }
 
+            for ref in checked.referrals {
+                if existing.contains(where: { $0.kind == .person && $0.label == "referral" && $0.mail == mail.id && $0.quote == ref.quote }) {
+                    continue
+                }
+                let entry = FolderEntry(
+                    id: f.numbered(),
+                    kind: .person,
+                    label: "referral",
+                    words: ref.reason,
+                    value: ref.kind,
+                    quote: ref.quote,
+                    mail: mail.id,
+                    at: letterAt,
+                    confirmed: true,
+                    plan: HealthPeople.encode(PersonInfo(code: ref.code))
+                )
+                newEntries.append(entry)
+                existing.append(entry)
+            }
+
             for med in checked.medicines {
                 if existing.contains(where: { $0.kind == .medicine && $0.mail == mail.id && $0.quote == med.quote }) {
                     continue
@@ -1004,6 +1024,95 @@ struct FolderWork {
         settle(f)
         return [old]
     }
+    /// Adds a person by hand to the People part.
+    @discardableResult func addPerson(_ f: Folder, name: String, what: String, phone: String) -> FolderEntry {
+        addTyped(f, FolderEntry(kind: .person, label: "person", words: what.trimmingCharacters(in: .whitespacesAndNewlines), value: name.trimmingCharacters(in: .whitespacesAndNewlines), quote: "Added by you", mail: 0, at: now(), plan: HealthPeople.encode(PersonInfo(phone: phone.trimmingCharacters(in: .whitespacesAndNewlines)))))
+    }
+
+    /// Sets Your GP, Preferred doctor or Pharmacy on a person row.
+    @discardableResult func setPersonRole(_ f: Folder, entryId: Int, role: String) -> [FolderEntry] {
+        var all = f.entries
+        guard let i = all.firstIndex(where: { $0.id == entryId && $0.kind == .person && !$0.gone }) else { return [] }
+        let old = all[i]
+        var info = HealthPeople.parse(old)
+        info.role = role
+        all[i].plan = HealthPeople.encode(info)
+        all[i].fix = .mine
+        all[i].fixed = now()
+        f.entries = all
+        settle(f)
+        return [old]
+    }
+
+    /// Saves the person's insurance answer in the practice entry, once.
+    @discardableResult func savePracticeInsurance(_ f: Folder, insurance: String) -> [FolderEntry] {
+        var all = f.entries
+        let t = now()
+        if let i = all.firstIndex(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
+            let old = all[i]
+            var info = HealthOrders.parsePractice(old)
+            info.insurance = insurance.trimmingCharacters(in: .whitespacesAndNewlines)
+            all[i].plan = HealthOrders.encodePractice(info)
+            all[i].fix = .mine
+            all[i].fixed = t
+            f.entries = all
+            settle(f)
+            return [old]
+        }
+        var info = PracticeInfo()
+        info.insurance = insurance.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entry = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: "", value: "", quote: "", mail: 0, at: t, fix: .mine, fixed: t, plan: HealthOrders.encodePractice(info))
+        f.entries = all + [entry]
+        settle(f)
+        return []
+    }
+
+    /// Adds a candidate card as a read row that goes after 30 days unless kept.
+    @discardableResult func addCandidate(_ f: Folder, _ info: DoctorFind.CandidateInfo, at: Date = .now) -> FolderEntry {
+        let entry = FolderEntry(
+            id: f.numbered(), kind: .candidate,
+            words: [info.kind, info.practice, info.address].filter { !$0.isBlank }.joined(separator: ", "),
+            value: info.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            quote: "", mail: 0, at: at, confirmed: true,
+            plan: DoctorFind.encodeCandidate(info)
+        )
+        f.entries = f.entries + [entry]
+        settle(f)
+        return entry
+    }
+
+    /// Keeps one candidate card as a person in People, and keeps the card from going after 30 days.
+    @discardableResult func keepCandidate(_ f: Folder, entryId: Int) -> [FolderEntry] {
+        var all = f.entries
+        guard let i = all.firstIndex(where: { $0.id == entryId && $0.kind == .candidate && !$0.gone }) else { return [] }
+        let old = all[i]
+        let info = DoctorFind.decodeCandidate(old.plan ?? "")
+        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? old.value.trimmingCharacters(in: .whitespacesAndNewlines) : info.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let exists = all.contains { $0.kind == .person && $0.label != "practice" && $0.label != "patient" && $0.label != "referral" && !$0.gone && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+        if !name.isEmpty, !exists {
+            let what = [info.kind, info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+            let place = [info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+            let person = FolderEntry(id: f.numbered(), kind: .person, label: "doctor", words: what, value: name, quote: "Added by you", mail: 0, at: now(), confirmed: true, fix: .mine, fixed: now(), plan: HealthPeople.encode(PersonInfo(place: place)))
+            all.append(person)
+        }
+        let t = now()
+        all[i].fix = .mine
+        all[i].fixed = t
+        f.entries = all
+        settle(f)
+        return [old]
+    }
+
+    /// Candidate cards older than 30 days go, unless kept.
+    func sweepCandidates(_ f: Folder, now: Date = .now) {
+        let all = f.entries
+        let drop = all.filter { $0.kind == .candidate && !$0.gone && DoctorFind.expired(at: $0.at, now: now, kept: $0.mine) }.map(\.id)
+        if drop.isEmpty { return }
+        let gone = Set(drop)
+        f.entries = all.filter { !gone.contains($0.id) }
+        settle(f)
+    }
+
     static func unread(_ f: Folder) -> [FolderMail] { let all = f.mails; return all.filter { $0.place == .inside && !$0.read && FolderPapers.ready($0, all) }.reversed() }
 
     /// The search cuts long mails short, so each one is fetched once more. When that fails, the copy of the search stays. Gives the names of the

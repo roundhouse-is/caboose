@@ -24,6 +24,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     private(set) var busy: [UUID: Busy] = [:]
     /// The paper that is being read again, if any.
     private(set) var rereading: Int?
+    /// Find a doctor status and last search per health folder.
+    var doctorStates: [UUID: DoctorDesk.Status] = [:]
+    var doctorSpecs: [UUID: DoctorDesk.Spec] = [:]
+    @ObservationIgnored var doctorTasks: [UUID: Task<Void, Never>] = [:]
     /// The folder whose camera opens at once, for a picture that is taken again.
     var shoot: UUID?
     /// The paper that the picture taken by `shoot` takes the place of, 0 for none.

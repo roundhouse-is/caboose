@@ -11,6 +11,8 @@ struct Position {
     var place: (Spot) async -> Place? = { s in await first(within: .seconds(5)) { await Lookup.place(s) } ?? nil }
     /// What has this name. Empty when nothing has, nil when iOS could not look.
     var find: (String) async -> [Target]? = { words in await first(within: .seconds(5)) { await Lookup.find(words) } ?? nil }
+    /// The coordinates of an address the geocoder knows, or nil when it does not.
+    var coords: (String) async -> Spot? = { address in await first(within: .seconds(5)) { await Lookup.coords(address) } ?? nil }
     /// Whether the geocoder finds `word` as a town, region or country by that name. False when it cannot tell.
     var isPlace: (String) async -> Bool = { word in await first(within: .seconds(5)) { await Lookup.isPlace(word) } ?? false }
 }
@@ -128,6 +130,10 @@ private enum Lookup {
         let r = MKLocalSearch.Request()
         r.naturalLanguageQuery = words
         do { return targets(try await MKLocalSearch(request: r).start().mapItems) } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    static func coords(_ address: String) async -> Spot? {
+        guard let all = try? await MKGeocodingRequest(addressString: address)?.mapItems, let first = all.first else { return nil }
+        return Spot(lat: first.location.coordinate.latitude, lon: first.location.coordinate.longitude)
     }
     static func isPlace(_ word: String) async -> Bool {
         guard let all = try? await MKGeocodingRequest(addressString: word)?.mapItems else { return false }

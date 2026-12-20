@@ -20,6 +20,10 @@ nonisolated struct FolderState: Sendable {
     let medicines: [FolderEntry]
     let diagnoses: [FolderEntry]
     let notices: [FolderEntry]
+    /// The folder's people, the practice and patient included; the People part reads this list.
+    let people: [FolderEntry]
+    /// Candidate doctor cards read from Find a doctor.
+    let candidates: [FolderEntry]
     /// Patient name when this health folder is for someone else, or empty for the user's own folder.
     let patient: String
     /// The journey, when the bookings make one.
@@ -36,7 +40,7 @@ nonisolated struct FolderState: Sendable {
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
-        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || (e.kind == .person && e.label == "patient") }
+        func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
         let all = kept.filter { !healthOnly($0) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
         self.mails = mails; self.zone = zone; given = entries; newest = all
@@ -44,6 +48,8 @@ nonisolated struct FolderState: Sendable {
         medicines = kept.filter { $0.kind == .medicine }
         diagnoses = kept.filter { $0.kind == .diagnosis }
         notices = kept.filter { $0.kind == .notice }
+        people = kept.filter { $0.kind == .person && !$0.gone }
+        candidates = kept.filter { $0.kind == .candidate && !$0.gone }
         patient = kept.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
@@ -394,7 +400,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate: return nil
             }
         }
 

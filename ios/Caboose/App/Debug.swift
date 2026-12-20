@@ -174,7 +174,11 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing"]
+        func entry(_ f: Folder, _ kind: FolderEntry.Kind, label: String = "", words: String = "", value: String = "", quote: String = "", mailId: Int = 0, plan: String = "", added: Bool = false) -> FolderEntry {
+            FolderEntry(id: f.numbered(), kind: kind, label: label, words: words, value: value, quote: quote, mail: mailId, at: .now, confirmed: true,
+                        fix: added || mailId == 0 ? .mine : nil, fixed: added || mailId == 0 ? .now : nil, plan: plan)
+        }
+        let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -194,6 +198,62 @@ enum Debug {
             let keptIds = Set(app.mail.all.filter(\.read).map(\.id))
             app.folders.start = FolderStart(boxes: keptIds, healthCard: true, healthStep: 2)
             router.path = [.newFolder]
+        case "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper":
+            let f = makeHealthFolder()
+            var entries: [FolderEntry] = []
+            var practiceInfo = PracticeInfo(); practiceInfo.phone = "0221 5550100"
+            entries.append(entry(f, .person, label: "practice", value: "Praxis Beispiel", plan: HealthOrders.encodePractice(practiceInfo)))
+            var preferred: FolderEntry?
+            if mode != "people-empty" {
+                let (p1orig, p2) = addSamplePapers(f)
+                var p1 = p1orig
+                p1.text = "Praxis Beispiel\nÜberweisung an Dermatologie, Terminservicestelle 123456789012\nDr Lena Beispiel, Hausärztin\nDr Max Muster, Dermatologe\nDr Anna Beispiel, Radiologin"
+                f.mails = f.mails.map { $0.id == p1.id ? p1 : $0 }
+                entries.append(entry(f, .person, label: "doctor", words: "Hausärztin", value: "Dr Lena Beispiel", quote: "Dr Lena Beispiel, Hausärztin", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(role: "gp", phone: "0221 5550100"))))
+                let pref = entry(f, .person, label: "doctor", words: "Dermatologe", value: "Dr Max Muster", quote: "Dr Max Muster, Dermatologe", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(role: "preferred", place: "Hautpraxis Muster, Ringstraße 4")))
+                entries.append(pref); preferred = pref
+                entries.append(entry(f, .person, label: "doctor", words: "Radiologin", value: "Dr Anna Beispiel", quote: "Dr Anna Beispiel, Radiologin", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(place: "Radiologie am Ring"))))
+                entries.append(entry(f, .person, label: "doctor", words: "Apotheke", value: "Apotheke Beispiel", quote: "Added by you", plan: HealthPeople.encode(PersonInfo(role: "pharmacy", place: "Marktplatz 1")), added: true))
+                var away = NoticeInfo(); away.kind = "away"; away.from = "2027-01-04"; away.to = "2027-01-15"; away.doctor = "Dr Max Muster"; away.seen = today.iso
+                let awayText = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da."
+                entries.append(FolderEntry(id: f.numbered(), kind: .notice, label: "away", words: awayText, value: "Dr Max Muster away 4 to 15 Jan", quote: awayText, mail: 0, at: .now, fix: .mine, fixed: .now, plan: HealthOrders.encodeNotice(away)))
+                entries.append(entry(f, .person, label: "referral", words: "Abklärung eines Muttermals", value: "Dermatologie", quote: "Überweisung an Dermatologie, Terminservicestelle 123456789012", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(code: "123456789012"))))
+                var told = f.told; told.health = [p1.id, p2.id]; f.told = told
+            }
+            if mode == "cards" {
+                func pg(_ kind: String = "official", _ host: String, _ facts: [String: String], _ lists: [String: [String]] = [:], _ reviews: DoctorFind.ReviewInfo? = nil, _ themes: [DoctorFind.ThemeInfo] = []) -> DoctorFind.DoctorPageInfo {
+                    DoctorFind.DoctorPageInfo(url: "https://\(host)/", host: host, kind: kind, read: today.iso, ok: true, facts: facts, lists: lists, quotes: [:], reviews: reviews, themes: themes)
+                }
+                var full = DoctorFind.CandidateInfo()
+                full.name = "Dr Lena Haut"; full.kind = "Dermatologin"; full.practice = "Hautpraxis Beispiel"; full.address = "Ringstraße 4, 50667 Köln"
+                full.lat = 50.957; full.lon = 6.96; full.originLat = 50.938; full.originLon = 6.96; full.insurance = "public"; full.read = today.iso; full.registerUrl = "https://116117.example/arzt"
+                full.pages = [
+                    pg("official", "hautpraxis-beispiel.example", ["name": "Dr Lena Haut", "kind": "Dermatologin", "practice": "Hautpraxis Beispiel", "address": "Ringstraße 4, 50667 Köln", "new_patients": "yes", "phone": "0221 5550101", "hours": "Open now until 12:00"], ["insurance": ["public", "private"], "languages": ["German", "English"], "booking": ["online", "phone"]], DoctorFind.ReviewInfo(site: "example-reviews.de", stars: "4.4", of: "5", count: 87, recent: 23), [DoctorFind.ThemeInfo(theme: "waiting", count: 9, quote: "Man wartet lange.")]),
+                    pg("register", "116117.example", ["name": "Dr Lena Haut", "address": "Ringstraße 4, 50667 Köln"], ["insurance": ["public"]]),
+                ]
+                var sparse = DoctorFind.CandidateInfo(); sparse.name = "Dr Max Muster"; sparse.kind = "Hausarzt"; sparse.practice = "Praxis Muster"; sparse.address = "Musterweg 2, 12345 Musterstadt"; sparse.insurance = "public"; sparse.read = today.iso
+                sparse.pages = [pg("official", "praxis-muster.example", ["name": "Dr Max Muster", "kind": "Hausarzt", "practice": "Praxis Muster", "address": "Musterweg 2, 12345 Musterstadt", "phone": "0221 5550199"], ["insurance": ["public"]])]
+                var closed = DoctorFind.CandidateInfo(); closed.name = "Dr Erika Muster"; closed.kind = "Dermatologin"; closed.practice = "Praxis am Markt"; closed.address = "Marktplatz 3, 50667 Köln"; closed.lat = 50.94; closed.lon = 6.96; closed.originLat = 50.938; closed.originLon = 6.96; closed.insurance = "public"; closed.read = today.plus(days: -1).iso; closed.registerUrl = "https://116117.example/arzt"
+                closed.pages = [pg("official", "praxis-markt.example", ["name": "Dr Erika Muster", "kind": "Dermatologin", "practice": "Praxis am Markt", "address": "Marktplatz 3, 50667 Köln", "new_patients": "no", "closed": "21 Dec to 3 Jan", "phone": "0221 5550102"], ["insurance": ["private", "self_pay"], "languages": ["German"], "booking": ["mail"]])]
+                for info in [full, sparse, closed] {
+                    let card = FolderEntry(id: f.numbered(), kind: .candidate, words: [info.kind, info.practice, info.address].filter { !$0.isEmpty }.joined(separator: ", "), value: info.name, quote: "", mail: 0, at: .now, confirmed: true, plan: DoctorFind.encodeCandidate(info))
+                    entries.append(card)
+                }
+            }
+            f.entries = entries
+            f.settle(zone)
+            if mode == "person-add" { Debug.healthOpenSheet = "add-person" }
+            if mode == "role" { Debug.healthOpenSheet = "role" }
+            if mode == "find-start" { Debug.healthOpenSheet = "find" }
+            if mode == "find-referral" { Debug.healthOpenSheet = "find:Dermatologie" }
+            if mode == "find-running" {
+                app.folders.doctorStates[f.id] = DoctorDesk.Status(running: true, done: 1, total: 4, line: "Reading hautsite.example...", spec: DoctorDesk.Spec(kind: "dermatologist", town: "Köln", region: "DE", insurance: "public", depth: 6))
+            }
+            if mode == "no-results" {
+                app.folders.doctorStates[f.id] = DoctorDesk.Status(running: false, noResults: HealthWords.noDoctors("dermatologists", "public"), spec: DoctorDesk.Spec(kind: "dermatologist", town: "Köln", region: "DE", insurance: "public", depth: 6))
+            }
+            _ = preferred
+            router.path = [.folder(f.id)]
         case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine":
             let f = makeHealthFolder()
             populateRich(f)

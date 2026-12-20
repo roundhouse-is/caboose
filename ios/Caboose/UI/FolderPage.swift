@@ -109,6 +109,10 @@ struct FolderPage: View {
     @State private var linkingMedicine: FolderEntry?
     @State private var editingPractice = false
     @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
+    @State private var addingPerson = false
+    @State private var rolePerson: FolderEntry?
+    @State private var findDoctorTarget: FindDoctorTarget?
+    private struct FindDoctorTarget: Identifiable { let id = UUID(); var kind = "" }
     @State private var promptedLock = false
     @State private var addReceipt = false
     @State private var screenToken = UUID()
@@ -272,6 +276,28 @@ struct FolderPage: View {
             .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
             .sheet(item: $orderingMedicine) { orderSheet($0) }
             .sheet(isPresented: $editingPractice) { practiceSheet }
+            .sheet(isPresented: $addingPerson) {
+                if let folder { AddPersonSheet { name, what, phone in
+                    _ = desk.work.addPerson(folder, name: name, what: what, phone: phone)
+                    addingPerson = false
+                    back = Back(said: "Saved", undo: nil)
+                } }
+            }
+            .sheet(item: $rolePerson) { person in
+                if let folder { PersonRoleSheet(person: person) { role in
+                    let old = desk.word(folder) { $0.setPersonRole(folder, entryId: person.id, role: role) }
+                    rolePerson = nil
+                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                } }
+            }
+            .sheet(item: $findDoctorTarget) { target in
+                if let folder {
+                    let info = folder.entries.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
+                    FindDoctorSheet(region: HealthRegion.current, initialKind: target.kind, initialInsurance: info?.insurance ?? "") { spec in
+                        app.folders.findDoctors(folder, spec: spec)
+                    }
+                }
+            }
             .sheet(isPresented: $bringingNotice) { bringNoticeSheet }
             .fileImporter(isPresented: $bringingFiles, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result, let folder {
@@ -312,6 +338,7 @@ struct FolderPage: View {
                 }
             } else {
                 desk.resumeUnreadHealthPapers(folder.id)
+                desk.sweepCandidates(folder)
             }
         }
         #if DEBUG
@@ -338,6 +365,15 @@ struct FolderPage: View {
                     try? await Task.sleep(for: .milliseconds(350))
                     bringingNotice = true
                 }
+            } else if sheet == "add-person" {
+                Task { try? await Task.sleep(for: .milliseconds(350)); addingPerson = true }
+            } else if sheet == "role" {
+                let person = folder.entries.first { $0.kind == .person && HealthPeople.parse($0).role == "preferred" }
+                    ?? folder.entries.first { $0.kind == .person && HealthPeople.parse($0).role == "gp" }
+                if let person { Task { try? await Task.sleep(for: .milliseconds(350)); rolePerson = person } }
+            } else if sheet == "find" || sheet.hasPrefix("find:") {
+                let kind = sheet.hasPrefix("find:") ? String(sheet.dropFirst(5)) : ""
+                Task { try? await Task.sleep(for: .milliseconds(350)); findDoctorTarget = FindDoctorTarget(kind: kind) }
             }
         }
         #endif
@@ -725,7 +761,18 @@ struct FolderPage: View {
         }
     }
     private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
-        FolderPaperPart(
+        let searches = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
+        let canFindHere = f.isHealth && f.state == .kept && searches
+        let referralFor: (FolderMail) -> FolderEntry? = { m in
+            f.entries.first { $0.kind == .person && $0.label == "referral" && !$0.gone && $0.mail == m.id }
+        }
+        let find: ((FolderMail) -> Void)? = canFindHere ? { m in
+            if let ref = referralFor(m) { findDoctorTarget = FindDoctorTarget(kind: ref.value) }
+        } : nil
+        let findLabel: ((FolderMail) -> String?)? = f.isHealth ? { m in
+            referralFor(m).map { HealthWords.findKind($0.value) }
+        } : nil
+        return FolderPaperPart(
             folder: f,
             state: state,
             open: f.state == .kept,
@@ -739,7 +786,9 @@ struct FolderPage: View {
             canExplain: f.isHealth ? { canExplain($0) } : nil,
             covered: f.isHealth ? Set(f.told.covered) : [],
             bring: f.isHealth ? desk.bring[f.id] : nil,
-            onBring: f.isHealth && f.state == .kept ? { startBring() } : nil
+            onBring: f.isHealth && f.state == .kept ? { startBring() } : nil,
+            findDoctor: find,
+            findLabel: findLabel
         )
     }
     @ViewBuilder private func mailsPart(_ open: Bool) -> some View {
@@ -859,6 +908,26 @@ struct FolderPage: View {
                     onRemind: { e in _ = desk.word(f) { $0.remindOffer(f, e) } }
                 )
                 HealthDiagnosesPart(state: state) { selectedDiagnosis = $0 }
+                HealthPeoplePart(
+                    folder: f, state: state, open: open, region: HealthRegion.current,
+                    canSearch: app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true,
+                    onAddPerson: { addingPerson = true },
+                    onRole: { rolePerson = $0 },
+                    onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
+                    onKeep: { e in
+                        let old = desk.word(f) { $0.keepCandidate(f, entryId: e.id) }
+                        back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+                    },
+                    onSearchFurther: { any in
+                        if let spec = app.folders.doctorSpec(f.id) {
+                            let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
+                                insurance: any ? "" : spec.insurance, languages: spec.languages, depth: min(spec.depth * 2, 20),
+                                language: spec.language, nearHere: spec.nearHere)
+                            app.folders.findDoctors(f, spec: next)
+                        }
+                    },
+                    onStopSearch: { app.folders.stopDoctors(f.id) }
+                )
             }
             if tripPlan(f)?.phase.name != TripPhase.after { expenses(f, open) }
             // A folder of papers only looks in no mailbox, so it has no line about mail.
@@ -869,7 +938,7 @@ struct FolderPage: View {
         // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.
         let hideNumbers = trip(f) != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
         let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
-        let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person && $0.label == "practice") }
+        let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person) }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
