@@ -129,18 +129,22 @@ import XCTest
         let deadline = Date.now + patience
         var b: XCUIElement?
         while Date.now < deadline {
-            if let hit = q.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) {
+            if let hit = q.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }) {
                 b = hit
                 break
             }
             if q.count > 1 { app.swipeUp() }
             _ = q.firstMatch.waitForExistence(timeout: 0.5)
         }
-        let target = b ?? q.allElementsBoundByIndex.last ?? q.firstMatch
-        XCTAssert(target.exists && target.isHittable, "Sheet Done is not on the screen", file: file, line: line)
+        let target = b ?? q.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 }) ?? q.firstMatch
+        XCTAssert(target.exists && target.frame.width > 1 && target.frame.height > 1 && target.isHittable, "Sheet Done is not on the screen", file: file, line: line)
         target.tap()
-        let settingsDone = app.buttons["Done"].firstMatch
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: settingsDone)], timeout: patience), .completed, "Settings did not return", file: file, line: line)
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                self.app.navigationBars.buttons.matching(NSPredicate(format: "label == 'Done'")).allElementsBoundByIndex.contains { $0.exists && $0.frame.width > 1 && $0.frame.height > 1 && $0.isHittable }
+            }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: patience), .completed, "Settings did not return", file: file, line: line)
     }
     /// The address input on Add an account (matches either textView when vertical-wrapping or textField).
     var mailAddressField: XCUIElement {
@@ -163,13 +167,17 @@ import XCTest
     func chatMenu(_ name: String) { tapFirst(app.buttons["Chat menu"], until: button(name)); button(name).firstMatch.tap() }
     /// The system asks before it shows the page. The stand-in says yes on that page at once.
     func allowTheBrowser() { allow("Continue") }
-    func openSettings() {
+    func openSettings(_ file: StaticString = #filePath, _ line: UInt = #line) {
         let gear = app.navigationBars.buttons["Settings"].firstMatch
-        if gear.waitForExistence(timeout: 5), gear.isHittable {
-            gear.tap()
-        } else {
-            tap("Settings")
+        _ = app.navigationBars.buttons.firstMatch.waitForExistence(timeout: patience)
+        for _ in 0..<4 where !gear.exists {
+            let back = app.buttons["BackButton"].firstMatch
+            let target = back.exists && back.isHittable ? back : app.navigationBars.buttons.firstMatch
+            guard target.exists && target.label != "Settings" else { break }
+            target.tap()
+            _ = gear.waitForExistence(timeout: 5)
         }
-        XCTAssert(button("Server").waitForExistence(timeout: patience), "Settings did not open")
+        XCTAssert(gear.waitForExistence(timeout: patience), "Settings is not on the screen", file: file, line: line)
+        tapFirst(gear, until: button("Server"), file, line)
     }
 }

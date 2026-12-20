@@ -30,9 +30,15 @@ final class FilesUITests: ScreenTest {
         app.buttons["More for Packing"].tap(); tap("Delete"); seen("Document deleted")
         XCTAssert(app.buttons["Undo"].waitForNonExistence(timeout: 25))
         app.navigationBars.buttons.firstMatch.tap()
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, memory'")).firstMatch
-        XCTAssert(field.waitForExistence(timeout: patience)); field.tap(); field.typeText("red train")
-        XCTAssert(app.buttons["More for A small red train"].waitForExistence(timeout: patience))
+        let field = app.searchFields["Search chats, files, memory"].firstMatch
+        write("red train", into: field)
+        let more = app.buttons["More for A small red train"].firstMatch
+        if !more.waitForExistence(timeout: 3) {
+            let searchKey = app.keyboards.buttons["Search"].firstMatch
+            if searchKey.exists && searchKey.isHittable { searchKey.tap() }
+            for _ in 0..<8 where !more.exists { app.swipeUp() }
+        }
+        XCTAssert(more.waitForExistence(timeout: patience))
     }
 
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
@@ -47,6 +53,8 @@ final class FilesUITests: ScreenTest {
     /// Two photographed pages are one file whose words go along. Two pictures stand in for the camera, which a simulator does not have.
     func testPagesArePhotographedInTheChat() throws {
         app.launchEnvironment["CABOOSE_CAMERA"] = try [page("Dear parents, the parents' evening is on Thursday, 14 January."), page("Please bring the blue folder.")].joined(separator: ":")
+        // Text-only models so the phone reads both pages on device instead of sending OCR requests ahead of the single chat reply.
+        server.models(StandIn.models.replacing(#","image""#, with: ""))
         server.add(.words("On Thursday, 14 January. Bring the blue folder."))
         open()
         tapFirst(app.buttons["Add to your message"], until: button("Camera"))

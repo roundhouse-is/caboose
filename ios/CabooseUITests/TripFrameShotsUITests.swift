@@ -10,6 +10,7 @@ final class TripFrameShotsUITests: ScreenTest {
     private func run(theme: String, large: Bool) {
         let tag = "\(theme)-\(large ? "largest" : "normal")"
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
+        app.launchEnvironment["CABOOSE_SEED_TRIP_SEEN"] = "new"
         app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
         app.launch()
@@ -42,12 +43,20 @@ final class TripFrameShotsUITests: ScreenTest {
 }
 
 extension ScreenTest {
-    /// Scrolls the page until `el` is whole on the screen, above the home indicator and below the bar.
+    /// Scrolls the page until `el` is whole on the screen, above the footer (Save or home indicator) and below the bar.
     func scrollTo(_ el: XCUIElement, up: Bool = true, _ file: StaticString = #filePath, _ line: UInt = #line) {
         let h = app.windows.firstMatch.frame.height
-        for _ in 0..<24 {
-            if el.exists, el.isHittable, el.frame.maxY < h - 60, el.frame.minY > 130 { return }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.6 : 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.3 : 0.6)))
+        let save = app.buttons["Save"].firstMatch
+        let bottomBound = save.exists && save.frame.minY > 200 ? save.frame.minY - 8 : h - 60
+        let topBound: CGFloat = 130
+        var dragUp = up
+        for _ in 0..<30 {
+            if el.exists {
+                if el.isHittable, el.frame.maxY < bottomBound, el.frame.minY > topBound { return }
+                if el.frame.minY < topBound { dragUp = false }
+                else if el.frame.maxY >= bottomBound { dragUp = true }
+            }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragUp ? 0.65 : 0.25)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragUp ? 0.25 : 0.65)))
         }
         XCTAssert(el.exists && el.isHittable, "\(el) did not come whole on the screen", file: file, line: line)
     }

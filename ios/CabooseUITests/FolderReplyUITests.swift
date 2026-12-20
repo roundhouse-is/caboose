@@ -103,15 +103,48 @@ final class FolderReplyUITests: ScreenTest {
     private func openReply() {
         tapFirst(button("Reply: Let them know"), until: button("Join in Hamburg"))
     }
-    /// Back to the Chats list, and down to its Timetable row: the cards of your turn stand above it and the list makes a row only when it gets there.
+    /// Back to the Chats list, and down to its Timetable row: drags the middle of the screen to avoid the tall bottom bar at AX5.
     private func toChats() {
-        for _ in 0..<8 {
-            let t = button("Timetable")
-            if t.exists && t.isHittable { return }
+        let gear = app.navigationBars.buttons["Settings"].firstMatch
+        for _ in 0..<4 where !gear.exists {
             let b = app.buttons["BackButton"].firstMatch
-            if b.exists && b.isHittable { b.tap(); _ = button("Timetable").waitForExistence(timeout: 2) } else { app.swipeUp() }
+            if b.exists && b.isHittable { b.tap(); _ = gear.waitForExistence(timeout: 2) } else { break }
         }
-        XCTAssert(button("Timetable").waitForExistence(timeout: patience), "Chats is not on the screen")
+        XCTAssert(gear.waitForExistence(timeout: patience), "Chats is not on the screen")
+        let t = button("Timetable")
+        let topBound: CGFloat = 110
+        let bottomBound = app.frame.height - 180
+        for step in 0..<24 {
+            if t.exists {
+                if t.isHittable && t.frame.minY >= topBound && t.frame.maxY <= bottomBound { return }
+                let (from, to) = t.frame.minY < topBound ? (0.35, 0.55) : (0.55, 0.35)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+            } else {
+                let (from, to) = step < 10 ? (0.30, 0.65) : (0.60, 0.30)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+            }
+        }
+        XCTAssert(t.waitForExistence(timeout: patience) && t.isHittable, "Timetable is not on the screen")
+    }
+    /// Reopens New job from Chats, opening All folders when Your turn hides it from the home shelf (Slice 19).
+    private func openNewJob() {
+        let folder = button("New job"), all = button("All folders")
+        for step in 0..<20 {
+            if folder.exists && folder.isHittable { folder.tap(); break }
+            if all.exists && all.isHittable {
+                all.tap()
+                for _ in 0..<12 {
+                    if folder.exists && folder.isHittable { break }
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30)))
+                }
+                XCTAssert(folder.waitForExistence(timeout: patience), "New job is not on the Folders page")
+                folder.tap()
+                break
+            }
+            let (from, to) = step < 10 ? (0.60, 0.30) : (0.30, 0.65)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+        }
+        XCTAssert(app.buttons["Reply: Let them know about onboarding or hardware"].waitForExistence(timeout: patience), "New job did not open")
     }
 
     func testReplyFromTimetableWithTwoOpenSteps() throws {
@@ -129,7 +162,7 @@ final class FolderReplyUITests: ScreenTest {
         shot("reply-timetable-light-normal")
         // Back to the folder and its reply.
         back()
-        tapFirst(button("New job"), until: app.buttons["Reply: Let them know about onboarding or hardware"])
+        openNewJob()
         openReply()
         seen("Send the hardware to Munich"); seen("Something else")
         shot("reply-options-light-normal")
@@ -169,7 +202,7 @@ final class FolderReplyUITests: ScreenTest {
             seen("E-sign the employment contract")
             shot("reply-timetable-\(tag)")
             back()
-            tapFirst(button("New job"), until: app.buttons["Reply: Let them know about onboarding or hardware"])
+            openNewJob()
             openReply()
             shot("reply-options-\(tag)")
             tap("Join in Hamburg"); tap("Write")

@@ -565,7 +565,8 @@ final class FolderUITests: ScreenTest {
         top(); shot("language-\(tag)-folder")
         reach("Pick up the laptop"); shot("language-\(tag)-turn")
         back(); back(); reach("Folders")
-        tap("Settings")
+        openSettings()
+        tap("Your instructions")
         reach("Language"); shot("language-\(tag)-settings")
         tap("Language"); seen("As the iPhone (English)"); shot("language-\(tag)-picker")
     }
@@ -668,12 +669,16 @@ final class FolderUITests: ScreenTest {
         try start(true, [all[0]], more: Array(all.dropFirst()))
         find("Keep this folder").tap()
         seen("Back up the bike computer")
-        // Both numbers stand on top, and a long press on a chip puts it right as the menu of a row does.
-        XCTAssertFalse(app.staticTexts["Numbers and people"].exists, "no number in a list")
-        find("Complaint ID 77810452").press(forDuration: 1)
+        // Per RowKinds, only case/order/booking/tracking sit on top; serial and other stay in Numbers and people.
+        reach("Numbers and people")
+        find("More for Complaint ID 77810452").tap(); tap("Not right")
         seen("What is right?"); tap("Kind"); app.buttons["Case number"].firstMatch.tap(); tap("Save")
+        top()
         XCTAssert(find("Case number 77810452").exists, "the chip says what the person chose")
-        find("Serial number C-30117").press(forDuration: 1)
+        // A long press on a chip on top puts it right as the menu of a row does.
+        find("Case number 77810452").press(forDuration: 1)
+        seen("What is right?"); tap("Cancel")
+        find("More for Serial number C-30117").tap(); tap("Not right")
         seen("What is right?"); tap("Kind"); app.buttons["Other"].firstMatch.tap()
         let field = app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]
         // The cursor goes to the end, so that the old name is taken out before the new one.
@@ -683,17 +688,20 @@ final class FolderUITests: ScreenTest {
         shot("corr-\(tag)-name")
         tap("Save")
         top(); find("Done: Back up the bike computer").tap()
-        seen("You did your part")
+        XCTAssert(button("Done: Back up the bike computer").waitForNonExistence(timeout: patience), "the step is done")
+        XCTAssertFalse(button("Done: ").exists, "no step of the person is open")
         // What is new is told from the second visit on.
-        back(); tap("Laptop repair, Their turn"); seen("You did your part")
+        back(); tap("Laptop repair, Their turn"); seen("Where it stands")
         for m in all.dropFirst() { mail.add(m.raw) }
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
         tap("Look for new mails now")
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch.waitForExistence(timeout: patience), "the new mails are news")
-        top(); seen("You did your part"); shot("corr-\(tag)-top")
-        for chip in ["Complaint ID C-30117", "Case number 77810452"] { XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", chip)).count, 1, "\(chip) on top, once") }
-        XCTAssertFalse(app.staticTexts["Numbers and people"].exists, "no number in a list")
-        reach("Since you last looked"); shot("corr-\(tag)-news")
+        top(); shot("corr-\(tag)-top")
+        XCTAssertFalse(button("Done: ").exists, "the step stays done")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Case number 77810452'")).count, 1, "Case number 77810452 on top, once")
+        reach("Complaint ID")
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'More for Complaint ID C-30117'")).count, 1, "Complaint ID C-30117 in Numbers and people, once")
+        top(); reach("Since you last looked"); shot("corr-\(tag)-news")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Before: Back up the bike computer'")).firstMatch.exists, "a step asked again strikes nothing")
         for v in ["C-30117", "77810452"] { XCTAssertLessThanOrEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for' AND label ENDSWITH %@", v)).count, 1, "\(v) once") }
         for w in ["Customer account", "Case number C-30117", "Serial number", "IDSerial"] { XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", w)).firstMatch.exists, "\(w) is not back") }
