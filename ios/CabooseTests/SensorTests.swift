@@ -14,10 +14,18 @@ import Testing
         #expect(q.map(\.name) == ["needs_tools", "tool:a__x", "tool:b__y"] && q[1].words.count < 260 && q[2].words == #"Is the tool "b__y" needed to answer this message? The tool: Short."#)
     }
     @Test func aToolIsAddedAtTheLimit() {
-        #expect(Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.6, "tool:b": 0.59]), ["a", "b"]) == ["a"])
+        #expect(Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.8, "tool:b": 0.79]), ["a", "b"]) == ["a"])
         #expect(Sensor.wanted(said(["needs_tools": 0.05, "tool:a": 0.99]), ["a"]).isEmpty, "plain chat")
         #expect(Sensor.wanted(said(["tool:a": 0.9]), ["a", "b"]) == ["a"])
         for none in [Scored.silent, .missing] { #expect(Sensor.wanted(none, ["a"]).isEmpty) }
+    }
+    @Test func aYesNeedsPointEight() {
+        #expect(Sensor.addAt == 0.8)
+        #expect(Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.79]), ["a"]).isEmpty && Sensor.wanted(said(["needs_tools": 0.9, "tool:a": 0.8]), ["a"]) == ["a"])
+    }
+    @Test func everyOfferedToolIsAskedAboutAtASmallWindow() {
+        let kit = ToolKit(Tools.all, Budget.of(window: 8_192)), asked = Set(kit.missing.map(\.name)), carried = Set(kit.tools.map(\.name))
+        #expect(asked.count > 24 && Tools.all.allSatisfy { asked.contains($0.name) || carried.contains($0.name) })
     }
     @Test func onlyWhatIsMissingAndFitsIsAskedAbout() {
         let full = Budget.of(window: 131_072), small = Budget.of(window: 8_192), few = Array(Tools.all.prefix(8)), more = (1...6).map { tool("x__\($0)") }
@@ -62,7 +70,7 @@ import Testing
         let b = blocks(s)
         #expect(b.count == 3 && !b[0].contains(#""name":"home__lights_set""#) && b[1].contains(#""name":"home__lights_set""#) && b[1] == b[2])
         #expect(c.chat?.carries == "home__lights_set")
-        #expect(asked(s).count == 3 && asked(s)[0].components(separatedBy: #""tool:home__"#).count == Sensor.most + 1 && !asked(s)[2].contains("tool:home__lights_set"), "only what is still missing is asked about")
+        #expect(asked(s).count == 3 && asked(s)[0].components(separatedBy: #""tool:home__"#).count == 41 + 1 && !asked(s)[2].contains("tool:home__lights_set"), "only what is still missing is asked about")
         // The same question again is not asked about again.
         c.regenerate(); await c.wait()
         #expect(asked(s).count == 3 && blocks(s).last == b[2])

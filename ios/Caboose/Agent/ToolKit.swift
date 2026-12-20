@@ -96,19 +96,6 @@ final class ToolKit {
         if whole { added = servers.map(\.name).filter { !extra.contains($0) } }
     }
 
-    /// The tools to ask about, at most `Sensor.most`, in their order. Past it each group takes its turn, one tool at a time, so that a group late in
-    /// the list, such as a mailbox, is asked about too.
-    static func asked(_ tools: [Tool]) -> [Tool] {
-        guard tools.count > Sensor.most else { return tools }
-        var queues: [[Tool]] = [], keys: [String] = []
-        for t in tools { let g = family(t); if let i = keys.firstIndex(of: g) { queues[i].append(t) } else { keys.append(g); queues.append([t]) } }
-        var picked = Set<String>(), at = 0
-        while picked.count < Sensor.most { for i in queues.indices where picked.count < Sensor.most && at < queues[i].count { picked.insert(queues[i][at].name) }; at += 1 }
-        return tools.filter { picked.contains($0.name) }
-    }
-    /// A server, the mail, or the app.
-    static func family(_ t: Tool) -> String { !t.server.isEmpty ? t.server : MailTools.names.contains(t.name) ? "Email" : "Caboose" }
-
     /// The tools that a chat starts its turn with.
     static func of(_ all: [Tool], _ budget: Budget, extra: [String], reserve: Int? = nil) -> ToolKit { ToolKit(all, budget, extra: extra, whole: fits(all, budget), reserve: reserve) }
     /// About what the block takes of the window, with what the template adds.

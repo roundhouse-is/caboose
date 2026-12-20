@@ -4,11 +4,11 @@ import Foundation
 /// asks for a tool by itself, see "Measurements" in docs/architecture/context-engine.md. The questions and the limits are those of `Sensor`
 /// on Android. It only ever adds, and what it adds stays in the chat, so the tools of a chat change when one comes and at no other time.
 nonisolated enum Sensor {
-    static let addAt = 0.6
+    /// A yes needs p 0.8 (confidence 0.6): it kept every needed tool at 8k and 32k and cut the others by half or more, see
+    /// "Option 3 and the decision model" in docs/design/small-windows.md.
+    static let addAt = 0.8
     /// Below this the message is plain chat and nothing is added.
     static let needsAt = 0.1
-    /// Each question costs time, so a long list is not asked about in full. `MoreTools` reaches the rest.
-    static let most = 24
     static let seconds = 3.0
     private static let least = 4, needs = "needs_tools"
     private static func name(_ tool: String) -> String { "tool:" + tool }

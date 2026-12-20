@@ -968,7 +968,7 @@ import SwiftData
     /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
     private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget) async {
         guard app.list?.decider != nil, Sensor.worth(asked.text), !sensed.contains(asked.id) else { return }
-        let kit = ToolKit.of(tools, budget, extra: carried), missing = ToolKit.asked(kit.missing)
+        let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
         guard !missing.isEmpty else { return }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools

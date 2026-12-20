@@ -351,12 +351,12 @@ struct ConnRulesTests {
         #expect(qsWithMail.contains { $0.name == Sensor.missingMail })
 
         // Missing or low decider score never triggers even when prompt text mentions email.
-        let low = Scored.of(.obj(("needs_tools", .obj(("noul", .of(0.9)))), (Sensor.missingMail, .obj(("noul", .of(0.59))))))
+        let low = Scored.of(.obj(("needs_tools", .obj(("noul", .of(0.9)))), (Sensor.missingMail, .obj(("noul", .of(0.79))))))
         #expect(!Sensor.wantsMailOffer(low))
         #expect(!Sensor.wantsMailOffer(.missing))
         #expect(!Sensor.wantsMailOffer(.silent))
 
-        let high = Scored.of(.obj(("needs_tools", .obj(("noul", .of(0.9)))), (Sensor.missingMail, .obj(("noul", .of(0.60))))))
+        let high = Scored.of(.obj(("needs_tools", .obj(("noul", .of(0.9)))), (Sensor.missingMail, .obj(("noul", .of(0.80))))))
         #expect(Sensor.wantsMailOffer(high))
 
         let lowNeeds = Scored.of(.obj(("needs_tools", .obj(("noul", .of(0.05)))), (Sensor.missingMail, .obj(("noul", .of(0.95))))))
@@ -370,7 +370,7 @@ struct ConnRulesTests {
 
         // Adding missing:mail to Sensor questions never alters Tools.all or ToolKit selection.
         let kitBefore = ToolKit.of(Tools.all, Budget.of(window: 32_768), extra: [])
-        _ = Sensor.questions(ToolKit.asked(kitBefore.missing).map { ($0.name, $0.description) }, checkMissingMail: true)
+        _ = Sensor.questions(kitBefore.missing.map { ($0.name, $0.description) }, checkMissingMail: true)
         let kitAfter = ToolKit.of(Tools.all, Budget.of(window: 32_768), extra: [])
         #expect(kitBefore.tools.map(\.name) == kitAfter.tools.map(\.name))
     }

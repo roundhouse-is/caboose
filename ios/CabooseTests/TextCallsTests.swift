@@ -45,9 +45,4 @@ import Testing
         #expect(await TextCalls.resolve(WrittenCall(name: "search_emails", arguments: .object([])), tools) { _, _, _ in .missing } == nil)
         #expect(await TextCalls.resolve(WrittenCall(name: "email_search", arguments: .object([])), []) { _, _, _ in .missing } == nil)
     }
-    @Test func aMailboxLateInTheListIsStillAskedAbout() {
-        let server = (1...30).map { i in Tool(name: "x__\(i)", label: "x", icon: "", description: "Does x.", usual: .ask, parameters: [], schema: .obj(("type", .string("object"))), server: "X") { _, _ in "" } }
-        let asked = ToolKit.asked(server + MailTools.all)
-        #expect(asked.count == Sensor.most && asked.contains { $0.name == MailTools.search })
-    }
 }

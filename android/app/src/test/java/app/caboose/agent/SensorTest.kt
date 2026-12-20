@@ -30,9 +30,9 @@ class SensorTest {
         assertEquals(setOf("needs_tools", "tool:a_x", "tool:b_y"), q.keys)
         assertTrue(q.values.all { it.jsonObject["type"]!!.jsonPrimitive.content == "noul" })
     }
-    @Test fun candidatesSkipPlannedToolsAndAreCapped() {
-        val many = (1..30).map { tool("t$it") }
-        assertEquals(Sensor.MAX_CANDIDATES, Sensor.candidates(many, emptyList()).size)
+    @Test fun candidatesSkipPlannedToolsAndAreNeverCapped() {
+        val many = (1..60).map { tool("t$it") }
+        assertEquals(60, Sensor.candidates(many, emptyList()).size)
         assertEquals(listOf("t3"), Sensor.candidates(many.take(3), many.take(2)).map { it.name })
     }
     @Test fun aMailboxLateInTheRegistryIsStillAskedAbout() = runTest {
@@ -40,15 +40,29 @@ class SensorTest {
         // request asks about, and the mail tools come last in the registry.
         val withMail = Builtins.all + app.caboose.mail.MailTools.all + app.caboose.folders.FolderTool.def
         val b = Budget.forCtx(131_072, toolsUnknown = true)
-        assertTrue(withMail.size - planTools(withMail, b).size > Sensor.MAX_CANDIDATES)
+        val rest = withMail.size - planTools(withMail, b).size
+        assertTrue(rest > 24)
         var asked = emptyList<String>()
         val p = Sensor.plan(MemMemo(), Settings(), Fixtures.models(), "c", withMail, listOf("Go over my emails about the laptop repair and get a folder together"), false, b) { _, _, c ->
             asked = c.map { it.name }; Verdict(0.9, c.map { it.name }.filter { it == "email_search" })
         }
-        assertTrue("$asked", "email_search" in asked); assertTrue(asked.size <= Sensor.MAX_CANDIDATES)
+        assertTrue("$asked", "email_search" in asked); assertEquals(rest, asked.size)
         // What a mail search is of no use without comes along, and the folders, which go before any search in the mails.
         val carried = planTools(withMail, b, p.extra).map { it.name }
         assertTrue("$carried", carried.containsAll(listOf("email_search", "email_read", app.caboose.folders.FolderTool.NAME)))
+    }
+    @Test fun everyOfferedToolIsAskedAboutAtASmallWindow() {
+        val b = Budget.forCtx(8_192)
+        val offered = Builtins.all + app.caboose.mail.MailTools.all
+        val asked = Sensor.candidates(offered, planTools(offered, b)).map { it.name }
+        listOf("maps_open", "reminder_add", "research").forEach { assertTrue(it, it in asked) }
+        assertEquals(offered.size - planTools(offered, b).size, asked.size)
+    }
+    @Test fun aYesNeedsPointEight() {
+        assertEquals(0.8, Sensor.ADD_AT, 0.0)
+        val c = listOf(tool("a"))
+        assertEquals(emptyList<String>(), Sensor.verdict(answers("needs_tools" to 0.9, "tool:a" to 0.79), c).add)
+        assertEquals(listOf("a"), Sensor.verdict(answers("needs_tools" to 0.9, "tool:a" to 0.8), c).add)
     }
     @Test fun aToolIsAddedAtTheThreshold() {
         val c = listOf(tool("a"), tool("b"))

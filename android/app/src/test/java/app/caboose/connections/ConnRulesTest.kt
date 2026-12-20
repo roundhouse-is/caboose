@@ -294,7 +294,7 @@ class ConnRulesTest {
         )
         assertFalse(noDecider.needsMail)
 
-        // With a decision model returning >= 0.6 for missing:mail, needsMail is true.
+        // With a decision model returning >= 0.8 for missing:mail, needsMail is true.
         val withDecider = Sensor.planWithMail(
             mem, Settings(), listOf(RhModel("chat", "Text", "chat", alias = false, tools = true), RhModel("decision", "Text", "decision", alias = false, decision = true)), "c2", Builtins.all,
             listOf("Did Alex write back?"), false, b, decider = "decision", askMissingMail = true,

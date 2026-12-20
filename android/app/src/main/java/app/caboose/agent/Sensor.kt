@@ -29,11 +29,13 @@ data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needs
  * counts as "no".
  */
 object Sensor {
-    const val ADD_AT = 0.6
+    /**
+     * A yes needs p 0.8 (confidence 0.6). Replayed from recorded answers, it kept every needed tool at 8k and 32k and cut the others
+     * by half or more; the 8k 99% cutoff of 0.875 lost 3 of 46 needed picks, see "Option 3 and the decision model" in small-windows.md.
+     */
+    const val ADD_AT = 0.8
     /** Below this the message is read as plain chat and nothing is added. */
     const val NEEDS_AT = 0.1
-    /** Each question costs time, so a long list is not asked about in full. [MoreTools] reaches the rest. */
-    const val MAX_CANDIDATES = 24
     const val WAIT_MS = 3_000L
     const val MISSING_MAIL = "missing:mail"
     private const val MIN_CHARS = 4
@@ -45,18 +47,8 @@ object Sensor {
         return Jobs.fallback(d.map { it.id }.sorted(), preferred.firstOrNull { p -> d.any { it.id == p } })
     }
 
-    /**
-     * Tools worth a question: not already planned, capped, in the registry's fixed order. Past the cap each group takes its turn, one tool
-     * at a time, so that a group late in the registry, such as a mailbox, is asked about too.
-     */
-    fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> {
-        val rest = all.filter { t -> planned.none { it.name == t.name } }
-        if (rest.size <= MAX_CANDIDATES) return rest
-        val queues = rest.groupBy { it.group }.values.map { ArrayDeque(it) }
-        val picked = HashSet<String>()
-        while (picked.size < MAX_CANDIDATES) for (q in queues) if (picked.size < MAX_CANDIDATES) q.removeFirstOrNull()?.let { picked += it.name }
-        return rest.filter { it.name in picked }
-    }
+    /** Tools worth a question: every offered tool that is not already planned, in the registry's fixed order. One batched request asks them all. */
+    fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> = all.filter { t -> planned.none { it.name == t.name } }
 
     fun questions(candidates: List<ToolDef>, missingMail: Boolean = false): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))

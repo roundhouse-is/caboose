@@ -129,7 +129,7 @@ The requests to one model wait for each other, also when they come from two chat
 
 ## Sensor
 
-`Sensor.plan` asks the decision model (`decision` if listed, else the first by id) which tools a new message needs that its chat does not carry. It sends one batched question set to `/v1/systemone`: one noul question for "does this message need a tool at all" and one per missing tool. Code applies the thresholds: below 0.1 on the first question nothing is added, otherwise a tool at 0.6 or more is added. What happens before and after it is described in [which tools a chat carries](context-engine.md#which-tools-a-chat-carries).
+`Sensor.plan` asks the decision model (`decision` if listed, else the first by id) which tools a new message needs that its chat does not carry. It sends one batched question set to `/v1/systemone`: one noul question for "does this message need a tool at all" and one per missing tool. Code applies the thresholds: below 0.1 on the first question nothing is added, otherwise a tool at 0.8 or more is added. What happens before and after it is described in [which tools a chat carries](context-engine.md#which-tools-a-chat-carries).
 
 | Property | How it holds |
 |---|---|
