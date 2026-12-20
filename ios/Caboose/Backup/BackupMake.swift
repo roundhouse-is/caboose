@@ -127,6 +127,7 @@ struct BackupMake {
                 case .shopDraft: m.kind = "shopDraft"
                 case .shopListing: m.kind = "shopListing"
                 case .doctors: m.kind = "doctors"
+                case .shopIdeas: m.kind = "shopIdeas"
                 case .selfHelp, .messageDraft:
                     continue
                 case .card:

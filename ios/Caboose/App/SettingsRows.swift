@@ -60,6 +60,7 @@ struct SettingsRows {
         var more: [SettingsEntry] = []
         if i.skills { more.append(SettingsEntry("skills", "Skills")) }
         if i.suggestions { more.append(SettingsEntry("suggestions", "Suggestions")) }
+        more.append(SettingsEntry("shopping", "Your shopping"))
         if i.browser { more.append(SettingsEntry("browser", "Browser")) }
         if android && i.bank { more.append(SettingsEntry("bank", "Bank app")) }
         if android && i.replyHelp { more.append(SettingsEntry("replyHelp", "Reply help")) }

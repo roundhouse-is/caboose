@@ -119,9 +119,9 @@ nonisolated struct ExplainRef: Codable, Equatable, Hashable, Sendable {
 /// the chats are, and a link to a chat or a folder is of no use without them. It is read once, and written whole and at once at each change.
 final class FolderLinks {
     private struct Held: Codable {
-        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:], explains: [String: ExplainRef] = [:]
+        var offered: [String] = [], lines: [String: String] = [:], chats: [String: String] = [:], explains: [String: ExplainRef] = [:], giftChats: [String: GiftTarget] = [:]
 
-        enum CodingKeys: String, CodingKey { case offered, lines, chats, explains }
+        enum CodingKeys: String, CodingKey { case offered, lines, chats, explains, giftChats }
         init() {}
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -129,6 +129,7 @@ final class FolderLinks {
             lines = (try? c.decodeIfPresent([String: String].self, forKey: .lines)) ?? [:]
             chats = (try? c.decodeIfPresent([String: String].self, forKey: .chats)) ?? [:]
             explains = (try? c.decodeIfPresent([String: ExplainRef].self, forKey: .explains)) ?? [:]
+            giftChats = (try? c.decodeIfPresent([String: GiftTarget].self, forKey: .giftChats)) ?? [:]
         }
     }
     static let file = "folder-links.json"
@@ -155,6 +156,8 @@ final class FolderLinks {
     var lines: [String: String] { held.lines }
     func chat(_ id: UUID) -> UUID? { held.chats[id.uuidString].flatMap(UUID.init(uuidString:)) }
     func explain(_ id: UUID) -> ExplainRef? { held.explains[id.uuidString] }
+    func giftChat(_ id: UUID) -> GiftTarget? { held.giftChats[id.uuidString] }
+    func set(gift id: UUID, target: GiftTarget?) { held.giftChats[id.uuidString] = target; write() }
     func offer(_ marks: Set<String>, line: String, of id: UUID) { held.offered = Array(offered.union(marks)); held.lines[id.uuidString] = line; write() }
     func drop(line id: UUID) { held.lines[id.uuidString] = nil; write() }
     func set(chat id: UUID, folder: UUID?) { held.chats[id.uuidString] = folder?.uuidString; write() }
@@ -206,6 +209,12 @@ final class FolderLinks {
 enum FolderChats {
     static func of(_ chat: UUID?, _ keep: FolderLinks) -> UUID? { chat.flatMap(keep.chat) }
     static func mark(_ chat: UUID, _ folder: UUID?, _ keep: FolderLinks) { keep.set(chat: chat, folder: folder) }
+}
+
+/// Maps a gift ideas chat to the occasion it was opened for.
+enum GiftChats {
+    static func of(_ chat: UUID?, _ keep: FolderLinks) -> GiftTarget? { chat.flatMap(keep.giftChat) }
+    static func mark(_ chat: UUID, target: GiftTarget, _ keep: FolderLinks) { keep.set(gift: chat, target: target) }
 }
 
 /// Maps an Explain chat to its source health paper without linking it as a folder chat.

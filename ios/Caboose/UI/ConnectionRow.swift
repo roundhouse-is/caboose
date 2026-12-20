@@ -171,8 +171,9 @@ struct SuggestionCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-            Pair {
+            ActionPair {
                 Button(decline) { onDecline() }.buttonStyle(OutlineButton())
+            } main: {
                 Button(button) { onAccept() }.buttonStyle(MainButton())
             }
         }

@@ -10,6 +10,7 @@ enum ConnectionsFocus: Hashable {
     case mailAdd
     case suggestions
     case browser
+    case shopping
 }
 
 private struct GroupLabel: View {

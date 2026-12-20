@@ -1,0 +1,167 @@
+import Foundation
+import SwiftData
+
+/// Holds the one quiet gift offer under a chat answer until the person answers it.
+@Observable final class ShopGiftOffers {
+    struct Line: Equatable, Sendable { let answerId: UUID }
+    private(set) var lines: [UUID: Line] = [:]
+
+    func put(chatId: UUID, answerId: UUID) { lines[chatId] = Line(answerId: answerId) }
+    func offer(for chatId: UUID, answerId: UUID) -> Line? {
+        guard let l = lines[chatId], l.answerId == answerId else { return nil }
+        return l
+    }
+    func hasLine(chatId: UUID, answerId: UUID) -> Bool { offer(for: chatId, answerId: answerId) != nil }
+    func dismiss(chatId: UUID) { lines.removeValue(forKey: chatId) }
+}
+
+extension ChatModel {
+    /// Looks at the newest answer beside the screen. A failure only means there is no offer.
+    func offerGift() {
+        guard !temporary, let chat else { return }
+        Task { await lookForGiftOffer(chatId: chat.id) }
+    }
+
+    private func lookForGiftOffer(chatId: UUID) async {
+        guard !temporary, app.settings.suggestionsOn, !app.settings.shopGifts else { return }
+        guard let at = entries.lastIndex(where: { $0.role == .user }) else { return }
+        let turn = entries[at].id
+        let after = entries[(at + 1)...]
+        guard let answer = after.last(where: { $0.role == .assistant && $0.kind == .text }) else { return }
+        if app.shop.giftOffers.hasLine(chatId: chatId, answerId: answer.id) { return }
+        let nowMs = Int64(Date.now.timeIntervalSince1970 * 1_000)
+        guard SuggestionRules.mayConsider(ledger: app.settings.suggestionLedger, kind: .gifts,
+            suggestionsEnabled: app.settings.suggestionsOn, nowMs: nowMs) else { return }
+        let calendar = answer.steps.filter { $0.tool == "calendar_read" && $0.state == .done }.map(\.result).joined(separator: "\n")
+        let hasCalendar = !calendar.isEmpty
+        var questions = [Question(name: "gift_idea", words: "Does the message ask for a gift idea, such as a present for someone?")]
+        if hasCalendar { questions.append(Question(name: "calendar_gift", words: "Does this answer name a birthday or Christmas from the calendar result?")) }
+        var fields: [(String, JSON)] = [
+            ("message", .string(String(entries[at].text.prefix(2_000)))),
+            ("answer", .string(String(answer.text.prefix(2_000)))),
+        ]
+        if hasCalendar { fields.append(("calendar", .string(String(calendar.prefix(4_000))))) }
+        let said = await app.decide(questions, .object(fields.map { JSON.Field($0.0, $0.1) }), seconds: 4)
+        let askGift = (said.chance("gift_idea") ?? 0) >= 0.6
+        let namedGift = hasCalendar && ((said.chance("calendar_gift") ?? 0) >= 0.6)
+        guard askGift || namedGift else { return }
+        guard entries.last(where: { $0.role == .user })?.id == turn else { return }
+        app.shop.giftOffers.put(chatId: chatId, answerId: answer.id)
+        app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.gifts.rawValue,
+            offeredAt: nowMs, chatId: chatId.uuidString, messageId: answer.id.uuidString)
+    }
+}
+
+extension ShopDesk {
+    func giftTail(_ target: GiftTarget) -> String {
+        let rows = app.store.shoppingFolder().map { app.store.shopGifts(for: $0.0.id) } ?? []
+        return GiftIdeas.tail(target, rows: rows)
+    }
+
+    func refreshGiftEvents() async {
+        if let seed = ShopDebug.giftEventsSeed { giftEvents = seed; bump(); return }
+        guard app.settings.shopGifts, !app.settings.giftCalendars.isEmpty else { giftEvents = []; bump(); return }
+        giftEvents = await CalendarRead.giftEvents(for: app.settings.giftCalendars)
+        bump()
+    }
+
+    func loadGiftCalendars() async -> [GiftCalendarInfo] {
+        if let seed = ShopDebug.giftCalendarsSeed { return seed }
+        if !CalendarRead.allowed { _ = await CalendarRead.ask() }
+        guard CalendarRead.allowed else { return [] }
+        return await CalendarRead.giftCalendars()
+    }
+
+    private func resolveGiftTarget(_ raw: GiftTarget, forWhom: String, folderId: UUID) -> GiftTarget {
+        if !raw.title.isEmpty { return raw }
+        let who = forWhom.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows = app.store.shopGifts(for: folderId).filter { $0.state != ShopGift.skip && !$0.idea.isEmpty }
+        if !who.isEmpty, let m = rows.first(where: {
+            $0.title.caseInsensitiveCompare(who) == .orderedSame || $0.person.caseInsensitiveCompare(who) == .orderedSame ||
+                ($0.occasion == ShopGift.christmas && who.caseInsensitiveCompare("Christmas") == .orderedSame)
+        }) {
+            return GiftTarget(occasion: m.occasion, title: m.title, day: m.day, eventKey: m.eventKey, person: m.person)
+        }
+        if who.caseInsensitiveCompare("Christmas") == .orderedSame { return GiftTarget(occasion: ShopGift.christmas, title: "Christmas", day: "", eventKey: "christmas", person: "") }
+        let title = who.isEmpty ? "Gift list" : who
+        return GiftTarget(occasion: ShopGift.other, title: title, day: "", eventKey: "", person: title)
+    }
+
+    @discardableResult
+    func addGiftIdea(target raw: GiftTarget, forWhom: String, idea: String, price: String, link: String) -> (gift: ShopGift, undo: () -> Void) {
+        let folder = openOrCreateShopping()
+        let t = resolveGiftTarget(raw, forWhom: forWhom, folderId: folder.id)
+        let clean = idea.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeLink = trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") ? trimmed : ""
+        let gift = ShopGift(folderId: folder.id, occasion: t.occasion.isEmpty ? ShopGift.other : t.occasion, title: t.title, day: t.day,
+            eventKey: t.eventKey, person: t.person, idea: clean, price: price.trimmingCharacters(in: .whitespacesAndNewlines), link: safeLink)
+        app.store.context.insert(gift)
+        try? app.store.context.save()
+        bump()
+        return (gift, { [weak self] in
+            guard let self else { return }
+            self.app.store.context.delete(gift)
+            try? self.app.store.context.save()
+            self.bump()
+        })
+    }
+
+    @discardableResult
+    func addGiftByHand(who: String, idea: String, price: String, link: String) -> (gift: ShopGift, undo: () -> Void) {
+        addGiftIdea(target: GiftTarget(), forWhom: who, idea: idea, price: price, link: link)
+    }
+
+    func skipGift(_ target: GiftTarget) -> (() -> Void)? {
+        let folder = openOrCreateShopping()
+        let existing = app.store.shopGifts(for: folder.id)
+        if existing.contains(where: { $0.state == ShopGift.skip && $0.eventKey == target.eventKey && $0.day == target.day }) { return nil }
+        let gift = ShopGift(folderId: folder.id, occasion: target.occasion, title: target.title, day: target.day,
+            eventKey: target.eventKey, person: target.person, idea: "", price: "", link: "", state: ShopGift.skip)
+        app.store.context.insert(gift)
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            self.app.store.context.delete(gift)
+            try? self.app.store.context.save()
+            self.bump()
+        }
+    }
+
+    func setGiftState(_ gift: ShopGift, state: String) -> (() -> Void)? {
+        let old = gift.state
+        guard old != state else { return nil }
+        gift.state = state
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            gift.state = old
+            try? self?.app.store.context.save()
+            self?.bump()
+        }
+    }
+
+    func deleteGift(_ gift: ShopGift) -> (() -> Void)? {
+        let id = gift.id, folderId = gift.folderId, occasion = gift.occasion, title = gift.title, day = gift.day
+        let eventKey = gift.eventKey, person = gift.person, idea = gift.idea, price = gift.price, link = gift.link
+        let state = gift.state, watchId = gift.watchId, createdAt = gift.createdAt
+        app.store.context.delete(gift)
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            let back = ShopGift(id: id, folderId: folderId, occasion: occasion, title: title, day: day, eventKey: eventKey,
+                person: person, idea: idea, price: price, link: link, state: state, watchId: watchId, createdAt: createdAt)
+            self.app.store.context.insert(back)
+            try? self.app.store.context.save()
+            self.bump()
+        }
+    }
+
+    func setGiftWatch(_ gift: ShopGift, watchId: UUID) {
+        gift.watchId = watchId
+        try? app.store.context.save()
+        bump()
+    }
+}

@@ -103,10 +103,7 @@ struct AddWatchSheet: View {
     private var groupForm: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Link to the product page").voice(.smallStrong, Ink.soft)
-                TextField("https://shop.example/product", text: $link).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).card(Ink.edge)
-            }
+            LabelledField(label: "Link to the product page", placeholder: "https://shop.example/product", text: $link, keyboard: .URL, capitalization: .never, autocorrect: false)
             Button("Add the shop") { Task { await addGroup() } }.buttonStyle(MainButton()).disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || loading)
         }
     }
@@ -115,15 +112,14 @@ struct AddWatchSheet: View {
         let canName = app.shop.canSearch
         return VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(canName ? "Link or product name" : "Link to the product page").voice(.smallStrong, Ink.soft)
-                TextField(canName ? "https://shop.example/product or a product name" : "https://shop.example/product", text: $link)
-                    .keyboardType(canName ? .default : .URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).card(Ink.edge)
+                LabelledField(label: canName ? "Link or product name" : "Link to the product page",
+                          placeholder: canName ? "https://shop.example/product or a product name" : "https://shop.example/product",
+                          text: $link, keyboard: canName ? .default : .URL, capitalization: .never, autocorrect: false)
                 if !canName { Text("Turn on web search to start from a product's name.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             if let ord = orderStart {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Pieces in one pack").voice(.smallStrong, Ink.soft)
-                    TextField("", text: $piecesText).keyboardType(.numberPad).padding(12).card(Ink.edge).accessibilityLabel("Pieces in one pack")
+                    LabelledField(label: "Pieces in one pack", placeholder: "", text: $piecesText, keyboard: .numberPad, capitalization: .never, autocorrect: false)
                     let u = ord.unit.isEmpty ? "piece" : ord.unit
                     if ord.qty > 0, ord.totalCents > 0 {
                         Text("Your order was \(ord.qty) \(ord.qty == 1 ? u : u + "s") for \(ShopMoney.euro(ord.totalCents)).").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
@@ -131,9 +127,8 @@ struct AddWatchSheet: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Tell me when it costs").voice(.smallStrong, Ink.soft)
-                TextField("90", text: $target).keyboardType(.decimalPad).padding(12).card(Ink.edge)
-                Text(orderStart != nil ? "Leave empty to hear when it is cheaper per \(orderStart!.unit.isEmpty ? "piece" : orderStart!.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen")
+                LabelledField(label: "Tell me when it costs", placeholder: "90 €", text: $target, keyboard: .decimalPad, capitalization: .never, autocorrect: false)
+                Text(orderStart != nil ? "Leave empty to hear when it is cheaper per \(orderStart!.unit.isEmpty ? "piece" : orderStart!.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen.")
                     .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             Button(canName && !ShopLinks.isLink(link.trimmingCharacters(in: .whitespacesAndNewlines)) ? "Find it" : "Read the page") { Task { await readPage() } }.buttonStyle(MainButton()).disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -200,17 +195,15 @@ struct AddWatchSheet: View {
                     Text(tell).voice(.body).fixedSize(horizontal: false, vertical: true)
                 }
                 if d.orderId != nil && !d.piecesKnown {
-                    Text("Pieces in one pack").voice(.smallStrong, Ink.soft)
-                    TextField("", text: $piecesText).keyboardType(.numberPad).padding(12).card(Ink.edge).accessibilityLabel("Pieces in one pack")
+                    LabelledField(label: "Pieces in one pack", placeholder: "", text: $piecesText, keyboard: .numberPad, capitalization: .never, autocorrect: false)
                     if let ord = orderStart, ord.qty > 0, ord.totalCents > 0 {
                         let u = ord.unit.isEmpty ? "piece" : ord.unit
                         Text("The shop's page does not say. Your order was \(ord.qty) \(ord.qty == 1 ? u : u + "s") for \(ShopMoney.euro(ord.totalCents)).").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if multi || d.orderId != nil {
-                    Text("Tell me when it costs").voice(.smallStrong, Ink.soft)
-                    TextField("90", text: $target).keyboardType(.decimalPad).padding(12).card(Ink.edge)
-                    Text(d.orderId != nil ? "Leave empty to hear when it is cheaper per \(d.unit.isEmpty ? "piece" : d.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen")
+                    LabelledField(label: "Tell me when it costs", placeholder: "90 €", text: $target, keyboard: .decimalPad, capitalization: .never, autocorrect: false)
+                    Text(d.orderId != nil ? "Leave empty to hear when it is cheaper per \(d.unit.isEmpty ? "piece" : d.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen.")
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
@@ -218,9 +211,10 @@ struct AddWatchSheet: View {
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
 
-            VStack(alignment: .leading, spacing: 10) {
-                Button("Watch it") { watchIt(d) }.buttonStyle(MainButton())
+            ActionPair {
                 Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
+            } main: {
+                Button("Watch it") { watchIt(d) }.buttonStyle(MainButton())
             }
         }
     }

@@ -344,8 +344,7 @@ struct ChatScreen: View {
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
                 }
-                // Leaves room for the floating way to the end only while it stands over the thread.
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 16)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts) { chat.ask(about: $0) }

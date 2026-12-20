@@ -67,6 +67,10 @@ nonisolated struct Settings: Codable, Equatable {
     var rxRedeem = ""
     /// Server name last acknowledged in the Bring in papers notice. Phone-local, not in backups.
     var bringServer = ""
+    /// Birthday and Christmas reminders in Your turn. Off until the person turns them on.
+    var shopGifts = false
+    /// Calendars picked for birthday and Christmas steps.
+    var giftCalendars: Set<String> = []
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -99,6 +103,8 @@ nonisolated struct Settings: Codable, Equatable {
         lockOn = read(.lockOn, usual.lockOn)
         rxRedeem = read(.rxRedeem, usual.rxRedeem)
         bringServer = read(.bringServer, usual.bringServer)
+        shopGifts = read(.shopGifts, usual.shopGifts)
+        giftCalendars = read(.giftCalendars, usual.giftCalendars)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

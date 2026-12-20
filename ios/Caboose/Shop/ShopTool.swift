@@ -4,18 +4,29 @@ import Foundation
 nonisolated enum ShopTool {
     static let name = "shop", label = "Help with shopping"
 
-    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. Never use it to buy, pay or write to a seller."
+    static let description = "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. ideas: show gift ideas for one person as a card, each with a price range and a link from a web search; the user keeps the ones they like. Never use it to buy, pay or write to a seller."
 
-    static let schema: JSON = .obj(
-        ("type", .string("object")),
-        ("properties", .obj(
-            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check")])), ("description", .string("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs")))),
+    static let schema: JSON = {
+        let ideaProps = JSON.obj(
+            ("idea", .obj(("type", .string("string")), ("description", .string("One gift idea")))),
+            ("price", .obj(("type", .string("string")), ("description", .string("The price range from a web search, like 30 to 50 EUR")))),
+            ("link", .obj(("type", .string("string")), ("description", .string("A link to the idea from a web search"))))
+        )
+        let ideas = JSON.obj(
+            ("type", .string("array")),
+            ("description", .string("Gift ideas for that person, each with the price range and link a web search gave")),
+            ("items", .obj(("type", .string("object")), ("properties", ideaProps)))
+        )
+        let props = JSON.obj(
+            ("action", .obj(("type", .string("string")), ("enum", .array([.string("watch"), .string("check"), .string("ideas")])), ("description", .string("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card")))),
             ("link", .obj(("type", .string("string")), ("description", .string("The product page or listing link the user gave or shared")))),
             ("name", .obj(("type", .string("string")), ("description", .string("A product's name, for watch when the user named the product without a link")))),
-            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, like 90 EUR"))))
-        )),
-        ("required", .array([.string("action")]))
-    )
+            ("mark", .obj(("type", .string("string")), ("description", .string("The price the user named, like 90 EUR")))),
+            ("for", .obj(("type", .string("string")), ("description", .string("Who the gift is for, as the user said it")))),
+            ("ideas", ideas)
+        )
+        return .obj(("type", .string("object")), ("properties", props), ("required", .array([.string("action")])))
+    }()
 
     static let tool = Tool(name: name, label: label, icon: "bag", description: description, usual: .auto, parameters: [], schema: schema) { a, c in
         try await c.shop(a)
@@ -77,7 +88,26 @@ extension ChatModel {
             readShopCards.append((.shopListing, note.encode()))
             return "A listing card for \(note.title.isEmpty ? "this link" : note.title) is shown to the user. Nothing is bought or paid."
         }
-        return "Error: Use watch or check."
+        if action == "ideas" {
+            let forWhom = a.text("for")
+            let ideas: [ShopIdeasNote.Idea] = (a.json["ideas"]?.items ?? []).compactMap { item in
+                let idea = (item["idea"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !idea.isEmpty else { return nil }
+                let price = (item["price"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let raw = (item["link"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let link = raw.hasPrefix("http://") || raw.hasPrefix("https://") ? raw : ""
+                return ShopIdeasNote.Idea(idea: String(idea.prefix(200)), price: String(price.prefix(80)), link: String(link.prefix(500)))
+            }
+            let capped = Array(ideas.prefix(12))
+            guard !capped.isEmpty else { return "No gift ideas were shown. Ask the user what the person likes." }
+            let target = self.chat.flatMap { GiftChats.of($0.id, app.links) } ?? GiftTarget()
+            let note = ShopIdeasNote(kind: "ideas", forWhom: String(forWhom.prefix(120)), ideas: capped,
+                occasion: target.occasion, title: target.title, day: target.day, eventKey: target.eventKey, person: target.person,
+                at: Int64(Date.now.timeIntervalSince1970 * 1_000))
+            readShopCards.append((.shopIdeas, note.encode()))
+            return "Gift ideas for \(forWhom.isEmpty ? "the person" : forWhom) are shown to the user. Prices are what the web search gave, not deals. Nothing is kept until they tap Keep."
+        }
+        return "Error: Use watch, check or ideas."
     }
 }
 

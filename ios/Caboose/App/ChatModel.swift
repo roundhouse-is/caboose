@@ -349,6 +349,19 @@ import SwiftData
         add(Entry(order: 0, role: .user, text: asked))
         add(Entry(order: 0, role: .assistant, text: said))
     }
+    /// Opens a new chat for gift ideas for [target], with the gift list and earlier ideas at the tail of its first message.
+    func startGiftIdeas(_ target: GiftTarget) {
+        about = nil
+        let words = GiftIdeas.message(target)
+        begin(words)
+        chat?.title = "Gift ideas"
+        if let cid = chat?.id { GiftChats.mark(cid, target: target, app.links) }
+        let e = Entry(order: 0, role: .user, text: words)
+        e.tail = app.shop.giftTail(target)
+        add(e)
+        start(.text)
+    }
+
     /// Opens a new Explain chat for a health folder paper, attaches it, marks it separately from folder chats, and sends the request.
     func startExplain(title: String, folder: UUID, paper: FolderMail, patient: String = "") {
         about = nil
@@ -845,7 +858,7 @@ import SwiftData
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
         if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
-        else if another == nil, self.run == nil, !Task.isCancelled { offerFolder() }
+        else if another == nil, self.run == nil, !Task.isCancelled { offerFolder(); offerGift() }
         if let room { tidy(room.budget, room.block) }
     }
     private func put(_ s: FolderSlip) {

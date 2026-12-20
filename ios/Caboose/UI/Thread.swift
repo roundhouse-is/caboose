@@ -346,6 +346,7 @@ struct EntryView: View {
         case .shopDraft: if let n = ShopDraftNote.decode(entry.text) { ShopDraftCardRow(entry: entry, note: n) }
         case .shopListing: if let n = ShopListingNote.decode(entry.text) { ShopListingCardRow(entry: entry, note: n) }
         case .doctors: DoctorChatCardRow(entry: entry, chat: chat)
+        case .shopIdeas: if let n = ShopIdeasNote.decode(entry.text) { ShopIdeasCardRow(entry: entry, note: n) }
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }

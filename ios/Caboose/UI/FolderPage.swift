@@ -1010,7 +1010,8 @@ struct FolderPage: View {
                 onAllOrders: { showAllOrders = true },
                 onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
                 onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
-                onAddReceipt: { addReceipt = true }
+                onAddReceipt: { addReceipt = true },
+                onUndo: { said, undo in back = Back(said: said, undo: undo) }
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {

@@ -12,6 +12,7 @@ struct ShopFolderPart: View {
     var onOpenWatch: (ShopWatch) -> Void = { _ in }
     var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
     var onAddReceipt: () -> Void = {}
+    var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
 
     @Environment(AppModel.self) private var app
     @State private var adding = false
@@ -36,7 +37,7 @@ struct ShopFolderPart: View {
             }
 
             if open {
-                Button("Add") { adding = true }
+                Button("Add receipt or watch") { adding = true }
                     .buttonStyle(OutlineButton())
                     .background {
                         Color.clear.choices($adding, "Add to Your shopping") {
@@ -79,9 +80,10 @@ struct ShopFolderPart: View {
                             app.shop.bump()
                         }, usable: { app.mail.works($0) })
                     }
-                    Pair {
+                    ActionPair {
                         Button("No") { app.shop.dismissFindOrders() }
                             .buttonStyle(OutlineButton())
+                    } main: {
                         Button("Find them") {
                             let use: Set<Int> = one.map { [$0.id] } ?? chosen
                             if one != nil { folder.setBoxes(use); try? app.store.context.save(); app.shop.bump() }
@@ -111,8 +113,13 @@ struct ShopFolderPart: View {
                 ordersSection
             }
 
-            if !watches.isEmpty || (open && (!orders.isEmpty || hasMailbox)) {
+            if !watches.isEmpty || (open && !orders.isEmpty && hasMailbox) {
                 watchingSection
+            }
+
+            let gifts = app.store.shopGifts(for: folder.id)
+            if !gifts.isEmpty || open {
+                GiftListsSection(folderId: folder.id, open: open, gifts: gifts, onUndo: onUndo)
             }
         }
         .task {
@@ -202,8 +209,9 @@ struct ShopFolderPart: View {
                     Text("Is this price alert from \(ShopName.ofSender(alert.sender)) about \(best.title)?").voice(.strong).fixedSize(horizontal: false, vertical: true)
                     Text("\"\(alert.title)\"").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                     if open {
-                        Pair {
+                        ActionPair {
                             Button("No") { Task { await app.shop.answerAlert(alert, yes: false) } }.buttonStyle(OutlineButton())
+                        } main: {
                             Button("Yes") { Task { await app.shop.answerAlert(alert, yes: true) } }.buttonStyle(MainButton())
                         }
                     }

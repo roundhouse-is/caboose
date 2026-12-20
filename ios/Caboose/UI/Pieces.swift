@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The arch of the headhouse: the mark of the app and the way into Live.
 nonisolated struct Arch: Shape {
@@ -54,7 +55,7 @@ struct MainButton: ButtonStyle {
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).lineLimit(type.isAccessibilitySize && !wrap ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize && !wrap ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, type.isAccessibilitySize && !wrap ? 8 : 20).padding(.vertical, 12)
+        configuration.label.voice(.strong, on ? Ink.onRed : Ink.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 20).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 50).background(on ? Ink.button : Ink.raised, in: .rect(cornerRadius: radius, style: .circular))
             .overlay { if !on { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.edge, lineWidth: 2) } }
             .opacity(configuration.isPressed ? 0.8 : 1)
@@ -66,12 +67,11 @@ struct OutlineButton: ButtonStyle {
     var inline = false
     /// Wrap long labels across lines at largest text instead of shrinking them to fit on one line.
     var wrap = false
-    /// At the largest text the words get the width, so that a short label such as "Ask about this" stays on one line.
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.voice(.strong).lineLimit(type.isAccessibilitySize && !wrap ? 1 : nil).minimumScaleFactor(type.isAccessibilitySize && !wrap ? 0.6 : 1).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, inline ? 12 : type.isAccessibilitySize ? 16 : 20).padding(.vertical, inline ? 8 : type.isAccessibilitySize ? 16 : 12)
+        configuration.label.voice(.strong).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, inline ? 12 : 20).padding(.vertical, inline ? 8 : 12)
             .frame(maxWidth: inline ? nil : .infinity, minHeight: inline ? 44 : 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
             .contentShape(.rect(cornerRadius: radius, style: .circular)).opacity(configuration.isPressed ? 0.6 : 1)
     }
@@ -253,7 +253,7 @@ struct ChoiceLine: View {
     var body: some View {
         HStack(spacing: 14) {
             // In large text the words need the line.
-            if !type.isAccessibilitySize, let i = choice.icon { Image(systemName: i).foregroundStyle(choice.red ? Ink.redText : Ink.soft).frame(minWidth: 26).accessibilityHidden(true) }
+            if !type.isAccessibilitySize, let i = choice.icon { Image(systemName: i).foregroundStyle(choice.red ? Ink.redText : Ink.text).frame(minWidth: 26).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 4) { Text(choice.label).voice(.strong, choice.red ? Ink.redText : choice.dim ? Ink.faint : Ink.text); if let d = choice.detail { Text(d).voice(.small, Ink.soft) } }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             if choice.on { Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(Ink.redText).accessibilityHidden(true) }
@@ -359,6 +359,8 @@ struct Pair<Content: View>: View {
 nonisolated struct ButtonRowLayout: Layout {
     var gap: CGFloat = 8
     var stacked = false
+    /// When stacked, the last subview (the main action) takes the top row.
+    var mainLast = false
 
     private func isHorizontal(width: CGFloat, subviews: Subviews) -> Bool {
         guard !stacked, subviews.count > 1, width.isFinite else { return false }
@@ -367,6 +369,7 @@ nonisolated struct ButtonRowLayout: Layout {
         guard each > 0 else { return false }
         return subviews.allSatisfy { $0.sizeThatFits(.unspecified).width <= each + 0.5 }
     }
+    private func order(_ count: Int) -> [Int] { mainLast ? Array((0..<count).reversed()) : Array(0..<count) }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard !subviews.isEmpty else { return .zero }
@@ -396,7 +399,8 @@ nonisolated struct ButtonRowLayout: Layout {
             }
         } else {
             var y = bounds.minY
-            for v in subviews {
+            for i in order(subviews.count) {
+                let v = subviews[i]
                 let h = v.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
                 v.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: h))
                 y += h + gap
@@ -412,6 +416,59 @@ struct ButtonPairView<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         ButtonRowLayout(gap: gap, stacked: type.isAccessibilitySize) { content }
+    }
+}
+
+/// A dismissive action at the left and the main action at the right; stacked, the main action stands on top.
+struct ActionPair<Secondary: View, Main: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var gap: CGFloat = 8
+    let secondary: Secondary
+    let main: Main
+
+    init(gap: CGFloat = 8, @ViewBuilder secondary: () -> Secondary, @ViewBuilder main: () -> Main) {
+        self.gap = gap
+        self.secondary = secondary()
+        self.main = main()
+    }
+
+    var body: some View {
+        ButtonRowLayout(gap: gap, stacked: type.isAccessibilitySize, mainLast: true) {
+            secondary
+            main
+        }
+    }
+}
+
+/// A labelled field whose placeholder stays readable and wraps rather than shrinking.
+struct LabelledField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .default
+    var capitalization: TextInputAutocapitalization = .sentences
+    var autocorrect = true
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var shown: String {
+        guard placeholder.contains("://") || placeholder.contains("/") else { return placeholder }
+        return placeholder.replacingOccurrences(of: "://", with: "://\u{200B}")
+            .replacingOccurrences(of: "/", with: "/\u{200B}")
+            .replacingOccurrences(of: ".", with: ".\u{200B}")
+            .replacingOccurrences(of: "-", with: "-\u{200B}")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).voice(.smallStrong, Ink.soft)
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(shown).voice(.body, Ink.faint).lineLimit(type.isAccessibilitySize ? 4 : 1).fixedSize(horizontal: false, vertical: true).allowsHitTesting(false).accessibilityHidden(true)
+                }
+                TextField("", text: $text).voice(.body).keyboardType(keyboard).textInputAutocapitalization(capitalization).autocorrectionDisabled(!autocorrect).accessibilityLabel(label)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+        }
     }
 }
 

@@ -5,6 +5,8 @@ import SwiftData
 /// Debug launch seeds for Your shopping screenshots and UI tests (`CABOOSE_SEED_SHOP`).
 @MainActor
 enum ShopDebug {
+    static var giftCalendarsSeed: [GiftCalendarInfo]?
+    static var giftEventsSeed: [GiftDays.Event]?
     static var seed: String? {
         ProcessInfo.processInfo.environment["CABOOSE_SEED_SHOP"].flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -12,6 +14,9 @@ enum ShopDebug {
     static func apply(_ app: AppModel, router: Router) {
         guard let mode = seed else { return }
         app.shop.skipAutoCheck = true
+        giftCalendarsSeed = nil
+        giftEventsSeed = nil
+        for g in app.store.allShopGifts { app.store.context.delete(g) }
         let url = "http://127.0.0.1:1/"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
         app.settings.out = false
@@ -502,9 +507,112 @@ enum ShopDebug {
             try? app.store.context.save()
             router.open(router.model(chat))
 
+        case "gift_offer":
+            app.shop.giftOffers.dismiss(chatId: UUID())
+            giftSeeds()
+            let chat = Chat(title: "Mia's birthday", system: "")
+            app.store.context.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "When is Mia's birthday?")
+            user.chat = chat; user.created = now.addingTimeInterval(-60)
+            app.store.context.insert(user)
+            let reply = Entry(order: 1, role: .assistant, text: "Mia's birthday is on Sat 16 Jan.")
+            reply.chat = chat; reply.created = now.addingTimeInterval(-30)
+            app.store.context.insert(reply)
+            try? app.store.context.save()
+            app.shop.giftOffers.put(chatId: chat.id, answerId: reply.id)
+            app.settings.suggestionLedger = app.settings.suggestionLedger.recordShown(kind: SuggestionKind.gifts.rawValue,
+                offeredAt: Int64(now.timeIntervalSince1970 * 1000), chatId: chat.id.uuidString, messageId: reply.id.uuidString)
+            router.open(router.model(chat))
+
+        case "gift_turn":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            giftSeeds()
+            app.settings.shopGifts = true
+            app.settings.giftCalendars = ["1"]
+            app.shop.giftEvents = giftEventsSeed ?? []
+            try? app.store.context.save()
+            router.path = [.timetable]
+
+        case "gift_calendars":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            giftSeeds()
+            app.settings.shopGifts = true
+            app.settings.giftCalendars = ["1"]
+            app.shop.giftEvents = giftEventsSeed ?? []
+            try? app.store.context.save()
+            router.path = [.timetable]
+            app.shop.showGiftCalendars = true
+
+        case "gift_settings":
+            giftSeeds()
+            app.settings.shopGifts = true
+            app.settings.giftCalendars = ["1"]
+            app.shop.giftEvents = giftEventsSeed ?? []
+            router.settingsFocus = .shopping
+            router.showSettings = true
+
+        case "gift_ideas":
+            giftSeeds()
+            let chat = Chat(title: "Gift ideas for Mia", system: "")
+            app.store.context.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Gift ideas for Mia's birthday on Sat 16 Jan")
+            user.chat = chat; user.created = now.addingTimeInterval(-60)
+            app.store.context.insert(user)
+            let reply = Entry(order: 1, role: .assistant, text: "Here are a few ideas for Mia. Keep any you like.")
+            reply.chat = chat; reply.created = now.addingTimeInterval(-40)
+            app.store.context.insert(reply)
+            let bday = nextBirthday(today)
+            let target = GiftTarget(occasion: ShopGift.birthday, title: "Mia's birthday", day: bday.iso, eventKey: "cal1:mia", person: "")
+            let note = ShopIdeasNote(kind: "ideas", forWhom: "Mia", ideas: [
+                .init(idea: "Blue enamel moka pot", price: "30 to 40 €", link: "https://pixelmarkt.example/moka-blue"),
+                .init(idea: "Merino hiking socks", price: "18 to 24 €", link: "https://fjellbrook.example/merino-socks"),
+                .init(idea: "Star map of her birthday", price: "25 to 35 €", link: ""),
+            ], occasion: target.occasion, title: target.title, day: target.day, eventKey: target.eventKey, person: target.person,
+                at: Int64(now.timeIntervalSince1970 * 1000))
+            let card = Entry(order: 2, role: .system, kind: .shopIdeas, text: note.encode())
+            card.chat = chat; card.created = now.addingTimeInterval(-30)
+            app.store.context.insert(card)
+            GiftChats.mark(chat.id, target: target, app.links)
+            try? app.store.context.save()
+            router.open(router.model(chat))
+
+        case "gift_lists":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            let bday = nextBirthday(today)
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.birthday, title: "Mia's birthday", day: bday.iso,
+                eventKey: "cal1:mia", idea: "Blue enamel moka pot", price: "34 €", link: "https://pixelmarkt.example/moka-blue", state: ShopGift.idea,
+                createdAt: now.addingTimeInterval(-5)))
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.birthday, title: "Mia's birthday", day: bday.iso,
+                eventKey: "cal1:mia", idea: "Merino hiking socks", price: "18 to 24 €", link: "https://fjellbrook.example/merino-socks", state: ShopGift.bought,
+                createdAt: now.addingTimeInterval(-4)))
+            let christmas = Day("\(today.year)-12-25")! < today ? Day("\(today.year + 1)-12-25")! : Day("\(today.year)-12-25")!
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: "Christmas", day: christmas.iso,
+                eventKey: "christmas", idea: "Harbour Lanterns board game", price: "29 €", link: "https://bytehaus.example/harbour-lanterns", state: ShopGift.idea,
+                createdAt: now.addingTimeInterval(-3)))
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: "Christmas", day: christmas.iso,
+                eventKey: "christmas", idea: "Linen apron", price: "22 €", link: "", state: ShopGift.given,
+                createdAt: now.addingTimeInterval(-2)))
+            try? app.store.context.save()
+            router.path = [.folder(shopping.id)]
+
         default:
             break
         }
+    }
+
+    private static func giftSeeds() {
+        let d = Day(.now, .current)
+        giftCalendarsSeed = [GiftCalendarInfo(id: "1", name: "Family", account: "", ticked: true),
+                             GiftCalendarInfo(id: "2", name: "Holidays", account: "", ticked: false)]
+        giftEventsSeed = [GiftDays.Event(calendar: "1", id: "mia", title: "Mia's birthday", day: d.plus(days: 10).iso, yearly: true, allDay: true)]
+    }
+
+    private static func nextBirthday(_ d: Day) -> Day {
+        let thisYear = Day("\(d.year)-01-16")!
+        return d > thisYear ? Day("\(d.year + 1)-01-16")! : thisYear
     }
 
     private static func readingStatus(_ mode: String) -> ReadStatus? {
@@ -720,6 +828,8 @@ enum ShopDebug {
 #else
 @MainActor
 enum ShopDebug {
+    static var giftCalendarsSeed: [GiftCalendarInfo]? { nil }
+    static var giftEventsSeed: [GiftDays.Event]? { nil }
     static var seed: String? { nil }
     static func apply(_ app: AppModel, router: Router) {}
 }

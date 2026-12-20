@@ -153,7 +153,8 @@ struct YourTurnSection: View {
                 onDone: { runDone(row) },
                 onLater: { runLater(row) },
                 onTrack: { runTrack(row) },
-                onReturn: { runReturn(row) }
+                onReturn: { runReturn(row) },
+                onNoGift: { markGiftSkipped(row, said: "No gift this year") }
             )
         }
     }
@@ -193,6 +194,8 @@ struct YourTurnSection: View {
                 let sub = BillCases.of(state, zone: state.zone, today: today).first { $0.id == eid }.map { BillSubs.sub($0, today) }
                 if let url = sub?.cancelUrl, !url.isEmpty { Browser.shared.openForUser(url) } else { cancelSub = ReplyTarget(folder: fid, entry: eid) }
             }
+        case .gift:
+            startGiftIdeas(row)
         case .bill, .folderDecide, .folderSilence:
             open(row)
         case .approval, .reminder, .mailReminder, .replyDraft:
@@ -253,7 +256,21 @@ struct YourTurnSection: View {
         router.actions.sync(board: router.actionsBoard())
     }
 
+    private func startGiftIdeas(_ row: ActionRow) {
+        guard case .shopGift(let target) = row.input.target else { return }
+        let c = ChatModel(app)
+        c.startGiftIdeas(target)
+        router.open(c)
+    }
+
+    private func markGiftSkipped(_ row: ActionRow, said: String) {
+        guard case .shopGift(let target) = row.input.target, let undo = app.shop.skipGift(target) else { return }
+        onUndo(said) { undo(); app.shop.bump() }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
     private func haveIt(_ row: ActionRow) {
+        if row.kind == .gift { markGiftSkipped(row, said: "Done"); return }
         if row.kind == .watchStill { stopStill(row); return }
         if row.kind == .subscriptionCancel {
             if let undo = router.actions.keepCancel(row, store: app.store) { onUndo("Kept it", undo) }
@@ -337,6 +354,8 @@ struct YourTurnSection: View {
             }
         case .subscriptionCancel(let fid, let eid, _):
             router.path.append(.bill(BillPlace(folder: fid, step: eid)))
+        case .shopGift:
+            startGiftIdeas(row)
         case .replyDraft:
             break
         case .plain, .none:
@@ -385,6 +404,7 @@ private struct YourTurnRowCard: View {
     let onLater: () -> Void
     let onTrack: () -> Void
     let onReturn: () -> Void
+    let onNoGift: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -420,30 +440,20 @@ private struct YourTurnRowCard: View {
         .contentShape(.rect)
         .onTapGesture(perform: onOpen)
 
-        let action = Button(row.button, action: onPrimary)
-            .buttonStyle(OutlineButton())
+        let action = Button(row.button, action: onPrimary).buttonStyle(OutlineButton())
         let secondLabel = ActionRules.secondButton(row.kind)
 
         Group {
             if let secondLabel {
                 VStack(alignment: .leading, spacing: 10) {
                     info
-                    if row.kind == .subscriptionCancel {
-                        if typeSize.isAccessibilitySize {
-                            VStack(spacing: 8) {
-                                action
-                                Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
-                            }
+                    ActionPair {
+                        Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
+                    } main: {
+                        if row.kind == .gift {
+                            Button(row.button, action: onPrimary).buttonStyle(MainButton())
                         } else {
-                            Pair {
-                                Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
-                                action
-                            }
-                        }
-                    } else {
-                        Pair {
                             action
-                            Button(secondLabel, action: onHaveIt).buttonStyle(OutlineButton())
                         }
                     }
                 }
@@ -477,6 +487,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("Stop watching") {
                 Button("Stop watching", systemImage: "stop.circle", action: onHaveIt)
+            }
+            if row.menu.contains("No gift this year") {
+                Button("No gift this year", systemImage: "gift", action: onNoGift)
             }
             if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)

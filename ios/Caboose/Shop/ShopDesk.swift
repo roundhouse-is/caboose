@@ -7,10 +7,16 @@ import SwiftData
 
     @ObservationIgnored unowned let app: AppModel
     @ObservationIgnored private(set) lazy var chatOffers = ShopOrderOffers()
+    @ObservationIgnored private(set) lazy var giftOffers = ShopGiftOffers()
     @ObservationIgnored lazy var checker = ShopCheck(defaults: app.defaults)
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     var revision = 0
     var skipAutoCheck = false
+    /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
+    var giftEvents: [GiftDays.Event] = []
+    var giftCalendars: [GiftCalendarInfo] = []
+    /// The calendar choice sheet, from the gift offer or Settings.
+    var showGiftCalendars = false
     #if DEBUG
     var seedWatchDraft: AddWatchSheet.Draft?
     #endif

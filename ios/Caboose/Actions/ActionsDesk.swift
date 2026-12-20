@@ -73,7 +73,10 @@ final class ActionsDesk {
         chats: [ChatModel],
         today: Day = Day(.now, .current),
         zone: TimeZone = .current,
-        hasMailbox: Bool = true
+        hasMailbox: Bool = true,
+        giftEnabled: Bool = false,
+        giftCalendars: Set<String> = [],
+        giftEvents: [GiftDays.Event] = []
     ) -> ActionBoard {
         _ = revision
         let inputs = Self.collect(
@@ -86,7 +89,10 @@ final class ActionsDesk {
             laterStore: laterStore,
             today: today,
             zone: zone,
-            hasMailbox: hasMailbox
+            hasMailbox: hasMailbox,
+            giftEnabled: giftEnabled,
+            giftCalendars: giftCalendars,
+            giftEvents: giftEvents
         )
         return ActionRules.build(inputs, today: today)
     }
@@ -102,7 +108,10 @@ final class ActionsDesk {
         today: Day,
         zone: TimeZone,
         region: String = HealthRegion.current,
-        hasMailbox: Bool = true
+        hasMailbox: Bool = true,
+        giftEnabled: Bool = false,
+        giftCalendars: Set<String> = [],
+        giftEvents: [GiftDays.Event] = []
     ) -> [ActionInput] {
         var out: [ActionInput] = []
 
@@ -478,6 +487,24 @@ final class ActionsDesk {
                 let gid = watch.groupId ?? watch.id
                 out.append(ActionInput(id: "shop:still:\(gid.uuidString)", kind: .watchStill, title: still.title, fromKind: "Watch", fromName: watch.title,
                     at: Int64(watch.createdAt.timeIntervalSince1970 * 1000), target: .shopStill(groupId: gid, watchId: watch.id)))
+            }
+        }
+        if giftEnabled, !giftCalendars.isEmpty {
+            let states = store.allShopGifts.map { g in
+                GiftDays.State(eventKey: g.eventKey, occasion: g.occasion, title: g.title, day: g.day, person: g.person, state: g.state)
+            }
+            for g in GiftDays.rows(events: giftEvents, picked: giftCalendars, states: states, today: today.iso) {
+                guard let due = Day(g.dueDay) else { continue }
+                out.append(ActionInput(
+                    id: "shop:gift:\(g.eventKey):\(g.day)",
+                    kind: .gift,
+                    title: g.label,
+                    fromKind: "Gift",
+                    fromName: "",
+                    at: Int64(Moment(due, 9 * 60).date(zone).timeIntervalSince1970 * 1000),
+                    dueDay: due,
+                    target: .shopGift(GiftTarget(occasion: g.occasion, title: g.title, day: g.day, eventKey: g.eventKey, person: g.person))
+                ))
             }
         }
         return out

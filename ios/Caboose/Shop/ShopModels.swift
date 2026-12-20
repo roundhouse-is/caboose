@@ -329,3 +329,39 @@ extension Store {
         allShopAlerts.filter { $0.watchId == watchId }
     }
 }
+
+
+/// One gift list row: an idea, or a skip for one occasion and year.
+@Model final class ShopGift {
+    var id = UUID()
+    var folderId = UUID()
+    var occasion = ""
+    var title = ""
+    var day = ""
+    var eventKey = ""
+    var person = ""
+    var idea = ""
+    var price = ""
+    var link = ""
+    var state = "idea"
+    var watchId: UUID?
+    var createdAt = Date.now
+
+    static let birthday = "birthday", christmas = "christmas", other = "other"
+    static let idea = "idea", bought = "bought", given = "given", skip = "skip"
+
+    init(id: UUID = UUID(), folderId: UUID, occasion: String, title: String, day: String = "", eventKey: String = "", person: String = "",
+         idea: String = "", price: String = "", link: String = "", state: String = "idea", watchId: UUID? = nil, createdAt: Date = .now) {
+        self.id = id; self.folderId = folderId; self.occasion = occasion; self.title = title; self.day = day
+        self.eventKey = eventKey; self.person = person; self.idea = idea; self.price = price; self.link = link
+        self.state = state; self.watchId = watchId; self.createdAt = createdAt
+    }
+}
+
+extension Store {
+    var allShopGifts: [ShopGift] {
+        (try? context.fetch(FetchDescriptor<ShopGift>(sortBy: [SortDescriptor(\.createdAt), SortDescriptor(\.id)]))) ?? []
+    }
+    func shopGifts(for folderId: UUID) -> [ShopGift] { allShopGifts.filter { $0.folderId == folderId } }
+    func shopGift(_ id: UUID) -> ShopGift? { allShopGifts.first { $0.id == id } }
+}

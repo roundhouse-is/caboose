@@ -72,11 +72,39 @@ final class ShopUITests: ScreenTest {
                 seen("Is this price alert from Idealo about Tern NV2 2 TB?")
             case "listing":
                 seen("It asks for PayPal Friends")
+            case "gift_offer":
+                seen("Turn it on")
+            case "gift_calendars":
+                seen("Family")
+            case "gift_turn":
+                seen("A gift: Mia's birthday")
+            case "gift_settings":
+                seen("Birthday and Christmas reminders")
+            case "gift_ideas":
+                seen("Blue enamel moka pot")
+                if large {
+                    for _ in 0..<4 { app.swipeDown() }
+                    for _ in 0..<14 {
+                        let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Gift ideas for Mia")).allElementsBoundByIndex
+                        let top = all.max { $0.frame.minY < $1.frame.minY }
+                        if let top, top.exists, top.frame.minY >= 110, top.frame.minY < 360 { break }
+                        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.60))
+                        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+                        from.press(forDuration: 0.1, thenDragTo: to)
+                    }
+                }
+            case "gift_lists":
+                let heading = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Gift lists")).firstMatch
+                for _ in 0..<8 {
+                    if heading.exists, heading.isHittable, heading.frame.minY > 105, heading.frame.maxY < app.frame.height - 80 { break }
+                    app.swipeUp()
+                }
+                seen("Blue enamel moka pot")
             default:
                 break
             }
             shot("\(seed)-\(theme)-\(size)")
-            if large && ["alert", "listing", "group", "piece"].contains(seed) {
+            if large && ["alert", "listing", "group", "piece", "gift_offer", "gift_turn", "gift_settings", "gift_ideas", "gift_lists"].contains(seed) {
                 for _ in 0..<6 { app.swipeUp() }
                     shot("\(seed)-end-\(theme)-\(size)")
             }
@@ -236,6 +264,74 @@ final class ShopUITests: ScreenTest {
     func testShotsLightLargest() { captureGroup(theme: "light", large: true) }
     func testShotsDarkLargest() { captureGroup(theme: "dark", large: true) }
 
+    private static let round2Seeds = ["gift_offer", "gift_turn", "gift_calendars", "gift_settings", "gift_ideas", "gift_lists"]
+    func testRound2LightNormal() { captureGroup(theme: "light", large: false, seeds: Self.round2Seeds) }
+    func testRound2DarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round2Seeds) }
+    func testRound2LightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round2Seeds) }
+    func testRound2DarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round2Seeds) }
+
+    private func captureGiftExtras(theme: String, large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("gift_ideas", theme: theme, large: large)
+        seen("Blue enamel moka pot")
+        let keeps = app.buttons.matching(identifier: "Keep")
+        var keep: XCUIElement?
+        for _ in 0..<8 {
+            keep = keeps.allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+            if keep != nil { break }
+            app.swipeDown()
+        }
+        XCTAssertNotNil(keep, "Keep is not on the ideas card")
+        keep?.tap()
+        seen("Kept")
+        let kept = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Kept")).firstMatch
+        for _ in 0..<6 where !(kept.exists && kept.isHittable) { app.swipeDown() }
+        shot("gift-ideas-kept-\(theme)-\(size)")
+        app.terminate()
+
+        launchSeed("gift_lists", theme: theme, large: large)
+        let add = app.buttons["Add an idea"].firstMatch
+        for _ in 0..<18 {
+            if add.exists, add.isHittable, add.frame.maxY < app.frame.height - 20, add.frame.minY > 100 { break }
+            app.swipeUp()
+        }
+        XCTAssert(add.exists && add.isHittable, "Add an idea is not on Your shopping")
+        add.tap()
+        seen("Who it is for")
+        shot("gift-add-idea-\(theme)-\(size)")
+        app.terminate()
+
+        launchSeed("empty", theme: theme, large: large)
+        seen("No gift ideas yet.")
+        let emptyHeading = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Gift lists")).firstMatch
+        for _ in 0..<8 {
+            if emptyHeading.exists, emptyHeading.isHittable, emptyHeading.frame.minY > 105, emptyHeading.frame.maxY < app.frame.height - 80 { break }
+            app.swipeUp()
+        }
+        shot("gift-lists-empty-\(theme)-\(size)")
+        app.terminate()
+
+        launchSeed("gift_lists", theme: theme, large: large)
+        seen("Blue enamel moka pot")
+        let more = app.buttons["More for Blue enamel moka pot"].firstMatch
+        for _ in 0..<8 {
+            if more.exists, more.isHittable, more.frame.minY > 70, more.frame.maxY < app.frame.height - 80 { break }
+            app.swipeUp()
+        }
+        XCTAssert(more.exists && more.isHittable, "the gift row menu is not on Your shopping")
+        more.tap()
+        seen("Watch its price")
+        shot("gift-list-menu-\(theme)-\(size)")
+        tap("Watch its price")
+        seen("Add a watch")
+        shot("gift-watch-\(theme)-\(size)")
+        app.terminate()
+    }
+    func testGiftExtrasLightNormal() { captureGiftExtras(theme: "light", large: false) }
+    func testGiftExtrasDarkNormal() { captureGiftExtras(theme: "dark", large: false) }
+    func testGiftExtrasLightLargest() { captureGiftExtras(theme: "light", large: true) }
+    func testGiftExtrasDarkLargest() { captureGiftExtras(theme: "dark", large: true) }
+
     private static let round1aSeeds = ["order_more", "asked", "late", "chat_card", "receipt"]
     func testRound1aLightNormal() { captureGroup(theme: "light", large: false, seeds: Self.round1aSeeds) }
     func testRound1aDarkNormal() { captureGroup(theme: "dark", large: false, seeds: Self.round1aSeeds) }
@@ -329,4 +425,23 @@ final class ShopUITests: ScreenTest {
     func testExtrasDarkNormal() { captureExtras(theme: "dark", large: false) }
     func testExtrasLightLargest() { captureExtras(theme: "light", large: true) }
     func testExtrasDarkLargest() { captureExtras(theme: "dark", large: true) }
+
+    func testGiftOfferTurnsOnPicksCalendarAndShowsGiftStep() {
+        launchSeed("gift_offer", theme: "light", large: false)
+        seen("Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas.")
+        tap("Turn it on")
+        seen("Which calendars hold the birthdays?")
+        let holidays = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Holidays")).firstMatch
+        XCTAssert(holidays.waitForExistence(timeout: patience), "Holidays is not on the calendar sheet")
+        holidays.tap()
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: patience), "Cancel is not on the calendar sheet")
+        let done = app.buttons["Done"].firstMatch
+        XCTAssert(done.waitForExistence(timeout: patience), "Done is not on the calendar sheet")
+        done.tap()
+        seen("Mia's birthday is on Sat 16 Jan.")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("Timetable")
+        seen("A gift: Mia's birthday")
+        app.terminate()
+    }
 }

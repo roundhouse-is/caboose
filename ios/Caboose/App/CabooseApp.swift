@@ -89,7 +89,8 @@ extension ChatModel: Hashable {
     @ObservationIgnored private(set) lazy var timetable = Timetable(self)
     @ObservationIgnored private(set) lazy var actions = ActionsDesk()
     func actionsBoard(today: Day = Day(.now, .current)) -> ActionBoard {
-        actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox)
+        actions.board(store: app.store, folders: app.folders, timetable: timetable, chats: chats + timetable.live.values, today: today, hasMailbox: app.shop.hasMailbox,
+            giftEnabled: app.settings.shopGifts, giftCalendars: app.settings.giftCalendars, giftEvents: app.shop.giftEvents)
     }
     /// Asks iOS for notices once, when the first folder item or run is due to come.
     func askNoticesIfDue() async {
@@ -227,7 +228,7 @@ extension ChatModel: Hashable {
             return MorningBell.wrap(planned, label: label)
         }
         let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).compactMap { row in
-            guard [.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel].contains(row.kind) else { return nil }
+            guard [.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel, .gift].contains(row.kind) else { return nil }
             let day = max(today, row.input.dueDay ?? today)
             let at = Moment(day, 9 * 60).date(.current)
             guard at > now else { return nil }
@@ -594,6 +595,7 @@ struct RootView: View {
             await app.refresh()
             #endif
             await app.store.cleanSteps()
+            await app.shop.refreshGiftEvents()
             await router.askNoticesIfDue()
         }
         .modifier(NetworkWatch())
@@ -602,6 +604,21 @@ struct RootView: View {
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
         .overlay { if coverShown { AppCover() } }
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
+        .sheet(isPresented: Binding(get: { app.shop.showGiftCalendars }, set: { if !$0 { app.shop.showGiftCalendars = false } })) { GiftCalendarSheet() }
+        .onChange(of: app.settings.shopGifts) { _, _ in
+            Task {
+                await app.shop.refreshGiftEvents()
+                router.actions.bump()
+                router.actions.sync(board: router.actionsBoard())
+            }
+        }
+        .onChange(of: app.settings.giftCalendars) { _, _ in
+            Task {
+                await app.shop.refreshGiftEvents()
+                router.actions.bump()
+                router.actions.sync(board: router.actionsBoard())
+            }
+        }
         .fullScreenCover(item: $router.live) { LiveView(live: $0) }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
             Button("Not now", role: .cancel) { consent.answer(false) }

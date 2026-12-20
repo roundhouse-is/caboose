@@ -55,7 +55,7 @@ struct TimetableView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if all.isEmpty {
                     Text("Nothing scheduled").voice(.strong)
-                    Text("Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first.").voice(.small, Ink.soft)
+                    Text("Describe a run in plain words, like “every weekday at 07:30 brief me on my day”. Caboose drafts it and shows it here first. For a plain reminder, ask in a chat.").voice(.small, Ink.soft)
                 }
                 if refused || !all.isEmpty {
                     Text(refused ? "Notifications are off for Caboose, so nothing comes at the time. A run starts when you open Caboose, or with Shortcuts." : "When a run is due, you get a notification. Tap it to run it now. iOS may also start it by itself, and opening Caboose does too.").voice(.small, refused ? Ink.text : Ink.soft)

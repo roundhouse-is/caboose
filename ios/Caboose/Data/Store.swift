@@ -39,7 +39,7 @@ import SwiftData
     /// an answer is missing or cut, `memory` that something was remembered, `card` is what `ui_show` drew, and `document` the way to a document
     /// that an answer wrote, `research` how research in this chat stands, `bill` a bill to pay, `folder` the card of a folder, by its id, `letter` what a letter wants, and `audio` a sound that was made, see
     /// `AudioNote`. None of these nine goes to the model.
-    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp, messageDraft, shopDraft, shopListing, doctors }
+    enum Kind: String, Codable { case text, photo, picture, fault, memory, card, document, research, bill, folder, letter, audio, selfHelp, messageDraft, shopDraft, shopListing, doctors, shopIdeas }
     var id = UUID()
     var order = 0
     var created = Date.now
@@ -97,7 +97,7 @@ import SwiftData
     var service: ServiceFault? { reason.flatMap(ServiceFault.init) }
     /// It stands beside an answer and is not one, so the answer above it is still the newest. Words of the system are the receipt of what a
     /// person did on a card.
-    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft, .shopDraft, .shopListing, .doctors].contains(kind) || kind == .text && role == .system }
+    var beside: Bool { [.memory, .card, .document, .research, .bill, .folder, .letter, .audio, .selfHelp, .messageDraft, .shopDraft, .shopListing, .doctors, .shopIdeas].contains(kind) || kind == .text && role == .system }
     var picks: [Int]? {
         get { picked?.split(separator: ",").compactMap { Int($0) } }
         set { picked = newValue?.map(String.init).joined(separator: ",") }
@@ -114,6 +114,7 @@ import SwiftData
         if kind == .folder { return "" }
         if kind == .audio { return audio?.shown ?? "" }
         if kind == .selfHelp || kind == .messageDraft { return "" }
+        if kind == .shopIdeas { return ShopIdeasNote.decode(text)?.ideas.map(\.idea).joined(separator: "\n") ?? "" }
         guard kind == .card else { return text }
         return switch Cards.load(text) { case .text(let t): t; case .shown(let c): Cards.words(of: c) }
     }
@@ -187,7 +188,7 @@ import SwiftData
 /// The chats, memory and pictures of one lifetime. A temporary chat has a store of its own that is never on disk, so nothing in it has
 /// a way into the saved one.
 final class Store {
-    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self])
+    static let schema = Schema([Chat.self, Entry.self, Waiting.self, Memory.self, Document.self, DocVersion.self, Attached.self, Meaning.self, Skill.self, SkillVersion.self, Automation.self, AutomationRun.self, Folder.self, MailCursor.self, ShopPage.self, ShopWatch.self, ShopDeal.self, ShopAlert.self, ShopGift.self])
     let container: ModelContainer
     let media: URL
     /// Where the rest of what the app keeps is, next to the chats.

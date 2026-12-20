@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about
+    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping
 }
 
 /// The top of Settings: the same eight rows on both phones. Each row opens a page.
@@ -114,6 +114,7 @@ struct SettingsView: View {
                     case .browser: BrowserSettingsPage()
                     case .lock: LockPage()
                     case .about: AboutPage()
+                    case .shopping: ShoppingSettingsPage()
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
@@ -141,6 +142,7 @@ struct SettingsView: View {
                 case .mailAdd: connSheet = .mail
                 case .suggestions: path = [.more, .suggestions]
                 case .browser: path = [.more, .browser]
+                case .shopping: path = [.shopping]
                 }
             }
         }
@@ -367,6 +369,48 @@ private struct SuggestionsPage: View {
     }
 }
 
+private struct ShoppingSettingsPage: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        @Bindable var app = app
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    if type.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Birthday and Christmas reminders").voice(.body)
+                            Toggle("Birthday and Christmas reminders", isOn: $app.settings.shopGifts).labelsHidden().tint(Ink.green)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Toggle(isOn: $app.settings.shopGifts) {
+                            Text("Birthday and Christmas reminders").voice(.body)
+                        }
+                        .tint(Ink.green)
+                    }
+                    Text("Birthdays and Christmas come to Your turn two weeks ahead. Off ends the steps; your gift lists stay.")
+                        .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    app.shop.showGiftCalendars = true
+                } label: {
+                    HStack(spacing: 8) {
+                        valueRow("Calendars for birthdays", app.settings.giftCalendars.isEmpty ? "None" : app.settings.giftCalendars.count == 1 ? "1 chosen" : "\(app.settings.giftCalendars.count) chosen")
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Ink.text)
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Your shopping")
+    }
+}
+
 private struct BrowserSettingsPage: View {
     var body: some View {
         List { BrowserSettingsSection() }
@@ -413,6 +457,7 @@ private struct MoreSettingsView: View {
                     switch e.id {
                     case "skills": NavigationLink { SkillsView() } label: { settingsRow(e) }
                     case "suggestions": NavigationLink { SuggestionsPage() } label: { settingsRow(e) }
+                    case "shopping": NavigationLink { ShoppingSettingsPage() } label: { settingsRow(e) }
                     case "browser": NavigationLink { BrowserSettingsPage() } label: { settingsRow(e) }
                     case "lock": NavigationLink { LockPage() } label: { settingsRow(e) }
                     case "about": NavigationLink { AboutPage() } label: { settingsRow(e) }
