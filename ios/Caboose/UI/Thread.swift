@@ -286,6 +286,7 @@ struct EntryView: View {
     @State private var asks = false
     @State private var openSearch = false
     @State private var openAddMail = false
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         if let by = chat.heads(entry) { VStack(alignment: .leading, spacing: 12) { AnotherAnswer(model: by); item } } else { item }
     }
@@ -344,6 +345,7 @@ struct EntryView: View {
         case .messageDraft: if let n = MessageDraftNote.of(entry.text) { MessageDraftCard(entry: entry, note: n) }
         case .shopDraft: if let n = ShopDraftNote.decode(entry.text) { ShopDraftCardRow(entry: entry, note: n) }
         case .shopListing: if let n = ShopListingNote.decode(entry.text) { ShopListingCardRow(entry: entry, note: n) }
+        case .doctors: DoctorChatCardRow(entry: entry, chat: chat)
         case .photo: question
         case .text: entry.role == .user ? AnyView(question) : AnyView(answer)
         }
@@ -409,13 +411,13 @@ struct EntryView: View {
                     if !entry.part.isEmpty { PartQuote(part: entry.part, lines: 3, color: Ink.ground) }
                     Text(LiveLook.shown(entry.text)).voice(.body, Ink.ground)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 11)
+                .padding(.horizontal, type.isAccessibilitySize ? 10 : 16).padding(.vertical, type.isAccessibilitySize ? 9 : 11)
                     .background(Ink.text, in: .rect(topLeadingRadius: 18, bottomLeadingRadius: 18, bottomTrailingRadius: 3, topTrailingRadius: 18))
                     .onLongPressGesture { asks = true }.accessibilityAction(named: "Copy") { UIPasteboard.general.string = LiveLook.shown(entry.text) }
                     .choices($asks, "Your message") { [Choice(label: "Copy", icon: "doc.on.doc") { UIPasteboard.general.string = LiveLook.shown(entry.text) }] }
             }
         }
-        .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, type.isAccessibilitySize ? 0 : 48).frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// What was taken back stands below the words, which were written before and still say that it is there.

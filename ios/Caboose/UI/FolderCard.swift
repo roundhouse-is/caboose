@@ -47,13 +47,13 @@ enum FolderWords {
     static func value(_ e: FolderEntry) -> String {
         switch e.kind {
         case .step:
-            return FolderCheck.date(e.due).map { "By \($0.full)" } ?? ""
+            return FolderCheck.date(e.due).map { "By \(HealthDates.brief($0))" } ?? ""
         case .expect:
             guard let from = FolderCheck.date(e.value) else { return e.value }
             if let to = FolderCheck.date(e.due), to != from {
                 return OrderWords.spanText(from, to).replacingOccurrences(of: " and ", with: " to ")
             }
-            return from.full
+            return HealthDates.brief(from)
         case .returns:
             if e.label == "none" { return "None" }
             guard let days = Int(e.value), days > 0 else { return e.value }
@@ -61,8 +61,11 @@ enum FolderWords {
         case .stage:
             return OrderStep.stepName(e.value)
         case .act:
-            return FolderCheck.date(e.due).map { "By \($0.full)" } ?? ""
+            return FolderCheck.date(e.due).map { "By \(HealthDates.brief($0))" } ?? ""
         default:
+            if let d = FolderCheck.date(e.value) {
+                return HealthDates.brief(d) + (FolderCheck.time(e.value).map { String(format: " at %02d:%02d", $0.hour, $0.minute) } ?? "")
+            }
             return FolderState.shown(e)
         }
     }
@@ -84,13 +87,16 @@ enum FolderWords {
     }
     /// What gave an entry, and on which day, so that the day is not taken for the day that the entry is about.
     static func came(_ e: FolderEntry, paper: Bool, now: Date = .now, zone: TimeZone = .current) -> String {
-        (e.said ? "Said on" : e.posted ? "Letter of" : paper ? "Paper of" : "Mail of") + " " + day(e.at, now: now, zone: zone)
+        (e.said ? "Said on" : e.added ? "Added on" : e.posted ? "Letter of" : paper ? "Paper of" : "Mail of") + " " + day(e.at, now: now, zone: zone)
     }
     /// Where an entry comes from that the person said in a chat.
     static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }
     static let consent = "Caboose keeps copies of these mails on this iPhone, and your server reads the ticked ones. New mails that fit are copied and read too, until you close or delete the folder. Deleting it also deletes the copies."
     static func news(_ n: Int) -> String { n == 1 ? "1 new mail" : "\(n) new mails" }
-    static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String { let a = Day(d, zone); return a.year == Day(now, zone).year ? a.short : a.long }
+    static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
+        let a = Day(d, zone)
+        return HealthDates.day(a) + (a.year == Day(now, zone).year ? "" : " \(a.year)")
+    }
     static func checked(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
         guard d.timeIntervalSince1970 > 0 else { return "Mail not checked yet" }
         let a = Day(d, zone), b = Day(now, zone), when = a == b ? "today" : a == b.plus(days: -1) ? "yesterday" : "on \(day(d, now: now, zone: zone))"

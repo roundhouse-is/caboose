@@ -8,10 +8,13 @@ struct FolderOpen: View {
 
     var body: some View {
         if let n = remind.open(.appointment) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(remind.words(n)).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                if remind.canMove(n) { Button("Later") { later(n) }.buttonStyle(WordButton(color: Ink.text)).accessibilityLabel("Later, remind me tomorrow") }
+                if remind.canMove(n) {
+                    Button("Later") { later(n) }.buttonStyle(OutlineButton(inline: true)).accessibilityLabel("Later, remind me tomorrow")
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .folderPanel()
         }
         if let quiet {

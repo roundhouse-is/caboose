@@ -257,7 +257,7 @@ nonisolated enum HealthWords {
     static let timeLabel = "Time"
     static let addTime = "Add time"
     static let noTime = "No time"
-    static let saveAppointment = "Save appointment"
+    static let saveAppointment = "Save"
     static let appointmentAdded = "Appointment added"
     static func appointmentWith(_ name: String) -> String { "Appointment with \(name)" }
     static let whichHealth = "Which health folder?"

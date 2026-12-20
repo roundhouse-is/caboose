@@ -86,6 +86,8 @@ import SwiftData
     /// The words of the turn that has just ended, unless somebody stopped it or it failed.
     var answer: Entry? { stopped ? nil : entries.last { !$0.beside }.flatMap { $0.role == .assistant && $0.kind == .text && !$0.text.isEmpty ? $0 : nil } }
     @ObservationIgnored private var waiting: CheckedContinuation<Approval.Answer, Never>?
+    @ObservationIgnored var doctorStarts: [UUID: CheckedContinuation<DoctorDecision?, Never>] = [:]
+    @ObservationIgnored var doctorRuns: [UUID: Task<DoctorDesk.Status, Never>] = [:]
     @ObservationIgnored private var full = ""
     @ObservationIgnored private var rounds: [KeptRound] = []
     /// The reasoning_content of the answer, kept with the rounds.
@@ -571,7 +573,11 @@ import SwiftData
         work = Task { try? await Task.sleep(for: .seconds(3600)) }
     }
     #endif
-    func stop() { work?.cancel(); tidying?.cancel() }
+    func stop() {
+        work?.cancel(); tidying?.cancel()
+        doctorRuns.values.forEach { $0.cancel() }
+        doctorRuns.removeAll()
+    }
     /// The server went silent and the person asks again: the turn stops, and its question is answered once more.
     func tryAgain() { Task { stop(); await wait(); regenerate() } }
     func wait() async { await work?.value }
@@ -612,6 +618,7 @@ import SwiftData
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
+            if another == nil, has(DoctorTool.name) { carry([DoctorTool.name]) }
             if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
             if another == nil, wishes, let asked { await sense(asked, tools, budget, gated: gated) }
             let reserve = app.overhead(model, on: on)
@@ -668,7 +675,7 @@ import SwiftData
                                 return await self.app.folders.bring(f, .document(doc)) == nil
                             }
                             return false
-                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }), app.folders) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
+                        }, toolAllows: { [app] f, own in app.lock.toolAllows(f, about: own) }), app.folders) }, doctors: { [weak self] a in guard let self else { return Self.closed }; return try await self.doctorsAction(a) }, mem: temporary ? nil : app.mem, research: { [weak self] q in
                             guard let self else { return Research.planned }
                             if planned == nil, !app.research.taken(chat) { planned = q }
                             return app.research.itself && planned != nil ? Research.starts : Research.planned
@@ -1053,7 +1060,13 @@ import SwiftData
     func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
         let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
         let cal = app.calendarOffer
-        return Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
+        var base = Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer)
+        let hasHealth = app.store.folders.contains { $0.isHealth }
+        let web = DoctorTool.searchOn(app)
+        if !temporary, DoctorTool.available(hasHealthFolder: hasHealth, hasWebSearch: web, carried: carried.contains(DoctorTool.name)) {
+            base.append(DoctorTool.tool)
+        }
+        return base.filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
     }
     /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
     func prepare() {

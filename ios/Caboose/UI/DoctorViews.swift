@@ -11,6 +11,7 @@ struct HealthPeoplePart: View {
     let onRole: (FolderEntry) -> Void
     let onFind: (String) -> Void
     let onKeep: (FolderEntry) -> Void
+    let onBook: (FolderEntry) -> Void
     let onSearchFurther: (Bool) -> Void
     let onStopSearch: () -> Void
 
@@ -32,7 +33,7 @@ struct HealthPeoplePart: View {
     private var candidates: [FolderEntry] { state.candidates.filter { !$0.gone } }
 
     private func dayText(_ d: Date) -> String {
-        HealthRead.shortDate(Day(d, .current))
+        HealthDates.day(Day(d, .current))
     }
 
     private func openMaps(_ info: DoctorFind.CandidateInfo) {
@@ -128,6 +129,7 @@ struct HealthPeoplePart: View {
                 Rule().padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
             if open {
+                Rule().padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 VStack(alignment: .leading, spacing: 10) {
                     ButtonPairView {
                         if !people.isEmpty {
@@ -158,7 +160,8 @@ struct HealthPeoplePart: View {
                 Text(what).voice(.body).fixedSize(horizontal: false, vertical: true)
             }
             if !source.isEmpty { Text(source).voice(.small, Ink.soft) }
-            if !info.place.isEmpty { Text(info.place).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            let place = HealthPeople.placeLine(words: e.words, place: info.place)
+            if !place.isEmpty { Text(place).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             if !info.phone.isEmpty { Text(info.phone).voice(.small, Ink.soft) }
             if let away { Text(away).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
             if open {
@@ -172,6 +175,16 @@ struct HealthPeoplePart: View {
             }
         }
         .padding(.vertical, 6).padding(.trailing, 8)
+    }
+
+    @ViewBuilder private func bookButton(_ e: FolderEntry, _ info: DoctorFind.CandidateInfo, blocked: Bool) -> some View {
+        if blocked {
+            Button(HealthWords.book) { onBook(e) }.buttonStyle(OutlineButton(wrap: true))
+                .accessibilityLabel("\(HealthWords.book) \(info.name)")
+        } else {
+            Button(HealthWords.book) { onBook(e) }.buttonStyle(MainButton(wrap: true))
+                .accessibilityLabel("\(HealthWords.book) \(info.name)")
+        }
     }
 
     @ViewBuilder private var candidateCards: some View {
@@ -234,12 +247,26 @@ struct HealthPeoplePart: View {
                     }
                     if !rows.notKnown.isEmpty { Text(rows.notKnown).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                     if !info.read.isEmpty, let d = Day(info.read) {
-                        Text(HealthWords.readOn(HealthRead.shortDate(d))).voice(.small, Ink.soft)
+                        Text(HealthWords.readOn(HealthDates.day(d))).voice(.small, Ink.soft)
                     }
                     if open {
-                        if e.mine { Text(HealthWords.keptDoctor).voice(.smallStrong) }
-                        else { Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton())
-                            .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)") }
+                        let blocked = DoctorFind.isExcluded(info)
+                        if e.mine {
+                            Text(HealthWords.keptDoctor).voice(.smallStrong)
+                            bookButton(e, info, blocked: blocked)
+                        } else if type.isAccessibilitySize {
+                            VStack(spacing: 8) {
+                                bookButton(e, info, blocked: blocked)
+                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton(wrap: true))
+                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
+                            }
+                        } else {
+                            Pair {
+                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton(wrap: true))
+                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
+                                bookButton(e, info, blocked: blocked)
+                            }
+                        }
                     }
                 }
                 .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)

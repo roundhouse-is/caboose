@@ -180,7 +180,7 @@ enum Debug {
             FolderEntry(id: f.numbered(), kind: kind, label: label, words: words, value: value, quote: quote, mail: mailId, at: .now, confirmed: true,
                         fix: added || mailId == 0 ? .mine : nil, fixed: added || mailId == 0 ? .now : nil, plan: plan)
         }
-        let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing"]
+        let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -256,6 +256,87 @@ enum Debug {
             }
             _ = preferred
             router.path = [.folder(f.id)]
+        case "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing":
+            let f = makeHealthFolder()
+            let (p1orig, p2) = addSamplePapers(f)
+            var p1 = p1orig
+            p1.text = "Praxis Beispiel\nÜberweisung an Dermatologie, Terminservicestelle 123456789012\nBei Verdacht auf ein Muttermal."
+            f.mails = f.mails.map { $0.id == p1.id ? p1 : $0 }
+            var seededTold = f.told
+            seededTold.health = [p1.id, p2.id]
+            f.told = seededTold
+            var practiceInfo = PracticeInfo(); practiceInfo.phone = "0221 5550100"
+            var entries: [FolderEntry] = [entry(f, .person, label: "practice", value: "Praxis Beispiel", plan: HealthOrders.encodePractice(practiceInfo))]
+            entries.append(entry(f, .person, label: "referral", words: "Abklärung eines Muttermals", value: "Dermatologie", quote: "Überweisung an Dermatologie, Terminservicestelle 123456789012", mailId: p1.id, plan: HealthPeople.encode(PersonInfo(code: "123456789012"))))
+            func pg(_ kind: String = "official", _ host: String, _ facts: [String: String], _ lists: [String: [String]] = [:]) -> DoctorFind.DoctorPageInfo {
+                DoctorFind.DoctorPageInfo(url: "https://\(host)/", host: host, kind: kind, read: today.iso, ok: true, facts: facts, lists: lists, quotes: [:])
+            }
+            let ins = region.uppercased() == "GB" ? "nhs" : "public"
+            var lena = DoctorFind.CandidateInfo()
+            lena.name = "Dr Lena Beispiel"; lena.kind = "Dermatologin"; lena.practice = "Hautpraxis Beispiel"; lena.address = "Ringstraße 4, 50667 Köln"
+            lena.lat = 50.957; lena.lon = 6.96; lena.originLat = 50.938; lena.originLon = 6.96; lena.insurance = ins; lena.read = today.iso; lena.registerUrl = "https://116117.example/arzt"
+            lena.pages = [
+                pg("official", "hautpraxis-beispiel.example", ["name": "Dr Lena Beispiel", "kind": "Dermatologin", "practice": "Hautpraxis Beispiel", "address": "Ringstraße 4, 50667 Köln", "new_patients": "yes", "phone": "0221 5550101", "mail": "termine@hautpraxis-beispiel.example", "hours": "Mo bis Fr 8 bis 12", "open_now": "Open now until 12:00"], ["insurance": ["public", "private"], "languages": ["German", "English"], "booking": ["online https://hautpraxis-beispiel.example/termine", "phone", "mail", "form https://hautpraxis-beispiel.example/form"]]),
+                pg("register", "116117.example", ["name": "Dr Lena Beispiel", "address": "Ringstraße 4, 50667 Köln"], ["insurance": ["public"]]),
+            ]
+            var max = DoctorFind.CandidateInfo(); max.name = "Dr Max Muster"; max.kind = "Hausarzt"; max.practice = "Praxis Muster"; max.address = "Musterweg 2, 12345 Musterstadt"; max.insurance = ins; max.read = today.iso
+            max.pages = [pg("official", "praxis-muster.example", ["name": "Dr Max Muster", "kind": "Hausarzt", "practice": "Praxis Muster", "address": "Musterweg 2, 12345 Musterstadt", "phone": "0221 5550199"], ["insurance": ["public"]])]
+            var erika = DoctorFind.CandidateInfo(); erika.name = "Dr Erika Muster"; erika.kind = "Dermatologin"; erika.practice = "Praxis am Markt"; erika.address = "Marktplatz 3, 50667 Köln"; erika.lat = 50.94; erika.lon = 6.96; erika.originLat = 50.938; erika.originLon = 6.96; erika.insurance = ins; erika.read = today.plus(days: -1).iso; erika.registerUrl = "https://116117.example/arzt"
+            erika.pages = [pg("official", "praxis-markt.example", ["name": "Dr Erika Muster", "kind": "Dermatologin", "practice": "Praxis am Markt", "address": "Marktplatz 3, 50667 Köln", "new_patients": "no", "closed": "21 Dec to 3 Jan", "phone": "0221 5550102"], ["insurance": ["private", "self_pay"], "languages": ["German"], "booking": ["mail"]])]
+            if ["book", "book-when", "book-when-time", "book-mail", "book-reason"].contains(mode) {
+                let card = FolderEntry(id: f.numbered(), kind: .candidate, words: [lena.kind, lena.practice, lena.address].joined(separator: ", "), value: lena.name, quote: "", mail: 0, at: .now, confirmed: true, plan: DoctorFind.encodeCandidate(lena))
+                entries.append(card)
+                if mode == "book-mail" {
+                    var box = Mailbox("sam@example.org", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.org")
+                    box.send = true
+                    _ = try? app.mail.keep(box, "pass")
+                }
+                f.entries = entries
+                f.settle(zone)
+                healthOpenSheet = mode
+                router.path = [.folder(f.id)]
+            } else if mode == "booked" {
+                entries.append(entry(f, .person, label: "doctor", words: "Dermatologin, Hautpraxis Beispiel, Ringstraße 4, 50667 Köln", value: "Dr Lena Beispiel", quote: "Added by you", plan: HealthPeople.encode(PersonInfo(place: "Hautpraxis Beispiel, Ringstraße 4, 50667 Köln")), added: true))
+                entries.append(FolderEntry(id: f.numbered(), kind: .appointment, label: "doctor", words: HealthWords.appointmentWith("Dr Lena Beispiel"), value: "\(today.iso)T23:59", quote: "Added by you", mail: 0, at: .now, confirmed: true, fix: .mine, fixed: .now))
+                f.entries = entries
+                f.settle(zone)
+                router.path = [.folder(f.id)]
+            } else {
+                if mode == "booked" { f.entries = entries }
+                f.entries = entries
+                f.settle(zone)
+                let chat = Chat(title: "Find a dermatologist", system: "")
+                ctx.insert(chat)
+                let q = Entry(order: 0, role: .user, text: "Find an English-speaking dermatologist near me")
+                q.chat = chat; ctx.insert(q)
+                var state = DoctorTool.ChatState()
+                state.kind = mode == "doctor-plan" ? "dermatologist" : "Dermatologin"
+                state.place = "Köln"; state.languages = ["English", "German"]; state.region = region.uppercased()
+                state.insurance = mode == "doctor-plan" ? "" : ins
+                if mode == "doctor-plan" {
+                    state.status = DoctorTool.plan
+                    let card = Entry(order: 1, role: .system, kind: .doctors, text: state.encode())
+                    card.chat = chat; ctx.insert(card)
+                } else if mode == "doctor-running" {
+                    state.status = DoctorTool.running
+                    state.line = "Reading hautsite.example..."
+                    let card = Entry(order: 1, role: .system, kind: .doctors, text: state.encode())
+                    card.chat = chat; ctx.insert(card)
+                } else if mode == "doctor-nothing" {
+                    state.status = DoctorTool.noResults
+                    state.message = HealthWords.noDoctors("dermatologists", ins)
+                    let card = Entry(order: 1, role: .system, kind: .doctors, text: state.encode())
+                    card.chat = chat; ctx.insert(card)
+                } else {
+                    state.status = DoctorTool.done
+                    state.cards = [lena, max, erika]
+                    let a = Entry(order: 1, role: .assistant, text: "Here are three dermatologists near Köln.")
+                    a.chat = chat; ctx.insert(a)
+                    let card = Entry(order: 2, role: .system, kind: .doctors, text: state.encode())
+                    card.chat = chat; ctx.insert(card)
+                }
+                router.path = [.chat(router.model(chat))]
+            }
         case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine":
             let f = makeHealthFolder()
             populateRich(f)

@@ -484,6 +484,43 @@ nonisolated enum WrapWords {
         guard text.contains("."), !text.contains("@"), !text.contains(where: \.isWhitespace) else { return text }
         return text.replacingOccurrences(of: ".", with: ".\u{200B}")
     }
+    /// Allows dots in a host name inside a longer line to break after the dot, never inside a label.
+    static func hostBreaks(_ text: String) -> String {
+        guard text.contains(".") else { return text }
+        return text.replacingOccurrences(of: #"\.(?=\p{L})"#, with: ".\u{200B}", options: .regularExpression)
+    }
+    /// Keeps trailing punctuation with the word before it, so a period never stands alone at the start of a line.
+    static func tightPunctuation(_ text: String) -> String {
+        var out = ""
+        let marks: Set<Character> = [".", ",", ";", ":", "!", "?"]
+        var previous: Character? = nil
+        for ch in text {
+            if marks.contains(ch), let p = previous, !p.isWhitespace, p != "\u{2060}" { out.append("\u{2060}") }
+            out.append(ch)
+            previous = ch
+        }
+        return out
+    }
+    /// Keeps the address whole when it fits the width; otherwise breaks after "@" only.
+    @MainActor static func emailFitted(_ address: String, width: CGFloat, voice: Voice) -> String {
+        guard width > 0, address.contains("@") else { return address }
+        let ui: UIFont.TextStyle
+        switch voice {
+        case .display: ui = .largeTitle
+        case .lead, .title: ui = .title3
+        case .body, .strong: ui = .body
+        case .small, .smallStrong: ui = .subheadline
+        case .label, .monoSmall: ui = .caption1
+        case .mono: ui = .callout
+        }
+        let size = UIFontMetrics(forTextStyle: ui).scaledValue(for: voice.size)
+        let font = Face.words(size)
+        let needed = (address as NSString).size(withAttributes: [.font: font]).width
+        if needed <= width {
+            return address.map { String($0) }.joined(separator: "\u{2060}")
+        }
+        return address.replacingOccurrences(of: "@", with: "@\u{200B}")
+    }
 }
 
 private struct FirstLineAlign: ViewModifier {

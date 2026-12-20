@@ -127,6 +127,7 @@ struct FolderPage: View {
     @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
     @State private var addingPerson = false
     @State private var rolePerson: FolderEntry?
+    @State private var bookingEntry: FolderEntry?
     @State private var findDoctorTarget: FindDoctorTarget?
     private struct FindDoctorTarget: Identifiable { let id = UUID(); var kind = "" }
     @State private var promptedLock = false
@@ -387,6 +388,32 @@ struct FolderPage: View {
                     back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
                 } }
             }
+            .sheet(item: $bookingEntry) { e in
+                if let folder {
+                    let info = DoctorFind.decodeCandidate(e.plan ?? "")
+                    let ref = folder.entries.first { $0.kind == .person && $0.label == "referral" && !$0.gone }
+                    #if DEBUG
+                    let seed = Debug.healthSeed
+                    #else
+                    let seed: String? = nil
+                    #endif
+                    BookSheet(
+                        info: info,
+                        region: HealthRegion.current,
+                        referralReason: ref?.words ?? "",
+                        referralCode: ref.map { HealthPeople.referralCode($0) } ?? "",
+                        hasMailbox: app.mail.all.contains(where: app.mail.works) || seed == "book-mail",
+                        initialDraftOpen: seed == "book-mail",
+                        initialStep: seed == "book-when" || seed == "book-when-time" ? "when" : "ways",
+                        initialAddReason: seed == "book-reason",
+                        initialTime: seed == "book-when-time" ? "10:30" : nil
+                    ) { value in
+                        bookingEntry = nil
+                        _ = desk.work.bookCandidate(folder, entryId: e.id, value: value)
+                        back = Back(said: HealthWords.appointmentAdded, undo: nil)
+                    }
+                }
+            }
             .sheet(item: $findDoctorTarget) { target in
                 if let folder {
                     let info = folder.entries.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
@@ -476,6 +503,10 @@ struct FolderPage: View {
             } else if sheet == "find" || sheet.hasPrefix("find:") {
                 let kind = sheet.hasPrefix("find:") ? String(sheet.dropFirst(5)) : ""
                 Task { try? await Task.sleep(for: .milliseconds(350)); findDoctorTarget = FindDoctorTarget(kind: kind) }
+            } else if sheet == "book" || sheet.hasPrefix("book-") {
+                if let card = folder.entries.first(where: { $0.kind == .candidate && !$0.gone }) {
+                    Task { try? await Task.sleep(for: .milliseconds(350)); bookingEntry = card }
+                }
             }
         }
         #endif
@@ -1085,6 +1116,7 @@ struct FolderPage: View {
                         let old = desk.word(f) { $0.keepCandidate(f, entryId: e.id) }
                         back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
                     },
+                    onBook: { e in bookingEntry = e },
                     onSearchFurther: { any in
                         if let spec = app.folders.doctorSpec(f.id) {
                             let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,

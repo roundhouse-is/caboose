@@ -78,6 +78,8 @@ struct ToolContext {
     var folder: @MainActor (Arguments, String) async throws -> String = { _, _ in "error: folders are not available here." }
     /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat.
     var shop: @MainActor (Arguments) async throws -> String = { _ in "error: shopping is not available here." }
+    /// The doctors tool: plans a search the person starts, then shows one card per doctor in the chat.
+    var doctors: @MainActor (Arguments) async throws -> String = { _ in "error: doctors are not available here." }
     /// The id of the call that runs.
     var call = ""
     var mem: Mem?

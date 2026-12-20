@@ -249,6 +249,7 @@ struct BackupRestore {
             if let rows = doc.reminders, case let live = Set(rows.map(\.id)) { n.reminders = n.reminders.map { var t = $0; if !live.contains(t.id) { t.off = true }; return t } }
             return [Entry(order: 0, role: .system, kind: .letter, text: n.text)]
         case "folder": return [Entry(order: 0, role: .system, kind: .folder, text: m.content)]
+        case "doctors": return [Entry(order: 0, role: .system, kind: .doctors, text: m.content)]
         case "research": return ResearchRun(m.content).map { [Entry(order: 0, role: .system, kind: .research, text: $0.halted.text)] } ?? []
         case "document":
             guard let k = card(m.content), let d = documents[k.doc] else { return [] }
