@@ -80,3 +80,4 @@ Entries from December 2026.
 - [Android keeps the words, not the bars, at the largest text](20-ux-shell-finding-4.md)
 - [What a paper commits you to](20-terms.md)
 - [Google ML Kit Document Scanner on Android](20-android-document-scanner.md)
+- [The look of terms and talking with them](20-terms-look.md)

@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car hire terms summary (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --red-bg: #311914;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --text-3: #9c9c90;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --amber-text: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  --inverse-bg: var(--paper-50);
+  --inverse-text: var(--coal-900);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --red-bg: #f3d9ce;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --text-3: #606056;
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --amber-text: #805300;
+  --lamp-green: var(--lamp-green-light);
+  --inverse-bg: var(--coal-900);
+  --inverse-text: var(--paper-50);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, h4, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page {
+  padding: 20px 24px 32px;
+  width: 1640px;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: #fffbf2;
+}
+.page-head .sub {
+  font-size: 14px;
+  color: #d6d3c4;
+}
+
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 18px 0 8px;
+}
+
+.phones {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+/* Phone shells */
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.phone.ios {
+  width: 390px;
+  border-radius: 44px;
+}
+.phone.big {
+  height: 860px;
+  font-size: 30px;
+  line-height: 1.25;
+}
+
+/* Status bars */
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+}
+.ios .status {
+  height: 44px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+.island {
+  width: 96px;
+  height: 26px;
+  background: #0c0c0a;
+  border-radius: 999px;
+}
+.sys-icons {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+/* App bars */
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  min-height: 54px;
+  background: var(--bg);
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar {
+  border-bottom: 0;
+  padding: 4px 16px 8px;
+  min-height: 52px;
+}
+.bar-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+.ios .bar-btn.back {
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+}
+.bar-btn svg { width: 22px; height: 22px; }
+.bar-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 24px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-title.calm {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.2;
+  text-transform: none;
+}
+.ios .bar-title {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 18px;
+  text-transform: none;
+  text-align: center;
+}
+.big .bar-title {
+  font-size: 24px;
+}
+.big .bar-title.calm,
+.big .ios .bar-title {
+  font-size: 22px;
+}
+.bar-spacer { width: 44px; flex: none; }
+
+/* Home indicator */
+.home-ind {
+  flex: none;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+}
+.home-ind::after {
+  content: "";
+  width: 112px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--text-2);
+}
+.ios .home-ind::after {
+  width: 134px;
+  height: 5px;
+  background: var(--text);
+}
+
+/* Main scroll surface */
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.big .screen {
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+/* Typography helpers */
+.stencil {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.big .stencil {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+}
+.mono { font-family: var(--font-mono); }
+
+.lamp {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.lamp.amber { background: var(--lamp-amber); }
+.lamp.red { background: var(--accent); }
+.lamp.green { background: var(--lamp-green); }
+.lamp.off { border: 2px solid var(--edge); }
+.big .lamp { width: 14px; height: 14px; }
+
+/* Agreement context above the terms card */
+.ctx-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ctx-title {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+}
+.big .ctx-title { font-size: 28px; }
+.ctx-sub {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.3;
+}
+.big .ctx-sub { font-size: 22px; }
+.ctx-ghost {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+}
+.ctx-meta-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 2px solid var(--line);
+  font-size: 14px;
+  color: var(--text-2);
+}
+.ctx-meta-strip strong { color: var(--text); }
+
+/* TermsCard */
+.terms-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.big .terms-card {
+  padding: 12px;
+  gap: 10px;
+}
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.big .card-head {
+  flex-direction: column;
+  gap: 2px;
+}
+.card-ref {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.big .card-ref { font-size: 18px; }
+
+/* Deadline strip */
+.deadline {
+  border-radius: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.deadline.urgent {
+  border-color: var(--lamp-amber);
+  background: var(--amber-bg);
+}
+.deadline.passed {
+  border-color: var(--accent);
+  background: var(--red-bg);
+}
+.deadline-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.big .deadline-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.deadline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+}
+.big .deadline-badge { font-size: 20px; }
+.deadline-main {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.25;
+}
+.big .deadline-main { font-size: 26px; }
+.deadline-sub {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.big .deadline-sub { font-size: 20px; }
+
+/* Fact rows */
+.fact-list {
+  display: flex;
+  flex-direction: column;
+}
+.fact-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  min-height: 48px;
+  border-bottom: 1.5px solid var(--line);
+}
+.ios .fact-row { min-height: 44px; }
+.fact-row:last-child { border-bottom: 0; padding-bottom: 4px; }
+.fact-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fact-body.stacked,
+.big .fact-body {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.fact-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  flex: none;
+  max-width: 38%;
+}
+.big .fact-label {
+  font-size: 20px;
+  max-width: none;
+}
+.fact-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: right;
+  overflow-wrap: break-word;
+}
+.fact-body.stacked .fact-val {
+  text-align: left;
+  font-size: 15px;
+}
+.big .fact-val {
+  text-align: left;
+  font-size: 25px;
+}
+.fact-body.stacked .fact-label { max-width: none; }
+.fact-before {
+  font-size: 13px;
+  color: var(--text-2);
+  display: block;
+  font-weight: 500;
+}
+.big .fact-before { font-size: 20px; }
+.fact-src {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-top: 2px;
+  line-height: 1.25;
+}
+.big .fact-src { font-size: 19px; }
+.chev {
+  color: var(--text-2);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.chev svg { width: 18px; height: 18px; }
+.big .chev svg { width: 24px; height: 24px; }
+.tap-hint {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.big .tap-hint { font-size: 19px; }
+
+/* Buttons */
+.btn-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.btn {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+}
+.ios .btn { min-height: 44px; }
+.btn.main {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.btn.full { width: 100%; flex: none; }
+.big .btn-row {
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+.big .btn {
+  width: 100%;
+  flex: none;
+  min-height: 58px;
+  font-size: 23px;
+  padding: 10px 16px;
+}
+.big .btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* All terms list */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.sec-head .stencil { color: var(--text); }
+.compare-box {
+  background: var(--amber-bg);
+  border: 2px solid var(--lamp-amber);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.compare-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+}
+.big .compare-title { font-size: 22px; }
+.compare-body {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.35;
+}
+.big .compare-body { font-size: 22px; }
+.compare-src {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.big .compare-src { font-size: 19px; }
+
+.list-card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 4px 12px;
+}
+.src-item {
+  padding: 9px 0;
+  border-bottom: 1.5px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.src-item:last-child { border-bottom: 0; }
+.src-name { font-size: 15px; font-weight: 700; color: var(--text); }
+.big .src-name { font-size: 23px; }
+.src-date { font-size: 13px; color: var(--text-2); }
+.big .src-date { font-size: 19px; }
+.web-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: var(--surface);
+}
+.web-row .txt {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.3;
+  flex: 1;
+  min-width: 0;
+}
+.web-row .btn { flex: none; padding: 8px 14px; font-size: 14px; }
+.big .web-row { flex-direction: column; align-items: stretch; gap: 8px; }
+.big .web-row .txt { font-size: 20px; }
+
+/* Bottom sheet / native sheet */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 12, 10, 0.54);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sheet-box {
+  background: var(--surface);
+  border-top: 2px solid var(--text);
+  border-radius: 22px 22px 0 0;
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ios .sheet-box {
+  border-radius: 28px 28px 0 0;
+  border-top: 2px solid var(--line);
+}
+.big .sheet-box {
+  padding: 10px 14px 12px;
+  gap: 10px;
+}
+.grabber {
+  align-self: center;
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--edge);
+}
+.sheet-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+.big .sheet-title { font-size: 28px; }
+.sheet-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+.big .sheet-val { font-size: 30px; }
+.meta-grid {
+  border-top: 1.5px solid var(--line);
+  border-bottom: 1.5px solid var(--line);
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meta-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.big .meta-line {
+  flex-direction: column;
+  gap: 1px;
+  font-size: 21px;
+}
+.meta-k { color: var(--text-2); font-weight: 600; }
+.meta-v { color: var(--text); font-weight: 700; text-align: right; }
+.big .meta-v { text-align: left; }
+.quote-box {
+  background: var(--amber-bg);
+  border-left: 4px solid var(--lamp-amber);
+  border-radius: 4px 10px 10px 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.quote-text {
+  font-size: 15px;
+  color: var(--text);
+  line-height: 1.38;
+  overflow-wrap: break-word;
+}
+.big .quote-text { font-size: 23px; line-height: 1.28; }
+.quote-src {
+  font-size: 13px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+.big .quote-src { font-size: 19px; }
+.lang-note {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.3;
+}
+.big .lang-note { font-size: 19px; }
+
+/* Chat views */
+.chat-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .chat-area {
+  padding: 10px 14px 6px;
+  gap: 10px;
+}
+.chat-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+}
+.big .chat-hero { padding-top: 2px; gap: 4px; }
+.chat-h {
+  font-size: 26px;
+  font-weight: 900;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--text);
+}
+.big .chat-h { font-size: 30px; }
+.chat-prov {
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.35;
+}
+.big .chat-prov { font-size: 20px; }
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.chip {
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.big .chip {
+  font-size: 23px;
+  padding: 10px 12px;
+  min-height: 54px;
+}
+
+.msg-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  border-radius: 16px 16px 4px 16px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.big .msg-user {
+  max-width: 100%;
+  font-size: 23px;
+  padding: 8px 12px;
+}
+.msg-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+}
+.big .msg-ai {
+  gap: 7px;
+  font-size: 22px;
+  line-height: 1.28;
+}
+.checked-line {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.35;
+}
+.big .checked-line { font-size: 19px; }
+
+.recovery {
+  background: var(--surface);
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.big .recovery { padding: 10px; gap: 8px; }
+.recovery p {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.32;
+}
+.big .recovery p { font-size: 21px; line-height: 1.25; }
+.recovery .btn-row .btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.recovery .btn-row .btn:first-child { flex: 0 0 auto; min-width: 88px; }
+.recovery .btn-row .btn:last-child { flex: 1 1 auto; }
+.recovery .btn.full {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.big .recovery .btn-row .btn,
+.big .recovery .btn.full {
+  min-height: 58px;
+  font-size: 22px;
+  white-space: normal;
+}
+
+/* Composer dock */
+.dock {
+  flex: none;
+  padding: 6px 12px 6px;
+  background: var(--bg);
+  border-top: 2px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ios .dock { border-top: 1.5px solid var(--line); }
+.scope-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+  min-height: 36px;
+}
+.scope-text { flex: 1; min-width: 0; }
+.scope-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.big .scope-strip .stencil { display: none; }
+.big .scope-title { font-size: 20px; }
+.scope-x {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  flex: none;
+}
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 4px 5px 4px 12px;
+}
+.ios .composer { min-height: 44px; }
+.plus-ic {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  flex: none;
+}
+.comp-ph {
+  flex: 1;
+  font-size: 16px;
+  color: var(--text-2);
+}
+.big .comp-ph { font-size: 22px; }
+.send-arch {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px 999px 6px 6px;
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.send-arch svg { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="page-head">
+    <h1>Car hire terms summary</h1>
+    <div class="sub">Trip folder | Rentacar Beispiel | Sun 20 Dec 2026 | Invented data only</div>
+  </div>
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones"><figure><figcaption>Android / Dark / Normal</figcaption><div class="phone" data-theme="dark"><div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><div class="ctx-block"><div class="ctx-title">Rentacar Beispiel</div><div class="ctx-sub">Compact car, 20 Dec to 23 Dec 2026</div></div><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Excess</span><span class="fact-val">850.00 EUR for damage or&nbsp;theft</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="tap-hint">Tap any line for its paper and quote.</div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>Android / Light / Normal</figcaption><div class="phone" data-theme="light"><div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><div class="ctx-block"><div class="ctx-title">Rentacar Beispiel</div><div class="ctx-sub">Compact car, 20 Dec to 23 Dec 2026</div></div><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Excess</span><span class="fact-val">850.00 EUR for damage or&nbsp;theft</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="tap-hint">Tap any line for its paper and quote.</div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>iPhone / Dark / Normal</figcaption><div class="phone ios" data-theme="dark"><div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><div class="ctx-block"><div class="ctx-title">Rentacar Beispiel</div><div class="ctx-sub">Compact car, 20 Dec to 23 Dec 2026</div></div><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Excess</span><span class="fact-val">850.00 EUR for damage or&nbsp;theft</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="tap-hint">Tap any line for its paper and quote.</div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>iPhone / Light / Normal</figcaption><div class="phone ios" data-theme="light"><div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><div class="ctx-block"><div class="ctx-title">Rentacar Beispiel</div><div class="ctx-sub">Compact car, 20 Dec to 23 Dec 2026</div></div><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Excess</span><span class="fact-val">850.00 EUR for damage or&nbsp;theft</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="tap-hint">Tap any line for its paper and quote.</div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure></div>
+  </section>
+  <section id="section-largest">
+    <div class="row-label">Largest text size (Android 200%, iPhone AX5)</div>
+    <div class="phones"><figure><figcaption>Android / Dark / Largest</figcaption><div class="phone big" data-theme="dark"><div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>Android / Light / Largest</figcaption><div class="phone big" data-theme="light"><div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>iPhone / Dark / Largest</figcaption><div class="phone ios big" data-theme="dark"><div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure><figure><figcaption>iPhone / Light / Largest</figcaption><div class="phone ios big" data-theme="light"><div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div><header class="bar"><span class="bar-btn back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span><div class="bar-title">Trip</div><span class="bar-btn" aria-label="More"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></header><div class="screen"><section class="terms-card"><div class="card-head"><span class="stencil">What this commits you to</span><span class="card-ref">RB-440192</span></div><div class="deadline urgent"><div class="deadline-top"><span class="deadline-badge"><span class="lamp amber"></span>3 days left</span></div><div class="deadline-main">Return by Wed 23 Dec 2026, 10:00</div><div class="deadline-sub">Townname Station</div></div><div class="fact-list"><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Fuel</span><span class="fact-val">Full to full</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Mileage</span><span class="fact-val">Unlimited km</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div><div class="fact-row"><div style="flex:1;min-width:0"><div class="fact-body"><span class="fact-label">Deposit</span><span class="fact-val">300.00 EUR, credit card in main driver's name</span></div></div><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M9 6l6 6-6 6"/></svg></span></div></div><div class="btn-row"><span class="btn">All terms (8)</span><span class="btn">Ask about this</span></div></section></div><div class="home-ind" aria-hidden="true"></div></div></figure></div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>
