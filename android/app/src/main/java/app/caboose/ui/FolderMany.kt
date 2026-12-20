@@ -41,14 +41,14 @@ import kotlinx.coroutines.withContext
 
 /** The words for a folder with many mails, see `docs/design/folder-many.md`. */
 internal object ManyWords {
-    /** "Last mail 14 December, from Kestrel Laptops. 31 mails in 4 conversations, 2 papers." */
+    /** "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers." */
     fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis()): String {
         val last = threads.flatMap { it.people }.maxByOrNull { it.at }
         val mails = threads.sumOf { it.mails.size }
         return buildString {
             if (last != null) append("Last mail ${FolderWords.day(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
             // A folder of papers alone has no mails to count.
-            if (mails > 0 || papers == 0) append(if (threads.size <= 1) FolderWords.mails(mails) else "${FolderWords.mails(mails)} in ${threads.size} conversations")
+            if (mails > 0 || papers == 0) append(FolderWords.mails(mails))
             if (papers > 0) append(if (mails > 0 || papers == 0) ", " else "").append(if (papers == 1) "1 paper" else "$papers papers")
             append('.')
         }

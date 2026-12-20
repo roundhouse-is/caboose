@@ -2,12 +2,12 @@ import SwiftUI
 
 /// The words for a folder with many mails, the same as on Android. See docs/design/folder-many.md.
 enum ManyWords {
-    /// "Last mail 14 December, from Kestrel Laptops. 31 mails in 4 conversations, 2 papers."
+    /// "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers."
     static func facts(_ threads: [Conversation], papers: Int, now: Date = .now) -> String {
         let last = threads.flatMap(\.people).max { $0.at < $1.at }, mails = threads.reduce(0) { $0 + $1.mails.count }
         if mails == 0 { return papers == 0 ? "No mails yet." : papers == 1 ? "1 paper." : "\(papers) papers." }
         var out = last.map { "Last mail \(FolderWords.day($0.at, now: now)), \($0.own ? "from you" : "from \(FolderWords.from($0))"). " } ?? ""
-        out += threads.count <= 1 ? FolderWords.mails(mails) : "\(FolderWords.mails(mails)) in \(threads.count) conversations"
+        out += FolderWords.mails(mails)
         if papers > 0 { out += papers == 1 ? ", 1 paper" : ", \(papers) papers" }
         return out + "."
     }
