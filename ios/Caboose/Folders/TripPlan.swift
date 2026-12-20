@@ -53,7 +53,11 @@ nonisolated struct TripPlan: Sendable {
         let held = frame.stops.enumerated().filter { !$0.element.cancelled && $0.element.from != nil }
             .sorted { a, b in (a.element.from!, a.element.to ?? a.element.from!, a.offset) < (b.element.from!, b.element.to ?? b.element.from!, b.offset) }.map(\.element)
         if held.isEmpty { return TripPlan(sections: [], gaps: []) }
-        let dated = bookings.filter { $0.day != nil }
+        let dated = bookings.filter { b in
+            guard let a = b.day else { return false }
+            let z = b.endDay.flatMap { $0 >= a ? $0 : nil } ?? a
+            return !TripSearch.apart(frame, a, z)
+        }
         var by: [Int: TripBooking] = [:]
         for b in dated { by[b.id] = b }
         func rows(_ b: TripBooking) -> [Day] {

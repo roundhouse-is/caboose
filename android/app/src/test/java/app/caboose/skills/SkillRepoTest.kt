@@ -222,9 +222,9 @@ class SkillBackupAndMigrationTest {
         assertTrue(SKILL_MIGRATION_3_4.any { "UNIQUE INDEX" in it && "`name`" in it })
     }
 
-    @Test fun theDatabaseHasNoDestructiveFallbackAndIsAtVersion33() {
+    @Test fun theDatabaseHasNoDestructiveFallbackAndIsAtVersion34() {
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertFalse(Regex("fallbackToDestructiveMigration(?!OnDowngrade)").containsMatchIn(src.lines().filter { !it.trim().startsWith("//") }.joinToString("\n")))
-        assertTrue(src.contains("version = 33")); assertTrue(src.contains("MIGRATION_30_31")); assertTrue(src.contains("MIGRATION_32_33")); assertTrue(src.contains("MIGRATION_RECIPE")); assertTrue(src.contains("MIGRATION_BILLS")); assertTrue(src.contains("MIGRATION_22_23")); assertTrue(src.contains("MIGRATION_SHOP_1A")); assertTrue(src.contains("MIGRATION_25_26")); assertTrue(src.contains("MIGRATION_PAPER_READER")); assertTrue(src.contains("MIGRATION_SHOP_1B"))
+        assertTrue(src.contains("version = 34")); assertTrue(src.contains("MIGRATION_30_31")); assertTrue(src.contains("MIGRATION_32_33")); assertTrue(src.contains("MIGRATION_33_34")); assertTrue(src.contains("MIGRATION_RECIPE")); assertTrue(src.contains("MIGRATION_BILLS")); assertTrue(src.contains("MIGRATION_22_23")); assertTrue(src.contains("MIGRATION_SHOP_1A")); assertTrue(src.contains("MIGRATION_25_26")); assertTrue(src.contains("MIGRATION_PAPER_READER")); assertTrue(src.contains("MIGRATION_SHOP_1B"))
     }
 }

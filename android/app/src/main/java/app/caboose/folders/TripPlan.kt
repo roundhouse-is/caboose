@@ -52,7 +52,11 @@ class TripPlan(val sections: List<TripSection>, val gaps: List<TripGap>) {
         fun of(frame: TripFrame, bookings: List<TripBooking>, hidden: List<String>): TripPlan {
             val held = frame.stops.filter { !it.cancelled && it.from != null }.sortedWith(compareBy({ it.from }, { it.to ?: it.from }))
             if (held.isEmpty()) return TripPlan(emptyList(), emptyList())
-            val dated = bookings.filter { it.day != null }
+            val dated = bookings.filter { b ->
+                val a = b.day ?: return@filter false
+                val z = b.endDay?.takeIf { it >= a } ?: a
+                !TripSearch.apart(frame, a, z)
+            }
             val by = dated.associateBy { it.id }
             fun rows(b: TripBooking) = listOfNotNull(b.day, b.endDay?.takeIf { (b.leg.type == Leg.STAY || b.leg.type == Leg.CAR) && it > b.day!! })
             val days = (listOfNotNull(frame.first.takeIf { !frame.month }, frame.last.takeIf { !frame.month }).let { r -> if (r.size == 2) generateSequence(r[0]) { it.plusDays(1) }.takeWhile { it <= r[1] }.toList() else emptyList() } +

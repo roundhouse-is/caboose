@@ -43,6 +43,7 @@ object FolderRead {
         "A mail marked by=\"person\" was written by the owner of the folder.\n" +
         "files: the names of the files that came with that mail, from the one who wrote it. They are there already: a mail that names them or says that they are attached asks nobody to send them. " +
         "A mail marked file=\"attached\" is the words read from such a file: from is who sent the file, subject is its name.\n" +
+        "A paper of the person or a file attached to a mail may have a title on it or a title a person would give it, such as Train ticket, Hamburg to Munich. Also answer with \"titles\":[{\"mail\":\"1\",\"title\":\"\"}] for every such paper, in $language, at most 8 words. Leave out an ordinary mail, and never copy its file name as the title.\n" +
         "After the mails can come what the folder knows already, one JSON object a line. owner set: the owner put it right, so it holds; give the same number or person the same label and words. " +
         "owner not so: the owner said that it is not so; leave it out. owner done: the owner did it; a mail that asks for it again is no new todo, unless it says that it did not arrive or has to be done once more, and then the words say so, like: Send the photos again. Take nothing from it that the mails do not say. " + PersonLanguage.line(language)
 
@@ -189,6 +190,15 @@ object FolderRead {
         return runCatching { Json.parseToJsonElement(raw.substring(from, to + 1)).jsonObject }.getOrNull()
     }
     private fun items(raw: String, name: String): List<JsonObject>? = (whole(raw)?.get(name) as? JsonArray)?.mapNotNull { it as? JsonObject }
+
+    /** The title the reading gave each paper in [pieces], by its id. A file name copied back as the title is left out. */
+    fun titles(raw: String, pieces: List<Piece>): Map<Long, String> = (whole(raw)?.get("titles") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { o ->
+        val m = o.mail(pieces) ?: return@mapNotNull null
+        if (!m.isPaper) return@mapNotNull null
+        val title = MailText.header(o.s("title")).take(80).trim()
+        if (title.isEmpty() || MailText.suspicious(title) || FolderPapers.sameName(title, m.subject)) return@mapNotNull null
+        m.id to title
+    }.toMap()
 
     /** The name for the matter of [m], and the number in it. Null when the answer cannot be read. */
     fun named(raw: String, m: FolderMail): Pair<String, String>? = whole(raw)?.let { o -> MailText.header(o.s("name")).take(60) to o.s("number").take(60).takeIf { n -> n.any(Char::isDigit) && FolderFit.has(m, n) }.orEmpty() }

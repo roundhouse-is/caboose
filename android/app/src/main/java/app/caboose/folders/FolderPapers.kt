@@ -59,6 +59,15 @@ object FolderPapers {
             .values.map { Group(it, byId[it.first().file]) }
     }
 
+    /** True when [a] and [b] are the same name with or without an ending. */
+    fun sameName(a: String, b: String): Boolean {
+        fun stem(s: String) = s.substringBeforeLast('.').trim()
+        return a.trim().equals(b.trim(), true) || stem(a).equals(stem(b), true)
+    }
+
+    /** The title the reading gave the paper [m], or null when it has none or only repeats its raw file name. */
+    fun title(m: FolderMail): String? = m.title.trim().takeIf { it.isNotEmpty() && !sameName(it, m.subject) }
+
     /** True when [name] says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes, as an id is. */
     fun named(name: String): Boolean {
         val stem = name.substringBeforeLast('.').trim()

@@ -119,7 +119,7 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         if (s.entry.said) return "You said this in a chat on ${short(state.day(s.entry.at))}." + board
         if (s.entry.mine) return "You wrote this." + board
         val m = state.mail(s.entry) ?: return ""
-        if (m.isPaper) return "From the paper \"${m.subject}\"." + board
+        if (m.isPaper) return (FolderPapers.title(m)?.let { "From the paper \"$it\"." } ?: "From a paper you added on ${state.day(m.at).format(monthDay)}.") + board
         return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + board
     }
 
@@ -137,8 +137,10 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         private const val TIGHT = 120L
         private const val DAY = 1_440L
         private val brief = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
+        private val monthDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
         private val named = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
         fun short(d: LocalDate): String = d.format(brief)
+        fun dayShort(d: LocalDate): String = d.format(monthDay)
         fun on(d: LocalDate): String = d.format(named)
         fun clock(s: String): LocalTime? = s.removePrefix("T").takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
         fun spoken(minutes: Long): String { val h = minutes / 60; val m = minutes % 60; return listOf(if (h == 0L) "" else if (h == 1L) "1 hour" else "$h hours", if (m == 0L && h > 0) "" else if (m == 1L) "1 minute" else "$m minutes").filter { it.isNotEmpty() }.joinToString(" ") }

@@ -38,6 +38,7 @@ nonisolated enum FolderRead {
             "A mail marked by=\"person\" was written by the owner of the folder.\n",
             "files: the names of the files that came with that mail, from the one who wrote it. They are there already: a mail that names them or says that they are attached asks nobody to send them. ",
             "A mail marked file=\"attached\" is the words read from such a file: from is who sent the file, subject is its name.\n",
+            "A paper of the person or a file attached to a mail may have a title on it or a title a person would give it, such as Train ticket, Hamburg to Munich. Also answer with \"titles\":[{\"mail\":\"1\",\"title\":\"\"}] for every such paper, in \(language), at most 8 words. Leave out an ordinary mail, and never copy its file name as the title.\n",
             "After the mails can come what the folder knows already, one JSON object a line. owner set: the owner put it right, so it holds; give the same number or person the same label and words. ",
             "owner not so: the owner said that it is not so; leave it out. owner done: the owner did it; a mail that asks for it again is no new todo, unless it says that it did not arrive or has to be done once more, and then the words say so, like: Send the photos again. Take nothing from it that the mails do not say. ",
             PersonLanguage.line(language),
@@ -215,6 +216,21 @@ nonisolated enum FolderRead {
     }
     private static func items(_ raw: String, _ name: String) -> [JSON]? { whole(raw)?[name]?.items?.filter { $0.fields != nil } }
     private static func word(_ o: JSON, _ k: String) -> String { (o[k]?.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The title the reading gave each paper in `pieces`, by its id. A file name copied back as the title is left out.
+    static func titles(_ raw: String, _ pieces: [Piece]) -> [Int: String] {
+        guard let o = whole(raw) else { return [:] }
+        var out: [Int: String] = [:]
+        for t in o["titles"]?.items ?? [] {
+            guard let n = Int(word(t, "mail")), pieces.indices.contains(n - 1) else { continue }
+            let m = pieces[n - 1].mail
+            guard m.isPaper else { continue }
+            let title = String(MailText.header(word(t, "title")).prefix(80)).trimmingCharacters(in: .whitespacesAndNewlines)
+            if title.isEmpty || MailText.suspicious(title) || FolderPapers.sameName(title, m.subject) { continue }
+            out[m.id] = title
+        }
+        return out
+    }
 
     /// The name for the matter of `m`, and the number in it. Nil when the answer cannot be read.
     static func named(_ raw: String, _ m: FolderMail) -> (name: String, number: String)? {

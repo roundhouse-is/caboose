@@ -54,14 +54,32 @@ nonisolated enum TripSearch {
         return (a, z.plus(days: 1))
     }
 
+    /// True when the days from `from` to `to` lie wholly outside `first` to `last` and 3 days around them.
+    static func apart(first: Day, last: Day, from: Day, to: Day) -> Bool {
+        to < first.plus(days: -around) || from > last.plus(days: around)
+    }
+
+    /// True when the days from `from` to `to` lie wholly outside the frame and 3 days around it.
+    static func apart(_ frame: TripFrame?, _ from: Day, _ to: Day) -> Bool {
+        guard let a = frame?.first else { return false }
+        return apart(first: a, last: frame?.last ?? a, from: from, to: to)
+    }
+
     /// The question for a booking at `place` from `from` to `to` when the days lie wholly outside the frame and 3 days around it, as
-    /// "Another trip to Selvhaven, 4 to 8 May?". Nil for another town, for days near the frame and while the frame has no days.
+    /// "Another trip to Selvhaven, 4 to 8 May?". Nil for days near the frame and while the frame has no days. The place need not be a stop
+    /// of the trip: a booking of another town is asked about the same way.
     static func outside(_ frame: TripFrame?, place: String, from: Day, to: Day, today: Day) -> String? {
-        guard let frame, let a = frame.first else { return nil }
-        let z = frame.last ?? a
-        if !frame.stops.contains(where: { TripFrame.same($0.place, place) }) { return nil }
-        if to >= a.plus(days: -around) && from <= z.plus(days: around) { return nil }
-        return "Another trip to \(place.trimmingCharacters(in: .whitespaces)), \(spoken(from, to, today))?"
+        guard frame?.first != nil, apart(frame, from, to) else { return nil }
+        let town = place.trimmingCharacters(in: .whitespaces)
+        if town.isEmpty { return nil }
+        return "Another trip to \(town), \(spoken(from, to, today))?"
+    }
+
+    /// The question for a booking of `leg` at `start` when its days lie wholly outside the frame and 3 days around it.
+    static func outside(_ frame: TripFrame?, leg: Leg, start: String, today: Day) -> String? {
+        guard let a = FolderCheck.date(start) else { return nil }
+        let z = FolderCheck.date(leg.end).flatMap { $0 >= a ? $0 : nil } ?? a
+        return outside(frame, place: TripFrame.town(leg.moves ? leg.to : leg.from), from: a, to: z, today: today)
     }
 
     /// The line to start a folder with for a question of `outside`: "Trip to Selvhaven, 4 to 8 May 2027".

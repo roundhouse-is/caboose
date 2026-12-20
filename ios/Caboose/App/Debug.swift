@@ -577,7 +577,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -879,6 +879,38 @@ enum Debug {
             return
         }
         let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
+        // A Dresden trip with days the person set and an older Hamburg to Munich train ticket in Not sure about.
+        if navSeed == "tripoutside" {
+            for old in app.store.everyFolder where old.name == "Dresden trip" { ctx.delete(old) }
+            let now = Date.now
+            let f = Folder(name: "Dresden trip", at: now)
+            f.given = "Dresden trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Dresden", from: "2027-01-09", to: "2027-01-11", source: TripStated.mine)], from: "2027-01-09", to: "2027-01-11", seen: ["Dresden"])
+            ctx.insert(f); app.store.number(f)
+            let stayAt = When.date("2026-12-08T09:00:00Z") ?? now, paperAt = When.date("2026-12-12T10:00:00Z") ?? now
+            let stayText = "Hotel Kieselhof, Dresden. Check-in 9 January 2027, check-out 11 January 2027."
+            var hm = FolderMail(id: f.numbered(), box: 1, uid: 1, messageId: "<stay-dresden@hotel-kieselhof.example>", sender: "booking@hotel-kieselhof.example", name: "Hotel Kieselhof",
+                                subject: "Your stay at Hotel Kieselhof", at: stayAt, text: stayText)
+            hm.place = .inside; hm.read = true; hm.readAt = stayAt; hm.filed = stayAt
+            let stay = Leg(type: Leg.stay, name: "Hotel Kieselhof", from: TripSpot(name: "Hotel Kieselhof", address: "Kieselgasse 12, 01067 Dresden", zone: "Europe/Berlin"), end: "2027-01-11T11:00")
+            var se = FolderEntry(id: f.numbered(), kind: .plan, words: "Hotel Kieselhof", value: "2027-01-09T15:00", quote: stayText, mail: hm.id, at: stayAt)
+            se.plan = stay.text
+            let pdf = Data("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".utf8)
+            let file = try? FolderFiles.put(app.store, pdf, PaperFile.pdf)
+            let title = "Train ticket, Hamburg to Munich"
+            let paperText = "Train ticket, Hamburg to Munich. Train ICE 512 on 2 December 2026 at 09:00 from Hamburg Hbf to Munich Hbf."
+            var paper = FolderPapers.added(.shared, "Pass_5190_2026__K.pdf", file, now: paperAt, text: paperText)
+            paper.id = f.numbered(); paper.place = .waits; paper.byPerson = true; paper.read = true; paper.readAt = paperAt; paper.filed = paperAt
+            paper.why = .other("Another trip to Munich, 2 Dec?"); paper.title = title; paper.found = paperAt
+            let train = Leg(type: Leg.train, number: "ICE 512", booking: "RN-4071", from: TripSpot(name: "Hamburg Hbf", zone: "Europe/Berlin"), to: TripSpot(name: "Munich Hbf", zone: "Europe/Berlin"), end: "2026-12-02T13:00")
+            var te = FolderEntry(id: f.numbered(), kind: .plan, words: "Train to Munich", value: "2026-12-02T09:00",
+                                 quote: "Train ICE 512 on 2 December 2026 at 09:00 from Hamburg Hbf to Munich Hbf.", mail: paper.id, at: paperAt)
+            te.plan = train.text
+            f.mails = [hm, paper]; f.entries = [se, te]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
         // A trip after its first look with no booking: the card asks When?.
         if navSeed == "tripwhen" {
             for f in app.store.everyFolder where f.name == "Trip" { ctx.delete(f) }

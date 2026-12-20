@@ -443,21 +443,38 @@ struct FolderWork {
         return TripLook(frame: frame, window: window, words: frame.map { TripSearch.words($0, bookings) } ?? [], again: window.map { $0.key != data.searched } ?? false)
     }
 
-    /// A mail that holds a booking at a place of the trip on other days than its frame waits under Not sure about, with the question.
+    /// A mail that holds a booking at a place on days wholly outside the frame waits under Not sure about, with the question.
     nonisolated private static func other(_ mails: [FolderMail], _ frame: TripFrame?) -> [FolderMail] {
         guard let frame else { return mails }
         let today = frame.today
         return mails.map { m in
             guard !m.byPerson, m.place != .out, let data = m.data, !data.isBlank else { return m }
             let ask = Bookings.of(data, m.text).lazy.compactMap { b -> String? in
-                guard let a = FolderCheck.date(b.start) else { return nil }
-                let z = FolderCheck.date(b.leg.end).flatMap { $0 >= a ? $0 : nil } ?? a
-                return TripSearch.outside(frame, place: TripFrame.town(b.leg.moves ? b.leg.to : b.leg.from), from: a, to: z, today: today)
+                TripSearch.outside(frame, leg: b.leg, start: b.start, today: today)
             }.first
             guard let ask else { return m }
             var m = m; m.place = .waits; m.why = .other(ask)
             return m
         }
+    }
+
+    /// Moves the mails and papers of `sourceIds` that hold a booking wholly outside the trip's frame to Not sure about.
+    private func outsideTrip(_ id: UUID, _ sourceIds: Set<Int>, _ today: Day) {
+        guard !sourceIds.isEmpty, let f = open(id), f.kindName == Folder.tripKind else { return }
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        guard let frame = state.frame(f.trip, line: f.shown, today: today) else { return }
+        let stops = FolderTrip.of(state, zone, least: 1)?.stops ?? []
+        var changed = false
+        f.mails = f.mails.map { m in
+            guard sourceIds.contains(m.id), m.place == .inside else { return m }
+            let ask = stops.filter { $0.entry.mail == m.id }.lazy.compactMap { s -> String? in
+                TripSearch.outside(frame, leg: s.leg, start: s.start, today: today)
+            }.first
+            guard let ask else { return m }
+            var o = m; o.place = .waits; o.why = .other(ask); changed = true
+            return o
+        }
+        if changed { settle(f) }
     }
 
     private func lookReceipts(_ id: UUID, at: Date) async {
@@ -1024,7 +1041,7 @@ struct FolderWork {
         let known = FolderRead.known(f.entries)
         let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
-        var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>()
+        var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>(), titles: [Int: String] = [:]
         for batch in batches {
             let input = FolderRead.input(name, batch, zone: zone, files: files, known: known), ids = Set(batch.map(\.mail.id))
             // Marked only while the phone works on an answer, so an app that ends while the server thinks marks nothing.
@@ -1033,14 +1050,15 @@ struct FolderWork {
                 f.mails = f.mails.map { old in var o = old; if ids.contains(o.id), o.why == from { o.why = to }; return o }
                 save()
             }
-            var got: [FolderEntry]?
+            var got: [FolderEntry]?, raw = ""
             for _ in 0..<2 where got == nil {
-                let raw: String
                 do { raw = try await m.ask(system, input) } catch { try? mark(.reading, nil); throw error }
                 try mark(nil, .reading)
-                got = await Self.beside { FolderRead.parsed(raw, batch, zone: zone) }
+                let answer = raw
+                got = await Self.beside { FolderRead.parsed(answer, batch, zone: zone) }
                 if got == nil { try mark(.reading, nil) }
             }
+            for (k, v) in FolderRead.titles(raw, batch) where titles[k] == nil { titles[k] = v }
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got {
@@ -1071,9 +1089,17 @@ struct FolderWork {
                     var x = e; x.doubt = .compare; return x
                 }
             }.map { e in var e = e; e.id = f.numbered(); return e }
-            f.mails = f.mails.map { old in var o = old; if ready.contains(o.id) { o.read = true; o.readAt = at; if o.why == .reading { o.why = nil } }; return o }
+            f.mails = f.mails.map { old in
+                var o = old
+                if ready.contains(o.id) {
+                    o.read = true; o.readAt = at; if o.why == .reading { o.why = nil }
+                    if let t = titles[o.id], !t.isBlank { o.title = t }
+                }
+                return o
+            }
             if let payee = FolderBill.name(name: f.name, given: f.given, boxes: f.boxIds, f.mails, f.entries) { f.name = payee }
             settle(f)
+            outsideTrip(id, Set(ready), Day(at, zone))
             // What is not done yet, or that the server did not answer, is no longer being read.
             try mark(.reading, nil)
             progress(open.count { $0.value == 0 }, todo.count)

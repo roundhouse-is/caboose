@@ -101,6 +101,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "''") val reader: String = "",
     /** The shape of its HTML, as JSON of [app.caboose.mail.MailLook]. Blank for mails kept before it or with no HTML. */
     @ColumnInfo(defaultValue = "''") val look: String = "",
+    /** The title that the reading gave a paper, blank when none. Never its raw file name. */
+    @ColumnInfo(defaultValue = "''") val title: String = "",
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -381,3 +383,6 @@ internal val MIGRATION_28_29 = listOf("ALTER TABLE `folders` ADD COLUMN `boxes` 
 internal val MIGRATION_30_31 = listOf("ALTER TABLE `folders` ADD COLUMN `trip` TEXT NOT NULL DEFAULT ''")
 /** The shape of a mail kept as blocks, see [app.caboose.mail.MailLook]. */
 internal val MIGRATION_32_33 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''")
+
+/** The title that the reading gave a paper. */
+internal val MIGRATION_33_34 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `title` TEXT NOT NULL DEFAULT ''")

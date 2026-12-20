@@ -82,6 +82,18 @@ nonisolated enum FolderPapers {
         return l.grouped { p in p.file.flatMap { named[$0.name] } ?? "row \(p.id)" }.map { PaperGroup(rows: $0.all) }
     }
 
+    /// True when `a` and `b` are the same name with or without an ending.
+    static func sameName(_ a: String, _ b: String) -> Bool {
+        func stem(_ s: String) -> String { (s.contains(".") ? String(s[..<s.lastIndex(of: ".")!]) : s).trimmingCharacters(in: .whitespaces) }
+        return a.trimmingCharacters(in: .whitespaces).lowercased() == b.trimmingCharacters(in: .whitespaces).lowercased() || stem(a).lowercased() == stem(b).lowercased()
+    }
+
+    /// The title the reading gave the paper `m`, or nil when it has none or only repeats its raw file name.
+    static func title(_ m: FolderMail) -> String? {
+        let title = m.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty || sameName(title, m.subject) ? nil : title
+    }
+
     /// True when `name` says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes,
     /// as an id is.
     static func named(_ name: String) -> Bool {

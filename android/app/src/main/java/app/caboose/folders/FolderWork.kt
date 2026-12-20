@@ -477,18 +477,31 @@ class FolderWork(
         return TripLook(frame, window, frame?.let { TripSearch.words(it, bookings) }.orEmpty(), window != null && window.key != data.searched)
     }
 
-    /** A mail that holds a booking at a place of the trip on other days than its frame waits under Not sure about, with the question. */
+    /** A mail that holds a booking at a place on days wholly outside the frame waits under Not sure about, with the question. */
     private fun other(mails: List<FolderMail>, frame: TripFrame?, today: LocalDate): List<FolderMail> {
         if (frame == null) return mails
         return mails.map { m ->
             if (m.byPerson || m.place == FolderMail.OUT || m.data.isBlank()) return@map m
-            val ask = Bookings.of(m.data, m.text).firstNotNullOfOrNull { b ->
-                val a = FolderCheck.date(b.start) ?: return@firstNotNullOfOrNull null
-                val z = FolderCheck.date(b.leg.end)?.takeIf { it >= a } ?: a
-                TripSearch.outside(frame, TripFrame.town(if (b.leg.moves) b.leg.to else b.leg.from), a, z, today)
-            }
+            val ask = Bookings.of(m.data, m.text).firstNotNullOfOrNull { b -> TripSearch.outside(frame, b.leg, b.start, today) }
             if (ask == null) m else m.copy(place = FolderMail.WAITS, why = FolderFit.OTHER + ask)
         }
+    }
+
+    /** Moves the mails and papers of [sourceIds] that hold a booking wholly outside the trip's frame to Not sure about. */
+    private suspend fun outsideTrip(id: Long, sourceIds: Set<Long>, today: LocalDate) {
+        if (sourceIds.isEmpty()) return
+        val f = dao.one(id)?.takeIf { it.kind == Folder.TRIP } ?: return
+        val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id)
+        val state = FolderState(mails, entries, zone)
+        val frame = state.frame(TripData.of(f.trip), f.shown, today) ?: return
+        val stops = FolderTrip.of(state, zone, least = 1)?.stops.orEmpty()
+        val bySource = stops.filter { it.entry.source == FolderEntry.MAIL && it.entry.sourceId in sourceIds }.groupBy { it.entry.sourceId }
+        val changed = mails.mapNotNull { m ->
+            if (m.id !in sourceIds || m.place != FolderMail.IN) return@mapNotNull null
+            val ask = bySource[m.id].orEmpty().firstNotNullOfOrNull { s -> TripSearch.outside(frame, s.leg, s.start, today) } ?: return@mapNotNull null
+            m.copy(place = FolderMail.WAITS, why = FolderFit.OTHER + ask)
+        }
+        if (changed.isNotEmpty()) { dao.updateMails(changed); settled(id) }
     }
 
     /** Looks for trip-day receipt mails in the mailbox while a trip runs and for a week after, offering them with one tap. */
@@ -776,7 +789,7 @@ class FolderWork(
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.shown ?: return
             val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
-            val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>()
+            val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>(); val titles = HashMap<Long, String>()
             for (batch in batches) {
                 // Closed or deleted meanwhile.
                 if (dao.one(id)?.state != Folder.KEPT) return
@@ -785,12 +798,18 @@ class FolderWork(
                 try {
                 val input = FolderRead.input(name, batch, zone, files, known)
                 // Marked only while the phone works on the answer, so a phone that ends the app while the server thinks marks nothing.
-                suspend fun answer() = m.ask(system, input).also { mark("", FolderMail.READING) }.let { FolderRead.parsed(it, batch, zone) }
+                var raw = ""
+                suspend fun answer(): List<FolderEntry>? {
+                    raw = m.ask(system, input).also { mark("", FolderMail.READING) }
+                    return FolderRead.parsed(raw, batch, zone)
+                }
                 val got = answer() ?: run { mark(FolderMail.READING, ""); answer() }
+                FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else FolderRead.turned(got, owner).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
+                val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
                 writing.withLock {
                     val known = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
                     dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m ->
@@ -807,9 +826,10 @@ class FolderWork(
                         val billed = if (m.isPaper) FolderBill.merge(m, checked, FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())) else checked.filterNot { it.kind == BillJoin.KIND }
                         Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
                             .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
-                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why) })
+                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[it.id] ?: it.title) })
                     dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
                     settled(id)
+                    outsideTrip(id, ready.toSet(), today)
                 }
                 } catch (e: CancellationException) { mark(FolderMail.READING, ""); throw e
                 } catch (e: Exception) { mark(FolderMail.READING, ""); throw e

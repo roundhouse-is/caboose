@@ -1438,6 +1438,79 @@
      "Tindvik added, from Tindvik Fjordhotell's mail of 5 Dec"
     ]
    }
+  },
+  {
+   "id": "outside-booking-stays-out-of-the-frame",
+   "line": "Dresden trip",
+   "today": "2026-12-20",
+   "stated": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "source": "mine"
+     }
+    ],
+    "from": "2027-01-09",
+    "to": "2027-01-11"
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-02T09:00",
+     "mail": "2026-11-18",
+     "leg": {
+      "type": "train",
+      "number": "ICE 512",
+      "booking": "RN-4071",
+      "from": {
+       "name": "Hamburg"
+      },
+      "to": {
+       "name": "Munich"
+      },
+      "end": "2026-12-02T13:00"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2027-01-09T15:00",
+     "mail": "2026-12-08",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Kieselhof",
+      "from": {
+       "name": "Hotel Kieselhof",
+       "address": "Kieselgasse 12, 01067 Dresden"
+      },
+      "end": "2027-01-11T11:00"
+     }
+    }
+   ],
+   "expect": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "from": "2027-01-09",
+      "to": "2027-01-11",
+      "source": "You set this",
+      "bookings": [
+       2
+      ],
+      "cancelled": false
+     }
+    ],
+    "first": "2027-01-09",
+    "last": "2027-01-11",
+    "month": false,
+    "days": "You set this",
+    "places": "Dresden",
+    "when": "Sat 9 to Mon 11 Jan 2027",
+    "line": "Dresden, Sat 9 to Mon 11 Jan 2027",
+    "who": [],
+    "compare": [],
+    "asks": [],
+    "added": []
+   }
   }
  ],
  "kinds": [
@@ -2500,8 +2573,8 @@
     }
    ],
    "expect": {
-    "outside": "",
-    "start": ""
+    "outside": "Another trip to Kornmark, 4 to 8 May 2027?",
+    "start": "Trip to Kornmark, 4 to 8 May 2027"
    },
    "booked": {
     "place": "Kornmark",
@@ -2576,6 +2649,84 @@
     "place": "selvhaven",
     "from": "2026-05-04",
     "to": "2026-05-08"
+   }
+  },
+  {
+   "id": "paper-ticket-outside-the-set-days",
+   "line": "Dresden trip",
+   "today": "2026-12-20",
+   "stated": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "source": "mine"
+     }
+    ],
+    "from": "2027-01-09",
+    "to": "2027-01-11"
+   },
+   "bookings": [],
+   "expect": {
+    "outside": "Another trip to Munich, 2 Dec?",
+    "start": "Trip to Munich, 2 Dec"
+   },
+   "booked": {
+    "place": "Munich",
+    "from": "2026-12-02",
+    "to": "2026-12-02",
+    "source": "paper"
+   }
+  },
+  {
+   "id": "mail-booking-outside-the-set-days",
+   "line": "Dresden trip",
+   "today": "2026-12-20",
+   "stated": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "source": "mine"
+     }
+    ],
+    "from": "2027-01-09",
+    "to": "2027-01-11"
+   },
+   "bookings": [],
+   "expect": {
+    "outside": "Another trip to Dresden, 28 to 29 Dec?",
+    "start": "Trip to Dresden, 28 to 29 Dec"
+   },
+   "booked": {
+    "place": "Dresden",
+    "from": "2026-12-28",
+    "to": "2026-12-29",
+    "source": "mail"
+   }
+  },
+  {
+   "id": "booking-just-inside-the-margin",
+   "line": "Dresden trip",
+   "today": "2026-12-20",
+   "stated": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "source": "mine"
+     }
+    ],
+    "from": "2027-01-09",
+    "to": "2027-01-11"
+   },
+   "bookings": [],
+   "expect": {
+    "outside": "",
+    "start": ""
+   },
+   "booked": {
+    "place": "Dresden",
+    "from": "2027-01-06",
+    "to": "2027-01-06",
+    "source": "paper"
    }
   }
  ],
@@ -2959,6 +3110,87 @@
     "gaps": [
      "No way from Kornmark to Tindvik yet, Mon 28 Dec"
     ]
+   }
+  },
+  {
+   "id": "outside-booking-is-not-a-day",
+   "line": "Dresden trip",
+   "today": "2026-12-20",
+   "stated": {
+    "stops": [
+     {
+      "place": "Dresden",
+      "source": "mine"
+     }
+    ],
+    "from": "2027-01-09",
+    "to": "2027-01-11"
+   },
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2027-01-09T15:00",
+     "mail": "2026-12-08",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Kieselhof",
+      "from": {
+       "name": "Hotel Kieselhof",
+       "address": "Kieselgasse 12, 01067 Dresden"
+      },
+      "end": "2027-01-11T11:00"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-02T09:00",
+     "mail": "2026-11-18",
+     "leg": {
+      "type": "train",
+      "number": "ICE 512",
+      "booking": "RN-4071",
+      "from": {
+       "name": "Hamburg"
+      },
+      "to": {
+       "name": "Munich"
+      },
+      "end": "2026-12-02T13:00"
+     }
+    }
+   ],
+   "hidden": [],
+   "expect": {
+    "sections": [
+     {
+      "title": "Dresden, Sat 9 to Mon 11 Jan",
+      "days": [
+       {
+        "day": "2027-01-09",
+        "bookings": [
+         1
+        ],
+        "hop": null,
+        "gaps": []
+       },
+       {
+        "day": "2027-01-10",
+        "bookings": [],
+        "hop": null,
+        "gaps": []
+       },
+       {
+        "day": "2027-01-11",
+        "bookings": [
+         1
+        ],
+        "hop": null,
+        "gaps": []
+       }
+      ]
+     }
+    ],
+    "gaps": []
    }
   }
  ],

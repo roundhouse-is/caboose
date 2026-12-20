@@ -147,6 +147,8 @@ nonisolated struct TripFrame: Sendable {
     private static let monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     /// "Sat 26 Dec".
     static func short(_ d: Day) -> String { "\(weekdays[d.weekday - 1]) \(d.day) \(months[d.month - 1])" }
+    /// "12 Dec".
+    static func monthDay(_ d: Day) -> String { "\(d.day) \(months[d.month - 1])" }
     /// "Wed 23 to Wed 30 Dec", with the year only when the whole span lies in another year than `today`.
     static func span(_ a: Day, _ b: Day, _ today: Day) -> String {
         let year = a.year != today.year && b.year != today.year ? " \(b.year)" : ""
@@ -205,7 +207,14 @@ nonisolated struct TripFrame: Sendable {
     /// The frame of a trip. `stated` is what the person set and the stops of the line, `bookings` those of the folder, `line` the folder's
     /// line, `calendar` the person's events when the calendar is turned on for the folder, and `me` the person's own name when known.
     static func of(_ stated: TripData, _ bookings: [TripBooking], line: String, calendar: [TripEvent], today: Day, me: String = "") -> TripFrame {
-        let dated = bookings.filter { $0.day != nil }, held = dated.filter { !$0.leg.cancelled }
+        let setFrom = FolderCheck.date(stated.from), setTo = FolderCheck.date(stated.to)
+        func within(_ b: TripBooking) -> Bool {
+            guard let setFrom else { return true }
+            guard let a = b.day else { return false }
+            let z = b.endDay.flatMap { $0 >= a ? $0 : nil } ?? a
+            return !TripSearch.apart(first: setFrom, last: setTo ?? setFrom, from: a, to: z)
+        }
+        let dated = bookings.filter { $0.day != nil && within($0) }, held = dated.filter { !$0.leg.cancelled }
         let stays = dated.filter { $0.leg.type == Leg.stay }, heldStays = stays.filter { !$0.leg.cancelled }
         let ways = held.filter(\.leg.moves).sorted(by: before)
         let origin = ways.first.map { town($0.leg.from) } ?? ""
@@ -272,7 +281,6 @@ nonisolated struct TripFrame: Sendable {
 
         // The first and last day: the person's, the bookings', the calendar's, the line's.
         let spanned = held.filter { $0.leg.moves || $0.leg.type == Leg.stay || $0.leg.type == Leg.car }.sorted(by: before)
-        let setFrom = FolderCheck.date(stated.from), setTo = FolderCheck.date(stated.to)
         var month = false, first: Day?, last: Day?, days = ""
         if let setFrom { first = setFrom; last = setTo ?? setFrom; days = set }
         else if let b = spanned.first {

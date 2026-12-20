@@ -66,16 +66,34 @@ object TripSearch {
         return a to z.plusDays(1)
     }
 
+    /** True when the days from [from] to [to] lie wholly outside [first] to [last] and 3 days around them. */
+    fun apart(first: LocalDate, last: LocalDate, from: LocalDate, to: LocalDate): Boolean =
+        to < first.minusDays(AROUND) || from > last.plusDays(AROUND)
+
+    /** True when the days from [from] to [to] lie wholly outside the frame and 3 days around it. */
+    fun apart(frame: TripFrame?, from: LocalDate, to: LocalDate): Boolean {
+        val a = frame?.first ?: return false
+        return apart(a, frame.last ?: a, from, to)
+    }
+
     /**
      * The question for a booking at [place] from [from] to [to] when the days lie wholly outside the frame and 3 days around it, as
-     * "Another trip to Selvhaven, 4 to 8 May?". Null for another town, for days near the frame and while the frame has no days.
+     * "Another trip to Selvhaven, 4 to 8 May?". Null for days near the frame and while the frame has no days. The place need not be a stop
+     * of the trip: a booking of another town is asked about the same way.
      */
     fun outside(frame: TripFrame?, place: String, from: LocalDate, to: LocalDate, today: LocalDate): String? {
-        val a = frame?.first ?: return null
-        val z = frame.last ?: a
-        if (frame.stops.none { TripFrame.same(it.place, place) }) return null
-        if (to >= a.minusDays(AROUND) && from <= z.plusDays(AROUND)) return null
-        return "Another trip to ${place.trim()}, ${spoken(from, to, today)}?"
+        if (frame?.first == null) return null
+        if (!apart(frame, from, to)) return null
+        val town = place.trim()
+        if (town.isEmpty()) return null
+        return "Another trip to $town, ${spoken(from, to, today)}?"
+    }
+
+    /** The question for a booking of [leg] at [start] when its days lie wholly outside the frame and 3 days around it. */
+    fun outside(frame: TripFrame?, leg: Leg, start: String, today: LocalDate): String? {
+        val a = FolderCheck.date(start) ?: return null
+        val z = FolderCheck.date(leg.end)?.takeIf { it >= a } ?: a
+        return outside(frame, TripFrame.town(if (leg.moves) leg.to else leg.from), a, z, today)
     }
 
     /** The line to start a folder with for a question of [outside]: "Trip to Selvhaven, 4 to 8 May 2027". */

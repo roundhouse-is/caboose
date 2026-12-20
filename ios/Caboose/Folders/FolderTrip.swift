@@ -164,7 +164,10 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         if s.entry.said { return "You said this in a chat on \(state.day(s.entry.at).short)." + board }
         if s.entry.mine { return "You wrote this." + board }
         guard let m = state.mail(s.entry) else { return "" }
-        if m.isPaper { return "From the paper \"\(m.subject)\"." + board }
+        if m.isPaper {
+            let title = FolderPapers.title(m).map { "From the paper \"\($0)\"" } ?? "From a paper you added on \(TripFrame.monthDay(state.day(m.at)))"
+            return title + "." + board
+        }
         return "From \(m.own ? "your own" : (m.name.isBlank ? Providers.domain(m.sender) : m.name) + "'s") mail of \(state.day(m.at).short)." + board
     }
 

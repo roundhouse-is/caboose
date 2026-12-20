@@ -98,7 +98,13 @@ enum FolderWords {
         return "Mail checked \(when) at \(d.formatted(style))"
     }
     static func from(_ m: FolderMail) -> String { m.own ? "You" : m.name.isBlank ? m.sender : m.name }
-    static func subject(_ m: FolderMail) -> String { m.subject.isBlank ? "No subject" : m.subject }
+    static func subject(_ m: FolderMail) -> String {
+        if m.isPaper {
+            if let title = FolderPapers.title(m) { return title }
+            if m.paper != .mail { return "a paper you added on \(TripFrame.monthDay(Day(m.at, .current)))" }
+        }
+        return m.subject.isBlank ? "No subject" : m.subject
+    }
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
     /// Where a folder stands, in one line for the list: whose turn and by when, else when something last happened, else its kind.
     static func stands(_ f: Folder, _ s: FolderState, today: Day = Day(.now, .current), short: Bool = false) -> String {
@@ -124,7 +130,7 @@ struct MailLines: View {
     var why = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(mail.subject.isBlank ? "No subject" : Conversations.subject(mail.subject)).voice(.strong)
+            Text(mail.isPaper ? FolderWords.subject(mail) : Conversations.subject(mail.subject)).voice(.strong)
             Text(why.isEmpty ? "\(FolderWords.from(mail)), \(FolderWords.day(mail.at))" : [mail.own ? "You" : mail.name, FolderWords.day(mail.at)].filter { !$0.isBlank }.joined(separator: ", ")).voice(.small, Ink.soft)
             if !why.isEmpty { Text(why).voice(.small, Ink.amberText) }
         }

@@ -170,7 +170,14 @@ class TripFrame(
          * line, [calendar] the person's events when the calendar is turned on for the folder, and [me] the person's own name when known.
          */
         fun of(stated: TripData, bookings: List<TripBooking>, line: String, calendar: List<TripEvent>, today: LocalDate, me: String = ""): TripFrame {
-            val dated = bookings.filter { it.day != null }
+            val setFrom = FolderCheck.date(stated.from); val setTo = FolderCheck.date(stated.to)
+            fun within(b: TripBooking): Boolean {
+                if (setFrom == null) return true
+                val a = b.day ?: return false
+                val z = b.endDay?.takeIf { it >= a } ?: a
+                return !TripSearch.apart(setFrom, setTo ?: setFrom, a, z)
+            }
+            val dated = bookings.filter { it.day != null && within(it) }
             val held = dated.filter { !it.leg.cancelled }
             val stays = dated.filter { it.leg.type == Leg.STAY }
             val heldStays = stays.filter { !it.leg.cancelled }
@@ -236,7 +243,6 @@ class TripFrame(
             // The first and last day: the person's, the bookings', the calendar's, the line's.
             val spanned = held.filter { it.leg.moves || it.leg.type == Leg.STAY || it.leg.type == Leg.CAR }
                 .sortedWith(compareBy({ it.day }, { it.time ?: LocalTime.NOON }, { it.id }))
-            val setFrom = FolderCheck.date(stated.from); val setTo = FolderCheck.date(stated.to)
             var month = false
             val (first, last, days) = when {
                 setFrom != null -> Triple(setFrom, setTo ?: setFrom, SET)
