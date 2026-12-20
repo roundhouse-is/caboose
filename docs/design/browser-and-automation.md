@@ -55,7 +55,7 @@ A one-shot read. The card sits in the thread under the answer, as a `card` with 
 | Title and host | Page title, then host only (no query string, no path secrets) |
 | Excerpt | Up to 3 lines the answer relied on. The text alone carries the meaning. |
 | *Open in browser* | Opens the page in the browser panel, user driving |
-| Failure | One line: "Could not read this page. It needs a sign-in." plus *Open in browser* |
+| Failure | Shown as a failure card only when the turn ended without an answer, or when no other page read or successful web search with sources happened in the turn. Otherwise it stays quiet in the turn's step list with its host, reason, *Open in browser* and *Copy link*. |
 
 ### 2.2 Browser panel (phase 2)
 
@@ -203,6 +203,19 @@ Shown under an answer for read-only `browser_open` quiet reads and `web_fetch` r
 | Summary | Word count (plus reader source note when another reader read it) and up to 3 cleaned lines from the page, or one plain failure line such as `"Could not read this page. It needs a sign-in."`. |
 | **Open in browser** | Opens the page in Caboose's browser panel with the person driving (in a private jar when private or temporary). Non-plain addresses ask first in a dialog showing the full address. |
 | **Copy link** | Copies the page address to the clipboard. |
+
+#### When a failed read shows a card
+
+A failed `browser_open` quiet read or `web_fetch` read shows a red-bordered `FAILED` card only when the failure is the outcome the person is left with, decided from the turn's own record (never from words in the answer):
+
+| Turn record | Where the failed read appears |
+|---|---|
+| Turn still running | Quiet in the step list until the turn ends |
+| Turn ended without an answer | Failure card under the turn |
+| Turn ended with an answer, and no other page read succeeded and no `web_search` succeeded with sources and without a search problem | Failure card under the answer |
+| Turn ended with an answer, and another page read succeeded or a `web_search` succeeded with sources and without a search problem | Quiet in the turn's step list, with its host, plain failure reason, **Open in browser** and **Copy link** inside the step detail (and in Details on Android) |
+
+Quieted failures do not take one of the 3 read card slots. Approvals, refusals and permission asks are unchanged and keep their own cards and receipts.
 
 ## 3. Screen lane (`full` flavor only)
 

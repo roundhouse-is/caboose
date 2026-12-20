@@ -87,7 +87,7 @@ The agent streams UI as typed components over AG-UI events. The client owns the 
 | Component | Use | Notes |
 |---|---|---|
 | `text` | Markdown message | Streams token by token |
-| `track` | Tool-call sequence | Stops: pending / active / done / failed. Expand shows args and result. |
+| `track` | Tool-call sequence | Stops: pending / active / done / failed. Expand shows args and result. A recovered failed page read stays quiet in the track with its host, reason, Open in browser and Copy link instead of showing a failure card. |
 | `departures` | Selectable list of options | Rows hold time, label, meta, value. Returns a selection event. |
 | `card` | Titled container with a stencil header | Can nest other components |
 | `table`, `chart` | Data | Chart colours: red plus neutrals first. Add lamp colours only for meaning. |
