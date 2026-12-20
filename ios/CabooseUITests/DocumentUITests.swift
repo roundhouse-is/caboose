@@ -8,7 +8,7 @@ final class DocumentUITests: ScreenTest {
     func testAnAnswerBecomesADocumentAndIsSaved() {
         server.add(.words("# Trains\n\nThe first one leaves at seven."))
         open()
-        sleep(3); say("When does it leave?"); seen("leaves at seven")
+        say("When does it leave?"); seen("leaves at seven")
         app.buttons["More"].tap(); tap("Make it a document")
         let share = app.buttons["Share or save"]
         XCTAssert(share.waitForExistence(timeout: patience)); share.tap()
@@ -24,7 +24,7 @@ final class DocumentUITests: ScreenTest {
     func testAWebPageIsShownAndItsLinkAsks() {
         server.add(call(#"{"name":"Hours","kind":"html","text":"<h1>Opening hours</h1><p><a href='https://example.org/hours'>The whole plan</a></p>"}"#), .words("The hours as a page."))
         open()
-        sleep(3); say("Make a page of the hours"); seen("The hours as a page.")
+        say("Make a page of the hours"); seen("The hours as a page.")
         tap("Document. Hours")
         let link = app.webViews.links["The whole plan"]
         XCTAssert(link.waitForExistence(timeout: patience)); link.tap()
@@ -38,7 +38,7 @@ final class DocumentUITests: ScreenTest {
         server.on("/pots.png") { _ in .init(type: "image/png", pieces: [dot]) }
         server.add(call("{\"name\":\"Pots\",\"text\":\"Two of them.\\n\\n![Two pots](\(server.url)/pots.png)\"}"), .words("The pots are in it."))
         open()
-        sleep(3); say("Write about the pots"); seen("The pots are in it.")
+        say("Write about the pots"); seen("The pots are in it.")
         tap("Document. Pots"); seen("Picture from 127.0.0.1, not loaded")
         XCTAssertFalse(server.paths.contains("/pots.png"))
         tap("Show")
@@ -50,7 +50,7 @@ final class DocumentUITests: ScreenTest {
         server.add(call(##"{"name":"Trip","text":"# Trip\n\nTwo nights by the lake.\n\nBring a stove."}"##), .words("The plan is there."),
                    call(#"{"name":"Trip","change":[{"find":"Two nights","put":"Three nights"}]}"#), .words("Three nights now."))
         open()
-        sleep(3); say("Plan the trip"); seen("The plan is there.")
+        say("Plan the trip"); seen("The plan is there.")
         tap("Document. Trip"); seen("Two nights by the lake.")
         app.staticTexts["Two nights by the lake."].press(forDuration: 1)
         tap("Change this"); seen("About this part")
@@ -64,7 +64,7 @@ final class DocumentUITests: ScreenTest {
                    call(#"{"name":"Packing","change":[{"find":"- [ ] Stove","put":"- [ ] Lamp"}]}"#), .words("The stove is a lamp now."))
         open()
         // Typing into a start screen that still moves makes the simulator lose the end of an animation, and then each step waits a minute.
-        sleep(3); say("Write a packing list"); seen("It has two items.")
+        say("Write a packing list"); seen("It has two items.")
         tap("Document. Packing. For two nights")
         let tent = app.switches["Tent"]
         XCTAssert(tent.waitForExistence(timeout: patience)); tent.tap()

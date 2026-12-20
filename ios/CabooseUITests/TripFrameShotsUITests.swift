@@ -31,7 +31,6 @@ final class TripFrameShotsUITests: ScreenTest {
         scrollTo(remove, up: false)
         remove.tap()
         XCTAssert(app.alerts["Remove Kornmark?"].waitForExistence(timeout: patience), "No question before a stop goes")
-        RunLoop.current.run(until: .now + 1)
         shot("remove-\(tag)")
         app.alerts.buttons["Keep it"].tap()
     }

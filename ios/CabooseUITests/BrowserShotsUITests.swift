@@ -91,7 +91,6 @@ final class BrowserShotsUITests: ScreenTest {
             app.launch()
             seen(ready)
             if tag != "signin" { _ = app.buttons["Stop Caboose"].waitForExistence(timeout: patience) }
-            sleep(2)
             shot("browser-\(size)-\(theme)-\(tag)")
         }
         let cards: [(String, String)] = [("readcard", "Departures and fares, Line 4"), ("private", "No saved sign-ins. Nothing is kept after."), ("sites", "fares.example")]
@@ -106,26 +105,22 @@ final class BrowserShotsUITests: ScreenTest {
             app.launch()
             seen(ready)
             if tag == "sites" { seen("Clear all sign-ins") }
-            sleep(2)
             shot("browser-\(size)-\(theme)-\(tag)")
         }
         // Two tasks in two chats, one reading and one waiting on a buy approval, then the switcher list.
         launchTasks(theme: theme, size: size)
         seen("Harbour timetable")
         seen("1 more browser task")
-        sleep(2)
         shot("browser-\(size)-\(theme)-tasks")
         tap("Open")
         seen("Step 2.")
         seen("Browser tasks")
-        sleep(2)
         shot("browser-\(size)-\(theme)-panel-tasks")
         tap("Browser tasks")
         seen("Browser tasks")
         seen("Day pass checkout")
         seen("Buy this on 127.0.0.1?")
         seen("Stop all")
-        sleep(1)
         shot("browser-\(size)-\(theme)-switcher")
     }
 

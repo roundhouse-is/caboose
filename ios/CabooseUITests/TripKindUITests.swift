@@ -74,8 +74,7 @@ final class TripKindUITests: ScreenTest {
         let cell = app.datePickers.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS %@", day)).firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: patience), "\(day) is not in the calendar")
         // The calendar opens with an animation; a tap while it moves lands on another day.
-        var at = cell.frame
-        for _ in 0..<20 { RunLoop.current.run(until: .now + 0.3); if cell.frame == at { break }; at = cell.frame }
+        settled(cell)
         cell.tap()
     }
 

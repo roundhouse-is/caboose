@@ -125,10 +125,10 @@ final class EarUITests: ScreenTest {
         while Date.now < end {
             if speaking.exists { return }
             let our = app.buttons["Allow"].firstMatch
-            if our.exists, our.isHittable { our.tap(); RunLoop.current.run(until: .now + 0.2); continue }
+            if our.exists, our.isHittable { our.tap(); _ = our.waitForNonExistence(timeout: 2); continue }
             let sys = question("Allow")
-            if sys.exists { sys.tap(); RunLoop.current.run(until: .now + 0.2); continue }
-            RunLoop.current.run(until: .now + 0.1)
+            if sys.exists { sys.tap(); _ = sys.waitForNonExistence(timeout: 2); continue }
+            if speaking.waitForExistence(timeout: 0.5) { return }
         }
         XCTFail("the phone's voice did not start")
     }

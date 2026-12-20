@@ -67,10 +67,10 @@ final class EverydayTests: ScreenTest {
         for _ in 1...5 { server.add(.words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 300))) }
         server.add(.words("Two beds."))
         open()
-        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: patience)); sleep(1) }
+        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: patience)) }
         say("How many beds?")
         // The thread went empty a moment after the answer was there.
-        sleep(3)
+        settled(app.staticTexts["Two beds."])
         XCTAssert(app.staticTexts["Two beds."].isHittable && app.buttons["Regenerate"].isHittable)
     }
 
@@ -83,8 +83,8 @@ final class EverydayTests: ScreenTest {
                 : .words("Plant the beans in May. " + String(repeating: "Water them often. ", count: 170))
         }
         open()
-        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: patience)); sleep(1) }
-        say("How many beds?"); seen("Two beds."); sleep(3)
+        for q in ["When do beans go in?", "And peas?", "And leeks?", "And kale?", "And mint?"] { say(q); XCTAssert(app.buttons["Regenerate"].waitForExistence(timeout: patience)) }
+        say("How many beds?"); seen("Two beds."); settled(app.staticTexts["Two beds."])
         let answer = app.staticTexts["Two beds."].frame, bar = app.buttons["Regenerate"].frame, box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
         XCTAssertEqual(answer.minX, 16, accuracy: 1)
         XCTAssert(bar.maxY < box.frame.minY && bar.maxY > box.frame.minY - 90, "the end of the thread is over the box")
@@ -274,8 +274,8 @@ final class EverydayTests: ScreenTest {
         let pick = button("Thu 21")
         XCTAssert(pick.waitForExistence(timeout: patience))
         shot("events-large-end")
-        app.swipeDown(); sleep(1); shot("events-large-middle")
-        app.swipeDown(); sleep(1); shot("events-large-top")
+        app.swipeDown(); settled(pick); shot("events-large-middle")
+        app.swipeDown(); settled(pick); shot("events-large-top")
         tap("Not now"); seen("Not added.")
     }
 

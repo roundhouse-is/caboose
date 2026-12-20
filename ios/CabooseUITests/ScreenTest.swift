@@ -16,6 +16,21 @@ import XCTest
         app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
     }
 
+    /// Waits until `e` is at rest: it exists and has the same frame as at the poll before, so a tap does not land on what still moves. Reduce
+    /// Motion is on in the simulator, so this is only the little that a list or a calendar needs to settle. It replaces every fixed pause.
+    func settled(_ e: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let watch = Frames()
+        let still = XCTNSPredicateExpectation(predicate: NSPredicate { [watch] _, _ in
+            MainActor.assumeIsolated { e.exists && watch.still(e.frame) }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [still], timeout: patience), .completed, "\(e) does not come to rest", file: file, line: line)
+    }
+    /// The last frame that `settled` saw.
+    private final class Frames: @unchecked Sendable {
+        private var last = CGRect.null
+        func still(_ f: CGRect) -> Bool { defer { last = f }; return f == last }
+    }
+
     /// Starts the app on a new chat, past setup.
     func open() {
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
@@ -119,7 +134,7 @@ import XCTest
                 break
             }
             if q.count > 1 { app.swipeUp() }
-            RunLoop.current.run(until: .now + 0.5)
+            _ = q.firstMatch.waitForExistence(timeout: 0.5)
         }
         let target = b ?? q.allElementsBoundByIndex.last ?? q.firstMatch
         XCTAssert(target.exists && target.isHittable, "Sheet Done is not on the screen", file: file, line: line)

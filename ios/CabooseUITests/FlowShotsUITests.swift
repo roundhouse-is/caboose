@@ -14,7 +14,6 @@ final class FlowShotsUITests: ScreenTest {
     }
 
     private func shot(_ step: String) {
-        RunLoop.current.run(until: .now + 0.5)
         let name = "\(step)-\(theme)-\(size)"
         let image = XCUIScreen.main.screenshot()
         let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -140,7 +139,7 @@ final class FlowShotsUITests: ScreenTest {
         launch(["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
         _ = soft("Your turn", patience)
         shot("turn-1-chats")
-        if reach("See all") { RunLoop.current.run(until: .now + 1); shot("turn-2-all"); backOnce() }
+        if reach("See all") { shot("turn-2-all"); backOnce() }
         if reach("Timetable") { _ = soft("Morning mail digest"); shot("turn-3-timetable"); backOnce() }
         if reach("Flat on Elm Street") {
             _ = soft("E-sign the flat contract")
@@ -148,7 +147,7 @@ final class FlowShotsUITests: ScreenTest {
             if reach("Add") {
                 _ = soft("A photo or file")
                 shot("folder-2-add-menu")
-                if reach("A photo or file") { RunLoop.current.run(until: .now + 1); shot("folder-3-add-paper") }
+                if reach("A photo or file") { shot("folder-3-add-paper") }
             }
         }
     }

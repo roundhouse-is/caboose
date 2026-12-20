@@ -75,18 +75,15 @@ final class ShopUITests: ScreenTest {
             default:
                 break
             }
-            Thread.sleep(forTimeInterval: 0.4)
             shot("\(seed)-\(theme)-\(size)")
             if large && ["alert", "listing", "group", "piece"].contains(seed) {
                 for _ in 0..<6 { app.swipeUp() }
-                Thread.sleep(forTimeInterval: 0.4)
-                shot("\(seed)-end-\(theme)-\(size)")
+                    shot("\(seed)-end-\(theme)-\(size)")
             }
             if seed == "order_more" || seed == "receipt" {
                 app.swipeUp()
                 app.swipeUp()
-                Thread.sleep(forTimeInterval: 0.4)
-                shot("\(seed)-details-\(theme)-\(size)")
+                    shot("\(seed)-details-\(theme)-\(size)")
             }
             app.terminate()
         }
@@ -313,7 +310,6 @@ final class ShopUITests: ScreenTest {
         _ = add.waitForExistence(timeout: patience)
         add.tap()
         _ = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "all day")).firstMatch.waitForExistence(timeout: patience)
-        Thread.sleep(forTimeInterval: 0.4)
         shot("calendar-\(theme)-\(size)")
         app.terminate()
 
@@ -326,7 +322,6 @@ final class ShopUITests: ScreenTest {
         _ = write.waitForExistence(timeout: patience)
         write.tap()
         _ = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Add the shop's address")).firstMatch.waitForExistence(timeout: patience)
-        Thread.sleep(forTimeInterval: 0.4)
         shot("banner-\(theme)-\(size)")
         app.terminate()
     }

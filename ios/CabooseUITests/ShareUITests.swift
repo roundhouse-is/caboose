@@ -20,7 +20,7 @@ final class ShareUITests: ScreenTest {
         open()
         share("/Lease.pdf")
         seen("All 2 pages read"); XCTAssert(server.chats.isEmpty)
-        sleep(1); say("How much is the deposit?"); seen("Two months of rent, on page 2.")
+        say("How much is the deposit?"); seen("Two months of rent, on page 2.")
         XCTAssert(server.chats[0].body.contains("The deposit is two months of rent."))
         tap("Lease.pdf, All 2 pages read"); seen("The deposit is two months of rent.")
         tap("Delete"); seen("File deleted"); tap("Undo"); seen("All 2 pages read")
@@ -39,7 +39,7 @@ final class ShareUITests: ScreenTest {
         XCTAssert(paste.waitForExistence(timeout: patience)); paste.tap()
         tap("The plan of the day")
         let text = app.textViews["Pasted text"]
-        XCTAssert(text.waitForExistence(timeout: patience)); sleep(1)
+        XCTAssert(text.waitForExistence(timeout: patience)); settled(text)
         // A tap on the element itself brings no keyboard, while one at any place in it does.
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2)).tap()
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: patience)); write("Changed. ")

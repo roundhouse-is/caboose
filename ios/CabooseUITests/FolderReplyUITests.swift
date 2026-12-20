@@ -109,7 +109,7 @@ final class FolderReplyUITests: ScreenTest {
             let t = button("Timetable")
             if t.exists && t.isHittable { return }
             let b = app.buttons["BackButton"].firstMatch
-            if b.exists && b.isHittable { b.tap(); RunLoop.current.run(until: .now + 0.6) } else { app.swipeUp() }
+            if b.exists && b.isHittable { b.tap(); _ = button("Timetable").waitForExistence(timeout: 2) } else { app.swipeUp() }
         }
         XCTAssert(button("Timetable").waitForExistence(timeout: patience), "Chats is not on the screen")
     }
@@ -137,7 +137,7 @@ final class FolderReplyUITests: ScreenTest {
         seen("Change the choice")
         let draftField = app.textViews["Mail"].exists ? app.textViews["Mail"] : app.textFields["Mail"]
         XCTAssertTrue((draftField.value as? String ?? "").contains("Dear Northwind"), "the draft wrote the answer")
-        sleepToSettle()
+        settled(draftField)
         shot("reply-draft-light-normal")
         seen("From")
         let toField = app.textFields["To"].exists ? app.textFields["To"] : app.textViews["To"]
@@ -149,7 +149,6 @@ final class FolderReplyUITests: ScreenTest {
         seen("Sent")
         XCTAssertEqual(mail.sent.count, 1, "the reply went out")
     }
-    private func sleepToSettle() { RunLoop.current.run(until: .now + 0.6) }
 
     /// The same folder with Send off in all four appearances, for the fallback.
     func testNoSendFallbackInFourAppearances() throws {
@@ -175,7 +174,6 @@ final class FolderReplyUITests: ScreenTest {
             shot("reply-options-\(tag)")
             tap("Join in Hamburg"); tap("Write")
             seen("Change the choice")
-            sleepToSettle()
             seen("Sending is off for this mailbox. Turn it on in Connections.")
             shot("reply-nosend-\(tag)")
         }

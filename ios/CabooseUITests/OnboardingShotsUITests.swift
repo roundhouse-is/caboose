@@ -32,8 +32,7 @@ final class OnboardingShotsUITests: ScreenTest {
         tapFirst(addressButton, until: app.textFields["Server address"])
         shot(p + "4-connect")
         write(server.url, into: app.textFields["Server address"])
-        if app.keyboards.firstMatch.exists { app.swipeDown() }
-        sleep(1)
+        if app.keyboards.firstMatch.exists { app.swipeDown(); _ = app.keyboards.firstMatch.waitForNonExistence(timeout: patience) }
         shot(p + "5-connect-filled")
         app.buttons["Connect"].firstMatch.tap()
         seen("Connected to 127.0.0.1.")

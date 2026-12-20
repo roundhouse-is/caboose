@@ -145,7 +145,7 @@ final class AuditPolishUITests: ScreenTest {
         let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Dentist appointment'")).firstMatch
         for _ in 0..<16 { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(last.waitForExistence(timeout: patience), "the last chat is not on the screen")
-        RunLoop.current.run(until: .now + 0.5)
+        settled(last)
         XCTAssertGreaterThanOrEqual(search.frame.minY - last.frame.maxY, search.frame.height - 2, "the list is not inset by the search bar at \(size)")
     }
     func testChatsListIsInsetByTheSearchBar() { chatsInset(size: "normal") }
