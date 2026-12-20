@@ -111,23 +111,28 @@ extension AppModel {
         return l.models.isEmpty || !l.kinds ? !model(job).isEmpty : !l.models(for: job).isEmpty
     }
     /// The jobs of a server now.
-    func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || (($0 == .second || $0 == .research) ? !model($0).isEmpty : does($0))) } }
+    func jobs(of s: ModelServer) -> [Job] { Job.allCases.filter { settings.of($0).id == s.id && ($0 == .chat || (($0 == .second || $0 == .research) ? !model($0).isEmpty : $0 == .live ? settings.jobs[Job.live.rawValue] != nil && can(.live, s) : does($0))) } }
     /// The models that a server has for a job. Where a list gives only names, every name may be one.
     func options(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> [ServerModel] {
         guard let l = list ?? states[s.url].list else { return [] }
+        if job == .live { return ChatGpt.owns(s.url) ? [] : l.models(for: .live) }
         if job == .second { return seconds(l) }
         if job == .research { return l.models(for: .research) }
         return l.kinds || job == .chat || l.service?.jobs.contains(job) == false ? l.models(for: job) : l.models
     }
     /// Whether a job can be given to a server.
     func can(_ job: Job, _ s: ModelServer, _ list: ModelList? = nil) -> Bool {
+        if job == .live {
+            guard !ChatGpt.owns(s.url), let l = list ?? states[s.url].list else { return false }
+            return !l.models(for: .live).isEmpty
+        }
         guard let l = list ?? states[s.url].list, !l.models.isEmpty else { return s.service?.jobs.contains((job == .second || job == .research) ? .chat : job) ?? true }
         return !options(job, s, l).isEmpty
     }
     /// The model that a job gets on a server whose list this is when nobody names one. Nil when a person has to.
     func usual(_ job: Job, _ url: String, _ list: ModelList?) -> String? {
         switch job {
-        case .second, .research: return nil
+        case .second, .research, .live: return nil
         case .chat: let m = chat(at: url, list).model; return m.isEmpty ? nil : m
         default:
             guard let list else { return job.usual }
@@ -138,6 +143,11 @@ extension AppModel {
     /// The same for a job that moves and has a model: that one stays when the new server has it too.
     func moving(_ job: Job, to s: ModelServer) -> String? {
         let now = settings.pick(job).model, list = states[s.url].list
+        if job == .live {
+            let there = options(.live, s)
+            if !now.isEmpty, there.contains(where: { $0.id == now }) { return now }
+            return there.isEmpty ? nil : ""
+        }
         if !now.isEmpty, list == nil || options(job, s).contains(where: { $0.id == now }) { return now }
         return usual(job, s.url, list)
     }
@@ -149,6 +159,11 @@ extension AppModel {
     /// Said of a model that was chosen and is not there any more, while another one of its kind does the job.
     func gone(_ job: Job) -> String? {
         let chosen = settings.pick(job).model, m = model(job)
+        if job == .live {
+            guard !chosen.isEmpty, let l = states[settings.of(.live).url].list else { return nil }
+            let note = RealtimePicker.resolve(l.models.filter { !l.closed($0.id) }, picked: chosen).note
+            return note.isEmpty ? nil : note
+        }
         if job == .research, !chosen.isEmpty, let l = states[settings.of(.research).url].list, !l.models.isEmpty, !l.models(for: .research).contains(where: { $0.id == chosen }) {
             return "\(chosen) is not listed, so research uses your chat model."
         }
@@ -231,7 +246,7 @@ extension AppModel {
     func moves(from s: ModelServer) -> [(job: Job, to: JobPick?)] {
         let others = settings.servers.filter { $0.id != s.id && !$0.needsKey }
         return jobs(of: s).map { job in
-            (job, job == .second ? nil : others.lazy.compactMap { o -> JobPick? in
+            (job, (job == .second || job == .live) ? nil : others.lazy.compactMap { o -> JobPick? in
                 guard let l = self.states[o.url].list, l.kinds || job == .chat, !l.models(for: job).isEmpty else { return nil }
                 return JobPick(server: o.id, model: self.usual(job, o.url, l) ?? "")
             }.first)

@@ -453,6 +453,10 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         if job == .chat { return chat(at: s.url, list).model }
         // Nobody stands in for the model that a person wants to hear as well or chose for research.
         if job == .second || job == .research { return chosen }
+        if job == .live {
+            guard !chosen.isEmpty, let r = realtimeResolved(), r.resolved.gone.isEmpty else { return "" }
+            return chosen
+        }
         let there = list?.models(for: job).map(\.id) ?? []
         if !chosen.isEmpty, there.isEmpty || there.contains(chosen) { return chosen }
         if there.contains(job.usual) { return job.usual }

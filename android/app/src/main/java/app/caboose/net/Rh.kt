@@ -333,6 +333,7 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
             ModelJob.Stt -> { transcribe(app.caboose.audio.AudioStore.wav(ByteArray(16_000), 16_000), model); null }
             ModelJob.Tts -> if (speech("OK", model, voice).first.isEmpty()) "Its answer held no sound." else null
             ModelJob.Decisions -> if (Decide(sv, model).works()) null else "It gave no decision answer."
+            ModelJob.Live -> null
         }
     } catch (e: CancellationException) { throw e } catch (e: IOException) { e.told("It did not answer.") } catch (_: Exception) { "Its answer was not what this job needs." }
 

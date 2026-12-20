@@ -8,6 +8,8 @@ import app.caboose.data.Settings
 import app.caboose.net.RhModel
 import app.caboose.realtime.RtCall
 import app.caboose.realtime.RtConfig
+import app.caboose.realtime.RtPicker
+import app.caboose.realtime.RtResolved
 import app.caboose.realtime.RtWire
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,9 +18,9 @@ import kotlinx.serialization.json.JsonObject
 data class RtRoute(val server: ModelServer, val model: RhModel)
 
 /**
- * Which realtime model Live talks to, if any: the first one that the chat server's list states, that has not refused lately. No setting
- * and no ranking, see "Which route Live takes" in the realtime design. Refusals are kept while the app runs, so a server that cannot is
- * not asked again and again: 24 hours, or until the key changes for a 401 or 403.
+ * Which realtime model Live talks to, if any: the model picked for Live voice when still listed as realtime, else the first stated
+ * (then probed) realtime model that has not refused lately. Refusals are kept while the app runs: 24 hours, or until the key changes
+ * for a 401 or 403.
  */
 object RtRoutes {
     private class No(val until: Long, val key: Int)
@@ -27,11 +29,16 @@ object RtRoutes {
 
     private fun id(sv: ModelServer, model: String) = sv.url.trimEnd('/') + "|" + model
 
-    fun pick(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): RtRoute? {
-        val sv = s.of(ModelJob.Chat)
+    fun route(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): Pair<ModelServer, RtResolved>? {
+        val sv = s.of(ModelJob.Live)
         if (sv.login.isNotEmpty()) return null
-        return lists[sv.id]?.models.orEmpty().firstOrNull { m -> m.realtime && refused[id(sv, m.id)].let { n -> n == null || n.key != sv.key.hashCode() || n.until <= now } }?.let { RtRoute(sv, it) }
+        val models = lists[sv.id]?.let { l -> l.models.filter { !l.closed(it.id) } }.orEmpty()
+        val blocked = models.filter { m -> refused[id(sv, m.id)].let { n -> n != null && n.key == sv.key.hashCode() && n.until > now } }.map { it.id }.toSet()
+        return sv to RtPicker.resolve(models, s.pick(ModelJob.Live).model, blocked)
     }
+
+    fun pick(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value, now: Long = System.currentTimeMillis()): RtRoute? =
+        route(s, lists, now)?.let { (sv, res) -> res.model?.let { RtRoute(sv, it) } }
 
     fun refuse(r: RtRoute, status: Int, now: Long = System.currentTimeMillis()) {
         refused[id(r.server, r.model.id)] = No(if (status == 401 || status == 403) Long.MAX_VALUE else now + DAY_MS, r.server.key.hashCode())

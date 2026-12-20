@@ -197,4 +197,37 @@ struct RealtimeTests {
         #expect(Realtime.url("https://rh.example/", model: "lfm3-audio-2b")?.absoluteString == "wss://rh.example/v1/realtime?model=lfm3-audio-2b")
         #expect(Realtime.url("http://127.0.0.1:8080", model: "a b")?.absoluteString == "ws://127.0.0.1:8080/v1/realtime?model=a%20b")
     }
+    @Test func thePickerRulesMatchTheirSharedCases() throws {
+        let picker = try #require(cases["picker"])
+        for c in picker["sources"]?.items ?? [] {
+            #expect(RealtimePicker.from(c["probed"]?.flag ?? false) == c["label"]?.text)
+        }
+        func parse(_ items: [JSON]) -> [ServerModel] {
+            items.map { m in
+                let name = m["name"]?.text ?? ""
+                return ServerModel(
+                    id: m["id"]?.text ?? "",
+                    kind: "text",
+                    realtime: (m["realtime"]?.flag ?? false) ? true : nil,
+                    realtimeProbed: (m["probed"]?.flag ?? false) ? true : nil,
+                    named: name.isEmpty ? nil : name
+                )
+            }
+        }
+        for c in picker["options"]?.items ?? [] {
+            let got = RealtimePicker.options(parse(c["models"]?.items ?? [])).map(\.id)
+            #expect(got == (c["ids"]?.items ?? []).compactMap(\.text), "\(c["name"]?.text ?? "")")
+        }
+        for c in picker["resolve"]?.items ?? [] {
+            let models = parse(c["models"]?.items ?? [])
+            let picked = c["picked"]?.text ?? ""
+            let refused = Set((c["refused"]?.items ?? []).compactMap(\.text))
+            let got = RealtimePicker.resolve(models, picked: picked, refused: refused)
+            let name = c["name"]?.text ?? ""
+            #expect(got.model?.id == c["model"]?.text, "\(name) model")
+            #expect(got.gone == (c["gone"]?.text ?? ""), "\(name) gone")
+            #expect(got.note == (c["note"]?.text ?? ""), "\(name) note")
+            #expect(RealtimePicker.rowValue(models, picked: picked, resolved: got) == c["row"]?.text, "\(name) row")
+        }
+    }
 }

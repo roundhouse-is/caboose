@@ -354,7 +354,7 @@ fun ColumnScope.UseFor(app: AppVm, id: String, onDone: () -> Unit) {
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val sv = s.server(id) ?: return
     val list = lists[id]
-    val jobs = ModelJob.entries.filter { it != ModelJob.Second && ServerLogic.can(sv, list, it) && ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, it) != null }
+    val jobs = ModelJob.entries.filter { it != ModelJob.Second && it != ModelJob.Live && ServerLogic.can(sv, list, it) && ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, it) != null }
     /** Blank while nobody chose, so what the app takes by itself is never kept as a choice. */
     fun pick(j: ModelJob) = ServerLogic.modelOn(s.copy(jobs = emptyMap()), sv, list, j)!!
     fun model(j: ModelJob) = pick(j).ifEmpty { list?.let { Jobs.usual(j, it) } ?: j.usual }.let { list?.title(it) ?: it }

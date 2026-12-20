@@ -11228,5 +11228,299 @@
     "realtime": "/openai/v1/realtime"
    }
   ]
+ },
+ "picker": {
+  "sources": [
+   {
+    "probed": false,
+    "label": "Listed by your server"
+   },
+   {
+    "probed": true,
+    "label": "Checked by Caboose"
+   }
+  ],
+  "options": [
+   {
+    "name": "only realtime models, stated first, then probed, never by name",
+    "models": [
+     {
+      "id": "realtime-fake",
+      "name": "Realtime Fake",
+      "realtime": false,
+      "probed": false
+     },
+     {
+      "id": "probe-1",
+      "name": "Probe One",
+      "realtime": true,
+      "probed": true
+     },
+     {
+      "id": "voice-chat",
+      "name": "Voice Chat",
+      "realtime": false,
+      "probed": false
+     },
+     {
+      "id": "listed-b",
+      "name": "Listed B",
+      "realtime": true,
+      "probed": false
+     },
+     {
+      "id": "probe-2",
+      "name": "Probe Two",
+      "realtime": true,
+      "probed": true
+     },
+     {
+      "id": "listed-a",
+      "name": "Listed A",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "ids": [
+     "listed-b",
+     "listed-a",
+     "probe-1",
+     "probe-2"
+    ]
+   },
+   {
+    "name": "no realtime models gives empty list",
+    "models": [
+     {
+      "id": "auto",
+      "name": "Auto",
+      "realtime": false,
+      "probed": false
+     },
+     {
+      "id": "live-audio",
+      "name": "Live Audio",
+      "realtime": false,
+      "probed": false
+     }
+    ],
+    "ids": []
+   },
+   {
+    "name": "only probed models keep server order",
+    "models": [
+     {
+      "id": "chat-a",
+      "name": "Chat A",
+      "realtime": false,
+      "probed": false
+     },
+     {
+      "id": "probe-z",
+      "name": "Probe Z",
+      "realtime": true,
+      "probed": true
+     },
+     {
+      "id": "probe-a",
+      "name": "Probe A",
+      "realtime": true,
+      "probed": true
+     }
+    ],
+    "ids": [
+     "probe-z",
+     "probe-a"
+    ]
+   }
+  ],
+  "resolve": [
+   {
+    "name": "default picks first stated realtime model",
+    "models": [
+     {
+      "id": "probe-1",
+      "name": "Probe One",
+      "realtime": true,
+      "probed": true
+     },
+     {
+      "id": "listed-1",
+      "name": "Listed One",
+      "realtime": true,
+      "probed": false
+     },
+     {
+      "id": "listed-2",
+      "name": "Listed Two",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "",
+    "refused": [],
+    "model": "listed-1",
+    "gone": "",
+    "note": "",
+    "row": "Chosen by Caboose"
+   },
+   {
+    "name": "explicit pick chooses that model and strips bracketed details",
+    "models": [
+     {
+      "id": "listed-1",
+      "name": "Listed One",
+      "realtime": true,
+      "probed": false
+     },
+     {
+      "id": "listed-2",
+      "name": "Talk 2B (local)",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "listed-2",
+    "refused": [],
+    "model": "listed-2",
+    "gone": "",
+    "note": "",
+    "row": "Talk 2B"
+   },
+   {
+    "name": "explicit pick without name shows id",
+    "models": [
+     {
+      "id": "talk-2b",
+      "name": "",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "talk-2b",
+    "refused": [],
+    "model": "talk-2b",
+    "gone": "",
+    "note": "",
+    "row": "talk-2b"
+   },
+   {
+    "name": "explicit pick of non-realtime model falls back quietly",
+    "models": [
+     {
+      "id": "realtime-fake",
+      "name": "Realtime Fake",
+      "realtime": false,
+      "probed": false
+     },
+     {
+      "id": "listed-1",
+      "name": "Talk 2B",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "realtime-fake",
+    "refused": [],
+    "model": "listed-1",
+    "gone": "realtime-fake",
+    "note": "realtime-fake is not listed. Using Talk 2B for now.",
+    "row": "Chosen by Caboose"
+   },
+   {
+    "name": "disappeared pick falls back to automatic with quiet line",
+    "models": [
+     {
+      "id": "listed-1",
+      "name": "LFM3 Audio 2B",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "old-voice",
+    "refused": [],
+    "model": "listed-1",
+    "gone": "old-voice",
+    "note": "old-voice is not listed. Using LFM3 Audio 2B for now.",
+    "row": "Chosen by Caboose"
+   },
+   {
+    "name": "disappeared pick with no realtime models left",
+    "models": [
+     {
+      "id": "chat-a",
+      "name": "Chat A",
+      "realtime": false,
+      "probed": false
+     }
+    ],
+    "picked": "old-voice",
+    "refused": [],
+    "model": null,
+    "gone": "old-voice",
+    "note": "old-voice is not listed.",
+    "row": "Chosen by Caboose"
+   },
+   {
+    "name": "default skips refused realtime model",
+    "models": [
+     {
+      "id": "listed-1",
+      "name": "Listed One",
+      "realtime": true,
+      "probed": false
+     },
+     {
+      "id": "listed-2",
+      "name": "Listed Two",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "",
+    "refused": [
+     "listed-1"
+    ],
+    "model": "listed-2",
+    "gone": "",
+    "note": "",
+    "row": "Chosen by Caboose"
+   },
+   {
+    "name": "refused explicit pick falls back without gone line",
+    "models": [
+     {
+      "id": "listed-1",
+      "name": "Listed One",
+      "realtime": true,
+      "probed": false
+     },
+     {
+      "id": "listed-2",
+      "name": "Listed Two",
+      "realtime": true,
+      "probed": false
+     }
+    ],
+    "picked": "listed-2",
+    "refused": [
+     "listed-2"
+    ],
+    "model": "listed-1",
+    "gone": "",
+    "note": "",
+    "row": "Listed Two"
+   },
+   {
+    "name": "empty model list returns null",
+    "models": [],
+    "picked": "",
+    "refused": [],
+    "model": null,
+    "gone": "",
+    "note": "",
+    "row": "Chosen by Caboose"
+   }
+  ]
  }
 }

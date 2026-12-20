@@ -137,4 +137,83 @@ class LiveWayTest {
         val d = LiveDrive(prefs, { route }, { false }, { RtSwitch.NotStarted }, { fail("the loop ran") })
         assertEquals(RtSwitch.NotStarted, withTimeout(5_000) { d.run { } })
     }
+
+    @Test fun theLiveVoicePickIsStoredPerServerAndFollowsChatOnlyWhileUnset() {
+        val disk = FakePrefs()
+        val prefs = Prefs(disk, PlainBox()).also { p -> p.update { both } }
+        val talk2 = RhModel("talk-2c", "text", "Talk 2C", false, realtime = true)
+        val bothLists = mapOf(home.main.id to SavedList(listOf(chat, talk, talk2)), studio.id to SavedList(listOf(chat, talk2)))
+        assertFalse("hidden when no list loaded", ServerLogic.shown(both, ModelJob.Live, emptyMap()))
+        assertFalse("hidden when no realtime model exists", ServerLogic.shown(both, ModelJob.Live, mapOf(home.main.id to SavedList(listOf(chat)))))
+        assertTrue(ServerLogic.shown(both, ModelJob.Live, bothLists))
+        assertEquals(ModelJob.Live, ModelJob.entries[ModelJob.entries.indexOf(ModelJob.Tts) + 1])
+
+        // While unset, Live voice follows Chat when Chat moves to studio.
+        val chatOnStudio = prefs.value.choose(ModelJob.Chat, "auto", studio.id)
+        assertEquals(studio.id, chatOnStudio.of(ModelJob.Live).id)
+
+        // Explicit pick on home stays on home even when Chat moves to studio, and survives disk reload.
+        prefs.update { it.choose(ModelJob.Live, "talk-2c", home.main.id) }
+        val reloaded = Prefs(disk, PlainBox()).value
+        assertEquals(home.main.id, reloaded.of(ModelJob.Live).id)
+        assertEquals("talk-2c", reloaded.pick(ModelJob.Live).model)
+        assertEquals(home.main.id, reloaded.choose(ModelJob.Chat, "auto", studio.id).of(ModelJob.Live).id)
+
+        // Picking Chosen by Caboose on a second server keeps that server with automatic pick.
+        prefs.update { it.choose(ModelJob.Live, "", studio.id) }
+        assertEquals(studio.id, prefs.value.of(ModelJob.Live).id)
+        assertEquals("", prefs.value.pick(ModelJob.Live).model)
+        assertEquals(app.caboose.realtime.RtPicker.CHOSEN, ServerLogic.shows(ModelJob.Live, app.caboose.agent.Jobs.use(prefs.value, ModelJob.Live, bothLists), bothLists))
+
+        // Picking Chosen by Caboose on the chat server removes the explicit entry.
+        prefs.update { it.choose(ModelJob.Live, "", home.main.id) }
+        assertNull(prefs.value.jobs[ModelJob.Live])
+
+        // Disappeared model falls back to the automatic pick with a quiet line.
+        val pickedGone = home.choose(ModelJob.Live, "old-voice", home.main.id)
+        val use = app.caboose.agent.Jobs.use(pickedGone, ModelJob.Live, mapOf(home.main.id to SavedList(listOf(chat, talk))))
+        assertEquals("lfm3-audio-2b", use?.model)
+        assertEquals("old-voice", use?.gone)
+        assertEquals(app.caboose.realtime.RtPicker.CHOSEN, ServerLogic.shows(ModelJob.Live, use, mapOf(home.main.id to SavedList(listOf(chat, talk)))))
+        assertEquals("old-voice is not listed. Using LFM3 Audio 2B for now.", ServerLogic.gone(pickedGone, ModelJob.Live, use, mapOf(home.main.id to SavedList(listOf(chat, talk)))))
+
+        // Picker groups omit server headings with one server and show server name headings with multiple servers.
+        val oneGroup = pickGroups(home, mapOf(home.main.id to SavedList(listOf(chat, talk.copy(probed = true)))), ModelJob.Live)
+        assertEquals(listOf(""), oneGroup.map { it.heading })
+        assertEquals(app.caboose.realtime.RtPicker.CHECKED, oneGroup.single().about["lfm3-audio-2b"])
+        val twoGroups = pickGroups(both, bothLists, ModelJob.Live)
+        assertEquals(listOf(home.main.name, studio.name), twoGroups.map { it.heading })
+        assertEquals(app.caboose.realtime.RtPicker.LISTED, twoGroups.first().about["lfm3-audio-2b"])
+    }
+
+    @Test fun restartingLiveVoiceReopensTheActiveRealtimeSession() = runBlocking {
+        val prefs = Prefs(FakePrefs(), PlainBox()).also { p -> p.update { home } }
+        val talk2 = RhModel("talk-2c", "text", "Talk 2C", false, realtime = true)
+        var current = RtRoute(home.main, talk)
+        val started = mutableListOf<String>()
+        val lines = mutableListOf<String>()
+        val second = CompletableDeferred<Unit>()
+        val d = LiveDrive(
+            prefs,
+            route = { current },
+            turnsCan = { true },
+            anytime = { r ->
+                started += r.model.id
+                if (started.size == 2) second.complete(Unit)
+                awaitCancellation()
+            },
+            turns = { awaitCancellation() },
+        )
+        withTimeout(5_000) {
+            val run = launch { d.run { lines += it } }
+            d.now.first { it == LiveWay.Anytime }
+            current = RtRoute(home.main, talk2)
+            d.restart("Now using Talk 2C.")
+            second.await()
+            assertEquals(listOf("lfm3-audio-2b", "talk-2c"), started)
+            assertEquals(listOf("Now using Talk 2C."), lines)
+            assertEquals(LiveWay.Anytime, d.now.value)
+            run.cancel()
+        }
+    }
 }

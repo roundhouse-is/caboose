@@ -163,13 +163,16 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
     val running by vm.drive.now.collectAsStateWithLifecycle()
     val way = running ?: LiveWays.chosen(settings)
     var choosing by remember { mutableStateOf(false) }
+    var pickingModel by remember { mutableStateOf(false) }
     // Read again when the sheet opens, so an answer of this session can name the model an alias took.
     val answered by produceState<String?>(null, choosing) { value = vm.answeredBy() }
     val names = remember(settings, lists, answered) {
-        val route = RtRoutes.pick(settings, lists)?.model
+        val res = RtRoutes.route(settings, lists)?.second
+        val route = res?.model
         LiveWayNames(route?.let { it.name.ifBlank { it.id } }.orEmpty(),
             LiveWays.turnsModel(Router.pick(Action.Live, settings, "").model, lists[settings.pick(app.caboose.data.ModelJob.Chat).server]?.models.orEmpty(), answered),
-            from = route?.let { if (it.probed) "Found by checking your server." else "Listed by your server." }.orEmpty())
+            from = route?.let { app.caboose.realtime.RtPicker.from(it.probed) }.orEmpty(),
+            gone = res?.note.orEmpty())
     }
     val speakOver by vm.speakOver.collectAsStateWithLifecycle()
     val tapOver = speakOver.takeIf { phase == LivePhase.Speaking && !muted }
@@ -321,7 +324,29 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
         }
         }
         if (look) lookUi.Sheet()
-        if (choosing) LiveWaySheet(way, names, { choosing = false }) { vm.drive.pick(it); choosing = false }
+        if (choosing) LiveWaySheet(way, names, { choosing = false }, onPickModel = { pickingModel = true }) { vm.drive.pick(it); choosing = false }
+        if (pickingModel) CompositionLocalProvider(LocalC provides DarkC) {
+            val liveJob = app.caboose.data.ModelJob.Live
+            val use = app.caboose.agent.Jobs.use(settings, liveJob, lists)
+            val groups = pickGroups(settings, lists, liveJob)
+            val current = app.caboose.data.JobPick(
+                settings.of(liveJob).id,
+                if (settings.pick(liveJob).model.isNotEmpty() && use?.gone.isNullOrEmpty()) use?.model.orEmpty() else "",
+            )
+            PickSheet(
+                liveJob.label, groups, current, typeFor = false,
+                none = app.caboose.realtime.RtPicker.CHOSEN,
+                header = names.gone,
+                onClose = { pickingModel = false },
+            ) { chosen ->
+                val before = RtRoutes.pick(vm.prefs.value, lists)?.let { it.server.id to it.model.id }
+                vm.prefs.update { it.choose(liveJob, chosen.model, chosen.server) }
+                val after = RtRoutes.pick(vm.prefs.value, lists)
+                if (after != null && (after.server.id to after.model.id) != before) {
+                    vm.drive.restart("Now using ${app.caboose.realtime.RtPicker.displayName(after.model)}.")
+                }
+            }
+        }
         val waiting = gate?.takeIf { it !== hiddenGate }
         if (waiting != null) {
             ModalBottomSheet(onDismissRequest = { hiddenGate = waiting }, containerColor = Coal950, contentColor = DarkC.text) {

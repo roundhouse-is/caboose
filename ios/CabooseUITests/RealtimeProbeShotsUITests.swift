@@ -42,7 +42,7 @@ final class RealtimeProbeShotsUITests: ScreenTest {
         shot("ios-live-probed-\(theme)-\(size)")
         chip.tap()
         seen("How Live talks")
-        seen("Found by checking your server.")
+        seen("Checked by Caboose")
         shot("ios-info-probed-\(theme)-\(size)")
         app.terminate()
     }

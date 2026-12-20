@@ -116,7 +116,11 @@ class ModelServersTest {
     }
     @Test fun everyJobIsOnTheSameServerUntilItGetsItsOwn() {
         val s = one("http://home").put(ModelServer("b", "http://b", key = "k2")); ModelJob.entries.forEach { assertEquals("first", s.of(it).id) }
-        ModelJob.entries.forEach { job -> val t = s.choose(job, "m", "b"); assertEquals(job.key, listOf(job), ModelJob.entries.filter { t.of(it).id == "b" }) }
+        ModelJob.entries.forEach { job ->
+            val t = s.choose(job, "m", "b")
+            val want = if (job == ModelJob.Chat) listOf(ModelJob.Chat, ModelJob.Live) else listOf(job)
+            assertEquals(job.key, want, ModelJob.entries.filter { t.of(it).id == "b" })
+        }
         val chats = s.choose(ModelJob.Chat, "m", "b"); assertEquals(listOf("http://b", "k2", "m"), listOf(chats.url, chats.key, chats.chatModel))
         assertEquals("back again", s.of(ModelJob.Chat), chats.choose(ModelJob.Chat, "auto", "first").of(ModelJob.Chat))
     }

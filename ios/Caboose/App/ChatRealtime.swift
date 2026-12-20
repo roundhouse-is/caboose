@@ -6,6 +6,7 @@ struct RealtimeSetup {
     /// The frozen system prompt of the chat, without the line for this session's instructions.
     var system: String
     var url: URL, key: String, model: String
+    var serverURL: String
     var budget: Budget
     /// The model reads pictures, so Look can stay with it.
     var sees: Bool
@@ -16,10 +17,10 @@ extension ChatModel {
     /// The frozen prompt, its history and the rest for a session with `m`. The voice model talks and the chat model acts: every session gets the
     /// one tool `ask`, which hands a question to the chat model with the chat's tools and approvals, whatever the voice model could take. Nil
     /// only when the prompt leaves the model no room to talk, so that Live takes the loop.
-    func realtimeSetup(_ m: ServerModel) async -> RealtimeSetup? {
-        let s = app.settings.of(.chat), server = app.client(s)
+    func realtimeSetup(_ m: ServerModel, on routeServer: ModelServer? = nil) async -> RealtimeSetup? {
+        let s = routeServer ?? app.settings.of(.live), server = app.client(s)
         guard let url = Realtime.endpoint(server.url, path: server.realtimePath, model: m.id) else { return nil }
-        let budget = app.budget(of: m.id)
+        let budget = app.budget(of: m.id, on: s)
         let system = chat.map { !$0.system.isEmpty } == true ? sent : system("")
         let instructions = LiveText.inSession(system)
         let spec = [Realtime.askTool]
@@ -33,7 +34,7 @@ extension ChatModel {
         while budget.overflows(fixed + size), let first = history.first { size -= Budget.tokens(first.text) + 4; history.removeFirst() }
         let hears = app.settings.of(.hear).url == s.url && app.does(.hear) ? app.model(.hear) : ""
         let config = RealtimeTalk.Config(instructions: instructions, tools: spec, history: history, maxRounds: budget.rounds, transcribe: hears.isEmpty ? nil : hears)
-        return RealtimeSetup(config: config, system: system, url: url, key: server.key, model: m.id, budget: budget, sees: m.vision == true)
+        return RealtimeSetup(config: config, system: system, url: url, key: server.key, model: m.id, serverURL: s.url, budget: budget, sees: m.vision == true)
     }
 
     /// Runs one call of the session: `ask`, also where the model wrote it into its words, or the line that it is the only tool.

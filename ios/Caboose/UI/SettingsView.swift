@@ -244,13 +244,15 @@ struct ServerSettingsPage: View {
         } header: { head("Server") } footer: { room } }
     }
     static func modelValue(for job: Job, model: String, title: String) -> String {
+        if job == .live { return model.isEmpty ? RealtimePicker.chosen : title }
         if !model.isEmpty { return title }
         if job == .second { return ModelPicker.notSet }
         return SettingsQuiet.state(job == .research ? "Same as chat" : "Not chosen")
     }
     private func row(_ job: Job) -> some View {
         let m = app.model(job), s = app.settings.of(job)
-        return valueRow(job.label, Self.modelValue(for: job, model: m, title: app.title(m, on: s)), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
+        let title = job == .live && !m.isEmpty ? (app.states[s.url].list?.models.first { $0.id == m }.map(RealtimePicker.displayName) ?? Realtime.shownName(m)) : app.title(m, on: s)
+        return valueRow(job.label, Self.modelValue(for: job, model: m, title: title), under: s.id == app.settings.of(.chat).id ? "" : app.settings.label(s), note: app.gone(job))
     }
     private var spares: some View {
         ForEach(app.sparesAsked, id: \.server.id) { s in
@@ -294,8 +296,11 @@ struct ServerSettingsPage: View {
         if job == .research {
             return app.showsResearchModel
         }
+        if job == .live {
+            return app.settings.servers.contains { app.can(.live, $0) }
+        }
         if app.settings.servers.count > 1, job != .second { return job == .chat || app.settings.servers.contains { app.can(job, $0) } }
-        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
+        return app.unlisted || { switch job { case .chat: true; case .second: !app.model(.second).isEmpty || app.settings.servers.contains { s in app.options(.second, s).contains { $0.id != app.model(.chat) || s.id != app.settings.of(.chat).id } }; case .research, .live: false; case .images: app.caps.images; case .hear: app.caps.hear; case .speak: app.caps.speak } }()
     }
 }
 
@@ -503,6 +508,8 @@ private struct LanguagePicker: View {
 struct ModelPicker: View {
     static let notSet = "Off"
     let job: Job
+    var fromSheet = false
+    var onPickedLive: (((server: String, model: String)?) -> Void)? = nil
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
@@ -529,15 +536,31 @@ struct ModelPicker: View {
             }
             if several, words.isEmpty { servers }
             Section {
-                if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(Ink.surface) }
+                if let g = app.gone(job), looks == nil { Text(g).voice(.small, Ink.soft).listRowBackground(fromSheet ? Ink.coal : Ink.surface) }
+                if job == .live, !all.isEmpty, words.isEmpty {
+                    let chosen = place.id == now.id && (app.settings.pick(.live).model.isEmpty || app.gone(.live) != nil)
+                    ModelChoice(name: RealtimePicker.chosen, plain: true, on: chosen) { pick("") }.listRowBackground(fromSheet ? Ink.coal : Ink.surface)
+                }
                 if (job == .second || job == .research), !all.isEmpty, words.isEmpty { ModelChoice(name: job == .research ? "Same as chat" : Self.notSet, plain: true, on: app.model(job).isEmpty) { pick("") } }
-                ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.shown, detail: job == .research ? m.researchDetail : (job == .chat || job == .second ? m.can : nil), on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
-                if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
-                else if list?.kinds == false, job != .chat, words.isEmpty { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: true, act: pick) }
+                ForEach(all.filter { $0.fits(words) }) { m in
+                    let name = job == .live ? RealtimePicker.displayName(m) : m.shown
+                    let detail = job == .live ? RealtimePicker.from(m.realtimeProbed == true) : job == .research ? m.researchDetail : (job == .chat || job == .second ? m.can : nil)
+                    let selected = job == .live ? (place.id == now.id && !app.settings.pick(.live).model.isEmpty && app.gone(.live) == nil && m.id == app.model(.live)) : (place.id == now.id && m.id == app.model(job))
+                    ModelChoice(name: name, detail: detail, on: selected) { pick(m.id) }.listRowBackground(fromSheet ? Ink.coal : Ink.surface)
+                }
+                if all.isEmpty {
+                    if job == .live { Text("No model for this is listed.").voice(.small, Ink.soft).listRowBackground(fromSheet ? Ink.coal : Ink.surface) }
+                    else if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) }
+                    else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) }
+                }
+                else if list?.kinds == false, job != .chat, job != .live, words.isEmpty { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: true, act: pick) }
             } header: { if several { head("Model") } }
         }
-        .listSectionSpacing(8).scrollContentBackground(.hidden).groundedFlush()
+        .listSectionSpacing(8).scrollContentBackground(.hidden).background(fromSheet ? Ink.coal : Ink.ground)
         .modifier(Searching(on: all.count > 8, words: $words)).navigationTitle(job.label).toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            if fromSheet { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.tint(Ink.text) } }
+        }
         // One without a job is not asked by itself, so it is when somebody wants to give it one.
         .task(id: place.id) { if several, list == nil { await app.refresh(place) } }
         .sheet(item: $power) { $0 }
@@ -548,14 +571,20 @@ struct ModelPicker: View {
                 let can = app.can(job, s) && !s.needsKey, first = s.id == app.settings.main.id
                 ModelChoice(name: first ? "Same server" : s.name, detail: [first ? s.name : "", s.needsKey ? s.lacks.prefix(1).uppercased() + s.lacks.dropFirst() + "." : can ? "" : ServerWords.none].filter { !$0.isEmpty }.joined(separator: ". "), plain: true, on: s.id == place.id) { give(s) }
                     .disabled(!can && s.id != now.id)
+                    .listRowBackground(fromSheet ? Ink.coal : Ink.surface)
             }
-            Button("Add a server for this") { power = .add(job) }.voice(.body, Ink.redText).listRowBackground(Ink.surface)
+            if !fromSheet { Button("Add a server for this") { power = .add(job) }.voice(.body, Ink.redText).listRowBackground(Ink.surface) }
         } header: { head("Server") }
     }
     private func give(_ s: ModelServer) {
-        if s.id == now.id { looks = nil } else if let m = app.moving(job, to: s) { looks = nil; app.choose(job, m, on: s) } else { looks = s.id }
+        if s.id == now.id { looks = nil } else if let m = app.moving(job, to: s) { looks = nil; let before = job == .live ? app.talkerRoute().map { ($0.server.id, $0.model.id) } : nil; app.choose(job, m, on: s); if job == .live { onPickedLive?(before) } } else { looks = s.id }
     }
-    private func pick(_ id: String) { app.choose(job, id, on: place); dismiss() }
+    private func pick(_ id: String) {
+        let before = job == .live ? app.talkerRoute().map { ($0.server.id, $0.model.id) } : nil
+        app.choose(job, id, on: place)
+        if job == .live { onPickedLive?(before) }
+        dismiss()
+    }
 }
 
 extension ServerModel {

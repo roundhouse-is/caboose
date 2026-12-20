@@ -52,8 +52,8 @@ object ServerLogic {
     }
 
     /** What the server says it has. It is not proof that a model works, so the word is "lists". */
-    /** Every chat model can give a second opinion or run research, so a list says nothing new about those jobs. */
-    private val listed = ModelJob.entries - ModelJob.Second - ModelJob.Research
+    /** Every chat model can give a second opinion or run research, and realtime voice is picked from realtime models only, so a list says nothing new about those jobs. */
+    private val listed = ModelJob.entries - ModelJob.Second - ModelJob.Research - ModelJob.Live
 
     fun offers(l: SavedList, phoneSpeaks: Boolean = PhoneVoice.ready, ear: EarCan = PhoneEar.can, system: Boolean = SystemEar.available): String {
         if (l.state != ListState.Full) return if (l.state == ListState.None) "It has no model list." else "It gives names but not what each model does."
@@ -95,7 +95,9 @@ object ServerLogic {
         else if (list?.open(job) == true) "Name a model for it in Settings, if your server has one." else "Not from this server."
 
     /** The jobs [id] does now. One that falls to it only because nothing was chosen counts when the server can do it. */
-    fun jobsOf(s: Settings, id: String, lists: Map<String, SavedList>): List<ModelJob> = ModelJob.entries.filter { s.of(it).id == id && Jobs.use(s, it, lists) != null }
+    fun jobsOf(s: Settings, id: String, lists: Map<String, SavedList>): List<ModelJob> = ModelJob.entries.filter {
+        s.of(it).id == id && (if (it == ModelJob.Live) s.jobs[it] != null && Jobs.use(s, it, lists) != null else Jobs.use(s, it, lists) != null)
+    }
 
     /** "Images need it." */
     fun needs(jobs: List<ModelJob>): String {
@@ -149,6 +151,7 @@ object ServerLogic {
     fun options(sv: ModelServer, list: SavedList?, job: ModelJob): List<String> {
         if (job == ModelJob.Second) return (options(sv, list, ModelJob.Chat).filterNot { borrowed(list, it) } + sv.typedFor(job)).distinct()
         if (job == ModelJob.Research) return (list?.forJob(ModelJob.Research).orEmpty().map { it.id } + sv.typedFor(job)).distinct()
+        if (job == ModelJob.Live) return if (sv.login.isNotEmpty() || list == null) emptyList() else list.forJob(ModelJob.Live).map { it.id }
         if (!sv.does(job)) return sv.typedFor(job)
         val listed = when {
             list == null -> emptyList()
@@ -162,23 +165,30 @@ object ServerLogic {
     private val claude = setOf("haiku", "sonnet", "opus")
     private fun borrowed(list: SavedList?, id: String) = id in claude && list?.models?.firstOrNull { it.id == id }?.alias == true
 
-    /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out. */
-    fun can(sv: ModelServer, list: SavedList?, job: ModelJob) = sv.does(job) && (list == null || list.open(job)) || options(sv, list, job).isNotEmpty()
+    /** Whether a job can be given to a server at all. A list that has not loaded rules nothing out, except Live voice which shows only with a realtime model. */
+    fun can(sv: ModelServer, list: SavedList?, job: ModelJob) =
+        if (job == ModelJob.Live) sv.login.isEmpty() && options(sv, list, job).isNotEmpty()
+        else sv.does(job) && (list == null || list.open(job)) || options(sv, list, job).isNotEmpty()
 
-    /** Whether Settings shows a row for [job]. Research shows only when the server lists more than one text model, or one is chosen. */
+    /** Whether Settings shows a row for [job]. Research shows only when the server lists more than one text model, or one is chosen. Live voice shows only when a realtime model exists. */
     fun shown(s: Settings, job: ModelJob, lists: Map<String, SavedList>): Boolean = when (job) {
         ModelJob.Chat -> true
+        ModelJob.Live -> s.servers.any { can(it, lists[it.id], job) }
         ModelJob.Research -> Jobs.use(s, job, lists) != null || s.servers.flatMap { sv -> options(sv, lists[sv.id], ModelJob.Research).map { sv.id to it } }.distinct().size > 1
         ModelJob.Decisions -> s.servers.size > 1 || lists.values.any { it.forJob(job).isNotEmpty() } || Jobs.use(s, job, lists)?.usual == false
         else -> s.servers.isEmpty() || s.servers.any { can(it, lists[it.id], job) }
     }
 
     /** Said under a job whose chosen model is gone. */
-    fun gone(s: Settings, job: ModelJob, use: Use?): String = when {
+    fun gone(s: Settings, job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()): String = when {
         use == null || use.gone.isEmpty() -> ""
         job == ModelJob.Chat -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}."
         job == ModelJob.Second -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}, so Ask another model shows the list."
         job == ModelJob.Research -> "${s.label(use.server).ifBlank { "Your server" }} does not list ${use.gone}, so research uses your chat model."
+        job == ModelJob.Live -> if (use.model.isEmpty()) "${use.gone} is not listed." else {
+            val fallback = lists[use.server.id]?.models?.firstOrNull { it.id == use.model }?.let(app.caboose.realtime.RtPicker::displayName) ?: app.caboose.realtime.RtWire.shownName(use.model)
+            "${use.gone} is not listed. Using $fallback for now."
+        }
         else -> "${use.gone} is not listed. Using ${use.model} for now."
     }
 
@@ -194,10 +204,16 @@ object ServerLogic {
         } }
 
     /** The model of [job] in a row of Settings. */
-    fun shows(job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()) = use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: when (job) {
-        ModelJob.Second -> "Not set"
-        ModelJob.Research -> "Same as chat"
-        else -> "Not used"
+    fun shows(job: ModelJob, use: Use?, lists: Map<String, SavedList> = emptyMap()): String {
+        if (job == ModelJob.Live) {
+            if (use == null || use.usual) return app.caboose.realtime.RtPicker.CHOSEN
+            return lists[use.server.id]?.models?.firstOrNull { it.id == use.model }?.let(app.caboose.realtime.RtPicker::displayName) ?: app.caboose.realtime.RtWire.shownName(use.model)
+        }
+        return use?.let { lists[it.server.id]?.title(it.model) ?: it.model }?.ifEmpty { "Not chosen" } ?: when (job) {
+            ModelJob.Second -> "Not set"
+            ModelJob.Research -> "Same as chat"
+            else -> "Not used"
+        }
     }
 
     /** Said once in Settings when chats run on a plan that can do nothing else, and nobody else does it. Blank when nothing is missing. */
@@ -220,9 +236,10 @@ object ServerLogic {
      */
     fun modelOn(s: Settings, sv: ModelServer, list: SavedList?, job: ModelJob): String? {
         val now = s.pick(job).model
-        if (list == null) return now.ifEmpty { if (job == ModelJob.Second || job == ModelJob.Research) null else "" }
+        if (list == null) return if (job == ModelJob.Live) null else now.ifEmpty { if (job == ModelJob.Second || job == ModelJob.Research) null else "" }
         val there = options(sv, list, job)
         return when {
+            job == ModelJob.Live -> if (now.isNotEmpty() && now in there) now else if (there.isNotEmpty()) "" else null
             now.isNotEmpty() && (now in there || list.has(job, now)) -> now
             job == ModelJob.Second || job == ModelJob.Research -> null
             job == ModelJob.Chat -> sv.service?.auto?.takeIf { it in there } ?: if (job.usual in there || Jobs.stand(sv, list) != null) "" else there.singleOrNull()
@@ -239,7 +256,7 @@ object ServerLogic {
     /** What testing a path does, said before it is done. */
     fun testCost(job: ModelJob): String = when (job) {
         ModelJob.Chat, ModelJob.Second, ModelJob.Research -> "The test sends one short message."; ModelJob.Images -> "The test makes one picture."; ModelJob.Stt -> "The test sends half a second of silence."
-        ModelJob.Tts -> "The test speaks one word."; ModelJob.Decisions -> "The test asks one yes or no question." }
+        ModelJob.Tts -> "The test speaks one word."; ModelJob.Decisions -> "The test asks one yes or no question."; ModelJob.Live -> "" }
 
     /** What setup says about speaking and listening. Blank when the server does both. */
     fun speech(caps: Caps, list: SavedList?): String = when {
@@ -259,7 +276,7 @@ object ServerLogic {
     /** Who does [job] now, for the rows that offer it to another server. */
     fun now(s: Settings, job: ModelJob, lists: Map<String, SavedList>): String = Jobs.use(s, job, lists)?.takeIf { it.model.isNotEmpty() }?.let { "Now: ${it.model} on ${it.server.name}" } ?: nobody(job)
     fun nobody(job: ModelJob) = if (job == ModelJob.Second) "No model is set" else if (job == ModelJob.Research) "Same as chat" else "No other server lists " + when (job) {
-        ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat, ModelJob.Second, ModelJob.Research -> "a chat model" }
+        ModelJob.Images -> "an image model"; ModelJob.Stt -> "a speech to text model"; ModelJob.Tts -> "a text to speech model"; ModelJob.Live -> "a live voice model"; ModelJob.Decisions -> "a decision model"; ModelJob.Chat, ModelJob.Second, ModelJob.Research -> "a chat model" }
 
     /** The chat model has to be asked for when [list] does not have the one in use: a server without `auto` would fail the first chat. Not when there is only one it can be. */
     fun asksChat(model: String, sv: ModelServer?, list: SavedList?): Boolean =

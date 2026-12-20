@@ -32,7 +32,7 @@ object LiveWays {
     fun choose(s: Settings, way: LiveWay): Settings = s.copy(liveWays = s.liveWays + (s.of(ModelJob.Chat).id to way.key))
 
     /** Said for an alias, which names no model, before any answer in the chat says which model took it. */
-    const val CHOSEN = "Chosen by Caboose"
+    const val CHOSEN = app.caboose.realtime.RtPicker.CHOSEN
 
     /**
      * The chat model of the loop by its name in the list. An alias such as `auto` names no model: then the one that gave the last answer
@@ -64,11 +64,19 @@ class LiveDrive internal constructor(
     /** The way that runs now, null before and after. */
     val now = MutableStateFlow<LiveWay?>(null)
     private val picks = MutableStateFlow(0)
+    @Volatile private var pendingNote: String? = null
 
     /** Kept for the server. A way other than the one that runs moves the session to it. */
     fun pick(way: LiveWay) {
         prefs.update { LiveWays.choose(it, way) }
         if (now.value != null && now.value != way) picks.value++
+    }
+
+    /** Restarts an open realtime session cleanly so a newly picked Live voice model takes effect at once. */
+    fun restart(note: String? = null) {
+        if (now.value != LiveWay.Anytime) return
+        pendingNote = note
+        picks.value++
     }
 
     /** Runs until End. Returns why realtime ended where the loop cannot take over, else null. [told] gets the line of a move. */
@@ -81,7 +89,9 @@ class LiveDrive internal constructor(
                 val r = if (!broken && LiveWays.chosen(prefs.value) == LiveWay.Anytime) route() else null
                 val mark = picks.value
                 val way = if (r != null) LiveWay.Anytime else LiveWay.Turns
-                if (was != null && was != way) told(way.now)
+                val restartNote = pendingNote?.also { pendingNote = null }
+                if (restartNote != null) told(restartNote)
+                else if (was != null && was != way) told(way.now)
                 now.value = way; was = null
                 val ended: Pair<Boolean, RtSwitch?> = coroutineScope {
                     val ran = async {

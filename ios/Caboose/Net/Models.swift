@@ -3,18 +3,18 @@ import Foundation
 /// What a person gives a model to do. `kind` is the kind of model in a server's list that can do it and `usual` the name taken
 /// when nothing was chosen. Nobody is asked for a second opinion until a person has chosen a model for it.
 nonisolated enum Job: String, CaseIterable, Codable, Identifiable {
-    case chat, second, research, images, hear, speak
-    /// What a server can have. A second opinion and research are other chats.
-    static let kinds = allCases.filter { $0 != .second && $0 != .research }
+    case chat, second, research, images, hear, speak, live
+    /// What a server can have. A second opinion and research are other chats; live voice uses realtime models only.
+    static let kinds = allCases.filter { $0 != .second && $0 != .research && $0 != .live }
     var id: String { rawValue }
-    var kind: String { switch self { case .chat, .second, .research: "text"; case .images: "image_generation"; case .hear: "audio"; case .speak: "speech" } }
-    var usual: String { switch self { case .chat: "auto"; case .second, .research: ""; case .images: "image"; case .hear: "transcribe"; case .speak: "tts" } }
-    var label: String { switch self { case .chat: "Chat model"; case .second: "Second opinion"; case .research: "Research model"; case .images: "Image model"; case .hear: "Speech to text"; case .speak: "Text to speech" } }
+    var kind: String { switch self { case .chat, .second, .research, .live: "text"; case .images: "image_generation"; case .hear: "audio"; case .speak: "speech" } }
+    var usual: String { switch self { case .chat: "auto"; case .second, .research, .live: ""; case .images: "image"; case .hear: "transcribe"; case .speak: "tts" } }
+    var label: String { switch self { case .chat: "Chat model"; case .second: "Second opinion"; case .research: "Research model"; case .images: "Image model"; case .hear: "Speech to text"; case .speak: "Text to speech"; case .live: "Live voice" } }
     /// Where a server has it, and where OpenRouter keeps its pictures.
-    var paths: [String] { switch self { case .chat, .second, .research: ["/v1/chat/completions"]; case .images: ["/v1/images/generations", "/v1/images"]; case .hear: ["/v1/audio/transcriptions"]; case .speak: ["/v1/audio/speech"] } }
+    var paths: [String] { switch self { case .chat, .second, .research, .live: ["/v1/chat/completions"]; case .images: ["/v1/images/generations", "/v1/images"]; case .hear: ["/v1/audio/transcriptions"]; case .speak: ["/v1/audio/speech"] } }
     /// Nobody has said which model does this, and the app does not guess.
     var unnamed: ToolFault { ToolFault("No model for \(noun) is chosen. Choose one in Settings, \(label).") }
-    var noun: String { switch self { case .chat: "chat"; case .second: "second opinions"; case .research: "research"; case .images: "images"; case .hear: "speech to text"; case .speak: "text to speech" } }
+    var noun: String { switch self { case .chat: "chat"; case .second: "second opinions"; case .research: "research"; case .images: "images"; case .hear: "speech to text"; case .speak: "text to speech"; case .live: "live voice" } }
 }
 
 /// What the app can do with this server. The screen hides what it cannot. A list that has not loaded hides nothing.

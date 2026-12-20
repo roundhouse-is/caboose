@@ -22,6 +22,57 @@ nonisolated enum Realtime {
     }
     private static let bracketed = Pattern(#"\s+\([^()]*\)$"#)
 
+    /// Pure picker rules for Live's "Talk anytime" (realtime) voice, shared with Android via `realtime.json`.
+    /// Only models already counted as realtime appear (stated facts first, then probed models; never by name).
+}
+
+nonisolated enum RealtimePicker {
+    static let chosen = "Chosen by Caboose"
+    static let listed = "Listed by your server"
+    static let checked = "Checked by Caboose"
+
+    struct Choice: Equatable { let model: ServerModel; let from: String }
+    struct Resolved: Equatable { let model: ServerModel?; let gone: String; let note: String }
+
+    static func options(_ models: [ServerModel]) -> [ServerModel] {
+        models.enumerated().filter { $0.element.realtime == true }.sorted { a, b in
+            let ra = a.element.realtimeProbed == true ? 1 : 0
+            let rb = b.element.realtimeProbed == true ? 1 : 0
+            return ra == rb ? a.offset < b.offset : ra < rb
+        }.map(\.element)
+    }
+
+    static func from(_ probed: Bool) -> String { probed ? checked : listed }
+
+    static func choices(_ models: [ServerModel]) -> [Choice] {
+        options(models).map { Choice(model: $0, from: from($0.realtimeProbed == true)) }
+    }
+
+    static func displayName(_ m: ServerModel) -> String {
+        let base = m.named.flatMap { $0.isBlank ? nil : $0 } ?? m.id
+        return Realtime.shownName(base)
+    }
+
+    static func rowValue(_ models: [ServerModel], picked: String, resolved: Resolved) -> String {
+        if picked.isEmpty || !resolved.gone.isEmpty { return chosen }
+        return options(models).first { $0.id == picked }.map(displayName) ?? chosen
+    }
+
+    static func resolve(_ models: [ServerModel], picked: String, refused: Set<String> = []) -> Resolved {
+        let all = options(models)
+        let eligible = all.filter { !refused.contains($0.id) }
+        let auto = eligible.first
+        if picked.isEmpty { return Resolved(model: auto, gone: "", note: "") }
+        if let found = all.first(where: { $0.id == picked }) {
+            return Resolved(model: refused.contains(found.id) ? auto : found, gone: "", note: "")
+        }
+        let note = auto.map { "\(picked) is not listed. Using \(displayName($0)) for now." } ?? "\(picked) is not listed."
+        return Resolved(model: auto, gone: picked, note: note)
+    }
+}
+
+nonisolated extension Realtime {
+
     /// The tail of a session: an item of its own before each answer, after the person's words. Only the time and the days ahead, the same
     /// bytes apart from them: the words are not written down yet when it goes, so no memories can be matched to them.
     static func tail(now: Date = .now, zone: TimeZone = .current) -> String {

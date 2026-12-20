@@ -19,12 +19,23 @@ import Foundation
     private static func hash(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
 }
 
+struct RealtimeRoute: Equatable { let server: ModelServer, model: ServerModel }
+
 extension AppModel {
-    /// The model Live talks to in one session, on the server that chats run on: the first that its list states, and that has not turned a
-    /// session away. No setting picks it.
-    func talker() -> ServerModel? {
-        let s = settings.of(.chat), key = states[s.url].key
-        guard !s.needsKey, let list = states[s.url].list else { return nil }
-        return list.models.first { $0.realtime == true && !Refusals.shared.refused(s.url, $0.id, key: key) }
+    /// Resolves the Live voice pick on the Live voice server, falling back to the automatic pick when disappeared or refused.
+    func realtimeResolved() -> (server: ModelServer, resolved: RealtimePicker.Resolved)? {
+        let s = settings.of(.live), key = states[s.url].key
+        guard !s.needsKey, !ChatGpt.owns(s.url), let list = states[s.url].list else { return nil }
+        let open = list.models.filter { !list.closed($0.id) }
+        let refused = Set(open.filter { Refusals.shared.refused(s.url, $0.id, key: key) }.map(\.id))
+        return (s, RealtimePicker.resolve(open, picked: settings.pick(.live).model, refused: refused))
     }
+
+    func talkerRoute() -> RealtimeRoute? {
+        guard let (s, r) = realtimeResolved(), let m = r.model else { return nil }
+        return RealtimeRoute(server: s, model: m)
+    }
+
+    /// The model Live talks to in one session, on the server of the Live voice job (Chat until set).
+    func talker() -> ServerModel? { realtimeResolved()?.resolved.model }
 }

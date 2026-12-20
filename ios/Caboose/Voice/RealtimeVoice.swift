@@ -19,7 +19,7 @@ import os
         var heard: (String) -> Void = { _ in }
     }
 
-    let chat: ChatModel, model: ServerModel
+    let chat: ChatModel, model: ServerModel, server: ModelServer?
     var show = Show()
     /// Nothing is sent while it is true.
     var muted: () -> Bool = { false }
@@ -37,7 +37,7 @@ import os
     /// What goes to the server, in the order it was written.
     private var outbox: AsyncStream<JSON>.Continuation?
 
-    init(chat: ChatModel, model: ServerModel) { self.chat = chat; self.model = model }
+    init(chat: ChatModel, model: ServerModel, server: ModelServer? = nil) { self.chat = chat; self.model = model; self.server = server }
 
     /// Over the loudspeaker the iPhone may not hear the person over its own answer, see `EchoGuard`, so a tap speaks over it.
     var tapToSpeak: Bool { !audio.headset }
@@ -69,7 +69,7 @@ import os
     private enum Outcome { case ended, refused(RealtimeFault), dropped, left(String) }
 
     func run() async -> End {
-        guard let first = await chat.realtimeSetup(model), !Task.isCancelled else { return Task.isCancelled ? .ended : .fallback(Self.didNotStart) }
+        guard let first = await chat.realtimeSetup(model, on: server), !Task.isCancelled else { return Task.isCancelled ? .ended : .fallback(Self.didNotStart) }
         setup = first; sees = first.sees
         do { try await audio.open() } catch { return .fallback(Self.didNotStart) }
         let stream = audio.gate.open()
@@ -82,13 +82,13 @@ import os
             case .ended: return .ended
             case .left(let line): return .fallback(line)
             case .refused(let f):
-                if !reopened { Refusals.shared.refuse(app.settings.of(.chat).url, model.id, key: first.key, code: f.status) }
+                if !reopened { Refusals.shared.refuse(first.serverURL, model.id, key: first.key, code: f.status) }
                 return .fallback(reopened ? Self.switched : Self.didNotStart)
             case .dropped:
                 if reopened || Task.isCancelled { return Task.isCancelled ? .ended : .fallback(Self.switched) }
                 reopened = true
                 // A new session gets the turns of this one, which are in the chat now.
-                guard let again = await chat.realtimeSetup(model) else { return .fallback(Self.switched) }
+                guard let again = await chat.realtimeSetup(model, on: server) else { return .fallback(Self.switched) }
                 setup = again
             }
         }

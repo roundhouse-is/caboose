@@ -80,4 +80,45 @@ import Testing
         let line = await d.run(route: { [talk] in talk }, turnsCan: { false }, anytime: { _ in .fallback(RealtimeVoice.didNotStart) }, turns: { Issue.record("the loop ran") }, told: { _ in })
         #expect(line == RealtimeVoice.didNotStart)
     }
+
+    @Test func theLiveVoicePickIsStoredPerServerAndFollowsChatOnlyWhileUnset() throws {
+        var s = Settings()
+        s.servers = [ModelServer(id: ModelServer.first, url: "http://home"), ModelServer(id: "studio", url: "http://studio")]
+        #expect(Job.allCases[Job.allCases.firstIndex(of: .speak)! + 1] == .live)
+        // While unset, Live voice follows Chat.
+        #expect(s.choosing(.chat, "auto", on: "studio").of(.live).id == "studio")
+        // Explicit pick keeps its server even when Chat moves, and survives JSON round-trip.
+        s = s.choosing(.live, "talk-2c", on: ModelServer.first)
+        let back = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+        #expect(back.of(.live).id == ModelServer.first && back.pick(.live).model == "talk-2c")
+        #expect(back.choosing(.chat, "auto", on: "studio").of(.live).id == ModelServer.first)
+        // Chosen by Caboose on a second server keeps that server with automatic pick.
+        s = s.choosing(.live, "", on: "studio")
+        #expect(s.of(.live).id == "studio" && s.pick(.live).model.isEmpty)
+        // Chosen by Caboose on the chat server removes the explicit entry.
+        s = s.choosing(.live, "", on: ModelServer.first)
+        #expect(s.jobs[Job.live.rawValue] == nil)
+    }
+
+    @Test func restartingLiveVoiceReopensTheActiveRealtimeSession() async {
+        var current = ServerModel(id: "talk-2b")
+        let next = ServerModel(id: "talk-2c")
+        var started: [String] = [], lines: [String] = []
+        let d = LiveDrive(chosen: { .anytime }, keep: { _ in })
+        let run = Task {
+            await d.run(route: { current }, turnsCan: { true }, anytime: { m in
+                started.append(m.id)
+                while !Task.isCancelled { await Task.yield() }
+                return .ended
+            }, turns: { Issue.record("turns ran") }, told: { lines.append($0) })
+        }
+        await until { started.count == 1 }
+        current = next
+        d.restart("Now using Talk 2C.")
+        await until { started.count == 2 }
+        #expect(started == ["talk-2b", "talk-2c"])
+        #expect(lines == ["Now using Talk 2C."])
+        #expect(d.now == .anytime)
+        run.cancel(); _ = await run.value
+    }
 }

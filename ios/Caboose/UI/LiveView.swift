@@ -50,6 +50,7 @@ struct LiveView: View {
     @State private var large = false
     @State private var voice: PowerSheet?
     @State private var choosing = false
+    @State private var pickingModel = false
     @State private var hiddenApproval: UUID?
 
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
@@ -87,7 +88,20 @@ struct LiveView: View {
             .sheet(item: approval, content: card)
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
             .sheet(item: $voice) { $0 }
-            .sheet(isPresented: $choosing) { LiveWaySheet(way: way, names: names) { live.drive.pick($0); choosing = false } }
+            .sheet(isPresented: $choosing) {
+                LiveWaySheet(way: way, names: names, onPickModel: { pickingModel = true }) { live.drive.pick($0); choosing = false }
+                    .sheet(isPresented: $pickingModel) {
+                        NavigationStack {
+                            ModelPicker(job: .live, fromSheet: true) { before in
+                                let after = live.chat.app.talkerRoute()
+                                if let after, before.map({ $0 != (after.server.id, after.model.id) }) ?? true {
+                                    live.drive.restart("Now using \(RealtimePicker.displayName(after.model)).")
+                                }
+                            }
+                        }
+                        .background(Ink.coal).environment(\.colorScheme, .dark).preferredColorScheme(.dark)
+                    }
+            }
     }
     /// Closing the sheet hides the question without answering yes or no; the question still waits.
     private var approval: Binding<Approval?> {
@@ -171,8 +185,9 @@ struct LiveView: View {
     private var way: LiveWay { live.drive.now ?? live.chat.app.settings.liveWay }
     private var names: LiveWaySheet.Names {
         let app = live.chat.app, answered = live.chat.entries.last { $0.roleName == Turn.Role.assistant.rawValue && $0.model?.isEmpty == false }?.model
-        let route = app.talker(), from = route.map { $0.realtimeProbed == true ? "Found by checking your server." : "Listed by your server." } ?? ""
-        return .init(anytime: live.talker ?? route.map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered), from: from)
+        let resolved = app.realtimeResolved(), route = resolved?.resolved.model
+        let from = route.map { RealtimePicker.from($0.realtimeProbed == true) } ?? ""
+        return .init(anytime: live.talker ?? route.map { $0.named ?? $0.id } ?? "", turns: LiveWay.turnsModel(app.model(.chat), models: app.list?.models ?? [], answered: answered), from: from, gone: resolved?.resolved.note ?? "")
     }
     private var chip: some View { LiveWayChip(way: way, model: names.of(way)) { choosing = true } }
     private var stage: some View {

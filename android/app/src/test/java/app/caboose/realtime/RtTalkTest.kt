@@ -220,4 +220,32 @@ class RtTalkTest {
         assertEquals(true, gotSpoken)
         assertEquals("What is on my list?", gotLastContent)
     }
+
+    @Test fun thePickerRulesMatchTheirSharedCases() {
+        val picker = cases["picker"]!!.jsonObject
+        for (c in picker["sources"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals(c.s("label"), RtPicker.from(c["probed"]!!.jsonPrimitive.boolean))
+        }
+        fun parse(arr: kotlinx.serialization.json.JsonArray) = arr.map { it.jsonObject }.map { m ->
+            RhModel(
+                id = m.s("id"), modality = "text", name = m.s("name"), alias = false,
+                realtime = m["realtime"]!!.jsonPrimitive.boolean, probed = m["probed"]!!.jsonPrimitive.boolean,
+            )
+        }
+        for (c in picker["options"]!!.jsonArray.map { it.jsonObject }) {
+            val got = RtPicker.options(parse(c["models"]!!.jsonArray)).map { it.id }
+            assertEquals(c.s("name"), c["ids"]!!.jsonArray.map { it.jsonPrimitive.content }, got)
+        }
+        for (c in picker["resolve"]!!.jsonArray.map { it.jsonObject }) {
+            val models = parse(c["models"]!!.jsonArray)
+            val picked = c.s("picked")
+            val refused = c["refused"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()
+            val got = RtPicker.resolve(models, picked, refused)
+            val wantModel = c["model"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.jsonPrimitive?.contentOrNull
+            assertEquals(c.s("name") + " model", wantModel, got.model?.id)
+            assertEquals(c.s("name") + " gone", c.s("gone"), got.gone)
+            assertEquals(c.s("name") + " note", c.s("note"), got.note)
+            assertEquals(c.s("name") + " row", c.s("row"), RtPicker.rowValue(models, picked, got))
+        }
+    }
 }

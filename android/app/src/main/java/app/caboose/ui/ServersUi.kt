@@ -359,10 +359,10 @@ fun JobScreen(app: AppVm, key: String, onBack: () -> Unit, onOpen: (String) -> U
         }
         TextAction("Add a server for this") { onOpen(ADD_SERVER + job.key) }
         Stencil("Model", C.text2)
-        ValueRow(job.label, ServerLogic.shows(job, use, lists), note = ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
+        ValueRow(job.label, ServerLogic.shows(job, use, lists), note = ServerLogic.gone(s, job, use, lists).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = sv.id }
         Spoken(note)
-        // Second opinion and Research use the path of chats.
-        if (job != ModelJob.Second && job != ModelJob.Research) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
+        // Second opinion, Research and Live voice use the path of chats.
+        if (job != ModelJob.Second && job != ModelJob.Research && job != ModelJob.Live) Advanced(app, s, job, sv, use?.model?.ifEmpty { null })
     }
     picking?.let { id -> s.server(id)?.let { JobPicker(app, job, it, say = { t -> note = t }) { picking = null } } }
 }

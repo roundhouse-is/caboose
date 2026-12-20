@@ -16,7 +16,7 @@ class JobsTest {
     private val s = one("http://home", "k").put(ModelServer("b", "http://studio", "Studio")).let { it.put(it.server("first")!!.copy(name = "Home")) }
     private val home = full(m("auto"), m("image", "image_generation"), m("transcribe", "audio"), m("tts", "speech"))
 
-    @Test fun aListThatHasNotLoadedHidesNothing() = (ModelJob.entries - ModelJob.Second - ModelJob.Research).forEach { assertNotNull(it.key, Jobs.use(s, it, emptyMap())) }
+    @Test fun aListThatHasNotLoadedHidesNothing() = (ModelJob.entries - ModelJob.Second - ModelJob.Research - ModelJob.Live).forEach { assertNotNull(it.key, Jobs.use(s, it, emptyMap())) }
     @Test fun nobodyGivesSecondOpinionsUntilChosenAndThenNobodyElse() {
         assertNull(Jobs.use(s, ModelJob.Second, mapOf("first" to home))); assertNull(Jobs.use(s, ModelJob.Second, emptyMap()))
         val st = s.choose(ModelJob.Second, "phi", "b")

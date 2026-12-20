@@ -37,7 +37,7 @@ class HomeProgramTest {
         look(Home(lemonade)).let { l -> assertEquals(HomeProgram.Lemonade, l.program); assertEquals(false, l.m("Qwen3.5-4B-GGUF").loaded); assertEquals("the largest is no promise", 0, l.m("Qwen3.5-4B-GGUF").ctx) }
         val l = look(Home(lemonade.also { it["/v1/health"] = file("lemonade/health-loaded.json") }))
         assertEquals(40_960, l.m("Qwen3-0.6B-GGUF").ctx); assertEquals(true, l.m("Qwen3-0.6B-GGUF").loaded); assertEquals(false, l.m("Qwen3.5-4B-GGUF").loaded)
-        assertEquals(ListState.Full, l.state); ModelJob.entries.forEach { assertTrue(it.key, l.forJob(it).isNotEmpty()) }
+        assertEquals(ListState.Full, l.state); (ModelJob.entries - ModelJob.Live).forEach { assertTrue(it.key, l.forJob(it).isNotEmpty()) }
     }
     @Test fun ollamaSaysMoreOnItsOwnPages() {
         val l = look(Home(ollama)); assertEquals(HomeProgram.Ollama, l.program); assertEquals(ListState.Full, l.state)

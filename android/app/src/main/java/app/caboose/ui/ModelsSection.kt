@@ -38,6 +38,7 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.Rh
 import app.caboose.net.ToolCheck
+import app.caboose.realtime.RtPicker
 import app.caboose.speech.PhoneEar
 import app.caboose.suggestions.SuggestionContext
 import app.caboose.suggestions.SuggestionKind
@@ -48,16 +49,19 @@ import kotlinx.coroutines.launch
 /** The models one server has for a job. [heading] is blank while there is only one server, [unsure] when its list is names only, and [about] says more about some of them. */
 data class PickGroup(val server: String, val heading: String, val note: String, val models: List<String>, val unsure: Boolean = false, val about: Map<String, String> = emptyMap(), /** What a person reads in place of an id. */ val names: Map<String, String> = emptyMap())
 fun notes(list: SavedList?, job: ModelJob = ModelJob.Chat): Map<String, String> =
-    list?.models.orEmpty().associate { it.id to if (job == ModelJob.Research) HomeWords.aboutResearch(it) else HomeWords.about(list, it) }
+    if (job == ModelJob.Live) list?.models.orEmpty().filter { it.realtime }.associate { it.id to RtPicker.from(it.probed) }
+    else list?.models.orEmpty().associate { it.id to if (job == ModelJob.Research) HomeWords.aboutResearch(it) else HomeWords.about(list, it) }
 
-fun titles(list: SavedList?): Map<String, String> = if (list?.ordered == true) list.models.associate { it.id to list.title(it.id) } else emptyMap()
+fun titles(list: SavedList?, job: ModelJob = ModelJob.Chat): Map<String, String> =
+    if (job == ModelJob.Live) list?.models.orEmpty().filter { it.realtime }.associate { it.id to RtPicker.displayName(it) }
+    else if (list?.ordered == true) list.models.associate { it.id to list.title(it.id) } else emptyMap()
 
 /** Every server with a model for [job], the main one first. */
 fun pickGroups(s: Settings, lists: Map<String, SavedList>, job: ModelJob, without: String? = null): List<PickGroup> =
     s.servers.filter { it.id != without }.map { group(s, lists, job, it, s.label(it)) }.filter { it.models.isNotEmpty() }
 
 private fun group(s: Settings, lists: Map<String, SavedList>, job: ModelJob, sv: ModelServer, heading: String = "") =
-    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), lists[sv.id]?.state == ListState.Names, notes(lists[sv.id], job), titles(lists[sv.id]))
+    PickGroup(sv.id, heading, if (GatewayLink.of(sv.id) == Link.Down) "not answering" else "", ServerLogic.options(sv, lists[sv.id], job), job != ModelJob.Live && lists[sv.id]?.state == ListState.Names, notes(lists[sv.id], job), titles(lists[sv.id], job))
 
 /** Gives [job] to [model] on [sv]. [say] gets what is going on, and is called with "" when it is done. */
 suspend fun AppVm.give(job: ModelJob, sv: ModelServer, model: String, path: String = sv.path(job), say: (String) -> Unit) {
@@ -78,11 +82,22 @@ fun JobPicker(app: AppVm, job: ModelJob, sv: ModelServer, say: (String) -> Unit,
     val s by app.settings.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
     val here = s.of(job).id == sv.id
-    val open = lists[sv.id]?.open(job) == true
+    val use = Jobs.use(s, job, lists)
+    val open = job != ModelJob.Live && lists[sv.id]?.open(job) == true
     val path = remember(sv.id, job) { mutableStateOf(sv.path(job)) }
-    PickSheet(job.label, listOf(group(s, lists, job, sv)), JobPick(sv.id, if (here) Jobs.use(s, job, lists)?.model.orEmpty() else ""), typeFor = open, none = if (!here) null else if (job == ModelJob.Second) "Not set" else if (job == ModelJob.Research) "Same as chat" else if (open && job != ModelJob.Chat) "Not used" else null, path = path.takeIf { job != ModelJob.Second && job != ModelJob.Research }, more = if (job == ModelJob.Second || job == ModelJob.Research) "Another server" else "Server and path", onMore = onMore, onClose = onClose) { m ->
-        val at = Address.path(path.value, sv.url)
-        if (at == null) say(ServerLogic.BAD_PATH) else app.viewModelScope.launch { app.give(job, sv, m.model, at, say) }
+    val currentModel = if (!here) "" else if (job == ModelJob.Live) if (s.pick(job).model.isNotEmpty() && use?.gone.isNullOrEmpty()) use?.model.orEmpty() else "" else use?.model.orEmpty()
+    val header = if (job == ModelJob.Live && here) ServerLogic.gone(s, job, use, lists) else ""
+    PickSheet(
+        job.label, if (job == ModelJob.Live) pickGroups(s, lists, job) else listOf(group(s, lists, job, sv)), JobPick(sv.id, currentModel), typeFor = open,
+        none = if (!here) null else if (job == ModelJob.Live) RtPicker.CHOSEN else if (job == ModelJob.Second) "Not set" else if (job == ModelJob.Research) "Same as chat" else if (open && job != ModelJob.Chat) "Not used" else null,
+        header = header,
+        path = path.takeIf { job != ModelJob.Second && job != ModelJob.Research && job != ModelJob.Live },
+        more = if (job == ModelJob.Second || job == ModelJob.Research) "Another server" else "Server and path",
+        onMore = if (job == ModelJob.Live) null else onMore, onClose = onClose,
+    ) { m ->
+        val target = if (job == ModelJob.Live) s.server(m.server) ?: sv else sv
+        val at = if (job == ModelJob.Live) target.path(job) else Address.path(path.value, sv.url)
+        if (at == null) say(ServerLogic.BAD_PATH) else app.viewModelScope.launch { app.give(job, target, m.model, at, say) }
     }
 }
 
@@ -114,7 +129,7 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
         ModelJob.entries.filter { ServerLogic.shown(s, it, lists) }.forEachIndexed { i, job ->
             if (i > 0) Rule()
             val use = Jobs.use(s, job, lists)
-            ValueRow(job.label, ServerLogic.shows(job, use, lists), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
+            ValueRow(job.label, ServerLogic.shows(job, use, lists), under = ServerLogic.where(s, job), note = if (use == null && job == ModelJob.Decisions) "No model for this is chosen or listed." else ServerLogic.gone(s, job, use, lists).ifEmpty { ServerLogic.onlyChanges(job, use, lists) }) { note = ""; picking = job }
             if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Research) Text("Used for research runs.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Chat) ModelCheckRow(app, s, lists, use)
@@ -203,16 +218,18 @@ private fun ModelCheckRow(app: AppVm, s: Settings, lists: Map<String, SavedList>
  * page where the job can have its own server and path.
  */
 @Composable
-fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor: Boolean = false, none: String? = null, typeLabel: String = "Type a model name", path: MutableState<String>? = null, more: String = "Server and path", onMore: (() -> Unit)? = null, onClose: () -> Unit, onPick: (JobPick) -> Unit) {
+fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor: Boolean = false, none: String? = null, header: String = "", typeLabel: String = "Type a model name", path: MutableState<String>? = null, more: String = "Server and path", onMore: (() -> Unit)? = null, onClose: () -> Unit, onPick: (JobPick) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     val long = groups.sumOf { it.models.size } > 20
+    val noneServer = if (groups.any { it.server == current.server }) current.server else groups.firstOrNull()?.server ?: current.server
     AlertDialog(onDismissRequest = onClose, containerColor = C.surface, title = { Text(title, style = T.bold, color = C.text) },
         text = {
             Column {
+                if (header.isNotBlank()) Text(header, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 8.dp))
                 if (long) { Field(search, "Search", mono = true, label = "Search") { search = it }; Spacer(Modifier.height(8.dp)) }
-                if (none != null && search.isBlank()) Option(none, current.model.isBlank()) { onPick(JobPick(current.server, "")); onClose() }
+                if (none != null && search.isBlank()) Option(none, current.model.isBlank(), plain = true) { onPick(JobPick(noneServer, "")); onClose() }
                 groups.forEach { g ->
                     if (g.heading.isNotBlank() && g.models.isNotEmpty()) Text(g.heading + if (g.note.isBlank()) "" else ", ${g.note}", style = T.bold, color = C.text2, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() })
                     if (g.unsure && g.models.isNotEmpty()) Text("Could not tell what these do.", style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp))
@@ -228,17 +245,19 @@ fun PickSheet(title: String, groups: List<PickGroup>, current: JobPick, typeFor:
                 }
                 if (groups.all { it.models.isEmpty() } && !typeFor) Text("No model for this is listed.", style = T.small, color = C.text2)
             }
-        }, dismissButton = onMore?.let { go -> { TextAction(more, onClick = go) } }, confirmButton = { TextAction("Close", C.text2, onClose) })
+        },
+        dismissButton = onMore?.let { go -> { TextAction(more, onClick = go) } },
+        confirmButton = { TextAction("Close", C.text2, onClose) })
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Option(text: String, on: Boolean, server: String = "", note: String = "", onClick: () -> Unit) {
+private fun Option(text: String, on: Boolean, server: String = "", note: String = "", plain: Boolean = false, onClick: () -> Unit) {
     val here = remember { BringIntoViewRequester() }
     // A long list opens at the choice in use.
     LaunchedEffect(Unit) { if (on) here.bringIntoView() }
     Row(Modifier.bringIntoViewRequester(here).fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 6.dp).semantics { if (server.isNotBlank()) contentDescription = "$text on $server" + if (note.isBlank()) "" else ". $note" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RadioMark(on)
-        Column { Text(text, style = T.mono.copy(fontSize = 14.sp), color = C.text); if (note.isNotBlank()) Text(note, style = T.small, color = C.text2) }
+        Column(Modifier.weight(1f)) { Text(text, style = if (plain) T.body else T.mono.copy(fontSize = 14.sp), color = C.text); if (note.isNotBlank()) Text(note, style = T.small, color = C.text2) }
     }
 }

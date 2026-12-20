@@ -200,12 +200,20 @@ data class Settings(
     fun server(id: String): ModelServer? = servers.firstOrNull { it.id == id }
     /** The server that does every job that was not given its own. The others are there for single jobs. */
     val main: ModelServer get() = servers.firstOrNull() ?: ModelServer.None
-    /** The server that does [job]. */
-    fun of(job: ModelJob): ModelServer = jobs[job]?.let { server(it.server) } ?: main
+    /** The server that does [job]. Live voice follows Chat until explicitly given a server. */
+    fun of(job: ModelJob): ModelServer =
+        if (job == ModelJob.Live) jobs[job]?.server?.ifEmpty { null }?.let(::server) ?: of(ModelJob.Chat)
+        else jobs[job]?.let { server(it.server) } ?: main
     /** The choice for [job], with the id of the server that does it now. */
     fun pick(job: ModelJob): JobPick = JobPick(of(job).id, jobs[job]?.model.orEmpty())
     /** The servers that have a job. Only these are contacted. */
-    val inUse: List<ModelServer> get() = ModelJob.entries.filter { (it != ModelJob.Second && it != ModelJob.Research) || pick(it).model.isNotEmpty() }.map { of(it) }.distinctBy { it.id }.filter { it.id.isNotEmpty() }
+    val inUse: List<ModelServer> get() = ModelJob.entries.filter {
+        when (it) {
+            ModelJob.Second, ModelJob.Research -> pick(it).model.isNotEmpty()
+            ModelJob.Live -> jobs[it] != null
+            else -> true
+        }
+    }.map { of(it) }.distinctBy { it.id }.filter { it.id.isNotEmpty() }
     /** Its name once there are several servers, else blank: with one server nobody needs to be told which. */
     fun label(job: ModelJob): String = label(of(job))
     fun label(s: ModelServer): String = if (servers.size > 1) s.name else ""
@@ -221,7 +229,13 @@ data class Settings(
     /** The model for second opinions, null until a person chose one. */
     val second: JobPick? get() = pick(ModelJob.Second).takeIf { it.model.isNotEmpty() }
 
-    fun choose(job: ModelJob, model: String, server: String = pick(job).server) = if ((job == ModelJob.Second || job == ModelJob.Research) && model.isEmpty()) copy(jobs = jobs - job) else copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
+    fun choose(job: ModelJob, model: String, server: String = pick(job).server): Settings = when {
+        (job == ModelJob.Second || job == ModelJob.Research) && model.isEmpty() -> copy(jobs = jobs - job)
+        job == ModelJob.Live ->
+            if (model.isEmpty() && server == of(ModelJob.Chat).id) copy(jobs = jobs - job)
+            else copy(jobs = jobs + (job to JobPick(server, model)))
+        else -> copy(jobs = jobs + (job to JobPick(if (server == main.id) "" else server, model)))
+    }
     fun put(s: ModelServer) = copy(servers = if (server(s.id) == null) servers + s else servers.map { if (it.id == s.id) s else it })
     /** Sets the address and key of server [id], by default the main one, and makes it when there is none. What was said about its models and paths belongs to the old address. */
     fun at(url: String, key: String = "", id: String = main.id): Settings {

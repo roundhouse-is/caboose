@@ -89,6 +89,7 @@ nonisolated struct ModelList: Codable, Equatable {
     var service: Service? { Service.at(url) }
 
     func models(for job: Job) -> [ServerModel] {
+        if job == .live { return RealtimePicker.options(models.filter { !closed($0.id) }) }
         let lookup = (job == .second || job == .research) ? .chat : job
         guard kinds || lookup == .chat, service?.jobs.contains(lookup) != false else { return [] }
         let open = models.filter { $0.kind == lookup.kind && !closed($0.id) }

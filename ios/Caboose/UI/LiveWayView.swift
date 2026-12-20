@@ -23,10 +23,11 @@ struct LiveWayChip: View {
 
 /// The two ways, each with one plain line, and the model in small print.
 struct LiveWaySheet: View {
-    struct Names { var anytime: String, turns: String, from: String = ""
+    struct Names { var anytime: String, turns: String, from: String = "", gone: String = ""
         func of(_ w: LiveWay) -> String { w == .anytime ? anytime : turns }
     }
     let way: LiveWay, names: Names
+    var onPickModel: (() -> Void)? = nil
     let pick: (LiveWay) -> Void
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
@@ -44,17 +45,22 @@ struct LiveWaySheet: View {
         // home indicator.
         .presentationDetents(type.isAccessibilitySize ? [.large] : [.medium, .large]).presentationDragIndicator(.visible)
     }
-    private func row(_ w: LiveWay) -> some View {
+    @ViewBuilder private func row(_ w: LiveWay) -> some View {
         let on = w == way, model = names.of(w)
-        return Button { pick(w) } label: {
+        let modelLine = model.isEmpty ? "" : model == LiveWay.chosen ? model : "Model: \(Realtime.shownName(model))"
+        let separateModel = w == .anytime && onPickModel != nil && !modelLine.isEmpty
+        Button { pick(w) } label: {
             HStack(alignment: .top, spacing: 12) {
                 Circle().strokeBorder(on ? Ink.red : Ink.faint, lineWidth: 2).frame(width: 20, height: 20)
                     .overlay { if on { Circle().fill(Ink.red).frame(width: 9, height: 9) } }.padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(w.word).voice(.strong)
                     Text(w.line).voice(.small, Ink.soft)
-                    if !model.isEmpty { Text(model == LiveWay.chosen ? model : "Model: \(Realtime.shownName(model))").voice(.small, Ink.faint).padding(.top, 2) }
-                    if w == .anytime, !names.from.isEmpty { Text(names.from).voice(.small, Ink.faint) }
+                    if !separateModel {
+                        if !modelLine.isEmpty { Text(modelLine).voice(.small, Ink.faint).padding(.top, 2) }
+                        if w == .anytime, !names.from.isEmpty { Text(names.from).voice(.small, Ink.faint) }
+                        if w == .anytime, !names.gone.isEmpty { Text(names.gone).voice(.small, Ink.soft) }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -63,5 +69,23 @@ struct LiveWaySheet: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        if separateModel, let onPickModel {
+            Button(action: onPickModel) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(modelLine).voice(.small, Ink.soft)
+                        if !names.from.isEmpty { Text(names.from).voice(.small, Ink.faint) }
+                        if !names.gone.isEmpty { Text(names.gone).voice(.small, Ink.soft) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                }
+                .padding(.leading, 32).padding(.vertical, 8).padding(.trailing, 4).frame(minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Choose live voice model")
+        }
     }
 }

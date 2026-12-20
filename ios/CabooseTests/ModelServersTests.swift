@@ -46,7 +46,10 @@ import Testing
     @Test func everyJobIsOnTheSameServerUntilItGetsItsOwn() {
         let s = one().putting(ModelServer(id: "b", url: "http://b"))
         #expect(Job.allCases.allSatisfy { s.of($0).id == "first" })
-        for job in Job.allCases { #expect(Job.allCases.filter { s.choosing(job, "m", on: "b").of($0).id == "b" } == [job]) }
+        for job in Job.allCases {
+            let want: [Job] = job == .chat ? [.chat, .live] : [job]
+            #expect(Job.allCases.filter { s.choosing(job, "m", on: "b").of($0).id == "b" } == want)
+        }
         let chats = s.choosing(.chat, "m", on: "b")
         #expect(chats.url == "http://b" && chats.choosing(.chat, "", on: "first") == s, "back again")
     }

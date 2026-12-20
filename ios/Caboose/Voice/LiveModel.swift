@@ -203,8 +203,12 @@ nonisolated enum LiveBack {
         guard await AVAudioApplication.requestRecordPermission() else { denied = true; phase = .fault; return }
         defer { if phase == .fault { opened = false; microphone.close(); sign.end() } }
         let app = chat.app
-        let line = await drive.run(route: { [unowned self] in app.talker().flatMap { !look.state.camera || $0.vision == true ? $0 : nil } },
-                                   turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0) }, turns: { [unowned self] in await turns() },
+        var routeServer: ModelServer?
+        let line = await drive.run(route: { [unowned self] in app.talkerRoute().flatMap { r in
+            guard !look.state.camera || r.model.vision == true else { return nil }
+            routeServer = r.server; return r.model
+        } },
+                                   turnsCan: { app.caps.loop }, anytime: { [unowned self] in await talk($0, on: routeServer) }, turns: { [unowned self] in await turns() },
                                    told: { [unowned self] in note = $0 })
         // The loop cannot run either: nobody hears or speaks but the model that did not answer.
         if let line, !Task.isCancelled { problem = line; phase = .fault }
@@ -261,8 +265,8 @@ nonisolated enum LiveBack {
     }
 
     /// One realtime session, until it ends or hands Live over to the loop.
-    private func talk(_ m: ServerModel) async -> RealtimeVoice.End {
-        let v = RealtimeVoice(chat: chat, model: m)
+    private func talk(_ m: ServerModel, on server: ModelServer?) async -> RealtimeVoice.End {
+        let v = RealtimeVoice(chat: chat, model: m, server: server)
         v.muted = { [unowned self] in muted }
         v.show = .init(phase: { [unowned self] p in phase = p; if p == .speaking { quiet.word = now() } },
                        caption: { [unowned self] in caption = $0 },

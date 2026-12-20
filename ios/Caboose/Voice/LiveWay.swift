@@ -12,7 +12,7 @@ nonisolated enum LiveWay: String, CaseIterable, Sendable {
 
 extension LiveWay {
     /// Said for an alias, which names no model, before any answer in the chat says which model took it.
-    static let chosen = "Chosen by Caboose"
+    static let chosen = RealtimePicker.chosen
     /// The chat model of the loop by its name in the list. An alias such as `auto` names no model: then the one that gave the last answer in
     /// this chat, `answered`, else `chosen`.
     static func turnsModel(_ chosen: String, models: [ServerModel], answered: String?) -> String {
@@ -44,6 +44,7 @@ extension AppModel {
     @ObservationIgnored private let keep: (LiveWay) -> Void
     @ObservationIgnored private var current: Task<RealtimeVoice.End?, Never>?
     @ObservationIgnored private var moved = false
+    @ObservationIgnored private var restarted: String?
 
     init(chosen: @escaping () -> LiveWay, keep: @escaping (LiveWay) -> Void) { self.chosen = chosen; self.keep = keep }
 
@@ -52,6 +53,12 @@ extension AppModel {
         keep(w)
         guard let n = now, n != w, !moved else { return }
         moved = true; current?.cancel()
+    }
+
+    /// Restarts an open realtime session cleanly so a newly picked Live voice model takes effect at once.
+    func restart(_ line: String? = nil) {
+        guard now == .anytime, !moved else { return }
+        restarted = line; moved = true; current?.cancel()
     }
 
     /// Runs until it is cancelled. `route` is the realtime model that may run now. Returns the line of a realtime end where the loop cannot
@@ -71,7 +78,11 @@ extension AppModel {
             let end = await withTaskCancellationHandler { await inner.value } onCancel: { inner.cancel() }
             current = nil
             if Task.isCancelled { return nil }
-            if moved { broken = false; was = way; continue }
+            if moved {
+                broken = false
+                if let line = restarted { restarted = nil; was = nil; told(line) } else { was = way }
+                continue
+            }
             guard case .fallback(let line)? = end else { return nil }
             if !turnsCan() { return line }
             told(line); broken = true

@@ -75,7 +75,7 @@ class ServerCheckTest {
     @Test fun eachJobIsTestedAtItsOwnPath() = good.forEach { (job, body) ->
         val sv = ModelServer("x", "", key = "k")
         assertEquals(job.path to null, hits(sv, job, MockResponse().setBody(body)))
-        val moved = (ModelJob.entries - ModelJob.Second - ModelJob.Research).fold(sv) { a, j -> a.at(j, "/own/${j.key}") }
+        val moved = (ModelJob.entries - ModelJob.Second - ModelJob.Research - ModelJob.Live).fold(sv) { a, j -> a.at(j, "/own/${j.key}") }
         assertEquals("/own/${job.key}" to null, hits(moved, job, MockResponse().setBody(body)))
         assertNotNull("${job.key} is not there", hits(sv, job, MockResponse().setResponseCode(404)).second)
     }

@@ -24,13 +24,22 @@ nonisolated extension Settings {
     var main: ModelServer { servers.first ?? .none }
     func server(_ id: String) -> ModelServer? { servers.first { $0.id == id } }
     func server(at url: String) -> ModelServer? { servers.first { Address.same($0.url, url) } }
-    func of(_ job: Job) -> ModelServer { jobs[job.rawValue].flatMap { server($0.server) } ?? main }
+    func of(_ job: Job) -> ModelServer {
+        if job == .live { return jobs[job.rawValue].flatMap { $0.server.isEmpty ? nil : server($0.server) } ?? of(.chat) }
+        return jobs[job.rawValue].flatMap { server($0.server) } ?? main
+    }
     func pick(_ job: Job) -> JobPick { JobPick(server: of(job).id, model: jobs[job.rawValue]?.model ?? "") }
     /// The address of the server that chats run on.
     var url: String { of(.chat).url }
     /// The servers with a job. No other one is contacted.
     var inUse: [ModelServer] {
-        let ids = Set(Job.allCases.filter { ($0 != .second && $0 != .research) || !pick($0).model.isEmpty }.map { of($0).id })
+        let ids = Set(Job.allCases.filter {
+            switch $0 {
+            case .second, .research: !pick($0).model.isEmpty
+            case .live: jobs[$0.rawValue] != nil
+            default: true
+            }
+        }.map { of($0).id })
         return servers.filter { ids.contains($0.id) }
     }
     /// Its name once there are several, else blank: with one server nobody has to be told which.
@@ -38,6 +47,10 @@ nonisolated extension Settings {
 
     func choosing(_ job: Job, _ model: String, on id: String) -> Settings {
         var s = self
+        if job == .live {
+            s.jobs[job.rawValue] = (model.isEmpty && id == of(.chat).id) ? nil : JobPick(server: id, model: model)
+            return s
+        }
         let pick = JobPick(server: id == main.id ? "" : id, model: model)
         s.jobs[job.rawValue] = pick == JobPick() ? nil : pick
         // The name of a voice belongs to the server that has it.
@@ -101,7 +114,7 @@ nonisolated extension Job {
     /// At the start of a line.
     var title: String { noun.prefix(1).uppercased() + noun.dropFirst() }
     /// Said where no server has a model for it.
-    var nobody: String { self == .second ? "No model is set." : self == .research ? "Same as chat." : "No other server lists \(self == .images ? "image" : noun) models." }
+    var nobody: String { self == .second ? "No model is set." : self == .research ? "Same as chat." : self == .live ? "No other server lists a live voice model." : "No other server lists \(self == .images ? "image" : noun) models." }
 }
 nonisolated enum ServerWords {
     static func join(_ l: [String]) -> String { l.count < 2 ? l.first ?? "" : l.dropLast().joined(separator: ", ") + " and " + l.last! }

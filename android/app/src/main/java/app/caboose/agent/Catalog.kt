@@ -96,6 +96,7 @@ data class SavedList(
 
     /** The models offered for [job]: not an image model that cannot draw from words. A list of names says nothing about kinds, so it answers only for chat. Research preserves the server's own order. */
     fun forJob(job: ModelJob): List<RhModel> = when {
+        job == ModelJob.Live -> return app.caboose.realtime.RtPicker.options(models.filter { !closed(it.id) })
         job == ModelJob.Decisions -> models.filter { it.decision }
         job == ModelJob.Research -> models.filter { it.modality == ModelJob.Chat.kind && !closed(it.id) }
         job == ModelJob.Chat || state == ListState.Full -> models.filter { it.modality == job.kind && it.needsPicture != true && !closed(it.id) }
@@ -232,6 +233,12 @@ object Jobs {
         if (job == ModelJob.Chat) return of(named, if (lists(server, list, named)) "" else named)
         // Nobody is asked for a second opinion or a research model until somebody was chosen, and then nobody else is.
         if (job == ModelJob.Second || job == ModelJob.Research) return if (pick.model.isEmpty()) null else of(pick.model, if (lists(server, list, pick.model)) "" else pick.model)
+        if (job == ModelJob.Live) {
+            if (server.login.isNotEmpty() || list == null) return null
+            val res = app.caboose.realtime.RtPicker.resolve(list.models.filter { !list.closed(it.id) }, pick.model)
+            val m = res.model ?: return if (res.gone.isEmpty()) null else Use(server, "", res.gone, usual = true)
+            return Use(server, m.id, res.gone, usual = pick.model.isBlank() || res.gone.isNotEmpty())
+        }
         if (!server.does(job)) return null
         if (list == null) return of(pick.model.ifBlank { job.usual })
         if (list.state == ListState.Full && list.models.isEmpty()) return if (pick.model.isBlank()) null else of(pick.model)
@@ -264,7 +271,7 @@ object Jobs {
     }
 
     /** The model taken when nothing was chosen. */
-    fun usual(job: ModelJob, list: SavedList, last: String? = null): String? = if (job == ModelJob.Second || job == ModelJob.Research) null else list.forJob(job).map { it.id }.let { ids ->
+    fun usual(job: ModelJob, list: SavedList, last: String? = null): String? = if (job == ModelJob.Second || job == ModelJob.Research || job == ModelJob.Live) null else list.forJob(job).map { it.id }.let { ids ->
         if (job == ModelJob.Decisions) Sensor.model(list.models) else fallback(ids, job.usual, last)
     }
 
