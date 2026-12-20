@@ -140,6 +140,7 @@ enum FolderFiles {
         let there = (try? FileManager.default.contentsOfDirectory(atPath: folder(store).path)) ?? []
         for n in there where !held.contains(n) { try? FileManager.default.removeItem(at: folder(store).appending(path: n)) }
         PaperMarks.tidy(held)
+        TravelCodeStore.tidy(held)
     }
 }
 
@@ -236,6 +237,9 @@ extension FolderWork {
                 var told = f.told
                 if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
             }
+            if f.kindName == Folder.tripKind {
+                _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)
+            }
             save()
             any = any || !said.text.isEmpty
             if Task.isCancelled { break }
@@ -264,6 +268,9 @@ extension FolderWork {
         if wasCovered {
             var told = f.told
             if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
+        }
+        if f.kindName == Folder.tripKind {
+            _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)
         }
         save()
         return !said.text.isEmpty

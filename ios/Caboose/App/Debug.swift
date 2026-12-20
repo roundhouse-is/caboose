@@ -1,4 +1,5 @@
 #if DEBUG
+import CoreImage
 import CryptoKit
 import Foundation
 import Network
@@ -637,7 +638,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripboarding1", "tripboarding2"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1011,12 +1012,13 @@ enum Debug {
             booking(m, name, a, l)
         }
         let fly = mail("tickets@nordvind.example", "Nordvind", "Your flight to Selvhaven", "2026-11-28", "Flight NV 210 Berlin to Selvhaven on \(said("2026-12-23")) at 08:15.")
-        var air = Leg(); air.type = Leg.flight; air.number = "NV 210"; air.from = TripSpot(name: "Berlin", code: "BER", zone: "Europe/Berlin"); air.to = TripSpot(name: "Selvhaven", code: "SLV", zone: "Europe/Oslo")
-        air.end = "2026-12-23T10:40"; air.people = [Rider(name: "Ola Berg"), Rider(name: "Mia Berg")]
+        var air = Leg(); air.type = Leg.flight; air.number = "NV 210"; air.from = TripSpot(name: "Berlin", code: "BER", terminal: "1", gate: "B4", zone: "Europe/Berlin"); air.to = TripSpot(name: "Selvhaven", code: "SLV", zone: "Europe/Oslo")
+        air.end = "2026-12-23T10:40"; air.people = [Rider(name: "Ola Berg", seat: "12A"), Rider(name: "Mia Berg", seat: "12B")]
         booking(fly, "Flight to Selvhaven", "2026-12-23T08:15", air)
         stay(1, "Hotel Brygga", "Selvhaven", "2026-12-23", "2026-12-26", "2026-12-01")
         let rail = mail("tickets@rail.example", "Norland Rail", "Your train to Kornmark", "2026-12-03", "Train R 41 Selvhaven to Kornmark on \(said("2026-12-26")) at 11:04.")
-        var train = Leg(); train.type = Leg.train; train.number = "R 41"; train.from = TripSpot(name: "Selvhaven", zone: "Europe/Oslo"); train.to = TripSpot(name: "Kornmark", zone: "Europe/Oslo"); train.end = "2026-12-26T13:20"
+        var train = Leg(); train.type = Leg.train; train.number = "R 41"; train.from = TripSpot(name: "Selvhaven", gate: "3", zone: "Europe/Oslo"); train.to = TripSpot(name: "Kornmark", zone: "Europe/Oslo"); train.end = "2026-12-26T13:20"
+        train.people = [Rider(name: "Mia Berg", seat: "42")]
         booking(rail, "Train to Kornmark", "2026-12-26T11:04", train)
         stay(2, "Pension Lind", "Kornmark", "2026-12-26", "2026-12-28", "2026-12-04")
         stay(3, "Tindvik Fjordhotell", "Tindvik", "2026-12-28", "2026-12-30", "2026-12-05")
@@ -1025,6 +1027,39 @@ enum Debug {
             var m = FolderMail(id: f.numbered(), box: 1, uid: mails.count + 1, sender: "booking@stays.example", name: "Strandhotell", subject: "Your stay at Strandhotell", at: at("2026-12-10"), text: "Strandhotell, Selvhaven. Check-in \(said("2027-05-04")), check-out \(said("2027-05-08")).", place: .waits)
             m.why = .other("Another trip to Selvhaven, 4 to 8 May 2027?")
             mails.append(m)
+        }
+        if navSeed == "tripboarding1" || navSeed == "tripboarding2" {
+            let bpFlight = makeTicketPdf(
+                header: "Nordvind Boarding Pass",
+                lines: ["Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"],
+                payload: "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100",
+                aztec: true
+            )
+            if let bpFlight, let bpFile = try? FolderFiles.put(app.store, bpFlight, PaperFile.pdf) {
+                let pAt = at("2026-12-20")
+                var bp = FolderPapers.added(.shared, "NV210-Ola.pdf", bpFile, now: pAt, text: "Nordvind Boarding Pass NV 210 BER to SLV 23 December 2026 08:15 Ola Berg seat 12A")
+                bp.id = f.numbered(); bp.place = .inside; bp.read = true; bp.readAt = pAt; bp.filed = pAt; bp.title = "Boarding pass, NV 210"; bp.part = fly.id
+                mails.append(bp)
+                var bpLeg = air; bpLeg.people = [Rider(name: "Ola Berg", seat: "12A")]
+                entries.removeAll { $0.mail == fly.id }
+                entries.append(FolderEntry(id: f.numbered(), kind: .plan, words: "Flight to Selvhaven", value: "2026-12-23T08:15", quote: bp.text, mail: bp.id, at: pAt, plan: bpLeg.text))
+            }
+            if navSeed == "tripboarding2" {
+                let trainPdf = makeTicketPdf(
+                    header: "Norland Rail Ticket",
+                    lines: ["Train R 41 Selvhaven to Kornmark", "Sat 26 Dec 2026, 11:04", "Mia Berg, seat 42"],
+                    payload: "NR-R41-SLV-KMK-20261226-MIA-42",
+                    aztec: false
+                )
+                if let trainPdf, let trFile = try? FolderFiles.put(app.store, trainPdf, PaperFile.pdf) {
+                    let tAt = at("2026-12-21")
+                    var tp = FolderPapers.added(.shared, "R41-Mia.pdf", trFile, now: tAt, text: "Norland Rail Ticket R 41 Selvhaven to Kornmark 26 December 2026 11:04 Mia Berg seat 42")
+                    tp.id = f.numbered(); tp.place = .inside; tp.read = true; tp.readAt = tAt; tp.filed = tAt; tp.title = "Train ticket, R 41"; tp.part = rail.id
+                    mails.append(tp)
+                    entries.removeAll { $0.mail == rail.id }
+                    entries.append(FolderEntry(id: f.numbered(), kind: .plan, words: "Train to Kornmark", value: "2026-12-26T11:04", quote: tp.text, mail: tp.id, at: tAt, plan: train.text))
+                }
+            }
         }
         f.mails = mails; f.entries = entries
         try? ctx.save()
@@ -1080,6 +1115,40 @@ enum Debug {
         f.entries += expenses
         try? ctx.save()
         router.path = [.folder(f.id)]
+    }
+
+    private static func makeTicketPdf(header: String, lines: [String], payload: String, aztec: Bool) -> Data? {
+        let data = Data(payload.utf8)
+        let ci: CIImage?
+        if aztec {
+            let filter = CIFilter(name: "CIAztecCodeGenerator")
+            filter?.setValue(data, forKey: "inputMessage")
+            ci = filter?.outputImage
+        } else {
+            let filter = CIFilter(name: "CIQRCodeGenerator")
+            filter?.setValue(data, forKey: "inputMessage")
+            filter?.setValue("M", forKey: "inputCorrectionLevel")
+            ci = filter?.outputImage
+        }
+        guard let rawCi = ci else { return nil }
+        let sharpCi = rawCi.transformed(by: CGAffineTransform(scaleX: 20, y: 20))
+        guard let codeCG = CIContext().createCGImage(sharpCi, from: sharpCi.extent) else { return nil }
+        let page = CGRect(x: 0, y: 0, width: 612, height: 792)
+        return UIGraphicsPDFRenderer(bounds: page).pdfData { ctx in
+            ctx.beginPage()
+            UIColor.white.setFill()
+            ctx.fill(page)
+            let hAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 22), .foregroundColor: UIColor.black]
+            (header as NSString).draw(at: CGPoint(x: 48, y: 48), withAttributes: hAttrs)
+            let lAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor.darkGray]
+            for (i, line) in lines.enumerated() {
+                (line as NSString).draw(at: CGPoint(x: 48, y: 92 + i * 24), withAttributes: lAttrs)
+            }
+            let side: CGFloat = 260
+            let box = CGRect(x: (page.width - side) / 2, y: 260, width: side, height: side)
+            ctx.cgContext.interpolationQuality = .none
+            ctx.cgContext.draw(codeCG, in: box)
+        }
     }
 
     @MainActor

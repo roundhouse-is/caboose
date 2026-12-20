@@ -1,3 +1,4 @@
+import PassKit
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -73,6 +74,11 @@ struct FolderPage: View {
     /// Stops that a booking brought in, with their receipt, until the page is left.
     @State private var receipts: [(key: String, words: String)] = []
     @State private var ticket: FolderMail?
+    @State private var paperCodes: [Int: [DetectedCode]] = [:]
+    @State private var openPass: OpenPass?
+    @State private var walletPass: WalletTarget?
+    private struct OpenPass: Identifiable { let id = UUID(); let index: Int }
+    private struct WalletTarget: Identifiable { let id = UUID(); let pass: PKPass }
     /// What was taken away last, and the way back.
     @State private var back: Back?
     /// What was seen before this visit. What came after it stays pointed out until the page is left.
@@ -179,6 +185,14 @@ struct FolderPage: View {
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
+        .fullScreenCover(item: $openPass) { target in
+            if let folder, let deck = boardingDeck(folder), !deck.passes.isEmpty {
+                BoardingPassFullView(passes: deck.passes, start: target.index) { paperId in
+                    if let p = folder.mails.first(where: { $0.id == paperId }) { ticket = p }
+                }
+            }
+        }
+        .sheet(item: $walletPass) { AddToWalletSheet(pass: $0.pass) }
         .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheet(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, words: read)
@@ -550,7 +564,9 @@ struct FolderPage: View {
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
     }
     @ToolbarContentBuilder private var bar: some ToolbarContent {
-        ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+        if !(type.isAccessibilitySize && folder.flatMap(boardingDeck)?.visible == true) {
+            ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
+        }
         ToolbarItem(placement: .topBarTrailing) {
             if let folder, folder.state != .removed, !isHealthLocked { Button("More for this folder", systemImage: "ellipsis") { more = true }.tint(Ink.text) }
         }
@@ -800,7 +816,8 @@ struct FolderPage: View {
     @ViewBuilder private func general(_ f: Folder) -> some View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
         let sp = shopPage
-        title(f)
+        let compactTitle = type.isAccessibilitySize && boardingDeck(f)?.visible == true
+        if !compactTitle { title(f) }
         readLine(f)
         if let sp, sp.isShopping {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
@@ -852,7 +869,7 @@ struct FolderPage: View {
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else {
-            top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(compactTitle ? AnyHashable(Self.top) : AnyHashable("top-body"))
             if open {
                 Pair {
                     Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton())
@@ -1011,9 +1028,32 @@ struct FolderPage: View {
             app.folders.setTrip(f, d)
         }
     }
+    private func boardingDeck(_ f: Folder) -> BoardingPassDeck? {
+        guard (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return nil }
+        return BoardingPasses.of(trip: trip(f), frame: tripFrame(f), state: state, codesByPaper: paperCodes, today: tripToday)
+    }
+    private func boardingKey(_ f: Folder) -> String {
+        guard (trip(f) != nil || f.kindName == Folder.tripKind || f.tripData != nil), !f.trip.not else { return "" }
+        return state.papers.compactMap { p in p.file.map { "\(p.id):\($0.name)" } }.sorted().joined(separator: ",")
+    }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else { fault(f, b) } }
+            if let deck = boardingDeck(f), deck.visible {
+                BoardingPassCard(
+                    deck: deck,
+                    onOpenFull: { openPass = OpenPass(index: $0) },
+                    onAddToWallet: { walletPass = WalletTarget(pass: $0) }
+                )
+            }
+            if !boardingKey(f).isEmpty {
+                Color.clear.frame(height: 0)
+                    .task(id: boardingKey(f)) {
+                        let folderURL = FolderFiles.folder(app.store)
+                        let papers = state.papers
+                        paperCodes = await TravelCodeStore.forPapers(storeFolder: folderURL, papers: papers)
+                    }
+            }
             if let card = setupCard(f, tripFrame(f)) {
                 TripSetupCard(card: card, frame: tripFrame(f), today: Day(.now, .current), days: { a, b in
                     var d = f.trip; d.from = a; d.to = b
