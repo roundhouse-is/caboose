@@ -4,14 +4,45 @@
       "name": "car rental",
       "text": "Hello Alex Example,\n\nYour car is booked. We are glad to have you.\n\nBooking number: 4400112233\nPick-up: Sunday, 27 December 2026, 10:00\nReturn: Sunday, 3 January 2027, 10:00\nPick-up location: Rentacar Example Townname Station\nPrice: 312.40 EUR\n\nKind regards,\nRentacar Example\n\nUnsubscribe\n(c) 2026 Rentacar Example GmbH",
       "body": [
-        {"para": "Hello Alex Example,"},
-        {"para": "Your car is booked. We are glad to have you."},
-        {"row": ["Booking number", "4400112233"]},
-        {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]},
-        {"row": ["Return", "Sunday, 3 January 2027, 10:00"]},
-        {"row": ["Pick-up location", "Rentacar Example Townname Station"]},
-        {"row": ["Price", "312.40 EUR"]},
-        {"para": "Kind regards,\nRentacar Example"}
+        {
+          "para": "Hello Alex Example,"
+        },
+        {
+          "para": "Your car is booked. We are glad to have you."
+        },
+        {
+          "row": [
+            "Booking number",
+            "4400112233"
+          ]
+        },
+        {
+          "row": [
+            "Pick-up",
+            "Sunday, 27 December 2026, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Return",
+            "Sunday, 3 January 2027, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Pick-up location",
+            "Rentacar Example Townname Station"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "312.40 EUR"
+          ]
+        },
+        {
+          "para": "Kind regards,\nRentacar Example"
+        }
       ],
       "smallPrint": [
         "Unsubscribe",
@@ -22,13 +53,39 @@
       "name": "hotel",
       "text": "Hello Alex Example,\n\nYour room is booked at Hotel Example.\n\nCheck-in: Friday, 8 January 2027, 15:00\nCheck-out: Sunday, 10 January 2027, 11:00\nFree cancellation until: Friday, 8 January 2027, 12:00\nPrice: 540.00 EUR\n\nQuestions? Write to stay@hotel.example.\n\nPrivacy policy\n(c) 2026 Hotel Example",
       "body": [
-        {"para": "Hello Alex Example,"},
-        {"para": "Your room is booked at Hotel Example."},
-        {"row": ["Check-in", "Friday, 8 January 2027, 15:00"]},
-        {"row": ["Check-out", "Sunday, 10 January 2027, 11:00"]},
-        {"row": ["Free cancellation until", "Friday, 8 January 2027, 12:00"]},
-        {"row": ["Price", "540.00 EUR"]},
-        {"para": "Questions? Write to stay@hotel.example."}
+        {
+          "para": "Hello Alex Example,"
+        },
+        {
+          "para": "Your room is booked at Hotel Example."
+        },
+        {
+          "row": [
+            "Check-in",
+            "Friday, 8 January 2027, 15:00"
+          ]
+        },
+        {
+          "row": [
+            "Check-out",
+            "Sunday, 10 January 2027, 11:00"
+          ]
+        },
+        {
+          "row": [
+            "Free cancellation until",
+            "Friday, 8 January 2027, 12:00"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "540.00 EUR"
+          ]
+        },
+        {
+          "para": "Questions? Write to stay@hotel.example."
+        }
       ],
       "smallPrint": [
         "Privacy policy",
@@ -39,13 +96,39 @@
       "name": "airline",
       "text": "Dear Alex Example,\n\nYour flight is confirmed.\n\nBooking reference: ABC123\nLeaves: Monday, 4 January 2027, 08:30\nArrives: Monday, 4 January 2027, 10:45\nTravellers: Alex Example\n\nThank you for flying with us.\nAirline Example\n\nUnsubscribe\nView in your browser\n(c) 2026 Airline Example",
       "body": [
-        {"para": "Dear Alex Example,"},
-        {"para": "Your flight is confirmed."},
-        {"row": ["Booking reference", "ABC123"]},
-        {"row": ["Leaves", "Monday, 4 January 2027, 08:30"]},
-        {"row": ["Arrives", "Monday, 4 January 2027, 10:45"]},
-        {"row": ["Travellers", "Alex Example"]},
-        {"para": "Thank you for flying with us.\nAirline Example"}
+        {
+          "para": "Dear Alex Example,"
+        },
+        {
+          "para": "Your flight is confirmed."
+        },
+        {
+          "row": [
+            "Booking reference",
+            "ABC123"
+          ]
+        },
+        {
+          "row": [
+            "Leaves",
+            "Monday, 4 January 2027, 08:30"
+          ]
+        },
+        {
+          "row": [
+            "Arrives",
+            "Monday, 4 January 2027, 10:45"
+          ]
+        },
+        {
+          "row": [
+            "Travellers",
+            "Alex Example"
+          ]
+        },
+        {
+          "para": "Thank you for flying with us.\nAirline Example"
+        }
       ],
       "smallPrint": [
         "Unsubscribe",
@@ -57,13 +140,39 @@
       "name": "shop",
       "text": "Hello Alex Example,\n\nThank you for your order at Shop Example.\n\nOrder number: 2000\nStatus: Shipped\n\nDelivery address:\nJane Example\n1 Sample Street\n12345 Exampletown\n\nArrives: Tuesday, 5 January 2027\nPrice: 89.90 EUR\n\nUnsubscribe\nPrivacy policy\n(c) 2026 Shop Example",
       "body": [
-        {"para": "Hello Alex Example,"},
-        {"para": "Thank you for your order at Shop Example."},
-        {"row": ["Order number", "2000"]},
-        {"row": ["Status", "Shipped"]},
-        {"para": "Delivery address:\nJane Example\n1 Sample Street\n12345 Exampletown"},
-        {"row": ["Arrives", "Tuesday, 5 January 2027"]},
-        {"row": ["Price", "89.90 EUR"]}
+        {
+          "para": "Hello Alex Example,"
+        },
+        {
+          "para": "Thank you for your order at Shop Example."
+        },
+        {
+          "row": [
+            "Order number",
+            "2000"
+          ]
+        },
+        {
+          "row": [
+            "Status",
+            "Shipped"
+          ]
+        },
+        {
+          "para": "Delivery address:\nJane Example\n1 Sample Street\n12345 Exampletown"
+        },
+        {
+          "row": [
+            "Arrives",
+            "Tuesday, 5 January 2027"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "89.90 EUR"
+          ]
+        }
       ],
       "smallPrint": [
         "Unsubscribe",
@@ -75,13 +184,39 @@
       "name": "bill",
       "text": "Dear Alex Example,\n\nYour bill from Rentacar Example is ready.\n\nAmount: 312.40 EUR\nPay by: 6 January 2027\nTo: Rentacar Example GmbH\nReference: 4400112233\n\nYou can still cancel and get a full refund until 4 January 2027.\n\nTerms and conditions\nPrivacy policy\n(c) 2026 Rentacar Example GmbH",
       "body": [
-        {"para": "Dear Alex Example,"},
-        {"para": "Your bill from Rentacar Example is ready."},
-        {"row": ["Amount", "312.40 EUR"]},
-        {"row": ["Pay by", "6 January 2027"]},
-        {"row": ["To", "Rentacar Example GmbH"]},
-        {"row": ["Reference", "4400112233"]},
-        {"para": "You can still cancel and get a full refund until 4 January 2027."}
+        {
+          "para": "Dear Alex Example,"
+        },
+        {
+          "para": "Your bill from Rentacar Example is ready."
+        },
+        {
+          "row": [
+            "Amount",
+            "312.40 EUR"
+          ]
+        },
+        {
+          "row": [
+            "Pay by",
+            "6 January 2027"
+          ]
+        },
+        {
+          "row": [
+            "To",
+            "Rentacar Example GmbH"
+          ]
+        },
+        {
+          "row": [
+            "Reference",
+            "4400112233"
+          ]
+        },
+        {
+          "para": "You can still cancel and get a full refund until 4 January 2027."
+        }
       ],
       "smallPrint": [
         "Terms and conditions",
@@ -93,11 +228,30 @@
       "name": "early terms before rows",
       "text": "Hello Alex Example,\n\nBy booking you accept our terms and conditions.\n\nPick-up: Sunday, 27 December 2026, 10:00\nReturn: Sunday, 3 January 2027, 10:00\nPrice: 312.40 EUR\n\nUnsubscribe\n(c) 2026 Rentacar Example GmbH",
       "body": [
-        {"para": "Hello Alex Example,"},
-        {"para": "By booking you accept our terms and conditions."},
-        {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]},
-        {"row": ["Return", "Sunday, 3 January 2027, 10:00"]},
-        {"row": ["Price", "312.40 EUR"]}
+        {
+          "para": "Hello Alex Example,"
+        },
+        {
+          "para": "By booking you accept our terms and conditions."
+        },
+        {
+          "row": [
+            "Pick-up",
+            "Sunday, 27 December 2026, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Return",
+            "Sunday, 3 January 2027, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "312.40 EUR"
+          ]
+        }
       ],
       "smallPrint": [
         "Unsubscribe",
@@ -108,10 +262,27 @@
       "name": "small print between rows",
       "text": "Pick-up: Sunday, 27 December 2026, 10:00\nPrice: 312.40 EUR\n\nUnsubscribe\n\nReturn: Sunday, 3 January 2027, 10:00\n\nPrivacy policy\n(c) 2026 Rentacar Example GmbH",
       "body": [
-        {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]},
-        {"row": ["Price", "312.40 EUR"]},
-        {"para": "Unsubscribe"},
-        {"row": ["Return", "Sunday, 3 January 2027, 10:00"]}
+        {
+          "row": [
+            "Pick-up",
+            "Sunday, 27 December 2026, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "312.40 EUR"
+          ]
+        },
+        {
+          "para": "Unsubscribe"
+        },
+        {
+          "row": [
+            "Return",
+            "Sunday, 3 January 2027, 10:00"
+          ]
+        }
       ],
       "smallPrint": [
         "Privacy policy",
@@ -122,10 +293,24 @@
       "name": "no small print",
       "text": "Hello Alex Example,\n\nYour car is booked.\n\nPick-up: Sunday, 27 December 2026, 10:00\nPrice: 312.40 EUR",
       "body": [
-        {"para": "Hello Alex Example,"},
-        {"para": "Your car is booked."},
-        {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]},
-        {"row": ["Price", "312.40 EUR"]}
+        {
+          "para": "Hello Alex Example,"
+        },
+        {
+          "para": "Your car is booked."
+        },
+        {
+          "row": [
+            "Pick-up",
+            "Sunday, 27 December 2026, 10:00"
+          ]
+        },
+        {
+          "row": [
+            "Price",
+            "312.40 EUR"
+          ]
+        }
       ],
       "smallPrint": []
     },
@@ -135,5 +320,45 @@
       "body": [],
       "smallPrint": []
     }
-  ]
+  ],
+  "about": "Shared cases of the mail view, read by both apps. previews: ManyWords.preview, the first paragraph of what a mail says itself, cut at a word. All names and places are invented.",
+  "previews": {
+    "cases": [
+      {
+        "name": "a short first paragraph stands whole",
+        "text": "Your car is booked\n\nHello Alex Example,\n\nThank you for your booking.",
+        "preview": "Your car is booked"
+      },
+      {
+        "name": "lines of one paragraph run on with a space",
+        "text": "Pick-up: Sunday, 27 December 2026, 10:00\nRentacar Example Townname Station\n\nReturn: later",
+        "preview": "Pick-up: Sunday, 27 December 2026, 10:00 Rentacar Example Townname Station"
+      },
+      {
+        "name": "a long paragraph is cut at the last space and ends in an ellipsis",
+        "text": "Hello Alex Example, Your pick-up for booking 4400112233 is in a few days. Pick-up: Sunday, 27 December 2026, 10:00, Rentacar Example Townname Station Return: Sunday, 3 January 2027, 09:00, Rentacar Example Townname Station",
+        "preview": "Hello Alex Example, Your pick-up for booking 4400112233 is in a few days. Pick-up: Sunday, 27 December 2026, 10:00,…"
+      },
+      {
+        "name": "a word of more than 30 signs is left out",
+        "text": "Open https://rentacar.example/booking/manage?id=4400112233 to see it now",
+        "preview": "Open to see it now"
+      },
+      {
+        "name": "quoted lines are skipped",
+        "text": "> Earlier mail\nThanks, see you on Sunday.\n\nBest",
+        "preview": "Thanks, see you on Sunday."
+      },
+      {
+        "name": "a cut after a number keeps the number whole",
+        "text": "Your booking number is 4400112233 and it was made on the first of December for a small car with a manual gearbox and two doors",
+        "preview": "Your booking number is 4400112233 and it was made on the first of December for a small car with a manual gearbox and two…"
+      },
+      {
+        "name": "a mail with no words has no preview",
+        "text": "\n\n",
+        "preview": ""
+      }
+    ]
+  }
 }

@@ -1016,4 +1016,22 @@ final class FolderUITests: ScreenTest {
         reach("Quote: Great, thank you for the news.")
         shot("conversation-quote\(end)")
     }
+
+    /// A mail page at the largest text: the bar says Mail, and the subject is a heading that wraps and is shown whole.
+    func testMailPageAtTheLargestText() {
+        app.launchEnvironment["CABOOSE_SEED_SHOP"] = "relay"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        seen("Townname Trip December 2026")
+        let row = app.staticTexts["Your booking 4400112233 is confirmed"].firstMatch
+        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssert(app.navigationBars["Mail"].waitForExistence(timeout: patience))
+        let subject = app.staticTexts["Your booking 4400112233 is confirmed"].firstMatch
+        XCTAssert(subject.waitForExistence(timeout: patience))
+        XCTAssertGreaterThan(subject.frame.height, 80, "the subject wraps on more than one line")
+        XCTAssertLessThanOrEqual(subject.frame.maxX, app.frame.width, "and stays inside the screen")
+        XCTAssertFalse(subject.label.contains("\u{2026}"))
+    }
 }

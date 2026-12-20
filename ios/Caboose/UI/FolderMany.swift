@@ -21,9 +21,18 @@ enum ManyWords {
     static func count(_ t: Conversation) -> String {
         [t.people.isEmpty ? nil : FolderWords.mails(t.people.count), t.auto == 0 ? nil : t.auto == 1 ? "1 automatic reply" : "\(t.auto) automatic replies"].compactMap(\.self).joined(separator: ", ")
     }
-    /// The first line of what `m` says itself, without the history it carries.
-    static func opening(_ m: FolderMail, _ earlier: [FolderMail]) -> String {
-        MailBody.split(m.text, earlier: earlier.map(\.text)).own.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && !$0.hasPrefix(">") } ?? ""
+    /// The start of what `m` says itself, without the history it carries, as one preview that is cut at a word.
+    static func opening(_ m: FolderMail, _ earlier: [FolderMail]) -> String { preview(MailBody.split(m.text, earlier: earlier.map(\.text)).own) }
+    /// The first paragraph of `own` without its quoted lines, in at most 120 signs, cut at the last space before that and ended with an ellipsis.
+    /// A word of more than 30 signs, such as a web address, is left out. Shared cases are in `mail-view.json`.
+    static func preview(_ own: String) -> String {
+        let lines = own.split(separator: "\n", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let first = lines.drop { $0.isEmpty }.prefix { !$0.isEmpty }.filter { !$0.hasPrefix(">") }.joined(separator: " ")
+        let said = first.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty && $0.count <= 30 }.joined(separator: " ")
+        if said.count <= 120 { return said }
+        let head = String(said.prefix(120))
+        let cut = said[said.index(said.startIndex, offsetBy: 120)] == " " ? head : (head.lastIndex(of: " ").map { String(head[..<$0]) } ?? head)
+        return cut.trimmingCharacters(in: .whitespaces) + "\u{2026}"
     }
     /// What leads a paper: its name when it says something, else its kind and where it is from.
     static func title(_ g: PaperGroup) -> String {
@@ -106,7 +115,7 @@ struct ConversationRow: View {
         let first = ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
         let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, FolderWords.day(latest.at)].compactMap(\.self).joined(separator: ", ")
         VStack(alignment: .leading, spacing: 3) {
-            Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong).lineLimit(2)
+            Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong)
             Text(who).voice(.small, Ink.soft)
             if !first.isEmpty { Text(first).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
         }
@@ -239,7 +248,7 @@ struct ConversationPage: View {
             }
             .onChange(of: laid) { if laid { reader.scrollTo(aim, anchor: .top) } }
         }
-        .grounded().navigationTitle(t.subject.isBlank ? "Mail" : t.subject).toolbarTitleDisplayMode(.inline)
+        .grounded().navigationTitle("Mail").toolbarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .paperOpen($opening) { router.path.append(.mail(FolderPlace(folder: folder, mail: $0.id))) }
         .onAppear { if opened.isEmpty { opened = [aim] } }
@@ -282,7 +291,7 @@ struct ConversationPage: View {
             } else {
                 Text("\(FolderWords.from(m)), \(FolderWords.day(m.at))").voice(.strong)
                 let first = m.why == .unreadable ? FolderWords.unreadable : m.auto ? "Automatic reply" : ManyWords.opening(m, earlier)
-                if !first.isEmpty { Text(first).voice(.body, Ink.soft).lineLimit(1) }
+                if !first.isEmpty { Text(first).voice(.body, Ink.soft) }
             }
         }
         .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(.rect)

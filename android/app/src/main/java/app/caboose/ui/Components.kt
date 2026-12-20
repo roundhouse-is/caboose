@@ -323,7 +323,7 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
             BoxWithConstraints(Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp, end = 12.dp)) {
                 val measurer = rememberTextMeasurer(); val big = bigText()
                 if (calm && fit) CappedFont { FitLabel(title, T.bold, C.text, Modifier.semantics { heading() }) }
-                else if (calm) CappedFont { Text(title, style = T.bold.copy(lineHeight = 20.sp), color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
+                else if (calm) CappedFont { Text(title, style = T.bold.copy(lineHeight = 20.sp), color = C.text, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
                 else CappedFont {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     fun fits(size: Int) = measurer.measure(title.uppercase(), T.display(size), maxLines = 1, softWrap = false, density = density).let { !it.hasVisualOverflow && it.size.width <= constraints.maxWidth }

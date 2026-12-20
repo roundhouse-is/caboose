@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -705,9 +706,10 @@ private fun MailPage(m: FolderMail, quote: String, data: Boolean, files: List<Fo
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; var top by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(laid != null, at) { val l = laid; if (l != null && at != null) scroll.scrollTo((top + l.getLineTop(l.getLineForOffset(at.first)) - l.size.width / 4).toInt().coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(m.subject.ifBlank { "Mail" }, calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
+        ScreenBar(if (m.isPaper) "Paper" else "Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
+                Text(m.subject.ifBlank { if (m.isPaper) "Paper" else "No subject" }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
                 if (m.isPaper) Text(PaperWords.from(m), style = T.bold, color = C.text) else {
                     Text(FolderWords.from(m), style = T.bold, color = C.text)
                     Text(m.sender, style = T.small, color = C.text2)

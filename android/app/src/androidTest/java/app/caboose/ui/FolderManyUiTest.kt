@@ -243,6 +243,14 @@ class FolderManyUiTest {
         page.onAllNodesWithText("Look now").assertCountEquals(0)
         page.onAllNodesWithText("0 mails.", substring = true).assertCountEquals(0)
     }
+    @Test fun subjectWrapsAtTheLargestText() {
+        show("light", 2f) { FolderPage(id) {} }
+        val node = page.onAllNodesWithText("Repair KL-4471902", substring = true).onFirst()
+        node.performScrollTo()
+        val got = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(got)
+        assertTrue("the subject is shown whole, on as many lines as it takes", got.isNotEmpty() && !got.first().hasVisualOverflow)
+    }
     @Test fun startingWithMailHasThreeSteps() { runBlocking { dao.clear() }; steps("light", 1f, "light", mailbox = true) }
     @Test fun theStepsAtTheLargestTextInDark() { runBlocking { dao.clear() }; steps("dark", 2f, "dark-large", mailbox = true) }
     @Test fun noFolderYetSaysWhatOneIs() {

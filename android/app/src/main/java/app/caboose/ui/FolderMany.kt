@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -58,8 +59,16 @@ internal object ManyWords {
         return when (l.size) { 1 -> l[0]; 2 -> "${l[0]} and ${l[1]}"; else -> "${l[0]}, ${l[1]} and ${l.size - 2} more" }
     }
     fun count(t: Thread): String = listOfNotNull(FolderWords.mails(t.people.size).takeIf { t.people.isNotEmpty() }, t.auto.takeIf { it > 0 }?.let { if (it == 1) "1 automatic reply" else "$it automatic replies" }).joinToString(", ")
-    /** The start of what [m] says itself, without the history it carries, in one line as a mail program shows it in a list. */
-    fun opening(m: FolderMail, earlier: List<FolderMail>): String = MailBody.split(m.text, earlier.map { it.text }).own.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(">") }.take(4).joinToString(" ").take(200)
+    /** The start of what [m] says itself, without the history it carries, as one preview that is cut at a word. */
+    fun opening(m: FolderMail, earlier: List<FolderMail>): String = preview(MailBody.split(m.text, earlier.map { it.text }).own)
+    /** The first paragraph of [own] without its quoted lines, in at most 120 signs, cut at the last space before that and ended with an ellipsis. A word of more than 30 signs, such as a web address, is left out. Shared cases are in `mail-view.json`. */
+    fun preview(own: String): String {
+        val first = own.lineSequence().map { it.trim() }.dropWhile { it.isEmpty() }.takeWhile { it.isNotEmpty() }.filter { !it.startsWith(">") }.joinToString(" ")
+        val said = first.split(Regex("\\s+")).filter { it.isNotEmpty() && it.length <= 30 }.joinToString(" ")
+        if (said.length <= 120) return said
+        val head = said.take(120)
+        return (if (said[120] == ' ') head else head.substringBeforeLast(' ', head)).trimEnd() + "\u2026"
+    }
     /** What leads a paper: its name when it says something, else its kind and where it is from. */
     fun title(g: FolderPapers.Group): String {
         val p = g.first; val k = g.file?.let { kind(g, it) } ?: "Paper"
@@ -128,7 +137,7 @@ internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) 
 
 @Composable
 private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
     Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, FolderWords.day(t.latest.at)).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
     val first = remember(t.latest.id, t.mails.size) { ManyWords.opening(t.latest, t.mails.filter { it.at < t.latest.at }) }
     if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2)
@@ -188,8 +197,9 @@ internal fun ConversationPage(t: Thread, at: Long, quote: String, papers: List<F
     var top by remember { mutableFloatStateOf(-1f) }
     LaunchedEffect(top) { if (top >= 0) scroll.scrollTo(top.toInt()) }
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(t.subject.ifBlank { "Mail" }, calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
+        ScreenBar("Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(t.subject.ifBlank { "No subject" }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
             if (t.mails.size > 1) Text(listOf(ManyWords.who(t), ManyWords.count(t)).joinToString(", "), style = T.small, color = C.text2)
             // The day each file was first shown in this conversation, so that a reply that carries it again only says so.
             val shown = HashMap<String, Long>()
@@ -211,7 +221,7 @@ private fun MailClosed(m: FolderMail, earlier: List<FolderMail>, onOpen: () -> U
         .semantics(mergeDescendants = true) { stateDescription = "closed" }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(FolderWords.from(m) + ", " + FolderWords.day(m.at), style = T.bold, color = C.text)
         val first = remember(m.id) { if (m.why == FolderMail.UNREADABLE) FolderWords.UNREADABLE else if (m.auto) "Automatic reply" else ManyWords.opening(m, earlier) }
-        if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (first.isNotEmpty()) Text(first, style = T.body, color = C.text2)
     }
 
 @Composable
