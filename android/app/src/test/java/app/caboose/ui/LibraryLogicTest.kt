@@ -3,6 +3,12 @@ package app.caboose.ui
 import app.caboose.agent.Caps
 import app.caboose.data.*
 import app.caboose.net.RhModel
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -36,6 +42,36 @@ class LibraryLogicTest {
     @Test fun nothingMatchingIsEmpty() { assertTrue(search("zzz", listOf(conv("a", "x")), emptySet(), listOf(mem(1, "y")), listOf(item("m", "n"))).isEmpty) }
 
     @Test fun oneLetterDoesNotFilter() { assertEquals(2, search("a", listOf(conv("a", "x"), conv("b", "y")), emptySet(), emptyList(), emptyList()).chats.size) }
+
+    private fun hit(o: kotlinx.serialization.json.JsonObject, fields: String) = FoundHit(
+        id = o.getValue("id").jsonPrimitive.content,
+        name = o.getValue("name").jsonPrimitive.content,
+        line = o["line"]?.jsonPrimitive?.content.orEmpty(),
+        folder = o["folder"]?.jsonPrimitive?.content.orEmpty(),
+        at = o["at"]?.jsonPrimitive?.int?.toLong() ?: 0L,
+        locked = o["locked"]?.jsonPrimitive?.boolean ?: false,
+        closed = o["closed"]?.jsonPrimitive?.boolean ?: false,
+    )
+
+    @Test fun searchGroupsFollowTheSharedCases() {
+        val doc = Json.parseToJsonElement(javaClass.getResource("/search-groups.json")!!.readText()).jsonObject
+        for (el in doc.getValue("cases").jsonArray) {
+            val c = el.jsonObject
+            val id = c.getValue("id").jsonPrimitive.content
+            val h = c.getValue("hits").jsonObject
+            fun hits(name: String) = h.getValue(name).jsonArray.map { hit(it.jsonObject, name) }
+            val groups = Found.groups(c.getValue("query").jsonPrimitive.content, FoundHits(
+                folders = hits("folders"), chats = hits("chats"), files = hits("files"), memory = hits("memory"), similar = hits("similar")))
+            val want = c.getValue("expect").jsonObject.getValue("groups").jsonArray
+            assertEquals("$id: keys", want.map { it.jsonObject.getValue("key").jsonPrimitive.content }, groups.map { it.key })
+            for ((i, g) in want.withIndex()) {
+                val e = g.jsonObject
+                assertEquals("$id: title $i", e.getValue("title").jsonPrimitive.content, groups[i].title)
+                assertEquals("$id: count $i", e.getValue("count").jsonPrimitive.int, groups[i].count)
+                assertEquals("$id: rows $i", e.getValue("rows").jsonArray.map { it.jsonPrimitive.content }, groups[i].rows.map { it.id })
+            }
+        }
+    }
 
     @Test fun likeCharactersAreLiteral() { assertEquals("100\\% a\\_b \\\\", likeEscape("100% a_b \\")) }
 

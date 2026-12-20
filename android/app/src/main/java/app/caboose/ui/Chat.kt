@@ -588,12 +588,12 @@ internal fun saveImage(ctx: Context, path: String) {
 }
 
 @Composable
-fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, spoken: String = hint, onChange: (String) -> Unit) {
     Row(modifier.fillMaxWidth().clip(PillShape).background(C.surface).border(2.dp, C.edge, PillShape).padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Search), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text3), modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(if (bigText()) "Search" else hint, style = T.body, color = C.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            BasicTextField(value, onChange, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), singleLine = true, modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint })
+            BasicTextField(value, onChange, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), singleLine = true, modifier = Modifier.fillMaxWidth().semantics { contentDescription = spoken })
         }
         if (value.isNotEmpty()) IconBtn(Ic.Close, "Clear", C.text3) { onChange("") }
     }

@@ -7,9 +7,9 @@ import org.junit.Test
 class ChromeTest {
     @Test fun theTabBarStepsAsideInsideAChatAndOnPushedPagesAtLargestText() {
         assertTrue(Chrome.tabsVisible(ChatNav.CHATS, big = true))
-        assertTrue(Chrome.tabsVisible("library", big = true))
+        assertTrue(Chrome.tabsVisible("live", big = true))
         assertTrue(Chrome.tabsVisible("timetable", big = true))
-        assertTrue(Chrome.tabsVisible("tools", big = true))
+        assertFalse(Chrome.tabsVisible("memory", big = true))
         assertFalse(Chrome.tabsVisible(ChatNav.CHAT, big = true))
         assertFalse(Chrome.tabsVisible("folder/1", big = true))
         assertFalse(Chrome.tabsVisible("settings", big = true))

@@ -90,7 +90,7 @@ class ChatsUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("What is a turntable?").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithText("Set an alarm", substring = true).assertCountEquals(0)
-        rule.onNodeWithContentDescription("Search chats").performTextInput("engines")
+        rule.onNodeWithContentDescription("Search chats, folders, files and memory").performTextInput("engines")
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Steam engines turn heat into motion.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Steam engines turn heat into motion.", substring = true).assertExists()
     }
@@ -110,7 +110,7 @@ class ChatsUiTest {
     @Test fun theChatTabOpensRecentChatsByDragLongPressAndAccessibilityAction() {
         var opened = 0
         rule.setContent { CabooseTheme("light") { NavBar("chat", live = false, onRecent = { opened++ }) { } } }
-        val chat = rule.onNodeWithContentDescription("Chat")
+        val chat = rule.onNodeWithContentDescription("Chats")
 
         // A short drag does not open it; a drag of 32 dp or more does.
         chat.performTouchInput {
@@ -124,20 +124,20 @@ class ChatsUiTest {
         chat.performTouchInput { longClick() }
         rule.waitForIdle(); assertEquals(2, opened)
 
-        val action = rule.onNodeWithContentDescription("Chat").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().single()
+        val action = rule.onNodeWithContentDescription("Chats").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().single()
         assertEquals("Recent chats", action.label)
         rule.runOnIdle { action.action() }
         assertEquals(3, opened)
 
         // Another tab does not have the gesture.
-        rule.onNodeWithContentDescription("Library").performTouchInput { swipeUp(durationMillis = 150) }
+        rule.onNodeWithContentDescription("Timetable").performTouchInput { swipeUp(durationMillis = 150) }
         rule.waitForIdle(); assertEquals(3, opened)
     }
 
     @Test fun draggingUpFromTheChatTabOpensRecentChats() {
         var opened = 0
         rule.setContent { CabooseTheme("light") { NavBar("chats", live = false, onRecent = { opened++ }) { } } }
-        rule.onNodeWithContentDescription("Chat").performTouchInput { swipeUp(durationMillis = 150) }
+        rule.onNodeWithContentDescription("Chats").performTouchInput { swipeUp(durationMillis = 150) }
         rule.waitForIdle(); assertEquals(1, opened)
     }
 

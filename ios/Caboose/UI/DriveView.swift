@@ -82,8 +82,8 @@ struct DriveRow: View {
 extension View { func drives(_ looks: Binding<Bool>) -> some View { modifier(Looking(looks: looks)) } }
 private struct Looking: ViewModifier {
     @Binding var looks: Bool
-    @State private var next: Found?
-    @State private var found: Found?
+    @State private var next: BackupFound?
+    @State private var found: BackupFound?
     func body(content: Content) -> some View {
         // One sheet after the other, because two at once do not open.
         content.sheet(isPresented: $looks) { found = next; next = nil } content: { DriveList { next = $0; looks = false } }.restores($found)
@@ -92,7 +92,7 @@ private struct Looking: ViewModifier {
 
 /// Signs in, shows the backups in the Drive and fetches one. This sign-in is for looking only: where backups go is chosen on its own.
 private struct DriveList: View {
-    let ready: (Found) -> Void
+    let ready: (BackupFound) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.webAuthenticationSession) private var web

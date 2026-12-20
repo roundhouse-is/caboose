@@ -54,8 +54,12 @@ struct ChatsView: View {
     /// What comes closest to the words in meaning.
     @State private var near: Meanings.Near?
     @State private var settings = false
+    @State private var expandedGroups: Set<String> = []
     /// The height of the bar at the bottom, so the list leaves room for it.
     @State private var bar: CGFloat = 0
+    /// The height of the bar while it stands at the top for a search, so results start below it.
+    @State private var searchBar: CGFloat = 0
+    @FocusState private var searchFocus: Bool
     /// The chat that something is about to be done with.
     @State private var more: Chat?
     @State private var asks = false
@@ -81,12 +85,16 @@ struct ChatsView: View {
         let textHits = typed.isEmpty ? Set<UUID>() : Set(app.store.search(words).map(\.id)).subtracting(hiddenChats)
         let found = ChatListRules.matchingChats(there, textHits: textHits, query: typed, folders: folders, links: app.links, hidden: hiddenChats), known = typed.isEmpty ? [] : memories.filter { $0.text.localizedStandardContains(typed) }
         let orderIds = app.store.orderFolderIds()
-        let matters = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) && (typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed)) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
+        let keptFolders = (folders.filter { $0.state == .kept } + folders.filter { $0.state == .closed }).filter { !orderIds.contains($0.id) }
+        let matters = keptFolders.filter { typed.isEmpty || $0.shown.localizedStandardContains(typed) || $0.name.localizedStandardContains(typed) }, none = found.isEmpty && files.isEmpty && known.isEmpty && matters.isEmpty
         let closeFiles = near.map { Meanings.similar($0.files, (documents.map(Filed.document) + attached.map(Filed.file)).filter(router.shows), found: files) } ?? []
         let closeChats = (near.map { Meanings.similar($0.chats, there, found: found) } ?? []).filter { !hiddenChats.contains($0.id) }, closeMemories = near.map { Meanings.similar($0.memories, memories, found: known) } ?? []
         let close = !closeFiles.isEmpty || !closeChats.isEmpty || !closeMemories.isEmpty
+        let hits = searchHits(typed: typed, hiddenChats: hiddenChats, chats: there, files: files, known: known, folders: keptFolders,
+            closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
+        let foundGroups = Found.groups(query: words, hits: hits)
         let board = router.actionsBoard()
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
             ScrollViewReader { proxy in
                 List {
                     if words.isEmpty {
@@ -107,30 +115,20 @@ struct ChatsView: View {
                         let news = turnCounts.overdue > 0 ? "\(turnCounts.overdue) overdue" : (waits ? "Needs you" : nil)
                         NavigationLink(value: Router.Page.timetable) { way("Timetable", "clock", turnCounts.timetableCount, "for today", news, newsColor: turnCounts.overdue > 0 ? Ink.red : Ink.amber, countWord: "\(turnCounts.timetableCount) for today") }.plainRow()
                     }
-                    FolderShelf(folders: matters, searching: !typed.isEmpty, rename: { renaming = $0 }, share: { sharing = $0 })
-                    ForEach(groups(found), id: \.0) { name, rows in
-                        Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
-                    }
-                    if !files.isEmpty {
-                        Section {
-                            ForEach(files) { file($0, $0.near(words)) }
-                        } header: { PlainSectionHeader("Files") }
-                    }
-                    if !known.isEmpty { Section { ForEach(known) { MemoryRow(memory: $0) } } header: { PlainSectionHeader("Memory") } }
-                    if close {
-                        Section {
-                            if none { Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow() }
-                            ForEach(closeFiles) { file($0, nil) }
-                            ForEach(closeChats) { row($0) }
-                            ForEach(closeMemories) { MemoryRow(memory: $0) }
-                        } header: { PlainSectionHeader("Similar") }
-                    }
-                    if none, !close {
-                        Text(words.isEmpty ? "No chats yet. What you ask is kept here, on this iPhone." : "Nothing found for \"\(words)\".").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+                    if !typed.isEmpty {
+                        searchSection(foundGroups, words: words)
+                    } else {
+                        FolderShelf(folders: matters, searching: false, rename: { renaming = $0 }, share: { sharing = $0 })
+                        ForEach(groups(found), id: \.0) { name, rows in
+                            Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
+                        }
+                        if none { Text("No chats yet. What you ask is kept here, on this iPhone.").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden) }
                     }
                 }
                 .listStyle(.plain).scrollContentBackground(.hidden).grounded()
-                .contentMargins(.bottom, bar, for: .scrollContent)
+                .padding(.top, typed.isEmpty ? 0 : searchBar)
+                .padding(.bottom, typed.isEmpty ? bar + 12 : 12)
+                .contentMargins(.bottom, typed.isEmpty ? bar : 12, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .onAppear { focusReturned(proxy) }
                 .onChange(of: router.returned) { focusReturned(proxy) }
@@ -140,15 +138,23 @@ struct ChatsView: View {
                     UndoBar(said: turnUndo.message) { turnUndo.undo(); self.turnUndo = nil }
                 }
                 if let back { UndoBar(said: back.said, undo: { back.undo(); self.back = nil }) }
-                HStack(spacing: 10) {
-                    SearchBox(label: "Search chats, files, memory", words: $words)
-                    Button("New chat", systemImage: "square.and.pencil") { router.new() }.labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: side * 0.4, weight: .medium)).foregroundStyle(Ink.text)
-                        .frame(width: side, height: side).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.circle)
-                }
-                // No top padding: the list ends at the box so no row is cut early by the bar.
-                .padding(.horizontal, 16).padding(.bottom, 8).background(Ink.ground)
+                let compose = Button { router.new() } label: {
+                    Label("New chat", systemImage: "square.and.pencil").voice(.strong).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        .padding(.horizontal, 16).frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, minHeight: side)
+                        .background(Ink.surface, in: .capsule).overlay { Capsule().strokeBorder(Ink.edge, lineWidth: 2) }.contentShape(.capsule)
+                }.buttonStyle(.plain).foregroundStyle(Ink.text)
+                let search = SearchBox(label: "Search chats, files, memory", words: $words, focus: $searchFocus)
+                // A label does not fit beside the search at the largest text, so the button goes under it.
+                Group { if type.isAccessibilitySize { VStack(spacing: 8) { search; compose } } else { HStack(spacing: 10) { search; compose } } }
+                // The bar sits at the bottom at rest and moves to the top while searching, so results start below it.
+                .padding(.horizontal, 16).padding(.top, typed.isEmpty ? 12 : 8).padding(.bottom, 8).frame(maxWidth: .infinity).background(Ink.ground)
+                .overlay(alignment: .top) { if typed.isEmpty { Rule() } }
+                // What scrolls under the bar fades out above it, so a row is never cut by a hard edge.
+                .overlay(alignment: .top) { if typed.isEmpty { LinearGradient(colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: .bottom).frame(height: 20).offset(y: -20).allowsHitTesting(false) } }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in if typed.isEmpty { bar = h } else { searchBar = h } }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bar = $0 }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: typed.isEmpty ? .bottom : .top)
         }
         .background(Ink.ground.ignoresSafeArea(edges: .bottom))
         .safeAreaInset(edge: .top, spacing: 0) { if let mailBanner { TurnBanner(text: mailBanner) { self.mailBanner = nil } } }
@@ -179,22 +185,24 @@ struct ChatsView: View {
     /// The way to what is kept beside the chats.
     private func way(_ name: String, _ icon: String, _ count: Int, _ what: String, _ news: String? = nil, newsColor: Color = Ink.amber, countWord: String? = nil) -> some View {
         let meta = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(countWord ?? "\(count)").voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
+            Text(countWord ?? (count == 0 ? "None yet" : "\(count) \(what)")).voice(.small, Ink.faint).accessibilityLabel("\(count) \(what)")
             if let news { Text("\u{00B7}").voice(.small, Ink.faint); Lamp(color: newsColor).firstLine(of: .small); Text(news).voice(.small) }
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                // In large text the words need the line.
-                if !type.isAccessibilitySize { Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true) }
-                Text(name).voice(.strong).fixedSize(horizontal: true, vertical: false)
-                Spacer(minLength: 8)
-                meta.fixedSize(horizontal: true, vertical: false)
+        return Group {
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name).voice(.strong)
+                    meta
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: icon).foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true)
+                    Text(name).voice(.strong).fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 8)
+                    meta.fixedSize(horizontal: true, vertical: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).voice(.strong)
-                meta
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: 44)
     }
@@ -243,7 +251,56 @@ struct ChatsView: View {
     private func file(_ f: Filed, _ near: String?) -> some View {
         FileRow(file: f, desk: desk, near: near).plainRow().swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.removal.start(f) }.tint(Ink.button) }
     }
-    private func row(_ c: Chat) -> some View {
+    private func searchHits(typed: String, hiddenChats: Set<UUID>, chats: [Chat], files: [Filed], known: [Memory], folders: [Folder], closeChats: [Chat], closeFiles: [Filed], closeMemories: [Memory]) -> FoundHits {
+        func chatLine(_ c: Chat) -> String {
+            guard !typed.isEmpty else { return "" }
+            let entry = c.ordered.first { e in e.kind != .fault && e.text.localizedStandardContains(typed) && (![.card, .document, .research, .bill, .folder, .letter, .audio].contains(e.kind) || e.words.localizedStandardContains(typed)) }
+            return entry.map { e in String(e.text.split(whereSeparator: \.isNewline).first.map(String.init)?.prefix(160) ?? "") } ?? ""
+        }
+        let fh = folders.map { f in FoundHit(id: f.id.uuidString, name: f.shown, locked: app.lock.isLocked(f), closed: f.state == .closed) }
+        let ch = chats.filter { !hiddenChats.contains($0.id) }.map { c in
+            let locked = app.lock.lockedFolder(for: c.id, store: app.store, links: app.links) != nil
+            return FoundHit(id: c.id.uuidString, name: ChatListRules.displayTitle(c.title, explain: ExplainChats.of(c.id, app.links) != nil, locked: locked), line: chatLine(c),
+                folder: ChatListRules.folderName(for: c.id, folders: self.folders, links: app.links) ?? "", at: Int64(c.changed.timeIntervalSince1970))
+        }
+        let fi = files.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.near(words) ?? f.line, at: Int64(f.at.timeIntervalSince1970)) }
+        let me = known.map { m in FoundHit(id: m.id.uuidString, name: m.text, at: Int64(m.created.timeIntervalSince1970)) }
+        let similar = closeChats.map { c in FoundHit(id: c.id.uuidString, name: c.title, line: detail(c), at: Int64(c.changed.timeIntervalSince1970)) }
+            + closeFiles.map { f in FoundHit(id: f.id.uuidString, name: f.name, line: f.line, at: Int64(f.at.timeIntervalSince1970)) }
+            + closeMemories.map { m in FoundHit(id: m.id.uuidString, name: m.text, at: Int64(m.created.timeIntervalSince1970)) }
+        return FoundHits(folders: fh, chats: ch, files: fi, memory: me, similar: similar)
+    }
+
+    @ViewBuilder private func searchSection(_ foundGroups: [FoundGroup], words: String) -> some View {
+        if foundGroups.isEmpty {
+            Text("Nothing found for \"\(words)\".\nTry other words.").voice(.body, Ink.soft).padding(.vertical, 20).plainRow().listRowSeparator(.hidden)
+        } else {
+            let ordered = chats.filter { $0 != router.deleted }
+            let byId = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id.uuidString, $0) })
+            let memById = Dictionary(uniqueKeysWithValues: memories.map { ($0.id.uuidString, $0) })
+            let allFiles: [Filed] = documents.map(Filed.document) + attached.map(Filed.file) + pictures.map(Filed.picture)
+            let filedById = Dictionary(uniqueKeysWithValues: allFiles.map { ($0.id.uuidString, $0) })
+            let folderById = Dictionary(uniqueKeysWithValues: folders.map { ($0.id.uuidString, $0) })
+            ForEach(foundGroups, id: \.key) { g in
+                Section {
+                    if g.key == "similar", foundGroups.count == 1 {
+                        Text("Nothing has these words. This comes closest.").voice(.body, Ink.soft).padding(.vertical, 8).plainRow()
+                    }
+                    let rows = expandedGroups.contains(g.key) ? g.all : g.rows
+                    ForEach(rows) { h in
+                        foundRow(g.key, h, chats: byId, memories: memById, filed: filedById, folders: folderById)
+                    }
+                    if g.all.count > Found.shown {
+                        Button(expandedGroups.contains(g.key) ? "Show less" : "Show all \(g.count)") {
+                            if expandedGroups.contains(g.key) { expandedGroups.remove(g.key) } else { expandedGroups.insert(g.key) }
+                        }.buttonStyle(WordButton()).plainRow()
+                    }
+                } header: { PlainSectionHeader(g.title) }
+            }
+        }
+    }
+
+    private func row(_ c: Chat, match: String? = nil) -> some View {
         let writing = router.isWriting(c)
         let unseen = !writing && c.unseen
         let marked = router.lastLeft == .chat(c.id)
@@ -254,7 +311,8 @@ struct ChatsView: View {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     ChatRowTitle(title: title, dot: writing ? Ink.amber : unseen ? Ink.red : nil, pulse: writing)
-                    Text(writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c)).voice(.small, writing || unseen ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                    let lineText = match?.isEmpty == false ? match! : (writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c))
+                    Text(lineText).voice(.small, writing || unseen || match?.isEmpty == false ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     if let folderName {
                         Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                             .padding(.horizontal, 8).padding(.vertical, 3)
@@ -284,6 +342,20 @@ struct ChatsView: View {
         .swipeActions(edge: .leading) { Button(c.pinned ? "Unpin" : "Pin", systemImage: c.pinned ? "pin.slash" : "pin") { pin(c) }.tint(Ink.soft) }
         .swipeActions { Button("Delete", systemImage: "trash", role: .destructive) { router.delete(c) }.tint(Ink.button) }
     }
+    @ViewBuilder private func foundRow(_ key: String, _ h: FoundHit, chats: [String: Chat], memories: [String: Memory], filed: [String: Filed], folders: [String: Folder]) -> some View {
+        switch key {
+        case "folders":
+            if let f = folders[h.id] { FolderRow(folder: f) { router.path.append(.folder(f.id)) }.plainRow() }
+        case "files":
+            if let f = filed[h.id] { file(f, h.line) }
+        case "memory":
+            if let m = memories[h.id] { MemoryRow(memory: m) }
+        default:
+            if let c = chats[h.id] { row(c, match: h.line) }
+            else if let m = memories[h.id] { MemoryRow(memory: m) }
+            else if let f = filed[h.id] { file(f, h.line) }
+        }
+    }
     private func actions(_ c: Chat) -> [Choice] {
         [Choice(label: c.pinned ? "Unpin chat" : "Pin chat", icon: c.pinned ? "pin.slash" : "pin") { pin(c) }] + tracked(c) + synced(c) + [Choice(label: "Delete chat", icon: "trash", red: true) { router.delete(c) }]
     }
@@ -304,7 +376,7 @@ struct ChatsView: View {
 
     /// The time and what the chat did.
     private func detail(_ c: Chat) -> String {
-        let when = Calendar.current.isDateInToday(c.changed) ? c.changed.formatted(date: .omitted, time: .shortened) : c.changed.formatted(.dateTime.day().month(.abbreviated))
+        let when = Calendar.current.isDateInToday(c.changed) ? c.changed.formatted(date: .omitted, time: .shortened) : c.changed.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
         let did = c.ordered.flatMap(\.steps).filter { $0.state == .done }.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return ([when] + did.prefix(2) + (did.count > 2 ? ["\(did.count - 2) more"] : [])).joined(separator: ", ")
     }
@@ -344,30 +416,42 @@ struct MemoryView: View {
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
     @State private var new = ""
+    @State private var backup = false
     @FocusState private var typing: Bool
     @Environment(\.dynamicTypeSize) private var type
+    private var backupLine: String {
+        if !app.backups.short.isEmpty { return app.backups.short }
+        if let last = app.backups.state.last {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "d MMM"
+            return "Last backup \(f.string(from: last.at))"
+        }
+        return "Not backed up yet"
+    }
     var body: some View {
         List {
             VStack(alignment: .leading, spacing: 10) {
                 Display("Memory", 44); Rule(heavy: true)
-                Text("What Caboose knows about you. New chats start with it. It stays on this iPhone.").voice(.small, Ink.soft)
+                Stencil("Remembered \u{00B7} \(memories.count)", Ink.soft).accessibilityAddTraits(.isHeader)
+                if memories.isEmpty {
+                    Text("Nothing remembered yet. Add a fact below.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.trailing, 8)
             .plainRow().listRowSeparator(.hidden)
-            let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
-            l {
-                TextField("Add something to remember", text: $new, prompt: Text("Add something to remember").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit((type.isAccessibilitySize ? 2 : 1)...4).focused($typing).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).card(typing ? Ink.text : Ink.edge).accessibilityLabel("Something to remember").submitLabel(.done).onSubmit(add)
-                Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(.trailing, 8)
-            .plainRow().listRowSeparator(.hidden, edges: .bottom)
-            if memories.isEmpty {
-                Text("Nothing remembered yet. Add a fact above, or Caboose will save what it learns.")
-                    .voice(.small, Ink.soft)
-                    .padding(.top, 4)
-                    .padding(.trailing, 8)
-                    .plainRow()
-                    .listRowSeparator(.hidden)
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    addField
+                    Button("Add", action: add).buttonStyle(OutlineButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.trailing, 8)
+                .plainRow().listRowSeparator(.hidden, edges: .bottom)
+            } else {
+                HStack(alignment: .center, spacing: 10) {
+                    addField
+                    Button("Add", action: add).buttonStyle(WordButton()).disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.trailing, 8)
+                .plainRow().listRowSeparator(.hidden, edges: .bottom)
             }
             ForEach(memories) { MemoryRow(memory: $0) }
             let payees = BillBook.payees(bills.compactMap { e in e.chat == nil ? nil : e.bill.map { (e, $0) } })
@@ -377,9 +461,30 @@ struct MemoryView: View {
                     ForEach(payees) { PayeeRow(payee: $0) }
                 } header: { PlainSectionHeader("Kept payees") }
             }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .center, spacing: 12) {
+                    Image(systemName: "lock").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Stored on this\u{00A0}phone").voice(.strong)
+                        Text(backupLine).voice(.small, Ink.soft)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    if !type.isAccessibilitySize {
+                        Button("Backup") { backup = true }.buttonStyle(WordButton())
+                    }
+                }
+                if type.isAccessibilitySize { Button("Backup") { backup = true }.buttonStyle(OutlineButton()).padding(.top, 10) }
+            }
+            .padding(14).card().contentShape(.rect).onTapGesture { backup = true }
+            .plainRow().listRowSeparator(.hidden)
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).grounded()
+        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
+        .sheet(isPresented: $backup) {
+            NavigationStack { BackupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { backup = false }.tint(Ink.text) } } }
+        }
+    }
+    private var addField: some View {
+        TextField("Add something to remember", text: $new, prompt: Text("Add something to remember").foregroundStyle(Ink.faint), axis: .vertical).voice(.body).lineLimit((type.isAccessibilitySize ? 2 : 1)...4).focused($typing).padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).card(typing ? Ink.text : Ink.edge).accessibilityLabel("Something to remember").submitLabel(.done).onSubmit(add)
     }
     private func add() {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -411,7 +516,7 @@ private struct MemoryRow: View {
     @Environment(AppModel.self) private var app
     var body: some View {
         HStack(spacing: 4) {
-            VStack(alignment: .leading, spacing: 3) { Text(memory.text).voice(.body); Text(memory.learned ? "Learned in a chat" : "Added by you").voice(.small, Ink.faint) }
+            VStack(alignment: .leading, spacing: 3) { Text(memory.text).voice(.body); Text((memory.learned ? "learned " : "you added ") + memory.created.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "en_GB")))).voice(.small, Ink.faint) }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityElement(children: .combine)
             Button("Forget", systemImage: "trash", action: forget).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.faint).target().accessibilityLabel("Forget: \(memory.text)")
         }

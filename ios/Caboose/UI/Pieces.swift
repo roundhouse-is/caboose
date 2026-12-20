@@ -89,17 +89,31 @@ struct OpenSettings: View {
 struct SearchBox: View {
     let label: String
     @Binding var words: String
-    @FocusState private var typing: Bool
+    var focus: FocusState<Bool>.Binding? = nil
+    @FocusState private var own: Bool
     @Environment(\.dynamicTypeSize) private var type
+    private var active: Bool { focus?.wrappedValue ?? own }
+    @ViewBuilder private var field: some View {
+        if let focus { TextField("", text: $words).voice(.body).focused(focus) }
+        else { TextField("", text: $words).voice(.body).focused($own) }
+    }
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.body).foregroundStyle(Ink.soft).accessibilityHidden(true)
-            TextField(label, text: $words, prompt: prompt(label, "Search", type)).voice(.body).focused($typing).submitLabel(.search).autocorrectionDisabled().accessibilityLabel(label).accessibilityAddTraits(.isSearchField)
-            if !words.isEmpty { Button("Clear", systemImage: "xmark") { words = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Ink.text).target() }
+            Image(systemName: "magnifyingglass").font(.system(size: 20)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+            ZStack(alignment: .leading) {
+                if words.isEmpty {
+                    // One placeholder at every size: it wraps at the largest text instead of changing its words.
+                    Text(label).voice(.body, Ink.faint).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(type.isAccessibilitySize ? 1 : 0.6).fixedSize(horizontal: false, vertical: type.isAccessibilitySize).allowsHitTesting(false)
+                }
+                field.submitLabel(.search).autocorrectionDisabled().accessibilityLabel(label).accessibilityAddTraits(.isSearchField)
+            }
+            if !words.isEmpty { Button("Clear", systemImage: "xmark") { words = "" }.labelStyle(.iconOnly).font(.system(size: 18, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Ink.text).target() }
         }
+        // The bar stays a bar: from here its words stop growing, so the whole placeholder fits in two lines.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.leading, 16).padding(.trailing, words.isEmpty ? 16 : 4).padding(.vertical, 2).frame(minHeight: 48)
-        .background(Ink.surface, in: .rect(cornerRadius: 24, style: .circular)).overlay { RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(typing ? Ink.text : Ink.edge, lineWidth: 2) }
-        .contentShape(.rect).onTapGesture { typing = true }
+        .background(Ink.surface, in: .rect(cornerRadius: 24, style: .circular)).overlay { RoundedRectangle(cornerRadius: 24, style: .circular).strokeBorder(active ? Ink.text : Ink.edge, lineWidth: 2) }
+        .contentShape(.rect).onTapGesture { if let focus { focus.wrappedValue = true } else { own = true } }
     }
 }
 

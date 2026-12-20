@@ -37,8 +37,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
 enum class Dest(val route: String, val label: String, val icon: ImageVector) {
-    Chat("chat", "Chat", Ic.Chat), Library("library", "Library", Ic.Library), Live("live", "Live", Ic.Mic),
-    Timetable("timetable", "Timetable", Ic.Clock), Tools("tools", "Tools", Ic.Tool),
+    Chat("chats", "Chats", Ic.Chat), Live("live", "Live", Ic.Mic), Timetable("timetable", "Timetable", Ic.Clock),
 }
 
 /** How the names in the bar are set. All have one size. [only]: the name of the open page alone is shown. */
@@ -74,7 +73,7 @@ fun NavBar(current: String, live: Boolean = true, timetableCount: Int = 0, timet
             // The words stand at the foot, right above the gesture area.
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(if (big) 66.dp else 60.dp)) {
                 tabs.forEach { d ->
-                    val on = d.route == current
+                    val on = d.route == current || (d == Dest.Chat && current == "chat")
                     val badge = if (d == Dest.Timetable) timetableCount else 0
                     val spoken = if (badge > 0) "${d.label}, $badge for today" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
                     val recent = d == Dest.Chat && onRecent != null

@@ -193,7 +193,7 @@ fun NavRail(current: String, live: Boolean, timetableCount: Int = 0, timetableOv
             Column(Modifier.width(Adaptive.RAIL_DP.dp).fillMaxHeight().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Dest.entries.filter { live || it != Dest.Live }.forEach { d ->
-                    val on = d.route == current
+                    val on = d.route == current || (d == Dest.Chat && current == "chat")
                     val badge = if (d == Dest.Timetable) timetableCount else 0
                     val spoken = if (badge > 0) "${d.label}, $badge for today" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
                     Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.clickable { onGo(d) }.padding(vertical = 6.dp),

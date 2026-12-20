@@ -578,6 +578,120 @@ enum Debug {
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
     static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
+    /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
+    static var shellSeed: String? { env["CABOOSE_SEED_SHELL"].flatMap { $0.isEmpty ? nil : $0 } }
+
+    @MainActor
+    static func seedShell(_ app: AppModel, router: Router) {
+        guard let mode = shellSeed else { return }
+        let url = env["CABOOSE_SERVER_URL"].flatMap { $0.isEmpty ? nil : $0 } ?? "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        let models = [ServerModel(id: "small-9b", tools: true), ServerModel(id: "speaks", kind: "speech")]
+        app.states.set(url, list: ModelList(models: models, url: url))
+        app.states.set(url, link: .ok)
+        app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: "small-9b")
+        app.settings.autoMode = false
+        app.settings.instructions = ""
+        app.settings.voice = ""
+        app.settings.phoneSpeaks = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        for f in app.store.everyFolder { ctx.delete(f) }
+        for m in (try? ctx.fetch(FetchDescriptor<Memory>())) ?? [] { ctx.delete(m) }
+        for d in (try? ctx.fetch(FetchDescriptor<Document>())) ?? [] { ctx.delete(d) }
+        let now = Date.now
+        router.path = []
+
+        switch mode {
+        case "home18", "home18empty", "home18many":
+            let chat = Chat(title: "Boiler service quote", system: "")
+            chat.created = now.addingTimeInterval(-600)
+            chat.changed = now.addingTimeInterval(-600)
+            ctx.insert(chat)
+            let question = Entry(order: 0, role: .user, text: "Is 240 fair for a yearly boiler service?")
+            let answer = Entry(order: 1, role: .assistant, text: "Quotes in your area mostly run from 180 to 260.")
+            answer.model = "small-9b"
+            ctx.insert(question); ctx.insert(answer)
+            question.chat = chat; answer.chat = chat
+            question.created = now.addingTimeInterval(-590); answer.created = now.addingTimeInterval(-580)
+            chat.unseen = true
+
+            let train = Chat(title: "Train to Leipzig", system: "")
+            train.created = now.addingTimeInterval(-86_400)
+            train.changed = now.addingTimeInterval(-86_400)
+            ctx.insert(train)
+            let trip = Entry(order: 0, role: .user, text: "Which train gets to Leipzig before noon?")
+            ctx.insert(trip); trip.chat = train; trip.created = now.addingTimeInterval(-86_400)
+
+            if mode != "home18empty" {
+                let memory = Memory(text: "The boiler service is each autumn", learned: true)
+                memory.created = now.addingTimeInterval(-1000)
+                ctx.insert(memory)
+
+                let doc = Document(name: "Boiler service report", about: "Yearly service and flue check", kind: DocKind.markdown)
+                doc.created = now.addingTimeInterval(-900); doc.changed = now.addingTimeInterval(-900)
+                ctx.insert(doc)
+                doc.chat = chat
+                _ = doc.add("# Boiler service report\n\nThe yearly service and flue check.", whole: true)
+            }
+            if mode == "home18many" {
+                for (i, fact) in ["Rent is due on the first of the month", "The car goes to the garage in March", "Shoe size is 43", "The spare key is with the neighbour"].enumerated() {
+                    let m = Memory(text: fact, learned: i % 2 == 0)
+                    m.created = now.addingTimeInterval(Double(-2000 - i * 3600))
+                    ctx.insert(m)
+                }
+                for (i, name) in ["Lease for the flat", "Garden plan", "Ferry timetable", "Car insurance letter"].enumerated() {
+                    let d = Document(name: name, about: "Kept from a chat", kind: DocKind.markdown)
+                    d.created = now.addingTimeInterval(Double(-5000 - i * 86_400)); d.changed = d.created
+                    ctx.insert(d)
+                    d.chat = chat
+                    _ = d.add("# \(name)\n\nKept for later.", whole: true)
+                }
+            }
+        case "settings17":
+            app.settings.voice = ""
+        case "folders19":
+            let chat = Chat(title: "Boiler service quote", system: "")
+            chat.created = now.addingTimeInterval(-600)
+            chat.changed = now.addingTimeInterval(-600)
+            ctx.insert(chat)
+            let today = Day(now, .current)
+            let names = ["Rent", "Boiler service", "Kitchen repair", "Leipzig trip", "Car service"]
+            let steps = ["Pay the rent", "Book the boiler check", "Order the kitchen tiles", "Book the Leipzig train", "Send the car to the garage"]
+            for i in 1...30 {
+                let name = i <= names.count ? names[i - 1] : "Matter \(String(format: "%02d", i))"
+                let f = Folder(name: name, at: now.addingTimeInterval(Double(-i * 60)))
+                f.state = .kept
+                f.checked = now
+                if i <= 5 {
+                    let due = today.plus(days: 12 - i).iso
+                    let entry = FolderEntry(id: f.numbered(), kind: .step, words: steps[i - 1], yours: true, due: due, quote: "Do it", mail: 0, at: now.addingTimeInterval(Double(-i * 60)))
+                    f.entries = [entry]
+                }
+                ctx.insert(f)
+                app.store.number(f)
+            }
+        case "chat4":
+            let chat = Chat(title: "Ferry to Example Island and the Long Crossing", system: "")
+            chat.created = now.addingTimeInterval(-120)
+            chat.changed = now.addingTimeInterval(-120)
+            chat.unseen = true
+            ctx.insert(chat)
+            let question = Entry(order: 0, role: .user, text: "When does the ferry leave?")
+            let answer = Entry(order: 1, role: .assistant, text: "At 9:15 and 16:40.")
+            answer.model = "small-9b"
+            ctx.insert(question); ctx.insert(answer)
+            question.chat = chat; answer.chat = chat
+            question.created = now.addingTimeInterval(-110); answer.created = now.addingTimeInterval(-100)
+        default:
+            break
+        }
+        try? ctx.save()
+    }
+
 
     /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
     @MainActor

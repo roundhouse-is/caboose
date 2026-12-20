@@ -65,7 +65,7 @@ struct ChatScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
-                ToolbarItem(placement: .principal) { Text(chat.empty ? "" : shownTitle).voice(.smallStrong).lineLimit(1).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
+                ToolbarItem(placement: .principal) { Text(chat.empty ? "" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
                 if chat.empty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button { router.setTemporary(!chat.temporary) } label: {
@@ -80,7 +80,7 @@ struct ChatScreen: View {
                     ToolbarItem(placement: .topBarTrailing) { Button("Chat menu", systemImage: "ellipsis.circle") { chatMenu = true }.tint(Ink.text) }
                 }
             }
-            .choices($chatMenu, "Chat") { chatMenuChoices }
+            .choices($chatMenu, chat.empty || shownTitle.isEmpty ? "Chat" : shownTitle) { chatMenuChoices }
             .sheet(item: $picture, content: opened)
             .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }

@@ -1,0 +1,100 @@
+package app.caboose.ui
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.data.*
+import app.caboose.share.ShareFiles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Every document, picture and attached file of the saved chats, pushed over Chats. */
+@Composable
+fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, onOpenChat: () -> Unit) {
+    val ctx = LocalContext.current
+    val dao = remember { AppDb.get(ctx).dao() }
+    val documents = remember { AppDb.get(ctx).documents() }
+    val scope = rememberCoroutineScope()
+    val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
+    val withFiles by remember { dao.withFiles() }.collectAsStateWithLifecycle(null)
+    val files by dao.files().collectAsStateWithLifecycle(emptyList())
+    val allPapers by remember { documents.items() }.collectAsStateWithLifecycle(null)
+    var leaving by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val snack = remember { SnackbarHostState() }
+    var view by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    var asked by remember { mutableStateOf<Pair<List<LibraryEntry>, List<String>>?>(null) }
+    var filing by remember { mutableStateOf<LibraryEntry?>(null) }
+    val titles = remember(saved) { saved.associate { it.id to it.title } }
+    var stored by remember { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(withFiles, files) {
+        val l = withFiles ?: return@LaunchedEffect
+        stored = withContext(Dispatchers.IO) { mediaItems(l, files, File(ctx.filesDir, "media").path) { File(it).length() }.filter { it.size > 0 } }
+    }
+    val entries = remember(allPapers, stored, leaving, titles) {
+        (allPapers.orEmpty().map { LibraryEntry(it, null, it.title) }.filter { it.doc!!.chat in titles } +
+            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) }).filter { it.key !in leaving }
+    }
+    val pictures = remember(entries) { entries.filter { it.picture }.sortedByDescending { it.at } }
+    fun go(p: Place) { chosen = null; view = null; chat.openAt(p); onOpenChat() }
+    fun remove(l: List<LibraryEntry>) = scope.launch {
+        val keys = l.map { it.key }.toSet()
+        leaving = leaving + keys; chosen = null
+        if (view in keys) view = null
+        var undo = false
+        try { undo = snack.offerUndo(ctx, LibraryWords.deleted(l)) }
+        finally { if (undo) leaving = leaving - keys else app.caboose.agent.ContextEngine.scope.launch { deleteEntries(ctx, l) } }
+    }
+    val act = LibraryActions(
+        open = { e ->
+            if (e.doc != null) onDocument(e.doc)
+            else if (e.key.startsWith("f") && !e.picture) uriOf(ctx, e.media!!.path)?.let { uri -> ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(uri, e.media.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true) }
+            else view = e.key
+        },
+        chat = ::go,
+        share = { l -> scope.launch {
+            val i = withContext(Dispatchers.IO) { shareEntries(ctx, l) }
+            if (i == null || !ShareFiles.start(ctx, i, true)) snack.showSnackbar("Could not share it.") else chosen = null
+        } },
+        delete = { l -> scope.launch {
+            val shown = l.filter { it.picture }.flatMap { documents.showing(it.media!!.path.substringAfterLast('/')) }.distinct().filter { n -> l.none { it.doc?.name == n } }
+            if (shown.isEmpty()) remove(l) else asked = l to shown
+        } },
+        choose = { e -> chosen = chosen.orEmpty().let { if (e.key in it) it - e.key else it + e.key } },
+        folder = { filing = it })
+    val current by rememberUpdatedState(entries.firstOrNull { it.key == view })
+    BackHandler(chosen != null) { chosen = null }
+    val choosing = chosen?.toSet()
+    Box(Modifier.fillMaxSize().background(C.bg)) {
+        Column(Modifier.fillMaxSize()) {
+            if (choosing != null) Box(Modifier.statusBarsPadding()) { ChoosingBar(entries, choosing, act, { chosen = entries.map { it.key } }) { chosen = null } }
+            else ScreenBar("Files", leading = { IconBtn(Ic.Back, "Back", onClick = { if (chosen != null) chosen = null else onBack() }) })
+            if (allPapers == null || stored == null) Spacer(Modifier.weight(1f))
+            else if (entries.isEmpty()) Empty("No documents or files yet", "Documents, pictures and files from your chats are kept here, on this phone.")
+            else LibraryFiles(entries, choosing, act, Modifier.weight(1f)) { chosen = emptyList() }
+        }
+        PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    }
+    asked?.let { (l, shown) ->
+        AlertDialog(onDismissRequest = { asked = null }, containerColor = C.surface, title = { Text("Delete it?", style = T.bold, color = C.text) },
+            text = { Text(LibraryWords.shown(l.count { it.picture }, shown), style = T.body, color = C.text) },
+            confirmButton = { TextAction("Delete") { asked = null; remove(l) } }, dismissButton = { TextAction("Keep", C.text2) { asked = null } })
+    }
+    filing?.let { e -> AddToFolderSheet(scope, { folderThing(ctx, e) }, { snack.showSnackbar(it) }) { filing = null } }
+    current?.let { e -> LibraryViewer(e, act, pictures) { view = null } }
+}

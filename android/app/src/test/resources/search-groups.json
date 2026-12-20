@@ -1,0 +1,206 @@
+{
+  "cases": [
+    {
+      "id": "word_in_chat_and_memory",
+      "query": "boiler",
+      "hits": {
+        "folders": [],
+        "chats": [
+          { "id": "c1", "name": "Boiler service quote", "line": "Is 240 fair for a boiler service?", "folder": "", "at": 20, "locked": false }
+        ],
+        "files": [],
+        "memory": [
+          { "id": "m1", "name": "Boiler service each autumn", "at": 10, "locked": false }
+        ],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "chats", "title": "Chats · 1", "count": 1, "rows": ["c1"] },
+          { "key": "memory", "title": "Memory · 1", "count": 1, "rows": ["m1"] }
+        ]
+      }
+    },
+    {
+      "id": "folder_name_also_names_its_chats",
+      "query": "leipzig",
+      "hits": {
+        "folders": [
+          { "id": "f1", "name": "Trip to Leipzig", "closed": false, "locked": false }
+        ],
+        "chats": [
+          { "id": "c1", "name": "Train to Leipzig", "line": "Which trains get me there?", "folder": "Trip to Leipzig", "at": 20, "locked": false },
+          { "id": "c2", "name": "Packing list", "line": "Warm coat", "folder": "Trip to Leipzig", "at": 10, "locked": false },
+          { "id": "c3", "name": "Pasta for six", "line": "How much pasta?", "folder": "", "at": 30, "locked": false }
+        ],
+        "files": [],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "folders", "title": "Folders · 1", "count": 1, "rows": ["f1"] },
+          { "key": "chats", "title": "Chats · 2", "count": 2, "rows": ["c1", "c2"] }
+        ]
+      }
+    },
+    {
+      "id": "file_and_document_with_same_word",
+      "query": "receipt",
+      "hits": {
+        "folders": [],
+        "chats": [],
+        "files": [
+          { "id": "p1", "name": "Receipt.pdf", "line": "Tax receipt for the repair", "at": 20, "locked": false },
+          { "id": "m9", "name": "receipt_photo.png", "line": "receipt on the table", "at": 10, "locked": false },
+          { "id": "f2", "name": "Train times.pdf", "line": "Sunday timetable", "at": 30, "locked": false }
+        ],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "files", "title": "Files · 2", "count": 2, "rows": ["p1", "m9"] }
+        ]
+      }
+    },
+    {
+      "id": "nothing_found_without_similar",
+      "query": "zzz",
+      "hits": {
+        "folders": [],
+        "chats": [
+          { "id": "c1", "name": "Boiler service quote", "line": "Fair price?", "folder": "", "at": 20, "locked": false }
+        ],
+        "files": [],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": []
+      }
+    },
+    {
+      "id": "nothing_found_with_similar",
+      "query": "zzz",
+      "hits": {
+        "folders": [],
+        "chats": [],
+        "files": [],
+        "memory": [],
+        "similar": [
+          { "id": "s1", "name": "Heating", "line": "Boiler service and repair" }
+        ]
+      },
+      "expect": {
+        "groups": [
+          { "key": "similar", "title": "Similar", "count": 1, "rows": ["s1"] }
+        ]
+      }
+    },
+    {
+      "id": "locked_health_folder",
+      "query": "health",
+      "hits": {
+        "folders": [
+          { "id": "fh", "name": "Your health", "closed": false, "locked": true }
+        ],
+        "chats": [
+          { "id": "c1", "name": "Health check", "line": "Results from the health practice", "folder": "Your health", "at": 20, "locked": true }
+        ],
+        "files": [
+          { "id": "x1", "name": "health report.pdf", "line": "health papers", "at": 20, "locked": true }
+        ],
+        "memory": [
+          { "id": "m1", "name": "Health insurance number", "at": 20, "locked": true }
+        ],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "folders", "title": "Folders · 1", "count": 1, "rows": ["fh"] }
+        ]
+      }
+    },
+    {
+      "id": "two_letters",
+      "query": "tr",
+      "hits": {
+        "folders": [],
+        "chats": [
+          { "id": "c1", "name": "Train to Leipzig", "line": "", "folder": "", "at": 20, "locked": false },
+          { "id": "c2", "name": "Pasta for six", "line": "", "folder": "", "at": 10, "locked": false }
+        ],
+        "files": [],
+        "memory": [
+          { "id": "m1", "name": "Trip to the coast", "at": 10, "locked": false }
+        ],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "chats", "title": "Chats · 1", "count": 1, "rows": ["c1"] },
+          { "key": "memory", "title": "Memory · 1", "count": 1, "rows": ["m1"] }
+        ]
+      }
+    },
+    {
+      "id": "one_letter",
+      "query": "t",
+      "hits": {
+        "folders": [],
+        "chats": [
+          { "id": "c1", "name": "Train to Leipzig", "line": "", "folder": "", "at": 20, "locked": false }
+        ],
+        "files": [],
+        "memory": [
+          { "id": "m1", "name": "Trip to the coast", "at": 10, "locked": false }
+        ],
+        "similar": []
+      },
+      "expect": {
+        "groups": []
+      }
+    },
+    {
+      "id": "five_chats_show_three_with_the_count",
+      "query": "plan",
+      "hits": {
+        "folders": [],
+        "chats": [
+          { "id": "c1", "name": "Plan a trip", "line": "", "folder": "", "at": 50, "locked": false },
+          { "id": "c2", "name": "Plan the week", "line": "", "folder": "", "at": 40, "locked": false },
+          { "id": "c3", "name": "Plan dinner", "line": "", "folder": "", "at": 30, "locked": false },
+          { "id": "c4", "name": "Garden plan", "line": "", "folder": "", "at": 20, "locked": false },
+          { "id": "c5", "name": "Plan b", "line": "", "folder": "", "at": 10, "locked": false }
+        ],
+        "files": [],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "chats", "title": "Chats · 5", "count": 5, "rows": ["c1", "c2", "c3"] }
+        ]
+      }
+    },
+    {
+      "id": "closed_folder_found",
+      "query": "leipzig",
+      "hits": {
+        "folders": [
+          { "id": "f2", "name": "Trip to Leipzig", "closed": true, "locked": false }
+        ],
+        "chats": [],
+        "files": [],
+        "memory": [],
+        "similar": []
+      },
+      "expect": {
+        "groups": [
+          { "key": "folders", "title": "Folders · 1", "count": 1, "rows": ["f2"] }
+        ]
+      }
+    }
+  ]
+}

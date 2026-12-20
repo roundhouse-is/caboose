@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.Meaning
 import app.caboose.data.*
 import app.caboose.agent.ExplainChats
+import app.caboose.folders.HealthChats
 import app.caboose.folders.HealthWords
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderChats
@@ -63,6 +64,7 @@ import app.caboose.turns.Turns
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.io.File
 
 private const val SEARCH_PAUSE_MS = 600L
 
@@ -121,9 +123,9 @@ internal fun ChatRow(
                         Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     val textLine = when {
+                        match.isNotBlank() -> match
                         writing -> "Writing an answer"
                         unseen -> "An answer is ready"
-                        match.isNotBlank() -> match
                         else -> listOf(whenLabel(c.updatedAt), subtitle).filter { it.isNotBlank() }.joinToString(" · ")
                     }
                     val strong = C.text
@@ -180,7 +182,7 @@ internal fun TemporaryChatRow(writing: Boolean, marked: Boolean = false, modifie
     }
 }
 
-/** The list of chats that is the root of the Chat tab. */
+/** The one home: search, Memory, Files, folders and chats. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatsScreen(
@@ -192,6 +194,9 @@ fun ChatsScreen(
     onOpenTemporary: () -> Unit,
     onNewChat: () -> Unit,
     onDocument: (DocItem) -> Unit,
+    onOpenMemory: () -> Unit = {},
+    onOpenFiles: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val dao = remember { AppDb.get(ctx).dao() }
@@ -199,6 +204,7 @@ fun ChatsScreen(
     val scope = rememberCoroutineScope()
     val saved by dao.conversations().collectAsStateWithLifecycle(emptyList())
     val folders by remember { FolderDesk.dao(ctx).shelf() }.collectAsStateWithLifecycle(emptyList())
+    val mems by dao.memories().collectAsStateWithLifecycle(emptyList())
     var going by remember { mutableStateOf<Set<String>>(emptySet()) }
     val convs = remember(saved, going) { saved.filter { it.id !in going } }
     val answers by remember { dao.lastAnswers() }.collectAsStateWithLifecycle(emptyList())
@@ -221,6 +227,19 @@ fun ChatsScreen(
     var hits by remember { mutableStateOf<Set<String>>(emptySet()) }
     var matchLines by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val allPapers by remember { documents.items() }.collectAsStateWithLifecycle(null)
+    val withFiles by remember { dao.withFiles() }.collectAsStateWithLifecycle(null)
+    val files by dao.files().collectAsStateWithLifecycle(emptyList())
+    var stored by remember { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(withFiles, files) {
+        val l = withFiles ?: return@LaunchedEffect
+        stored = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { mediaItems(l, files, File(ctx.filesDir, "media").path) { File(it).length() }.filter { it.size > 0 } }
+    }
+    val titles = remember(convs) { convs.associate { it.id to it.title } }
+    val entries = remember(allPapers, stored, titles) {
+        (allPapers.orEmpty().map { LibraryEntry(it, null, it.title) }.filter { it.doc!!.chat in titles } +
+            stored.orEmpty().filter { it.chat.isEmpty() || it.chat in titles }.map { LibraryEntry(null, it, titles[it.chat].orEmpty()) })
+    }
+    val media = remember(entries) { entries.mapNotNull { it.media } }
     var paperHits by remember { mutableStateOf<List<DocHit>>(emptyList()) }
     val searching = q.trim().length >= 2
     LaunchedEffect(q, focusSearch) { if (focusSearch > 0 && q.isEmpty()) runCatching { find.requestFocus() } }
@@ -237,9 +256,38 @@ fun ChatsScreen(
     var near by remember { mutableStateOf<Meaning.Near?>(null) }
     LaunchedEffect(q) { near = null; if (searching) { delay(SEARCH_PAUSE_MS); near = Meaning.near(AppDb.get(ctx).meanings(), Prefs.get(ctx).value, q.trim()) } }
     val foundPapers = remember(q, allPapers, paperHits) { searchDocuments(q, allPapers.orEmpty(), paperHits) }
-    val found = remember(q, convs, hits, folderNames) { search(q, convs, hits, emptyList(), emptyList(), folderNames) }
-    val foundFolders = remember(q, folders, searching) { if (searching) folders.filter { it.shown.contains(q.trim(), true) || it.name.contains(q.trim(), true) } else emptyList() }
+    val found = remember(q, convs, hits, mems, media, folderNames) { search(q, convs, hits, mems, media, folderNames) }
+    val storedLocked = remember(q, folders, lockRevision) {
+        val shut = AppLock.applies(ctx) && AppLock.shut(ctx)
+        if (!shut) emptySet() else folders.filter { it.kind == Folder.HEALTH }.map { it.id }.toSet()
+    }
+    val lockedChats = remember(convs, storedLocked) { if (storedLocked.isEmpty()) emptySet() else convs.filter { HealthChats.folderId(ctx, it.id) in storedLocked }.map { it.id }.toSet() }
     val alikeChats = remember(near, convs, found) { val by = convs.associateBy { it.id }; similar(near?.chats.orEmpty(), by.keys, found.chats.map { it.id }).map(by::getValue) }
+    val alikeMems = remember(near, mems, found) { val by = mems.associateBy { "m${it.id}" }; similar(near?.memories.orEmpty(), by.keys, found.memories.map { "m${it.id}" }).map(by::getValue) }
+    val alikeEntries = remember(near, entries, found, foundPapers) { val by = entries.associateBy { it.key }; similar(near?.entries.orEmpty(), by.keys, found.media.map { it.key } + foundPapers.map { "p${it.first.id}" }).map(by::getValue) }
+    val foundHits = remember(q, convs, folders, mems, media, entries, folderNames, lockedChats, storedLocked, foundPapers, alikeChats, alikeMems, alikeEntries, matchLines) {
+        if (!searching) FoundHits() else {
+            val docLines = foundPapers.associate { it.first.id to it.second }
+            FoundHits(
+                folders = folders.map { FoundHit("f${it.id}", it.shown, closed = it.state == Folder.CLOSED, locked = it.id in storedLocked) },
+                chats = convs.map { FoundHit(it.id, chatShownTitle(ctx, it), line = matchLines[it.id].orEmpty(), folder = folderNames[it.id].orEmpty(), at = it.updatedAt, locked = it.id in lockedChats) },
+                files = allPapers.orEmpty().filter { it.chat in titles }.map { FoundHit("p${it.id}", it.name, line = docLines[it.id] ?: it.about, at = it.updatedAt, locked = it.chat in lockedChats) } +
+                    entries.filter { it.media != null }.map { FoundHit(it.key, it.name, line = it.media!!.caption, at = it.at, locked = it.media!!.chat in lockedChats) },
+                memory = mems.map { FoundHit("m${it.id}", it.text, at = it.createdAt) },
+                similar = alikeChats.map { FoundHit(it.id, chatShownTitle(ctx, it), line = answerText[it.id].orEmpty(), at = it.updatedAt) } +
+                    alikeMems.map { FoundHit("m${it.id}", it.text, at = it.createdAt) } +
+                    alikeEntries.map { FoundHit(it.key, it.name, line = it.doc?.about ?: it.media?.caption.orEmpty(), at = it.at) },
+            )
+        }
+    }
+    val groups = remember(q, foundHits) { Found.groups(q, foundHits) }
+    var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(q) { expanded = emptySet() }
+    val folderById = remember(folders) { folders.associateBy { "f${it.id}" } }
+    val docById = remember(allPapers) { allPapers.orEmpty().associateBy { "p${it.id}" } }
+    val entryByKey = remember(entries) { entries.associateBy { it.key } }
+    val convById = remember(convs) { convs.associateBy { it.id } }
+    val memById = remember(mems) { mems.associateBy { "m${it.id}" } }
     val tracks = remember { chat.tracks() }
 
     fun remove(c: Conversation) = scope.launch {
@@ -248,15 +296,18 @@ fun ChatsScreen(
         try { undo = snack.offerUndo(ctx, DocWords.deleted(chatShownTitle(ctx, c), documents.count(c.id))) }
         finally { if (undo) going = going - c.id else chat.deleteChat(c.id) }
     }
+    @Composable fun mem(m: Memory) = MemoryRow(m, { scope.launch { dao.update(m.copy(pinned = !m.pinned)) } },
+        { scope.launch { dao.deleteMemory(m.id); if (snack.offerUndo(ctx, "Forgot: " + app.caboose.agent.shorten(m.text, 40))) dao.insert(m) } },
+        { t -> scope.launch { dao.update(m.copy(text = t)) } })
 
-    @Composable fun row(c: Conversation) = ChatRow(
+    @Composable fun row(c: Conversation, match: String = matchLines[c.id].orEmpty()) = ChatRow(
         c = c,
         subtitle = answerText[c.id].orEmpty(),
         folderName = folderNames[c.id].orEmpty(),
         writing = c.id in writingIds,
         unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id]),
         marked = c.id == markedId,
-        match = matchLines[c.id].orEmpty(),
+        match = match,
         query = q.trim(),
         onOpen = { chat.open(c.id); onOpenChat(c.id) },
         onPin = { scope.launch { dao.setPinned(c.id, !c.pinned) } },
@@ -267,7 +318,7 @@ fun ChatsScreen(
     // The marked row takes focus after the list has laid it out. A chat just left may sit outside the first screen.
     LaunchedEffect(markedId, convs, tempActive, found.chats) {
         if (markedId == null || searching) return@LaunchedEffect
-        var at = 1
+        var at = 3
         var found = false
         if (tempActive) { if (markedId == tempConvId) found = true else at++ }
         var last = ""
@@ -292,41 +343,58 @@ fun ChatsScreen(
     Box(Modifier.fillMaxSize().background(C.bg).then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
         Column(Modifier.fillMaxSize()) {
             if (!squeezed) ScreenBar("Chats", actions = {
-                OutlineButton("New chat", Modifier.padding(end = 8.dp), spoken = "New chat", onClick = onNewChat)
+                OutlineButton("New chat", Modifier.padding(end = 4.dp), spoken = "New chat", onClick = onNewChat)
+                IconBtn(Ic.Gear, "Settings", onClick = onSettings)
             })
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchField(q, "Search chats", Modifier.focusRequester(find)) { q = it }
+                SearchField(q, "Search chats, files, memory", Modifier.focusRequester(find), spoken = "Search chats, folders, files and memory") { q = it }
             }
             if (searching) {
-                val none = found.chats.isEmpty() && foundPapers.isEmpty() && foundFolders.isEmpty(); val alike = alikeChats.isNotEmpty()
-                if (none && !alike) Empty("Nothing matches", "Try other words.")
+                val alike = groups.any { it.key == "similar" }
+                if (groups.isEmpty()) Empty("Nothing found for \"${q.trim()}\"", "Try other words.")
                 else Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (foundPapers.isNotEmpty()) {
-                        Section("Documents · ${foundPapers.size}")
-                        foundPapers.forEach { (d, nearText) -> key("p${d.id}") {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = "Open document") { onDocument(d) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Doc), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
-                                Column(Modifier.padding(start = 12.dp)) {
-                                    Text(d.name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(nearText.ifBlank { d.title + " · " + whenLabel(d.updatedAt) }, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
+                    groups.forEachIndexed { gi, g ->
+                        Section(g.title, modifier = Modifier.padding(top = if (gi == 0) 0.dp else 8.dp))
+                        if (g.key == "similar" && groups.size == 1) Text("Nothing has these words. This comes closest.", style = T.body, color = C.text2)
+                        val rows = if (g.key in expanded) g.all else g.rows
+                        rows.forEach { h ->
+                            key("${g.key}:${h.id}") {
+                                when (g.key) {
+                                    "folders" -> folderById[h.id]?.let { FolderSearchRow(it) }
+                                    "chats" -> convById[h.id]?.let { c -> row(c, h.line) }
+                                    "files" -> entryByKey[h.id]?.let { e ->
+                                        FileSearchRow(e, h.line) {
+                                            if (e.doc != null) onDocument(e.doc)
+                                            else e.place?.let { p -> chat.openAt(p); onOpenChat(p.chat) }
+                                        }
+                                    }
+                                    "memory" -> memById[h.id]?.let { mem(it) }
+                                    else -> {
+                                        val c = convById[h.id]; val m = memById[h.id]; val e = entryByKey[h.id]
+                                        when {
+                                            c != null -> row(c, h.line)
+                                            m != null -> mem(m)
+                                            e != null -> FileSearchRow(e, h.line) {
+                                                if (e.doc != null) onDocument(e.doc)
+                                                else e.place?.let { p -> chat.openAt(p); onOpenChat(p.chat) }
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Rule()
-                        } }
-                    }
-                    if (foundFolders.isNotEmpty()) { Section("Folders · ${foundFolders.size}", modifier = if (foundPapers.isEmpty()) Modifier else Modifier.padding(top = 8.dp)); foundFolders.forEach { f -> key("folder${f.id}") { FolderSearchRow(f) } } }
-                    if (found.chats.isNotEmpty()) {
-                        Section("Chats · ${found.chats.size}", modifier = if (foundPapers.isEmpty() && foundFolders.isEmpty()) Modifier else Modifier.padding(top = 8.dp))
-                        found.chats.forEach { key(it.id) { row(it) } }
-                    }
-                    if (alike) {
-                        Section("Similar", modifier = if (none) Modifier else Modifier.padding(top = 8.dp))
-                        if (none) Text("Nothing has these words. This comes closest.", style = T.body, color = C.text2)
-                        alikeChats.forEach { key(it.id) { row(it) } }
+                        }
+                        if (g.all.size > Found.SHOWN) TextAction(if (g.key in expanded) "Show less" else "Show all ${g.count}", C.text) { expanded = if (g.key in expanded) expanded - g.key else expanded + g.key }
                     }
                     Spacer(Modifier.height(16.dp))
                 }
-            } else LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 24.dp)) {
+            } else Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 32.dp)) {
+                item("ways") {
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        WayRow("Memory", if (mems.isEmpty()) "None yet" else "${mems.size} saved", onOpenMemory)
+                        Rule()
+                        WayRow("Files", if (entries.isEmpty()) "None yet" else "${entries.size} kept", onOpenFiles)
+                    }
+                }
                 item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(Modifier.padding(bottom = 8.dp), snack) }
                 if (tempActive) item("temp") {
                     Box(Modifier.padding(bottom = 8.dp)) {
@@ -360,9 +428,34 @@ fun ChatsScreen(
                     }
                 }
             }
+            // A row that runs under the bottom bar fades out instead of being cut at its edge.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(16.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, C.bg))))
+            }
         }
         PassingMessage(snack, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     }
+}
+
+@Composable
+private fun WayRow(name: String, value: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (name == "Memory") Ic.Library else Ic.Doc), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
+        Text(name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+        Text(value, style = T.small, color = C.text2)
+    }
+}
+
+@Composable
+private fun FileSearchRow(e: LibraryEntry, line: String, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClickLabel = "Open file", onClick = onOpen).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(e.icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text), modifier = Modifier.size(iconSize()))
+        Column(Modifier.weight(1f)) {
+            Text(e.name, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val l = line.ifBlank { e.doc?.about ?: e.media?.caption.orEmpty() }
+            if (l.isNotBlank()) Text(l, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Rule()
 }
 
 @Composable

@@ -181,6 +181,7 @@ final class EverydayTests: ScreenTest {
         XCTAssert(field.waitForExistence(timeout: patience))
         XCTAssertGreaterThan(field.frame.height, 30, "the words grow with the text")
         field.tap(); field.typeText("brass")
+        seen("Chats · 1")
         XCTAssert(app.staticTexts["Which lamps?"].waitForExistence(timeout: patience))
         XCTAssert(app.staticTexts["When does it open?"].waitForNonExistence(timeout: 5))
         XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY)

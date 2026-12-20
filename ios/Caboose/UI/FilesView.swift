@@ -26,7 +26,7 @@ struct FilesView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
         }
-        .grounded()
+        .groundedFlush()
         .navigationTitle("Files").toolbarTitleDisplayMode(.inline).toolbar { bar(papers + files + drawn) }.navigationBarBackButtonHidden(desk.chosen != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { together(papers + files + drawn) }
         .undoes().files(desk)
@@ -187,7 +187,7 @@ struct FileRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(file.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
                         if let line = near ?? (file.line.isBlank ? nil : file.line) { Text(line).voice(.small, Ink.soft).lineLimit(4) }
-                        Text(file.from).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true)
+                        Text(file.from.replacingOccurrences(of: #"(\d{1,2}) ([A-Za-z]{3}) (\d{4})"#, with: "$1\u{00A0}$2\u{00A0}$3", options: .regularExpression)).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }

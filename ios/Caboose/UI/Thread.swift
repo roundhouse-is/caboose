@@ -314,7 +314,7 @@ struct EntryView: View {
                 if set.count > 1 { grid(set) } else { picture("Picture") { PictureView(store: chat.store, file: $0, label: entry.text) } }
                 Text(entry.text).voice(.small, Ink.faint).lineLimit(2)
                 madeLine
-                if !entry.foot.isEmpty { Text(entry.foot).voice(.monoSmall, Ink.faint) }
+                if !entry.foot.isEmpty { Text(entry.foot).voice(.small, Ink.faint) }
                 HStack(spacing: 0) {
                     if newest, !chat.busy { icon("Draw again", "arrow.clockwise") { chat.regenerate() } }
                     more
@@ -424,7 +424,7 @@ struct EntryView: View {
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
             if chat.unsearched(entry) { Text(SearchCheck.note).voice(.small, Ink.soft) }
-            if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.monoSmall, Ink.faint) }
+            if !entry.foot.isEmpty, !entry.text.isEmpty || entry.cost != nil { Text(entry.foot).voice(.small, Ink.faint) }
             if !entry.text.isEmpty {
                 HStack(spacing: 0) {
                     CopyButton(text: PastChats.plain(entry.text))

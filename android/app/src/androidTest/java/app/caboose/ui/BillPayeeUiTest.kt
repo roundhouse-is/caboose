@@ -141,7 +141,7 @@ class BillPayeeUiTest {
     @Test fun aKeptPayeeCanBeRemovedInLibrary() {
         runBlocking { dao.insert(row(payee, de, now)); dao.insert(row("Stadtwerke", other, now - 1_000)) }
         val vm = ChatVm(app, SavedStateHandle())
-        page.setContent { CabooseTheme("light") { LibraryScreen(vm, null, {}, {}, {}) } }
+        page.setContent { CabooseTheme("light") { MemoryPage(onBack = {}, onBackup = {}) } }
         page.waitUntil(5_000) { page.onAllNodesWithText("KEPT PAYEES · 2").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("Forget payee: Musterstrom").performScrollTo().performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Musterstrom").fetchSemanticsNodes().isEmpty() }
@@ -171,7 +171,7 @@ class BillPayeeUiTest {
                             BillCardRow(m, desk, prefs, false)
                             Text("", style = T.small)
                         }
-                        else -> LibraryScreen(vm, null, {}, {}, {})
+                        else -> MemoryPage(onBack = {}, onBackup = {})
                     }
                 }
             }

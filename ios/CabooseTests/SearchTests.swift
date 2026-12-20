@@ -100,6 +100,31 @@ import Testing
         #expect(Web.appAgent.hasPrefix("Caboose/") && Web.appAgent.contains("(iPhone app;") && !Web.appAgent.contains("Mozilla"))
         #expect(Web.wikiLanguage("de", phone: "en") == "de" && Web.wikiLanguage("", phone: "fr-FR") == "fr" && Web.wikiLanguage("en-US", phone: "de") == "en")
     }
+    @Test func searchGroupsFollowTheSharedCases() throws {
+        final class Here {}
+        let url = try #require(Bundle(for: Here.self).url(forResource: "search-groups", withExtension: "json"))
+        struct Doc: Decodable {
+            struct Case: Decodable {
+                struct Expect: Decodable {
+                    struct Group: Decodable { let key: String; let title: String; let count: Int; let rows: [String] }
+                    let groups: [Group]
+                }
+                let id: String; let query: String; let hits: FoundHits; let expect: Expect
+            }
+            let cases: [Case]
+        }
+        let doc = try JSONDecoder().decode(Doc.self, from: Data(contentsOf: url))
+        for c in doc.cases {
+            let got = Found.groups(query: c.query, hits: c.hits)
+            #expect(got.map(\.key) == c.expect.groups.map(\.key), "\(c.id): keys")
+            for (i, want) in c.expect.groups.enumerated() {
+                #expect(got[i].title == want.title, "\(c.id): title \(i)")
+                #expect(got[i].count == want.count, "\(c.id): count \(i)")
+                #expect(got[i].rows.map(\.id) == want.rows, "\(c.id): rows \(i)")
+            }
+        }
+    }
+
     @Test func theIPhoneRestsAfterARefusalLikeAndroid() {
         var now = Date(timeIntervalSince1970: 0)
         let r = Web.Rest { now }

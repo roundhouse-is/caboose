@@ -73,3 +73,4 @@ Entries from December 2026.
 - [Your bills, and folders made from blocks](19-bills-folder.md)
 - [The owner's answers to open questions](20-owner-answers.md)
 - [Showing a mail in a folder](20-mail-view.md)
+- [One search and one home on both phones](20-ux-shell-slice-18.md)

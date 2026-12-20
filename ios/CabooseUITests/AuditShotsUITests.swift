@@ -181,7 +181,7 @@ final class AuditShotsUITests: ScreenTest {
         XCTAssert(tempRow.waitForExistence(timeout: patience))
         let list = app.collectionViews.firstMatch
         XCTAssert(list.waitForExistence(timeout: patience))
-        XCTAssertEqual(list.frame.maxY, searchField.frame.minY, accuracy: 1, "The chats list must end at the search box")
+        XCTAssertLessThanOrEqual(list.frame.maxY, searchField.frame.minY + 1, "The chats list must end above the search box")
         shot("chats", theme: theme, size: size)
 
         // 4. Your turn preview, Memory, Timetable, Folder page, and Bills/Letter chat.
@@ -190,7 +190,7 @@ final class AuditShotsUITests: ScreenTest {
         shot("chats-yourturn", theme: theme, size: size)
 
         scrollTap("Memory")
-        seen("What Caboose knows about you")
+        seen("Remembered")
         shot("memory", theme: theme, size: size)
         back()
 

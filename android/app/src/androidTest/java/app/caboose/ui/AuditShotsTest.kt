@@ -407,6 +407,8 @@ class AuditShotsTest {
                 Prefs.get(ctx).update { it.choose(ModelJob.Chat, "model-1") }
                 GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "45 models")
                 if (!big) waitTab("Live")
+                waitText("CHATS")
+                clickText("New chat")
                 waitText("What are we working on?")
                 shot("chat-empty-$tag")
 
@@ -424,7 +426,7 @@ class AuditShotsTest {
                 waitNoDesc("Back to chats")
                 shot("chats-$tag")
 
-                tabNodes("Chat").onFirst().performTouchInput { longClick() }
+                tabNodes("Chats").onFirst().performTouchInput { longClick() }
                 waitText("RECENT CHATS")
                 shot("recent-chats-$tag")
                 clickText("All chats")
@@ -455,13 +457,17 @@ class AuditShotsTest {
                 waitText("CHATS")
                 waitNoDesc("Back to chats")
 
-                clickTab("Library")
-                waitText("What Caboose remembers", substring = true)
+                clickText("Memory")
+                waitText("Remembered", substring = true)
                 waitNoText("CHATS")
-                shot("library-$tag")
+                shot("memory-$tag")
+                clickDesc("Back")
+                waitText("CHATS")
                 clickText("Files")
                 waitText("DOCUMENTS", substring = true)
-                shot("library-files-$tag")
+                shot("files-$tag")
+                clickDesc("Back")
+                waitText("CHATS")
 
                 clickTab("Timetable")
                 waitText("YOUR TURN")
@@ -472,21 +478,19 @@ class AuditShotsTest {
                 dragList(up = true)
                 shot("timetable-$tag")
 
-                clickTab("Tools")
+                clickTab("Chats")
+                waitText("CHATS")
+                clickDesc("Settings")
+                waitText("SETTINGS")
+                waitNoText("CHATS")
+                shot("settings-$tag")
+                clickText("Tools")
                 waitText("Other services", substring = true)
-                waitNoText("TIMETABLE")
+                waitNoText("SETTINGS")
                 waitDesc("Roundhouse", substring = true)
                 shot("connections-$tag")
                 scrollToText("WHAT CABOOSE MAY DO")
                 shot("tools-$tag")
-
-                clickDesc("Settings")
-                waitText("SETTINGS")
-                waitNoText("WHAT CABOOSE MAY DO")
-                shot("settings-$tag")
-                clickDesc("Back")
-                waitText("Other services", substring = true)
-                waitNoText("SETTINGS")
 
                 GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "45 models")
                 clickTab("Live")

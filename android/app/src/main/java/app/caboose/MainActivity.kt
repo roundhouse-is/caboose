@@ -345,6 +345,7 @@ class MainActivity : ComponentActivity() {
                     val sidebar = win.nav == NavKind.Sidebar
                     val goChat = { ChatNav.goChat(nav) }
                     val goChatsList = { focus: Boolean -> ChatNav.toChatList(nav); if (focus) chatSearchFocus.value += 1 }
+                    val goTools = { nav.navigate("tools") { launchSingleTop = true } }
                     val backFromChat = { if (!nav.popBackStack()) goChatsList(false); Unit }
                     val noticeChat = { ChatNav.noticeChat(nav) }
                     val talk = { live.about(chat.talkHere()); nav.navigate("live") { launchSingleTop = true } }
@@ -354,7 +355,7 @@ class MainActivity : ComponentActivity() {
                                 live.about(null)
                                 if (sidebar) { if (route != "live") nav.navigate("live") { launchSingleTop = true } } else ChatNav.toTab(nav, "live")
                             }
-                            Dest.Chat -> if (sidebar) { if (route != ChatNav.CHAT) goChat() } else ChatNav.toChatTab(nav)
+                            Dest.Chat -> if (sidebar) { if (route != ChatNav.CHATS) ChatNav.toChatList(nav) } else ChatNav.toChatList(nav)
                             else -> ChatNav.toTab(nav, d.route)
                         }
                     }
@@ -373,25 +374,25 @@ class MainActivity : ComponentActivity() {
                     val panel = rememberSaveable(saver = PanelState.Saver) { PanelState() }
                     var settingsAt by rememberSaveable { mutableStateOf("") }
                     val goSettings = { at: String -> settingsAt = at; nav.navigate("settings") { launchSingleTop = true } }
-                    val goConnections = { target: String -> Links.wanted.value = Place.Connections(target); goDest(Dest.Tools) }
+                    val goConnections = { target: String -> Links.wanted.value = Place.Connections(target); goTools() }
                     val openSelfHelp = { screen: String ->
                         when {
                             screen.startsWith("server:") -> nav.navigate("server/${screen.removePrefix("server:")}") { launchSingleTop = true }
                             screen == "models" -> goSettings("Models")
                             screen == "search" -> goConnections("search")
                             screen.startsWith("services") -> goConnections("")
-                            screen.startsWith("mail:") -> { val id = screen.removePrefix("mail:"); if (id.isNotEmpty()) Links.wanted.value = Place.Mail(id); goDest(Dest.Tools) }
+                            screen.startsWith("mail:") -> { val id = screen.removePrefix("mail:"); if (id.isNotEmpty()) Links.wanted.value = Place.Mail(id); goTools() }
                             screen == "memory" -> goConnections("mem")
                             screen.startsWith("run:") || screen == "timetable" -> goDest(Dest.Timetable)
                             screen == "phone" -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
-                            screen == "tools" -> goDest(Dest.Tools)
+                            screen == "tools" -> goTools()
                         }
                         Unit
                     }
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
-                            when (p) { is Place.Chat -> { chat.openSaved(p.id); noticeChat(); Links.wanted.value = null }; is Place.Mail -> goDest(Dest.Tools)
-                                is Place.Connections -> goDest(Dest.Tools)
+                            when (p) { is Place.Chat -> { chat.openSaved(p.id); noticeChat(); Links.wanted.value = null }; is Place.Mail -> goTools()
+                                is Place.Connections -> goTools()
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
                                 is Place.Folder -> { Links.wanted.value = null; ChatNav.openFolder(nav, p.id, p.at) }
                                 is Place.Page -> { Links.wanted.value = null
@@ -492,13 +493,13 @@ class MainActivity : ComponentActivity() {
                             }
                             searchSpikeState.value = mode == "kagi_spike"
                             Links.wanted.value = Place.Connections("search")
-                            goDest(Dest.Tools)
+                            goTools()
                         }
                     } }
                     connSeed?.let { seedKind -> LaunchedEffect(seedKind, connScreen) {
                         ConnSeed.apply(this@MainActivity, seedKind, chat)
                         when (connScreen) {
-                            "tools" -> goDest(Dest.Tools)
+                            "tools" -> goTools()
                             "settings" -> goSettings("")
                             "settings_suggestions" -> goSettings("Suggestions")
                             "chat" -> goChat()
@@ -506,9 +507,9 @@ class MainActivity : ComponentActivity() {
                     } }
                     calendarScreen?.let { dest -> LaunchedEffect(dest) {
                         when (dest) {
-                            "account" -> { Links.wanted.value = Place.Mail(CalendarSeed.accountId); goDest(Dest.Tools) }
+                            "account" -> { Links.wanted.value = Place.Mail(CalendarSeed.accountId); goTools() }
                             "timetable" -> goDest(Dest.Timetable)
-                            else -> goDest(Dest.Tools)
+                            else -> goTools()
                         }
                     } }
                     CabooseNavHost(nav, startDestination = if (sidebar) ChatNav.CHAT else ChatNav.CHATS, modifier = Modifier.weight(1f)) {
@@ -517,22 +518,19 @@ class MainActivity : ComponentActivity() {
                                 onOpenChat = { goChat() },
                                 onOpenTemporary = { goChat() },
                                 onNewChat = newChat,
-                                onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); goChat() }) }
+                                onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); goChat() },
+                                onOpenMemory = { nav.navigate("memory") { launchSingleTop = true } },
+                                onOpenFiles = { nav.navigate("files") { launchSingleTop = true } },
+                                onSettings = { watchSelfHelp(null); goSettings("") }) }
                         }
                         composable(ChatNav.CHAT) { ThreadWithPanel(win, chat, panel, page, canAsk, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }) { ChatScreen(chat, app, onSkills = { watchSelfHelp(listOf("tools")); nav.navigate("skills") }, onSettings = { watchSelfHelp(null); goSettings("") }, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }, onConnections = { t -> watchSelfHelp(when { t == "search" -> listOf("search"); t == "mem" -> listOf("memory"); t.startsWith("mail") -> listOf("mail"); else -> SelfHelp.PARTS }); goConnections(t) }, onPage = { id -> watchSelfHelp(listOf("server")); nav.navigate("server/$id") { launchSingleTop = true } }, onTalk = talk, onLibrary = if (win.nav != NavKind.Bar) null else backFromChat, actions = actions, onYourTurn = { watchSelfHelp(listOf("runs")); goDest(Dest.Timetable) }, onSelfHelp = { screen -> watchSelfHelp(SelfHelpTail.partsForScreen(screen)); openSelfHelp(screen) }) } }
-                        composable("library", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
-                            // Split: the list picks a chat and the thread shows beside it, so opening needs no navigation.
-                            val shown = remember { mutableStateOf<LibraryOpen?>(null) }; val image = shown.value
-                            var full by rememberSaveable { mutableStateOf(false) }
-                            ListDetail(win, win.split, "Library", if (image == null) "Thread" else "File", detail = {
-                                image?.let { o -> LibraryPane(o.entry, o.act, onFull = { full = true }, onClose = o.close) } ?: ChatScreen(chat, app, onSkills = { watchSelfHelp(listOf("tools")); nav.navigate("skills") }, onSettings = { watchSelfHelp(null); goSettings("") }, onModels = { watchSelfHelp(listOf("models")); goSettings("Models") }, onConnections = { t -> watchSelfHelp(when { t == "search" -> listOf("search"); t == "mem" -> listOf("memory"); t.startsWith("mail") -> listOf("mail"); else -> SelfHelp.PARTS }); goConnections(t) }, onPage = { id -> watchSelfHelp(listOf("server")); nav.navigate("server/$id") { launchSingleTop = true } }, gear = false, onTalk = talk, onLibrary = null, actions = actions, onYourTurn = { watchSelfHelp(listOf("runs")); goDest(Dest.Timetable) }, onSelfHelp = { screen -> watchSelfHelp(SelfHelpTail.partsForScreen(screen)); openSelfHelp(screen) })
-                            }) {
-                                LibraryScreen(chat, beside = shown.takeIf { win.split },
-                                    onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id) },
-                                    onOpenChat = { if (win.split) shown.value = null else goChat() }, onSettings = goSettings)
-                            }
-                            image?.let { if (full) LibraryViewer(it.entry, it.act, it.pictures) { full = false } }
+                        composable("memory", deepLinks = listOf(navDeepLink { uriPattern = "app://library" })) {
+                            Constrained(win) { MemoryPage(onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onBackup = { goSettings("Backup") }) }
                         }
+                        composable("files") {
+                            Constrained(win) { FilesPage(chat, onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onDocument = { d -> chat.open(d.chat); chat.papers.open(d.chat, d.id); goChat() }, onOpenChat = { goChat() }) }
+                        }
+                        composable("library") { LaunchedEffect(Unit) { nav.navigate("memory") { popUpTo("library") { inclusive = true }; launchSingleTop = true } } }
                         composable("live", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://live" })) { LiveScreen(live, look = caps.vision, onService = { nav.navigate("server/$ADD_SERVER") { launchSingleTop = true } }, onEnd = leaveLive) }
                         composable("timetable", deepLinks = listOf(navDeepLink { uriPattern = "is.roundhouse.caboose://timetable" })) {
                             TimetableScreen(
@@ -540,7 +538,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenChat = { id -> chat.open(id); goChat() },
                                 onOpenAt = { id, msgId -> chat.openAt(Place(id, msgId)); goChat() },
                                 onOpenFolder = { fid, at -> ChatNav.openFolder(nav, fid, at) },
-                                onOpenMail = { _ -> goDest(Dest.Tools) },
+                                onOpenMail = { _ -> goTools() },
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                             )
                         }
@@ -557,14 +555,6 @@ class MainActivity : ComponentActivity() {
                             Constrained(win) { when { id.startsWith(ADD_SERVER) -> AddServerScreen(app, id, back, open); id.startsWith(SERVICE_PAGE) -> ServiceScreen(app, id.removePrefix(SERVICE_PAGE), back, on); id.startsWith(JOB_PAGE) -> JobScreen(app, id.removePrefix(JOB_PAGE), back, on); else -> ServerScreen(app, id, back, open) } }
                         }
                     }
-                    // App start opens on a new chat over Chats before the first frame is drawn, so an early back gesture previews Chats.
-                    var started by rememberSaveable { mutableStateOf(false) }
-                    SideEffect {
-                        if (!started && nav.currentDestination != null) {
-                            started = true
-                            if (!sidebar) ChatNav.startChat(nav)
-                        }
-                    }
                     // The row of the chat just left is marked when the list comes back after back or the arrow.
                     var prevRoute by remember { mutableStateOf(route) }
                     val leavingId by chat.convId.collectAsStateWithLifecycle()
@@ -575,7 +565,7 @@ class MainActivity : ComponentActivity() {
                     // Android closed the app behind the browser: the sign-in goes on where it was.
                     LaunchedEffect(Unit) { ModelSignIn.resume(this@MainActivity); if ((ModelSignIn.status.value as? ModelSignIn.Status.Waiting)?.again == true) nav.navigate("server/" + SERVICE_PAGE + ModelService.OpenRouter.id) }
                     LaunchedEffect(Unit) { ChatGptSignIn.resume(this@MainActivity); (ChatGptSignIn.status.value as? ChatGptSignIn.Status.Waiting)?.takeIf { it.again }?.let { nav.navigate("server/" + chatGptPage(it.server)) } }
-                    LaunchedEffect(Unit) { if (KagiSignIn.resume(this@MainActivity)) { searchDetailState.value = "kagi"; Links.wanted.value = Place.Connections("search"); goDest(Dest.Tools) } }
+                    LaunchedEffect(Unit) { if (KagiSignIn.resume(this@MainActivity)) { searchDetailState.value = "kagi"; Links.wanted.value = Place.Connections("search"); goTools() } }
                     LaunchedEffect(caps.live, route) { if (!caps.live && route == "live") { if (!nav.popBackStack()) ChatNav.noticeChat(nav) } }
                     if (chrome && win.nav == NavKind.Bar && !imeUp && Chrome.tabsVisible(route, win.bigFont)) NavBar(route, live = caps.live, timetableCount = actions.count, timetableOverdue = actions.overdueCount, onRecent = { recentOpen.value = true }) { d -> goDest(d) }
                     }

@@ -67,7 +67,7 @@ final class AuditPolishUITests: ScreenTest {
         XCTAssertFalse(app.buttons["See all 6"].exists, "Chats Your turn link should not show a conflicting count")
 
         tap("Memory")
-        seen("What Caboose knows about you")
+        seen("Remembered")
         XCTAssert(element(containing: "Nothing remembered yet.").waitForExistence(timeout: patience), "Memory empty-state help missing")
         let addBtn = app.buttons["Add"].firstMatch
         XCTAssert(addBtn.waitForExistence(timeout: patience))

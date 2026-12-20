@@ -161,3 +161,55 @@ fun libraryFrom(chat: String, name: String, about: String, whenText: String): St
     val c = chat.trim()
     return listOf(if (same(c, name.trim()) || same(c, about.trim())) "" else c, whenText).filter { it.isNotEmpty() }.joinToString(", ")
 }
+
+/** One result in the one search. [name] is its title, [line] the matching words in a chat or file, [folder] the folder a chat belongs to. */
+data class FoundHit(
+    val id: String,
+    val name: String,
+    val line: String = "",
+    val folder: String = "",
+    val at: Long = 0L,
+    /** Inside a locked folder, so only its own name may match. */
+    val locked: Boolean = false,
+    val closed: Boolean = false,
+)
+
+/** Everything one search looks through, before the groups are made. */
+data class FoundHits(
+    val folders: List<FoundHit> = emptyList(),
+    val chats: List<FoundHit> = emptyList(),
+    val files: List<FoundHit> = emptyList(),
+    val memory: List<FoundHit> = emptyList(),
+    val similar: List<FoundHit> = emptyList(),
+)
+
+/** A group of search results, in the order both apps show them. [rows] holds at most three; [count] is the whole number. */
+data class FoundGroup(val key: String, val title: String, val rows: List<FoundHit>, val count: Int, val all: List<FoundHit> = rows)
+
+/** The one search: Folders, Chats, Files, Memory, Similar. Three rows per group, then Show all. */
+object Found {
+    const val SHOWN = 3
+
+    private fun Fold(string: String, query: String) = string.contains(query, ignoreCase = true)
+
+    fun groups(query: String, hits: FoundHits): List<FoundGroup> {
+        val q = query.trim()
+        if (q.length < 2) return emptyList()
+        fun hit(h: FoundHit) = h.name.contains(q, true) || h.line.contains(q, true)
+        val folders = hits.folders.filter { Fold(it.name, q) }.sortedBy { it.name.lowercase() }
+        val chats = hits.chats.filter { !it.locked && (Fold(it.name, q) || Fold(it.line, q) || (it.folder.isNotBlank() && Fold(it.folder, q))) }
+            .sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
+        val files = hits.files.filter { !it.locked && hit(it) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
+        val memory = hits.memory.filter { !it.locked && Fold(it.name, q) }.sortedWith(compareByDescending<FoundHit> { it.at }.thenBy { it.id })
+        val similar = hits.similar
+        fun group(key: String, label: String, all: List<FoundHit>, withCount: Boolean = true): FoundGroup? =
+            all.takeIf { it.isNotEmpty() }?.let { FoundGroup(key, if (withCount) "$label \u00b7 ${it.size}" else label, it.take(SHOWN), it.size, it) }
+        return listOfNotNull(
+            group("folders", "Folders", folders),
+            group("chats", "Chats", chats),
+            group("files", "Files", files),
+            group("memory", "Memory", memory),
+            group("similar", "Similar", similar, withCount = false),
+        )
+    }
+}

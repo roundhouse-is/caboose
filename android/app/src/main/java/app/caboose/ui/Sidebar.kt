@@ -68,7 +68,7 @@ fun NavSidebar(current: String, live: Boolean, openId: String?, timetableCount: 
             // The list scrolls as one, so a short window or big text never squeezes the chats out.
             LazyColumn(Modifier.weight(1f)) {
                 items(Dest.entries.filter { live || it != Dest.Live }, key = { it.route }) { d ->
-                    val on = d.route == current
+                    val on = d.route == current || (d == Dest.Chat && current == "chat")
                     val badge = if (d == Dest.Timetable) timetableCount else 0
                     val spoken = if (badge > 0) "${d.label}, $badge for today" + (if (timetableOverdue > 0) ", $timetableOverdue overdue" else "") else d.label
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { role = Role.Tab; selected = on; contentDescription = spoken }.focusRing().clickable { onGo(d) }.padding(horizontal = 16.dp),

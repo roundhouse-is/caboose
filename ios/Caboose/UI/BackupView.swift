@@ -130,13 +130,13 @@ enum BackupFolder {
 }
 
 /// A backup that can be put back. The file waits in `BackupFolder`.
-struct Found: Identifiable {
+struct BackupFound: Identifiable {
     let url: URL, locked: Bool, header: BackupHeader?
     var id: URL { url }
-    static func at(_ url: URL) async throws -> Found { let seen = try await BackupFile.look(url); return Found(url: url, locked: seen.locked, header: seen.header) }
+    static func at(_ url: URL) async throws -> BackupFound { let seen = try await BackupFile.look(url); return BackupFound(url: url, locked: seen.locked, header: seen.header) }
 }
 extension View {
-    func restores(_ found: Binding<Found?>) -> some View { sheet(item: found, onDismiss: BackupFolder.clear) { RestoreView(found: $0) } }
+    func restores(_ found: Binding<BackupFound?>) -> some View { sheet(item: found, onDismiss: BackupFolder.clear) { RestoreView(found: $0) } }
 }
 
 /// The way to a backup, in Settings and before there is a server.
@@ -145,7 +145,7 @@ struct RestoreRow: View {
     @Environment(AppModel.self) private var app
     @State private var picks = false
     @State private var looks = false
-    @State private var found: Found?
+    @State private var found: BackupFound?
     @State private var fault = ""
     @State private var asks = false
     @State private var sources = false
@@ -169,7 +169,7 @@ struct RestoreRow: View {
 
 /// What is in the file, the passphrase, and what came of it.
 private struct RestoreView: View {
-    let found: Found
+    let found: BackupFound
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
