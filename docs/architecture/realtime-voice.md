@@ -38,7 +38,7 @@ When the list states no realtime model, both phones probe in the background afte
 | Model, after a yes and a list that states nothing | Open `{base}/v1/realtime?model=<id>` per candidate, wait for `session.created`, close at once: no audio, `session.update` or response. A session that opens marks the model realtime exactly as a stated one |
 | Candidates | Chat rows plus rows whose stated modalities include audio, never from a name. Audio modalities first, then names order the rest as hints. At most 6 per list, one at a time with a short gap |
 | Kept | Like the refusal memory: 401 or 403 waits until the key changes, anything else a day. A timeout is unknown and the next list asks again. An unchanged list is never probed twice, and a stated fact needs no probe at all |
-| Live info | The way sheet's small print says "Listed by your server." or "Found by checking your server." No new setting |
+| Live info | The way sheet's small print says "Listed by your server." or "Checked by Caboose." No new setting |
 
 A session that Live opens is also its own check. When it refuses, a 401 or 403 waits until the key changes and anything else a day, so Live does not ask again and again. The refusal memory lives while the app runs; an app restart asks again. The probe results use the same expiry, kept with the list while its rows are unchanged.
 

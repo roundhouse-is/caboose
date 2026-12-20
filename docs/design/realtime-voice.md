@@ -65,7 +65,7 @@ A yes or no is kept for a day for that address and key, like the refusal memory 
 
 **Model level, only when the server has the endpoint and the list states nothing.** Caboose opens one session per candidate at `{base}/v1/realtime?model=<id>`, waits for `session.created`, and closes at once: no audio, no `session.update`, no response. Candidates are the chat rows plus rows whose stated modalities include audio. Rows that state audio come first, then names only order the rest of the probing (a name such as `realtime` or `audio` is a hint, never a fact). At most 6 models are probed per list, one at a time with a short gap, and an unchanged list is never probed twice. A model that opened a session is marked realtime exactly as one the list states, so `Caps.live` is true and Live offers **Talk anytime**. A timeout is unknown and the next list asks again; a no is kept for a day and a 401 or 403 until the key changes.
 
-Where nothing passed, Live stays the loop and nothing is hidden. Live's way sheet says where a realtime voice came from in plain words: "Listed by your server." for a stated fact, "Found by checking your server." for a probed model. There is no new setting.
+Where nothing passed, Live stays the loop and nothing is hidden. Live's way sheet says where a realtime voice came from in plain words: "Listed by your server." for a stated fact, "Checked by Caboose." for a probed model. Choosing which realtime model Talk anytime uses is described in [Decisions of the owner](#decisions-of-the-owner) (since 20 December 2026, "Chosen by Caboose" stays the default and a "Live voice" row lets the person pick another realtime model).
 
 ## 3. Which route Live takes
 
@@ -215,11 +215,11 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 | Topic | Rule |
 |---|---|
-| Choice | One, in Live itself: Talk anytime or One at a time, see [section 7](#7-falling-back-and-mixing). Realtime is the first way where a probe passed. Live voice under More jobs, when it is built, lists realtime models too |
+| Choice | One, in Live itself: Talk anytime or One at a time, see [section 7](#7-falling-back-and-mixing). Realtime is the first way where a probe passed. Under Settings > Models, "Live voice" (after Text to speech) lets the person pick among the realtime models found (stated facts first, then probed models; never by name), each marked "Listed by your server" or "Checked by Caboose", with "Chosen by Caboose" as the default; hidden when no realtime model exists. Tapping the "Model: ..." line under Talk anytime in Live's "How Live talks" sheet opens the same picker |
 | Live screen | The chip names the way, never the model: beside the clock, or on a line of its own in large text so it never crowds ON AIR. At least 48 dp or 44 pt high. Speaking over an answer works |
 | Cost | Nothing is shown, no limit and no warning, as everywhere in Caboose |
 | Who wrote this | Names the realtime model, or both models in the mix |
-| Where the realtime voice came from | The way sheet's small print says "Listed by your server." or "Found by checking your server." No new setting |
+| Where the realtime voice came from | The way sheet's small print says "Listed by your server." or "Checked by Caboose." The Live voice picker marks each model "Listed by your server" or "Checked by Caboose" |
 
 ## 11. Order to build
 
@@ -243,11 +243,13 @@ The line "A ChatGPT plan never gets the sound of your voice" stays true. The [st
 
 ## Decisions of the owner
 
-On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text, never the person's voice, and since 19 December not the answers' sound either (4). The app picks the realtime model itself with no new setting (5, changed on 17 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
+On 15 and 16 December: the microphone may stream all the time Live is on and not muted (question 3), and the policy says so. The chat keeps the text, never the person's voice, and since 19 December not the answers' sound either (4). The app picks the realtime model itself with no new setting (5, changed on 17 and 20 December, below). Look moves Live to the loop unless the list states that the model takes images (6). Questions 1 and 2 are open.
 
 On 19 December 2026 the owner decided that realtime voice is found implicitly on any OpenAI-compatible server, not through a table of known providers: "A realtime model reached over /v1/responses or chat completions is not used for voice (it gets nowhere); only a real /v1/realtime session counts. Where no realtime session works, Live stays the loop (hear, chat model, speak), as today." Stated facts still win and need no probe; where the list states nothing, the server and then its models are probed in the background.
 
 On 17 December 2026 the owner changed decision 5: the person chooses by a tap between the realtime voice and the usual loop, because a person knows best which suits the room, and the app does not switch by itself for echo, because "automatic switching is error-prone". The switches on real failure stay: the session does not open, the socket drops twice, or the camera needs a model that can see. The chip had named the model ("LFM3 Audio 2B"), which says nothing to people who are not technical, so it names what the person gets.
+
+On 20 December 2026 the owner changed decision 5 and open question 5 again: on Android with Roundhouse, Live's "How Live talks" sheet showed "Talk anytime ... Model: LFM3 Audio 2B, Listed by your server", yet Settings > Models had no row for it and nothing let the person pick another realtime model or switch it in Settings. The owner wants to choose. Settings > Models now has a "Live voice" row after Text to speech, defaulting to "Chosen by Caboose" (the automatic pick) and hidden when no realtime model exists (invariant 2). Its picker lists only models the app already counts as realtime (stated facts first, then the background probe; never by name), each marked "Listed by your server" or "Checked by Caboose", plus "Chosen by Caboose", with the same multi-server rules as the other job rows. Tapping the "Model: ..." line under Talk anytime in the "How Live talks" sheet opens the same picker; the choice applies at once (restarting an open realtime session cleanly, else used from the next Live). The pick is stored like the other job picks, per server, and falls back to the automatic pick with a quiet line when the picked model disappears.
 
 ## Open questions for the owner
 
@@ -255,7 +257,7 @@ On 17 December 2026 the owner changed decision 5: the person chooses by a tap be
 2. OpenRouter's alpha says "server-side only for now". A person's own key on their own phone is not a developer key in client code, but should OpenRouter be asked before Caboose connects from phones?
 3. The privacy line in section 9: may sound stream all the time Live is on, or should the phone still cut silence before sending?
 4. Answered on 19 December 2026: only the text. The sound of the answers is not kept.
-5. Answered on 19 December 2026: a plain OpenAI key or any other server whose list states nothing is probed in the background, so no pick under Live voice is needed; stated facts still win.
+5. Answered on 19 December 2026 and updated on 20 December 2026: a plain OpenAI key or any other server whose list states nothing is probed in the background and stated facts still win; a "Live voice" row in Settings > Models (and tapping the "Model: ..." line under Talk anytime in "How Live talks") now lets the person choose which realtime model to use, with "Chosen by Caboose" as the default and hidden when no realtime model exists.
 6. Look without stated image input moves Live to the loop. Is the switch acceptable, or should Look be hidden in a realtime session?
 
 ## Sources
