@@ -80,4 +80,32 @@ import Testing
         var echo = raw; echo.title = "Pass_5190_2026.pdf"
         #expect(from(echo) == "From a paper you added on 12 Dec.")
     }
+
+    @Test func anOlderMailAndCopyWithoutTitleStillDecode() throws {
+        let oldMail = #"{"id":1,"box":1,"uid":7,"messageId":"<a>","refs":[],"sender":"a@b.example","name":"","subject":"Pass_5190_2026.pdf","at":10,"text":"Ticket","hosts":[],"own":false,"newsletter":false,"failed":false,"number":"","place":"in","byPerson":true,"read":true,"paper":"shared"}"#
+        let decoded = try JSONDecoder().decode(FolderMail.self, from: Data(oldMail.utf8))
+        #expect(decoded.title == nil && FolderPapers.title(decoded) == nil)
+        let oldReceipt = #"{"folder":"00000000-0000-0000-0000-000000000001","action":"remove","entries":[],"mails":[1],"oldMails":[\#(oldMail)],"oldEntries":[],"mailTitle":"","mailMeta":"","reading":false,"undone":false,"call":""}"#
+        let receipt = try JSONDecoder().decode(FolderReceipt.self, from: Data(oldReceipt.utf8))
+        #expect(receipt.oldMails.first?.title == nil)
+
+        var empty = decoded; empty.title = ""
+        let emptyBack = try JSONDecoder().decode(FolderMail.self, from: JSONEncoder().encode(empty))
+        #expect(emptyBack.title == "" && FolderPapers.title(emptyBack) == nil)
+        var titled = decoded; titled.title = "Train ticket, Hamburg to Munich"
+        let titledBack = try JSONDecoder().decode(FolderMail.self, from: JSONEncoder().encode(titled))
+        #expect(titledBack.title == "Train ticket, Hamburg to Munich" && FolderPapers.title(titledBack) == "Train ticket, Hamburg to Munich")
+
+        let oldCopy = #"{"folders":[{"id":1,"name":"Dresden trip","state":"kept","createdAt":10}],"mails":[{"id":1,"folderId":1,"account":"1","box":"all","uid":7,"sender":"a@b.example","subject":"Pass_5190_2026.pdf","at":10,"text":"Ticket","place":"in","paper":"shared"}],"entries":[]}"#
+        let olderFolder = try #require(try JSONDecoder().decode(FolderCopy.self, from: Data(oldCopy.utf8)).all([:]).first)
+        let olderMail = try #require(olderFolder.mails.first)
+        #expect(olderMail.title == nil && FolderPapers.title(olderMail) == nil)
+
+        let store = try Store.temporary(), f = folder(store)
+        titled.id = f.numbered(); f.mails = [titled]
+        let (copy, _, _) = FolderCopy.of([f], [:])
+        let copyBack = try JSONDecoder().decode(FolderCopy.self, from: JSONEncoder().encode(copy))
+        let got = try #require(copyBack.all([:]).first?.mails.first)
+        #expect(got.title == "Train ticket, Hamburg to Munich")
+    }
 }

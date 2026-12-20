@@ -90,7 +90,7 @@ nonisolated enum FolderPapers {
 
     /// The title the reading gave the paper `m`, or nil when it has none or only repeats its raw file name.
     static func title(_ m: FolderMail) -> String? {
-        let title = m.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = (m.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty || sameName(title, m.subject) ? nil : title
     }
 

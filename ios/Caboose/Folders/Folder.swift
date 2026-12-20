@@ -173,8 +173,8 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var data: String?
     /// The shape of its HTML as JSON of `MailLook`. Nil for a mail kept before it or with no HTML.
     var look: String?
-    /// The title that the reading gave a paper, empty when none. Never its raw file name.
-    var title = ""
+    /// The title that the reading gave a paper. Nil when none or kept before it. Never its raw file name.
+    var title: String?
     /// Nil for a mail. For a paper, how it came in. Then `subject` is its name and `text` its words.
     var paper: FolderPaper?
     /// The mail that the paper came with. Nil when the person put it in.

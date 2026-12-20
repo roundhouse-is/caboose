@@ -1,5 +1,7 @@
 package app.caboose.folders
 
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -104,5 +106,18 @@ class TripOutsideTest {
         assertEquals("From the paper \"Train ticket, Hamburg to Munich\".", from(raw.copy(title = "Train ticket, Hamburg to Munich")))
         assertEquals("From a paper you added on 12 Dec.", from(raw))
         assertEquals("From a paper you added on 12 Dec.", from(raw.copy(title = "Pass_5190_2026.pdf")))
+    }
+
+    @Test fun anOlderBackupMailWithoutTitleStillDecodes() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val old = """{"folders":[{"id":1,"name":"Dresden trip","state":"kept","createdAt":10,"checkedAt":10}],"mails":[{"id":1,"folderId":1,"account":"1","box":"all","uid":7,"sender":"a@b.example","subject":"Pass_5190_2026.pdf","at":10,"text":"Ticket","place":"in","paper":"shared"}],"entries":[]}"""
+        val older = json.decodeFromString<FolderCopy>(old).mails.single()
+        assertEquals("", older.title)
+        assertNull(FolderPapers.title(older))
+
+        val copy = FolderCopy(emptyList(), listOf(older.copy(title = "Train ticket, Hamburg to Munich")), emptyList())
+        val back = json.decodeFromString<FolderCopy>(json.encodeToString(copy)).mails.single()
+        assertEquals("Train ticket, Hamburg to Munich", back.title)
+        assertEquals("Train ticket, Hamburg to Munich", FolderPapers.title(back))
     }
 }
