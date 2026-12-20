@@ -42,9 +42,10 @@ import kotlinx.coroutines.withContext
 /** The words for a folder with many mails, see `docs/design/folder-many.md`. */
 internal object ManyWords {
     /** "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers." */
-    fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis()): String {
+    fun facts(threads: List<Thread>, papers: Int, now: Long = System.currentTimeMillis(), hasMail: Boolean = true): String {
         val last = threads.flatMap { it.people }.maxByOrNull { it.at }
         val mails = threads.sumOf { it.mails.size }
+        if (mails == 0 && papers == 0 && !hasMail) return ""
         return buildString {
             if (last != null) append("Last mail ${FolderWords.day(last.at, now)}, ${if (last.own) "from you" else "from ${FolderWords.from(last)}"}. ")
             // A folder of papers alone has no mails to count.
@@ -117,10 +118,10 @@ internal object ManyWords {
 /** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
 @Composable
 internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?, sure: ((FolderEntry) -> Unit)? = null) {
-    val facts = hasMail || threads.isNotEmpty() || papers > 0
+    val factsText = if (hasMail || threads.isNotEmpty() || papers > 0) ManyWords.facts(threads, papers, hasMail = hasMail) else ""
     val warned = app.caboose.folders.RowKinds.warned(numbers)
     val warnings = warned.mapNotNull(app.caboose.folders.RowKinds::warning)
-    if (said.isNullOrBlank() && numbers.isEmpty() && warnings.isEmpty() && !facts && !reading) return
+    if (said.isNullOrBlank() && numbers.isEmpty() && warnings.isEmpty() && factsText.isEmpty() && !reading) return
     val ctx = LocalContext.current
     Part("Where it stands") {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -149,7 +150,7 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
                 }
             }
         }
-        if (facts) Text(ManyWords.facts(threads, papers), style = T.body, color = C.text2)
+        if (factsText.isNotEmpty() && factsText != said) Text(factsText, style = T.body, color = C.text2)
         if (reading) Text("Caboose is still reading these mails.", style = T.body, color = C.text2)
     }
     }

@@ -150,6 +150,18 @@ extension FolderTests {
         _ = try await f.work.look(folder.id); try await f.work.read(folder.id)
         #expect(state(folder).promised?.value == "2027-01-14")
     }
+    @Test func noMailboxNeverChecksOrWarns() async throws {
+        let store = try Store.temporary()
+        let desk = MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") })
+        let now = Date(milliseconds: 1_798_801_200_000)
+        let work = FolderWork(store: store, mail: desk, model: { FolderModel(room: 5_000) { _, _ in "" } }, now: { now }, zone: zone, language: "English")
+        let folder = work.empty("Dresden trip")
+        #expect(folder.checked.milliseconds == 0)
+        #expect(!work.due(folder, asked: true))
+        let missed = try await work.look(folder.id)
+        #expect(missed.isEmpty)
+        #expect(folder.checked.milliseconds == 0)
+    }
     @Test func aMailTakenOutTakesItsEntriesAndComesBackWithUndo() async throws {
         let (f, folder) = try await following(), late = try #require(folder.mails.first { $0.messageId == "<late@mail.example>" }), was = Set(folder.entries)
         let old = f.work.decide(folder, late.id, belongs: false)

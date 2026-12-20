@@ -140,7 +140,7 @@ enum FolderAsk {
     static func about(_ w: FolderWhole, news: String, checked: String) -> String {
         let n = w.state.waiting.count
         return [
-            w.folder.state == .closed ? "The folder is closed, so it looks for no new mails." : "", "\(checked).", news,
+            w.folder.state == .closed ? "The folder is closed, so it looks for no new mails." : "", w.folder.checked.timeIntervalSince1970 > 0 ? "\(checked)." : "", news,
             n == 0 ? "" : n == 1 ? "1 mail waits until the user says whether it belongs. It is not in here." : "\(n) mails wait until the user says whether they belong. They are not in here.",
         ].filter { !$0.isEmpty }.joined(separator: " ")
     }

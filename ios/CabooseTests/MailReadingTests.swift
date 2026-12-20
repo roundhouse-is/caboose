@@ -30,4 +30,66 @@ import Testing
             #expect(got.lamp == s(want, "lamp"))
         }
     }
+
+    @Test func folderMailFollowsTheSharedCases() throws {
+        for c in try doc()["folderMail"]?.items ?? [] {
+            let name = s(c, "name")
+            let want = try #require(c["expect"])
+            let hasMail = c["hasMail"]?.flag ?? false
+            let mailLoaded = c["mailLoaded"]?.flag ?? true
+            let bar = ReadLine.folderBar(
+                hasMail: hasMail,
+                mailLoaded: mailLoaded,
+                readsMail: c["readsMail"]?.flag ?? false,
+                hasBoxIds: c["hasBoxIds"]?.flag ?? false,
+                checkedAt: c["checkedAt"]?.count ?? 0,
+                isClosed: c["isClosed"]?.flag ?? false,
+                isShopping: c["isShopping"]?.flag ?? false,
+                isHealth: c["isHealth"]?.flag ?? false,
+                isTrip: c["isTrip"]?.flag ?? false,
+                hasBill: c["hasBill"]?.flag ?? false,
+                hasThreads: c["hasThreads"]?.flag ?? false,
+                hasWaiting: c["hasWaiting"]?.flag ?? false
+            )
+            let showFault = ReadLine.showFault(
+                mailLoaded: mailLoaded,
+                hasMail: hasMail,
+                busyMail: c["busyMail"]?.flag ?? false,
+                busyFault: s(c, "busyFault")
+            )
+            #expect(bar.rawValue == s(want, "bar"), "\(name) bar")
+            #expect(showFault == (want["showFault"]?.flag ?? false), "\(name) showFault")
+            #expect(ReadLine.lookRuns(hasMail: hasMail) == (want["lookRuns"]?.flag ?? false), "\(name) lookRuns")
+        }
+    }
+
+    @Test func folderStandsFollowTheSharedCases() throws {
+        let iso = ISO8601DateFormatter()
+        let utc = TimeZone(identifier: "UTC")!
+        for c in try doc()["folderStands"]?.items ?? [] {
+            let name = s(c, "name")
+            let want = try #require(c["expect"])
+            let now = try #require(iso.date(from: s(c, "now")))
+            let paperCount = n(c, "papers")
+            let mails = (0..<paperCount).map { i in
+                FolderPapers.added(.shared, "Ticket \(i + 1).pdf", nil, now: now, text: "Ticket").with(id: i + 1)
+            }
+            let entries = (c["entries"]?.items ?? []).enumerated().compactMap { i, raw -> FolderEntry? in
+                guard let kind = FolderEntry.Kind(rawValue: s(raw, "kind")) else { return nil }
+                var e = FolderEntry(id: i + 1, kind: kind, label: s(raw, "label"), words: s(raw, "words"), value: s(raw, "value"), quote: s(raw, "words"), mail: 1, at: now)
+                if kind == .plan {
+                    e.plan = Leg(type: s(raw, "type"), number: s(raw, "number"), from: TripSpot(name: s(raw, "from"), zone: s(raw, "zone")), to: TripSpot(name: s(raw, "to"), zone: s(raw, "zone")), end: s(raw, "end")).text
+                }
+                return e
+            }
+            let state = FolderState(mails, entries, zone: utc)
+            let hasMail = c["hasMail"]?.flag ?? false
+            #expect(state.own(now, hasMail: hasMail) == s(want, "own"), "\(name) own")
+            #expect(ManyWords.facts([], papers: paperCount, now: now, hasMail: hasMail) == s(want, "facts"), "\(name) facts")
+        }
+    }
+}
+
+private extension FolderMail {
+    func with(id: Int) -> FolderMail { var m = self; m.id = id; return m }
 }

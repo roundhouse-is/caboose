@@ -263,7 +263,7 @@ class FolderWork(
     }
 
     /** A kept folder named [name] with nothing in it yet. */
-    suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = clock()))
+    suspend fun empty(name: String = "New folder"): Long = dao.insert(Folder(name = name.trim().ifBlank { "New folder" }, state = Folder.KEPT, createdAt = clock(), checkedAt = 0L))
 
     /** The kept health folder, or a new empty one named Your health. When [patient] is non-blank, always creates a new folder for that person. */
     suspend fun health(patient: String = ""): Long {
@@ -415,8 +415,8 @@ class FolderWork(
     /** The folder with this very name, for when no search can be made. */
     suspend fun named(name: String): Long? = dao.allOnce().filter { (it.state == Folder.KEPT || it.state == Folder.CLOSED) && (it.shown.equals(name.trim(), true) || it.name.equals(name.trim(), true)) }.maxByOrNull { it.createdAt }?.id
 
-    /** True when the mailbox has not been looked at for [LOOK_MS], or when the person asks for it [now]. Never for a closed folder. */
-    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && (now || clock() - it.checkedAt !in 0 until LOOK_MS) } == true
+    /** True when the mailbox has not been looked at for [LOOK_MS], or when the person asks for it [now]. Never for a closed folder or without a mailbox. */
+    suspend fun due(id: Long, now: Boolean = false) = dao.one(id)?.let { it.state == Folder.KEPT && ReadLine.lookRuns(accounts().isNotEmpty()) && (now || clock() - it.checkedAt !in 0 until LOOK_MS) } == true
 
     /**
      * Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits.
@@ -424,6 +424,7 @@ class FolderWork(
      */
     suspend fun look(id: Long): List<String> {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return emptyList(); val at = clock()
+        if (!ReadLine.lookRuns(accounts().isNotEmpty())) return emptyList()
         val today = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         if (f.kind == Folder.BILLS) return lookBills(f, at, today)
         val isHealth = f.kind == Folder.HEALTH
@@ -431,8 +432,9 @@ class FolderWork(
         if (isHealth && healthBoxes.isEmpty()) return emptyList()
         val old = dao.mailsOnce(id); val key = FolderKey.of(old)
         // A search goes by whole days in the time of the mail server.
+        val base = if (f.checkedAt > 0L) f.checkedAt else f.createdAt
         val since = if (isHealth && old.none { !it.isPaper }) HealthMail.sinceDate(today).toString()
-            else Instant.ofEpochMilli(f.checkedAt).atZone(zone).toLocalDate().minusDays(2).toString()
+            else Instant.ofEpochMilli(base).atZone(zone).toLocalDate().minusDays(2).toString()
         val title = f.shown
         val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
         val healthTerms = if (isHealth) HealthMail.searchTerms(title, dao.entriesOnce(id)).map { ImapSearch.build(text = it, after = since) } else emptyList()

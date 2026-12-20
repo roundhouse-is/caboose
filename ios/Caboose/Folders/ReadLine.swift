@@ -10,8 +10,43 @@ nonisolated enum ReadState: String, Sendable {
     case allWell = "all_well", reading, nothingFound = "nothing_found", someFailing = "some_failing", allFailingSame = "all_failing_same", allFailingDifferent = "all_failing_different", recovered, noneOn = "none_on"
 }
 
+/// What the mail footer or connect offer on a folder page shows.
+nonisolated enum FolderMailBar: String, Sendable {
+    case none, checked, lookOnly = "look_only", connectTrip = "connect_trip"
+}
+
 /// One status line: at most two short lines of words, one button, and the lamp beside them.
 nonisolated struct ReadLine: Equatable, Sendable {
+    static let connectTrip = "Connect mail to add bookings by themselves."
+
+    static func lookRuns(hasMail: Bool) -> Bool { hasMail }
+
+    static func showFault(mailLoaded: Bool = true, hasMail: Bool, busyMail: Bool, busyFault: String) -> Bool {
+        !busyFault.isEmpty && (!busyMail || (mailLoaded && hasMail))
+    }
+
+    static func folderBar(
+        hasMail: Bool,
+        mailLoaded: Bool = true,
+        readsMail: Bool,
+        hasBoxIds: Bool,
+        checkedAt: Int,
+        isClosed: Bool,
+        isShopping: Bool,
+        isHealth: Bool,
+        isTrip: Bool,
+        hasBill: Bool,
+        hasThreads: Bool,
+        hasWaiting: Bool
+    ) -> FolderMailBar {
+        if !mailLoaded || isShopping { return .none }
+        if !hasMail { return isTrip && !isClosed ? .connectTrip : .none }
+        if !readsMail { return .none }
+        if isHealth && !hasThreads && !hasWaiting { return .none }
+        if hasBill && !hasBoxIds { return .none }
+        return checkedAt > 0 ? .checked : .lookOnly
+    }
+
     let line: String, second: String, button: String, lamp: String
 
     init(_ line: String, _ second: String = "", _ button: String = "", _ lamp: String = "none") {

@@ -181,6 +181,7 @@ struct FolderWork {
     /// A kept folder named `name` with nothing in it yet.
     func empty(_ name: String = "New folder") -> Folder {
         let f = Folder(name: name.isBlank ? "New folder" : name.trimmingCharacters(in: .whitespacesAndNewlines), at: now())
+        f.checked = Date(milliseconds: 0)
         f.state = .kept
         store.context.insert(f)
         store.number(f)
@@ -383,13 +384,13 @@ struct FolderWork {
 
     // MARK: Looking again
 
-    /// Whether the mailboxes have not been looked at for a while, or the person asks for it. Never for a closed folder.
-    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked))) }
+    /// Whether the mailboxes have not been looked at for a while, or the person asks for it. Never for a closed folder or without a mailbox.
+    func due(_ f: Folder, asked: Bool = false) -> Bool { f.state == .kept && ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) && (asked || !(0..<Self.pause).contains(now().timeIntervalSince(f.checked))) }
 
     /// Looks for mails that came since the last look and places them by the rules. What fits is in and gets read next, the rest waits. Gives why
     /// a mailbox could not be asked, one sentence for each.
     func look(_ id: UUID) async throws -> [String] {
-        guard let f = open(id) else { return [] }
+        guard let f = open(id), ReadLine.lookRuns(hasMail: !mail.boxes().isEmpty) else { return [] }
         let at = now(), today = Day(at, zone)
         if f.isBills { return try await lookBills(f, at: at, today: today) }
         let isHealth = f.isHealth
@@ -397,7 +398,8 @@ struct FolderWork {
         if isHealth && healthBoxes.isEmpty { return [] }
         let name = f.shown, old = f.mails, key = FolderKey(old), others = others(but: id)
         // A search goes by whole days in the time of the mail server.
-        let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(f.checked, zone).plus(days: -2).iso
+        let base = f.checked.timeIntervalSince1970 > 0 ? f.checked : f.created
+        let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(base, zone).plus(days: -2).iso
         let baseTerms = try Self.around(key, since: since, numbersToo: true)
         let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: f.entries).map { try ImapSearch.build(text: $0, after: since) } : []
         let trip = f.kindName == Folder.tripKind ? tripSearch(f, old, today: today) : nil

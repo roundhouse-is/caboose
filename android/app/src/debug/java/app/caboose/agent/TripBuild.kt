@@ -46,10 +46,13 @@ object TripBuild {
     const val OUTSIDE = "outside"
     const val BOARDING_ONE = "boarding_one"
     const val BOARDING_TWO = "boarding_two"
+    const val NOMAIL = "nomail"
+    const val FAILMAIL = "failmail"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
     private const val DRESDEN = "Dresden trip"
+    private const val BERGEN = "Bergen trip"
 
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
     fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
@@ -274,12 +277,50 @@ object TripBuild {
         return id
     }
 
+    /** A Bergen trip folder with one hand-added rail ticket paper and either no mailbox or a failing connected mailbox. */
+    private suspend fun paperTrip(ctx: Context, now: Long, withMail: Boolean): Long {
+        val fdao = AppDb.get(ctx).folders()
+        val stated = app.caboose.folders.TripData(
+            listOf(app.caboose.folders.TripStated("Bergen", "2027-02-14", "2027-02-17", app.caboose.folders.TripStated.MINE)),
+            from = "2027-02-14", to = "2027-02-17", seen = listOf("Bergen"),
+        )
+        val id = fdao.insert(Folder(
+            name = BERGEN, given = BERGEN, state = Folder.KEPT, createdAt = now,
+            checkedAt = if (withMail) now else 0L, seenAt = now, said = Folder.NONE,
+            trip = stated.text, kind = Folder.TRIP, boxes = if (withMail) "1" else "",
+        ))
+        val paperText = "Rail ticket, Oslo to Bergen. Booking number TB-440912. Serial number 740-5182930416."
+        val paper = FolderPapers.added(id, FolderMail.SHARED, "Pass_2041_K.pdf", now, paperText).copy(
+            title = "Rail ticket, Oslo to Bergen", readAt = now, filesAt = now,
+        )
+        val pid = fdao.insertMail(paper)
+        val pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".toByteArray()
+        val fileRow = FolderFile(folderId = id, mailId = pid, name = "Pass_2041_K.pdf", mime = FolderFile.PDF, size = pdf.size.toLong())
+        val fileId = fdao.insertFile(fileRow)
+        fdao.setPaper(pid, fileId)
+        val stored = FolderFiles.file(ctx, fileRow.copy(id = fileId))
+        stored.parentFile?.mkdirs(); stored.writeBytes(pdf)
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = pid, kind = "number", label = "booking",
+                words = "Booking number", value = "TB-440912", quote = "Booking number TB-440912.", at = now),
+        ))
+        if (withMail) {
+            val mail = app.caboose.mail.MailHub.accounts(ctx)
+            if (mail.all.none { it.address == "alex@example.com" }) {
+                val core = mail.save(app.caboose.mail.MailAccount(address = "alex@example.com", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "invented", provider = "Fastmail"), "", now)
+                core.store.update { it.copy(read = true) }
+            }
+            FolderDesk.busy.value = FolderDesk.busy.value + (id to app.caboose.folders.FolderBusy(fault = "Your mailbox could not be reached.", mail = true))
+        }
+        return id
+    }
+
     fun read(intent: Intent): Pair<String, String?>? {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -295,7 +336,9 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN }.forEach { fdao.drop(it.id) }
+        if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
+        if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)

@@ -581,6 +581,17 @@ class FolderCasesTest {
         dao.setState(id, Folder.KEPT); work.look(id); work.read(id); assertEquals("2027-01-14", state().promised!!.value)
     }
 
+    @Test fun noMailboxNeverChecksOrWarns() = runBlocking {
+        val dao = FakeFolders()
+        val now = ms("2027-01-01T12:00:00+01:00")
+        val work = FolderWork(dao, { emptyList() }, { FolderModel(5_000) { _, _ -> "" } }, { now }, zone, "English")
+        val id = work.empty("Dresden trip")
+        assertEquals(0L, dao.one(id)!!.checkedAt)
+        assertFalse(work.due(id, now = true))
+        assertEquals(emptyList<String>(), work.look(id))
+        assertEquals(0L, dao.one(id)!!.checkedAt)
+    }
+
     @Test fun aMailTakenOutTakesItsEntriesAndComesBackWithUndo() = following {
         val late = dao.mailsOnce(id).first { it.messageId == "<late@mail.example>" }; val was = dao.entriesOnce(id).toSet()
         val old = work.decide(id, late.id, false); assertEquals("only this one of the thread", listOf(late), old)

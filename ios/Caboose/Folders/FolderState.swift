@@ -220,23 +220,33 @@ nonisolated struct FolderState: Sendable {
     var they: String { other ?? "an answer" }
 
     /// Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry.
-    func own(_ at: Date = .now) -> String {
+    func own(_ at: Date = .now, hasMail: Bool = true) -> String {
         if let trip { return trip.said(at) }
-        var first = "No mail yet."
+        var first = hasMail ? "No mail yet." : "No papers yet."
         let n = next, count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
         if let n {
             first = count + (n.yours ? "Your turn: \(n.words)" + (n.by.map { ", by \($0.full)." } ?? ".") : "Waiting for \(they) since \(n.since.full).")
         } else if let last = timeline.first(where: { $0.current && $0.kind == .event }) {
             first = "\(day(last.at).full): \(last.words)."
-        } else if let m = inside.first { first = "The last mail came on \(day(m.at).full)." }
+        } else if let m = inside.first {
+            first = "The last mail came on \(day(m.at).full)."
+        } else if let dt = dayTrip {
+            if let next = dt.next(at).first { first = "Next: \(next.words), on \(next.day.full)." }
+            else if let s = dt.stops.first { first = "\(s.day.full): \(s.leg.title(s.entry.words))." }
+            else if !papers.isEmpty { first = papers.count == 1 ? "1 paper." : "\(papers.count) papers." }
+        } else if let appt = timeline.first(where: { $0.current && $0.kind == .appointment && FolderCheck.date($0.value) != nil }), let d = FolderCheck.date(appt.value) {
+            first = "\(d.full): \(appt.words)."
+        } else if !papers.isEmpty {
+            first = papers.count == 1 ? "1 paper." : "\(papers.count) papers."
+        }
         guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return first }
         return "\(first) \(p.words.isBlank ? "Promised for" : p.words): \(d.full)."
     }
 
     /// The sentences on top, with the count line in front once when several steps are open.
-    func summary(_ said: String) -> String {
+    func summary(_ said: String, hasMail: Bool = true) -> String {
         let text = said.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = text.isEmpty ? own() : text
+        let base = text.isEmpty ? own(hasMail: hasMail) : text
         guard stepCards.count > 1 else { return base }
         let line = "\(stepCards.count) open steps."
         return base.hasPrefix(line) || base.range(of: Self.steps, options: [.regularExpression, .caseInsensitive]) != nil ? base : "\(line) \(base)"

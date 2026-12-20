@@ -130,6 +130,7 @@ struct FolderPage: View {
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
     private var folder: Folder? { found.first }
     private var desk: FolderDesk { app.folders }
+    private var hasMail: Bool { !app.mail.all.isEmpty }
     private var shopPage: ShopPage? { folder.flatMap { app.store.shopPage(for: $0.id) } }
 
     /// What became of a folder that was closed or deleted stands at the top.
@@ -977,10 +978,38 @@ struct FolderPage: View {
             }
             if tripPlan(f)?.phase.name != TripPhase.after { expenses(f, open) }
             // A folder of papers only looks in no mailbox, so it has no line about mail.
-            if FolderBill.readsMail(f), !f.isHealth || !threads.isEmpty || !state.waiting.isEmpty {
-                checked(f).plainRow().listRowSeparator(.hidden)
-            } else if f.mails.isEmpty, f.entries.isEmpty, f.kindName != Folder.tripKind, !f.isHealth, app.mail.all.isEmpty {
-                Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+            switch ReadLine.folderBar(
+                hasMail: hasMail,
+                readsMail: FolderBill.readsMail(f),
+                hasBoxIds: !f.boxIds.isEmpty,
+                checkedAt: f.checked.milliseconds,
+                isClosed: f.state == .closed,
+                isShopping: sp?.isShopping == true,
+                isHealth: f.isHealth,
+                isTrip: f.kindName == Folder.tripKind,
+                hasBill: !state.bills.isEmpty,
+                hasThreads: !threads.isEmpty,
+                hasWaiting: !state.waiting.isEmpty
+            ) {
+            case .connectTrip:
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ReadLine.connectTrip).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    Button("Connect mail") {
+                        router.settingsFocus = .mailAdd
+                        router.showSettings = true
+                    }.buttonStyle(WordButton(color: Ink.text))
+                }
+                .padding(.top, 12).plainRow().listRowSeparator(.hidden)
+            case .checked:
+                checked(f).padding(.top, 12).plainRow().listRowSeparator(.hidden)
+            case .lookOnly:
+                if f.state == .kept, desk.busy[f.id]?.runs != true {
+                    Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Look for new mails now").padding(.top, 12).plainRow().listRowSeparator(.hidden)
+                }
+            case .none:
+                if f.mails.isEmpty, f.entries.isEmpty, f.kindName != Folder.tripKind, !f.isHealth, app.mail.all.isEmpty {
+                    Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                }
             }
         }
         // The numbers that the summary offers to copy are not said twice. A trip and a health folder have no summary.
@@ -1065,7 +1094,7 @@ struct FolderPage: View {
     }
     private func top(_ f: Folder, _ threads: [Conversation]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil { fault(f, b) } }
+            if f.state == .closed { closed(f) } else if let b = desk.busy[f.id] { if b.runs { busy(b) } else if FolderReadStatus.shared.byFolder[f.id] == nil && ReadLine.showFault(hasMail: hasMail, busyMail: b.mail, busyFault: b.fault) { fault(f, b) } }
             if let deck = boardingDeck(f), deck.visible {
                 BoardingPassCard(
                     deck: deck,
@@ -1113,8 +1142,8 @@ struct FolderPage: View {
                 }
             }
             if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
-                let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said)
-                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
+                let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said, hasMail: hasMail)
+                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, hasMail: hasMail && FolderBill.readsMail(f), fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
             }
             if let p = tripPlan(f), f.state == .kept {
                 // Before the trip every gap is said once; during it, those of today; after it, none.

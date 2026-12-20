@@ -3,9 +3,10 @@ import SwiftUI
 /// The words for a folder with many mails, the same as on Android. See docs/design/folder-many.md.
 enum ManyWords {
     /// "Last mail 14 December, from Kestrel Laptops. 31 mails, 2 papers."
-    static func facts(_ threads: [Conversation], papers: Int, now: Date = .now) -> String {
+    static func facts(_ threads: [Conversation], papers: Int, now: Date = .now, hasMail: Bool = true) -> String {
         let last = threads.flatMap(\.people).max { $0.at < $1.at }, mails = threads.reduce(0) { $0 + $1.mails.count }
-        if mails == 0 { return papers == 0 ? "No mail yet." : papers == 1 ? "1 paper." : "\(papers) papers." }
+        if mails == 0 && papers == 0 && !hasMail { return "" }
+        if mails == 0 { return papers == 0 ? "0 mails." : papers == 1 ? "1 paper." : "\(papers) papers." }
         var out = last.map { "Last mail \(FolderWords.day($0.at, now: now)), \($0.own ? "from you" : "from \(FolderWords.from($0))"). " } ?? ""
         out += FolderWords.mails(mails)
         if papers > 0 { out += papers == 1 ? ", 1 paper" : ", \(papers) papers" }
@@ -90,33 +91,39 @@ struct FolderSummary: View {
     /// The size of body text at this text size, so that a number in a chip can be set in the bold face of the same font. `.bold()` does not change the app's own face.
     @ScaledMetric(relativeTo: .body) private var body17: CGFloat = 17
     let said: String?, numbers: [FolderEntry], threads: [Conversation], papers: Int, reading: Bool
+    var hasMail = true
     /// Puts a number right, as the menu of a row does. A number on top is in no list. Nil in a closed folder.
     var fix: ((FolderEntry) -> Void)?
     /// This is right, for a warned number. Nil in a closed folder.
     var sure: ((FolderEntry) -> Void)?
     @State private var copied: Int?
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Stencil("Where it stands").fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 12) {
-                if let said, !said.isBlank { Text(said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
-                // A field shown only when it is wrong: it comes before the numbers, as the thing to check first.
-                // One warning for each, with what to do and the word that it is right; its row does not say it again.
-                ForEach(RowKinds.warned(numbers)) { e in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(RowKinds.warning(e) ?? "").voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true)
-                        Text(RowKinds.check).voice(.body).fixedSize(horizontal: false, vertical: true)
-                        if let sure { Button("This is right") { sure(e) }.buttonStyle(OutlineButton()).accessibilityLabel("This is right: \(FolderWords.label(e)) \(e.value)") }
+        let warned = RowKinds.warned(numbers)
+        let key = ManyWords.key(numbers)
+        let factsText = ManyWords.facts(threads, papers: papers, hasMail: hasMail)
+        let showSaid = said.map { !$0.isBlank } ?? false
+        if showSaid || !warned.isEmpty || !key.isEmpty || !factsText.isEmpty || reading {
+            VStack(alignment: .leading, spacing: 8) {
+                Stencil("Where it stands").fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 12) {
+                    if let said, !said.isBlank { Text(said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+                    // A field shown only when it is wrong: it comes before the numbers, as the thing to check first.
+                    // One warning for each, with what to do and the word that it is right; its row does not say it again.
+                    ForEach(warned) { e in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(RowKinds.warning(e) ?? "").voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                            Text(RowKinds.check).voice(.body).fixedSize(horizontal: false, vertical: true)
+                            if let sure { Button("This is right") { sure(e) }.buttonStyle(OutlineButton()).accessibilityLabel("This is right: \(FolderWords.label(e)) \(e.value)") }
+                        }
                     }
+                    if !key.isEmpty { Wrap(gap: 8) { ForEach(key) { number($0) } } }
+                    if !factsText.isEmpty && factsText != said { Text(factsText).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                    if reading { Text("Caboose is still reading these mails.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
-                let key = ManyWords.key(numbers)
-                if !key.isEmpty { Wrap(gap: 8) { ForEach(key) { number($0) } } }
-                Text(ManyWords.facts(threads, papers: papers)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                if reading { Text("Caboose is still reading these mails.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+            .task(id: copied) { if copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil { copied = nil } }
         }
-        .task(id: copied) { if copied != nil, (try? await Task.sleep(for: .seconds(2))) != nil { copied = nil } }
     }
     private func number(_ e: FolderEntry) -> some View {
         let label = FolderWords.label(e)

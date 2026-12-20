@@ -373,7 +373,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 OutlineButton("Open again") { reopen() }
             } }
             if (now?.running == true) TaskLine(if (now.looking) "Looking for new mails" else if (now.papers.isNotEmpty()) now.papers else if (now.of == 0) "Writing down where it stands" else "Read ${now.done} of ${FolderWords.mails(now.of)}", told = now.of == 0)
-            else if (now != null && FolderReadStatus.one(id) == null) Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(14.dp)) {
+            else if (now != null && FolderReadStatus.one(id) == null && ReadLine.showFault(mailLoaded = mailRead != null, hasMail = hasMail, busyMail = now.mail, busyFault = now.fault)) Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(14.dp)) {
                 Text(if (now.mail) now.fault + " New mails may be missing here." else now.fault, style = T.body, color = C.text, modifier = Told)
                 TextAction("Try again", C.text) { FolderDesk.look(ctx, id, now = true) }
             } }
@@ -395,7 +395,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     startCase = at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
                     startCancel = at.startsWith("cancel:"))) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
-            val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said) else null
+            val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said, hasMail = mailRead?.first != false) else null
             if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },
                 sure = if (closed) null else { e -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } })
             if (trip == null && shopRole == null) {
@@ -430,7 +430,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val booked = remember(trip) { trip?.booked().orEmpty() }
             val plan = remember(frame, booked, tripData.hidden) { frame?.let { TripPlan.of(it, booked, tripData.hidden) } }
             val phase = remember(frame, plan, today) { if (frame != null && plan != null) TripPlan.phase(frame, plan, today) else null }
-            val card = remember(frame, tripData, f.checkedAt) { if (closed || !framed) null else app.caboose.folders.TripSetup.card(tripData, frame, f.checkedAt > 0) }
+            val card = remember(frame, tripData, f.checkedAt, mailRead) { if (closed || !framed) null else app.caboose.folders.TripSetup.card(tripData, frame, f.checkedAt > 0 || mailRead?.first == false) }
             if (card != null) TripSetupCard(card, frame, today, onDays = { a, b -> scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(from = a, to = b)); if (snack.offerUndo(ctx, "The trip's days are set.")) FolderDesk.setTrip(ctx, id, old) } },
                 onUnsure = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(unsure = true)) } },
                 onKeep = { scope.launch { FolderDesk.setTrip(ctx, id, tripData.copy(returned = true)) } },
@@ -540,13 +540,32 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
             val emptyWithoutMail = mailRead?.first == false && mails.isEmpty() && entries.isEmpty() && groups.isEmpty() && trip == null && !isHealth
-            if (shopRole != null && mailRead?.first == false || emptyWithoutMail) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
-            else if (readsMail && (f.boxIds().isNotEmpty() || FolderBill.newest(state) == null) || shopRole != null) {
-                // A folder that reads mail shows when it looked, as on the iPhone; only Your shopping asks for a mailbox.
-                if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (shopRole != null && mailRead?.first == false || emptyWithoutMail) {
+                OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+            } else when (ReadLine.folderBar(
+                hasMail = hasMail,
+                mailLoaded = mailRead != null,
+                readsMail = readsMail,
+                hasBoxIds = f.boxIds().isNotEmpty(),
+                checkedAt = f.checkedAt,
+                isClosed = closed,
+                isShopping = shopRole == app.caboose.shop.ShopPage.SHOPPING,
+                isHealth = isHealth,
+                isTrip = f.kind == Folder.TRIP,
+                hasBill = FolderBill.newest(state) != null,
+                hasThreads = inside.isNotEmpty(),
+                hasWaiting = state.waiting.isNotEmpty(),
+            )) {
+                FolderMailBar.CONNECT_TRIP -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(ReadLine.CONNECT_TRIP, style = T.small, color = C.text2, modifier = Modifier.padding(vertical = 4.dp))
+                    TextAction("Connect mail", C.text) { Links.wanted.value = Place.Mail() }
+                }
+                FolderMailBar.CHECKED -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                     if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
                 }
+                FolderMailBar.LOOK_ONLY -> if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
+                FolderMailBar.NONE -> {}
             }
             // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
             val more = if (trip == null && shopRole == null) (if (isHealth) state.numbers.filter { it.kind != "person" } else state.numbers) - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()

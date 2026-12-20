@@ -638,7 +638,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripboarding1", "tripboarding2"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -944,6 +944,38 @@ enum Debug {
             return
         }
         let ctx = app.store.context, zone = TimeZone(identifier: "Europe/Oslo")!
+        // A Bergen trip with one hand-added rail ticket paper and either no mailbox or a failing connected mailbox.
+        if navSeed == "tripnomail" || navSeed == "tripfailmail" {
+            let withMail = navSeed == "tripfailmail"
+            for old in app.store.everyFolder where old.name == "Bergen trip" { ctx.delete(old) }
+            for b in app.mail.all { app.mail.remove(b) }
+            let now = Date.now
+            let f = Folder(name: "Bergen trip", at: now)
+            f.given = "Bergen trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.checked = withMail ? now : Date(milliseconds: 0)
+            f.trip = TripData(stops: [TripStated(place: "Bergen", from: "2027-02-14", to: "2027-02-17", source: TripStated.mine)], from: "2027-02-14", to: "2027-02-17", seen: ["Bergen"])
+            if withMail {
+                let box = Mailbox("alex@example.com", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "alex@example.com")
+                if let bid = try? app.mail.keep(box, "invented") {
+                    app.mail.change(bid) { $0.read = true; $0.checked = now }
+                    f.setBoxes([bid])
+                }
+            }
+            ctx.insert(f); app.store.number(f)
+            let pdf = Data("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".utf8)
+            let file = try? FolderFiles.put(app.store, pdf, PaperFile.pdf)
+            let paperText = "Rail ticket, Oslo to Bergen. Booking number TB-440912. Serial number 740-5182930416."
+            var paper = FolderPapers.added(.shared, "Pass_2041_K.pdf", file, now: now, text: paperText)
+            paper.id = f.numbered(); paper.title = "Rail ticket, Oslo to Bergen"; paper.read = true; paper.readAt = now; paper.filed = now
+            let booking = FolderEntry(id: f.numbered(), kind: .number, label: "booking", words: "Booking number", value: "TB-440912", quote: "Booking number TB-440912.", mail: paper.id, at: now)
+            f.mails = [paper]; f.entries = [booking]
+            try? ctx.save()
+            if withMail {
+                app.folders.seedBusy(f.id, FolderDesk.Busy(fault: "Your mailbox could not be reached.", mail: true))
+            }
+            router.path = [.folder(f.id)]
+            return
+        }
         // A Dresden trip with days the person set and an older Hamburg to Munich train ticket in Not sure about.
         if navSeed == "tripoutside" {
             for old in app.store.everyFolder where old.name == "Dresden trip" { ctx.delete(old) }

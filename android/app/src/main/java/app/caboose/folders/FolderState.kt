@@ -164,22 +164,33 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         TripFrame.of(data, FolderTrip.of(this, zone, least = 1)?.booked().orEmpty(), line, calendar, today).takeIf { !it.empty }
 
     /** Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry. */
-    fun own(at: Instant = Instant.now()): String {
+    fun own(at: Instant = Instant.now(), hasMail: Boolean = true): String {
         trip?.let { t -> return t.said(at) }
         val n = next; val last = timeline.firstOrNull { it.current && it.kind == "event" }
         val count = if (stepCards.size > 1) "${stepCards.size} open steps. " else ""
         val first = when {
-            n == null -> last?.let { "${on(day(it.at))}: ${it.words}." } ?: inside.firstOrNull()?.let { "The last mail came on ${on(day(it.at))}." } ?: "No mail yet."
-            n.yours -> count + "Your turn: ${n.words}" + (n.by?.let { ", by ${on(it)}." } ?: ".")
-            else -> count + "Waiting for $they since ${on(n.since)}."
+            n != null -> if (n.yours) count + "Your turn: ${n.words}" + (n.by?.let { ", by ${on(it)}." } ?: ".")
+                else count + "Waiting for $they since ${on(n.since)}."
+            last != null -> "${on(day(last.at))}: ${last.words}."
+            inside.isNotEmpty() -> "The last mail came on ${on(day(inside.first().at))}."
+            dayTrip != null -> dayTrip!!.let { dt -> dt.next(at).firstOrNull()?.let { "Next: ${it.words}, on ${on(it.day)}." } ?: dt.stops.firstOrNull()?.let { "${on(it.day)}: ${it.leg.title(it.entry.words)}." } } ?: "1 paper."
+            else -> {
+                val appt = timeline.firstOrNull { it.current && it.kind == "appointment" && FolderCheck.date(it.value) != null }
+                when {
+                    appt != null -> "${on(FolderCheck.date(appt.value)!!)}: ${appt.words}."
+                    papers.isNotEmpty() -> if (papers.size == 1) "1 paper." else "${papers.size} papers."
+                    hasMail -> "No mail yet."
+                    else -> "No papers yet."
+                }
+            }
         }
         val then = promised?.let { p -> (if (n == null) FolderCheck.date(p.value) else promise(n.since))?.let { "${p.words.ifBlank { "Promised for" }}: ${on(it)}." } }
         return listOfNotNull(first, then).joinToString(" ")
     }
 
     /** The sentences on top, with the count line in front once when several steps are open. */
-    fun summary(said: String): String {
-        val text = said.trim().ifBlank { own() }
+    fun summary(said: String, hasMail: Boolean = true): String {
+        val text = said.trim().ifBlank { own(hasMail = hasMail) }
         if (stepCards.size <= 1) return text
         val line = "${stepCards.size} open steps."
         return if (text.startsWith(line) || STEPS.containsMatchIn(text)) text else "$line $text"

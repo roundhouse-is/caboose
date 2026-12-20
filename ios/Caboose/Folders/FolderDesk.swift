@@ -24,6 +24,9 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// What is done for a folder right now. `fault` is why it stopped before the end, and `mail` says that a mailbox is the reason.
     struct Busy: Equatable { var done = 0, of = 0, fault = "", looking = false, mail = false, papers = ""; var runs: Bool { fault.isEmpty } }
     private(set) var busy: [UUID: Busy] = [:]
+    #if DEBUG
+    func seedBusy(_ id: UUID, _ state: Busy?) { busy[id] = state }
+    #endif
     /// The paper that is being read again, if any.
     private(set) var rereading: Int?
     /// Find a doctor status and last search per health folder.
@@ -353,6 +356,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if Debug.billSeed != nil, !asked { return "" }
             #endif
             guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
+            guard ReadLine.lookRuns(hasMail: !w.mail.boxes().isEmpty) else { recordRetry(id, nil); return "" }
+            #if DEBUG
+            if Debug.navSeed == "tripfailmail", !asked, let kept = busy[id], !kept.runs { return kept.fault }
+            #endif
             let retry = retryState(id).map { ReadRetry.due($0, now: .now, opening: !asked) } ?? false
             guard asked || w.due(f, asked: false) || retry else { return "" }
             busy[id] = Busy(looking: true)

@@ -34,9 +34,47 @@ enum class ReadState(val wire: String) {
     }
 }
 
+/** What the mail footer or connect offer on a folder page shows. */
+enum class FolderMailBar(val wire: String) {
+    NONE("none"),
+    CHECKED("checked"),
+    LOOK_ONLY("look_only"),
+    CONNECT_TRIP("connect_trip"),
+}
+
 /** One status line: at most two short lines of words, one button, and the lamp beside them. */
 data class ReadLine(val line: String, val second: String = "", val button: String = "", val lamp: String = "none") {
     companion object {
+        const val CONNECT_TRIP = "Connect mail to add bookings by themselves."
+
+        fun lookRuns(hasMail: Boolean): Boolean = hasMail
+
+        fun showFault(mailLoaded: Boolean = true, hasMail: Boolean, busyMail: Boolean, busyFault: String): Boolean =
+            busyFault.isNotEmpty() && (!busyMail || (mailLoaded && hasMail))
+
+        fun folderBar(
+            hasMail: Boolean,
+            mailLoaded: Boolean = true,
+            readsMail: Boolean,
+            hasBoxIds: Boolean,
+            checkedAt: Long,
+            isClosed: Boolean,
+            isShopping: Boolean,
+            isHealth: Boolean,
+            isTrip: Boolean,
+            hasBill: Boolean,
+            hasThreads: Boolean,
+            hasWaiting: Boolean,
+        ): FolderMailBar = when {
+            !mailLoaded || isShopping -> FolderMailBar.NONE
+            !hasMail -> if (isTrip && !isClosed) FolderMailBar.CONNECT_TRIP else FolderMailBar.NONE
+            !readsMail -> FolderMailBar.NONE
+            isHealth && !hasThreads && !hasWaiting -> FolderMailBar.NONE
+            hasBill && !hasBoxIds -> FolderMailBar.NONE
+            checkedAt > 0L -> FolderMailBar.CHECKED
+            else -> FolderMailBar.LOOK_ONLY
+        }
+
         /** [iphone] says that iOS decides when the app runs, so no clock time is promised. */
         fun of(state: ReadState, cause: ReadCause? = null, name: String = "Gmail", time: String = "18:40",
                 count: Int = 0, of: Int = 0, others: String = "", more: Int = 0, iphone: Boolean = false): ReadLine = when (state) {

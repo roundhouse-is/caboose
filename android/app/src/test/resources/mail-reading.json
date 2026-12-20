@@ -223,5 +223,163 @@
    "already": ["<a@x>", "<c@x>"],
    "expect": {"startsOver": true, "pendingStart": 9, "pendingCount": 8, "pendingLast": 1, "skipped": [10, 8]}
   }
+ ],
+ "folderMail": [
+  {
+   "name": "trip folder, one hand-added paper, no mailbox",
+   "hasMail": false, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "connect_trip", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "trip folder, stale boxIds and old checkedAt, no mailbox connected",
+   "hasMail": false, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": true, "busyFault": "Mail is not connected.",
+   "expect": {"bar": "connect_trip", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "trip folder, non-mail server fault, no mailbox",
+   "hasMail": false, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "The server did not answer.",
+   "expect": {"bar": "connect_trip", "showFault": true, "lookRuns": false}
+  },
+  {
+   "name": "closed trip folder, no mailbox",
+   "hasMail": false, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": true, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "bill folder, papers only, no mailbox",
+   "hasMail": false, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": false, "hasBill": true, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "general folder, papers only, no mailbox",
+   "hasMail": false, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": false, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "mail loading, do not flash",
+   "hasMail": false, "mailLoaded": false, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": true, "busyFault": "Mail is not connected.",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": false}
+  },
+  {
+   "name": "trip folder, mailbox connected, checked",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "checked", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "trip folder, mailbox connected, never checked yet",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "look_only", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "trip folder, mailbox connected, failing",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": true, "busyFault": "Your mailbox could not be reached.",
+   "expect": {"bar": "checked", "showFault": true, "lookRuns": true}
+  },
+  {
+   "name": "trip folder, mailbox connected, failing, never checked yet",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": true, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": true, "busyFault": "Your mailbox could not be reached.",
+   "expect": {"bar": "look_only", "showFault": true, "lookRuns": true}
+  },
+  {
+   "name": "bill folder, papers only, mailbox connected",
+   "hasMail": true, "mailLoaded": true, "readsMail": false, "hasBoxIds": false, "checkedAt": 0,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": false, "hasBill": true, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "bill folder, has mail without boxIds, mailbox connected",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": false, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": false, "isTrip": false, "hasBill": true, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "health folder, no mail threads or waiting, mailbox connected",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": true, "isTrip": false, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "health folder, has mail threads, mailbox connected",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": false, "isHealth": true, "isTrip": false, "hasBill": false, "hasThreads": true, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "checked", "showFault": false, "lookRuns": true}
+  },
+  {
+   "name": "shopping folder, mailbox connected",
+   "hasMail": true, "mailLoaded": true, "readsMail": true, "hasBoxIds": true, "checkedAt": 1700000000000,
+   "isClosed": false, "isShopping": true, "isHealth": false, "isTrip": false, "hasBill": false, "hasThreads": false, "hasWaiting": false,
+   "busyMail": false, "busyFault": "",
+   "expect": {"bar": "none", "showFault": false, "lookRuns": true}
+  }
+ ],
+ "folderStands": [
+  {
+   "name": "one paper with number only, no mailbox",
+   "hasMail": false, "papers": 1, "now": "2027-01-05T12:00:00Z",
+   "entries": [{"kind": "number", "label": "serial", "words": "Serial number", "value": "8HX20417"}],
+   "expect": {"own": "1 paper.", "facts": "1 paper."}
+  },
+  {
+   "name": "two papers with number only, no mailbox",
+   "hasMail": false, "papers": 2, "now": "2027-01-05T12:00:00Z",
+   "entries": [{"kind": "number", "label": "serial", "words": "Serial number", "value": "8HX20417"}],
+   "expect": {"own": "2 papers.", "facts": "2 papers."}
+  },
+  {
+   "name": "one paper with future booking, no mailbox",
+   "hasMail": false, "papers": 1, "now": "2027-01-05T12:00:00Z",
+   "entries": [{"kind": "plan", "words": "Train to Munich", "value": "2027-01-12T09:15", "type": "train", "number": "ICE 512", "from": "Hamburg Hbf", "to": "Munich Hbf", "end": "2027-01-12T13:00", "zone": "UTC"}],
+   "expect": {"own": "Next: Train ICE 512 to Munich Hbf leaves 09:15, on Tuesday 12 January 2027.", "facts": "1 paper."}
+  },
+  {
+   "name": "one paper with past booking, no mailbox",
+   "hasMail": false, "papers": 1, "now": "2027-01-05T12:00:00Z",
+   "entries": [{"kind": "plan", "words": "Train to Munich", "value": "2026-12-02T09:15", "type": "train", "number": "ICE 512", "from": "Hamburg Hbf", "to": "Munich Hbf", "end": "2026-12-02T13:00", "zone": "UTC"}],
+   "expect": {"own": "Wednesday 2 December 2026: Train ICE 512 to Munich Hbf.", "facts": "1 paper."}
+  },
+  {
+   "name": "one paper with appointment date, no mailbox",
+   "hasMail": false, "papers": 1, "now": "2027-01-05T12:00:00Z",
+   "entries": [{"kind": "appointment", "words": "Check-in at hotel", "value": "2027-01-14"}],
+   "expect": {"own": "Thursday 14 January 2027: Check-in at hotel.", "facts": "1 paper."}
+  },
+  {
+   "name": "no papers and no mail, no mailbox",
+   "hasMail": false, "papers": 0, "now": "2027-01-05T12:00:00Z",
+   "entries": [],
+   "expect": {"own": "No papers yet.", "facts": ""}
+  },
+  {
+   "name": "no papers and no mail, mailbox connected",
+   "hasMail": true, "papers": 0, "now": "2027-01-05T12:00:00Z",
+   "entries": [],
+   "expect": {"own": "No mail yet.", "facts": "0 mails."}
+  }
  ]
 }
