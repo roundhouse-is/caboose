@@ -2,6 +2,8 @@
 
 Check every screenshot against each group. A finding names the file and what is wrong.
 
+Accepted differences between the phones (see `SKILL.md`) are not findings.
+
 ## Buttons
 
 - The full label shows, with no ellipsis and no clipping.

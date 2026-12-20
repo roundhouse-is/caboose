@@ -21,6 +21,8 @@ Check each shot against `.agents/skills/ux-review/references/checklist.md`:
 - flow;
 - coverage.
 
+Do not flag the accepted differences between the phones listed in `.agents/skills/ux-review/SKILL.md`. Wording, colours, states, missing actions and anything clipped at rest are still flagged.
+
 Be exact. Name the file and the spot. "Looks fine" is not a finding, and so is "could be better" without a fix.
 
 Write the findings to {output file} in the format of `.agents/skills/ux-review/references/report.md`. Hand back at most 8 lines: the count per severity, the worst findings, and the verdict.

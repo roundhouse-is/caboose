@@ -28,6 +28,28 @@ A slice with screenshots of one phone only, or without dark mode or the largest 
 
 To hand the review to another agent, give it [the reviewer brief](references/reviewer-brief.md) with the folder and an output file. A smaller, cheaper model can do the pass; the lead then looks at every flagged shot itself.
 
+## Accepted differences between the phones
+
+Each phone follows its own platform. A reviewer does not flag these:
+
+- Each phone's own navigation: the Android bottom bar, the iPhone rows or tab bar, and where Timetable sits.
+- List rows on the iPhone against cards on Android.
+- Platform icons.
+- The length of a More menu.
+- Platform row actions: swipe on one phone, buttons on the other.
+- A title cut with an ellipsis.
+- A row cut at the scroll edge in a mid-scroll shot.
+
+Wording, colours, states, missing actions and anything clipped at rest are still flagged.
+
+## Hand-back rule
+
+When findings come back fixed, list every item as FIXED with the shot file it was seen in, light and dark both where both exist, or as UNSEEN. An item is never marked FIXED from the code alone. See [the report format](references/report.md).
+
+## Tests while building
+
+An agent runs only the tests it touched, plus lint. The full Android suite runs once, at landing.
+
 ## What it rests on
 
 | Topic | Where |

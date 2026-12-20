@@ -12,6 +12,17 @@ SEVERITY | file(s) | what is wrong | the fix
 | POLISH | Works but looks wrong: odd wrap, uneven spacing, a faint checkbox, a mismatch between the phones | No |
 | UX | Works and looks right but confuses: an unclear next step, jargon, missing feedback | Fixed, or answered with a reason |
 
+## Hand-back after fixes
+
+List every item again, one of:
+
+```
+FIXED | item | shot file(s) it was seen in, light and dark where both exist
+UNSEEN | item | why no shot shows it yet
+```
+
+An item is never marked FIXED from the code alone. No shot, then UNSEEN.
+
 End with a coverage line, which lists the missing shots, and a verdict: PASS (nothing open) or FIX (findings open).
 
 Example:
