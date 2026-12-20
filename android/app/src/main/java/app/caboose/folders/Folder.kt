@@ -99,6 +99,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
     /** For a paper read from a picture, who read it: see [app.caboose.scan.Reader]. Blank when it had its words already. */
     @ColumnInfo(defaultValue = "''") val reader: String = "",
+    /** The shape of its HTML, as JSON of [app.caboose.mail.MailLook]. Blank for mails kept before it or with no HTML. */
+    @ColumnInfo(defaultValue = "''") val look: String = "",
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -375,3 +377,5 @@ internal val MIGRATION_PAPER_READER = listOf("ALTER TABLE `folder_mails` ADD COL
 /** The mailboxes turned on for each folder. Empty means none. */
 internal val MIGRATION_28_29 = listOf("ALTER TABLE `folders` ADD COLUMN `boxes` TEXT NOT NULL DEFAULT ''")
 internal val MIGRATION_30_31 = listOf("ALTER TABLE `folders` ADD COLUMN `trip` TEXT NOT NULL DEFAULT ''")
+/** The shape of a mail kept as blocks, see [app.caboose.mail.MailLook]. */
+internal val MIGRATION_32_33 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''")

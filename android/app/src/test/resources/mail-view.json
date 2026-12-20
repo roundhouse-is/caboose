@@ -321,6 +321,163 @@
       "smallPrint": []
     }
   ],
+  "look": {
+    "cases": [
+      {
+        "name": "car rental",
+        "html": "<html><body><p><b>Your booking 4400112233 is confirmed</b></p><p>Hello Alex Example,</p><p>Your car is booked. We are glad to have you.</p><table><tr><td>Booking number</td><td>4400112233</td></tr><tr><td>Pick-up</td><td>Sunday, 27 December 2026, 10:00</td></tr><tr><td>Return</td><td>Sunday, 3 January 2027, 10:00</td></tr><tr><td>Pick-up location</td><td>Rentacar Example Townname Station</td></tr><tr><td>Price</td><td>312.40 EUR</td></tr></table><p>Kind regards,<br>Rentacar Example</p><footer><p><a href='https://rentacar.example/manage?booking=4400112233'>Manage booking</a></p><p><a href='https://rentacar.example/unsubscribe?t=4400112233'>Unsubscribe</a></p><p>(c) 2026 Rentacar Example GmbH</p></footer></body></html>",
+        "unsubscribe": "https://rentacar.example/unsubscribe?t=4400112233",
+        "blocks": [
+          {"heading": "Your booking 4400112233 is confirmed"},
+          {"para": "Hello Alex Example,"},
+          {"para": "Your car is booked. We are glad to have you."},
+          {"row": ["Booking number", "4400112233"]},
+          {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]},
+          {"row": ["Return", "Sunday, 3 January 2027, 10:00"]},
+          {"row": ["Pick-up location", "Rentacar Example Townname Station"]},
+          {"row": ["Price", "312.40 EUR"]},
+          {"para": "Kind regards,\nRentacar Example"}
+        ],
+        "smallPrint": [
+          "Manage booking (rentacar.example)",
+          "Unsubscribe (rentacar.example)",
+          "(c) 2026 Rentacar Example GmbH"
+        ]
+      },
+      {
+        "name": "hotel",
+        "html": "<html><body><p>Hello Alex Example,</p><p>Your room is booked at <b>Hotel Example</b>.</p><p>Check-in: Friday, 8 January 2027, 15:00<br>Check-out: Sunday, 10 January 2027, 11:00<br>Free cancellation until: Friday, 8 January 2027, 12:00<br>Price: 540.00 EUR</p><p>Questions? Write to stay@hotel.example.</p><div style='font-size:11px'><p>Rates include breakfast. Free cancellation until 6 January 2027, 18:00.</p></div><footer><p>Privacy policy</p><p>(c) 2026 Hotel Example</p></footer></body></html>",
+        "blocks": [
+          {"para": "Hello Alex Example,"},
+          {"para": "Your room is booked at Hotel Example."},
+          {"row": ["Check-in", "Friday, 8 January 2027, 15:00"]},
+          {"row": ["Check-out", "Sunday, 10 January 2027, 11:00"]},
+          {"row": ["Free cancellation until", "Friday, 8 January 2027, 12:00"]},
+          {"row": ["Price", "540.00 EUR"]},
+          {"para": "Questions? Write to stay@hotel.example."},
+          {"para": "Rates include breakfast. Free cancellation until 6 January 2027, 18:00."}
+        ],
+        "smallPrint": [
+          "Privacy policy",
+          "(c) 2026 Hotel Example"
+        ]
+      },
+      {
+        "name": "airline",
+        "html": "<html><body><h1>Your flight is confirmed</h1><p>Dear Alex Example,</p><p>Your trip with Airline Example:</p><ul><li>Outbound: Monday, 4 January 2027, 08:30</li><li>Arrives: Monday, 4 January 2027, 10:45</li></ul><p>Booking reference: ABC123<br>Travellers: Alex Example</p><table><thead><tr><th>Flight</th><th>From</th><th>To</th></tr></thead><tbody><tr><td>AE 104</td><td>Example City</td><td>Other Town</td></tr></tbody></table><p>Thank you for flying with us.<br>Airline Example</p><p><a href='https://airline.example/checkin?ref=ABC123'>Online check-in</a></p><p><a href='https://airline.example/preferences'>Manage your preferences</a></p><p>(c) 2026 Airline Example</p></body></html>",
+        "blocks": [
+          {"heading": "Your flight is confirmed"},
+          {"para": "Dear Alex Example,"},
+          {"para": "Your trip with Airline Example:"},
+          {"list": ["Outbound: Monday, 4 January 2027, 08:30", "Arrives: Monday, 4 January 2027, 10:45"]},
+          {"row": ["Booking reference", "ABC123"]},
+          {"row": ["Travellers", "Alex Example"]},
+          {"table": {"headers": ["Flight", "From", "To"], "rows": [["AE 104", "Example City", "Other Town"]]}},
+          {"para": "Thank you for flying with us.\nAirline Example"}
+        ],
+        "smallPrint": [
+          "Online check-in (airline.example)",
+          "Manage your preferences (airline.example)",
+          "(c) 2026 Airline Example"
+        ]
+      },
+      {
+        "name": "shop",
+        "html": "<html><body><p>Hello Alex Example,</p><p>Thank you for your order at Shop Example.</p><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead><tbody><tr><td>Merino socks</td><td>2</td><td>17.98 EUR</td></tr><tr><td>Wool scarf</td><td>1</td><td>71.92 EUR</td></tr></tbody></table><p>Order number: 2000<br>Status: Shipped<br>Total: 89.90 EUR</p><p>Delivery address:<br>Jane Example<br>1 Sample Street<br>12345 Exampletown</p><img src='https://shop.example/pixel.gif' alt=''><footer><img src='https://shop.example/logo.png' alt='Shop Example logo'><p><a href='https://shop.example/app'>Download our app</a> | <a href='https://shop.example/follow'>Follow us</a></p><p>Unsubscribe</p><p>(c) 2026 Shop Example</p></footer></body></html>",
+        "blocks": [
+          {"para": "Hello Alex Example,"},
+          {"para": "Thank you for your order at Shop Example."},
+          {"table": {"headers": ["Item", "Qty", "Price"], "rows": [["Merino socks", "2", "17.98 EUR"], ["Wool scarf", "1", "71.92 EUR"]]}},
+          {"row": ["Order number", "2000"]},
+          {"row": ["Status", "Shipped"]},
+          {"row": ["Total", "89.90 EUR"]},
+          {"para": "Delivery address:\nJane Example\n1 Sample Street\n12345 Exampletown"}
+        ],
+        "smallPrint": [
+          "Download our app (shop.example)",
+          "Follow us (shop.example)",
+          "Unsubscribe",
+          "(c) 2026 Shop Example"
+        ]
+      },
+      {
+        "name": "bill",
+        "html": "<html><body><p>Dear Alex Example,</p><p>Your bill from Rentacar Example is ready.</p><p>Amount: 312.40 EUR<br>Pay by: 6 January 2027<br>To: Rentacar Example GmbH<br>Reference: 4400112233</p><p>Your receipt is ready at <a href='https://rentacar.example/track?token=4400112233'>https://rentacar.example/track?token=4400112233</a></p><p>You can still cancel and get a full refund until 4 January 2027.</p><div style='font-size:12px'><p><a href='https://rentacar.example/terms'>Terms and conditions</a></p><p><a href='https://rentacar.example/privacy'>Privacy policy</a></p><p>(c) 2026 Rentacar Example GmbH</p></div></body></html>",
+        "blocks": [
+          {"para": "Dear Alex Example,"},
+          {"para": "Your bill from Rentacar Example is ready."},
+          {"row": ["Amount", "312.40 EUR"]},
+          {"row": ["Pay by", "6 January 2027"]},
+          {"row": ["To", "Rentacar Example GmbH"]},
+          {"row": ["Reference", "4400112233"]},
+          {"para": "Your receipt is ready at rentacar.example/…"},
+          {"para": "You can still cancel and get a full refund until 4 January 2027."}
+        ],
+        "smallPrint": [
+          "Terms and conditions (rentacar.example)",
+          "Privacy policy (rentacar.example)",
+          "(c) 2026 Rentacar Example GmbH"
+        ]
+      },
+      {
+        "name": "layout tables become paragraphs",
+        "html": "<html><body><table><tr><td><p>Outer cell one</p><table><tr><td>Inner cell</td><td>Other inner</td></tr></table></td><td>Outer cell two</td></tr></table><table><tr><td>One</td><td>Two</td><td>Three</td><td>Four</td><td>Five</td></tr></table></body></html>",
+        "blocks": [
+          {"para": "Outer cell one"},
+          {"para": "Inner cell"},
+          {"para": "Other inner"},
+          {"para": "Outer cell two"},
+          {"para": "One"},
+          {"para": "Two"},
+          {"para": "Three"},
+          {"para": "Four"},
+          {"para": "Five"}
+        ],
+        "smallPrint": []
+      },
+      {
+        "name": "first link folds and long inline link shows its host",
+        "html": "<html><body><p><a href='https://newsletter.example/view?x=1'>View this mail in your browser</a></p><p>Your car is booked.</p><p>Track it at <a href='https://track.example/long/path/1234567890'>https://track.example/long/path/1234567890</a></p></body></html>",
+        "blocks": [
+          {"para": "Your car is booked."},
+          {"para": "Track it at track.example/…"}
+        ],
+        "smallPrint": [
+          "View this mail in your browser (newsletter.example)"
+        ]
+      },
+      {
+        "name": "unsubscribe folds the tail but not dates or numbers",
+        "html": "<html><body><div style='font-size:11px'><p>Offer ends: 5 January 2027, 18:00</p></div><p><a href='https://shop.example/unsub'>Unsubscribe</a></p><p>Company number 12345</p><p>More legal words</p></body></html>",
+        "unsubscribe": "https://shop.example/unsub",
+        "blocks": [
+          {"row": ["Offer ends", "5 January 2027, 18:00"]},
+          {"para": "Company number 12345"}
+        ],
+        "smallPrint": [
+          "Unsubscribe (shop.example)",
+          "More legal words"
+        ]
+      },
+      {
+        "name": "early terms stay and small print words fold after the facts",
+        "html": "<html><body><p>By booking you accept our terms and conditions.</p><p>Pick-up: Sunday, 27 December 2026, 10:00</p><p>Impressum</p></body></html>",
+        "blocks": [
+          {"para": "By booking you accept our terms and conditions."},
+          {"row": ["Pick-up", "Sunday, 27 December 2026, 10:00"]}
+        ],
+        "smallPrint": [
+          "Impressum"
+        ]
+      },
+      {
+        "name": "empty html",
+        "html": "",
+        "blocks": [],
+        "smallPrint": []
+      }
+    ]
+  },
   "about": "Shared cases of the mail view, read by both apps. previews: ManyWords.preview, the first paragraph of what a mail says itself, cut at a word. bookingDiff: BookingDiff.line, the note under a booking where the booking details and the words of the mail give another time. All names and places are invented.",
   "previews": {
     "cases": [

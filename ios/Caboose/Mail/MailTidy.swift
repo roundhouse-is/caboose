@@ -15,12 +15,12 @@ nonisolated enum MailTidy {
         var smallPrint: [String] = []
     }
 
-    private static let row = Finder(#"^([^:\n]{1,30}):[ \t]+(.+)$"#)
-    private static let copyright = Finder(#"(?i)(?:\(c\)|©)\s*\d{4}"#)
-    private static let amount = Finder(#"(?i)(?:\d[\d.,]*\s*(?:eur|usd|gbp|chf|dkk|sek|nok|pln|czk)|\d[\d.,]*\s*[€$£]|[€$£]\s*\d[\d.,]*)"#)
+    static let row = Finder(#"^([^:\n]{1,30}):[ \t]+(.+)$"#)
+    static let copyright = Finder(#"(?i)(?:\(c\)|©)\s*\d{4}"#)
+    static let amount = Finder(#"(?i)(?:\d[\d.,]*\s*(?:eur|usd|gbp|chf|dkk|sek|nok|pln|czk)|\d[\d.,]*\s*[€$£]|[€$£]\s*\d[\d.,]*)"#)
 
     // The short shared list of small-print words, the same on both phones and in the same 13 languages as FolderDates.
-    private static let smallPrintWords = [
+    static let smallPrintWords = [
         "unsubscribe", "privacy policy", "privacy statement", "view in browser", "view this mail in your browser",
         "manage your preferences", "email preferences", "terms and conditions", "terms of service", "all rights reserved", "imprint", "legal notice",
         "abmelden", "abbestellen", "datenschutz", "datenschutzerklärung", "impressum", "im browser ansehen", "allgemeine geschäftsbedingungen", "agb", "rechtliche hinweise",
@@ -38,7 +38,7 @@ nonisolated enum MailTidy {
     ]
 
     // Words of cancelling, refund or deadline. A block that names one of these and holds a date or an amount never folds.
-    private static let deadlineWords = [
+    static let deadlineWords = [
         "cancel", "cancellation", "cancelled", "canceled", "cancelling", "refund", "refundable", "deadline",
         "stornieren", "stornierung", "erstattung", "frist", "stornierbar",
         "annuler", "annulation", "remboursement", "délai",
@@ -54,22 +54,22 @@ nonisolated enum MailTidy {
         "zrušit", "zrušení", "vrácení", "lhůta",
     ]
 
-    private static func wordPattern(_ w: String) -> Finder {
+    static func wordPattern(_ w: String) -> Finder {
         Finder("(?i)(?<!\\p{L}\\p{N})" + NSRegularExpression.escapedPattern(for: w) + "(?!\\p{L}\\p{N})")
     }
 
-    private static let smallPrintPatterns = smallPrintWords.map { wordPattern($0) }
-    private static let deadlinePatterns = deadlineWords.map { wordPattern($0) }
+    static let smallPrintPatterns = smallPrintWords.map { wordPattern($0) }
+    static let deadlinePatterns = deadlineWords.map { wordPattern($0) }
 
-    private static func anyWord(_ s: String, _ patterns: [Finder]) -> Bool {
+    static func anyWord(_ s: String, _ patterns: [Finder]) -> Bool {
         patterns.contains { $0.hit(s) }
     }
 
-    private static func smallPrint(_ block: String) -> Bool {
+    static func smallPrint(_ block: String) -> Bool {
         copyright.hit(block) || anyWord(block, smallPrintPatterns)
     }
 
-    private static func deadline(_ block: String) -> Bool {
+    static func deadline(_ block: String) -> Bool {
         anyWord(block, deadlinePatterns) && (!FolderDates.find(block).isEmpty || amount.hit(block))
     }
 

@@ -132,24 +132,24 @@ object MailText {
 
     // ---- HTML to visible text ----
 
-    private val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<")
+    internal val tag = Regex("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<")
     /** What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA. */
-    private val unseen = Regex("(?s)<!--.*?(?:-->|$)|<!\\[CDATA\\[.*?(?:]]>|$)|<![^>]*>|<\\?[^>]*>")
+    internal val unseen = Regex("(?s)<!--.*?(?:-->|$)|<!\\[CDATA\\[.*?(?:]]>|$)|<![^>]*>|<\\?[^>]*>")
     /** Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag. */
-    private val code = Regex("(?is)<(script|style|head|title|noscript|template|svg|xml)\\b[^>]*>.*?</\\1\\s*>")
-    private val dropped = setOf("script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml")
-    private val void = setOf("br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr")
-    private val block = setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside")
+    internal val code = Regex("(?is)<(script|style|head|title|noscript|template|svg|xml)\\b[^>]*>.*?</\\1\\s*>")
+    internal val dropped = setOf("script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml")
+    internal val void = setOf("br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr")
+    internal val block = setOf("p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside")
     /** A cell ends with a space, so the cells of one row stay on one line and apart. */
-    private val cell = setOf("td", "th")
-    private val hiddenStyle = Regex("(?i)(display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0(?![.\\d]*[1-9])|opacity\\s*:\\s*0(?![.\\d]*[1-9])|max-height\\s*:\\s*0(?![.\\d]*[1-9])|mso-hide\\s*:\\s*all)")
-    private val hiddenAttr = Regex("(?i)(^|\\s)(hidden|aria-hidden\\s*=\\s*[\"']?true)(\\s|=|$|[\"'>/])")
+    internal val cell = setOf("td", "th")
+    internal val hiddenStyle = Regex("(?i)(display\\s*:\\s*none|visibility\\s*:\\s*hidden|font-size\\s*:\\s*0(?![.\\d]*[1-9])|opacity\\s*:\\s*0(?![.\\d]*[1-9])|max-height\\s*:\\s*0(?![.\\d]*[1-9])|mso-hide\\s*:\\s*all)")
+    internal val hiddenAttr = Regex("(?i)(^|\\s)(hidden|aria-hidden\\s*=\\s*[\"']?true)(\\s|=|$|[\"'>/])")
     /** The most of one mail that is read: the signs of its HTML, the signs of its text, and the seconds it may take. */
     const val MOST_HTML = 2_000_000
     const val MOST = 100_000
     const val SECONDS = 2L
     /** So deep, a mail only nests by mistake. Elements past it are not followed, which keeps each tag cheap. */
-    private const val DEEPEST = 1_000
+    internal const val DEEPEST = 1_000
 
     /** True when a part that says it is plain text holds a page of HTML, as some senders and relays put there. */
     fun isHtml(s: String): Boolean = htmlStart.containsMatchIn(s.take(2_000))

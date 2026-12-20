@@ -15,12 +15,12 @@ object MailTidy {
 
     data class Tidy(val body: List<Part>, val smallPrint: List<String>)
 
-    private val row = Regex("^([^:\\n]{1,30}):[ \\t]+(.+)$")
-    private val copyright = Regex("(?i)(?:\\(c\\)|\u00a9)\\s*\\d{4}")
-    private val amount = Regex("(?i)(?:\\d[\\d.,]*\\s*(?:eur|usd|gbp|chf|dkk|sek|nok|pln|czk)|\\d[\\d.,]*\\s*[\u20ac\$\u00a3]|[\u20ac\$\u00a3]\\s*\\d[\\d.,]*)")
+    internal val row = Regex("^([^:\\n]{1,30}):[ \\t]+(.+)$")
+    internal val copyright = Regex("(?i)(?:\\(c\\)|\u00a9)\\s*\\d{4}")
+    internal val amount = Regex("(?i)(?:\\d[\\d.,]*\\s*(?:eur|usd|gbp|chf|dkk|sek|nok|pln|czk)|\\d[\\d.,]*\\s*[\u20ac\$\u00a3]|[\u20ac\$\u00a3]\\s*\\d[\\d.,]*)")
 
     // The short shared list of small-print words, the same on both phones and in the same 13 languages as FolderDates.
-    private val smallPrintWords = listOf(
+    internal val smallPrintWords = listOf(
         "unsubscribe", "privacy policy", "privacy statement", "view in browser", "view this mail in your browser",
         "manage your preferences", "email preferences", "terms and conditions", "terms of service", "all rights reserved", "imprint", "legal notice",
         "abmelden", "abbestellen", "datenschutz", "datenschutzerklärung", "impressum", "im browser ansehen", "allgemeine geschäftsbedingungen", "agb", "rechtliche hinweise",
@@ -38,7 +38,7 @@ object MailTidy {
     )
 
     // Words of cancelling, refund or deadline. A block that names one of these and holds a date or an amount never folds.
-    private val deadlineWords = listOf(
+    internal val deadlineWords = listOf(
         "cancel", "cancellation", "cancelled", "canceled", "cancelling", "refund", "refundable", "deadline",
         "stornieren", "stornierung", "erstattung", "frist", "stornierbar",
         "annuler", "annulation", "remboursement", "délai",
@@ -54,15 +54,15 @@ object MailTidy {
         "zrušit", "zrušení", "vrácení", "lhůta",
     )
 
-    private fun wordPattern(w: String) = Regex("(?i)(?<!\\p{L}\\p{N})" + Regex.escape(w) + "(?!\\p{L}\\p{N})")
-    private val smallPrintPatterns = smallPrintWords.map { wordPattern(it) }
-    private val deadlinePatterns = deadlineWords.map { wordPattern(it) }
+    internal fun wordPattern(w: String) = Regex("(?i)(?<!\\p{L}\\p{N})" + Regex.escape(w) + "(?!\\p{L}\\p{N})")
+    internal val smallPrintPatterns = smallPrintWords.map { wordPattern(it) }
+    internal val deadlinePatterns = deadlineWords.map { wordPattern(it) }
 
-    private fun anyWord(s: String, patterns: List<Regex>) = patterns.any { it.containsMatchIn(s) }
+    internal fun anyWord(s: String, patterns: List<Regex>) = patterns.any { it.containsMatchIn(s) }
 
-    private fun smallPrint(block: String) = copyright.containsMatchIn(block) || anyWord(block, smallPrintPatterns)
+    internal fun smallPrint(block: String) = copyright.containsMatchIn(block) || anyWord(block, smallPrintPatterns)
 
-    private fun deadline(block: String) =
+    internal fun deadline(block: String) =
         anyWord(block, deadlinePatterns) && (FolderDates.find(block).isNotEmpty() || amount.containsMatchIn(block))
 
     /** A block is one paragraph: lines with no blank between them. Each line is trimmed, so leading and trailing blanks never reach the page. */

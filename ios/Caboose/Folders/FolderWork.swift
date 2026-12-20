@@ -48,7 +48,7 @@ struct FolderWork {
         let j = Forwarded.judge(sender: m.from, name: MailText.header(m.name), subject: MailText.header(m.subject), at: m.date ?? .distantPast, text: m.parsed.text, resent: m.parsed.header("resent-from"))
         out.box = b.id; out.uid = m.uid; out.messageId = m.id; out.refs = refs.split(whereSeparator: \.isWhitespace).map(String.init).grouped { $0 }.map(\.key)
         out.sender = j.sender; out.name = j.name; out.subject = j.subject; out.at = j.at
-        out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data
+        out.text = MailText.clean(m.parsed.text); out.hosts = hosts(m); out.data = m.parsed.data.isEmpty ? nil : m.parsed.data; out.look = m.parsed.look.isEmpty ? nil : m.parsed.look
         out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
         // A sent mail was never checked. One that came in with the person's own address is like any other.
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank
@@ -843,7 +843,7 @@ struct FolderWork {
                 let text = await Self.beside { MailText.clean(got.parsed.text) }, f = try one(id)
                 // A mail that a relay brought, kept by an older version under the relay's alias, is from its original sender.
                 let relayed = m.sender == got.from.lowercased() ? Forwarded.relayed(name: MailText.header(got.name), resent: got.parsed.header("resent-from")) : nil
-                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data; if let relayed { o.sender = relayed.sender; o.name = MailText.header(relayed.name) } }; return o }
+                f.mails = f.mails.map { old in var o = old; if o.id == m.id { o.text = text; o.hosts = Self.hosts(got); o.data = got.parsed.data.isEmpty ? nil : got.parsed.data; o.look = got.parsed.look.isEmpty ? nil : got.parsed.look; if let relayed { o.sender = relayed.sender; o.name = MailText.header(relayed.name) } }; return o }
                 names[m.id] = FolderPapers.attached(got.parsed.attachments)
             } catch {
                 try Task.checkCancellation()

@@ -55,7 +55,7 @@ class FolderWork(
         // A forward is judged by what it was: its original sender, subject and day. The one who forwarded it is never its sender.
         val j = Forwarded.judge(h.from, MailText.header(h.fromName), MailText.header(h.subject), h.dateMs, f.parsed.text, f.parsed.header("resent-from"))
         return FolderMail(account = l.id, box = box, uid = h.uid, messageId = h.messageId, refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
-            sender = j.sender, senderName = j.name, subject = j.subject, at = j.at, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data,
+            sender = j.sender, senderName = j.name, subject = j.subject, at = j.at, text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data, look = f.parsed.look,
             // A sent mail was never checked. One that came in with the person's own address is like any other.
             own = own && check.isBlank(), newsletter = h.listHeader, failed = FolderFit.failed(check), auto = Conversations.auto(f.parsed::header))
     }
@@ -727,7 +727,7 @@ class FolderWork(
             val files = dao.mailsOnce(id).let { all -> fetched.associate { (m, names) -> m.id to (names + all.filter { it.part == m.id }.map { it.subject }).distinct() } }
             // Stays the same for all requests of this reading.
             val known = FolderRead.known(dao.entriesOnce(id))
-            writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id).let { n -> it.copy(text = n.text, hosts = n.hosts, data = n.data, sender = n.sender, senderName = n.senderName) } }) }
+            writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id).let { n -> it.copy(text = n.text, hosts = n.hosts, data = n.data, look = n.look, sender = n.sender, senderName = n.senderName) } }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.shown ?: return
             val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
@@ -887,7 +887,7 @@ class FolderWork(
      * copy of the search stays.
      */
     private fun whole(m: FolderMail, l: Linked?): Pair<FolderMail, List<String>> = runCatching { l?.takeIf { it.trouble == null && !m.isPaper }?.open()?.get(m.box, m.uid) }.getOrNull()
-        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> relayed(m, f).copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data) to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
+        ?.takeIf { it.header.messageId == m.messageId }?.let { f -> relayed(m, f).copy(text = MailText.clean(f.parsed.text), hosts = hosts(f), data = f.parsed.data, look = f.parsed.look) to FolderPapers.attached(f.files).ifEmpty { f.parsed.attachments.map { MailText.header(it.name) } } } ?: (m to emptyList())
 
     /** [m] from the original sender, when a relay brought it and an older version kept the relay's alias. */
     private fun relayed(m: FolderMail, f: Full): FolderMail = if (m.sender != f.header.from) m else

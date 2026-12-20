@@ -80,22 +80,22 @@ nonisolated enum MailText {
 
     // MARK: HTML
 
-    private static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<"), spaces = Finder(#"[ \t ]+"#)
+    static let tag = Finder("<(/?)([a-zA-Z][a-zA-Z0-9:_-]*)([^>]*)>|([^<]+)|<"), spaces = Finder(#"[ \t ]+"#)
     /// What is never seen: comments, also one that never closes, Outlook's conditions, a doctype, the XML prologue and CDATA.
-    private static let unseen = Finder(#"(?s)<!--.*?(?:-->|$)|<!\[CDATA\[.*?(?:]]>|$)|<![^>]*>|<\?[^>]*>"#)
+    static let unseen = Finder(#"(?s)<!--.*?(?:-->|$)|<!\[CDATA\[.*?(?:]]>|$)|<![^>]*>|<\?[^>]*>"#)
     /// Elements whose content is code or settings, taken out whole first, since a `<` inside them would read as a tag.
-    private static let code = Finder(#"(?is)<(script|style|head|title|noscript|template|svg|xml)\b[^>]*>.*?</\1\s*>"#)
-    private static let dropped: Set = ["script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml"]
-    private static let empty: Set = ["br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr"]
-    private static let blocks: Set = ["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside"]
+    static let code = Finder(#"(?is)<(script|style|head|title|noscript|template|svg|xml)\b[^>]*>.*?</\1\s*>"#)
+    static let dropped: Set = ["script", "style", "head", "title", "noscript", "template", "svg", "object", "iframe", "xml"]
+    static let empty: Set = ["br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "wbr"]
+    static let blocks: Set = ["p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol", "dl", "dt", "dd", "blockquote", "section", "article", "header", "footer", "pre", "hr", "center", "address", "figure", "figcaption", "main", "nav", "aside"]
     /// A cell ends with a space, so the cells of one row stay on one line and apart.
-    private static let cells: Set = ["td", "th"]
-    private static let hiddenStyle = Finder(#"(?i)(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]*[1-9])|opacity\s*:\s*0(?![.\d]*[1-9])|max-height\s*:\s*0(?![.\d]*[1-9])|mso-hide\s*:\s*all)"#)
-    private static let hiddenMark = Finder(#"(?i)(^|\s)(hidden|aria-hidden\s*=\s*["']?true)(\s|=|$|["'>/])"#)
+    static let cells: Set = ["td", "th"]
+    static let hiddenStyle = Finder(#"(?i)(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]*[1-9])|opacity\s*:\s*0(?![.\d]*[1-9])|max-height\s*:\s*0(?![.\d]*[1-9])|mso-hide\s*:\s*all)"#)
+    static let hiddenMark = Finder(#"(?i)(^|\s)(hidden|aria-hidden\s*=\s*["']?true)(\s|=|$|["'>/])"#)
     /// The most of one mail that is read: the signs of its HTML, the signs of its text, and the seconds it may take.
     static let mostHtml = 2_000_000, most = 100_000, seconds = 2.0
     /// So deep, a mail only nests by mistake. Elements past it are not followed, which keeps each tag cheap.
-    private static let deepest = 1_000
+    static let deepest = 1_000
 
     /// True when a part that says it is plain text holds a page of HTML, as some senders and relays put there.
     static func isHtml(_ s: String) -> Bool { htmlStart.hit(String(s.prefix(2_000))) }

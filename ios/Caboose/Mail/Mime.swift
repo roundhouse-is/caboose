@@ -12,6 +12,8 @@ nonisolated struct Parsed: Sendable {
     var headers: [String: String] = [:], text = "", links: [String] = [], attachments: [Attachment] = []
     /// The reservations in its HTML, see `MailData`.
     var data = ""
+    /// The shape of its HTML as JSON of `MailLook`. Empty for plain text mails.
+    var look = ""
     func header(_ n: String) -> String { headers[n] ?? "" }
 }
 
@@ -166,6 +168,7 @@ nonisolated enum Mime {
         let all = anchors.map(\.url).filter { !(host($0).map(relay.contains) ?? false) } + link.groups(seen).compactMap { $0[0]?.trimmingCharacters(in: CharacterSet(charactersIn: ".,;")) }
         out.links = all.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         out.headers = root.headers.mapValues(words); out.text = MailText.clean(seen); out.data = MailData.of(String((html + fwdHtml).prefix(MailText.mostHtml)))
+        out.look = html.isBlank ? "" : MailLook.encode(MailLook.of(html, unsubscribe: root.headers["list-unsubscribe"] ?? ""))
         return out
     }
 

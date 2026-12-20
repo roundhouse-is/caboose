@@ -270,7 +270,7 @@ object FolderTool {
                 refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
                 sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
                 text = MailText.clean(full.parsed.text), hosts = full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
-                data = full.parsed.data, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
+                data = full.parsed.data, look = full.parsed.look, failed = false, auto = Conversations.auto(full.parsed::header), place = FolderMail.IN)
             val r = runCatching { app.caboose.shop.ShopReader.read(work, mail) { s, u -> model.ask(s, u) } }.getOrNull() ?: continue
             out += OrderReadOne(account, full, r.kind, r.number, r.item, r.seller, r.sellerDomain)
         }
@@ -310,7 +310,7 @@ object FolderTool {
                         refs = (h.references + " " + h.inReplyTo).split(Regex("\\s+")).filter { it.isNotBlank() }.distinct().joinToString(" "),
                         sender = h.from, senderName = MailText.header(h.fromName), subject = MailText.header(h.subject), at = h.dateMs,
                         text = MailText.clean(r.full.parsed.text), hosts = r.full.parsed.links.mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.distinct().take(40).joinToString(" "),
-                        data = r.full.parsed.data, place = FolderMail.IN, fits = "yes", byPerson = true, number = r.number, foundAt = System.currentTimeMillis())
+                        data = r.full.parsed.data, look = r.full.parsed.look, place = FolderMail.IN, fits = "yes", byPerson = true, number = r.number, foundAt = System.currentTimeMillis())
                 }
                 folderId = app.caboose.shop.ShopOrders.create(ctx, shoppingId, first.shop, domain, first.number, rows, itemName = first.item)
                 addedIds += folderDaoAll(ctx, folderId)

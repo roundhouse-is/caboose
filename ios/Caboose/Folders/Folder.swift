@@ -138,6 +138,8 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var found: Date?
     /// The reservations in it as data for programs, see `MailData`.
     var data: String?
+    /// The shape of its HTML as JSON of `MailLook`. Nil for a mail kept before it or with no HTML.
+    var look: String?
     /// Nil for a mail. For a paper, how it came in. Then `subject` is its name and `text` its words.
     var paper: FolderPaper?
     /// The mail that the paper came with. Nil when the person put it in.

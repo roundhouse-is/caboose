@@ -142,6 +142,15 @@ nonisolated struct Finder {
         let text = s as NSString
         return r.matches(in: s, range: all(s)).map { m in (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? nil : text.substring(with: m.range(at: $0)) } }
     }
+    /// Walks the matches in order until `body` says false, without building them all first.
+    func until(_ s: String, _ body: ([String?]) -> Bool) {
+        let text = s as NSString
+        r.enumerateMatches(in: s, range: all(s)) { m, _, stop in
+            guard let m else { return }
+            let g = (0..<m.numberOfRanges).map { m.range(at: $0).location == NSNotFound ? nil : text.substring(with: m.range(at: $0)) }
+            if !body(g) { stop.pointee = true }
+        }
+    }
     /// `with` gets the whole match and its groups.
     func replacing(_ s: String, _ with: ([String]) -> String) -> String {
         let text = s as NSString

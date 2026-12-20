@@ -479,6 +479,7 @@ import SwiftData
         out.subject = MailText.header(m.subject)
         out.at = m.date ?? .distantPast
         out.text = MailText.clean(m.parsed.text)
+        out.look = m.parsed.look.isEmpty ? nil : m.parsed.look
         out.replyTo = m.parsed.header("reply-to").isBlank ? nil : MailText.header(m.parsed.header("reply-to"))
         out.hosts = Array(m.parsed.links.compactMap { URLComponents(string: $0)?.host }.grouped { $0 }.map(\.key).prefix(40))
         out.own = m.from.lowercased() == b.address.lowercased() && check.isBlank

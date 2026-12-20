@@ -13,6 +13,8 @@ data class Parsed(
     val attachments: List<Attachment>,
     /** Reservations that the mail holds as data, see [MailData]. */
     val data: String = "",
+    /** The shape of its HTML as JSON of [MailLook]. Blank for plain text mails. */
+    val look: String = "",
 ) {
     fun header(n: String) = headers[n.lowercase()].orEmpty()
 }
@@ -106,7 +108,8 @@ object Mime {
         val theirs = anchors.filter { host(it.first) in relay }.map { it.second }.filter { it.isNotEmpty() }.toSet()
         val text = (own.text.lines().let { l -> l.dropLastWhile { it.isBlank() || it.trim() in theirs } }.joinToString("\n") + fwd).let { if (it.length <= MailText.MOST) it else it.take(MailText.MOST).substringBeforeLast('\n') + "\n" + MailText.CUT }
         val hs = root.headers.mapValues { decodeWords(it.value) }
-        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)))
+        val look = if (html.isBlank()) "" else MailLook.encode(MailLook.of(html.toString(), root.headers["list-unsubscribe"].orEmpty()))
+        return Parsed(hs, MailText.clean(text), (links + Regex("https?://[^\\s<>\"')\\]]+").findAll(text).map { it.value.trimEnd('.', ',', ';') }).distinct(), atts, MailData.of((html.toString() + fwdHtml).take(MailText.MOST_HTML)), look)
     }
 
     /** A forwarded mail (message/rfc822) is read as the mail it was and put after the text, with its header lines as a forward block, see [Forwarded]. */
