@@ -58,6 +58,11 @@ struct FolderPaperPart: View {
     @State private var viewing: Viewing?
     private struct Viewing: Identifiable { let id: Int }
 
+    /// What every paper says about why it is not here, when it is the same for all of them: said once above the list.
+    private var said: String? {
+        let why = FolderPapers.groups(state.papers).map { PaperWords.missing($0.latest) }
+        return why.first.flatMap { $0 }.flatMap { w in why.count > 1 && why.allSatisfy { $0 == w } ? w : nil }
+    }
     /// Mails whose files were not asked for yet.
     private var waiting: Int { folder.mails.count { $0.place == .inside && !$0.isPaper && $0.filed == nil } }
     var body: some View {
@@ -68,6 +73,8 @@ struct FolderPaperPart: View {
                 .fullScreenCover(item: $viewing) { v in
                     PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) }, explain: explain.map { fn in { m in viewing = nil; fn(m) } }, canExplain: canExplain)
                 }
+            // When every paper has the same thing to say about why it is not here, it is said once above the list.
+            if let said { Text(said).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
             FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
             if waiting > 0 { Text(waiting == 1 ? "The papers of 1 mail are not on this iPhone yet. Tap Look now while you are online." : "The papers of \(waiting) mails are not on this iPhone yet. Tap Look now while you are online.").voice(.body).padding(.vertical, 8).plainRow() }
             if let bring {
@@ -103,7 +110,7 @@ struct FolderPaperPart: View {
         let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
         return VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }) }
+                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
             }
             if showExplain, let target, let explain {

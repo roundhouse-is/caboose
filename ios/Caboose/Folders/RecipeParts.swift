@@ -6,15 +6,18 @@ nonisolated enum RecipeParts {
     enum Part: Equatable {
         /// To pay next: open cases with a pay-by day, soonest first.
         case due([BillCase])
+        /// The month line under To pay next, and the month it opens.
+        case totals(BillTotals.Month)
         /// The cases of one section in `BillCases.order`, the first `show` before Show all. A case shown under To pay next is not here again.
-        case bills([BillCase], show: Int)
+        /// `section` is the key of a `BillSections` section, or blank for one list of every case.
+        case bills([BillCase], show: Int, section: String)
         /// A folder whose bills would be drawn has none yet.
         case empty
         case papers, mails
     }
 
     /// The parts of `r` for a folder with `cases`, or nil when nothing of it can be drawn.
-    static func of(_ r: Recipe, _ cases: [BillCase]) -> [Part]? {
+    static func of(_ r: Recipe, _ cases: [BillCase], today: Day) -> [Part]? {
         var parts: [Part] = [], shown = Set<Int>()
         func add(_ p: Part) { if !parts.contains(p) { parts.append(p) } }
         if r.blocks.contains(where: { $0.block == "due" || isBills($0) }), cases.isEmpty { add(.empty) }
@@ -22,15 +25,21 @@ nonisolated enum RecipeParts {
             if b.block == "due" {
                 let next = BillCases.next(cases, b.show ?? 3)
                 if !next.isEmpty { add(.due(next)); shown.formUnion(next.map(\.id)) }
+            } else if b.block == "totals" {
+                let m = BillTotals.month(cases, today: today)
+                if BillTotals.line(m) != nil { add(.totals(m)) }
             } else if isBills(b) {
                 // Each case once on the page: what To pay next has, the section leaves out, and with nothing left there is no section.
                 let rest = BillCases.order(cases).filter { !shown.contains($0.id) }
-                if !rest.isEmpty { add(.bills(rest, show: b.show ?? 5)) }
+                if b.by == "category" {
+                    // A section with nothing in it is not drawn.
+                    for s in BillSections.all { let l = rest.filter { $0.section == s.key }; if !l.isEmpty { add(.bills(l, show: b.show ?? 5, section: s.key)) } }
+                } else if !rest.isEmpty { add(.bills(rest, show: b.show ?? 5, section: "")) }
             } else if b.block == "papers" { add(.papers) } else if b.block == "mails" { add(.mails) }
         }
         return parts.isEmpty ? nil : parts
     }
 
-    /// A section of bill rows. Their category headings come with bills slice 4; until then one heading holds them all.
+    /// A section of bill rows: one for each category when it says `by` category, else one list.
     private static func isBills(_ b: RecipeBlock) -> Bool { b.block == "section" && b.rows == "bill" }
 }

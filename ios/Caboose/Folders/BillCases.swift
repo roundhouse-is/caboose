@@ -7,6 +7,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     enum Lamp: String, Sendable { case off = "", amber, red, green }
     let id: Int, info: FolderBill.Info, due: Day?, paid: Day?, open: Bool
     let name: String, amount: String, payBy: String, state: String, lamp: Lamp, spoken: String
+    /// The section it is drawn in and how it came there, see `BillSections`.
+    var section = BillSections.oneOff, how = BillSections.rule
 }
 
 /// Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
@@ -17,7 +19,8 @@ nonisolated enum BillCases {
     private static let soon = 3
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
-    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil) -> BillCase {
+    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil) -> BillCase {
+        let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
         let name = info.payee.isEmpty ? "A bill" : info.payee
@@ -44,7 +47,7 @@ nonisolated enum BillCases {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
         let spoken = ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
-        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken)
+        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how)
     }
 
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.
@@ -71,7 +74,7 @@ nonisolated enum BillCases {
         return state.bills.map { e, info in
             let isOpen = open.contains(e.id)
             let paid = isOpen ? nil : paidBy(e, state).map { Day($0.at, zone) }
-            return `case`(e.id, info, paid: paid, today: today, open: isOpen)
+            return `case`(e.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, state.mails.first { $0.id == e.mail }?.text ?? ""))
         }
     }
 

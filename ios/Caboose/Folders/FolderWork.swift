@@ -19,6 +19,8 @@ struct FolderWork {
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
+    /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
+    var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
@@ -657,8 +659,41 @@ struct FolderWork {
             let files = try await copy(id, todo)
             try await entries(id, todo.map(\.id), files, progress)
         }
+        if open(id)?.isBills == true { await sectionBills(id) }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// Gives each bill of Your bills that has no section one, the oldest first: that of an earlier bill of the same payee that the person moved,
+    /// else what the decision model says of the facts on its paper. With no answer nothing is kept, and the page draws the reading rules'
+    /// section until one comes.
+    func sectionBills(_ id: UUID) async {
+        guard let f = open(id) else { return }
+        let todo = f.entries.filter { !$0.gone && FolderBill.of($0)?.section.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        for first in todo {
+            guard let f = open(id), let info = FolderBill.of(first) else { return }
+            let earlier = f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap(FolderBill.of)
+            let pick: BillSections.Pick
+            if let followed = BillSections.follow(info.payee, earlier) { pick = followed }
+            else if let said = BillSections.pick(await section(BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }?.text ?? ""))) { pick = said }
+            else { continue }
+            // Not when the person moved it while the model was asked.
+            guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), var kept = FolderBill.of(f.entries[at]), kept.section.isEmpty else { continue }
+            kept.section = pick.section; kept.how = pick.how
+            f.entries[at].plan = FolderBill.write(kept)
+            save()
+        }
+    }
+
+    /// The person moves the bill of step `entry` to `section`. Gives the step as it was, for Undo, or nil when there is no such bill. Later bills
+    /// of that payee follow it.
+    @discardableResult func moveBill(_ f: Folder, step entry: Int, to section: String) -> FolderEntry? {
+        guard BillSections.all.contains(where: { $0.key == section }), let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]) else { return nil }
+        let old = f.entries[at]
+        info.section = section; info.how = BillSections.person
+        f.entries[at].plan = FolderBill.write(info)
+        save()
+        return old
     }
 
     /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text.

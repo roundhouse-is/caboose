@@ -851,12 +851,15 @@ enum Debug {
         try? ctx.save()
         let f = app.folders.work.startBills()
         let at = Moment(today.plus(days: -25), 540).date(zone)
-        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String)] = [
-            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804"),
-            ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7"),
-            ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812"),
-            ("Kraftraum Studio", "29.00", today.plus(days: -18), today.plus(days: -1), "M-2211"),
-            ("Malerbetrieb Lindner", "1,250.00", nil, nil, "AN-0412"),
+        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool)] = [
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false),
+            ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7", "subscriptions", "model", false),
+            ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812", "subscriptions", "model", false),
+            ("Kraftraum Studio", "29.00", today.plus(days: -18), today.plus(days: -1), "M-2211", "subscriptions", "model", false),
+            ("Malerbetrieb Lindner", "1,250.00", nil, nil, "AN-0412", "one_off", "unsure", false),
+            ("Finanzamt Beispiel", "310.00", today.plus(days: 25), nil, "ST-2026-04", "taxes", "model", false),
+            ("Stadt Beispielstadt", "25.00", today.plus(days: 6), nil, "VW-77120", "fines", "model", false),
+            ("Labor Beispiel", "31.00", today.plus(days: 9), nil, "L-5530", "medical", "model", true),
         ]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -869,7 +872,7 @@ enum Debug {
             var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
             paper.id = f.numbered(); paper.read = true; paper.readAt = at
             mails.append(paper)
-            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference)
+            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check)
             var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: words.first { $0.hasPrefix("Bitte") } ?? words[2], mail: paper.id, at: at)
             step.id = f.numbered(); step.yours = true; step.due = info.due
             step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }

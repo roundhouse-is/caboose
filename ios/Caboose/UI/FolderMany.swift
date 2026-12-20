@@ -53,6 +53,8 @@ enum ManyWords {
     static func detail(_ g: PaperGroup, pages: Int? = nil) -> String {
         let name = g.first.subject, shown = !name.isBlank && title(g) != displayName(name)
         guard let f = g.file else { return shown ? name : "" }
+        // A picture's kind and size tell a person nothing, so a picture says only its name.
+        if kind(g, f) == "Picture" { return shown ? name : "" }
         return PaperMarks.detail(name: shown ? name : nil, kind: kind(g, f), pages: pages, size: PaperWords.size(f))
     }
     static func from(_ g: PaperGroup) -> String { g.mails <= 1 ? PaperWords.from(g.latest) : "In \(g.mails) mails, \(FolderWords.day(g.first.at)) to \(FolderWords.day(g.latest.at))" }
@@ -177,12 +179,14 @@ struct PaperMark: View {
 struct PaperGroupLine: View {
     let group: PaperGroup
     var covered = false
+    /// What every paper says about why it is not here, when it is said once above the list instead of on each row.
+    var said: String? = nil
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
     @State private var pages: Int?
     var body: some View {
-        let g = group, gone = PaperWords.missing(g.latest), detail = ManyWords.detail(g, pages: pages)
+        let g = group, gone = said != nil ? nil : PaperWords.missing(g.latest), detail = ManyWords.detail(g, pages: pages)
         // In large text the picture goes above the words, which need the whole line.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         line {
