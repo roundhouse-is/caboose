@@ -1019,7 +1019,7 @@ Round 1 turns this into one lock, the same on both phones, as the owner decided 
 
 There is no lock per folder any more. Android deletes the `folder_lock` preferences file at the first start of the new version. On iPhone `Folder.locked` stays in the schema but is no longer read or written; `FolderCopy` writes no `locked` and ignores it when it reads a backup. The start card loses **Lock this folder?**, **Lock it** and **Not now**; the iPhone page menu loses **Lock folder** and **Remove lock**.
 
-**Under the lock** (cases: `lock.json`, key `covers`): every folder of kind health, its page and all its sheets; Explain chats on its papers; chats begun on it with **Ask about this** (`FolderChats`). Not under it: Your turn rows and reminders, so an order is never missed; their lock-screen words stay the public version phase 1 uses. (recommended, not yet confirmed)
+**Under the lock** (cases: `lock.json`, key `covers`): every folder of kind health, its page and all its sheets; Explain chats on its papers; chats begun on it with **Ask about this** (`FolderChats`). Not under it: Your turn rows and reminders, so an order is never missed; their lock-screen words stay the public version phase 1 uses. (decided)
 
 **The start card** (slice 1 of phase 1) ends with one line instead of the question:
 
@@ -1518,7 +1518,7 @@ On **Diagnoses** and on an appointment: **Take these to my appointment** makes o
 
 Android `share/ShareFiles.kt` and iPhone `ios/Share/ShareController.swift` offer **Explain this report** beside **Add to a folder** for one PDF or picture. Hidden without a chat model. It opens an Explain chat as phase 1 does, with the file attached. Under the card of the first answer: "Keep this report in Your health?" with **Keep** and **Not now**, asked once. **Keep** adds the file to Your health (or, with several health folders, asks which), and the chat becomes the Explain chat of that paper, under the lock. With no health folder, **Keep** opens the Your health start card and keeps the paper after **Start**.
 
-**In a chat.** A PDF or picture attached in any chat shows **Explain this report** on its chip in the composer. The tap sends "Explain this report." with `explain.guide` in that message's tail, as the paper button does, and marks the chat as an Explain chat without a paper. The person decides, not a guess of the model or of code; the design's "the guide loads when the model sees a medical paper" needs a built-in skill, which neither app has. (recommended, not yet confirmed)
+**In a chat.** A PDF or picture attached in any chat shows **Explain this report** on its chip in the composer. The tap sends "Explain this report." with `explain.guide` in that message's tail, as the paper button does, and marks the chat as an Explain chat without a paper. The person decides, not a guess of the model or of code; the design's "the guide loads when the model sees a medical paper" needs a built-in skill, which neither app has. (decided)
 
 #### Slice 2g.2: Show the original
 
@@ -1641,7 +1641,7 @@ Each rule also works the other way. A unit outside the table is listed and not d
 
 **Take these to my appointment** on a test's view and on **Results** adds a table of the chosen tests' values with their dates, labs and ranges, then the papers they came from, to the PDF of 2f.4. Converted values show their original.
 
-**Storage, looked at again.** The decision of 17 December said a separate encrypted store would be looked at with phase 3. Recommended: none still. Results are entries like medicines, under the lock, in the system's encrypted storage, in locked backups only. (recommended, not yet confirmed)
+**Storage, looked at again.** The decision of 17 December said a separate encrypted store would be looked at with phase 3. Recommended: none still. Results are entries like medicines, under the lock, in the system's encrypted storage, in locked backups only. (decided)
 
 #### Tests first
 
@@ -1814,17 +1814,19 @@ The owner accepted these on 17 December 2026.
 19 December 2026: the owner decided the lock. People's notes and talks and the health folder share one lock, on by default, open for 5 minutes, with one switch in Settings. It is built in [Round 1](#round-1-the-lock-phase-1b), before any store release.
 
 
-## Open questions
+## Decided
 
-| Question | Recommended answer |
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
 |---|---|
-| Are Your turn rows and reminders of a health folder left outside the lock? | Yes, so an order is never missed. Their words on a locked phone screen stay the public version (recommended, not yet confirmed) |
-| People's own design names a switch **Lock notes and talks** under Settings, People. Does People use the one **Lock** switch of [Round 1](#round-1-the-lock-phase-1b) instead? | Yes: one lock, one switch, as decided on 19 December (recommended, not yet confirmed) |
-| **Explain this report** in an ordinary chat: a chip on an attached PDF or picture, or a built-in skill the model loads? | The chip: the person decides, and neither app has built-in skills (recommended, not yet confirmed) |
-| On iPhone, which cannot see installed apps, ask once how the person redeems a prescription? | Yes, on the first Redeem step, and keep the answer (recommended, not yet confirmed) |
-| Ship the ICD-10-GM titles in the app? | Only when the BfArM download terms allow it without an agreement; else the code alone (recommended, not yet confirmed) |
-| Health Connect medical records in the `play` flavor? | Not until Google publishes its policy for medical records; `full` only until then (recommended, not yet confirmed) |
-| A separate encrypted store once results are kept? | No. Results are entries under the lock, in the system's encrypted storage and locked backups (recommended, not yet confirmed) |
+| Are Your turn rows and reminders of a health folder left outside the lock? | Yes, so an order is never missed. Their words on a locked phone screen stay the public version |
+| People's own design names a switch **Lock notes and talks** under Settings, People. Does People use the one **Lock** switch of [Round 1](#round-1-the-lock-phase-1b) instead? | Yes: one lock, one switch, as decided on 19 December |
+| **Explain this report** in an ordinary chat: a chip on an attached PDF or picture, or a built-in skill the model loads? | The chip: the person decides, and neither app has built-in skills |
+| On iPhone, which cannot see installed apps, ask once how the person redeems a prescription? | Yes, on the first Redeem step, and keep the answer |
+| Ship the ICD-10-GM titles in the app? | Only when the BfArM download terms allow it without an agreement; else the code alone |
+| Health Connect medical records in the `play` flavor? | Not until Google publishes its policy for medical records; `full` only until then |
+| A separate encrypted store once results are kept? | No. Results are entries under the lock, in the system's encrypted storage and locked backups |
 
 ## Sources
 

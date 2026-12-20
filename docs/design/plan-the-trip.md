@@ -58,7 +58,7 @@ A pure rule in code, the same on both phones (`TripRules.show`). The first row t
 |---|---|
 | The step is not a sure, open person step with label `visit`, or it has no appointment of the same mail | Not a trip. The step is as today |
 | The others book both travel and stay (a promise with labels `travel` and `stay`) | No **Plan the trip**. A row "Haldor Systems sends your tickets" waits on their side, see [They book it](#they-book-it) |
-| Home and the place are both known, under 50 km apart | No **Plan the trip**. The menu has **How to get there** (recommended, not yet confirmed: 50 km) |
+| Home and the place are both known, under 50 km apart | No **Plan the trip**. The menu has **How to get there** (decided: 50 km) |
 | Home and the place are both known, 50 km or more apart | **Plan the trip** |
 | Home is not known, or the place could not be found on the map | **Plan the trip**. Nothing is hidden when it is not known; the sheet asks |
 | The day has passed | No row. The step is done the day after its date by itself |
@@ -275,8 +275,15 @@ The frozen build spec, written 19 December 2026. Two workers build it, one for A
 | Files | Android `browser/` task from the plan, `ui/TripPlanSheet.kt`. iPhone `Browser/`, `UI/TripPlanSheet.swift` |
 | Test | A stand-in site with a search form and a result list; the task stops at the list |
 
+## Decided
+
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
+|---|---|
+| The distance | 50 km for **Plan the trip**, 300 km for a night and 800 km for a flight. |
+| Home town shared with shopping | One **Home town** for both, with shopping's postcode on the same row. |
+
 ## Open for the owner
 
-1. **The distance.** 50 km for **Plan the trip**, 300 km for a night and 800 km for a flight (recommended, not yet confirmed).
-2. **Home town shared with shopping.** One **Home town** for both, with shopping's postcode on the same row (recommended, not yet confirmed).
-3. **Slice 6.** Fill in a provider's search in the browser lane, or links only.
+1. **Slice 6.** Fill in a provider's search in the browser lane, or links only.

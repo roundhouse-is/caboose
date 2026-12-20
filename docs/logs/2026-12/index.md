@@ -71,3 +71,4 @@ Entries from December 2026.
 - [Small windows count what is sent and can always add a tool](19-small-windows-built.md)
 - [A design for a trip folder](19-trip-folder-design.md)
 - [Your bills, and folders made from blocks](19-bills-folder.md)
+- [The owner's answers to open questions](20-owner-answers.md)

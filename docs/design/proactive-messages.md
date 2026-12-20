@@ -226,7 +226,7 @@ The automation shows its own notice each time it runs, which iOS requires [12]. 
 
 ## Open questions for the owner
 
-1. **May the incoming message and the draft stay on the phone for up to 24 hours so a row can wait?** Superseded: see [WhatsApp help, reviewed](whatsapp-review.md#open-questions-for-the-owner), question 1. Recommended yes: app storage only, not in backups or logs. Without it a row could only say "Reply to Sam" and draft again on a tap, a second call to the server.
+1. **May the incoming message and the draft stay on the phone for up to 24 hours so a row can wait?** Superseded: see [WhatsApp help, reviewed](whatsapp-review.md#decided), question 1. Recommended yes: app storage only, not in backups or logs. Without it a row could only say "Reply to Sam" and draft again on a tap, a second call to the server.
 2. **Should a waiting reply count on the tab?** Recommended yes, as **Today**. Only people the person added can raise it.
 3. **Auto-send?** Decided: removed on both Android and iPhone (17 December 2026). Every reply is sent by the person.
 4. **Which apps beyond WhatsApp and SMS?** Recommended Signal and Telegram for drafts on demand only, after a check on a phone that their notifications carry a reply action.

@@ -180,7 +180,7 @@ No new notification, no quick settings tile. Adding a button to WhatsApp's own n
 | Rule | How |
 |---|---|
 | Text goes only to the person's own server | For a summary or a draft the person asked for, and for auto-send people. Nothing at arrival for anyone else |
-| Text kept on the phone | Newly: up to 7 days, sealed, not in backups or logs. This changes the rule "no message text is stored" in [Message replies](../architecture/messages.md#stored-data); see open question 1 |
+| Text kept on the phone | Newly: up to 7 days, sealed, not in backups or logs. This changes the rule "no message text is stored" in [Message replies](../architecture/messages.md#stored-data); see decision 1 |
 | Codes | A line that looks like a code is kept as "a code came", never its text |
 | Prompt prefix | Untouched; chat lines go at the tail of the newest user message. The read tool is in the tool block whenever the WhatsApp page is on, never per turn |
 
@@ -216,13 +216,17 @@ Ranked by what the owner gets for the work. Each is one build.
 | 6 | Read tool and draft card in chat | Medium: ask from anywhere | Small after 3 |
 | 7 | An unsent requested draft waits in Your turn, a day at most | Low | Small |
 
-## Open questions for the owner
+## Decided
 
-1. **May Caboose keep the messages WhatsApp shows, for the chats you added, for 7 days on the phone?** Recommended yes: sealed, not backed up, cleared per chat. Without it there is no "last 2 days", only what is in the shade now.
-2. **Should "Needs you" go too?** Recommended yes. WhatsApp already showed the message; a second notice that says "Caboose will not draft this" adds nothing.
-3. **Keep auto-send?** Recommended yes, unchanged, for the one or two people it was set up for. It is the only part that must act on each message, and WhatsApp's terms against automated messaging argue for keeping it as narrow as it is.
-4. **Do SMS and the iPhone automation follow?** Recommended yes: SMS in `full` becomes quiet and on demand the same way, and iPhone keeps the share sheet only and drops the per-sender Shortcuts automation, which would bring two notices per text.
-5. **Seven days, or a choice?** Recommended a fixed 7 days. One lever fewer; "last 7 days" covers the asks heard so far.
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
+|---|---|
+| May Caboose keep the messages WhatsApp shows, for the chats you added, for 7 days on the phone? | Yes: sealed, not backed up, cleared per chat. Without it there is no "last 2 days", only what is in the shade now. |
+| Should "Needs you" go too? | Yes. WhatsApp already showed the message; a second notice that says "Caboose will not draft this" adds nothing. |
+| Keep auto-send? | Yes, unchanged, for the one or two people it was set up for. It is the only part that must act on each message, and WhatsApp's terms against automated messaging argue for keeping it as narrow as it is. |
+| Do SMS and the iPhone automation follow? | Yes: SMS in `full` becomes quiet and on demand the same way, and iPhone keeps the share sheet only and drops the per-sender Shortcuts automation, which would bring two notices per text. |
+| Seven days, or a choice? | A fixed 7 days. One lever fewer; "last 7 days" covers the asks heard so far. |
 
 ## Sources
 

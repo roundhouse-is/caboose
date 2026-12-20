@@ -482,9 +482,11 @@ The address, the items and the amounts stay on the phone in the order's entries.
 
 Orders need only what is built: mail reading, the folder engine, Your turn. They can come before watches in phase 1, and Buy again in phase 3 then counts from them.
 
-### Open questions on orders
+### Decided on orders
 
-| Question | Recommended answer |
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
 |---|---|
 | One page per order inside Your shopping, or a folder per order in Library? | A page inside Your shopping. **Keep track of this** makes a folder of one when an order turns into a dispute |
 | Find past orders after the first one is kept? | Once, as a question on the folder, 60 days back. Two years only when Buy again is first offered |
@@ -593,8 +595,8 @@ Kleinanzeigen first, then Vinted. On a **test account made for the evaluation**,
 
 | Decided | As |
 |---|---|
-| Every row of [Open questions](#open-questions) | Its recommended answer |
-| Every row of [Open questions on orders](#open-questions-on-orders) | Its recommended answer. Orders come before watches in phase 1 |
+| Every row of [Decided](#decided) | Its recommended answer |
+| Every row of [Decided on orders](#decided-on-orders) | Its recommended answer. Orders come before watches in phase 1 |
 | What stays with the owner | The lawyer's written answer and the request to Kleinanzeigen for written consent, both before phase 4c. They cost money or speak in the owner's name |
 | What is built first | [Phase 1 build](#phase-1-build), one worker per app |
 
@@ -1295,9 +1297,11 @@ The screens are in `design/mocks/shopping-remaining.html`, drawn on 19 December 
 | 4 | Used results use one pair of groups, "Collect near you" and "Sent", for every source, with the source on each row |
 | 4 | A deal feed is added by its words: Caboose builds a known deal community's word feed from them. A feed link moves under **Another feed** |
 
-## Open questions
+## Decided
 
-| Question | Recommended answer |
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
 |---|---|
 | One shopping folder, or watches on the Timetable board? | One folder, started by a tap, like Your health. The board stays for runs |
 | May a watch read a shop's page every day? | Yes, once a day, with robots rules and conditional requests, and only pages the person gave or confirmed |

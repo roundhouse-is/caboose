@@ -208,7 +208,7 @@ One Settings, the same rows in the same order on both phones. Each row opens a p
 | 7 | **Backup** | "19 Dec" or "Not backed up" in amber | Backup | Both as today |
 | 8 | **More** | "Skills, Suggestions and 6 more" | The rare rows | See below |
 
-With a health folder, **Lock** (from [the health folder, round 1](health-folder.md#round-1-the-lock-phase-1b)) is shown between **What Caboose may do** and **Your instructions**, with "On", "Off" or "No screen lock". Without one it is in **More**. This replaces "between Bank app and Python" in that spec. (recommended, not yet confirmed)
+With a health folder, **Lock** (from [the health folder, round 1](health-folder.md#round-1-the-lock-phase-1b)) is shown between **What Caboose may do** and **Your instructions**, with "On", "Off" or "No screen lock". Without one it is in **More**. This replaces "between Bank app and Python" in that spec. (decided)
 
 **More** holds, in this order, each only where it exists today:
 
@@ -538,12 +538,14 @@ No data change on iPhone. On Android, one preference, `seenFloor`; no migration,
 
 Slices 17 and 18 share the Android tab bar, so they land together on Android: **18 first** (Memory and Files move off Library), **then 17** (Tools leaves). Slices 7 and 12 stand alone and can go in any order. Slice 19 comes after 18 on Android, since both change the top of Chats; on iPhone it stands alone. Each slice is whole on its own on each phone.
 
-## Open questions for the owner
+## Decided
 
-| Question | Recommended |
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
 |---|---|
-| Android tab bar of three (**Chats**, **Live**, **Timetable**), or four with **Folders** as a tab | Three: folders live on Chats on both phones, and a fourth tab is one more place to know. (recommended, not yet confirmed) |
-| **Lock** at the top level only when a health folder exists | Yes. (recommended, not yet confirmed) |
-| The step card above the summary at every size, not only the largest | Yes: one order is easier to learn and to test. (recommended, not yet confirmed) |
-| How many folders on Chats before **All folders** | 3, and 2 at the largest text. (recommended, not yet confirmed) |
-| A their-turn day that has passed counts as "needs you" | Yes: it is when the person may ask for news. (recommended, not yet confirmed) |
+| Android tab bar of three (**Chats**, **Live**, **Timetable**), or four with **Folders** as a tab | Three: folders live on Chats on both phones, and a fourth tab is one more place to know. |
+| **Lock** at the top level only when a health folder exists | Yes. |
+| The step card above the summary at every size, not only the largest | Yes: one order is easier to learn and to test. |
+| How many folders on Chats before **All folders** | 3, and 2 at the largest text. |
+| A their-turn day that has passed counts as "needs you" | Yes: it is when the person may ask for news. |

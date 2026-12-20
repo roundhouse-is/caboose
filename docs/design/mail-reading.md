@@ -184,12 +184,14 @@ Shared vectors in `android/app/src/test/resources/mail-reading.json`, read by bo
 
 **Order.** 1, then 2 and 3 in parallel, then 4. Slice 5 stands alone and waits for the owner's answer on the default. Your health uses all of it when its slice 2c.1 is built. Each slice is whole on its own on each phone.
 
-## Open questions for the owner
+## Decided
 
-| Question | Recommended |
+The owner, 20 December 2026: take the recommended answers.
+
+| Question | Decision |
 |---|---|
-| Mailboxes start off on New folder step 2 too, not only for Your shopping and Your health | Yes: one rule everywhere, and with one mailbox the button names it, so it costs no tap. (recommended, not yet confirmed) |
-| A mailbox connected later: ask once per folder, or stay off silently | Ask once, one row with **Turn on** and **No**. (recommended, not yet confirmed) |
-| A notification when a folder could not read mail for days | No: the amber line on Chats after a day is enough. (recommended, not yet confirmed) |
-| The gaps 1, 5, 15, 60 minutes, then every 6 hours | Yes. (recommended, not yet confirmed) |
-| Let the person rename a mailbox | No: provider and name part are enough, and it is one more lever. (recommended, not yet confirmed) |
+| Mailboxes start off on New folder step 2 too, not only for Your shopping and Your health | Yes: one rule everywhere, and with one mailbox the button names it, so it costs no tap. |
+| A mailbox connected later: ask once per folder, or stay off silently | Ask once, one row with **Turn on** and **No**. |
+| A notification when a folder could not read mail for days | No: the amber line on Chats after a day is enough. |
+| The gaps 1, 5, 15, 60 minutes, then every 6 hours | Yes. |
+| Let the person rename a mailbox | No: provider and name part are enough, and it is one more lever. |
