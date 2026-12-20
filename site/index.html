@@ -453,25 +453,20 @@
     <ul class="line">
       <li>
         <h3>Stays on your phone</h3>
-        <p>Your chats, documents, files, memories, skills, timetable and settings. Also the bills you scan, whom you paid, and your folders with copies of their mails. The key to your server is sealed with Android's keystore, or kept in the Keychain of the iPhone.</p>
+        <p>Your chats, documents, files, folders, memories, bills and settings. Server keys stay in Android's keystore or the iPhone Keychain.</p>
       </li>
       <li>
         <h3>Goes to your server</h3>
-        <p>Each message and what it takes to answer it: the chat so far, some of your memories, your files, voice recordings, and what the tools found, such as mail or calendar entries. If the server has a model for finding by meaning, it also gets your memories and the start of your saved chats, documents and files once.</p>
-        <p>Mails that may belong in a folder go there to be sorted and read, also new ones until you close it. Of a bill you scan, only the words go, and only if the phone could not read all it needs.</p>
-        <p>With OpenRouter or an AI plan, the server belongs to a company. Whoever runs it decides what it keeps. A job you give to another server goes there instead.</p>
+        <p>Each message and what it needs to answer: the chat, attached files, tool results, and the mails or papers in a folder. Whoever runs that server decides what it keeps.</p>
       </li>
       <li>
         <h3>Goes to the web</h3>
-        <p>Web searches go from your phone to DuckDuckGo, or to Wikipedia when that turns the phone away. Pick Kagi, Tavily, Staan or a SearXNG of your own in Settings, and they go there first. Web pages, your mail and the services you connect are reached straight from your phone too. What comes back then goes to your server.</p>
+        <p>Searches, web pages, mail and connected services are reached straight from your phone. What comes back goes to your server.</p>
       </li>
     </ul>
     <div class="after">
-      <p>There is no Caboose account and no Caboose server in between.</p>
-      <p>Before Caboose sets an alarm, adds an event or sends a message, it asks you. You can allow a tool for good, or turn on Auto mode, which allows everything until you turn it off.</p>
-      <p>When you tap Open in my bank app, the payee, account, amount and reference go to that app.</p>
-      <p>Once you choose a folder or your own Google Drive, Caboose makes a backup there every week, locked with your passphrase unless you turn that off. Your folders of mails are only in a locked one. In your Drive, it can open only the files it made itself.</p>
-      <p>To keep a chat out of your history and memory, tap the dashed bubble <svg class="inline" aria-hidden="true"><use href="#i-temp"/></svg> at the top of a new one. It is gone when you close it. Your server still receives its messages.</p>
+      <p>There is no Caboose account and no Caboose server in between. Anything that sends a message or changes something on your phone asks you first, unless you turn on Auto mode.</p>
+      <p>Encrypted weekly backups, temporary chats and full details stand in <a href="/features/#privacy">Everything Caboose can do</a> and <a href="/privacy/">Privacy</a>.</p>
     </div>
   </div>
 </section>
@@ -491,42 +486,39 @@
 <section class="need" id="need" aria-labelledby="h-need">
   <div class="wrap">
     <h2 id="h-need">What you need</h2>
-    <p class="lede">An Android phone or an iPhone, and an AI server. The server runs the models that answer you, because Caboose has none of its own.</p>
+    <p class="lede">An Android phone or an iPhone, and an AI server to run the models. Caboose has no model of its own.</p>
     <h3 id="h-ways">Do you have an AI server?</h3>
     <ul class="ways" aria-labelledby="h-ways">
       <li>
         <p class="way">Yes, Roundhouse <span class="tag">Recommended</span></p>
-        <p>Your own computers, joined into one private AI service that you run yourself. The same people make Caboose.</p>
+        <p>Your own computers, joined into one private AI service.</p>
         <p class="more"><a href="https://roundhouse.is/">About Roundhouse</a></p>
       </li>
       <li>
         <p class="way">Yes, on my computer</p>
-        <p>With Lemonade, Ollama, LM Studio or another program. It is free to run and private. Your phone must reach the computer, for example on the same Wi-Fi.</p>
+        <p>Free and private with Lemonade, Ollama or LM Studio on the same Wi-Fi.</p>
       </li>
       <li>
         <p class="way">No, or I am not sure</p>
-        <p>Sign in with OpenRouter on the internet. Many models with one account. You pay OpenRouter for what you use, up to a limit you set.</p>
+        <p>Sign in with OpenRouter. One account, many models, and a spend limit you set.</p>
       </li>
       <li>
         <p class="way">I have an AI plan already</p>
-        <p>Mammouth, OpenCode Go, Mistral, Gemini and others. You copy a key from their site into Caboose.</p>
+        <p>Use a key from Mammouth, OpenCode Go, Mistral, Gemini or your ChatGPT plan.</p>
       </li>
     </ul>
-    <p class="other">Any other server that speaks the OpenAI format works too. You type its address, and a key if it asks for one.</p>
+    <p class="other">Any other OpenAI-compatible server works too. <a href="/features/#server">See all server choices</a></p>
     <div class="need-grid">
       <div>
         <div class="get">
           <div><a class="btn for-android" href="@DOWNLOAD_URL@">Get it for Android</a><p>From GitHub, Android 10 or newer</p></div>
           <div><a class="btn outline for-iphone" href="@TESTFLIGHT_URL@">Get it for iPhone</a><p>Test version on TestFlight, iOS 26.1 or newer</p></div>
         </div>
-        <p>On Android, download the APK from GitHub on your phone and open it. Android asks once to allow installs from your browser.</p>
-        <p>Caboose does not update itself. New versions appear on the same page.</p>
+        <p>On Android, open the APK from GitHub. Android asks once to allow browser installs, and Caboose does not update itself.</p>
       </div>
       <dl>
-        <div><dt>On Android</dt><dd>Android 10 or newer. On a tablet or an open foldable, lists sit beside what you open.</dd></div>
-        <div><dt>On iPhone</dt><dd>iOS 26.1 or newer. A test version. It does most of what the Android app does. <a href="@TESTFLIGHT_URL@">Get it through TestFlight</a>, Apple's app for test versions. Apple sends us its crash reports, see <a href="/privacy/#testflight">Privacy</a>.</dd></div>
-        <div><dt>Your models</dt><dd>Tools need a model that can use them. Live needs one that hears and one that speaks, its camera one that sees, and pictures one that draws. What your server does not list, Caboose does not show.</dd></div>
-        <div><dt>More than one</dt><dd>One server can do everything, or chats, pictures and speech can each have their own.</dd></div>
+        <div><dt>Phones</dt><dd>Android 10 or newer. iPhone test version on TestFlight for iOS 26.1 or newer (<a href="/privacy/#testflight">crash reports</a>). <a href="/features/#phones">See what each phone does</a></dd></div>
+        <div><dt>Models</dt><dd>Caboose shows only what your server supports. One server can do it all, or each job can use its own. <a href="/features/#needs">What needs what</a></dd></div>
       </dl>
     </div>
   </div>
