@@ -36,8 +36,8 @@ fun ReminderList(all: List<PlainReminder>, anyReminders: Boolean = all.isNotEmpt
                         if (!due) IconBtn(Ic.Trash, "Delete the reminder ${r.text}", C.text2) { scope.launch { Reminders.done(ctx, r.id) } }
                     }
                     if (due) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextAction("Done", C.accentText, "Done, ${r.text}") { scope.launch { Reminders.finish(ctx, r.id) } }
                         TextAction("Later", C.text, "Later, in an hour, ${r.text}") { scope.launch { Reminders.later(ctx, r.id) } }
+                        TextAction("Done", C.accentText, "Done, ${r.text}") { scope.launch { Reminders.finish(ctx, r.id) } }
                     }
                 }
             }

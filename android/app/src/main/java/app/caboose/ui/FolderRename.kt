@@ -89,8 +89,8 @@ internal fun RenameFolderSheet(f: Folder, onClose: () -> Unit, onApplied: (said:
                 PrimaryButton("Save", Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = canSave) { apply(text) }
                 OutlineButton("Cancel", Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = onClose)
             } else ButtonPair {
-                PrimaryButton("Save", Modifier.heightIn(min = 52.dp), enabled = canSave) { apply(text) }
                 OutlineButton("Cancel", Modifier.heightIn(min = 48.dp), onClick = onClose)
+                PrimaryButton("Save", Modifier.heightIn(min = 52.dp), enabled = canSave) { apply(text) }
             }
             if (f.given.isNotBlank()) TextAction("Use Caboose's name: ${f.name}", C.text, spoken = "Use Caboose's name: ${f.name}") { apply(null) }
         }

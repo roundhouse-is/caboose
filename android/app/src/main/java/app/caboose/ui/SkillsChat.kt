@@ -47,8 +47,8 @@ fun SkillChat(steps: List<ToolStep>, onOpen: () -> Unit) {
                     Text(d.description, style = T.small, color = C.text2, maxLines = upTo(2), overflow = TextOverflow.Ellipsis)
                     Text("${plural(d.steps, "step")}. " + if (discarded) "Draft discarded." else if (saved) "Skill saved: ${d.name} v${row?.head}." else "Not saved.", style = T.small, color = C.text3)
                     if (!discarded && !saved) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryButton("Review and save") { SkillsBridge.request.value = SkillsBridge.Open.Draft(d); onOpen() }
                         OutlineButton("Not now") { discarded = true }
+                        PrimaryButton("Review and save") { SkillsBridge.request.value = SkillsBridge.Open.Draft(d); onOpen() }
                     } else if (saved && row != null) TextAction("Open") { SkillsBridge.request.value = SkillsBridge.Open.Skill(row.id); onOpen() }
                 }
             }
@@ -105,8 +105,8 @@ fun SkillOfferLine(m: app.caboose.data.Message, steps: List<ToolStep>, onSave: (
     val text = line ?: return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(text, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
-        TextAction("Save as skill") { prefs.accepted(); line = null; onSave() }
         TextAction("No", C.text2) { prefs.dismissed(System.currentTimeMillis()); line = null }
+        TextAction("Save as skill") { prefs.accepted(); line = null; onSave() }
     }
 }
 

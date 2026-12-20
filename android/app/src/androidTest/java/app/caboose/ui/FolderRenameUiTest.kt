@@ -23,6 +23,7 @@ import app.caboose.folders.*
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -100,6 +101,17 @@ class FolderRenameUiTest {
         page.onNodeWithText("Undo").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithContentDescription("Old name.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("Old name", runBlocking { dao.one(id)!! }.given)
+    }
+
+    @Test fun cancelStandsLeftOfSave() {
+        show("light", 1f)
+        val row = page.onNodeWithContentDescription("Old name.", substring = true)
+        row.performTouchInput { longClick() }
+        page.onNodeWithText("Rename").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithContentDescription("Folder name").fetchSemanticsNodes().isNotEmpty() }
+        val cancel = page.onNodeWithText("Cancel").fetchSemanticsNode().boundsInRoot
+        val save = page.onNodeWithText("Save").fetchSemanticsNode().boundsInRoot
+        assertTrue("Cancel sits left of Save", cancel.right <= save.left)
     }
 
     @Test fun lightNormal() = tour("light", 1f, "light-normal")

@@ -184,8 +184,8 @@ internal fun TripFrameSheet(frame: TripFrame, data: TripData, today: LocalDate, 
                     PrimaryButton("Save", Modifier.fillMaxWidth()) { save() }
                     OutlineButton("Cancel", Modifier.fillMaxWidth(), onClick = onClose)
                 } else ButtonPair {
-                    PrimaryButton("Save") { save() }
                     OutlineButton("Cancel", onClick = onClose)
+                    PrimaryButton("Save") { save() }
                 }
             }
         }
