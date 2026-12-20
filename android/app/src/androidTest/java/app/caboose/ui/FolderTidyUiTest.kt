@@ -3,6 +3,7 @@ package app.caboose.ui
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -55,9 +56,10 @@ class FolderTidyUiTest {
         dao.clear(); FolderDesk.start.value = null; TidyAllRun.reset()
         Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, server.url("/").toString(), "Mock")), onboarded = true) }
         models(true)
-        trip = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = 1000, checkedAt = 2000, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
-        car = dao.insert(Folder(name = "Car service", state = Folder.KEPT, createdAt = 2000, checkedAt = 2000, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
-        dao.insert(Folder(name = "Old taxi papers", state = Folder.CLOSED, createdAt = 500, checkedAt = 2000, said = Folder.NONE))
+        val now = System.currentTimeMillis()
+        trip = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = 1000, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+        car = dao.insert(Folder(name = "Car service", state = Folder.KEPT, createdAt = 2000, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+        dao.insert(Folder(name = "Old taxi papers", state = Folder.CLOSED, createdAt = 500, checkedAt = now, said = Folder.NONE))
         val a = dao.insertMail(FolderMail(folderId = trip, account = "1", box = "all", uid = 1, messageId = "<garage@nordlicht.example>",
             sender = "service@garage-nordlicht.example", senderName = "Garage Nordlicht", subject = "Service due for CA-8841",
             at = ms("2026-12-10T09:00:00Z"), text = "Your car CA-8841 is due for service at the garage in Lyon.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-10T09:01:00Z")))
@@ -113,7 +115,7 @@ class FolderTidyUiTest {
         val c = LocalConfiguration.current
         val config = Configuration(c).apply { fontScale = scale }
         CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides config) {
-            CabooseTheme(theme) { Box(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp)) { FolderShelf(Modifier.fillMaxSize()) } }
+            CabooseTheme(theme) { Box(Modifier.fillMaxSize().background(C.bg).padding(horizontal = 16.dp)) { FolderShelf(home = true, modifier = Modifier.fillMaxSize()) } }
         }
     }
     private fun shot(name: String) {
@@ -124,9 +126,15 @@ class FolderTidyUiTest {
     private fun openTidy(tag: String? = null) {
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
-        if (tag != null) shot("tidy-$tag-0-entry")
-        page.onNodeWithText("Tidy up this folder").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        if (tag != null) {
+            shot("tidy-$tag-0-entry")
+            if (tag.endsWith("largest")) {
+                page.onNodeWithText("Delete folder").performScrollTo().assertExists()
+                shot("tidy-$tag-0-entry-end")
+            }
+        }
+        page.onNodeWithText("Tidy up this folder").performScrollTo().performClick()
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun tidyOneFolderAndUndo() {
@@ -134,15 +142,15 @@ class FolderTidyUiTest {
         openTidy()
         page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
         page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
-        page.onNodeWithText("Dated 2 November, the trip was 12 to 16 March").assertExists()
+        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
         val notNow = page.onNodeWithText("Not now").fetchSemanticsNode().boundsInRoot
         val make = page.onNodeWithText("Make 2 changes").fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue("Make 2 changes (${make.left}) sits right of Not now (${notNow.right})", make.left >= notNow.right)
         page.onNodeWithText("Make 2 changes").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(car).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } } }
         page.onNodeWithText("Undo").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.IN } } }
     }
 
@@ -152,7 +160,7 @@ class FolderTidyUiTest {
         page.onAllNodesWithContentDescription("Ticked")[0].performClick()
         page.onNodeWithText("Make 1 change").assertExists()
         page.onNodeWithText("Make 1 change").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("1 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("1 change made.").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } && dao.mailsOnce(trip).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN && it.byPerson } } }
         page.onNodeWithText("Done").performClick()
         openTidyExpectNothing()
@@ -161,7 +169,7 @@ class FolderTidyUiTest {
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Tidy up this folder").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("Your folders look right. Nothing to change.").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("This folder looks right. Nothing to change.").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun hiddenWithoutADecisionModel() {
@@ -188,9 +196,20 @@ class FolderTidyUiTest {
         show(theme, scale)
         openTidy(tag)
         shot("tidy-$tag-1-list")
+        if (tag.endsWith("largest")) {
+            page.onNodeWithText("TAKE OUT").performScrollTo().assertExists()
+            shot("tidy-$tag-1-list-end")
+        }
+        page.onAllNodesWithContentDescription("Ticked")[0].performClick()
+        page.onNodeWithText("Make 1 change").assertExists()
+        shot("tidy-$tag-1-list-partial")
+        page.onAllNodesWithContentDescription("Not ticked")[0].performClick()
         page.onNodeWithText("Make 2 changes").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         shot("tidy-$tag-2-done")
+        page.onNodeWithText("Undo").performClick()
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        shot("tidy-$tag-4-undone")
     }
     @Test fun tidyLightNormal() = tour("light", 1f, "light-normal")
     @Test fun tidyDarkNormal() = tour("dark", 1f, "dark-normal")
@@ -202,7 +221,7 @@ class FolderTidyUiTest {
         openTidy()
         page.onAllNodesWithContentDescription("Ticked")[0].performClick()
         page.onNodeWithText("Make 1 change").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("1 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("1 change made.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Done").performClick()
         openTidyExpectNothing()
         shot("tidy-$tag-3-zero")
@@ -218,7 +237,7 @@ class FolderTidyUiTest {
         }
         val id = runBlocking {
             dao.clear(); TidyAllRun.reset()
-            val f = dao.insert(Folder(name = "Warranty claim", state = Folder.KEPT, createdAt = 1000, checkedAt = 2000, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+            val f = dao.insert(Folder(name = "Warranty claim", state = Folder.KEPT, createdAt = 1000, checkedAt = System.currentTimeMillis(), seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
             dao.insertMail(FolderMail(folderId = f, account = "1", box = "all", uid = 1, messageId = "<warranty@shop.example>",
                 sender = "help@shop.example", senderName = "Shop", subject = "Your warranty", at = ms("2026-12-10T09:00:00Z"),
                 text = "Your warranty is open.", fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-10T09:01:00Z")))
@@ -242,10 +261,10 @@ class FolderTidyUiTest {
         page.onNodeWithText("Tidy up all folders").assertExists()
         page.onNodeWithText("Looks again at every open folder").assertExists()
         page.onNodeWithText("Tidy up all folders").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
         page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
-        page.onNodeWithText("Dated 2 November, the trip was 12 to 16 March").assertExists()
+        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
     }
     @Test fun tidyAllFromTheFoldersPage() {
         showShelf("light", 1f)
@@ -253,9 +272,9 @@ class FolderTidyUiTest {
         page.onNodeWithText("Not now").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("2 changes to look at").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Tidy up all folders").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Make 2 changes").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(car).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } } }
     }
     @Test fun hiddenOnTheShelfWithoutADecisionModel() {
@@ -266,21 +285,28 @@ class FolderTidyUiTest {
     private fun allTour(theme: String, scale: Float, tag: String) {
         showShelf(theme, scale)
         page.onNodeWithText("Tidy up all folders").assertExists()
-        page.onNodeWithText("Their turn, by Monday 21 December 2026", useUnmergedTree = true).assertExists()
-        page.onNodeWithText("Old taxi papers", useUnmergedTree = true).assertExists()
-        page.onNodeWithText("Closed folder", useUnmergedTree = true).assertExists()
+        if (scale > 1.3f) {
+            page.onNodeWithText("Their turn,", useUnmergedTree = true).assertExists()
+            page.onNodeWithText("by Mon 21 Dec", useUnmergedTree = true).assertExists()
+        } else page.onNodeWithText("Their turn, by Monday 21 December", useUnmergedTree = true).assertExists()
+        page.onNodeWithText("All folders", useUnmergedTree = true, substring = true).assertExists()
         shot("tidy-all-$tag-1-shelf")
         openTidyAll()
         shot("tidy-all-$tag-2-list")
+        if (tag.endsWith("largest")) {
+            page.onNodeWithText("TAKE OUT").performScrollTo().assertExists()
+            shot("tidy-all-$tag-2-list-end")
+        }
         page.onNodeWithText("Not now").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("2 changes to look at").fetchSemanticsNodes().isNotEmpty() }
         shot("tidy-all-$tag-3-shelf-ready")
         page.onNodeWithText("Tidy up all folders").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Make 2 changes").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Done").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Looks again at every open folder").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         shot("tidy-all-$tag-4-shelf-done")
     }
     @Test fun tidyAllLightNormal() = allTour("light", 1f, "light-normal")
@@ -298,4 +324,125 @@ class FolderTidyUiTest {
     @Test fun emptyDarkNormal() = emptyTour("dark", 1f, "dark-normal")
     @Test fun emptyLightLargest() = emptyTour("light", 2f, "light-largest")
     @Test fun emptyDarkLargest() = emptyTour("dark", 2f, "dark-largest")
+
+    // ---- slice 4: trip receipts judged by the decision model
+
+    private fun receiptsTour(theme: String, scale: Float, tag: String) {
+        val now = System.currentTimeMillis()
+        val id = runBlocking {
+            dao.clear()
+            val t = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = now - 10000, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+            val hotel = dao.insertMail(FolderMail(folderId = t, account = "1", box = "all", uid = 1, messageId = "<hotel@rivage.example>",
+                sender = "desk@hotel-rivage.example", senderName = "Hotel Rivage", subject = "Booking LY-20418",
+                at = ms("2026-12-05T08:00:00Z"), text = "Hotel Rivage, Lyon. Check-in 12 December 2026, check-out 16 December 2026. Total paid: 410.00 EUR.",
+                fits = "yes", place = FolderMail.IN, readAt = ms("2026-12-05T08:01:00Z"), filesAt = ms("2026-12-05T08:01:00Z"), byPerson = true))
+            dao.insertEntries(listOf(
+                FolderEntry(folderId = t, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage",
+                    value = "2026-12-12T15:00", quote = "Check-in 12 December 2026, check-out 16 December 2026.",
+                    at = ms("2026-12-05T08:00:00Z"),
+                    plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), end = "2026-12-16T11:00").text),
+                FolderEntry(folderId = t, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2026-12-16T18:00",
+                    quote = "Train home on 16 December 2026 at 18:00.", at = ms("2026-12-10T08:00:00Z"),
+                    plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), to = Spot("Paris", "PAR"), end = "2026-12-16T22:00").text),
+            ))
+            val offer = ReceiptOffer(
+                account = "1", box = "all", uid = 9, messageId = "<taxi@taxis-lyon.example>",
+                subject = "Your ride receipt", sender = "receipts@taxis-lyon.example",
+                senderName = "Taxis Lyon", at = ms("2026-12-14T21:15:00Z"), amount = "18.40 EUR",
+            )
+            dao.setTold(t, FolderTold.write(FolderTold(receipts = listOf(offer))))
+            t
+        }
+        show(theme, scale, id)
+        page.onNodeWithText("Receipt found from your trip days").performScrollTo().assertExists()
+        page.onNodeWithText("Taxis Lyon, 18.40 EUR").assertExists()
+        page.onNodeWithText("Not this").performScrollTo().assertExists()
+        if (!tag.endsWith("largest")) {
+            val notThis = page.onNodeWithText("Not this").fetchSemanticsNode().boundsInRoot
+            val add = page.onAllNodesWithText("Add").fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .single { it.center.y in notThis.top..notThis.bottom }
+            org.junit.Assert.assertTrue("Add (${add.left}) sits right of Not this (${notThis.right})", add.left >= notThis.right)
+        }
+        shot("receipts-$tag-1-offered")
+        page.onNodeWithText("Not this").performScrollTo().performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Receipt found from your trip days").fetchSemanticsNodes().isEmpty() }
+        shot("receipts-$tag-2-none")
+    }
+    @Test fun receiptsMultipleAndNoMerchant() {
+        val now = System.currentTimeMillis()
+        val id = runBlocking {
+            dao.clear()
+            val t = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = now - 10000, checkedAt = now, seenAt = Long.MAX_VALUE / 2, said = Folder.NONE))
+            val offers = listOf(
+                ReceiptOffer(
+                    account = "1", box = "all", uid = 9, messageId = "<taxi@taxis-lyon.example>",
+                    subject = "Your ride receipt", sender = "receipts@taxis-lyon.example",
+                    senderName = "Taxis Lyon", at = ms("2026-12-14T21:15:00Z"), amount = "18.40 EUR",
+                ),
+                ReceiptOffer(
+                    account = "1", box = "all", uid = 10, messageId = "<news@relay.example>",
+                    subject = "Your newsletter receipt", sender = "billing@relay.example",
+                    senderName = "billing@relay.example [via Relay]", at = ms("2026-12-15T09:10:00Z"), amount = "8.40 EUR",
+                ),
+            )
+            dao.setTold(t, FolderTold.write(FolderTold(receipts = offers)))
+            t
+        }
+        show("light", 1f, id)
+        page.onNodeWithText("2 receipts found from your trip days").performScrollTo().assertExists()
+        page.onNodeWithText("Taxis Lyon, 18.40 EUR").assertExists()
+        page.onNodeWithText("Your newsletter receipt, 8.40 EUR").assertExists()
+        val notThese = page.onNodeWithText("Not these").fetchSemanticsNode().boundsInRoot
+        val addBoth = page.onNodeWithText("Add both").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("Add both (${addBoth.left}) sits right of Not these (${notThese.right})", addBoth.left >= notThese.right)
+    }
+    @Test fun receiptsLightNormal() = receiptsTour("light", 1f, "light-normal")
+    @Test fun receiptsDarkNormal() = receiptsTour("dark", 1f, "dark-normal")
+    @Test fun receiptsLightLargest() = receiptsTour("light", 2f, "light-largest")
+    @Test fun receiptsDarkLargest() = receiptsTour("dark", 2f, "dark-largest")
+
+    // ---- slice 6: in-chat cards
+
+    private fun chatTour(theme: String, scale: Float, tag: String) {
+        val now = System.currentTimeMillis()
+        val tripFolder = Folder(id = trip, name = "Trip to Lyon", state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE)
+        val moveR = FolderMoveReceipt(
+            from = trip, to = car, fromName = "Trip to Lyon", toName = "Car service",
+            oldFrom = tripFolder, oldTo = Folder(id = car, name = "Car service", state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE),
+        )
+        val initial = FolderReceipt(folder = trip, createdAt = now, action = "move", mailTitle = "Service due for CA-8841", move = moveR)
+        val showMoveState = androidx.compose.runtime.mutableStateOf(false)
+        val undoneState = androidx.compose.runtime.mutableStateOf(false)
+        page.setContent {
+            val d = LocalDensity.current
+            val c = LocalConfiguration.current
+            val config = Configuration(c).apply { fontScale = scale }
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides config) {
+                CabooseTheme(theme) {
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxSize().background(C.bg).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        FolderCard(FolderTool.tidyCard(2))
+                        if (showMoveState.value) {
+                            ReceiptPanel(tripFolder, initial.copy(undone = undoneState.value), emptyList(), onUndo = { undoneState.value = true })
+                        }
+                    }
+                }
+            }
+        }
+        page.onNodeWithText("Tidy up: 2 changes to look at").assertExists()
+        shot("chat-$tag-1-tidy-card")
+        page.runOnIdle { showMoveState.value = true }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Moved to Car service").fetchSemanticsNodes().isNotEmpty() }
+        shot("chat-$tag-2-move-receipt")
+        page.onNodeWithText("Undo").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Moved back").fetchSemanticsNodes().isNotEmpty() }
+        shot("chat-$tag-3-move-undone")
+    }
+    @Test fun chatLightNormal() = chatTour("light", 1f, "light-normal")
+    @Test fun chatDarkNormal() = chatTour("dark", 1f, "dark-normal")
+    @Test fun chatLightLargest() = chatTour("light", 2f, "light-largest")
+    @Test fun chatDarkLargest() = chatTour("dark", 2f, "dark-largest")
 }

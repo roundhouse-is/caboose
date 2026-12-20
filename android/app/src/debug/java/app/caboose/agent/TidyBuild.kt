@@ -19,7 +19,7 @@ import java.time.ZoneId
 
 /** Debug builds only: invented folders for the tidy-folder tests and screenshots (`seed_tidy`). Returns the folder to open. */
 object TidyBuild {
-    private val modes = setOf("move", "pick", "join", "tidy")
+    private val modes = setOf("move", "pick", "join", "tidy", "receipts", "empty")
 
     fun read(intent: Intent): Pair<String, String?>? =
         intent.getStringExtra("seed_tidy")?.trim()?.lowercase()?.takeIf { it in modes }
@@ -80,7 +80,7 @@ object TidyBuild {
                     FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage",
                         value = "2027-03-12T15:00", quote = "Check-in 12 March 2027, check-out 16 March 2027.",
                         at = at("2026-12-05T08:00:00Z"),
-                        plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Hotel Rivage", address = "Lyon", zone = "Europe/Paris"), end = "2027-03-16T11:00").text),
+                        plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), end = "2027-03-16T11:00").text),
                     FolderEntry(folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2027-03-16T18:00",
                         quote = "Train home on 16 March 2027 at 18:00.", at = at("2026-12-10T08:00:00Z"),
                         plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), to = Spot("Paris", "PAR"), end = "2027-03-16T22:00").text),
@@ -125,15 +125,36 @@ object TidyBuild {
                 folder("Dryer claim", created = now - 3000)
                 val m1 = fdao.insertMail(mail(1, wash, "help@shop.example", "Shop", "Claim KL-4471",
                     "2026-12-01T09:00:00Z", "<wash1@shop.example>", "Your claim KL-4471 is open.", "KL-4471"))
-                val m2 = fdao.insertMail(mail(2, other, "help@shop.example", "Shop", "Claim KL-4471 again",
-                    "2026-12-02T09:00:00Z", "<wash2@shop.example>", "About claim KL-4471.", "KL-4471"))
+                val m2 = fdao.insertMail(mail(2, other, "help@shop.example", "Shop", "Repair visit for KL-4471",
+                    "2026-12-02T09:00:00Z", "<wash2@shop.example>", "A repair visit is booked for claim KL-4471.", "KL-4471"))
                 fdao.insertEntries(listOf(
                     FolderEntry(folderId = wash, source = FolderEntry.MAIL, sourceId = m1, kind = "number", label = "case", words = "Case number",
                         value = "KL-4471", quote = "Your claim KL-4471 is open.", at = at("2026-12-01T09:00:00Z")),
-                    FolderEntry(folderId = other, source = FolderEntry.MAIL, sourceId = m2, kind = "number", label = "case", words = "Case number",
-                        value = "KL-4471", quote = "About claim KL-4471.", at = at("2026-12-02T09:00:00Z")),
+                    FolderEntry(folderId = other, source = FolderEntry.MAIL, sourceId = m2, kind = "event", words = "Repair visit booked",
+                        quote = "A repair visit is booked for claim KL-4471.", at = at("2026-12-02T09:00:00Z")),
                 ))
                 return@runBlocking wash
+            }
+            "receipts" -> {
+                val trip = folder("Trip to Lyon")
+                val hotel = fdao.insertMail(mail(1, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418",
+                    "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 December 2026, check-out 16 December 2026. Total paid: 410.00 EUR."))
+                fdao.insertEntries(listOf(
+                    FolderEntry(folderId = trip, source = FolderEntry.MAIL, sourceId = hotel, kind = Leg.KIND, words = "Hotel Rivage",
+                        value = "2026-12-12T15:00", quote = "Check-in 12 December 2026, check-out 16 December 2026.",
+                        at = at("2026-12-05T08:00:00Z"),
+                        plan = Leg(type = Leg.STAY, name = "Hotel Rivage", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), end = "2026-12-16T11:00").text),
+                    FolderEntry(folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2026-12-16T18:00",
+                        quote = "Train home on 16 December 2026 at 18:00.", at = at("2026-12-10T08:00:00Z"),
+                        plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS", zone = "Europe/Paris"), to = Spot("Paris", "PAR"), end = "2026-12-16T22:00").text),
+                ))
+                val offer = app.caboose.folders.ReceiptOffer(
+                    account = "1", box = "all", uid = 9, messageId = "<taxi@taxis-lyon.example>",
+                    subject = "Your ride receipt", sender = "receipts@taxis-lyon.example",
+                    senderName = "Taxis Lyon", at = at("2026-12-14T21:15:00Z"), amount = "18.40 EUR",
+                )
+                fdao.setTold(trip, app.caboose.folders.FolderTold.write(app.caboose.folders.FolderTold(receipts = listOf(offer))))
+                return@runBlocking trip
             }
             else -> return@runBlocking 0L
         }

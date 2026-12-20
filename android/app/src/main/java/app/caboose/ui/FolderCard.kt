@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.*
 import app.caboose.data.AppLock
@@ -39,7 +42,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** The words on the card and the page of a folder. */
@@ -107,7 +112,9 @@ object FolderWords {
     private val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
     private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     fun day(ms: Long, now: Long = System.currentTimeMillis()): String = at(ms).let { it.format(if (it.year == at(now).year) short else long) }
-    fun checked(ms: Long, now: Long = System.currentTimeMillis()): String = "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
+    fun checked(ms: Long, now: Long = System.currentTimeMillis()): String =
+        if (ms <= 0L) "Mail not checked yet"
+        else "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
     /** Where a folder stands, in one line: whose turn and by when, else the day of the last mail. */
     fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false): String {
@@ -140,7 +147,7 @@ object FolderWords {
     fun standsShort(f: Folder, s: FolderState): String = when {
         f.state == Folder.CLOSED -> "Closed folder"
         s.next != null -> if (s.next!!.yours) "Your turn" else "Their turn"
-        else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "Folder"
+        else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "No mail yet"
     }
 }
 
@@ -186,6 +193,8 @@ private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
 @Composable
 fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage) {
     val ctx = LocalContext.current
+    val tidyCount = remember(card) { FolderTool.tidyCount(card) }
+    if (tidyCount != null) { TidyChatCard(tidyCount); return }
     val receipt = remember(card) { FolderTool.receipt(card) }
     val id = remember(card) { FolderTool.folder(card) }; val noted = remember(card) { FolderTool.noted(card) }
     val dao = remember { FolderDesk.dao(ctx) }
@@ -226,6 +235,27 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     }
 }
 
+/** The card a tidy in a chat shows: how many changes to look at, and the way to the list. */
+@Composable
+private fun TidyChatCard(count: Int) {
+    var open by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    Panel {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (count == 0) "Your folders look right. Nothing to change."
+                else "Tidy up: ${if (count == 1) "1 change" else "$count changes"} to look at", style = T.bold, color = C.text)
+            OutlineButton("Look at the changes") { open = true }
+        }
+    }
+    if (open) Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CompositionLocalProvider(LocalDensity provides density) {
+            Box(Modifier.fillMaxSize().background(C.bg)) {
+                FolderTidyPage(0, all = true, onBack = { open = false }, onOpenFolder = { f -> open = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, _ -> open = false; Links.wanted.value = Place.Folder(fid) })
+            }
+        }
+    }
+}
+
 /** Resolves the open folder that the chat is bound to, or null when the person did not begin it about one. */
 @Composable
 internal fun activeChatFolder(ctx: android.content.Context, convId: String?, about: String, messages: List<app.caboose.data.Message>): Folder? {
@@ -261,8 +291,12 @@ internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, o
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (r.undone) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 r.undone -> {
-                    Text("Taken out again", style = T.small, color = C.text2, modifier = Told)
+                    Text(if (r.action == "move") "Moved back" else "Taken out again", style = T.small, color = C.text2, modifier = Told)
                     if (r.mailTitle.isNotEmpty()) Text(r.mailTitle, style = T.small.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
+                }
+                r.action == "move" -> {
+                    Text("Moved to ${r.move?.toName.orEmpty()}".trim(), style = T.small, color = C.text2, modifier = Told)
+                    if (r.mailTitle.isNotEmpty()) Text(r.mailTitle, style = T.bold, color = C.text)
                 }
                 r.action == "add" -> {
                     Text("Added to ${f.shown}", style = T.small, color = C.text2, modifier = Told)
@@ -472,6 +506,8 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
+    var tidyOpen by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
     @Composable fun drawRow(f: Folder) {
         key(f.id) {
             val mails = mailsBy[f.id].orEmpty(); val entries = entriesBy[f.id].orEmpty()
@@ -496,13 +532,15 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
             FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
         }
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val shelfBody: @Composable (Modifier) -> Unit = { m ->
+    Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (home) {
-            HeadingAction(heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
+            HeadingAction(Modifier.padding(top = 8.dp), heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
             if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A folder keeps one matter, such as a repair or a trip.", style = T.body, color = C.text)
                 OutlineButton("New folder") { newFolder() }
             } }
+            if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidyOpen = true }
             homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
             if ((homeRule?.allFolders ?: 0) > 0) {
                 val more = homeRule!!.moreNeed
@@ -513,11 +551,15 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                     .clickable(role = Role.Button) { Links.wanted.value = Place.Folders }
                     .semantics(mergeDescendants = true) { contentDescription = spoken }.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     if (big) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("All folders", style = T.bold, color = C.text)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
+                        }
                         Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
                         Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
+                        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -530,6 +572,11 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
             } }
         }
     }
+    }
+    if (snack == null) Box(modifier) {
+        shelfBody(Modifier.fillMaxWidth())
+        PassingMessage(host, Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+    } else shelfBody(modifier)
     renaming?.let { f -> RenameFolderSheet(f, onClose = { renaming = null }) { said, old ->
         renaming = null
         scope.launch { if (host.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, f.id, old) }
@@ -539,6 +586,62 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
         val files by remember(f.id) { dao.files(f.id) }.collectAsStateWithLifecycle(emptyList())
         FolderShare(f, FolderState(mails, entries), files) { sharing = null }
+    }
+    if (tidyOpen) Dialog(onDismissRequest = { tidyOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        CompositionLocalProvider(LocalDensity provides density) {
+            Box(Modifier.fillMaxSize().background(C.bg)) {
+                FolderTidyPage(0, all = true, onBack = { tidyOpen = false }, onMade = { r ->
+                    tidyOpen = false
+                    scope.launch {
+                        if (host.offerUndo(ctx, FolderTidy.doneLine(r.made, r.skipped))) {
+                            withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoMake(r) }
+                        }
+                    }
+                }, onOpenFolder = { f -> tidyOpen = false; Links.wanted.value = Place.Folder(f) }, onOpenMail = { fid, _ -> tidyOpen = false; Links.wanted.value = Place.Folder(fid) })
+            }
+        }
+    }
+}
+
+/** The row of the Folders shelf that reads every open folder again, and says what it found. */
+@Composable
+private fun TidyAllRow(onOpen: () -> Unit) {
+    val ctx = LocalContext.current
+    val state = TidyAllRun.state
+    val big = bigText()
+    val title = "Tidy up all folders"
+    val line = when (val s = state) {
+        TidyAllState.Idle -> "Looks again at every open folder"
+        is TidyAllState.Reading -> "Reading ${s.done} of ${s.total} folders"
+        is TidyAllState.Ready -> when (s.proposals.size) {
+            0 -> "Nothing to change"
+            1 -> "1 change to look at"
+            else -> "${s.proposals.size} changes to look at"
+        }
+        is TidyAllState.Failed -> s.message
+    }
+    val hasChanges = state is TidyAllState.Ready && state.proposals.isNotEmpty()
+    Panel(Modifier.clip(CardShape).clickable(role = Role.Button) {
+        if (state is TidyAllState.Idle || state is TidyAllState.Failed) TidyAllRun.start(ctx)
+        onOpen()
+    }) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!big) Image(rememberVectorPainter(Ic.Refresh), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = T.bold, color = C.text)
+                if (hasChanges) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Lamp(C.amber)
+                    Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text)
+                } else Text(line, style = T.small, color = C.text2)
+                if (state is TidyAllState.Reading) {
+                    val fraction = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0.04f, 1f) else 0.04f
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.line)) {
+                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(C.amber))
+                    }
+                }
+            }
+            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(16.dp))
+        }
     }
 }
 

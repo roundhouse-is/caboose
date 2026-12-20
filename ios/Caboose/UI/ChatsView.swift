@@ -68,6 +68,7 @@ struct ChatsView: View {
     @State private var back: Back?
     @State private var renaming: Folder?
     @State private var sharing: Folder?
+    @State private var tidying = false
     @AccessibilityFocusState private var focusedRow: Router.ReturnMark?
     private struct Back: Identifiable { let id = UUID(), said: String, undo: () -> Void }
     @ScaledMetric(relativeTo: .body) private var scaled = 48
@@ -127,7 +128,7 @@ struct ChatsView: View {
                     if !typed.isEmpty {
                         searchSection(foundGroups, words: words)
                     } else {
-                        FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 })
+                        FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 }, tidy: { tidying = true })
                         ForEach(groups(found), id: \.0) { name, rows in
                             Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
                         }
@@ -188,6 +189,12 @@ struct ChatsView: View {
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
         .sheet(item: $sharing) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
+        .fullScreenCover(isPresented: $tidying) {
+            FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
+                tidying = false
+                back = Back(said: FolderTidy.doneLine(made: r.made, skipped: r.skipped)) { app.folders.work.undoMake(r) }
+            }, onOpenFolder: { tid in tidying = false; router.path.append(.folder(tid)) }, onOpenMail: { fid, mid in tidying = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
+        }
         .undoes().files(desk)
     }
 

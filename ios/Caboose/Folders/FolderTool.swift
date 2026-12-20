@@ -6,22 +6,25 @@ import Foundation
 enum FolderTool {
     private static let readAction = "read", noteAction = "note", addAction = "add"
     private static let changeAction = "change", removeAction = "remove", startAction = "start", undoAction = "undo"
+    private static let moveAction = "move", tidyAction = "tidy"
     private static let maxAddMails = 5
     private static let recent = 10
 
     private static func field(_ words: String, of: [String] = []) -> JSON {
         .object([.init("type", .string("string"))] + (of.isEmpty ? [] : [.init("enum", .array(of.map { .string($0) }))]) + [.init("description", .string(words))])
     }
-    private static let schema = JSON.obj(
+    static let schema = JSON.obj(
         ("type", .string("object")),
         ("properties", .obj(
-            ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", of: [readAction, noteAction, addAction, changeAction, removeAction, startAction, undoAction])),
-            ("name", field("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders. For start a short name in the user's words, like Laptop repair")),
+            ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", of: [readAction, noteAction, addAction, changeAction, removeAction, moveAction, tidyAction, startAction, undoAction])),
+            ("name", field("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
             ("words", field("For note or change: the sentence of the user, copied sign by sign")),
-            ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove: a mail id like m7")),
+            ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7")),
             ("paper", field("For add: name of a file or photo in this chat, or a Library document")),
-            ("entry", field("For change or remove: the entry id like e41 from read, or words naming it")))),
+            ("entry", field("For change, remove or move: the entry id like e41 from read, or words naming it")),
+            ("to", field("For move: where it goes: a folder name, new for a new folder, or none to take it out of every folder")),
+            ("all", .obj(("type", .string("boolean")), ("description", .string("For tidy: true for all open folders, instead of the one in name")))))),
         ("required", .array([.string("action")])))
 
     static let tool = Tool(name: MailTools.folder, label: "Use a folder", icon: "tray.full",
@@ -60,6 +63,8 @@ enum FolderTool {
         case addAction: return try await add(s("name"), s("mail"), s("paper"), c, desk)
         case changeAction: return try await change(s("name"), s("entry"), s("words"), c, desk)
         case removeAction: return try await remove(s("name"), s("entry"), s("mail"), c, desk)
+        case moveAction: return try await move(s("name"), s("mail"), s("entry"), s("to"), c, desk)
+        case tidyAction: return try await tidy(s("name"), a.yes("all") || s("all").lowercased() == "yes", c, desk)
         case undoAction: return undo(c, desk)
         case readAction: return try await read(s("name"), s("search"), c, desk)
         default:
@@ -526,6 +531,9 @@ enum FolderTool {
                 desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
             }
             return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
+        case moveAction:
+            if let move = r.move { desk.work.undoMove(move) }
+            return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
         default:
             desk.word(f) { $0.untell(f, r.entries) }
             return ""
@@ -565,6 +573,121 @@ enum FolderTool {
             return [MailText.header(e.words), FolderState.shown(e)].filter { !$0.isBlank }.joined(separator: ": ")
         }.joined(separator: "; ")
         return "\(head) (\(extra))"
+    }
+
+    // MARK: Move and tidy in a chat
+
+    struct ChatMoveResult { let line: String; let receipt: FolderReceipt? }
+    struct ChatTidyResult { let line: String; let proposals: [TidyProposal] }
+
+    /// The card a tidy in a chat shows: the count of changes to look at.
+    static func tidyCard(_ count: Int) -> String { "tidy:\(count)" }
+    static func tidyCount(_ card: String) -> Int? { card.hasPrefix("tidy:") ? Int(card.dropFirst(5)) : nil }
+
+    /// Reads one folder or all open folders again, changing nothing.
+    static func chatTidy(work: FolderWork, all: Bool, focus: Folder? = nil) async -> ChatTidyResult {
+        let list = await work.tidy(focus?.id ?? UUID(), all: all)
+        return ChatTidyResult(line: "The list is shown to the user. Nothing changed.", proposals: list)
+    }
+
+    private static func moveReceipt(_ from: Folder, _ r: FolderMoveReceipt, _ mailId: Int?, _ entryId: Int?) -> FolderReceipt {
+        let title = mailId.flatMap { id in r.oldFrom.mails.first { $0.id == id }?.subject }
+            ?? entryId.flatMap { id in r.oldFrom.entries.first { $0.id == id }?.words } ?? ""
+        return FolderReceipt(folder: from.id, action: moveAction, mailTitle: title, move: r)
+    }
+
+    /// Moves one mail or entry from folder `from` to folder `to`, as from the row menu.
+    static func chatMove(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil, to: Folder? = nil) -> ChatMoveResult {
+        guard let to, let r = work.move(from: from, mails: mailId.map { [$0] } ?? [], entries: entryId.map { [$0] } ?? [], to: to) else {
+            return ChatMoveResult(line: "It could not be moved.", receipt: nil)
+        }
+        return ChatMoveResult(line: "Moved to \(to.shown)", receipt: moveReceipt(from, r, mailId, entryId))
+    }
+
+    /// Moves one mail or entry into a new folder, named from what was picked unless `name` says otherwise.
+    static func chatMoveNew(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil, name: String? = nil) -> ChatMoveResult {
+        guard let r = work.moveNew(from: from, mails: mailId.map { [$0] } ?? [], entries: entryId.map { [$0] } ?? [], name: name) else {
+            return ChatMoveResult(line: "It could not be moved.", receipt: nil)
+        }
+        let toName = work.store.folder(r.to)?.shown ?? r.toName
+        return ChatMoveResult(line: "Moved to \(toName)", receipt: moveReceipt(from, r, mailId, entryId))
+    }
+
+    /// Takes one mail or entry out of the folder for good.
+    static func chatMoveOut(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil) -> ChatMoveResult {
+        if let mailId, let m = from.mails.first(where: { $0.id == mailId }) {
+            let old = work.decide(from, mailId, belongs: false)
+            let r = FolderReceipt(folder: from.id, action: removeAction, mails: [mailId], oldMails: old, mailTitle: m.subject)
+            return ChatMoveResult(line: "Taken out of \(from.shown)", receipt: r)
+        }
+        if let entryId, let e = from.entries.first(where: { $0.id == entryId }) {
+            let old = work.takeOut(from, entryId)
+            let r = FolderReceipt(folder: from.id, action: removeAction, entries: [entryId], oldEntries: old, mailTitle: e.words)
+            return ChatMoveResult(line: "Taken out of \(from.shown)", receipt: r)
+        }
+        return ChatMoveResult(line: "Say which mail or entry to move.", receipt: nil)
+    }
+
+    /// Takes back a move made in a chat.
+    static func undoChatMove(work: FolderWork, receipt: FolderReceipt) {
+        if let move = receipt.move { work.undoMove(move); return }
+        if let f = work.store.folder(receipt.folder) { work.undo(f, mails: receipt.oldMails, entries: receipt.oldEntries) }
+    }
+
+    private static func move(_ name: String, _ mailArg: String, _ entryArg: String, _ toArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be moved from it.") }
+        let (hit, ask) = choose(name, desk.work.all, c)
+        guard let whole = hit else { return ask }
+        let f = whole.folder
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
+        let dest = toArg.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !dest.isEmpty else { return "Say where it goes: a folder, new, or none." }
+        var mailId: Int?, entryId: Int?
+        if !mailArg.isEmpty {
+            let mails = whole.state.inside + whole.state.waiting + whole.state.papers
+            let trimmed = mailArg.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mid = trimmed.lowercased().hasPrefix("m") ? Int(trimmed.dropFirst()) : Int(trimmed)
+            let matches = mid.map { id in mails.filter { $0.id == id } } ?? mails.filter { $0.subject.localizedStandardContains(trimmed) }
+            if matches.count > 1 { return "Several mails fit. Ask the user which one:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") }
+            guard let m = matches.first else { return "No mail in \(MailText.header(f.shown)) matches \"\(mailArg)\"." }
+            mailId = m.id
+        } else {
+            let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+            let ref = entryArg.isEmpty ? (c.lines.last(where: \.mine)?.text ?? "") : entryArg
+            let (target, reply) = pickEntry(entryArg.isEmpty ? ref : entryArg, fallback: ref, live: live)
+            guard let target else { return reply }
+            entryId = target.id
+        }
+        let result: ChatMoveResult
+        if dest.lowercased() == "new" {
+            result = chatMoveNew(work: desk.work, from: f, mailId: mailId, entryId: entryId)
+        } else if dest.lowercased() == "none" {
+            result = chatMoveOut(work: desk.work, from: f, mailId: mailId, entryId: entryId)
+        } else {
+            let hits = FolderAsk.pick(dest, desk.work.all)
+            if hits.isEmpty { return "No folder named \"\(dest)\"." }
+            if hits.count > 1 { return "Several folders fit. Ask the user which one is meant:\n" + FolderAsk.names(hits) }
+            let to = hits[0].folder
+            if to.id == f.id { return "It is already in \(f.shown)." }
+            result = chatMove(work: desk.work, from: f, mailId: mailId, entryId: entryId, to: to)
+        }
+        guard var receipt = result.receipt else { return result.line }
+        receipt.call = c.call
+        c.show(FolderSlip(f.id, call: c.call, receipt: receipt))
+        desk.word(f) { _ in }
+        return result.line + ". A card with Undo is on the screen. Say no more than that in one short sentence."
+    }
+
+    private static func tidy(_ name: String, _ all: Bool, _ c: Chat, _ desk: FolderDesk) async throws -> String {
+        var focus: Folder?
+        if !all {
+            let (hit, ask) = choose(name, desk.work.all, c)
+            guard let f = hit?.folder else { return ask }
+            focus = f
+        }
+        let res = await chatTidy(work: desk.work, all: all, focus: focus)
+        c.show(FolderSlip(tidy: res.proposals.count))
+        return res.line
     }
 
     /// It only searches and shows a card, and the button on the card is the consent to keep and read the mails. No mail text goes back to the

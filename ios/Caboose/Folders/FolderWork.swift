@@ -8,7 +8,7 @@ struct FolderModel { let room: Int, ask: (_ system: String, _ user: String) asyn
 struct ChatLine: Equatable { let id: UUID, at: Date, text: String, mine: Bool }
 
 /// What one folder was before a move, enough to put it back exactly.
-struct FolderMoveSide {
+nonisolated struct FolderMoveSide: Codable, Equatable {
     let name: String, given: String, said: String, state: Folder.State, toldText: String
     let mails: [FolderMail], entries: [FolderEntry], next: Int, seen: Date?
     init(_ f: Folder) {
@@ -43,7 +43,7 @@ struct TidyReceipt {
 }
 
 /// What a move changed on both sides, enough to put either back exactly.
-struct FolderMoveReceipt {
+nonisolated struct FolderMoveReceipt: Codable, Equatable {
     let from: UUID, to: UUID, fromName: String, toName: String
     let oldFrom: FolderMoveSide
     let oldTo: FolderMoveSide?

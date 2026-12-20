@@ -200,4 +200,56 @@ extension FolderTests {
         // What is still written for the page needs the app.
         await a.folders.look(f.id).value
     }
+
+    private func chatApp() throws -> (AppModel, Folder, Folder) {
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let trip = Folder(name: "Trip to Lyon", at: Date(timeIntervalSince1970: 1000))
+        trip.state = .kept; trip.said = Folder.none
+        let car = Folder(name: "Car service", at: Date(timeIntervalSince1970: 2000))
+        car.state = .kept; car.said = Folder.none
+        let at = Date(timeIntervalSince1970: 1_798_000_000)
+        var garage = FolderMail(id: 10, box: 1, uid: 1, messageId: "<garage@nordlicht.example>", sender: "service@garage-nordlicht.example", name: "Garage Nordlicht", subject: "Service due for CA-8841", at: at, text: "Your car CA-8841 is due.")
+        garage.place = .inside; garage.fits = .yes; garage.read = true; garage.readAt = at
+        var taxi = FolderMail(id: 11, box: 1, uid: 2, messageId: "<taxi@taxis.example>", sender: "receipts@taxis-lyon.example", name: "Taxis Lyon", subject: "Your ride receipt", at: Date(timeIntervalSince1970: 1_790_000_000), text: "Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.")
+        taxi.place = .inside; taxi.fits = .yes; taxi.read = true; taxi.readAt = taxi.at
+        var carMail = FolderMail(id: 12, box: 1, uid: 3, messageId: "<car@nordlicht.example>", sender: "service@garage-nordlicht.example", name: "Garage Nordlicht", subject: "Booking CA-8841", at: at, text: "Booked CA-8841.")
+        carMail.number = "CA-8841"; carMail.place = .inside; carMail.fits = .yes; carMail.read = true; carMail.readAt = at
+        var stay = FolderEntry(id: 20, kind: .plan, words: "Hotel", value: "2027-03-12T15:00", quote: "Hotel", mail: 0, at: Date(timeIntervalSince1970: 1000))
+        stay.plan = Leg(type: Leg.stay, name: "Hotel", from: TripSpot(name: "Lyon", code: "LYS"), end: "2027-03-16T11:00").text
+        var train = FolderEntry(id: 21, kind: .plan, words: "Train home", value: "2027-03-16T18:00", quote: "Train home", mail: 0, at: Date(timeIntervalSince1970: 1000))
+        train.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS"), to: TripSpot(name: "Paris", code: "PAR"), end: "2027-03-16T22:00").text
+        trip.mails = [garage, taxi]; trip.entries = [stay, train]; car.mails = [carMail]
+        a.store.context.insert(trip); a.store.context.insert(car); a.store.number(trip); a.store.number(car)
+        try a.store.context.save()
+        return (a, trip, car)
+    }
+
+    @Test func tidyInAChatChangesNothing() async throws {
+        let (a, trip, car) = try chatApp()
+        let beforeTrip = trip.mails, beforeCar = car.mails, beforeTripEntries = trip.entries, beforeCarEntries = car.entries
+        let got = await FolderTool.chatTidy(work: a.folders.work, all: true, focus: nil)
+        #expect(got.line == "The list is shown to the user. Nothing changed.")
+        #expect(got.proposals.count == 2)
+        #expect(FolderTool.tidyCount(FolderTool.tidyCard(got.proposals.count)) == 2)
+        #expect(trip.mails == beforeTrip && car.mails == beforeCar && trip.entries == beforeTripEntries && car.entries == beforeCarEntries)
+    }
+    @Test func moveInAChatHasUndo() throws {
+        let (a, trip, car) = try chatApp()
+        let beforeTrip = trip.mails, beforeCar = car.mails
+        let got = FolderTool.chatMove(work: a.folders.work, from: trip, mailId: 11, to: car)
+        #expect(got.line == "Moved to Car service" && got.receipt?.action == "move" && got.receipt?.move != nil)
+        #expect(trip.mails.first { $0.id == 11 }?.place == .out && trip.mails.first { $0.id == 11 }?.byPerson == true)
+        #expect(car.mails.contains { $0.messageId == "<taxi@taxis.example>" && $0.place == .inside })
+        FolderTool.undoChatMove(work: a.folders.work, receipt: try #require(got.receipt))
+        #expect(trip.mails == beforeTrip && car.mails == beforeCar)
+    }
+    @Test func promptPrefixEqualAcrossATidy() async throws {
+        let (a, _, _) = try chatApp()
+        let before = FolderTool.tool.description + FolderTool.schema.encoded
+        let got = await FolderTool.chatTidy(work: a.folders.work, all: true, focus: nil)
+        let after = FolderTool.tool.description + FolderTool.schema.encoded
+        #expect(got.line == "The list is shown to the user. Nothing changed.")
+        #expect(got.proposals.count == 2)
+        #expect(before == after && FolderTool.schema.encoded.contains("tidy") && FolderTool.schema.encoded.contains("move"))
+    }
 }

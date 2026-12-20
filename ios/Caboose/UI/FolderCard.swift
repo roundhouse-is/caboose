@@ -92,6 +92,7 @@ enum FolderWords {
     static func news(_ n: Int) -> String { n == 1 ? "1 new mail" : "\(n) new mails" }
     static func day(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String { let a = Day(d, zone); return a.year == Day(now, zone).year ? a.short : a.long }
     static func checked(_ d: Date, now: Date = .now, zone: TimeZone = .current) -> String {
+        guard d.timeIntervalSince1970 > 0 else { return "Mail not checked yet" }
         let a = Day(d, zone), b = Day(now, zone), when = a == b ? "today" : a == b.plus(days: -1) ? "yesterday" : "on \(day(d, now: now, zone: zone))"
         var style = Date.FormatStyle.dateTime.hour().minute()
         style.timeZone = zone
@@ -125,7 +126,7 @@ enum FolderWords {
     static func standsShort(_ f: Folder, _ s: FolderState) -> String {
         if f.state == .closed { return "Closed folder" }
         if let n = s.next { return n.yours ? "Your turn" : "Their turn" }
-        return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "Folder"
+        return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "No mail yet"
     }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
@@ -238,10 +239,13 @@ struct FolderCard: View {
         let stops = r.undone || r.action == "remove" ? [] : calendarStops(for: liveEntries)
         VStack(alignment: .leading, spacing: 8) {
             if r.undone {
-                Text("Taken out again").voice(.small, Ink.soft)
+                Text(r.action == "move" ? "Moved back" : "Taken out again").voice(.small, Ink.soft)
                 if !r.mailTitle.isEmpty { Text(r.mailTitle).voice(.small, Ink.soft).strikethrough() }
             } else {
                 switch r.action {
+                case "move":
+                    Text("Moved to \(r.move?.toName ?? "")").voice(.small, Ink.soft)
+                    if !r.mailTitle.isEmpty { Text(r.mailTitle).voice(.strong).fixedSize(horizontal: false, vertical: true) }
                 case "add":
                     Text("Added to \(f.shown)").voice(.small, Ink.soft)
                     if !r.mailTitle.isEmpty {
@@ -466,6 +470,7 @@ struct FolderShelf: View {
     var inTurn: Set<String> = []
     var rename: (Folder) -> Void = { _ in }
     var share: (Folder) -> Void = { _ in }
+    var tidy: () -> Void = {}
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
@@ -490,7 +495,10 @@ struct FolderShelf: View {
             if home {
                 let rule = FolderShelfRules.home(items, today: today.iso, big: type.isAccessibilitySize, inTurn: inTurn)
                 Section {
-                    if type.isAccessibilitySize { homeHeader.listRowSeparator(.hidden) }
+                    if type.isAccessibilitySize {
+                        homeHeader.listRowSeparator(.hidden)
+                        Rule().padding(.top, 4).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)).listRowBackground(Ink.ground).listRowSeparator(.hidden)
+                    }
                     if folders.isEmpty {
                         Text("A folder keeps one matter, such as a repair or a trip.").voice(type.isAccessibilitySize ? .small : .body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
                         NavigationLink(value: Router.Page.newFolder) {
@@ -502,6 +510,7 @@ struct FolderShelf: View {
                         }
                         .plainRow()
                     }
+                    if !folders.isEmpty, tidyAvailable(app) { tidyAllRow }
                     ForEach(shownOrder(rule.rows)) { item in
                         if let f = byId[item.id] { row(f, item) }
                     }
@@ -560,8 +569,8 @@ struct FolderShelf: View {
     }
 
     private var newFolder: some View {
-        NavigationLink(value: Router.Page.newFolder) {
-            Text("New folder").voice(.smallStrong, Ink.text).frame(minHeight: 44)
+        Button { router.path.append(.newFolder) } label: {
+            Text("New folder").voice(.smallStrong, Ink.text).frame(minHeight: 44, alignment: .leading)
         }.buttonStyle(.plain)
     }
     private func allRow(_ value: String, _ more: Int) -> some View {
@@ -589,6 +598,54 @@ struct FolderShelf: View {
     private func allSpoken(_ value: String) -> String {
         "All folders, \(value). Button"
     }
+
+    @ViewBuilder private var tidyAllRow: some View {
+        let phase = app.folders.tidyAll
+        Button {
+            switch phase {
+            case .idle, .failed: app.folders.startTidyAll()
+            default: break
+            }
+            tidy()
+        } label: {
+            HStack(spacing: 12) {
+                if !type.isAccessibilitySize {
+                    Image(systemName: "wand.and.stars").foregroundStyle(Ink.soft).frame(minWidth: 24).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Tidy up all folders").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    switch phase {
+                    case .idle:
+                        Text("Looks again at every open folder").voice(.small, Ink.soft)
+                    case .reading(let d, let t):
+                        Text("Reading \(d) of \(t) folders").voice(.small, Ink.soft)
+                        GeometryReader { g in
+                            let f = t > 0 ? max(0.04, min(1, Double(d) / Double(t))) : 0.04
+                            ZStack(alignment: .leading) { Ink.line; Ink.amber.frame(width: g.size.width * f) }.frame(height: 6).clipShape(.rect(cornerRadius: 3))
+                        }.frame(height: 6)
+                    case .ready(let list):
+                        if list.isEmpty {
+                            Text("Nothing to change").voice(.small, Ink.soft)
+                        } else {
+                            HStack(spacing: 8) {
+                                Lamp(color: Ink.amber)
+                                Text(list.count == 1 ? "1 change to look at" : "\(list.count) changes to look at").voice(.smallStrong, Ink.text)
+                            }
+                        }
+                    case .failed(let msg):
+                        Text(msg).voice(.small, Ink.redText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .plainRow()
+    }
+
     private func row(_ f: Folder, _ item: ShelfFolder) -> some View {
         let locked = app.lock.isLocked(f)
         return HStack(spacing: 4) {
@@ -638,5 +695,24 @@ struct FolderShelf: View {
     private func line(_ f: Folder, _ item: ShelfFolder) -> String {
         guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderShelfRules.stands(item, today: today.iso, short: type.isAccessibilitySize) }
         return b.runs ? FolderWords.busy(b) : "Not finished. Open it to try again."
+    }
+}
+
+
+/// The card a tidy in a chat shows: how many changes to look at, and the way to the list.
+struct TidyChatCard: View {
+    let count: Int
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(count == 0 ? "Your folders look right. Nothing to change." : "Tidy up: \(count) \(count == 1 ? "change" : "changes") to look at").voice(.strong).fixedSize(horizontal: false, vertical: true)
+            Button("Look at the changes") { open = true }.buttonStyle(OutlineButton())
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        .fullScreenCover(isPresented: $open) {
+            FolderTidyView(focusId: UUID(), all: true, onClose: { open = false }, onOpenFolder: { fid in open = false; router.path.append(.folder(fid)) }, onOpenMail: { fid, mid in open = false; router.path.append(.mail(FolderPlace(folder: fid, mail: mid))) })
+        }
     }
 }

@@ -38,7 +38,7 @@ object FolderTool {
     /** The kind of the message that holds the card. */
     const val KIND = "folder"
     private const val READ = "read"; private const val NOTE = "note"; private const val ADD = "add"
-    private const val CHANGE = "change"; private const val REMOVE = "remove"; private const val START = "start"; private const val UNDO = "undo"
+    private const val CHANGE = "change"; private const val REMOVE = "remove"; private const val START = "start"; private const val UNDO = "undo"; private const val MOVE = "move"; private const val TIDY = "tidy"
     private const val RECEIPT_PREFIX = "r:"
     private const val MAX_ADD_MAILS = 5
     private const val RECENT = 10
@@ -48,13 +48,15 @@ object FolderTool {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", READ, NOTE, ADD, CHANGE, REMOVE, START, UNDO))
-            put("name", p("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders. For start a short name in the user's words, like Laptop repair"))
+            put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", READ, NOTE, ADD, CHANGE, REMOVE, MOVE, TIDY, START, UNDO))
+            put("name", p("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
             put("words", p("For note or change: the sentence of the user, copied sign by sign"))
-            put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove: a mail id like m7"))
+            put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7"))
             put("paper", p("For add: name of a file or photo in this chat, or a Library document"))
-            put("entry", p("For change or remove: the entry id like e41 from read, or words naming it"))
+            put("entry", p("For change, remove or move: the entry id like e41 from read, or words naming it"))
+            put("to", p("For move: where it goes: a folder name, new for a new folder, or none to take it out of every folder"))
+            put("all", buildJsonObject { put("type", "boolean"); put("description", "For tidy: true for all open folders, instead of the one in name") })
         })
         put("required", JsonArray(listOf(JsonPrimitive("action"))))
     }
@@ -102,6 +104,8 @@ object FolderTool {
             REMOVE -> remove(s("name"), s("entry"), s("mail"), env)
             START -> start(s("name"), s("search"), env)
             UNDO -> undo(env)
+            MOVE -> move(s("name"), s("mail"), s("entry"), s("to"), env)
+            TIDY -> tidy(s("name"), s("all"), env)
             READ -> read(s("name"), s("search"), env)
             else -> when {
                 s("mail").isNotEmpty() || s("paper").isNotEmpty() -> add(s("name"), s("mail"), s("paper"), env)
@@ -500,6 +504,119 @@ object FolderTool {
             else -> null to "No entry matches \"$raw\". Current entries:\n" + live.take(15).joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" }
         }
     }
+    // ---- move and tidy in a chat ----
+
+    data class ChatMoveResult(val line: String, val receipt: FolderReceipt?)
+    data class ChatTidyResult(val line: String, val proposals: List<TidyProposal>)
+
+    /** The card a tidy in a chat shows: the count of changes to look at. */
+    fun tidyCard(count: Int): String = "tidy:$count"
+    fun tidyCount(card: String): Int? = card.takeIf { it.startsWith("tidy:") }?.removePrefix("tidy:")?.toIntOrNull()
+
+    /** Reads one folder or all open folders again, changing nothing. */
+    suspend fun chatTidy(work: FolderWork, all: Boolean, focus: Folder? = null, progress: suspend (Int, Int) -> Unit = { _, _ -> }): ChatTidyResult {
+        val list = work.tidy(if (all) 0L else focus?.id ?: 0L, all = all, progress = progress)
+        return ChatTidyResult("The list is shown to the user. Nothing changed.", list)
+    }
+
+    /** Moves one mail or entry from folder [from] to folder [to], as from the row menu. */
+    suspend fun chatMove(work: FolderWork, from: Folder, mailId: Long? = null, entryId: Long? = null, to: Folder): ChatMoveResult {
+        val r = work.move(from.id, listOfNotNull(mailId), listOfNotNull(entryId), to.id)
+            ?: return ChatMoveResult("It could not be moved.", null)
+        return ChatMoveResult("Moved to ${to.shown}", moveReceipt(from, r, mailId, entryId))
+    }
+
+    /** Moves one mail or entry into a new folder, named from what was picked unless [name] says otherwise. */
+    suspend fun chatMoveNew(work: FolderWork, from: Folder, mailId: Long? = null, entryId: Long? = null, name: String? = null): ChatMoveResult {
+        val r = work.moveNew(from.id, listOfNotNull(mailId), listOfNotNull(entryId), name)
+            ?: return ChatMoveResult("It could not be moved.", null)
+        val toName = work.dao.one(r.to)?.shown ?: r.toName
+        return ChatMoveResult("Moved to $toName", moveReceipt(from, r, mailId, entryId))
+    }
+
+    /** Takes one mail or entry out of the folder for good. */
+    suspend fun chatMoveOut(work: FolderWork, from: Folder, mailId: Long? = null, entryId: Long? = null): ChatMoveResult {
+        if (mailId != null) {
+            val m = work.dao.mailsOnce(from.id).firstOrNull { it.id == mailId } ?: return ChatMoveResult("No mail in ${from.shown} matches.", null)
+            val old = work.decide(from.id, mailId, false)
+            val r = FolderReceipt(folder = from.id, createdAt = from.createdAt, action = REMOVE, mails = listOf(mailId), oldMails = old, mailTitle = m.subject)
+            return ChatMoveResult("Taken out of ${from.shown}", r)
+        }
+        if (entryId != null) {
+            val e = work.dao.entriesOnce(from.id).firstOrNull { it.id == entryId } ?: return ChatMoveResult("No entry in ${from.shown} matches.", null)
+            val old = work.takeOut(from.id, entryId)
+            val r = FolderReceipt(folder = from.id, createdAt = from.createdAt, action = REMOVE, entries = listOf(entryId), oldEntries = old)
+            return ChatMoveResult("Taken out of ${from.shown}", r)
+        }
+        return ChatMoveResult("Say which mail or entry to move.", null)
+    }
+
+    private suspend fun moveReceipt(from: Folder, r: FolderMoveReceipt, mailId: Long?, entryId: Long?): FolderReceipt {
+        val title = mailId?.let { id -> r.oldFromMails.firstOrNull { it.id == id }?.subject }
+            ?: entryId?.let { id -> r.oldFromEntries.firstOrNull { it.id == id }?.words } ?: ""
+        return FolderReceipt(folder = from.id, createdAt = from.createdAt, action = MOVE, move = r, mailTitle = title)
+    }
+
+    /** Takes back a move made in a chat. */
+    suspend fun undoChatMove(work: FolderWork, receipt: FolderReceipt) {
+        val move = receipt.move
+        if (move != null) { work.undoMove(move); return }
+        work.undo(receipt.folder, receipt.oldMails, receipt.oldEntries)
+    }
+
+    private suspend fun move(name: String, mailArg: String, entryArg: String, toArg: String, env: ToolEnv): String {
+        checkMutable(env)
+        val work = FolderDesk.work(env.ctx)
+        val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+        val from = hit.folder
+        val dest = toArg.trim()
+        if (dest.isEmpty()) return "Say where it goes: a folder, new, or none."
+        var mailId: Long? = null; var entryId: Long? = null
+        if (mailArg.isNotEmpty()) {
+            val mails = hit.state.inside + hit.state.waiting + hit.state.papers
+            val id = mailArg.trim().lowercase().removePrefix("m").toLongOrNull()
+            val matches = if (id != null) mails.filter { it.id == id } else mails.filter { mailArg.trim().lowercase() in it.subject.lowercase() }
+            if (matches.size > 1) return "Several mails fit. Ask the user which one:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" }
+            val m = matches.singleOrNull() ?: return "No mail in ${from.shown} matches \"$mailArg\"."
+            mailId = m.id
+        } else {
+            val live = work.dao.entriesOnce(from.id).filter { !it.gone && it.replacedBy == null }
+            val ref = entryArg.ifEmpty { lines(env.db.dao().messagesOnce(env.chat)).lastOrNull { it.mine }?.text.orEmpty() }
+            val (target, reply) = pickEntry(entryArg.ifEmpty { ref }, ref, live)
+            if (target == null) return reply
+            entryId = target.id
+        }
+        val result = when {
+            dest.equals("new", true) -> chatMoveNew(work, from, mailId, entryId)
+            dest.equals("none", true) -> chatMoveOut(work, from, mailId, entryId)
+            else -> {
+                val hits = FolderAsk.pick(dest, work.all())
+                if (hits.isEmpty()) return "No folder named \"$dest\"."
+                if (hits.size > 1) return "Several folders fit. Ask the user which one is meant:\n" + FolderAsk.names(hits)
+                val target = hits.single().folder
+                if (target.id == from.id) return "It is already in ${from.shown}."
+                chatMove(work, from, mailId, entryId, target)
+            }
+        }
+        val receipt = result.receipt ?: return result.line
+        env.show(AgentEvent.Offer(receiptText(receipt.copy(call = env.call)), call = env.call))
+        FolderDesk.word(env.ctx, from.id) {}
+        return result.line + ". A card with Undo is on the screen. Say no more than that in one short sentence."
+    }
+
+    private suspend fun tidy(name: String, allArg: String, env: ToolEnv): String {
+        val work = FolderDesk.work(env.ctx)
+        val all = allArg.trim().lowercase() in setOf("true", "yes", "1", "all")
+        var focus: Folder? = null
+        if (!all) {
+            val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
+            focus = hit.folder
+        }
+        val res = chatTidy(work, all, focus) { d, t -> env.progress("Reading $d of $t folders") }
+        env.show(AgentEvent.Offer(tidyCard(res.proposals.size), call = env.call))
+        return res.line
+    }
+
     private val stopWords = setOf("the", "this", "that", "from", "with", "moved", "change", "remove", "take", "out", "into", "folder", "trip")
 
     /**
@@ -601,6 +718,10 @@ object FolderTool {
         "keep_order" -> {
             if (r.newOrder) work.dao.setState(f.id, Folder.REMOVED)
             else if (r.mails.isNotEmpty()) work.decide(f.id, r.mails.toSet(), false)
+            if (r.mailTitle.isNotEmpty()) ": ${MailText.header(r.mailTitle)}" else ""
+        }
+        MOVE -> {
+            r.move?.let { work.undoMove(it); FolderDesk.word(ctx, it.to) {} }
             if (r.mailTitle.isNotEmpty()) ": ${MailText.header(r.mailTitle)}" else ""
         }
         else -> {

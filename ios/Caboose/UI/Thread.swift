@@ -327,7 +327,9 @@ struct EntryView: View {
         case .research: if let r = entry.research { ResearchCard(entry: entry, run: r, desk: chat.app.research) }
         case .bill: if let b = entry.bill { BillCard(entry: entry, bill: b, chat: chat) }
         case .letter: if let n = entry.letter { LetterCard(entry: entry, note: n, chat: chat) }
-        case .folder: FolderCard(FolderSlip(entry.text)) { chat.undoNote(entry) }
+        case .folder:
+            if let n = FolderTool.tidyCount(entry.text) { TidyChatCard(count: n) }
+            else { FolderCard(FolderSlip(entry.text)) { chat.undoNote(entry) } }
         case .audio: if let n = entry.audio { AudioCard(entry: entry, note: n, chat: chat) }
         case .selfHelp: StateCardView(state: SelfHelp.readState(entry.text), chat: chat)
         case .messageDraft: if let n = MessageDraftNote.of(entry.text) { MessageDraftCard(entry: entry, note: n) }

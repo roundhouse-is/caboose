@@ -111,7 +111,7 @@ object FolderShelfRules {
 
     private fun date(s: String): LocalDate = LocalDate.parse(s)
     private fun label(d: LocalDate, today: LocalDate, short: Boolean, weekday: Boolean): String {
-        val pattern = (if (weekday) (if (short) "EEE d MMM" else "EEEE d MMMM") else "d MMMM") + if (d.year != today.year) " yyyy" else ""
+        val pattern = (if (weekday) (if (short) "EEE d MMM" else "EEEE d MMMM") else (if (short) "d MMM" else "d MMMM")) + if (d.year != today.year) " yyyy" else ""
         return d.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
     }
 

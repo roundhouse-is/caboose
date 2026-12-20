@@ -6,7 +6,7 @@ import SwiftData
 @Model final class Folder {
     /// `offer`: on a card in a chat, and nobody has said yes yet. `closed`: still there to read, but nothing is looked for and nothing is read.
     /// `removed`: deleted on its page, where it can still be undone.
-    enum State: String { case offer, kept, closed, removed }
+    enum State: String, Codable { case offer, kept, closed, removed }
     /// The model was asked for the sentences and nothing that it wrote holds.
     static let none = " "
     static let healthKind = "health"
@@ -311,6 +311,8 @@ nonisolated struct FolderReceipt: Codable, Equatable, Sendable {
     var call = ""
     /// For an order kept through the folder tool: the order page was made, not joined.
     var created: Bool? = nil
+    /// For a move made in a chat: what the move changed on both sides, so Undo puts them back.
+    var move: FolderMoveReceipt? = nil
 }
 
 extension Store {

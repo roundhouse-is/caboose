@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonObject
 import java.time.Instant
 import java.time.LocalDate
@@ -46,19 +47,20 @@ class TidyReceipt(
 )
 
 /** What a move changed on both sides, enough to put either back exactly. */
-class FolderMoveReceipt(
+@Serializable
+data class FolderMoveReceipt(
     val from: Long,
     val to: Long,
     val fromName: String,
     val toName: String,
     val oldFrom: Folder,
-    val oldTo: Folder?,
-    val oldFromMails: List<FolderMail>,
-    val oldToMails: List<FolderMail>,
-    val oldFromEntries: List<FolderEntry>,
-    val oldToEntries: List<FolderEntry>,
-    val oldFromFiles: List<FolderFile>,
-    val oldToFiles: List<FolderFile>,
+    val oldTo: Folder? = null,
+    val oldFromMails: List<FolderMail> = emptyList(),
+    val oldToMails: List<FolderMail> = emptyList(),
+    val oldFromEntries: List<FolderEntry> = emptyList(),
+    val oldToEntries: List<FolderEntry> = emptyList(),
+    val oldFromFiles: List<FolderFile> = emptyList(),
+    val oldToFiles: List<FolderFile> = emptyList(),
     val createdTo: Boolean = false,
     val removedTo: Boolean = false,
 )

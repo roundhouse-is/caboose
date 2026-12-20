@@ -110,6 +110,19 @@ The line at the bottom says "Moved to Car service" with **Undo** and **Open**. *
 
 Tidy up is hidden when your server lists no decision model. When the model list has not loaded yet it is shown. Without a server, existing manual moves still work. A lock on Your health keeps its papers behind it.
 
+## Tidy up all folders, and in a chat
+
+**Tidy up all folders** stands at the top of the folders on the Folders page, with "Looks again at every open folder". It reads every open folder in one run, says "Reading N of M folders" with a bar, and keeps going when the page is closed. The line on the Folders page then says "Tidy up: N changes to look at", and a tap opens the same list, grouped by folder. It is hidden without a decision model, like Tidy up this folder. **Not now** keeps the list for the day.
+
+In a chat, the `folder` tool can move a mail, a paper or an entry by hand and start Tidy up:
+
+| Ask | What it does |
+|---|---|
+| "Move the taxi receipt to Car service", "Put it in a new folder", "Take it out" | A manual move, as from the row menu, with a card that says "Moved to Car service" and has **Undo** |
+| "Tidy up my folders", "Sort out the Lyon trip" | Starts Tidy up for all open folders or the one named. The answer changes nothing; its card shows the count and **Look at the changes**, which opens the list |
+
+Tidy up in a chat never changes a folder by itself, also in auto mode: only **Make changes** does. The fixed text of the `folder` tool gains `move`, `tidy`, `to` and `all`, and nothing volatile enters the front of the prompt, so the prompt prefix stays the same from turn to turn.
+
 ## Conversations
 
 Mails that answer each other are one conversation. The row shows the subject once, without "Re:" or "Fwd:", who wrote, how many mails, the day of the last one and how it begins. Answers that a program sent by itself, such as "I am away", are counted apart and never count as the last mail. Your own replies in a conversation of the folder belong to it, also when they name no case number.

@@ -2616,7 +2616,7 @@
           },
           "s4": {
             "normal": "Mail on 1 December",
-            "short": "Mail on 1 December"
+            "short": "Mail on 1 Dec"
           },
           "s5": {
             "normal": "Changed 3 days ago",
@@ -2624,7 +2624,7 @@
           },
           "s6": {
             "normal": "Changed on 1 December",
-            "short": "Changed on 1 December"
+            "short": "Changed on 1 Dec"
           },
           "s7": {
             "normal": "Changed today",

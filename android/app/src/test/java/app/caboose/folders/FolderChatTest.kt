@@ -128,4 +128,59 @@ class FolderChatTest {
         for (f in listOf("folder_chats", "folder_offers")) for ((x, n) in listOf("backup_rules" to 1, "data_extraction_rules" to 2))
             assertEquals("$f in $x", n, java.io.File("src/main/res/xml/$x.xml").readText().split("path=\"$f.xml\"").size - 1)
     }
+
+    // ---- tidy up all and moving in a chat
+
+    private suspend fun chatWork(): Triple<FakeFolders, FolderWork, Pair<Long, Long>> {
+        val dao = FakeFolders()
+        val trip = dao.insert(Folder(name = "Trip to Lyon", state = Folder.KEPT, createdAt = 1000, checkedAt = 1000, said = Folder.NONE))
+        val car = dao.insert(Folder(name = "Car service", state = Folder.KEPT, createdAt = 2000, checkedAt = 2000, said = Folder.NONE))
+        val at = 1_798_000_000_000L
+        dao.insertMails(listOf(
+            FolderMail(id = 10, folderId = trip, account = "1", box = "all", uid = 1, messageId = "<garage@nordlicht.example>", sender = "service@garage-nordlicht.example", senderName = "Garage Nordlicht", subject = "Service due for CA-8841", at = at, text = "Your car CA-8841 is due.", fits = "yes", place = FolderMail.IN, readAt = at),
+            FolderMail(id = 11, folderId = trip, account = "1", box = "all", uid = 2, messageId = "<taxi@taxis.example>", sender = "receipts@taxis-lyon.example", senderName = "Taxis Lyon", subject = "Your ride receipt", at = 1_790_000_000_000L, text = "Taxis Lyon on 2 November 2026. Total paid: 18.40 EUR.", fits = "yes", place = FolderMail.IN, readAt = 1_790_000_000_000L),
+            FolderMail(id = 12, folderId = car, account = "1", box = "all", uid = 3, messageId = "<car@nordlicht.example>", sender = "service@garage-nordlicht.example", senderName = "Garage Nordlicht", subject = "Booking CA-8841", at = at, text = "Booked CA-8841.", number = "CA-8841", fits = "yes", place = FolderMail.IN, readAt = at),
+        ))
+        dao.insertEntries(listOf(
+            FolderEntry(id = 20, folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Hotel", value = "2027-03-12T15:00", quote = "Hotel", at = 1000, plan = Leg(type = Leg.STAY, name = "Hotel", from = Spot("Lyon", "LYS"), end = "2027-03-16T11:00").text),
+            FolderEntry(id = 21, folderId = trip, source = FolderEntry.ADDED, kind = Leg.KIND, words = "Train home", value = "2027-03-16T18:00", quote = "Train home", at = 1000, plan = Leg(type = Leg.TRAIN, number = "T1", from = Spot("Lyon", "LYS"), to = Spot("Paris", "PAR"), end = "2027-03-16T22:00").text),
+        ))
+        val w = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ -> "{}" } }, { 1_796_000_000_000L }, java.time.ZoneId.of("Europe/Berlin"))
+        return Triple(dao, w, trip to car)
+    }
+
+    @Test fun tidyInAChatChangesNothing() = kotlinx.coroutines.runBlocking {
+        val (dao, w, ids) = chatWork()
+        val beforeFolders = dao.allOnce(); val beforeMails = dao.allMails(); val beforeEntries = dao.allEntries()
+        val got = FolderTool.chatTidy(w, all = true, focus = null)
+        assertEquals("The list is shown to the user. Nothing changed.", got.line)
+        assertEquals(2, got.proposals.size)
+        assertEquals(2, FolderTool.tidyCount(FolderTool.tidyCard(got.proposals.size)))
+        assertTrue(FolderTool.tidyCount(FolderTool.tidyCard(1)) == 1)
+        assertEquals(beforeFolders, dao.allOnce()); assertEquals(beforeMails, dao.allMails()); assertEquals(beforeEntries, dao.allEntries())
+    }
+
+    @Test fun moveInAChatHasUndo() = kotlinx.coroutines.runBlocking {
+        val (dao, w, ids) = chatWork()
+        val from = dao.one(ids.first)!!; val to = dao.one(ids.second)!!
+        val beforeFrom = dao.mailsOnce(from.id); val beforeTo = dao.mailsOnce(to.id); val beforeEntries = dao.entriesOnce(from.id) + dao.entriesOnce(to.id)
+        val got = FolderTool.chatMove(w, from, mailId = 11, to = to)
+        assertEquals("Moved to Car service", got.line)
+        val receipt = got.receipt!!
+        assertEquals("move", receipt.action); assertNotNull(receipt.move)
+        assertTrue(dao.mailsOnce(from.id).any { it.id == 11L && it.place == FolderMail.OUT && it.byPerson })
+        assertTrue(dao.mailsOnce(to.id).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.IN })
+        FolderTool.undoChatMove(w, receipt)
+        assertEquals(beforeFrom, dao.mailsOnce(from.id)); assertEquals(beforeTo, dao.mailsOnce(to.id))
+        assertEquals(beforeEntries, dao.entriesOnce(from.id) + dao.entriesOnce(to.id))
+    }
+
+    @Test fun promptPrefixEqualAcrossATidy() = kotlinx.coroutines.runBlocking {
+        val before = FolderTool.def.description + FolderTool.def.schema.toString()
+        val (_, w, _) = chatWork()
+        FolderTool.chatTidy(w, all = true, focus = null)
+        val after = FolderTool.def.description + FolderTool.def.schema.toString()
+        assertEquals("the tool block does not change with a tidy", before, after)
+        assertTrue("tidy" in FolderTool.def.schema.toString() && "move" in FolderTool.def.schema.toString())
+    }
 }

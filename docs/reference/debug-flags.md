@@ -46,6 +46,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `seed_screen_route`, `screen_route_theme` | string | Full flavor only. With `direct` or `fallback`, seeds an invented chat with the screen-lane trace card showing a direct route or screen fallback, and optionally sets the look to `light` or `dark`. |
 | `seed_search`, `seed_search_theme`, `seed_search_detail` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots. `seed_search_theme=light` or `dark` sets the look. `service` opens the page named by `seed_search_detail`, `brave` when not set. |
 | `seed_selfhelp`, `selfhelp_theme` | string | With `fault`, `well`, `change` or `undo` (`SelfHelpBuild` in debug builds), seeds the self-help state card in a chat (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) and optionally sets the look to `light` or `dark`. |
+| `seed_tidy`, `seed_tidy_theme` | string | With `move`, `pick`, `join`, `tidy` or `empty` (`TidyBuild` in debug builds), seeds invented folders and opens one for the tidy-folder screenshots and UI tests; `seed_tidy_theme=light` or `dark` sets the look. |
 
 ### Health
 
@@ -63,7 +64,6 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
-| `seed_tidy`, `seed_tidy_theme` | string | With `move`, `pick`, `join` or `tidy` (`TidyBuild` in debug builds), seeds invented folders and opens one for the tidy-folder screenshots and UI tests; `seed_tidy_theme=light` or `dark` sets the look. |
 | `seed_trip`, `seed_trip_theme`, `seed_trip_today` | string | With `before` or `after` (`TripBuild` in debug builds), seeds an invented Lisbon trip with bookings, mail receipts and expenses, including the old bad offers and out-of-window refund for `before`, and opens the trip page. With `frame`, seeds an invented trip of three stops whose line names the first, with two stops new since the last visit, and opens its page. With `start`, opens step 1 of a new folder with the line "Selvhaven trip December 2026" and a geocoder that knows Selvhaven. With `calendar`, opens step 2 of that trip with Your calendar; with `where`, step 3 of a trip named "Trip" that asks Where to?; with `when`, the page of that trip after its first look, whose card asks When?; with `known`, the frame trip after Not sure yet, whose card brings the days once; with `outside`, a Dresden trip whose days were set with an older Hamburg to Munich train ticket under **Not sure about**; with `nomail`, a Bergen trip with one hand-added rail ticket paper and no mailbox connected; with `failmail`, the same Bergen trip with a failing connected mailbox; with `boarding_one` or `boarding_two`, the Selvhaven trip on the day before departure (`2026-12-22`) with one invented boarding pass PDF (Aztec) or two invented ticket PDFs (Aztec flight + QR train); with `terms`, the invented flight BX412 with its terms; with `terms_chat`, also the invented games-console chat answer; `seed_trip_theme=light` or `dark` sets the look; `seed_trip_today` sets the ISO day the trip page counts from. |
 
 ### Voice
@@ -158,13 +158,13 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SEED_PROBE`, `CABOOSE_SEED_THEME` | With `before`, `running`, `done`, `yes`, `no`, `unknown` or `mammouth`, seeds an invented server and chat model, or a Mammouth server with chat and image models, and opens Settings, Models for the manual probe screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_SEED_SCREEN` | Used with seeded fixtures (`timetable`, `chats`, `newchat`, `settings`, `settings_suggestions`, `chat`) to land directly on that screen and suppress startup prompts and background refresh |
 | `CABOOSE_SEED_SELFHELP`, `CABOOSE_SEED_THEME` | With `fault`, `well`, `change` or `undo`, seeds the self-help state card (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) in a chat for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
+| `CABOOSE_SEED_TIDY`, `CABOOSE_SEED_THEME` | With `move`, `pick`, `join`, `tidy` or `empty`, seeds invented folders and opens one for the tidy-folder UI tests and screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_UNDO_SECONDS` | How long **Undo** stays after something was deleted, 5 seconds when not set |
 
 ### Health
 
 | Variable | Effect |
 |---|---|
-| `CABOOSE_SEED_TIDY`, `CABOOSE_SEED_THEME` | With `move`, `pick`, `join` or `tidy`, seeds invented folders and opens one for the tidy-folder UI tests and screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_SEED_HEALTH`, `CABOOSE_SEED_THEME`, `CABOOSE_SEED_REGION` | With `start`, `card`, `mail-step`, `someone`, `someone-order`, `someone-start`, `someone-whose`, `new-step1-ready`, `new-step2`, `new-step3`, `bring`, `bring-first`, `bring-busy`, `missing`, `page`, `page-diagnoses`, `check`, `order`, `order-form`, `order-mail`, `order-mail-draft`, `redeem`, `redeem-ask`, `redeem-card`, `covered`, `medicine`, `turn`, `explain`, `locked`, `locked-page`, `locked-chat`, `locked-explain-list`, `people`, `people-empty`, `person-add`, `role`, `find-start`, `find-referral`, `find-running`, `cards`, `no-results` or `referral-paper`, seeds invented **Your health** folder states offline for screenshots and UI tests, including round 2d **People**, the **Add a person** and **Set role** sheets, **Find a doctor** empty, from a referral, running or with no results, the candidate cards and a paper with **Find a dermatologie**; `CABOOSE_SEED_THEME=light` or `dark` sets the look; `CABOOSE_SEED_REGION=DE` or `GB` sets the region (`DE` by default) |
 
 ### Mail

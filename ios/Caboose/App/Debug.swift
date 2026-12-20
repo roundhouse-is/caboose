@@ -2473,7 +2473,7 @@ enum Debug {
     /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy`).
     @MainActor
     static func seedTidy(_ app: AppModel, router: Router) {
-        guard let mode = tidySeed, ["move", "pick", "join", "tidy"].contains(mode) else { return }
+        guard let mode = tidySeed, ["move", "pick", "join", "tidy", "receipts", "chat", "empty"].contains(mode) else { return }
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
             app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
@@ -2520,7 +2520,7 @@ enum Debug {
             let hotel = mail(3, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 March 2027, check-out 16 March 2027. Total paid: 410.00 EUR.")
             let carMail = mail(4, car, "service@garage-nordlicht.example", "Garage Nordlicht", "Booking CA-8841", "2026-12-01T09:00:00Z", "<car@nordlicht.example>", "We booked your car CA-8841 for service.", "CA-8841")
             var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "2027-03-12T15:00", quote: "Check-in 12 March 2027, check-out 16 March 2027.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
-            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Hotel Rivage", address: "Lyon", zone: "Europe/Paris"), end: "2027-03-16T11:00").text
+            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), end: "2027-03-16T11:00").text
             var returnTrain = FolderEntry(id: trip.numbered(), kind: .plan, words: "Train home", value: "2027-03-16T18:00", quote: "Train home on 16 March 2027 at 18:00.", mail: 0, at: date("2026-12-10T08:00:00Z"))
             returnTrain.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), to: TripSpot(name: "Paris", code: "PAR"), end: "2027-03-16T22:00").text
             var e2 = FolderEntry(id: trip.numbered(), kind: .money, label: "paid", words: "Hotel Rivage", value: "410.00 EUR", quote: "Total paid: 410.00 EUR.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
@@ -2548,11 +2548,42 @@ enum Debug {
             let wash = folder("Washing machine", created: now.addingTimeInterval(-20)), other = folder("New washing machine", created: now.addingTimeInterval(-9))
             _ = folder("Dryer claim", created: now.addingTimeInterval(-3))
             let m1 = mail(1, wash, "help@shop.example", "Shop", "Claim KL-4471", "2026-12-01T09:00:00Z", "<wash1@shop.example>", "Your claim KL-4471 is open.", "KL-4471")
-            let m2 = mail(2, other, "help@shop.example", "Shop", "Claim KL-4471 again", "2026-12-02T09:00:00Z", "<wash2@shop.example>", "About claim KL-4471.", "KL-4471")
+            let m2 = mail(2, other, "help@shop.example", "Shop", "Repair visit for KL-4471", "2026-12-02T09:00:00Z", "<wash2@shop.example>", "A repair visit is booked for claim KL-4471.", "KL-4471")
             let n1 = FolderEntry(id: wash.numbered(), kind: .number, label: "case", words: "Case number", value: "KL-4471", quote: "Your claim KL-4471 is open.", mail: m1.id, at: date("2026-12-01T09:00:00Z"))
-            let n2 = FolderEntry(id: other.numbered(), kind: .number, label: "case", words: "Case number", value: "KL-4471", quote: "About claim KL-4471.", mail: m2.id, at: date("2026-12-02T09:00:00Z"))
+            let n2 = FolderEntry(id: other.numbered(), kind: .event, words: "Repair visit booked", quote: "A repair visit is booked for claim KL-4471.", mail: m2.id, at: date("2026-12-02T09:00:00Z"))
             saver(wash, [m1], [n1]); saver(other, [m2], [n2])
             router.path = [.folder(wash.id)]
+        case "receipts":
+            let trip = folder("Trip to Lyon")
+            let hotel = mail(1, trip, "desk@hotel-rivage.example", "Hotel Rivage", "Booking LY-20418", "2026-12-05T08:00:00Z", "<hotel@rivage.example>", "Hotel Rivage, Lyon. Check-in 12 December 2026, check-out 16 December 2026. Total paid: 410.00 EUR.")
+            var e1 = FolderEntry(id: trip.numbered(), kind: .plan, words: "Hotel Rivage", value: "2026-12-12T15:00", quote: "Check-in 12 December 2026, check-out 16 December 2026.", mail: hotel.id, at: date("2026-12-05T08:00:00Z"))
+            e1.plan = Leg(type: Leg.stay, name: "Hotel Rivage", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), end: "2026-12-16T11:00").text
+            var returnTrain = FolderEntry(id: trip.numbered(), kind: .plan, words: "Train home", value: "2026-12-16T18:00", quote: "Train home on 16 December 2026 at 18:00.", mail: 0, at: date("2026-12-10T08:00:00Z"))
+            returnTrain.plan = Leg(type: Leg.train, number: "T1", from: TripSpot(name: "Lyon", code: "LYS", zone: "Europe/Paris"), to: TripSpot(name: "Paris", code: "PAR"), end: "2026-12-16T22:00").text
+            var told = trip.told
+            told.receipts = [ReceiptOffer(box: 1, uid: 9, messageId: "<taxi@taxis-lyon.example>", subject: "Your ride receipt", sender: "receipts@taxis-lyon.example", senderName: "Taxis Lyon", at: date("2026-12-14T21:15:00Z"), amount: "18.40 EUR")]
+            trip.told = told
+            saver(trip, [hotel], [e1, returnTrain])
+            router.path = [.folder(trip.id)]
+        case "chat":
+            let trip = folder("Trip to Lyon"), car = folder("Car service", created: now.addingTimeInterval(-9))
+            let garage = mail(1, trip, "service@garage-nordlicht.example", "Garage Nordlicht", "Service due for CA-8841", "2026-12-10T09:00:00Z", "<garage@nordlicht.example>", "Your car CA-8841 is due for service.")
+            let carMail = mail(4, car, "service@garage-nordlicht.example", "Garage Nordlicht", "Booking CA-8841", "2026-12-01T09:00:00Z", "<car@nordlicht.example>", "We booked your car CA-8841 for service.", "CA-8841")
+            saver(trip, [garage], []); saver(car, [carMail], [])
+            let chat = Chat(title: "Tidy my folders", system: "")
+            ctx.insert(chat)
+            let q = Entry(order: 0, role: .user, text: "Tidy up my folders")
+            let a = Entry(order: 1, role: .assistant, text: "The list is shown to you. Nothing changed.")
+            let tidyCard = Entry(order: 2, role: .assistant, kind: .folder, text: FolderTool.tidyCard(2))
+            let q2 = Entry(order: 3, role: .user, text: "Move the garage mail to Car service")
+            let a2 = Entry(order: 4, role: .assistant, text: "Moved to Car service.")
+            let moveReceipt = FolderReceipt(folder: trip.id, action: "move", mails: [garage.id], oldMails: trip.mails, mailTitle: "Service due for CA-8841",
+                move: FolderMoveReceipt(from: trip.id, to: car.id, fromName: trip.shown, toName: car.shown,
+                    oldFrom: FolderMoveSide(trip), oldTo: FolderMoveSide(car), createdTo: false, removedTo: false))
+            let moveCard = Entry(order: 5, role: .assistant, kind: .folder, text: FolderSlip(trip.id, receipt: moveReceipt).text)
+            for e in [q, a, tidyCard, q2, a2, moveCard] { e.chat = chat; ctx.insert(e) }
+            try? ctx.save()
+            router.path = [.chat(router.model(chat))]
         default: break
         }
     }

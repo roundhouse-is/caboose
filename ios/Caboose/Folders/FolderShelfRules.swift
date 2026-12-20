@@ -142,7 +142,7 @@ enum FolderShelfRules {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.timeZone = TimeZone(identifier: "UTC")
         let own = day(s) ?? (0, 0, 0)
         let year = own.0 != now.0 ? " yyyy" : ""
-        f.dateFormat = (weekday ? (short ? "EEE d MMM" : "EEEE d MMMM") : "d MMMM") + year
+        f.dateFormat = (weekday ? (short ? "EEE d MMM" : "EEEE d MMMM") : (short ? "d MMM" : "d MMMM")) + year
         return f.string(from: d)
     }
 

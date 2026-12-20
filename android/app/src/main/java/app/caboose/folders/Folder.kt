@@ -211,6 +211,8 @@ data class FolderReceipt(
     val call: String = "",
     /** For keep_order: the order page was made new, so Undo takes the page away, not only its mails. */
     val newOrder: Boolean = false,
+    /** For move: what the move changed on both sides, so Undo puts them back. */
+    val move: FolderMoveReceipt? = null,
 )
 
 /** Extra fields on a paid money entry, kept inside [FolderEntry.plan]. */

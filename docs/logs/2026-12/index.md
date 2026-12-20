@@ -90,3 +90,4 @@ Entries from December 2026.
 - [Put two folders together](20-put-two-folders-together.md)
 - [Trip receipts come from the decision model alone](20-receipts-by-the-decision-model.md)
 - [Tidy up this folder](20-tidy-up-this-folder.md)
+- [Tidy up all folders and the chat](20-tidy-up-all-folders-and-chat.md)
