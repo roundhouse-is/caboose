@@ -16,16 +16,16 @@ struct MailLookView<Whole: View>: View {
     @State private var all = false
 
     private var card: MailCard.Card { MailCard.of(entries) }
-    private var look: MailLook.Look {
-        let l = mail.look.map(MailLook.decode) ?? MailLook.Look()
-        return l.blocks.isEmpty && l.smallPrint.isEmpty ? MailTidy.look(MailTidy.of(own ?? mail.text)) : l
-    }
+    private var storedLook: MailLook.Look { mail.look.map(MailLook.decode) ?? MailLook.Look() }
     private var active: String { mark.isEmpty ? quote : mark }
     private func inFold(_ q: String, _ l: MailLook.Look) -> Bool { !q.isEmpty && l.smallPrint.contains { FolderCheck.find($0, q) != nil } }
     private var big: Bool { type.isAccessibilitySize }
 
     var body: some View {
-        let look = look, card = card, open = fold ?? inFold(quote, look)
+        let stored = storedLook
+        let usingOwn = stored.blocks.isEmpty && stored.smallPrint.isEmpty
+        let look = usingOwn ? MailTidy.look(MailTidy.of(own ?? mail.text)) : stored
+        let card = card, open = fold ?? inFold(quote, look)
         ScrollViewReader { reader in
             VStack(alignment: .leading, spacing: 12) {
                 if !card.isEmpty { cardPanel(card) { q in
@@ -48,7 +48,7 @@ struct MailLookView<Whole: View>: View {
                                 .accessibilityLabel(open ? "Hide small print" : "Small print and links, \(n) lines, closed")
                             if open { VStack(alignment: .leading, spacing: 6) { ForEach(Array(look.smallPrint.enumerated()), id: \.offset) { _, l in marked(l) { Text(l).voice(.small, Ink.soft).frame(maxWidth: .infinity, alignment: .leading) } } } }
                         }
-                        if !quoted.isEmpty { QuotedHistory(quoted: quoted, quote: active, own: own ?? mail.text) }
+                        if usingOwn && !quoted.isEmpty { QuotedHistory(quoted: quoted, quote: active, own: own ?? mail.text) }
                     }
                     .textSelection(.enabled)
                 }

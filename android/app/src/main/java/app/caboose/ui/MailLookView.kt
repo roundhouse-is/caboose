@@ -37,7 +37,9 @@ import app.caboose.mail.MailTidy
 internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: String, modifier: Modifier = Modifier, own: String = m.text, quoted: String = "", whole: @Composable (String) -> Unit) {
     val ctx = LocalContext.current
     val card = remember(entries) { MailCard.of(entries) }
-    val look = remember(m.look, own) { MailLook.decode(m.look).takeIf { it.blocks.isNotEmpty() || it.smallPrint.isNotEmpty() } ?: MailTidy.look(MailTidy.of(own)) }
+    val stored = remember(m.look) { MailLook.decode(m.look) }
+    val usingOwn = stored.blocks.isEmpty() && stored.smallPrint.isEmpty()
+    val look = remember(stored, own) { stored.takeIf { !usingOwn } ?: MailTidy.look(MailTidy.of(own)) }
     var mark by rememberSaveable(m.id, quote) { mutableStateOf(quote) }
     fun inFold(q: String) = q.isNotEmpty() && look.smallPrint.any { FolderCheck.find(it, q) != null }
     var fold by rememberSaveable(m.id, quote) { mutableStateOf(inFold(quote)) }
@@ -57,9 +59,9 @@ internal fun MailLookView(m: FolderMail, entries: List<FolderEntry>, quote: Stri
                         if (fold) "Hide small print" else "Small print and links, ${look.smallPrint.size} lines, closed") { fold = !fold } }
                     if (fold) SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { look.smallPrint.forEach { Marked(it, mark) { Text(it, style = T.small, color = C.text2) } } } }
                 }
-                if (quoted.isNotBlank()) {
+                if (usingOwn && quoted.isNotBlank()) {
                     TextAction(if (more) "Hide quoted text" else "Show quoted text", C.text) { more = !more }
-                    if (more) Blocks(MailBody.reflow(quoted), quote)
+                    if (more) Blocks(MailBody.reflow(quoted), mark)
                 }
             }
         }
