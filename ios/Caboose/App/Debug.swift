@@ -811,7 +811,7 @@ enum Debug {
     /// With `yours`: Your bills with five invented bills around today, one of each state, as the `one-of-each` case of bills.json.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
-        if billSeed == "yours" { return seedYours(app, router: router) }
+        if billSeed == "yours" || billSeed == "medical" { return seedYours(app, router: router, medical: billSeed == "medical") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -850,7 +850,7 @@ enum Debug {
         router.path = [.folder(f.id)]
     }
     @MainActor
-    private static func seedYours(_ app: AppModel, router: Router) {
+    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false) {
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
@@ -859,15 +859,32 @@ enum Debug {
         try? ctx.save()
         let f = app.folders.work.startBills()
         let at = Moment(today.plus(days: -25), 540).date(zone)
-        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool)] = [
-            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false),
-            ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7", "subscriptions", "model", false),
-            ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812", "subscriptions", "model", false),
-            ("Kraftraum Studio", "29.00", today.plus(days: -18), today.plus(days: -1), "M-2211", "subscriptions", "model", false),
-            ("Malerbetrieb Lindner", "1,250.00", nil, nil, "AN-0412", "one_off", "unsure", false),
-            ("Finanzamt Beispiel", "310.00", today.plus(days: 25), nil, "ST-2026-04", "taxes", "model", false),
-            ("Stadt Beispielstadt", "25.00", today.plus(days: 6), nil, "VW-77120", "fines", "model", false),
-            ("Labor Beispiel", "31.00", today.plus(days: 9), nil, "L-5530", "medical", "model", true),
+        typealias Visit = (creditor: String, doctor: String, treated: Day?)
+        let none: Visit = ("", "", nil), muster: Visit = ("Praxis Dr. Muster", "Dr. med. Erika Muster", today.plus(days: -30))
+        // With `medical`: one visit with a billing service and a lab, a visit of another doctor, and a medical bill with no visit, and Your health
+        // holds the appointment of the first visit, so that its case links to it.
+        let medicals: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = [
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false, muster),
+            ("Labor Beispiel", "31.00", today.plus(days: 9), nil, "L-5530", "medical", "model", false, (creditor: "", doctor: muster.doctor, treated: muster.treated)),
+            ("Zahnarztpraxis Beispiel", "64.20", today.plus(days: 2), nil, "Z-1180", "medical", "model", false, (creditor: "", doctor: "Dr. Jörg Käfer", treated: today.plus(days: -12))),
+            ("Apotheke Beispiel", "12.80", today.plus(days: -3), nil, "A-0071", "medical", "model", false, none),
+            ("Stromwerk Beispiel", "84.00", today.plus(days: 4), nil, "KD 40021-7", "subscriptions", "model", false, none),
+        ]
+        if medical {
+            for old in app.store.everyFolder where old.isHealth { ctx.delete(old) }
+            let h = app.folders.work.startHealth()
+            h.entries.append(FolderEntry(id: h.numbered(), kind: .appointment, words: "Appointment at Praxis Dr. Muster", quote: "Appointment", mail: 0, at: at))
+            h.entries[h.entries.count - 1].value = (muster.treated?.iso ?? "") + "T09:30"
+        }
+        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = medical ? medicals : [
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false, none),
+            ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7", "subscriptions", "model", false, none),
+            ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812", "subscriptions", "model", false, none),
+            ("Kraftraum Studio", "29.00", today.plus(days: -18), today.plus(days: -1), "M-2211", "subscriptions", "model", false, none),
+            ("Malerbetrieb Lindner", "1,250.00", nil, nil, "AN-0412", "one_off", "unsure", false, none),
+            ("Finanzamt Beispiel", "310.00", today.plus(days: 25), nil, "ST-2026-04", "taxes", "model", false, none),
+            ("Stadt Beispielstadt", "25.00", today.plus(days: 6), nil, "VW-77120", "fines", "model", false, none),
+            ("Labor Beispiel", "31.00", today.plus(days: 9), nil, "L-5530", "medical", "model", true, none),
         ]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -880,7 +897,8 @@ enum Debug {
             var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
             paper.id = f.numbered(); paper.read = true; paper.readAt = at
             mails.append(paper)
-            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check)
+            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check,
+                                   creditor: s.visit.creditor, doctor: s.visit.doctor, treated: s.visit.treated?.iso ?? "")
             var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: words.first { $0.hasPrefix("Bitte") } ?? words[2], mail: paper.id, at: at)
             step.id = f.numbered(); step.yours = true; step.due = info.due
             step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }

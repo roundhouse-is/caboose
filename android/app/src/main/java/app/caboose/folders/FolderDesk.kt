@@ -89,6 +89,7 @@ object FolderDesk {
         travel = { line -> (Decide.of(Prefs.get(ctx).value).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
         receipt = { q, st -> when (val s = Decide.of(Prefs.get(ctx).value).score(q, st, WAIT_MS, "background")) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
         section = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
+        creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
         isCheckedCarrier = { fid, sender, text ->
             val db = AppDb.get(ctx)

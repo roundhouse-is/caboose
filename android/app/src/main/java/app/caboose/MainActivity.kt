@@ -436,7 +436,7 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     billSeed?.let { mode -> LaunchedEffect(mode, billTheme) {
-                        if (mode == "yours") { val id = BillBuild.yoursFolder(this@MainActivity, billTheme); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
+                        if (mode == "yours" || mode == "medical") { val id = BillBuild.yoursFolder(this@MainActivity, billTheme, medical = mode == "medical"); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
                         else if (mode == "folder" || mode == "changed") { val id = BillBuild.folder(this@MainActivity, billTheme, changed = mode == "changed"); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
                         else { BillBuild.apply(this@MainActivity, mode, billTheme, chat); goChat() }
                     } }
@@ -545,7 +545,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("tools") { ToolsScreen(app, win, goSettings, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onSkills = { nav.navigate("skills") }, searchDetail = searchDetailState.value, searchSpike = searchSpikeState.value) }
-                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }, onPay = { file, words -> chat.payPaper(file, words); goChat() }) { nav.popBackStack() } } } }
+                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }, onPay = { file, words -> chat.payPaper(file, words); goChat() }, onOpenFolder = { nav.navigate("folder/$it") }) { nav.popBackStack() } } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->

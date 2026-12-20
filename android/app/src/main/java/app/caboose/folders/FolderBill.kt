@@ -21,7 +21,8 @@ object FolderBill {
      */
     @Serializable
     data class Info(val payee: String = "", val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val account: String = "", val reference: String = "",
-        val section: String = "", val how: String = "", val check: Boolean = false)
+        val section: String = "", val how: String = "", val check: Boolean = false,
+        val creditor: String = "", val doctor: String = "", val treated: String = "")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     const val DEFAULT_NAME = "New folder"
@@ -46,7 +47,9 @@ object FolderBill {
         if (bill == null) return model
         val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val due = bill.due?.let(LocalDate::parse)
-        val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = bill.marks.amount == Mark.compare)
+        val visit = BillVisit.of(model, paper.id)
+        val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = bill.marks.amount == Mark.compare,
+            doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty())
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))

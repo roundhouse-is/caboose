@@ -21,6 +21,8 @@ struct FolderWork {
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
     var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
+    /// The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Nil when it has no answer.
+    var creditor: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
@@ -716,12 +718,14 @@ struct FolderWork {
             guard let f = open(id), let info = FolderBill.of(first) else { return }
             let earlier = f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap(FolderBill.of)
             let pick: BillSections.Pick
+            let facts = BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }?.text ?? "")
             if let followed = BillSections.follow(info.payee, earlier) { pick = followed }
-            else if let said = BillSections.pick(await section(BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }?.text ?? ""))) { pick = said }
+            else if let said = BillSections.pick(await section(facts)) { pick = said }
             else { continue }
+            let owed = info.creditor.isEmpty ? BillVisit.creditor(facts, await creditor(facts)) : info.creditor
             // Not when the person moved it while the model was asked.
             guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), var kept = FolderBill.of(f.entries[at]), kept.section.isEmpty else { continue }
-            kept.section = pick.section; kept.how = pick.how
+            kept.section = pick.section; kept.how = pick.how; kept.creditor = owed
             f.entries[at].plan = FolderBill.write(kept)
             save()
         }

@@ -77,7 +77,7 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onPay: (java.io.File?, String) -> Unit = { _, _ -> }, onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onPay: (java.io.File?, String) -> Unit = { _, _ -> }, onOpenFolder: (Long) -> Unit = {}, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
@@ -153,6 +153,12 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     BackHandler(open != null) { open = null }
     LaunchedEffect(mails.size) { FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; open = it to "" } }
     val state = remember(mails, entries) { FolderState(mails, entries) }
+    // Your health, for the visit of a medical bill in Your bills.
+    val healthLink by produceState<HealthLink?>(null, read?.kind, entries) {
+        value = if (read?.kind != Folder.BILLS) null else dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.let { h ->
+            HealthLink(h.id, dao.entriesOnce(h.id).filter { !it.gone && it.kind == "appointment" }.map { it.id to it.value })
+        }
+    }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
     val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null); val remind = folderReminders(read, state)
     val f = read
@@ -295,7 +301,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAsk = { onAsk(f) }, onAdd = { addingAt = AddChoice.Menu to null }, onAddBill = { addingAt = AddChoice.Photo to null },
                     onOpenPaper = { open = it to "" }, onPay = onPay,
                     papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add) { snack.showSnackbar(it) } },
-                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } })) return@Column
+                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
+                    health = healthLink, onOpenFolder = onOpenFolder)) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
             val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said) else null
             if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },

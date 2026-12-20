@@ -171,7 +171,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     val said = groups.map { PaperWords.missing(it.latest) }
     val common = said.firstOrNull()?.takeIf { groups.size > 1 && said.all { w -> w == it } }
     Part("Papers") {
-        common?.let { Text(it, style = T.small, color = C.text2) }
+        common?.let { Text(it, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = T.small, color = C.text2) }
         Some(groups, 3, whole = true) { g ->
             val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current

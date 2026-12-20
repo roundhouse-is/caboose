@@ -19,6 +19,8 @@ data class BillCase(
     val name: String, val amount: String, val payBy: String, val state: String, val lamp: Lamp, val spoken: String,
     /** The section it is drawn in and how it came there, see [BillSections]. */
     val section: String = BillSections.ONE_OFF, val how: String = BillSections.RULE,
+    /** Whose account the bill is paid to, when that is not the creditor named in [name]: a billing service. Blank otherwise. */
+    val paidTo: String = "",
 )
 
 /**
@@ -32,7 +34,8 @@ object BillCases {
     /** The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null. */
     fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, "")): BillCase {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-        val name = info.payee.ifEmpty { "A bill" }
+        val name = info.creditor.ifEmpty { info.payee }.ifEmpty { "A bill" }
+        val paidTo = if (info.creditor.isNotEmpty() && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee)) info.payee else ""
         val amount = listOf(info.amount, info.currency).filter(String::isNotEmpty).joinToString(" ")
         val left = due?.let { ChronoUnit.DAYS.between(today, it) }
         val (state, said, lamp) = when {
@@ -45,7 +48,7 @@ object BillCases {
         val payBy = when { !open -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
         val payBySaid = when { !open -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
         val spoken = listOfNotNull("$name.", "$said.", spokenAmount(info)?.let { "$it." }, payBySaid).joinToString(" ")
-        return BillCase(id, info, due, paid, open, name, amount, payBy, state, lamp, spoken, pick.section, pick.how)
+        return BillCase(id, info, due, paid, open, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo)
     }
 
     /** The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first. */

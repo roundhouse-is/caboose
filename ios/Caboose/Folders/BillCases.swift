@@ -9,6 +9,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     let name: String, amount: String, payBy: String, state: String, lamp: Lamp, spoken: String
     /// The section it is drawn in and how it came there, see `BillSections`.
     var section = BillSections.oneOff, how = BillSections.rule
+    /// Whose account the bill is paid to, when that is not the creditor named in `name`: a billing service. Blank otherwise.
+    var paidTo = ""
 }
 
 /// Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
@@ -23,7 +25,8 @@ nonisolated enum BillCases {
         let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
-        let name = info.payee.isEmpty ? "A bill" : info.payee
+        let name = !info.creditor.isEmpty ? info.creditor : info.payee.isEmpty ? "A bill" : info.payee
+        let paidTo = !info.creditor.isEmpty && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee) ? info.payee : ""
         let amount = [info.amount, info.currency].filter { !$0.isEmpty }.joined(separator: " ")
         let left = due.map { today.days(to: $0) }
         let state: String, said: String, lamp: BillCase.Lamp
@@ -47,7 +50,7 @@ nonisolated enum BillCases {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
         let spoken = ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
-        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how)
+        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo)
     }
 
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.

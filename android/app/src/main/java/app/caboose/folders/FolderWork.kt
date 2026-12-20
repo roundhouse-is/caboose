@@ -39,6 +39,8 @@ class FolderWork(
     internal val receipt: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** The chances that the decision model gives the sections of a bill, by key. Null when it has no answer: the reading rules decide then. */
     internal val section: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
+    /** The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Null when it has no answer. */
+    internal val creditor: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
@@ -835,13 +837,14 @@ class FolderWork(
             val info = FolderBill.of(first) ?: continue
             val entries = dao.entriesOnce(id)
             val earlier = entries.filter { !it.gone && it.id != first.id && (it.at < first.at || it.at == first.at && it.id < first.id) }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull(FolderBill::of)
-            val pick = BillSections.follow(info.payee, earlier)
-                ?: BillSections.pick(section(BillSections.facts(info.payee, dao.mailsOnce(id).firstOrNull { it.id == first.sourceId }?.text.orEmpty()))) ?: continue
+            val facts = BillSections.facts(info.payee, dao.mailsOnce(id).firstOrNull { it.id == first.sourceId }?.text.orEmpty())
+            val pick = BillSections.follow(info.payee, earlier) ?: BillSections.pick(section(facts)) ?: continue
+            val owed = if (info.creditor.isEmpty()) BillVisit.creditor(facts, creditor(facts)) else info.creditor
             writing.withLock {
                 // Not when the person moved it while the model was asked.
                 val now = dao.entriesOnce(id).firstOrNull { it.id == first.id }?.takeIf { !it.gone } ?: return@withLock
                 val kept = FolderBill.of(now)?.takeIf { it.section.isEmpty() } ?: return@withLock
-                dao.updateEntries(listOf(now.copy(plan = FolderBill.write(kept.copy(section = pick.section, how = pick.how)))))
+                dao.updateEntries(listOf(now.copy(plan = FolderBill.write(kept.copy(section = pick.section, how = pick.how, creditor = owed)))))
             }
         }
     }

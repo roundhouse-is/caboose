@@ -23,11 +23,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.data.AppLock
 import app.caboose.folders.*
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+
+/** Your health, for the visit of a medical bill: the folder and the day of each of its appointments, as written. */
+internal data class HealthLink(val folderId: Long, val appointments: List<Pair<Long, String>>)
 
 /**
  * A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md. It has no summary and no Your turn on top unless
@@ -38,6 +42,7 @@ internal fun RecipePage(
     f: Folder, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean,
     onAsk: () -> Unit, onAdd: () -> Unit, onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit,
+    health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {},
 ): Boolean {
     val ctx = LocalContext.current
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
@@ -62,7 +67,14 @@ internal fun RecipePage(
             is RecipeParts.Bills -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val key = "|${p.section}|"
                 val shown = if (key in all) p.cases else p.cases.take(p.show)
-                Part(if (p.section.isEmpty()) "Bills" else BillSections.heading(p.section)) { shown.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
+                Part(if (p.section.isEmpty()) "Bills" else BillSections.heading(p.section)) {
+                    // Cases of one treatment stand under their visit line.
+                    if (p.section == "medical") BillVisit.groups(shown, today).forEachIndexed { g, grp ->
+                        if (g > 0) Rule()
+                        grp.line?.let { Text(it, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2) }
+                        grp.cases.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } }
+                    } else shown.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } }
+                }
                 if (shown.size < p.cases.size) OutlineButton("Show all (${p.cases.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.cases.size} bills of ${BillSections.heading(p.section)}") { all += key }
             }
             RecipeParts.Empty -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -80,7 +92,7 @@ internal fun RecipePage(
     cases.firstOrNull { it.id == opened }?.let { c ->
         val step = state.bills.firstOrNull { it.first.id == c.id }?.first
         val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId && it.isPaper } }
-        CasePage(f, c, step, paper, state, today, closed, onPaper = onOpenPaper, onPay = {
+        CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, onPaper = onOpenPaper, onPay = {
             val file = paper?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
             onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty())
         }) { opened = null }
@@ -137,7 +149,7 @@ private fun lampColor(l: app.caboose.folders.Lamp): Color? = when (l) {
 
 /** The page of one case: what is owed, to whom, from which paper, and Pay or Paid. Caboose's own page, so nothing here asks first. */
 @Composable
-private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMail?, state: FolderState, today: LocalDate, closed: Boolean, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
+private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMail?, state: FolderState, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
     fun paid() { FolderDesk.word(ctx, f.id) { w ->
         val done = FolderCare(w).done(f.id, c.id) ?: return@word
@@ -170,6 +182,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
                     }
                     CaseLine("State") { CaseState(c) }
+                    BillVisit.line(c.info, today)?.let { line -> CaseLine("Visit") { Text(line, style = T.body, color = C.text) } }
                     CaseLine("Section") {
                         Text(BillSections.heading(c.section), style = T.body, color = C.text)
                         if (c.how == BillSections.UNSURE) Text("Section not sure. Move it if it is wrong.", style = T.small, color = C.text2)
@@ -186,15 +199,25 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         }
                     }
                 }
+                // The visit is in Your health already: this links to it and holds no copy.
+                val visit = health?.takeIf { c.section == "medical" && BillVisit.inHealth(c.info.treated, it.appointments) != null }
+                if (visit != null) OutlineButton("See the visit in Your\u00A0health", Modifier.fillMaxWidth(), spoken = "See the visit in Your health") { onOpenFolder(visit.folderId) }
                 val account = c.info.account.takeIf { it.isNotEmpty() }; val reference = c.info.reference.takeIf { it.isNotEmpty() }
                 if (account != null || reference != null) Part(if (c.open) "Pay to" else "Paid to") {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(c.name, style = T.bold, color = C.text)
+                        Text(c.paidTo.ifEmpty { c.name }, style = T.bold, color = C.text)
                         account?.let { a -> Copyable("Account", a.chunked(4).joinToString(" "), a, "Copy the account") }
                         reference?.let { r -> Copyable("Reference", r, r, "Copy the reference") }
                     }
                 }
-                if (paper != null) Part("Steps") {
+                // The rows of a medical case stay open; its paper opens only after the lock, as health papers do.
+                val locked = c.section == "medical" && AppLock.revision.let { AppLock.applies(ctx) && AppLock.shut(ctx) }
+                if (paper != null && locked) Part("Steps") {
+                    Column(Modifier.opens("unlock to open the paper") { AppLockUi.ask(ctx, HealthWords.LOCK_REASON) { ok -> if (ok) AppLock.unlock(ctx) } }.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Unlock to open the paper", style = T.bold, color = C.text)
+                        Text("Papers of a medical bill are kept as safe as Your health.", style = T.small, color = C.text2)
+                    }
+                } else if (paper != null) Part("Steps") {
                     Row(Modifier.opens("open its paper") { onPaper(paper.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(paper.subject.ifBlank { "The bill" }, style = T.bold, color = C.text)

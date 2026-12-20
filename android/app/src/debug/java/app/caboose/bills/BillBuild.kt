@@ -59,7 +59,9 @@ object BillBuild {
     /** One invented bill of `seed_bill=yours`. [paid] is the day the person said it was paid. */
     data class Seeded(val payee: String, val amount: String, val due: LocalDate?, val paid: LocalDate? = null, val reference: String,
         /** The section the decision model chose, and how sure it was; [check] is an amount that did not agree with its paper. */
-        val section: String = "", val how: String = "model", val check: Boolean = false)
+        val section: String = "", val how: String = "model", val check: Boolean = false,
+        /** For `seed_bill=medical`: whom the bill is owed to, the doctor as printed and the treatment day. */
+        val creditor: String = "", val doctor: String = "", val treated: LocalDate? = null)
 
     /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json, then three more for the other sections. */
     fun yours(today: LocalDate) = listOf(
@@ -71,6 +73,15 @@ object BillBuild {
         Seeded("Finanzamt Beispiel", "310.00", today.plusDays(25), reference = "ST-2026-04", section = "taxes"),
         Seeded("Stadt Beispielstadt", "25.00", today.plusDays(6), reference = "VW-77120", section = "fines"),
         Seeded("Labor Beispiel", "31.00", today.plusDays(9), reference = "L-5530", section = "medical", check = true),
+    )
+
+    /** The bills of `seed_bill=medical`: one visit with a billing service and a lab, a visit of another doctor, and a medical bill with no visit. */
+    fun medical(today: LocalDate) = listOf(
+        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(11), reference = "2026-118804", section = "medical", creditor = "Praxis Dr. Muster", doctor = "Dr. med. Erika Muster", treated = today.minusDays(30)),
+        Seeded("Labor Beispiel", "31.00", today.plusDays(9), reference = "L-5530", section = "medical", doctor = "Dr. med. Erika Muster", treated = today.minusDays(30)),
+        Seeded("Zahnarztpraxis Beispiel", "64.20", today.plusDays(2), reference = "Z-1180", section = "medical", doctor = "Dr. Jörg Käfer", treated = today.minusDays(12)),
+        Seeded("Apotheke Beispiel", "12.80", today.minusDays(3), reference = "A-0071", section = "medical"),
+        Seeded("Stromwerk Beispiel", "84.00", today.plusDays(4), reference = "KD 40021-7", section = "subscriptions"),
     )
 
     /** The scanned paper of [s], some weeks before [today]. */
@@ -85,7 +96,7 @@ object BillBuild {
         val bill = Bill(payee = s.payee, account = IBAN_YOURS, amount = s.amount, currency = "EUR", reference = s.reference, due = s.due?.toString())
         val made = FolderBill.merge(paper, emptyList(), bill)
         val first = made.first { it.kind == "step" }
-        val step = if (s.section.isEmpty()) first else first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = s.how, check = s.check)))
+        val step = if (s.section.isEmpty()) first else first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = s.how, check = s.check, creditor = s.creditor, doctor = s.doctor, treated = s.treated?.toString().orEmpty())))
         val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
             FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         } }
@@ -93,12 +104,19 @@ object BillBuild {
     }
 
     /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. */
-    fun yoursFolder(ctx: Context, theme: String?): Long = runBlocking(Dispatchers.IO) {
+    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()
         dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
         val id = FolderDesk.work(ctx).bills()
-        for (s in yours(today)) {
+        if (medical) {
+            // Your health holds the appointment of the first visit, so that its case links to it.
+            dao.allOnce().filter { it.kind == Folder.HEALTH }.forEach { dao.drop(it.id) }
+            val h = FolderDesk.work(ctx).health()
+            val at = today.minusDays(30).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            dao.insertEntries(listOf(FolderEntry(folderId = h, kind = "appointment", words = "Appointment at Praxis Dr. Muster", value = today.minusDays(30).toString() + "T09:30", quote = "Appointment", at = at)))
+        }
+        for (s in if (medical) medical(today) else yours(today)) {
             val p = paper(id, s, today, zone).let { it.copy(id = dao.insertMail(it)) }
             dao.insertEntries(entries(p, s, zone))
         }

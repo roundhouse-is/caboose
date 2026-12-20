@@ -14,6 +14,7 @@
     "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence the app draws for the folder, as its card in a chat carries it, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top. page: the sentence on top of the folder page, empty while the bill's step is open, since the Your turn card under it says the same; null where a model's sentence stands.",
     "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first.",
     "sections": "Which section of Your bills a case is in (bills-folder.md, slice 4). order: the five sections, their headings and the sentence the decision model gets for each. facts: the plain facts read from a paper: top (the first three lines that are not the payee), contract (a contract number), period (a month, an advance payment or a range of days), authority (a law or an authority) and lines (line items, up to eight); rule: the section without a decision model. pick: the section from the chances of the decision model, null when it gave none. follow: a later bill of a payee that the person moved goes where it went, the earlier bills oldest first.",
+    "medical": "Medical bills (bills-folder.md, slice 5). read: what the server model answered in the reading of a paper (answer, as the model said it, null for no answer), and the visit kept from it: the doctor as printed and the treatment day, null when either is missing or the checks of the reading dropped it. groups: cases of one visit in a line, by the day and the doctor's name as printed, letters only, case ignored; the groups in the order of their first case, those without a visit last under a null line. creditor: the question for the decision model holds the lines on top of the paper and the name beside the account; the answer stands from 0.6, and paid_to or no answer keeps the name beside the account. health: the one appointment of Your health on the treatment day, null when none or more than one is.",
     "totals": "The month line of Your bills: due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say."
   },
   "bills": [
@@ -2571,5 +2572,300 @@
       "paid": [],
       "check": []
     }
-  ]
+  ],
+  "medical": {
+    "read": [
+      {
+        "id": "billing-service",
+        "why": "A billing service collects for a practice. The model names the doctor and the treatment day the paper gives, not the bill date or the pay-by day.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Im Auftrag von Praxis Dr. med. Erika Muster",
+          "Rechnung vom 03.11.2026",
+          "Behandlung am 14.10.2026 bei Dr. med. Erika Muster",
+          "Honorar 187,40 EUR",
+          "Zahlbar bis 30.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "person",
+              "label": "doctor",
+              "value": "Dr. med. Erika Muster",
+              "quote": "Behandlung am 14.10.2026 bei Dr. med. Erika Muster",
+              "words": "The treating doctor"
+            },
+            {
+              "mail": "1",
+              "kind": "appointment",
+              "label": "treatment",
+              "value": "2026-10-14",
+              "quote": "Behandlung am 14.10.2026 bei Dr. med. Erika Muster",
+              "words": "Day of treatment"
+            }
+          ]
+        },
+        "expect": {
+          "doctor": "Dr. med. Erika Muster",
+          "treated": "2026-10-14"
+        }
+      },
+      {
+        "id": "no-title",
+        "why": "A lab bill names the doctor who sent the sample with no title. The model does not need one.",
+        "text": [
+          "Labor Beispiel Nord",
+          "Einsender: Erika Muster",
+          "Probenentnahme 14.10.2026",
+          "Rechnungsdatum 20.10.2026",
+          "Blutbild 23,10 EUR",
+          "Zahlbar bis 03.11.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "person",
+              "label": "doctor",
+              "value": "Erika Muster",
+              "quote": "Einsender: Erika Muster",
+              "words": "Sender of the sample"
+            },
+            {
+              "mail": "1",
+              "kind": "appointment",
+              "label": "treatment",
+              "value": "2026-10-14",
+              "quote": "Probenentnahme 14.10.2026",
+              "words": "Day of the sample"
+            }
+          ]
+        },
+        "expect": {
+          "doctor": "Erika Muster",
+          "treated": "2026-10-14"
+        }
+      },
+      {
+        "id": "english",
+        "why": "An English bill, with the doctor named by a role and the day written out.",
+        "text": [
+          "Riverside Clinic",
+          "Invoice dated 20 October 2026",
+          "Seen on 14 October 2026 by consultant Anna Beispiel",
+          "Consultation 120.00 GBP",
+          "Pay by 3 November 2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "person",
+              "label": "doctor",
+              "value": "Anna Beispiel",
+              "quote": "Seen on 14 October 2026 by consultant Anna Beispiel",
+              "words": "The treating doctor"
+            },
+            {
+              "mail": "1",
+              "kind": "appointment",
+              "label": "treatment",
+              "value": "2026-10-14",
+              "quote": "Seen on 14 October 2026 by consultant Anna Beispiel",
+              "words": "Day of the visit"
+            }
+          ]
+        },
+        "expect": {
+          "doctor": "Anna Beispiel",
+          "treated": "2026-10-14"
+        }
+      },
+      {
+        "id": "no-doctor",
+        "why": "The model names a day and no doctor: no visit.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Rechnung vom 10.12.2026",
+          "Abschlag 84,00 EUR",
+          "Zahlbar bis 28.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "appointment",
+              "label": "treatment",
+              "value": "2026-12-10",
+              "quote": "Rechnung vom 10.12.2026",
+              "words": "Day"
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "id": "no-day",
+        "why": "The model names a doctor and no day: no visit.",
+        "text": [
+          "Praxis Dr. Muster",
+          "Honorar 48,50 EUR",
+          "Zahlbar bis 28.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "person",
+              "label": "doctor",
+              "value": "Dr. Muster",
+              "quote": "Praxis Dr. Muster",
+              "words": "The doctor"
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "id": "name-not-on-the-paper",
+        "why": "A doctor whose name is not in the quoted sentence is dropped by the checks.",
+        "text": [
+          "Praxis Muster",
+          "Behandlung am 14.10.2026",
+          "Honorar 48,50 EUR"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "person",
+              "label": "doctor",
+              "value": "Dr. Erfunden",
+              "quote": "Behandlung am 14.10.2026",
+              "words": "The doctor"
+            },
+            {
+              "mail": "1",
+              "kind": "appointment",
+              "label": "treatment",
+              "value": "2026-10-14",
+              "quote": "Behandlung am 14.10.2026",
+              "words": "Day"
+            }
+          ]
+        },
+        "expect": null
+      },
+      {
+        "id": "no-answer",
+        "why": "The server gave no answer: no visit line.",
+        "text": [
+          "Praxis Dr. Muster",
+          "Behandlung am 14.10.2026 bei Dr. Muster",
+          "Honorar 48,50 EUR"
+        ],
+        "answer": null,
+        "expect": null
+      }
+    ],
+    "groups": [
+      {
+        "id": "one-visit",
+        "why": "A practice's bill and a lab's bill of one visit sit under one line, whatever the dots and the case of the name. Another day, another doctor and a bill with no visit stay apart.",
+        "today": "2026-12-19",
+        "cases": [
+          { "id": 1, "doctor": "Dr. med. Erika Muster", "treated": "2026-10-14" },
+          { "id": 2, "doctor": "" },
+          { "id": 3, "doctor": "DR MED ERIKA MUSTER", "treated": "2026-10-14" },
+          { "id": 4, "doctor": "Dr. med. Erika Muster", "treated": "2026-11-02" },
+          { "id": 5, "doctor": "Dr. Jörg Käfer", "treated": "2026-10-14" }
+        ],
+        "expect": [
+          { "line": "Dr. med. Erika Muster, treatment 14 October", "ids": [1, 3] },
+          { "line": "Dr. med. Erika Muster, treatment 2 November", "ids": [4] },
+          { "line": "Dr. Jörg Käfer, treatment 14 October", "ids": [5] },
+          { "line": null, "ids": [2] }
+        ]
+      },
+      {
+        "id": "last-year",
+        "why": "The year is said when it is not this year.",
+        "today": "2026-12-19",
+        "cases": [{ "id": 7, "doctor": "Dr. Muster", "treated": "2025-12-30" }],
+        "expect": [{ "line": "Dr. Muster, treatment 30 December 2025", "ids": [7] }]
+      }
+    ],
+    "creditor": [
+      {
+        "id": "billing-service",
+        "why": "The decision model says the debt is owed to a line on top of the paper.",
+        "payee": "Abrechnungsstelle Nord GmbH",
+        "top": ["Praxis Dr. med. Erika Muster, Beispielweg 1", "Rechnung vom 03.11.2026", "Behandlung am 14.10.2026"],
+        "odds": { "paid_to": 0.1, "line_1": 0.85, "line_2": 0.03, "line_3": 0.02 },
+        "expect": "Praxis Dr. med. Erika Muster"
+      },
+      {
+        "id": "owed-to-the-name-beside-the-account",
+        "why": "The bill is the creditor's own.",
+        "payee": "Praxis Dr. Muster",
+        "top": ["Rechnung vom 03.11.2026", "Behandlung am 14.10.2026"],
+        "odds": { "paid_to": 0.9, "line_1": 0.05, "line_2": 0.05 },
+        "expect": ""
+      },
+      {
+        "id": "not-sure",
+        "why": "Below 0.6 the name beside the account stands.",
+        "payee": "Abrechnungsstelle Nord GmbH",
+        "top": ["Praxis Dr. Muster", "Rechnung vom 03.11.2026"],
+        "odds": { "paid_to": 0.3, "line_1": 0.5, "line_2": 0.2 },
+        "expect": ""
+      },
+      {
+        "id": "no-answer",
+        "why": "Without the decision model the name beside the account stands.",
+        "payee": "Abrechnungsstelle Nord GmbH",
+        "top": ["Praxis Dr. Muster"],
+        "odds": null,
+        "expect": ""
+      },
+      {
+        "id": "nothing-on-top",
+        "why": "Nothing but the payee on the paper: no question is asked.",
+        "payee": "Abrechnungsstelle Nord GmbH",
+        "top": [],
+        "asked": false
+      }
+    ],
+    "health": [
+      {
+        "id": "one-appointment",
+        "why": "Your health has one appointment on the treatment day.",
+        "treated": "2026-10-14",
+        "appointments": [{ "id": 31, "value": "2026-10-14T09:30" }, { "id": 32, "value": "2026-11-02" }],
+        "expect": 31
+      },
+      {
+        "id": "two-on-the-day",
+        "why": "Two appointments on one day: no guess.",
+        "treated": "2026-10-14",
+        "appointments": [{ "id": 31, "value": "2026-10-14T09:30" }, { "id": 33, "value": "2026-10-14T15:00" }],
+        "expect": null
+      },
+      {
+        "id": "none",
+        "why": "No appointment on that day.",
+        "treated": "2026-10-14",
+        "appointments": [{ "id": 32, "value": "2026-11-02" }],
+        "expect": null
+      },
+      {
+        "id": "no-day",
+        "why": "A bill with no treatment day links to nothing.",
+        "treated": "",
+        "appointments": [{ "id": 32, "value": "2026-11-02" }],
+        "expect": null
+      }
+    ]
+  }
 }

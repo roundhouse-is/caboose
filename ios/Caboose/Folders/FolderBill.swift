@@ -8,20 +8,22 @@ nonisolated enum FolderBill {
     /// section of Your bills and `how` says how it came, see `BillSections`; both are blank until one is chosen. `check` when the amount did not
     /// agree with the paper, so that no total counts it.
     struct Info: Codable, Equatable, Sendable {
-        var payee = "", amount = "", currency = "", due = "", counted = false, account = "", reference = "", section = "", how = "", check = false
+        var payee = "", amount = "", currency = "", due = "", counted = false, account = "", reference = "", section = "", how = "", check = false, creditor = "", doctor = "", treated = ""
         init(payee: String = "", amount: String = "", currency: String = "", due: String = "", counted: Bool = false, account: String = "", reference: String = "",
-             section: String = "", how: String = "", check: Bool = false) {
+             section: String = "", how: String = "", check: Bool = false, creditor: String = "", doctor: String = "", treated: String = "") {
             self.payee = payee; self.amount = amount; self.currency = currency; self.due = due; self.counted = counted; self.account = account
             self.reference = reference; self.section = section; self.how = how; self.check = check
+            self.creditor = creditor; self.doctor = doctor; self.treated = treated
         }
         /// A step kept before a field was there has none of it.
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             func text(_ k: Keys) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? "" }
             self.init(payee: try text(.payee), amount: try text(.amount), currency: try text(.currency), due: try text(.due), counted: try c.decodeIfPresent(Bool.self, forKey: .counted) ?? false,
-                      account: try text(.account), reference: try text(.reference), section: try text(.section), how: try text(.how), check: try c.decodeIfPresent(Bool.self, forKey: .check) ?? false)
+                      account: try text(.account), reference: try text(.reference), section: try text(.section), how: try text(.how), check: try c.decodeIfPresent(Bool.self, forKey: .check) ?? false,
+                      creditor: try text(.creditor), doctor: try text(.doctor), treated: try text(.treated))
         }
-        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check }
+        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, creditor, doctor, treated }
     }
     static let defaultName = "New folder"
     /// The name of the folder of all bills, see `FolderWork.startBills`.
@@ -48,8 +50,10 @@ nonisolated enum FolderBill {
     static func merge(_ paper: FolderMail, _ model: [FolderEntry], _ bill: Bill?) -> [FolderEntry] {
         guard let bill else { return model }
         let lines = paper.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let visit = BillVisit.of(model, paper: paper.id)
         let info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
-                        counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "", check: bill.amount.mark == .compare)
+                        counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "", check: bill.amount.mark == .compare,
+                        doctor: visit?.doctor ?? "", treated: visit?.day ?? "")
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
         }

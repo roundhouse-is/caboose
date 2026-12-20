@@ -284,7 +284,7 @@ Bills, cases and subscriptions stay on the phone, in the folder's entries, and i
 | 2. Your bills and the case | Start by a tap, bills from scans and shares kept by themselves, one case per bill, row and case page, **Pay** through the bill card, **Paid**. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 1, Pay a bill |
 | 3. Reminders join their invoice | The matching table, the sum check, Compare, states Reminder, Final notice, Collector, Late, the notices | Slice 2 |
 | 4. Sections and totals | Decision model question, the fallback rule, Move to another section, the month line. Built, see [Your bills](../architecture/folders.md#your-bills) | Slice 2 |
-| 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching | Slices 3 and 4 |
+| 5. Medical | Creditor and paid to, the visit line, treatment day and doctor matching. Built without slice 3: cases of one visit stand under a line, they are not joined into one case, see [Your bills](../architecture/folders.md#your-bills) | Slice 4 |
 | 6. Subscriptions | Term, notice period and cancel-by from contracts, per month and per year, **Cancel**, the 14-day row | Slice 4 |
 | 7. Mail and statements | Invoice mails from mailboxes turned on, paid from a creditor's mail or a shared statement | Slice 3, [Reading mail for a folder](mail-reading.md) |
 

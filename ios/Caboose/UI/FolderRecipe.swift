@@ -67,7 +67,16 @@ struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
         case .bills(let cases, let show, let section):
             let name = section.isEmpty ? "Bills" : BillSections.heading(section)
             heading(name)
-            ForEach(all.contains(section) ? cases : Array(cases.prefix(show))) { row($0) }
+            let shown = all.contains(section) ? cases : Array(cases.prefix(show))
+            // Cases of one treatment stand under their visit line.
+            if section == "medical" {
+                ForEach(Array(BillVisit.groups(shown, Day(.now, .current)).enumerated()), id: \.offset) { _, g in
+                    if let line = g.line {
+                        Text(line).voice(.small, Ink.soft).bold().fixedSize(horizontal: false, vertical: true).padding(.top, 10).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                    }
+                    ForEach(g.cases) { row($0) }
+                }
+            } else { ForEach(shown) { row($0) } }
             if !all.contains(section), cases.count > show {
                 Button("Show all (\(cases.count))") { all.insert(section) }.buttonStyle(OutlineButton()).accessibilityLabel("Show all \(cases.count) bills of \(name)")
                     .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
@@ -148,6 +157,8 @@ struct BillCasePage: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Query private var found: [Folder]
+    /// Your health, for the visit of a medical bill.
+    @Query(filter: #Predicate<Folder> { $0.kindName == "health" }) private var health: [Folder]
     @State private var ticket: FolderMail?
     @State private var back: Back?
     @State private var moving = false
@@ -191,6 +202,7 @@ struct BillCasePage: View {
                 if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             line("State") { BillState(c: c) }
+            if let visit = BillVisit.line(c.info, today) { line("Visit") { Text(visit).voice(.body).fixedSize(horizontal: false, vertical: true) } }
             line("Section") {
                 Text(BillSections.heading(c.section)).voice(.body).fixedSize(horizontal: false, vertical: true)
                 if c.how == BillSections.unsure { Text("Section not sure. Move it if it is wrong.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
@@ -217,12 +229,17 @@ struct BillCasePage: View {
                 .frame(maxWidth: .infinity, alignment: .leading).card()
             }
         }
+        // The visit is in Your health already: this links to it and holds no copy.
+        if c.section == "medical", let h = health.first(where: { $0.state != .removed }),
+           BillVisit.inHealth(c.info.treated, h.entries.filter { !$0.gone && $0.kind == .appointment }.map { (id: Int64($0.id), value: $0.value) }) != nil {
+            Button("See the visit in Your health") { router.path.append(.folder(h.id)) }.buttonStyle(OutlineButton())
+        }
         let account = c.info.account.filter { !$0.isWhitespace }, reference = c.info.reference
         if !account.isEmpty || !reference.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Stencil(c.open ? "Pay to" : "Paid to").padding(.top, 6).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                    Text(c.paidTo.isEmpty ? c.name : c.paidTo).voice(.strong).lineLimit(3).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true)
                     if !account.isEmpty { copyable("Account", stride(from: 0, to: account.count, by: 4).map { i in String(Array(account)[i..<min(i + 4, account.count)]) }.joined(separator: " "), account) }
                     if !reference.isEmpty { copyable("Reference", reference, reference) }
                 }
@@ -230,8 +247,20 @@ struct BillCasePage: View {
             }
         }
         if let paper = source(state, step) {
+            // The rows of a medical case stay open; its paper opens only after the lock, as health papers do.
+            let locked = c.section == "medical" && { _ = app.lock.revision; return app.lock.isShut }()
             VStack(alignment: .leading, spacing: 10) {
                 Stencil("Steps").padding(.top, 6).accessibilityAddTraits(.isHeader)
+                if locked {
+                    Button { Task { _ = await app.lock.unlock() } } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Unlock to open the paper").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                            Text("Papers of a medical bill are kept as safe as Your health.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.leading).padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card(Ink.edge).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityHint("Asks for your screen lock")
+                } else {
                 Button { ticket = paper } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -244,6 +273,7 @@ struct BillCasePage: View {
                     .padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card(Ink.edge).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens its paper")
+                }
             }
         }
         if f.state == .kept {
