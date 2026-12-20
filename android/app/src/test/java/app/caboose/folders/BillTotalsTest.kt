@@ -16,7 +16,11 @@ class BillTotalsTest {
         val o = c.jsonObject; val today = LocalDate.parse(o.str("today"))
         val cases = o.getValue("bills").jsonArray.map { it.jsonObject }.map { x ->
             BillCases.case(x.getValue("id").jsonPrimitive.long, FolderBill.Info(x.str("payee"), x.str("amount"), x.str("currency"), x.str("due"), check = x["check"]?.jsonPrimitive?.boolean ?: false),
-                x.str("paid").ifEmpty { null }?.let(LocalDate::parse), today)
+                x.str("paid").ifEmpty { null }?.let(LocalDate::parse), today).let { k ->
+                // A paper that waits for Compare has a question open against the case of the bill with the id in `asks`.
+                val asks = x["asks"]?.jsonPrimitive?.longOrNull
+                if (asks == null) k else { val p = CasePaper(k.id, 0, "Reminder 1", null, k.info); k.copy(compare = Compare(4, "", p, p, asks)) }
+            }
         }
         val m = BillTotals.month(cases, today)
         val line = BillTotals.line(m)
@@ -26,6 +30,7 @@ class BillTotalsTest {
         assertEquals(o.str("id"), o.ids("open"), m.open.map { it.id })
         assertEquals(o.str("id"), o.ids("paid"), m.paid.map { it.id })
         assertEquals(o.str("id"), o.ids("check"), m.check.map { it.id })
+        assertEquals(o.str("id"), (o["waiting"] as? JsonArray)?.map { it.jsonPrimitive.long }.orEmpty(), m.waiting.map { it.id })
     }
 
     @Test fun `an amount is read in cents or not at all`() {

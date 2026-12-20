@@ -6,6 +6,7 @@ import app.caboose.data.Conversation
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
+import app.caboose.folders.BillJoin
 import app.caboose.folders.FolderBill
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -61,7 +62,9 @@ object BillBuild {
         /** The section the decision model chose, and how sure it was; [check] is an amount that did not agree with its paper. */
         val section: String = "", val how: String = "model", val check: Boolean = false,
         /** For `seed_bill=medical`: whom the bill is owed to, the doctor as printed and the treatment day. */
-        val creditor: String = "", val doctor: String = "", val treated: LocalDate? = null)
+        val creditor: String = "", val doctor: String = "", val treated: LocalDate? = null,
+        /** For `seed_bill=join`: days since the paper came, what it is and its lines, and the earlier paper (its index) that it joined or may belong to. */
+        val ago: Int = 25, val number: String = "", val kind: String = "", val collector: String = "", val lines: List<BillJoin.Line> = emptyList(), val join: String = "", val to: Int = 0, val rule: Int = 0)
 
     /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json, then three more for the other sections. */
     fun yours(today: LocalDate) = listOf(
@@ -84,9 +87,24 @@ object BillBuild {
         Seeded("Stromwerk Beispiel", "84.00", today.plusDays(4), reference = "KD 40021-7", section = "subscriptions"),
     )
 
+    /** The bills of `seed_bill=join`: a reminder that joined its invoice, one whose lines do not make its total, one to compare, a final notice and a collector's letter. */
+    fun joined(today: LocalDate) = listOf(
+        Seeded("Abrechnungsstelle Nord GmbH", "187.40", today.minusDays(20), reference = "2026-118804", section = "medical", creditor = "Praxis Dr. Muster", ago = 40, number = "2026-118"),
+        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(11), reference = "2026-118804", ago = 5, number = "2026-118", kind = BillJoin.REMINDER, join = BillJoin.SAME, to = 0, rule = 1, lines = listOf(BillJoin.Line("claim", "187.40 EUR"), BillJoin.Line("fee", "2.50 EUR"))),
+        Seeded("Stromwerk Beispiel", "84.00", today.minusDays(18), reference = "KD 40021-7", section = "subscriptions", ago = 38, number = "R-100"),
+        Seeded("Stromwerk Beispiel", "88.00", today.plusDays(4), reference = "KD 40021-7", ago = 4, number = "R-100", kind = BillJoin.REMINDER, join = BillJoin.SAME, to = 2, rule = 1, lines = listOf(BillJoin.Line("claim", "84.00 EUR"), BillJoin.Line("fee", "2.50 EUR"))),
+        Seeded("Malerbetrieb Lindner", "1,250.00", today.minusDays(14), reference = "M-2210", ago = 34),
+        Seeded("Malerbetrieb Lindner", "1,257.50", today.plusDays(9), reference = "M-2210", ago = 3, kind = BillJoin.REMINDER, join = BillJoin.ASK, to = 4, rule = 4, lines = listOf(BillJoin.Line("fee", "7.50 EUR"))),
+        Seeded("Funkwelle Mobil", "44.99", today.minusDays(30), reference = "F-7731", ago = 55, number = "F-7731"),
+        Seeded("Funkwelle Mobil", "49.99", today.minusDays(9), reference = "F-7731", ago = 30, number = "F-7731", kind = BillJoin.REMINDER, join = BillJoin.SAME, to = 6, rule = 1, lines = listOf(BillJoin.Line("claim", "44.99 EUR"), BillJoin.Line("fee", "5.00 EUR"))),
+        Seeded("Funkwelle Mobil", "59.99", today.plusDays(6), reference = "F-7731", ago = 2, number = "F-7731", kind = BillJoin.FINAL, join = BillJoin.SAME, to = 6, rule = 1, lines = listOf(BillJoin.Line("claim", "49.99 EUR"), BillJoin.Line("costs", "10.00 EUR"))),
+        Seeded("Kraftraum Studio", "29.00", today.minusDays(40), reference = "K-90", ago = 70, number = "K-90"),
+        Seeded("Inkasso Beispiel GmbH", "46.60", today.plusDays(8), reference = "K-90", ago = 1, number = "K-90", kind = BillJoin.COLLECTOR, collector = "Inkasso Beispiel GmbH", join = BillJoin.SAME, to = 9, rule = 1, lines = listOf(BillJoin.Line("claim", "29.00 EUR"), BillJoin.Line("costs", "17.60 EUR"))),
+    )
+
     /** The scanned paper of [s], some weeks before [today]. */
     fun paper(folder: Long, s: Seeded, today: LocalDate, zone: ZoneId): FolderMail {
-        val at = today.minusDays(25).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val at = today.minusDays(s.ago.toLong()).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val words = listOfNotNull(s.payee, "Rechnung", "Betrag ${s.amount} EUR", s.due?.let { "Bitte zahlen Sie bis zum ${it.format(DAY)}." }, "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: ${s.reference}")
         return FolderPapers.added(folder, FolderMail.CAMERA, "A bill from ${s.payee}", at, words.joinToString("\n")).copy(readAt = at)
     }
@@ -96,7 +114,8 @@ object BillBuild {
         val bill = Bill(payee = s.payee, account = IBAN_YOURS, amount = s.amount, currency = "EUR", reference = s.reference, due = s.due?.toString())
         val made = FolderBill.merge(paper, emptyList(), bill)
         val first = made.first { it.kind == "step" }
-        val step = if (s.section.isEmpty()) first else first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = s.how, check = s.check, creditor = s.creditor, doctor = s.doctor, treated = s.treated?.toString().orEmpty())))
+        val step = first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = if (s.section.isEmpty()) "" else s.how, check = s.check, creditor = s.creditor, doctor = s.doctor, treated = s.treated?.toString().orEmpty(),
+            number = s.number, kind = s.kind, collector = s.collector, word = if (s.kind.isEmpty()) "" else s.kind, lines = s.lines, join = if (s.join.isEmpty() && s.number.isNotEmpty()) BillJoin.NEW else s.join)))
         val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
             FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         } }
@@ -104,7 +123,7 @@ object BillBuild {
     }
 
     /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. */
-    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false): Long = runBlocking(Dispatchers.IO) {
+    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()
         dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
@@ -116,9 +135,12 @@ object BillBuild {
             val at = today.minusDays(30).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
             dao.insertEntries(listOf(FolderEntry(folderId = h, kind = "appointment", words = "Appointment at Praxis Dr. Muster", value = today.minusDays(30).toString() + "T09:30", quote = "Appointment", at = at)))
         }
-        for (s in if (medical) medical(today) else yours(today)) {
+        val steps = mutableListOf<Long>()
+        for (s in if (join) joined(today) else if (medical) medical(today) else yours(today)) {
             val p = paper(id, s, today, zone).let { it.copy(id = dao.insertMail(it)) }
-            dao.insertEntries(entries(p, s, zone))
+            // A paper that joined or may belong to an earlier one names its step.
+            val made = entries(p, s, zone).map { e -> if (e.kind == "step" && s.join.isNotEmpty()) e.copy(plan = FolderBill.write(FolderBill.of(e)!!.let { i -> if (s.join == BillJoin.SAME) i.copy(into = steps[s.to], rule = s.rule) else i.copy(ask = steps[s.to], rule = s.rule) })) else e }
+            val ids = dao.insertEntries(made); steps += ids[made.indexOfFirst { it.kind == "step" && it.label == FolderBill.PAY }]
         }
         dao.updateEntries(FolderState.settle(dao.entriesOnce(id), dao.mailsOnce(id), zone))
         id

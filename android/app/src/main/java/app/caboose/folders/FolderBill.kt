@@ -22,7 +22,11 @@ object FolderBill {
     @Serializable
     data class Info(val payee: String = "", val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val account: String = "", val reference: String = "",
         val section: String = "", val how: String = "", val check: Boolean = false,
-        val creditor: String = "", val doctor: String = "", val treated: String = "")
+        val creditor: String = "", val doctor: String = "", val treated: String = "",
+        /** What the model said the paper is, see [BillJoin]: [kind] reminder, final or collector, blank for a bill; its own [word]; the invoice [number] and the number it [names] as the earlier one; the [collector]'s name; the [lines] that add to the total. */
+        val kind: String = "", val word: String = "", val number: String = "", val names: String = "", val collector: String = "", val lines: List<BillJoin.Line> = emptyList(),
+        /** Whether the paper joins an earlier bill, see [BillJoin]: blank until decided; [into] is the step of the case it joined, [ask] the one it may belong to, [rule] the row of the matching table that decided, 0 for the person. */
+        val join: String = "", val into: Long = 0, val ask: Long = 0, val rule: Int = 0)
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     const val DEFAULT_NAME = "New folder"
@@ -44,18 +48,20 @@ object FolderBill {
      * checked by rule. Everything else the model read stays.
      */
     fun merge(paper: FolderMail, model: List<FolderEntry>, bill: Bill?): List<FolderEntry> {
-        if (bill == null) return model
+        if (bill == null) return model.filterNot { it.kind == BillJoin.KIND }
         val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val due = bill.due?.let(LocalDate::parse)
-        val visit = BillVisit.of(model, paper.id)
+        val visit = BillVisit.of(model, paper.id); val said = BillJoin.read(model, paper.id)
         val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = bill.marks.amount == Mark.compare,
-            doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty())
+            doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty(),
+            kind = said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines)
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))
         // In groups of four, as banks print it, so that it breaks between groups at a large text size.
         val account = bill.account?.let { a -> lines.firstOrNull { Checks.compact(it).contains(a) }?.let { entry("number", "account", "Account", it, value = a.chunked(4).joinToString(" ")) } }
-        val kept = model.filterNot { it.sourceId == paper.id && (it.kind == "step" && it.label == PAY || it.kind == "number" && it.label == "account") }
+        // What the model said of the paper is kept in the step, not as entries of their own.
+        val kept = model.filterNot { it.kind == BillJoin.KIND || it.sourceId == paper.id && (it.kind == "step" && it.label == PAY || it.kind == "number" && it.label == "account") }
         return kept + listOfNotNull(step, account)
     }
 

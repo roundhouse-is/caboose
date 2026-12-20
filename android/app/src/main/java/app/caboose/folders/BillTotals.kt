@@ -11,21 +11,23 @@ import java.util.Locale
  * chart and no advice. The cases are under `totals` in bills.json, which both apps are held to. Pure.
  */
 object BillTotals {
+    /** The line under a case in Not counted while its paper waits for Compare. */
+    const val WAITING = "Waiting for your answer: is this the same bill?"
     data class Money(val currency: String, val cents: Long)
 
     /**
      * [open] are the cases that are due by the end of the month, late ones from before it too, since they are still owed. [paid] are those the
      * person marked paid in the month. [check] are the cases of both whose amount is not checked. [due] and [settled] add up the others.
      */
-    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, val due: List<Money>, val settled: List<Money>)
+    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, /** Cases whose paper is still to be compared with an earlier bill: not counted until the person answers, see [BillJoin]. */ val waiting: List<BillCase>, val due: List<Money>, val settled: List<Money>)
 
     fun month(cases: List<BillCase>, today: LocalDate): Month {
         val here = YearMonth.from(today)
         val open = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }
         val paid = cases.filter { !it.open && it.paid != null && YearMonth.from(it.paid) == here }
-        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null
+        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
-        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) }),
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null }),
             sum(open), sum(paid))
     }
 
@@ -40,8 +42,11 @@ object BillTotals {
         }
         val n = m.check.size
         val unchecked = if (n == 0) null else if (n == 1) "1 bill still needs a check, so it is not in this total." else "$n bills still need a check, so they are not in this total."
-        if (sums.isEmpty() && unchecked == null) return null
-        return listOfNotNull(if (sums.isEmpty()) unchecked else "$sums.", unchecked.takeIf { sums.isNotEmpty() }).joinToString(" ")
+        val w = m.waiting.size
+        val waits = if (w == 0) null else if (w == 1) "1 bill is waiting for your answer, so it is not in this total." else "$w bills are waiting for your answer, so they are not in this total."
+        val notes = listOfNotNull(unchecked, waits)
+        if (sums.isEmpty() && notes.isEmpty()) return null
+        return (listOfNotNull(if (sums.isEmpty()) null else "$sums.") + notes).joinToString(" ")
     }
 
     /** The amount of a bill in cents, from "1,250.00" or "84.00", or null when it is not a plain number. */

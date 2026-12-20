@@ -106,7 +106,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         else inside.any { !it.own && !it.failed && it.at > e.at && day(it.at) > d }
     } == true
 
-    private val activeSteps = now.filter { it.kind == "step" && !over(it) }
+    /** The steps of bills that a later paper of their case has taken over, see [BillJoin.superseded]. */
+    private val taken: Set<Long> = BillJoin.superseded(BillJoin.groups(bills))
+    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */

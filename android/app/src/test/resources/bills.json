@@ -15,7 +15,7 @@
     "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first.",
     "sections": "Which section of Your bills a case is in (bills-folder.md, slice 4). order: the five sections, their headings and the sentence the decision model gets for each. facts: the plain facts read from a paper: top (the first three lines that are not the payee), contract (a contract number), period (a month, an advance payment or a range of days), authority (a law or an authority) and lines (line items, up to eight); rule: the section without a decision model. pick: the section from the chances of the decision model, null when it gave none. follow: a later bill of a payee that the person moved goes where it went, the earlier bills oldest first.",
     "medical": "Medical bills (bills-folder.md, slice 5). read: what the server model answered in the reading of a paper (answer, as the model said it, null for no answer), and the visit kept from it: the doctor as printed and the treatment day, null when either is missing or the checks of the reading dropped it. groups: cases of one visit in a line, by the day and the doctor's name as printed, letters only, case ignored; the groups in the order of their first case, those without a visit last under a null line. creditor: the question for the decision model holds the lines on top of the paper and the name beside the account; the answer stands from 0.6, and paid_to or no answer keeps the name beside the account. health: the one appointment of Your health on the treatment day, null when none or more than one is.",
-    "totals": "The month line of Your bills: due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say."
+    "totals": "The month line of Your bills: waiting (a paper that waits for Compare is not counted, and the line says so), due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say."
   },
   "bills": [
     {
@@ -2571,6 +2571,40 @@
       "open": [],
       "paid": [],
       "check": []
+    },
+    {
+      "id": "waiting-for-an-answer",
+      "why": "A reminder that waits for Compare is not counted: the earlier case counts as usual, the new paper is listed under Not counted, and the line says that it waits. Once the person answers, it is joined (one case, the newer amount) or counted as a case of its own.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "187.40",
+          "currency": "EUR",
+          "due": "2026-12-10",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "counted": false,
+          "asks": 1
+        }
+      ],
+      "line": "December: 187.40 EUR due. 1 bill is waiting for your answer, so it is not in this total.",
+      "open": [
+        1,
+        2
+      ],
+      "paid": [],
+      "check": [],
+      "waiting": [
+        2
+      ]
     }
   ],
   "medical": {
@@ -2864,6 +2898,1526 @@
         "why": "A bill with no treatment day links to nothing.",
         "treated": "",
         "appointments": [{ "id": 32, "value": "2026-11-02" }],
+        "expect": null
+      }
+    ]
+  },
+  "join": {
+    "how": "read: what the server model answered in the reading of a paper (answer, as the model said it, null for none) and what the app keeps of it after the checks of the reading: what the paper is (kind reminder, final or collector, with its own word), its invoice number, the number it names as the earlier one, the agency, and the lines that add to its total. match: the table 'Which papers are one case' for a paper against the cases before it, by number, sum and treatment day, never by words: same (the case's first step and the row), ask (Compare) or none (a case of its own). A reminder without a kind and a bill that lists no line never fit rows 2 and 4. cases: the rows of Your bills with the papers joined, state, steps, the sum that does not hold, and Compare. follows: row 5, the decision model's chances for 'case_<step>' and none; from 0.6 it only offers Compare.",
+    "read": [
+      {
+        "id": "reminder",
+        "why": "The model says what the paper is, the number it names, the earlier amount and the fee, each with its own sentence.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Zahlungserinnerung",
+          "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+          "Mahngebühr 2,50 EUR",
+          "Gesamtbetrag 189,90 EUR",
+          "Zahlbar bis 30.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "reminder",
+              "value": "Zahlungserinnerung",
+              "quote": "Zahlungserinnerung",
+              "words": "A payment reminder"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "number",
+              "value": "2026-118",
+              "quote": "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+              "words": "Number of the invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "earlier",
+              "value": "2026-118",
+              "quote": "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+              "words": "The earlier invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "claim",
+              "value": "187.40 EUR",
+              "quote": "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+              "words": "Amount of the earlier invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "fee",
+              "value": "2.50 EUR",
+              "quote": "Mahngebühr 2,50 EUR",
+              "words": "Reminder fee"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "reminder",
+          "word": "Zahlungserinnerung",
+          "number": "2026-118",
+          "names": "2026-118",
+          "collector": "",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "187.40 EUR"
+            },
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        }
+      },
+      {
+        "id": "final-notice",
+        "why": "The last paper before other steps.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Letzte Mahnung vor Einleitung des Inkassoverfahrens",
+          "Rechnung Nr. 2026-118, offen 189,90 EUR",
+          "Mahnkosten 10,00 EUR",
+          "Gesamtbetrag 199,90 EUR"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "final",
+              "value": "Letzte Mahnung",
+              "quote": "Letzte Mahnung vor Einleitung des Inkassoverfahrens",
+              "words": "Last notice before collection"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "number",
+              "value": "2026-118",
+              "quote": "Rechnung Nr. 2026-118, offen 189,90 EUR",
+              "words": "Number of the invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "costs",
+              "value": "10.00 EUR",
+              "quote": "Mahnkosten 10,00 EUR",
+              "words": "Costs of the notice"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "final",
+          "word": "Letzte Mahnung",
+          "number": "2026-118",
+          "names": "",
+          "collector": "",
+          "lines": [
+            {
+              "label": "costs",
+              "amount": "10.00 EUR"
+            }
+          ]
+        }
+      },
+      {
+        "id": "collector",
+        "why": "An agency writes for the creditor; its name is the value.",
+        "text": [
+          "Inkasso Beispiel GmbH",
+          "Im Auftrag von Abrechnungsstelle Nord GmbH fordern wir Sie auf, Rechnung 2026-118 zu zahlen.",
+          "Hauptforderung 187,40 EUR",
+          "Inkassokosten 17,60 EUR"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "collector",
+              "value": "Inkasso Beispiel GmbH",
+              "quote": "Inkasso Beispiel GmbH",
+              "words": "A collection agency"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "number",
+              "value": "2026-118",
+              "quote": "Im Auftrag von Abrechnungsstelle Nord GmbH fordern wir Sie auf, Rechnung 2026-118 zu zahlen.",
+              "words": "Number of the invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "claim",
+              "value": "187.40 EUR",
+              "quote": "Hauptforderung 187,40 EUR",
+              "words": "The main claim"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "costs",
+              "value": "17.60 EUR",
+              "quote": "Inkassokosten 17,60 EUR",
+              "words": "Costs of the agency"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "collector",
+          "word": "Inkasso Beispiel GmbH",
+          "number": "2026-118",
+          "names": "",
+          "collector": "Inkasso Beispiel GmbH",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "187.40 EUR"
+            },
+            {
+              "label": "costs",
+              "amount": "17.60 EUR"
+            }
+          ]
+        }
+      },
+      {
+        "id": "an-invoice",
+        "why": "A plain invoice is no reminder, whatever its amount. The model names its number only.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Rechnung Nr. R-100",
+          "Gesamtbetrag 84,00 EUR"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "invoice",
+              "value": "Rechnung",
+              "quote": "Rechnung Nr. R-100",
+              "words": "An invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "number",
+              "value": "R-100",
+              "quote": "Rechnung Nr. R-100",
+              "words": "Number of the invoice"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "",
+          "word": "",
+          "number": "R-100",
+          "names": "",
+          "collector": "",
+          "lines": []
+        }
+      },
+      {
+        "id": "no-answer",
+        "why": "No answer: nothing is known of the paper, so it starts a case.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Zahlungserinnerung",
+          "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+          "Mahngebühr 2,50 EUR",
+          "Gesamtbetrag 189,90 EUR",
+          "Zahlbar bis 30.12.2026"
+        ],
+        "answer": null,
+        "expect": {
+          "kind": "",
+          "word": "",
+          "number": "",
+          "names": "",
+          "collector": "",
+          "lines": []
+        }
+      },
+      {
+        "id": "checks-drop-what-the-paper-does-not-say",
+        "why": "A sentence that is not on the paper, or an amount that is not in its sentence, is dropped like any entry.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Zahlungserinnerung",
+          "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+          "Mahngebühr 2,50 EUR",
+          "Gesamtbetrag 189,90 EUR",
+          "Zahlbar bis 30.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "reminder",
+              "value": "Zahlungserinnerung",
+              "quote": "Dies ist unsere zweite Mahnung",
+              "words": "A payment reminder"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "number",
+              "value": "2026-118",
+              "quote": "Zu unserer Rechnung Nr. 2026-118 vom 03.11.2026 über 187,40 EUR haben wir keinen Zahlungseingang festgestellt.",
+              "words": "Number of the invoice"
+            },
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "fee",
+              "value": "9.99 EUR",
+              "quote": "Mahngebühr 2,50 EUR",
+              "words": "Reminder fee"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "",
+          "word": "",
+          "number": "2026-118",
+          "names": "",
+          "collector": "",
+          "lines": []
+        }
+      }
+    ],
+    "match": [
+      {
+        "id": "same-number",
+        "why": "A reminder that repeats the invoice number from the same payee joins its invoice, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "kind": "reminder",
+          "number": "2026-118",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "same-number-other-payee",
+        "why": "The same number from another payee and another account is not the invoice.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Ganz Anders AG",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "account": "DE02120300000000202051",
+          "number": "2026-118",
+          "kind": "reminder"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "spaces-do-not-count",
+        "why": "Numbers are the same sign by sign after the spaces are taken out.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026 118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "number": "2026118",
+          "kind": "reminder",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "same-account",
+        "why": "The same account stands for the same payee when the names differ.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "account": "DE89370400440532013000",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Praxis Dr. Muster",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "account": "DE89 3704 0044 0532 0130 00",
+          "number": "2026-118",
+          "kind": "reminder"
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "names-the-number",
+        "why": "A reminder with a number of its own that names the invoice, whose lines add up, joins it, row 2.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "kind": "reminder",
+          "number": "M-77",
+          "names": "2026-118",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "187.40 EUR"
+            },
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 2
+        },
+        "message": ""
+      },
+      {
+        "id": "names-the-number-sum-fails",
+        "why": "It names the invoice but asks for more than the lines make: Compare, with both amounts said.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "192.40",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "kind": "reminder",
+          "number": "M-77",
+          "names": "2026-118",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "187.40 EUR"
+            },
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 2
+        },
+        "message": "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 192.40."
+      },
+      {
+        "id": "names-an-earlier-amount-that-is-not-the-case",
+        "why": "The earlier amount it names is not the open amount of the case: Compare.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "reminder",
+          "number": "M-77",
+          "names": "2026-118",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "178.40 EUR"
+            },
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 2
+        },
+        "message": "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 189.90."
+      },
+      {
+        "id": "medical-one-visit-adds-up",
+        "why": "Medical, the same doctor as printed on the same treatment day, from a billing service of another name, and the amounts add up: one case, row 3.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "doctor": "Dr. med. Erika Muster",
+            "treated": "2026-10-14"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Verrechnung Sued GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "reminder",
+          "doctor": "DR MED ERIKA MUSTER",
+          "treated": "2026-10-14",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 3
+        },
+        "message": ""
+      },
+      {
+        "id": "medical-one-visit-other-amount",
+        "why": "A lab bill of the same visit does not add up: Compare, 'Is this about the same treatment?'.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "doctor": "Dr. med. Erika Muster",
+            "treated": "2026-10-14"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Labor Beispiel",
+          "amount": "56.20",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "doctor": "Dr. med. Erika Muster",
+          "treated": "2026-10-14"
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 3
+        },
+        "message": ""
+      },
+      {
+        "id": "medical-other-day",
+        "why": "Another treatment day of the same doctor is not the case.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "doctor": "Dr. med. Erika Muster",
+            "treated": "2026-10-14"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Praxis Dr. Muster",
+          "amount": "90.00",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "doctor": "Dr. med. Erika Muster",
+          "treated": "2026-11-02"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "same-payee-adds-up-no-number",
+        "why": "A reminder of the same payee whose lines add up, with no number anywhere: Compare, row 4.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "reminder",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 4
+        },
+        "message": ""
+      },
+      {
+        "id": "same-payee-adds-up-no-number-or-kind",
+        "why": "A paper of the same payee that says nothing of being a reminder and lists no line is a case of its own, so that a monthly bill is never joined.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-17"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-17"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "monthly-bill-with-numbers",
+        "why": "Two invoices of one payee with different numbers are two cases.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "R-100"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "number": "R-101"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "sum-does-not-add-no-number",
+        "why": "The lines do not make the total and no number is named: a case of its own, not even Compare.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "199.00",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "reminder",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "a-number-that-names-nothing",
+        "why": "A number that matches no earlier paper leaves row 4 out, since the paper does name one.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "reminder",
+          "number": "X-9",
+          "names": "2025-001",
+          "lines": [
+            {
+              "label": "fee",
+              "amount": "2.50 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "the-case-of-two-papers",
+        "why": "The reminder joined the invoice already; a final notice with the same number joins the same case, not a second one.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "paper": {
+          "id": 3,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "199.90",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "final",
+          "number": "2026-118",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "189.90 EUR"
+            },
+            {
+              "label": "fee",
+              "amount": "10.00 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "a-collector-writes-for-the-creditor",
+        "why": "A collection agency names the invoice number from its own account: row 1 without the payee.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Inkasso Beispiel GmbH",
+          "amount": "205.00",
+          "currency": "EUR",
+          "due": "2026-11-17",
+          "kind": "collector",
+          "collector": "Inkasso Beispiel GmbH",
+          "number": "2026-118",
+          "account": "DE02120300000000202051",
+          "lines": [
+            {
+              "label": "claim",
+              "amount": "187.40 EUR"
+            },
+            {
+              "label": "costs",
+              "amount": "17.60 EUR"
+            }
+          ]
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "nothing-read",
+        "why": "The model said nothing of the paper: a case of its own.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-11-17"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      }
+    ],
+    "cases": [
+      {
+        "id": "reminder-joins-its-invoice",
+        "why": "One row: the reminder's amount and day, the state Reminder 1, and both papers as steps.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "Reminder 1",
+            "lamp": "amber",
+            "papers": [
+              "Invoice",
+              "Reminder 1"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-late-reminder",
+        "why": "A reminder whose own day has passed is late.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-15",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90 EUR",
+            "payBy": "Pay by Tue 15 Dec",
+            "state": "Late, 4 days",
+            "lamp": "red",
+            "papers": [
+              "Invoice",
+              "Reminder 1"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "two-reminders",
+        "why": "The second reminder counts the first.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "at": 3000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "192.40",
+            "currency": "EUR",
+            "due": "2027-01-10",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "189.90 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 3,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "192.40 EUR",
+            "payBy": "Pay by Sun 10 Jan 2027",
+            "state": "Reminder 2",
+            "lamp": "amber",
+            "papers": [
+              "Invoice",
+              "Reminder 1",
+              "Reminder 2"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-final-notice",
+        "why": "The state of the newest paper, in red.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "at": 3000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "199.90",
+            "currency": "EUR",
+            "due": "2027-01-05",
+            "kind": "final",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "189.90 EUR"
+              },
+              {
+                "label": "costs",
+                "amount": "10.00 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 3,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "199.90 EUR",
+            "payBy": "Pay by Tue 5 Jan 2027",
+            "state": "Final notice",
+            "lamp": "red",
+            "papers": [
+              "Invoice",
+              "Reminder 1",
+              "Final notice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "with-a-collector",
+        "why": "The agency's name, in red; the case keeps the creditor's name and the agency's account is paid to.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Inkasso Beispiel GmbH",
+            "amount": "205.00",
+            "currency": "EUR",
+            "due": "2027-01-05",
+            "kind": "collector",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "costs",
+                "amount": "17.60 EUR"
+              }
+            ],
+            "collector": "Inkasso Beispiel GmbH"
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "205.00 EUR",
+            "payBy": "Pay by Tue 5 Jan 2027",
+            "state": "With Inkasso Beispiel GmbH",
+            "lamp": "red",
+            "papers": [
+              "Invoice",
+              "Collector's letter"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "the-sum-does-not-hold",
+        "why": "Joined by its number, but the lines do not make the total: both amounts are said, and the person decides.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "192.40",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "192.40 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "Reminder 1",
+            "lamp": "amber",
+            "papers": [
+              "Invoice",
+              "Reminder 1"
+            ],
+            "sums": "These do not add up: 187.40 + 2.50 is 189.90, the reminder asks for 192.40.",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "a-payment-that-crossed-a-reminder",
+        "why": "The person paid the invoice on 18 December; a reminder dated after it opens the case again and says so, without saying who is right.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17",
+            "number": "2026-118"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "number": "2026-118",
+            "join": "same",
+            "into": 1,
+            "lines": [
+              {
+                "label": "claim",
+                "amount": "187.40 EUR"
+              },
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ]
+          }
+        ],
+        "done": [
+          {
+            "step": 1,
+            "at": 1500,
+            "day": "2026-12-18"
+          }
+        ],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "Reminder 1",
+            "lamp": "amber",
+            "papers": [
+              "Invoice",
+              "Reminder 1"
+            ],
+            "sums": "",
+            "again": "Abrechnungsstelle Nord GmbH asks again after you said you paid on Fri 18 Dec.",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "compare-offered",
+        "why": "A reminder that only fits row 4 stays a case of its own, with Compare to the earlier one.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40",
+            "currency": "EUR",
+            "due": "2026-11-17"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "kind": "reminder",
+            "lines": [
+              {
+                "label": "fee",
+                "amount": "2.50 EUR"
+              }
+            ],
+            "join": "ask",
+            "ask": 1,
+            "rule": 4
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 1,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "187.40 EUR",
+            "payBy": "Pay by Tue 17 Nov",
+            "state": "Late, 32 days",
+            "lamp": "red",
+            "papers": [
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          },
+          {
+            "id": 2,
+            "name": "Abrechnungsstelle Nord GmbH",
+            "amount": "189.90 EUR",
+            "payBy": "Pay by Wed 30 Dec",
+            "state": "Reminder 1",
+            "lamp": "amber",
+            "papers": [
+              "Reminder 1"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": {
+              "rule": 4,
+              "why": "From the same sender, and it adds up: 187.40 + 2.50 is 189.90.",
+              "other": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "two-bills-of-one-payee",
+        "why": "Two invoices of one payee with different numbers are two rows.",
+        "today": "2026-12-19",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-21",
+            "number": "R-100",
+            "join": "new"
+          },
+          {
+            "id": 2,
+            "at": 2000,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2027-01-21",
+            "number": "R-101",
+            "join": "new"
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 1,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "Pay by Mon 21 Dec",
+            "state": "Due Mon 21 Dec",
+            "lamp": "amber",
+            "papers": [
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          },
+          {
+            "id": 2,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "Pay by Thu 21 Jan 2027",
+            "state": "To pay",
+            "lamp": "",
+            "papers": [
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      }
+    ],
+    "follows": [
+      {
+        "id": "clear",
+        "odds": {
+          "case_1": 0.82,
+          "case_4": 0.1,
+          "none": 0.2
+        },
+        "expect": 1
+      },
+      {
+        "id": "not-enough",
+        "odds": {
+          "case_1": 0.55,
+          "none": 0.4
+        },
+        "expect": null
+      },
+      {
+        "id": "none-wins",
+        "odds": {
+          "case_1": 0.3,
+          "none": 0.9
+        },
+        "expect": null
+      },
+      {
+        "id": "no-answer",
+        "odds": null,
         "expect": null
       }
     ]

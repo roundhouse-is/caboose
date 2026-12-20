@@ -147,6 +147,8 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         val by = FolderCheck.date(e.due) ?: return@flatMap emptyList(); if (day("step", "$by") in cards) return@flatMap emptyList()
         val about = "turn:${e.id}:$by"
         // A day that has passed is said only when the person moved it there.
+        // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
+        if (FolderBill.of(e) != null) return@flatMap nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(3)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN)), Stage("late", at(by.plusDays(1)), at(by.plusDays(2), LocalTime.MIN))))
         nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
     }
 
@@ -305,7 +307,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     fun ready(n: Nudge): Boolean = told.draft?.about == n.about
 
     /** What a notice says about [l], one line for each thing. A step, a day and its change are one thing. */
-    fun lines(l: List<Nudge>): List<String> = l.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
+    fun lines(l: List<Nudge>): List<String> = l.sortedBy { n -> if (n.kind == Nudge.Kind.Change && n.entry?.let(FolderBill::of)?.kind?.isNotEmpty() == true) 0 else 1 }.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
 
     fun words(n: Nudge): String {
         if (n.kind == Nudge.Kind.Medicine) {
@@ -318,17 +320,25 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         }
         val e = n.entry; val what = e?.words.orEmpty().let(MailText::header)
         return when (n.kind) {
-            Nudge.Kind.Turn -> when (val by = FolderCheck.date(e!!.due)!!) { today -> "Today is the last day: $what"; today.plusDays(1) -> "$what, by tomorrow"; else -> if (by < today) "$what. It was due by ${FolderState.on(by)}" else "$what, by ${FolderState.on(by)}" }
+            Nudge.Kind.Turn -> if (FolderBill.of(e!!) != null) FolderCheck.date(e.due)!!.let { by -> if (by < today) "A bill is late" else if (by == today) "A bill is due today" else "A bill is due on ${by.format(DateTimeFormatter.ofPattern(if (by.year == today.year) "d MMMM" else "d MMMM yyyy", Locale.ENGLISH))}" }
+                else when (val by = FolderCheck.date(e.due)!!) { today -> "Today is the last day: $what"; today.plusDays(1) -> "$what, by tomorrow"; else -> if (by < today) "$what. It was due by ${FolderState.on(by)}" else "$what, by ${FolderState.on(by)}" }
             Nudge.Kind.Silence -> quiet() + (if (ready(n)) " A mail is ready" else "")
             Nudge.Kind.Appointment -> "${what.ifBlank { "An appointment" }} ${day(FolderCheck.date(e!!.value)!!)}" + (FolderCheck.time(e.value)?.let { " at $it" } ?: "")
             Nudge.Kind.Booking, Nudge.Kind.Moved, Nudge.Kind.Trip -> said.getValue(n.about)
             Nudge.Kind.Medicine -> ""
             Nudge.Kind.Change -> when (e!!.kind) {
-                "step" -> "Your turn: $what" + (FolderCheck.date(e.due)?.let { ", by ${FolderState.on(it)}" } ?: "")
+                "step" -> FolderBill.of(e)?.let(::paperCame) ?: "Your turn: $what" + (FolderCheck.date(e.due)?.let { ", by ${FolderState.on(it)}" } ?: "")
                 "money" -> "New amount: ${e.value}" + (if (what.isBlank()) "" else ", $what")
                 else -> "New date: ${FolderState.shown(e)}" + (if (what.isBlank()) "" else ", $what")
             }
         }
+    }
+
+    /** "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or null for an invoice. */
+    internal fun paperCame(i: FolderBill.Info): String? {
+        val fee = i.lines.filter { it.label != "claim" }.sumOf { BillTotals.cents(it.amount.filter { c -> c.isDigit() || c == '.' || c == ',' }) ?: 0L }
+        val with = if (fee > 0) " with a fee of ${BillJoin.plain(fee)}" + i.currency.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty() else ""
+        return when (i.kind) { BillJoin.REMINDER -> "A reminder came$with"; BillJoin.FINAL -> "A final notice came$with"; BillJoin.COLLECTOR -> "A letter from a collector came$with"; else -> null }
     }
 
     /** How long nothing has come, or only that when no mail of theirs is in the folder. */

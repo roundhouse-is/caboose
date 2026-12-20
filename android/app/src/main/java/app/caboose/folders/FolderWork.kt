@@ -41,6 +41,8 @@ class FolderWork(
     internal val section: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
     /** The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Null when it has no answer. */
     internal val creditor: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
+    /** The chances that a paper of Your bills follows one of the open cases, by [BillJoin.options], or null when the model gave none. */
+    internal val follows: suspend (List<BillJoin.Group>, FolderBill.Info) -> Map<String, Double>? = { _, _ -> null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
@@ -802,7 +804,7 @@ class FolderWork(
                             } else e
                         }
                         // A paper that is a bill gives its step and account by the rules of the bill card, not by the model's reading.
-                        val billed = if (m.isPaper) FolderBill.merge(m, checked, FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())) else checked
+                        val billed = if (m.isPaper) FolderBill.merge(m, checked, FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate())) else checked.filterNot { it.kind == BillJoin.KIND }
                         Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, known, zone) else it }
                             .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
                     } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why) })
@@ -821,9 +823,54 @@ class FolderWork(
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
-        if (dao.one(id)?.kind == Folder.BILLS) sectionBills(id)
+        if (dao.one(id)?.kind == Folder.BILLS) { joinBills(id); sectionBills(id) }
         if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /**
+     * Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of [BillJoin]: the rows that code decides,
+     * then what the decision model says of the open cases, which only offers Compare. Nothing that fits makes a case of its own.
+     */
+    internal suspend fun joinBills(id: Long) {
+        for (first in dao.entriesOnce(id).filter { !it.gone && FolderBill.of(it)?.join?.isEmpty() == true }.sortedWith(compareBy({ it.at }, { it.id }))) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val entries = dao.entriesOnce(id)
+            val info = entries.firstOrNull { it.id == first.id && !it.gone }?.let(FolderBill::of)?.takeIf { it.join.isEmpty() } ?: continue
+            val groups = BillJoin.groups(entries.filter { !it.gone && it.id != first.id && (it.at < first.at || it.at == first.at && it.id < first.id) }
+                .sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { e -> FolderBill.of(e)?.let { e to it } })
+            val got = when (val v = BillJoin.match(info, groups)) {
+                is BillJoin.Verdict.Same -> info.copy(join = BillJoin.SAME, into = v.head, rule = v.rule)
+                is BillJoin.Verdict.Ask -> info.copy(join = BillJoin.ASK, ask = v.head, rule = v.rule)
+                BillJoin.Verdict.None -> {
+                    val open = FolderState(dao.mailsOnce(id), entries, zone).stepCards.map { it.id }.toSet()
+                    val head = BillJoin.candidates(groups.filter { it.newest.id in open }).takeIf { it.isNotEmpty() }?.let { c -> BillJoin.follows(follows(c, info)) }
+                    if (head != null && groups.any { it.head.id == head }) info.copy(join = BillJoin.ASK, ask = head, rule = 5) else info.copy(join = BillJoin.NEW)
+                }
+            }
+            // A paper of a case has the section of the case.
+            val into = groups.firstOrNull { it.head.id == got.into }?.head?.info?.takeIf { got.join == BillJoin.SAME && it.section.isNotEmpty() }
+            val kept = if (into == null) got else got.copy(section = into.section, how = into.how, creditor = into.creditor)
+            writing.withLock {
+                // Not when the person answered while the model was asked.
+                val now = dao.entriesOnce(id).firstOrNull { it.id == first.id }?.takeIf { !it.gone } ?: return@withLock
+                if (FolderBill.of(now)?.join?.isEmpty() != true) return@withLock
+                dao.updateEntries(listOf(now.copy(plan = FolderBill.write(kept))))
+            }
+        }
+    }
+
+    /**
+     * The person's answer to Compare for the bill of step [entry]: [same] joins it to the case that it was compared with, else it stays a case of
+     * its own. Gives the step as it was, for Undo, or null when it was not asked about.
+     */
+    suspend fun joinBill(id: Long, entry: Long, same: Boolean): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        val info = FolderBill.of(old)?.takeIf { it.join == BillJoin.ASK } ?: return@withLock null
+        val head = dao.entriesOnce(id).firstOrNull { it.id == info.ask && !it.gone }?.let(FolderBill::of)
+        val got = if (same && head != null) info.copy(join = BillJoin.SAME, into = info.ask, ask = 0, rule = 0, section = head.section, how = head.how, creditor = head.creditor) else info.copy(join = BillJoin.NEW, ask = 0)
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(got))))
+        old
     }
 
     /**

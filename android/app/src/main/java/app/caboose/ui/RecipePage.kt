@@ -102,15 +102,16 @@ internal fun RecipePage(
 
 /** One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount. */
 @Composable
-private fun BillRow(c: BillCase, onOpen: () -> Unit) {
+private fun BillRow(c: BillCase, hint: Boolean = true, onOpen: () -> Unit) {
     val big = bigText()
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the bill", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = c.spoken }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the bill", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = c.spoken + (if (c.compare != null) " May be the same bill. Compare." else "") }
         .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (big || c.amount.isEmpty()) {
             Text(c.name, style = T.bold, color = C.text)
             if (c.amount.isNotEmpty()) Text(c.amount, style = T.bold, color = C.text)
             CaseState(c)
             if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
+            c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(c.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
@@ -118,6 +119,7 @@ private fun BillRow(c: BillCase, onOpen: () -> Unit) {
             }
             if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
             CaseState(c)
+            c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
         }
     }
 }
@@ -134,8 +136,8 @@ private fun PayBy(payBy: String, big: Boolean) {
 
 /** The state in words, with its lamp before them. A state without a lamp has no dot. */
 @Composable
-private fun CaseState(c: BillCase) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    lampColor(c.lamp)?.let { Lamp(it, 10.dp) }
+private fun CaseState(c: BillCase) = Row(verticalAlignment = if (bigText()) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    lampColor(c.lamp)?.let { Box(Modifier.padding(top = if (bigText()) 12.dp else 0.dp)) { Lamp(it, 10.dp) } }
     Text(c.state, style = T.body, color = C.text)
 }
 
@@ -167,6 +169,13 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
             scope.launch { if (snack.offerUndo(ctx, "Moved to ${BillSections.heading(key)}")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } }
         }
     }
+    fun join(same: Boolean) {
+        FolderDesk.word(ctx, f.id) { w ->
+            val old = w.joinBill(f.id, c.id, same) ?: return@word
+            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch { if (snack.offerUndo(ctx, if (same) "Joined to the bill" else "Kept apart")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } }
+        }
+    }
     fun notPaid() { val done = step?.let { BillCases.paidBy(state, it) } ?: return; FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done.id)) } }
     FullScreenDialog(C.bg, onBack) {
         Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Column(Modifier.fillMaxSize()) {
@@ -182,12 +191,15 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
                     }
                     CaseLine("State") { CaseState(c) }
+                    if (c.again.isNotEmpty()) Text(c.again, style = T.body, color = C.text)
+                    if (c.sums.isNotEmpty()) CaseLine("Check the amount") { Text(glue(c.sums), style = T.bold, color = C.text) }
                     BillVisit.line(c.info, today)?.let { line -> CaseLine("Visit") { Text(line, style = T.body, color = C.text) } }
                     CaseLine("Section") {
                         Text(BillSections.heading(c.section), style = T.body, color = C.text)
                         if (c.how == BillSections.UNSURE) Text("Section not sure. Move it if it is wrong.", style = T.small, color = C.text2)
                     }
                 } }
+                c.compare?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
                 if (!closed) {
                     OutlineButton(if (moving) "Keep it here" else "Move to another section", Modifier.fillMaxWidth()) { moving = !moving }
                     if (moving) Part("Move to") {
@@ -217,6 +229,18 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         Text("Unlock to open the paper", style = T.bold, color = C.text)
                         Text("Papers of a medical bill are kept as safe as Your health.", style = T.small, color = C.text2)
                     }
+                } else if (c.papers.size > 1) Part("Steps") {
+                    c.papers.forEachIndexed { i, p ->
+                        val m = state.mails.firstOrNull { it.id == p.mail && it.isPaper } ?: return@forEachIndexed
+                        if (i > 0) Rule()
+                        Row(Modifier.opens("open the ${p.label} paper") { onPaper(m.id) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(p.label, style = T.bold, color = C.text)
+                                Text(listOfNotNull(p.day?.let { FolderBill.day(it, today) }, listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString(" ").takeIf { it.isNotEmpty() }).joinToString(", "), style = T.small, color = C.text2)
+                            }
+                            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+                        }
+                    }
                 } else if (paper != null) Part("Steps") {
                     Row(Modifier.opens("open its paper") { onPaper(paper.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -239,6 +263,36 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
         }
     }
 }
+
+/** Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other. */
+@Composable
+private fun CompareView(cmp: Compare, today: LocalDate, answer: (Boolean) -> Unit) {
+    val big = bigText()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Is this the same bill?", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+        if (cmp.why.isNotEmpty()) Text(glue(cmp.why), style = T.body, color = C.text)
+        if (big) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { CompareSide("Earlier", cmp.there, today); CompareSide("This paper", cmp.here, today) }
+        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { CompareSide("Earlier", cmp.there, today) }; Box(Modifier.weight(1f)) { CompareSide("This paper", cmp.here, today) } }
+        ButtonPair {
+            PrimaryButton("Same bill", spoken = "These papers are the same bill") { answer(true) }
+            OutlineButton("Not the same", spoken = "These papers are not the same bill") { answer(false) }
+        }
+    }
+}
+
+@Composable
+private fun CompareSide(title: String, p: CasePaper, today: LocalDate) = Panel { Column(Modifier.fillMaxWidth().padding(14.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(title, style = T.small, color = C.text2)
+    Text(p.label + (p.day?.let { ", " + FolderBill.day(it, today).replace(' ', '\u00A0') } ?: ""), style = T.bold, color = C.text)
+    val amount = listOf(p.info.amount, p.info.currency).filter(String::isNotEmpty).joinToString("\u00A0")
+    if (amount.isNotEmpty()) Text(amount, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+    p.info.number.takeIf { it.isNotEmpty() }?.let { Text("Number $it", style = T.body, color = C.text) }
+    p.info.lines.forEach { l -> Text("${l.label.replaceFirstChar(Char::uppercase)} ${glue(l.amount)}", style = T.body, color = C.text) }
+    p.info.due.takeIf { it.isNotEmpty() }?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull()?.let { Text("Pay by " + FolderBill.day(it, today).replace(' ', '\u00A0'), style = T.body, color = C.text) } }
+} }
+
+/** Keeps a number with its currency and a sum's plus with the number before it, so that a line never breaks inside them. */
+private fun glue(s: String) = s.replace(Regex("(\\d) (EUR|USD|GBP|CHF)\\b"), "$1\u00A0$2").replace(" + ", "\u00A0+ ")
 
 @Composable
 private fun CaseLine(label: String, value: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -264,10 +318,15 @@ private fun MonthPage(m: BillTotals.Month, onOpen: (Long) -> Unit, onBack: () ->
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text(BillTotals.body(m).orEmpty(), style = T.body, color = C.text)
             for ((title, cases) in listOf("To pay" to m.open, "Paid" to m.paid)) {
-                val counted = cases.filter { c -> m.check.none { it.id == c.id } }
+                val counted = cases.filter { c -> m.check.none { it.id == c.id } && m.waiting.none { it.id == c.id } }
                 if (counted.isNotEmpty()) Part(title) { counted.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { onOpen(c.id) } } }
             }
-            if (m.check.isNotEmpty()) Part("Not counted: check the amount") { m.check.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { onOpen(c.id) } } }
+            if (m.check.isNotEmpty() || m.waiting.isNotEmpty()) Part(if (m.waiting.isEmpty()) "Not counted: check the amount" else "Not counted") {
+                (m.check.map { it to false } + m.waiting.map { it to true }).forEachIndexed { i, (c, waits) ->
+                    if (i > 0) Rule()
+                    Column { BillRow(c, hint = !waits) { onOpen(c.id) }; if (waits) Text(BillTotals.WAITING, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), style = T.body, color = C.text) }
+                }
+            }
         }
     } }
 }

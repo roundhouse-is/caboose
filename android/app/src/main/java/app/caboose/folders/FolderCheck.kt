@@ -33,6 +33,7 @@ object FolderCheck {
             "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, said)
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
+            BillJoin.KIND -> if (e.label in BillJoin.AMOUNTS) amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true else if (e.label in BillJoin.NUMBERS) has(e.quote, e.value) else e.quote.contains(e.value, ignoreCase = true)
             "money" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
             else -> true
         }
