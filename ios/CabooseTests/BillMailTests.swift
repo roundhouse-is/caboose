@@ -1,0 +1,181 @@
+import Foundation
+import Testing
+@testable import Caboose
+
+/// Shared vectors for bill mail triage, paid receipts, wording, and re-ask drafts (bills-mail.json).
+@MainActor struct BillMailTests {
+    private func doc() throws -> JSON { try vectors("bills-mail") }
+    private func s(_ m: JSON, _ k: String) -> String { m[k]?.text ?? "" }
+    private func b(_ m: JSON, _ k: String) -> Bool { m[k]?.flag ?? false }
+    private func n(_ m: JSON, _ k: String) -> Int { m[k]?.count ?? 0 }
+
+    private func caseFrom(_ o: JSON) -> BillCase {
+        let info = FolderBill.Info(
+            payee: s(o, "payee"),
+            amount: s(o, "amount"),
+            currency: s(o, "currency"),
+            reference: s(o, "reference"),
+            number: s(o, "number")
+        )
+        return BillCases.case(n(o, "id"), info, paid: b(o, "open") ? nil : Day("2026-12-10"), today: Day("2026-12-19")!, open: b(o, "open"))
+    }
+
+    @Test func sinceDateMatchesVectors() throws {
+        for o in try doc()["since"]?.items ?? [] {
+            let today = try #require(Day(s(o, "today")))
+            let got = BillMail.sinceDate(today: today, months: n(o, "months")).iso
+            #expect(got == s(o, "expect"), "\(s(o, "id"))")
+        }
+    }
+
+    @Test func triageMatchesVectors() throws {
+        for o in try doc()["triage"]?.items ?? [] {
+            let odds: [String: Double]?
+            if let fields = o["odds"]?.fields {
+                odds = Dictionary(uniqueKeysWithValues: fields.compactMap { f in f.value.double.map { (f.key, $0) } })
+            } else {
+                odds = nil
+            }
+            let want = o["expect"]?.text
+            #expect(BillMail.triage(odds) == want, "\(s(o, "id"))")
+        }
+    }
+
+    @Test func cleanWhoNeverShowsEmailAddress() throws {
+        for o in try doc()["cleanWho"]?.items ?? [] {
+            #expect(BillMail.cleanWho(s(o, "raw"), fallback: s(o, "fallback")) == s(o, "expect"), "\(s(o, "id"))")
+        }
+    }
+
+    @Test func paidReadMatchesVectors() throws {
+        let zone = TimeZone(identifier: "UTC")!
+        let fmt = ISO8601DateFormatter()
+        for o in try doc()["paidRead"]?.items ?? [] {
+            let mo = try #require(o["mail"])
+            let at = fmt.date(from: s(mo, "at")) ?? .now
+            var mail = FolderMail()
+            mail.id = n(mo, "id")
+            mail.box = b(mo, "isPaper") ? 0 : 1
+            mail.uid = 1
+            mail.sender = s(mo, "sender")
+            mail.name = s(mo, "senderName")
+            mail.subject = "Mail"
+            mail.at = at
+            mail.text = s(mo, "text")
+            mail.own = b(mo, "own")
+            mail.failed = b(mo, "failed")
+            mail.paper = b(mo, "isPaper") ? .mail : nil
+            let entries: [FolderEntry] = (o["entries"]?.items ?? []).map { eo in
+                var e = FolderEntry(kind: .bill, label: s(eo, "label"), words: "", quote: s(eo, "quote"), mail: mail.id, at: at)
+                e.value = s(eo, "value")
+                let d = s(eo, "doubt")
+                if d == "compare" { e.doubt = .compare }
+                return e
+            }
+            let got = BillMail.readPaid(entries, mail: mail, zone: zone)
+            if let want = o["expect"], want.fields != nil {
+                let g = try #require(got, "\(s(o, "id"))")
+                #expect(g.how == s(want, "how"))
+                #expect(g.who == s(want, "who"))
+                #expect(g.amount == s(want, "amount"))
+                #expect(g.currency == s(want, "currency"))
+                #expect(g.number == s(want, "number"))
+                #expect(g.day == s(want, "day"))
+                #expect(g.title == s(want, "title"))
+            } else {
+                #expect(got == nil, "\(s(o, "id"))")
+            }
+        }
+    }
+
+    @Test func paidMatchMatchesVectors() throws {
+        for o in try doc()["paidMatch"]?.items ?? [] {
+            let ro = try #require(o["read"])
+            let read = BillMail.PaidRead(how: s(ro, "how"), who: s(ro, "who"), amount: s(ro, "amount"), currency: s(ro, "currency"), number: s(ro, "number"), day: s(ro, "day"), title: s(ro, "title"), quote: "", mailId: n(ro, "mailId"))
+            let cases = (o["cases"]?.items ?? []).map(caseFrom)
+            let want = o["expect"]?.count
+            #expect(BillMail.matchPaid(read, cases: cases) == want, "\(s(o, "id"))")
+        }
+    }
+
+    @Test func paidWordsMatchVectors() throws {
+        for o in try doc()["paidWords"]?.items ?? [] {
+            let dayStr = o["day"]?.text
+            let day = dayStr.flatMap(Day.init)
+            let proof = BillMail.PaidProof(how: s(o, "how"), who: s(o, "who"), day: dayStr ?? "", title: s(o, "title"))
+            let today = try #require(Day(s(o, "today")))
+            let got = BillMail.paidWords(proof, paid: day, today: today, caseName: s(o, "caseName"))
+            #expect(got == s(o, "expect"), "\(s(o, "id"))")
+            #expect(!got.contains("@"), "\(s(o, "id")) leaked @: \(got)")
+        }
+    }
+
+    @Test func againWordsMatchVectors() throws {
+        for o in try doc()["againWords"]?.items ?? [] {
+            let day = try #require(Day(s(o, "day")))
+            let proof = BillMail.PaidProof(how: s(o, "how"), day: s(o, "day"))
+            let today = try #require(Day(s(o, "today")))
+            #expect(BillMail.againWords(s(o, "caseName"), proof: proof, paid: day, today: today) == s(o, "expect"), "\(s(o, "id"))")
+        }
+    }
+
+    @Test func againMailDraftMatchesVectors() throws {
+        for o in try doc()["againMail"]?.items ?? [] {
+            let info = FolderBill.Info(payee: s(o, "payee"), amount: s(o, "amount"), currency: s(o, "currency"), reference: s(o, "reference"), number: s(o, "number"))
+            let paid = try #require(Day(s(o, "paidDay")))
+            let today = try #require(Day(s(o, "today")))
+            let c = BillCases.case(1, info, paid: paid, today: today)
+            let proof = BillMail.PaidProof(how: BillMail.howYou, day: s(o, "paidDay"))
+            let draft = BillMail.paidDraft(c, proof: proof, paid: paid, replyTo: s(o, "replyTo"), today: today)
+            #expect(draft.to == s(o, "replyTo"))
+            #expect(draft.subject == s(o, "expectSubject"))
+            for part in o["expectContains"]?.items ?? [] {
+                let p = part.text ?? ""
+                #expect(draft.body.contains(p), "\(s(o, "id")) missing \(p) in \(draft.body)")
+            }
+        }
+    }
+
+    @Test func stepMailSourceNeverExposesEmail() {
+        var withName = FolderMail(); withName.sender = "billing@stromwerk.example"; withName.name = "Stromwerk Beispiel"
+        var withEmail = FolderMail(); withEmail.sender = "billing@stromwerk.example"; withEmail.name = "billing@stromwerk.example"
+        #expect(BillMail.stepMailSource(withName) == "Mail from Stromwerk Beispiel")
+        #expect(BillMail.stepMailSource(withEmail) == "Mail")
+        #expect(!BillMail.stepMailSource(withEmail).contains("@"))
+    }
+
+    @Test func mailFactsStateOmitsRawEmailAddress() {
+        let s1 = BillMail.state(.init(senderName: "Stromwerk Beispiel", subject: "Invoice", files: ["inv.pdf"], snippet: "Amount 84.00 EUR"))
+        #expect(s1["sender"]?.text == "Stromwerk Beispiel")
+        let s2 = BillMail.state(.init(senderName: "billing@stromwerk.example", subject: "Invoice", files: [], snippet: "Amount 84.00 EUR"))
+        let sender = s2["sender"]?.text ?? ""
+        #expect(sender == "stromwerk.example")
+        #expect(!sender.contains(where: { $0 == "@" }))
+    }
+
+    @Test func mailLineMatchesVectors() throws {
+        for o in try doc()["mailLine"]?.items ?? [] {
+            let today = try #require(Day(s(o, "today")))
+            var mail = FolderMail()
+            mail.id = 7; mail.box = 1; mail.uid = 1; mail.sender = "billing@stromwerk.example"; mail.subject = "Mail"
+            mail.text = "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue 31.12.2026"
+            mail.failed = b(o, "failed")
+            var entries: [FolderEntry] = []
+            if let bo = o["bill"], bo.fields != nil {
+                let info = FolderBill.Info(amount: s(bo, "amount"), currency: s(bo, "currency"), due: s(bo, "due"), kind: s(bo, "kind"))
+                var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "", mail: mail.id, at: .now)
+                if s(o, "doubt") == "compare" { e.doubt = .compare }
+                e.plan = FolderBill.write(info)
+                entries.append(e)
+            }
+            if o["paidDay"] != nil {
+                let proof = BillMail.PaidProof(how: BillMail.howMail, day: s(o, "paidDay"), mail: mail.id)
+                var e = FolderEntry(kind: .event, label: FolderEntry.done, words: "Done: Pay", quote: "", mail: mail.id, at: .now)
+                if s(o, "doubt") == "compare" { e.doubt = .compare }
+                e.plan = BillMail.writePaid(proof)
+                entries.append(e)
+            }
+            #expect(BillMail.mailLine(mail, entries: entries, today: today) == s(o, "expect"), "\(s(o, "id"))")
+        }
+    }
+}
