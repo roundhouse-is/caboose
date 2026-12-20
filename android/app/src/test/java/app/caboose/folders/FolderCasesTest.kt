@@ -625,6 +625,8 @@ class FolderCasesTest {
 class FakeFolders : FolderDao {
     val folders = LinkedHashMap<Long, Folder>(); val mails = LinkedHashMap<Long, FolderMail>(); val entries = LinkedHashMap<Long, FolderEntry>(); private var n = 0L
     override fun shelf(): Flow<List<Folder>> = flowOf(folders.values.toList())
+    override fun shelfMails(): Flow<List<FolderMail>> = flowOf(mails.values.toList())
+    override fun shelfEntries(): Flow<List<FolderEntry>> = flowOf(entries.values.toList())
     override suspend fun keptOnce() = folders.values.filter { it.state == Folder.KEPT }
     override fun flow(id: Long): Flow<Folder?> = flowOf(folders[id])
     override suspend fun one(id: Long) = folders[id]

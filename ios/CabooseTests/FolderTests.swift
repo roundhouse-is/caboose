@@ -431,3 +431,37 @@ import Testing
         #expect(FolderWords.checked(now - 5 * 86_400, now: now, zone: zone).hasPrefix("Mail checked on 9 December at "))
     }
 }
+
+
+struct FolderShelfRulesTests {
+    private struct Doc: Decodable {
+        struct Home: Decodable { let rows: [String]; let allFolders: Int; let moreNeed: Int }
+        struct Page: Decodable { let key: String; let title: String; let rows: [String] }
+        struct Stands: Decodable { let normal: String; let short: String }
+        struct Expect: Decodable { let home: Home; let page: [Page]; let stands: [String: Stands] }
+        struct Case: Decodable { let id: String; let today: String; let folders: [ShelfFolder]; let inTurn: [String]; let big: Bool; let expect: Expect }
+        let cases: [Case]
+    }
+
+    @Test func folderShelfFollowsTheSharedCases() throws {
+        final class Here {}
+        let url = try #require(Bundle(for: Here.self).url(forResource: "folder-shelf", withExtension: "json"))
+        let doc = try JSONDecoder().decode(Doc.self, from: Data(contentsOf: url))
+        for c in doc.cases {
+            let home = FolderShelfRules.home(c.folders, today: c.today, big: c.big, inTurn: Set(c.inTurn))
+            #expect(home.rows.map(\.id) == c.expect.home.rows, "\(c.id): home rows")
+            #expect(home.allFolders == c.expect.home.allFolders, "\(c.id): all folders")
+            #expect(home.moreNeed == c.expect.home.moreNeed, "\(c.id): more need")
+            let page = FolderShelfRules.page(c.folders, today: c.today)
+            #expect(page.map(\.key) == c.expect.page.map(\.key), "\(c.id): page keys")
+            #expect(page.map(\.title) == c.expect.page.map(\.title), "\(c.id): page titles")
+            #expect(page.map { $0.rows.map(\.id) } == c.expect.page.map(\.rows), "\(c.id): page rows")
+            for f in c.folders {
+                if let e = c.expect.stands[f.id] {
+                    #expect(FolderShelfRules.stands(f, today: c.today, short: false) == e.normal, "\(c.id): \(f.id) normal")
+                    #expect(FolderShelfRules.stands(f, today: c.today, short: true) == e.short, "\(c.id): \(f.id) short")
+                }
+            }
+        }
+    }
+}

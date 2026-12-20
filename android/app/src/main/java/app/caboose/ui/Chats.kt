@@ -305,7 +305,7 @@ fun ChatsScreen(
         subtitle = answerText[c.id].orEmpty(),
         folderName = folderNames[c.id].orEmpty(),
         writing = c.id in writingIds,
-        unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id]),
+        unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor),
         marked = c.id == markedId,
         match = match,
         query = q.trim(),
@@ -395,7 +395,7 @@ fun ChatsScreen(
                         WayRow("Files", if (entries.isEmpty()) "None yet" else "${entries.size} kept", onOpenFiles)
                     }
                 }
-                item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(Modifier.padding(bottom = 8.dp), snack) }
+                item("folders") { if (convs.isNotEmpty() || tempActive || folders.isNotEmpty()) FolderShelf(home = true, modifier = Modifier.padding(bottom = 8.dp), snack = snack) }
                 if (tempActive) item("temp") {
                     Box(Modifier.padding(bottom = 8.dp)) {
                         TemporaryChatRow(
@@ -417,7 +417,7 @@ fun ChatsScreen(
                             subtitle = answerText[c.id].orEmpty(),
                             folderName = folderNames[c.id].orEmpty(),
                             writing = c.id in writingIds,
-                            unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id]),
+                            unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor),
                             marked = c.id == markedId,
                             focus = if (c.id == markedId) markedFocus else null,
                             onOpen = { chat.open(c.id); onOpenChat(c.id) },
@@ -498,7 +498,7 @@ fun RecentChatsSheet(
                 Display("Recent chats", 28, modifier = Modifier.padding(bottom = 8.dp))
                 recent.forEach { c ->
                     val writing = c.id in writingIds
-                    val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id])
+                    val unseen = isUnseenAnswer(answerById[c.id], s.chatSeen[c.id], s.seenFloor)
                     val open = c.id == currentId
                     val shownTitle = chatShownTitle(ctx, c)
                     val shape = RoundedCornerShape(14.dp)

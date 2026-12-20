@@ -169,7 +169,7 @@ class LargeTextUiTest {
         val id = dao.insert(Folder(name = "Your health", state = Folder.KEPT, createdAt = 10L, checkedAt = 10L, seenAt = Long.MAX_VALUE / 2))
         dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", words = "Order the repeat prescription for Ramipril", who = "person",
             due = LocalDate.now().plusDays(2).toString(), quote = "Please order by then.", source = FolderEntry.ADDED, sourceId = 0, at = 10L)))
-        narrow(height = 900.dp) { FolderShelf(Modifier.fillMaxSize()) }
+        narrow(height = 900.dp) { FolderShelf(home = true, modifier = Modifier.fillMaxSize()) }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("FOLDERS").fetchSemanticsNodes().isNotEmpty() && rule.onAllNodesWithContentDescription("Your turn", substring = true).fetchSemanticsNodes().isNotEmpty() }
         val heading = rule.onNodeWithText("FOLDERS").fetchSemanticsNode()
         assertNoMidWordBreak(layoutOfNode(heading, "FOLDERS"), "FOLDERS")

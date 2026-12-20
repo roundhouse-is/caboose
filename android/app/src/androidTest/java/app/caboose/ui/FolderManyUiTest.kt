@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.lifecycle.SavedStateHandle
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.getOrNull
@@ -15,6 +17,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.folders.*
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.data.Prefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -259,4 +264,49 @@ class FolderManyUiTest {
         page.onNodeWithText("A folder keeps one matter", substring = true).assertExists(); shot("library-empty")
         assertEquals(null, FolderDesk.start.value)
     }
+    @Test fun thirtyFoldersLeaveTheChatsOnTheFirstScreen() = runBlocking {
+        dao.clear()
+        val db = AppDb.get(ctx)
+        db.dao().let { d -> d.clearMessages(); d.clearConversations() }
+        val now = System.currentTimeMillis(); val today = LocalDate.now()
+        val ids = (1..30).map { i ->
+            val id = dao.insert(Folder(name = "Folder %02d".format(i), state = Folder.KEPT, createdAt = now - i * 60_000L, checkedAt = now, seenAt = now))
+            if (i <= 5) dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", who = "person", words = "Do $i", due = today.plusDays((12 - i).toLong()).toString(), quote = "Do it", source = FolderEntry.ADDED, sourceId = 0, at = now - i * 60_000L)))
+            id
+        }
+        db.dao().upsert(Conversation("c1", "Boiler service quote", now, now))
+        var chatVm: app.caboose.ui.ChatVm? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { chatVm = app.caboose.ui.ChatVm(ctx.applicationContext as android.app.Application, SavedStateHandle()) }
+        val scaleState = androidx.compose.runtime.mutableFloatStateOf(1f)
+        page.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scaleState.floatValue)) { CabooseTheme("light") { ChatsScreen(chatVm!!, markedId = null, onOpenChat = {}, onOpenTemporary = {}, onNewChat = {}, onDocument = {}) } }
+        }
+        for (scale in listOf(1f, 2f)) {
+            page.runOnIdle { scaleState.floatValue = scale }
+            page.waitUntil(5_000) { page.onAllNodesWithText("Boiler service quote").fetchSemanticsNodes().isNotEmpty() }
+            page.waitUntil(5_000) { page.onAllNodesWithText("All folders").fetchSemanticsNodes().isNotEmpty() }
+            page.onNodeWithText("30, 2 more need you").assertExists()
+            if (scale == 1f) {
+                val row = page.onNodeWithText("Boiler service quote").fetchSemanticsNode().boundsInRoot
+                val root = page.onRoot().fetchSemanticsNode().boundsInRoot
+                assertTrue("the first chat is in the window", row.top < root.bottom && row.bottom > root.top)
+            }
+        }
+    }
+
+    @Test fun allFoldersOpensThePageInItsOrder() = runBlocking {
+        dao.clear()
+        val now = System.currentTimeMillis(); val today = LocalDate.now()
+        (1..30).forEach { i ->
+            val id = dao.insert(Folder(name = "Folder %02d".format(i), state = Folder.KEPT, createdAt = now - i * 60_000L, checkedAt = now, seenAt = now))
+            if (i <= 5) dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", who = "person", words = "Do $i", due = today.plusDays((12 - i).toLong()).toString(), quote = "Do it", source = FolderEntry.ADDED, sourceId = 0, at = now - i * 60_000L)))
+        }
+        show("light", 1f) { FoldersPage {} }
+        page.waitUntil(5_000) { page.onAllNodesWithText("NEEDS YOU · 5", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        page.onAllNodesWithText("OPEN · 25", ignoreCase = true).assertCountEquals(1)
+        val y = { t: String -> page.onNodeWithText(t).fetchSemanticsNode().boundsInRoot.top }
+        assertTrue("needs you comes first", y("NEEDS YOU · 5") < y("OPEN · 25"))
+    }
+
 }

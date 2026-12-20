@@ -9,6 +9,7 @@ import app.caboose.documents.DocKeep
 import app.caboose.documents.DocPictures
 import app.caboose.surfaces.RunTools
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -157,8 +158,10 @@ object Backup {
         AppDb.get(ctx).runs().insertAll(RunHistory.restored(d))
         app.caboose.remind.Reminders.replace(ctx, d.reminders)
         d.servers.forEach { dao.insert(it.copy(token = ServerSecret().seal(it.token.ifBlank { tokens[it.url].orEmpty() }))) }
+        val floor = AppDb.get(ctx).dao().lastMessageId().first() ?: 0L
         Prefs.get(ctx).update {
             it.withServersFrom(d).copy(ttsVoice = d.ttsVoice, ttsSpeed = d.ttsSpeed ?: it.ttsSpeed, phoneSpeaks = d.phoneSpeaks ?: it.phoneSpeaks,
+                seenFloor = maxOf(it.seenFloor, floor),
                 theme = d.theme, instructions = d.instructions, language = d.language, toolOn = d.toolOn, toolPerm = app.caboose.calendar.CalendarAdd.askAgain(d.toolPerm),
                 searchBy = d.searchBy ?: it.searchBy, searchLogins = SearchLogin.restored(d.searchUrls, it.searchLogins), searchOff = d.searchOff,
                 suggestionsOn = d.suggestionsOn ?: it.suggestionsOn, suggestionLedger = d.suggestionLedger ?: it.suggestionLedger,

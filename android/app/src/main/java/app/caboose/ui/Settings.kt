@@ -143,7 +143,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
             ConnSnapshot.rows(ctx, ctx as? Activity, s, caps, lists, links, network, searchStatus, memStatus, memLastStatus, memCheckedAt, mailAccounts, mcpServers, mcpStatuses, emptyMap())
         }
         val (ptrText, ptrAmber) = remember(connRows) { ConnRules.settingsPointer(ConnRules.needsYouCount(connRows)) }
-        ScreenBar(only.ifEmpty { "Settings" }, leading = if (ix?.beside == true) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) }))
+        ScreenBar(only.ifEmpty { "Settings" }, calm = true, leading = if (ix?.beside == true) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) }))
         Column(Modifier.weight(1f).verticalScroll(if (only.isEmpty()) listScroll else key(only) { rememberScrollState() }).padding(horizontal = 16.dp).navigationBarsPadding().imePadding()) {
             if (ix != null && only.isEmpty()) SettingsList(ix, onPick)
             Section("Tools", ptrText, amber = ptrAmber, green = !ptrAmber, open = onConnections) {}

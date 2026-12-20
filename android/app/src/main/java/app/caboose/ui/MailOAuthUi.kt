@@ -66,7 +66,7 @@ fun MailOAuthStep(p: OAuthProvider, address: String, core: MailCore?, onBack: ()
     LaunchedEffect(status) { (status as? MailSignIn.Status.Done)?.let { onDone(it.account) } }
 
     val googleNeeded = p == OAuthProvider.Google && (!connected || MailOAuth.GOOGLE_CLIENT.isEmpty())
-    Display("Sign in with ${p.label}", 24)
+    Display("Sign in with ${p.label}", 24, caps = false)
     Text(
         if (p == OAuthProvider.Google) "Google has one permission for mail, and it covers reading and sending. Caboose still asks before it sends." +
             if (connected) "" else " For a new account this needs a client that you made in Google Cloud. If you do not have one, go back and use an app password."

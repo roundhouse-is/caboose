@@ -39,7 +39,7 @@ fun subtitles(facts: List<MsgFacts>): Map<String, String> =
     }.filterValues { it.isNotBlank() }
 
 /** An answer is unseen when it is newer than the last answer seen in that chat. */
-fun isUnseenAnswer(answerId: Long?, seenId: Long?): Boolean = answerId != null && answerId > (seenId ?: 0L)
+fun isUnseenAnswer(answerId: Long?, seenId: Long?, floor: Long = 0L): Boolean = answerId != null && answerId > maxOf(seenId ?: 0L, floor)
 
 /** The first non-blank line of an answer as a chat row shows it, without Markdown marks. */
 fun answerLine(text: String): String {

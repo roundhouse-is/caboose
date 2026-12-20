@@ -94,6 +94,15 @@ struct ChatsView: View {
             closeChats: closeChats, closeFiles: closeFiles, closeMemories: closeMemories)
         let foundGroups = Found.groups(query: words, hits: hits)
         let board = router.actionsBoard()
+        let inTurn: Set<String> = Set(board.rows.prefix(3).compactMap { row -> String? in
+            let id: UUID?
+            switch row.input.target {
+            case .folderStep(let f, _), .folderReply(let f, _), .folderDecide(let f, _), .folderSilence(let f, _), .healthMedicine(let f, _, _), .shopParcel(let f, _), .shopReturn(let f, _), .shopOrderMail(let f, _), .shopCarrierAsk(let f, _, _): id = f
+            case .letterStep(_, _, let f): id = f
+            default: id = nil
+            }
+            return id?.uuidString
+        })
         ZStack(alignment: .top) {
             ScrollViewReader { proxy in
                 List {
@@ -118,7 +127,7 @@ struct ChatsView: View {
                     if !typed.isEmpty {
                         searchSection(foundGroups, words: words)
                     } else {
-                        FolderShelf(folders: matters, searching: false, rename: { renaming = $0 }, share: { sharing = $0 })
+                        FolderShelf(folders: keptFolders, home: true, inTurn: inTurn, rename: { renaming = $0 }, share: { sharing = $0 })
                         ForEach(groups(found), id: \.0) { name, rows in
                             Section { ForEach(rows) { row($0) } } header: { PlainSectionHeader(name) }
                         }

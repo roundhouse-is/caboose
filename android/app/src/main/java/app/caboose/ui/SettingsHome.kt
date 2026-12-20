@@ -103,7 +103,7 @@ private fun LegacySection(title: String, app: AppVm, onBack: () -> Unit, onServe
 @Composable
 private fun ServerSettingsPage(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Server", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+        ScreenBar("Server", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Section("Models", modifier = Modifier.padding(top = 4.dp))
             ModelsSettings(app, onServer)
@@ -221,7 +221,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
     if (win.split) {
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(240.dp).fillMaxHeight().background(C.bg).pane("Settings")) {
-                ScreenBar("Settings", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+                ScreenBar("Settings", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     SettingsHomeList(result.top) { id -> stack.value = listOf(topPage(id)) }
                 }
@@ -238,8 +238,8 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                             page.startsWith("section:") -> page.removePrefix("section:")
                             else -> "Settings"
                         }
-                        if (page.isEmpty()) ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-                        else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+                        if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+                        else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
                         Box(Modifier.weight(1f)) { content() }
                     }
                 }
@@ -256,8 +256,8 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                 page.startsWith("section:") -> page.removePrefix("section:")
                 else -> "Settings"
             }
-            if (page.isEmpty()) ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
-            else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+            if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+            else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
             Box(Modifier.weight(1f)) { content() }
         }
     }

@@ -41,6 +41,8 @@ class ActionsMutationTest {
         var nextId = 1L
 
         override fun shelf(): Flow<List<Folder>> = flowOf(folders.values.toList())
+        override fun shelfMails(): Flow<List<FolderMail>> = flowOf(mails.values.toList())
+        override fun shelfEntries(): Flow<List<FolderEntry>> = flowOf(entries.values.toList())
         override suspend fun any(): Boolean = folders.isNotEmpty()
         override suspend fun keptOnce(): List<Folder> = folders.values.filter { it.state == Folder.KEPT }
         override suspend fun allOnce(): List<Folder> = folders.values.toList()

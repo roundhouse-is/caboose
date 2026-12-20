@@ -578,6 +578,7 @@ enum Debug {
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
     static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
     static var shellSeed: String? { env["CABOOSE_SEED_SHELL"].flatMap { $0.isEmpty ? nil : $0 } }
 
@@ -692,6 +693,34 @@ enum Debug {
         try? ctx.save()
     }
 
+    /// Invented folders for the Chats shelf and the Folders page (`CABOOSE_SEED_FOLDERS=thirty`).
+    @MainActor
+    static func seedFolders(_ app: AppModel, router: Router) {
+        guard foldersSeed == "thirty" else { return }
+        let offline = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        for f in app.store.folders { ctx.delete(f) }
+        let now = Date.now
+        let chat = Chat(title: "Boiler service quote", system: "")
+        chat.created = now; chat.changed = now; ctx.insert(chat)
+        let e = Entry(order: 0, role: .user, text: "Is 240 fair for a yearly service?")
+        ctx.insert(e); e.chat = chat
+        for i in 1...30 {
+            let f = Folder(name: String(format: "Folder %02d", i), at: now.addingTimeInterval(Double(-i * 60)))
+            f.state = .kept
+            f.checked = now
+            ctx.insert(f)
+            app.store.number(f)
+        }
+        try? ctx.save()
+    }
 
     /// Seeds invented chats, a linked folder, an unseen answer, a marked row and a kept temporary chat (`CABOOSE_SEED_NAV=chats`).
     @MainActor

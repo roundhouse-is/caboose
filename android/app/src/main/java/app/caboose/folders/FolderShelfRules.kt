@@ -1,0 +1,121 @@
+package app.caboose.folders
+
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class FolderNext(val yours: Boolean, val due: String? = null)
+
+/** One folder as the shelf and the folders page see it. */
+data class FolderItem(
+    val id: String,
+    val name: String,
+    val state: String = "kept",
+    val locked: Boolean = false,
+    val order: Boolean = false,
+    val next: FolderNext? = null,
+    val activity: Long = 0,
+    val newMails: Int = 0,
+    val newMailAt: Long = 0,
+    val stepAt: Long = 0,
+    val lastMail: String? = null,
+    val busy: Boolean = false,
+    val stopped: Boolean = false,
+)
+
+data class FolderHome(val rows: List<FolderItem>, val allFolders: Int, val moreNeed: Int)
+data class FolderGroup(val key: String, val title: String, val rows: List<FolderItem>)
+
+/** Which folders show on Chats and how the Folders page groups them. The same rule on both phones. */
+object FolderShelfRules {
+    private fun open(f: FolderItem) = f.state != "closed" && !f.order
+
+    /** 1..6 for a folder that needs the person, null for one that does not. */
+    fun rank(f: FolderItem, today: String): Int? {
+        if (!open(f) || f.locked) return null
+        val n = f.next
+        if (n != null) {
+            val due = n.due
+            val passed = due != null && LocalDate.parse(due).isBefore(LocalDate.parse(today))
+            if (n.yours) return when {
+                due != null && passed -> 1
+                due != null -> 2
+                else -> 3
+            }
+            if (!n.yours && due != null && passed) return 4
+        }
+        if (f.newMails > 0) return 5
+        if (f.stopped && !f.busy) return 6
+        return null
+    }
+
+    private fun needsOrder(today: String): Comparator<FolderItem> = Comparator { a, b ->
+        val ra = rank(a, today) ?: 99
+        val rb = rank(b, today) ?: 99
+        if (ra != rb) return@Comparator ra - rb
+        val by: Int = when (ra) {
+            1, 2, 4 -> (a.next?.due.orEmpty()).compareTo(b.next?.due.orEmpty())
+            3 -> a.stepAt.compareTo(b.stepAt)
+            5 -> b.newMailAt.compareTo(a.newMailAt)
+            else -> b.activity.compareTo(a.activity)
+        }
+        if (by != 0) by else a.id.compareTo(b.id)
+    }
+
+    private fun newest(a: FolderItem, b: FolderItem) = if (a.activity != b.activity) b.activity.compareTo(a.activity) else a.id.compareTo(b.id)
+
+    fun home(folders: List<FolderItem>, today: String, big: Boolean, inTurn: Set<String> = emptySet()): FolderHome {
+        val usable = folders.filter { !it.order }
+        val opens = usable.filter { open(it) }
+        val closed = usable.filter { it.state == "closed" }
+        val needs = opens.filter { rank(it, today) != null }.sortedWith(needsOrder(today))
+        val rest = opens.filter { rank(it, today) == null }.sortedWith(::newest)
+        val ordered = needs + rest
+        val cap = if (big) 2 else 3
+        val selected = if (opens.size <= cap + 1 && closed.isEmpty()) ordered else ordered.take(cap)
+        val drawn = selected.filter { it.id !in inTurn }
+        val total = usable.size
+        val all = if (total > drawn.size) total else 0
+        val more = opens.filter { o -> rank(o, today) != null && selected.none { it.id == o.id } && o.id !in inTurn }.size
+        return FolderHome(drawn, all, more)
+    }
+
+    fun page(folders: List<FolderItem>, today: String): List<FolderGroup> {
+        val usable = folders.filter { !it.order }
+        val opens = usable.filter { open(it) }
+        val needs = opens.filter { rank(it, today) != null }.sortedWith(needsOrder(today))
+        val rest = opens.filter { rank(it, today) == null }.sortedWith(::newest)
+        val closed = usable.filter { it.state == "closed" }.sortedWith(::newest)
+        return listOfNotNull(
+            needs.takeIf { it.isNotEmpty() }?.let { FolderGroup("needs", "Needs you \u00b7 ${it.size}", it) },
+            rest.takeIf { it.isNotEmpty() }?.let { FolderGroup("open", "Open \u00b7 ${it.size}", it) },
+            closed.takeIf { it.isNotEmpty() }?.let { FolderGroup("closed", "Closed \u00b7 ${it.size}", it) },
+        )
+    }
+
+    private fun date(s: String): LocalDate = LocalDate.parse(s)
+    private fun label(d: LocalDate, today: LocalDate, short: Boolean, weekday: Boolean): String {
+        val pattern = (if (weekday) (if (short) "EEE d MMM" else "EEEE d MMMM") else "d MMMM") + if (d.year != today.year) " yyyy" else ""
+        return d.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
+    }
+
+    /** Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text. */
+    fun stands(f: FolderItem, today: String, short: Boolean): String {
+        if (f.locked) return ""
+        if (f.state == "closed") return "Closed folder"
+        val now = date(today)
+        val n = f.next
+        if (n != null) {
+            val whose = if (n.yours) "Your turn" else "Their turn"
+            val due = n.due
+            if (due != null) {
+                val d = date(due)
+                return whose + (if (d.isBefore(now)) ", was due " else ", by ") + label(d, now, short, weekday = true)
+            }
+            return whose
+        }
+        val lm = f.lastMail
+        if (!lm.isNullOrBlank()) return "Last mail " + label(date(lm), now, short = false, weekday = false)
+        return ""
+    }
+}

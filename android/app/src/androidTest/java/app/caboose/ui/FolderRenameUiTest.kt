@@ -56,7 +56,7 @@ class FolderRenameUiTest {
         CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { CabooseTheme(theme) {
             val snack = remember { SnackbarHostState() }
             Box(Modifier.fillMaxSize().background(C.bg)) {
-                FolderShelf(Modifier.padding(16.dp), snack)
+                FolderShelf(home = true, modifier = Modifier.padding(16.dp), snack = snack)
                 PassingMessage(snack, Modifier.align(Alignment.BottomCenter))
             }
         } }

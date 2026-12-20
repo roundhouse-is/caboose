@@ -51,7 +51,7 @@ fun MemoryPage(onBack: () -> Unit, onBackup: () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(C.bg)) {
         Column(Modifier.fillMaxSize()) {
-            ScreenBar("Memory", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+            ScreenBar("Memory", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Section("Remembered \u00b7 ${mems.size}", modifier = Modifier.padding(top = 6.dp))
                 if (big) {

@@ -179,6 +179,8 @@ data class Settings(
     val privateBrowser: Boolean = false,
     /** The newest assistant message seen in each saved chat. Not in a backup. */
     val chatSeen: Map<String, Long> = emptyMap(),
+    /** Every message at or below this id counts as seen, so a new install or restore starts without dots. Not in a backup. */
+    val seenFloor: Long = 0,
     /** When each saved chat was last opened, for Recent chats. Not in a backup. */
     val chatUsed: Map<String, Long> = emptyMap(),
     /** The last day a deal notice went out, so there is at most one a day. */
@@ -346,6 +348,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         askedPerms = sp.getStringSet("askedPerms", emptySet()).orEmpty().toSet(),
         privateBrowser = sp.getBoolean("privateBrowser", false),
         chatSeen = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatSeen", "").orEmpty()) }.getOrDefault(emptyMap()),
+        seenFloor = sp.getLong("seenFloor", 0),
         chatUsed = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("chatUsed", "").orEmpty()) }.getOrDefault(emptyMap()),
         shopNoticeDay = sp.getString("shopNoticeDay", "") ?: "",
         rxApp = sp.getString("rxApp", "") ?: "",
@@ -362,7 +365,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putStringSet("askedPerms", n.askedPerms)
             .putBoolean("privateBrowser", n.privateBrowser)
             .putBoolean("suggestionsOn", n.suggestionsOn).putString("suggestionLedger", Json.encodeToString(n.suggestionLedger))
-            .putString("chatSeen", Json.encodeToString(n.chatSeen)).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
+            .putString("chatSeen", Json.encodeToString(n.chatSeen)).putLong("seenFloor", n.seenFloor).putString("chatUsed", Json.encodeToString(n.chatUsed)).putString("shopNoticeDay", n.shopNoticeDay)
             .putString("rxApp", n.rxApp).putString("rxAppName", n.rxAppName)
             .putString("bringServer", n.bringServer)
             .putString("ttsVoice", n.ttsVoice).putFloat("ttsSpeed", n.ttsSpeed).putString("theme", n.theme)

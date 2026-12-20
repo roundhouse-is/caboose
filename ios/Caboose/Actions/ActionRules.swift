@@ -268,6 +268,7 @@ nonisolated enum ActionRules {
         if item.kind == .run { return "Timetable" }
         if item.fromKind == "Mail", !item.fromName.isEmpty { return "Mail from \(item.fromName)" }
         if item.fromKind == "Letter", !item.fromName.isEmpty { return "Letter from \(item.fromName)" }
+        if item.fromKind == "Folder", !item.fromName.isEmpty { return item.fromName }
         if !item.fromName.isEmpty { return "\(item.fromKind) \(item.fromName)" }
         return item.fromKind
     }

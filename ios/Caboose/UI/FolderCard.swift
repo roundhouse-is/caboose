@@ -101,10 +101,13 @@ enum FolderWords {
     static func subject(_ m: FolderMail) -> String { m.subject.isBlank ? "No subject" : m.subject }
     static func kept(_ f: Folder) -> String { (f.state == .closed ? "Closed folder" : "Folder") + (f.inside == 0 ? "" : ", \(mails(f.inside))") }
     /// Where a folder stands, in one line for the list: whose turn and by when, else the day of the last mail.
-    static func stands(_ f: Folder, _ s: FolderState) -> String {
-        if f.state == .closed { return f.kindName == Folder.tripKind && f.trip.closed ? "Closed after the trip" : "Closed folder" }
-        if let n = s.next { return (n.yours ? "Your turn" : "Their turn") + (n.by.map { ", by \($0.full)" } ?? "") }
-        return s.inside.max { $0.at < $1.at }.map { "Last mail \(day($0.at))" } ?? "Folder"
+    static func stands(_ f: Folder, _ s: FolderState, today: Day = Day(.now, .current), short: Bool = false) -> String {
+        if f.state == .closed, f.kindName == Folder.tripKind, f.trip.closed { return "Closed after the trip" }
+        let n = s.next
+        let lm = s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso }
+        let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: false, order: false,
+            next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stopped: false)
+        return FolderShelfRules.stands(item, today: today.iso, short: short)
     }
     static func busy(_ b: FolderDesk.Busy) -> String { !b.papers.isEmpty ? b.papers : b.looking ? "Looking for new mails" : b.of == 0 || b.done == b.of ? "Writing down where it stands" : "Read \(b.done) of \(mails(b.of))" }
 }
@@ -378,7 +381,7 @@ struct FolderRow: View {
             HStack(spacing: 14) {
                 // In large text the words need the line.
                 if !type.isAccessibilitySize { Image(systemName: locked ? "lock.fill" : "tray.full").font(.title3).foregroundStyle(Ink.text).accessibilityHidden(true) }
-                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries)), locked: locked)
+                FolderLines(folder: folder, line: FolderWords.stands(folder, FolderState(folder.mails, folder.entries), today: Day(.now, .current), short: type.isAccessibilitySize), locked: locked)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 64).card().contentShape(.rect)
@@ -388,11 +391,21 @@ struct FolderRow: View {
 }
 private struct FolderLines: View {
     let folder: Folder, line: String, locked: Bool
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(locked ? HealthWords.lockedRow(folder.shown) : folder.shown).voice(.strong).fixedSize(horizontal: false, vertical: true)
             if !locked {
-                Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if !line.isEmpty {
+                    if type.isAccessibilitySize, let cut = line.range(of: ", ") {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(line[..<cut.upperBound])).voice(.small, Ink.soft)
+                            Text(String(line[cut.upperBound...])).voice(.small, Ink.soft)
+                        }.fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text(line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if folder.state == .kept, folder.fresh > 0 { HStack(spacing: 8) { Lamp(color: Ink.amber); Text(FolderWords.news(folder.fresh)).voice(.smallStrong).fixedSize(horizontal: false, vertical: true) } }
             }
         }
@@ -400,31 +413,56 @@ private struct FolderLines: View {
     }
 }
 
-/// The folders, above the chats, with the way to start one. When there are none, a line says what a folder is.
+/// One folder as the shared shelf rule sees it.
+@MainActor func folderItem(_ f: Folder, app: AppModel) -> ShelfFolder {
+    let s = FolderState(f.mails, f.entries)
+    let n = s.next
+    let b = app.folders.busy[f.id]
+    let fresh = FolderState.fresh(f.mails, f.seen)
+    return ShelfFolder(
+        id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept",
+        locked: app.lock.isLocked(f), order: false,
+        next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) },
+        activity: Int64(max(f.created, max(f.mails.map(\.at).max() ?? .distantPast, f.entries.map(\.at).max() ?? .distantPast)).timeIntervalSince1970),
+        newMails: fresh.count, newMailAt: Int64((fresh.map(\.at).max() ?? .distantPast).timeIntervalSince1970),
+        stepAt: Int64((n?.entry?.at ?? .distantPast).timeIntervalSince1970),
+        lastMail: s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso },
+        busy: b?.runs == true, stopped: b != nil && b?.runs != true)
+}
+
+/// The folders, above the chats, with the way to start one. The rule decides the rows and their order.
 struct FolderShelf: View {
-    /// The open ones first.
     let folders: [Folder]
-    /// Only the folders that a search found are shown, and nothing when it found none.
-    var searching = false
-    /// The sheet of a row, in the page that can show it.
+    var home = true
+    var inTurn: Set<String> = []
     var rename: (Folder) -> Void = { _ in }
     var share: (Folder) -> Void = { _ in }
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     @State private var whole = false
-    /// Closed ones come last and may be many.
-    private static let closed = 2
-    private var shown: ArraySlice<Folder> {
-        let most = folders.count { $0.state == .kept } + Self.closed
-        return folders.prefix(whole || folders.count <= most + 1 ? folders.count : most)
+    @State private var held: [String]? = nil
+
+    private var today: Day { Day(.now, .current) }
+    private func shownOrder(_ rows: [ShelfFolder]) -> [ShelfFolder] {
+        guard home else { return rows }
+        let order = held ?? rows.map(\.id)
+        return rows.sorted { a, b in
+            let x = order.firstIndex(of: a.id) ?? Int.max, y = order.firstIndex(of: b.id) ?? Int.max
+            return x < y
+        }
     }
+
     var body: some View {
+        let items = folders.map { folderItem($0, app: app) }
+        let byId = Dictionary(uniqueKeysWithValues: folders.map { ($0.id.uuidString, $0) })
         Group {
-            if !folders.isEmpty || !searching {
+            if home {
+                let rule = FolderShelfRules.home(items, today: today.iso, big: type.isAccessibilitySize, inTurn: inTurn)
                 Section {
-                    if !searching {
-                        if folders.isEmpty { Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.").voice(.body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden) }
+                    if type.isAccessibilitySize { homeHeader.listRowSeparator(.hidden) }
+                    if folders.isEmpty {
+                        Text("A folder keeps one matter, such as a repair or a trip.").voice(type.isAccessibilitySize ? .small : .body, Ink.soft).padding(.vertical, 4).plainRow().listRowSeparator(.hidden)
                         NavigationLink(value: Router.Page.newFolder) {
                             HStack(spacing: 12) {
                                 if !type.isAccessibilitySize { Image(systemName: "plus").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true) }
@@ -434,11 +472,92 @@ struct FolderShelf: View {
                         }
                         .plainRow()
                     }
-                    ForEach(shown) { row($0) }
-                    if shown.count < folders.count { Button("Show \(folders.count - shown.count) more closed") { whole = true }.buttonStyle(WordButton(color: Ink.text)).plainRow() }
-                } header: { PlainSectionHeader("Folders") }
+                    ForEach(shownOrder(rule.rows)) { item in
+                        if let f = byId[item.id] { row(f) }
+                    }
+                    if rule.allFolders > 0 {
+                        Button { router.path.append(.folders) } label: {
+                            allRow(rule.allFolders, rule.moreNeed)
+                        }
+                        .buttonStyle(.plain)
+                        .plainRow()
+                        .accessibilityLabel(allSpoken(rule.allFolders, rule.moreNeed))
+                    }
+                } header: {
+                    // At the largest text the heading is tall; pinned, it would hide the rows under it.
+                    if !type.isAccessibilitySize { homeHeader }
+                }
+                .onAppear { if held == nil { held = rule.rows.map(\.id) } }
+                .onDisappear { held = nil }
+            } else {
+                let groups = FolderShelfRules.page(items, today: today.iso)
+                ForEach(groups, id: \.key) { g in
+                    Section {
+                        let rows = g.key == "closed" && !whole && g.rows.count > 3 ? Array(g.rows.prefix(2)) : g.rows
+                        ForEach(rows) { item in
+                            if let f = byId[item.id] { row(f) }
+                        }
+                        if g.key == "closed" && rows.count < g.rows.count {
+                            Button("Show \(g.rows.count - rows.count) more closed") { whole = true }
+                                .buttonStyle(WordButton(color: Ink.text)).plainRow()
+                        }
+                    } header: { PlainSectionHeader(g.title) }
+                }
             }
         }
+    }
+
+    private var homeHeader: some View {
+        Group {
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Stencil("Folders")
+                    if !folders.isEmpty { newFolder }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    Stencil("Folders")
+                    Spacer(minLength: 8)
+                    if !folders.isEmpty { newFolder }
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.ground)
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Ink.ground)
+    }
+
+    private var newFolder: some View {
+        NavigationLink(value: Router.Page.newFolder) {
+            Text("New folder").voice(.smallStrong, Ink.text).frame(minHeight: 44)
+        }.buttonStyle(.plain)
+    }
+    private func allRow(_ n: Int, _ more: Int) -> some View {
+        let value = more > 0 ? "\(n), \(more) more need\(more == 1 ? "s" : "") you" : "\(n)"
+        return Group {
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 12) {
+                        Text("All folders").voice(.strong).lineLimit(2).minimumScaleFactor(0.7)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+                    }
+                    Text(value).voice(.small, more > 0 ? Ink.amberText : Ink.soft)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    Text("All folders").voice(.strong).lineLimit(2).minimumScaleFactor(0.7)
+                    Spacer(minLength: 8)
+                    Text(value).voice(.small, more > 0 ? Ink.amberText : Ink.soft)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true)
+                }
+            }
+        }
+        .frame(minHeight: 48).contentShape(.rect)
+    }
+    private func allSpoken(_ n: Int, _ more: Int) -> String {
+        "All folders, \(n)." + (more > 0 ? " \(more) more need\(more == 1 ? "s" : "") you." : "") + " Button"
     }
     private func row(_ f: Folder) -> some View {
         let locked = app.lock.isLocked(f)
@@ -487,7 +606,7 @@ struct FolderShelf: View {
         }
     }
     private func line(_ f: Folder) -> String {
-        guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderWords.stands(f, FolderState(f.mails, f.entries)) }
+        guard f.state == .kept, let b = app.folders.busy[f.id] else { return FolderWords.stands(f, FolderState(f.mails, f.entries), today: today, short: type.isAccessibilitySize) }
         return b.runs ? FolderWords.busy(b) : "Not finished. Open it to try again."
     }
 }

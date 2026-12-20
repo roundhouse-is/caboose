@@ -242,6 +242,8 @@ class FolderCopy(val folders: List<Folder>, val mails: List<FolderMail>, val ent
 interface FolderDao {
     /** Those on the shelf, the open ones first. Shopping order pages stay inside Your shopping. */
     @Query("SELECT * FROM folders WHERE state IN ('kept', 'closed') AND id NOT IN (SELECT folderId FROM shop_pages WHERE role = 'order') ORDER BY state = 'closed', createdAt DESC") fun shelf(): Flow<List<Folder>>
+    @Query("SELECT * FROM folder_mails WHERE folderId IN (SELECT id FROM folders WHERE state IN ('kept', 'closed') AND id NOT IN (SELECT folderId FROM shop_pages WHERE role = 'order')) ORDER BY at DESC, id DESC") fun shelfMails(): Flow<List<FolderMail>>
+    @Query("SELECT * FROM folder_entries WHERE folderId IN (SELECT id FROM folders WHERE state IN ('kept', 'closed') AND id NOT IN (SELECT folderId FROM shop_pages WHERE role = 'order')) ORDER BY at DESC, id DESC") fun shelfEntries(): Flow<List<FolderEntry>>
     @Query("SELECT EXISTS(SELECT 1 FROM folders WHERE state IN ('kept', 'closed'))") suspend fun any(): Boolean
     /** The open ones. */
     @Query("SELECT * FROM folders WHERE state = 'kept'") suspend fun keptOnce(): List<Folder>

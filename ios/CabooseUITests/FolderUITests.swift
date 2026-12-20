@@ -981,7 +981,7 @@ final class FolderUITests: ScreenTest {
     }
     private func manyMails(_ end: String, connect: Bool) throws {
         try seed(connected: !connect)
-        seen("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.")
+        seen("A folder keeps one matter, such as a repair or a trip.")
         shot("chats-empty\(end)")
         gather(end, connect: connect)
         seen("Pinecrest asks if they should clean the keyboard too.")
@@ -1074,4 +1074,32 @@ final class FolderUITests: ScreenTest {
         XCTAssert(app.staticTexts["The whole mail"].waitForExistence(timeout: patience))
         XCTAssert(app.buttons["Hide the whole mail"].exists)
     }
+    private func launchFolders(_ large: Bool = false, _ theme: String = "light") {
+        app.terminate()
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_FOLDERS": "thirty", "CABOOSE_SEED_THEME": theme]
+        app.launch()
+    }
+
+    /// With 30 folders the chats stay in sight at normal text and All folders leads to the page.
+    func testThirtyFoldersLeaveTheChatsInSight() {
+        launchFolders()
+        seen("All folders")
+        let chat = button("Boiler service quote")
+        XCTAssert(chat.waitForExistence(timeout: patience), "the first chat is on the first screen")
+        XCTAssertTrue(chat.isHittable)
+        app.terminate()
+        launchFolders(true)
+        tap("All folders")
+        seen("Open")
+    }
+
+    func testAllFoldersOpensThePage() {
+        launchFolders()
+        tap("All folders")
+        seen("Open \u{00B7} 30")
+        seen("Folder 01")
+    }
+
 }

@@ -130,10 +130,19 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 /** A [Stencil] over a part of a page. A screen reader goes from one to the next. */
 @Composable fun Section(text: String, modifier: Modifier = Modifier) = Stencil(text, modifier = modifier.semantics { heading() })
 
-/** A heading and the action beside it: side by side when both fit, else the action on its own line under the heading. The heading keeps its size. */
+/** A heading and the action beside it: side by side when both fit, else the action on its own line under the heading. The heading keeps its size.
+ *  With large text the heading takes the whole line and the action stands under it, so neither word is broken. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun HeadingAction(modifier: Modifier = Modifier, heading: @Composable () -> Unit, action: (@Composable () -> Unit)? = null) {
     if (action == null) { Box(modifier) { heading() }; return }
+    if (bigText()) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Box(Modifier.fillMaxWidth()) { heading() }
+            // The action keeps its 48 dp target, and its words start where the heading starts.
+            Box(Modifier.offset(x = (-8).dp)) { action() }
+        }
+        return
+    }
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.padding(end = 8.dp)) { heading() }
         Box { action() }
@@ -153,6 +162,7 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
     spacing: Dp = 12.dp,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(2.dp),
     contentModifier: Modifier = Modifier,
+    alignTop: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier) {
@@ -172,8 +182,8 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 trailing()
             }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically) {
-                Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.size(iconSize()))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = if (alignTop) Alignment.Top else Alignment.CenterVertically) {
+                Image(rememberVectorPainter(icon), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint), modifier = Modifier.padding(top = if (alignTop) 2.dp else 0.dp).size(iconSize()))
                 Column(Modifier.weight(1f).then(contentModifier), verticalArrangement = verticalArrangement, content = content)
                 trailing()
             }
@@ -182,8 +192,8 @@ internal val Told = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
 }
 
 /** The title of a page or a sheet. */
-@Composable fun Display(text: String, size: Int, color: Color = C.text, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(text.uppercase(), style = T.display(Adaptive.headingSp(size, androidx.compose.ui.platform.LocalConfiguration.current.fontScale)), color = color, modifier = modifier.semantics { heading() }, maxLines = maxLines, textAlign = align, overflow = TextOverflow.Ellipsis)
+@Composable fun Display(text: String, size: Int, color: Color = C.text, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null, caps: Boolean = true) =
+    Text(if (caps) text.uppercase() else text, style = T.display(Adaptive.headingSp(size, androidx.compose.ui.platform.LocalConfiguration.current.fontScale)), color = color, modifier = modifier.semantics { heading() }, maxLines = maxLines, textAlign = align, overflow = TextOverflow.Ellipsis)
 
 @Composable fun Rule(thick: Boolean = false, color: Color = if (thick) C.text else C.line) =
     Box(Modifier.fillMaxWidth().height(if (thick) 2.dp else 1.dp).background(color))

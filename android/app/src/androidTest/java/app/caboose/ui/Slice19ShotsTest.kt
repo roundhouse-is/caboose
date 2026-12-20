@@ -93,6 +93,8 @@ class Slice19ShotsTest {
         }
         page.waitUntil(5_000) { page.onAllNodesWithText("All folders").fetchSemanticsNodes().isNotEmpty() }
         shot("chats-$tag")
+        page.onAllNodesWithText("New folder")[0].performScrollTo()
+        shot("chats-folders-heading-$tag")
         page.onNodeWithText("All folders").performScrollTo()
         shot("chats-all-folders-$tag")
         page.runOnIdle { screen.value = "folders" }

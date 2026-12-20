@@ -53,6 +53,17 @@ class LibraryLogicTest {
         closed = o["closed"]?.jsonPrimitive?.boolean ?: false,
     )
 
+    @Test fun noRecordBelowTheFloorIsSeen() {
+        assertFalse(isUnseenAnswer(12, null, floor = 20))
+        assertFalse(isUnseenAnswer(20, null, floor = 20))
+    }
+
+    @Test fun anAnswerAfterTheFloorIsNew() {
+        assertTrue(isUnseenAnswer(21, null, floor = 20))
+        assertTrue(isUnseenAnswer(21, 20, floor = 20))
+        assertFalse(isUnseenAnswer(19, null, floor = 20))
+    }
+
     @Test fun searchGroupsFollowTheSharedCases() {
         val doc = Json.parseToJsonElement(javaClass.getResource("/search-groups.json")!!.readText()).jsonObject
         for (el in doc.getValue("cases").jsonArray) {

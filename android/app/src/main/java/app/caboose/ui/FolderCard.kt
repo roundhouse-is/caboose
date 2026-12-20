@@ -35,6 +35,7 @@ import app.caboose.shop.ShopText
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -107,11 +108,16 @@ object FolderWords {
     fun day(ms: Long, now: Long = System.currentTimeMillis()): String = at(ms).let { it.format(if (it.year == at(now).year) short else long) }
     fun checked(ms: Long, now: Long = System.currentTimeMillis()): String = "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
     fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
-    /** Where a folder stands, in one line for Library: whose turn and by when, else the day of the last mail. */
-    fun stands(f: Folder, s: FolderState): String = when {
-        f.state == Folder.CLOSED -> if (f.kind == Folder.TRIP && TripData.of(f.trip).closed) "Closed after the trip" else "Closed folder"
-        s.next != null -> s.next.let { n -> (if (n.yours) "Your turn" else "Their turn") + (n.by?.let { ", by ${FolderState.on(it)}" } ?: "") }
-        else -> s.inside.maxByOrNull { it.at }?.let { "Last mail ${day(it.at)}" } ?: "Folder"
+    /** Where a folder stands, in one line: whose turn and by when, else the day of the last mail. */
+    fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false): String {
+        if (f.state == Folder.CLOSED && f.kind == Folder.TRIP && TripData.of(f.trip).closed) return "Closed after the trip"
+        val n = s.next
+        val item = FolderItem(
+            id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
+            next = n?.let { FolderNext(it.yours, it.by?.toString()) },
+            lastMail = s.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+        )
+        return FolderShelfRules.stands(item, today.toString(), short)
     }
 }
 
@@ -350,7 +356,8 @@ fun FolderRow(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, on
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
-    val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
+    val today = LocalDate.now(); val big = bigText()
+    val line = if (locked) "" else remember(f.state, mails, entries, today, big) { FolderWords.stands(f, FolderState(mails, entries), today, big) }
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
     DocumentCard(if (locked) HealthWords.lockedLibrary(f.shown) else f.shown, line, icon = Ic.Library, news = news) { onPage(f.id) }
 }
@@ -364,30 +371,61 @@ internal fun FolderSearchRow(f: Folder) {
     FolderRow(f, mails, entries)
 }
 
-/** The folders, on top of Library. Nothing when there are none. */
+/** The folders, on Chats or on the Folders page. The rule decides the rows and their order. */
 @Composable
-fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null) {
+fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: SnackbarHostState? = null) {
     val ctx = LocalContext.current
     val dao = remember { FolderDesk.dao(ctx) }
     val scope = rememberCoroutineScope()
     val host = snack ?: remember { SnackbarHostState() }
     val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
+    val allMails by remember { dao.shelfMails() }.collectAsStateWithLifecycle(emptyList())
+    val allEntries by remember { dao.shelfEntries() }.collectAsStateWithLifecycle(emptyList())
+    val busy by FolderDesk.busy.collectAsStateWithLifecycle(emptyMap())
     val l = all ?: return
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
+    val today = LocalDate.now()
+    val big = bigText()
+    val mailsBy = remember(allMails) { allMails.groupBy { it.folderId } }
+    val entriesBy = remember(allEntries) { allEntries.groupBy { it.folderId } }
+    val items = remember(l, mailsBy, entriesBy, busy, today) {
+        l.map { f ->
+            val mails = mailsBy[f.id].orEmpty(); val entries = entriesBy[f.id].orEmpty()
+            val state = FolderState(mails, entries)
+            val n = state.next
+            val b = busy[f.id]
+            val fresh = FolderState.fresh(mails, f.seenAt)
+            FolderItem(
+                id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
+                locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx),
+                next = n?.let { FolderNext(it.yours, it.by?.toString()) },
+                activity = maxOf(f.createdAt, mails.maxOfOrNull { it.at } ?: 0L, entries.maxOfOrNull { it.at } ?: 0L),
+                newMails = fresh.size, newMailAt = fresh.maxOfOrNull { it.at } ?: 0L,
+                stepAt = n?.entry?.at ?: 0L,
+                lastMail = state.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
+                busy = b != null && b.running, stopped = b != null && !b.running,
+            )
+        }
+    }
+    val byId = remember(l) { l.associateBy { it.id } }
+    val rule = remember(items, big, home) {
+        if (home) null else FolderShelfRules.page(items, today.toString())
+    }
+    val homeRule = remember(items, big, home) { if (home) FolderShelfRules.home(items, today.toString(), big) else null }
+    // Order holds while Chats is shown, so a row never jumps under a finger.
+    val held = remember { mutableStateOf<List<String>?>(null) }
+    val homeRows = homeRule?.let { hr ->
+        if (held.value == null) held.value = hr.rows.map { it.id }
+        val order = held.value.orEmpty()
+        hr.rows.sortedBy { r -> order.indexOf(r.id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+    }.orEmpty()
     var whole by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Folder?>(null) }
     var sharing by remember { mutableStateOf<Folder?>(null) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HeadingAction(heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
-        if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers.", style = T.body, color = C.text)
-            OutlineButton("New folder") { newFolder() }
-        } }
-        // Closed ones come last and may be many.
-        val shown = if (whole) l else l.count { it.state == Folder.KEPT }.let { open -> if (l.size > open + CLOSED + 1) l.take(open + CLOSED) else l }
-        shown.forEach { f -> key(f.id) {
-            val mails by remember { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList()); val entries by remember { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
+    @Composable fun drawRow(f: Folder) {
+        key(f.id) {
+            val mails = mailsBy[f.id].orEmpty(); val entries = entriesBy[f.id].orEmpty()
             val menu = remember { mutableStateOf(false) }
             val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
             fun deleteNow() = scope.launch {
@@ -407,8 +445,41 @@ fun FolderShelf(modifier: Modifier = Modifier, snack: SnackbarHostState? = null)
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )
             FolderShelfRow(f, mails, entries, actions, { renaming = f }, menu)
-        } }
-        if (shown.size < l.size) TextAction("Show ${l.size - shown.size} more closed", C.text) { whole = true }
+        }
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (home) {
+            HeadingAction(heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
+            if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("A folder keeps one matter, such as a repair or a trip.", style = T.body, color = C.text)
+                OutlineButton("New folder") { newFolder() }
+            } }
+            homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
+            if ((homeRule?.allFolders ?: 0) > 0) {
+                val n = homeRule!!.allFolders; val more = homeRule.moreNeed
+                val value = if (more > 0) "$n, $more more need${if (more == 1) "s" else ""} you" else "$n"
+                val spoken = "All folders, $n." + (if (more > 0) " $more more need${if (more == 1) "s" else ""} you." else "") + " Button"
+                val big = bigText()
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape)
+                    .clickable(role = Role.Button) { Links.wanted.value = Place.Folders }
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    if (big) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("All folders", style = T.bold, color = C.text)
+                        Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("All folders", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                        Text(value, style = if (more > 0) T.bold else T.small, color = if (more > 0) C.amberText else C.text2)
+                    }
+                }
+            }
+        } else {
+            rule.orEmpty().forEach { g -> key(g.key) {
+                Section(g.title, modifier = Modifier.padding(top = if (g.key == "needs") 4.dp else 12.dp, bottom = 4.dp))
+                val rows = if (g.key == "closed" && !whole && g.rows.size > 2 + 1) g.rows.take(2) else g.rows
+                rows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
+                if (g.key == "closed" && rows.size < g.rows.size) TextAction("Show ${g.rows.size - rows.size} more closed", C.text) { whole = true }
+            } }
+        }
     }
     renaming?.let { f -> RenameFolderSheet(f, onClose = { renaming = null }) { said, old ->
         renaming = null
@@ -429,7 +500,8 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
     val lockRevision = AppLock.revision
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
-    val line = if (locked) "" else remember(f.state, mails, entries) { FolderWords.stands(f, FolderState(mails, entries)) }
+    val today = LocalDate.now(); val big = bigText()
+    val line = if (locked) "" else remember(f.state, mails, entries, today, big) { FolderWords.stands(f, FolderState(mails, entries), today, big) }
     val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
     val spoken = if (locked) title else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
@@ -442,9 +514,15 @@ private fun FolderShelfRow(f: Folder, mails: List<FolderMail>, entries: List<Fol
                     else listOf(CustomAccessibilityAction("Rename") { onRename(); true }, CustomAccessibilityAction("More") { menu.value = true; true })
             }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // The description above says all three, so they are not read a second time.
-            IconListRow(Ic.Library, Modifier.fillMaxWidth(), tint = C.text, trailingReserve = 0.dp, spacing = 12.dp, contentModifier = Modifier.clearAndSetSemantics {}) {
+            IconListRow(Ic.Library, Modifier.fillMaxWidth(), tint = C.text, trailingReserve = 0.dp, spacing = 12.dp, alignTop = true, contentModifier = Modifier.clearAndSetSemantics {}) {
                 Text(title, style = T.bold, color = C.text)
-                if (line.isNotBlank()) Text(line, style = T.small, color = C.text2)
+                if (line.isNotBlank()) {
+                    val cut = if (big) line.indexOf(", ") else -1
+                    if (cut > 0) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(line.substring(0, cut + 1), style = T.small, color = C.text2)
+                        Text(line.substring(cut + 2), style = T.small, color = C.text2)
+                    } else Text(line, style = T.small, color = C.text2)
+                }
                 if (news.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Lamp(C.accent); Text(news, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text) }
             }
         }

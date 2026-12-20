@@ -351,7 +351,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         val scroll = rememberScrollState()
-        ScreenBar("Add a service", leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
+        ScreenBar("Add a service", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onClose) })
         Column(Modifier.weight(1f).imePadding().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = stage) {
                 AddStage.Form -> {
@@ -387,7 +387,7 @@ fun AddServerScreen(registry: ToolRegistry, model: ConnModel, onClose: () -> Uni
                 }
                 is AddStage.Working -> TaskLine(st.line)
                 is AddStage.Confirm -> {
-                    Display("Sign in to ${st.server.name}", 24)
+                    Display("Sign in to ${st.server.name}", 24, caps = false)
                     Text("${st.server.name} asks you to sign in.", style = T.body, color = C.text, modifier = Told)
                     Text("Address: ${ConnectionsLogic.host(st.server.url)}. You sign in on its own page in your browser. Caboose never sees your password, and the sign-in stays on this phone.", style = T.small, color = C.text2)
                     PrimaryButton("Continue to sign in", Modifier.fillMaxWidth()) { scope.launch { signIn(st.server) } }
@@ -432,7 +432,7 @@ fun ServerDetailScreen(
     val all = ToolLevels.uniform(settings, names, server.permission)
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(server.name, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+        ScreenBar(server.name, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             CabooseSwitch(server.enabled, "${server.name} on") { on -> onChange(server.copy(enabled = on)) }
             Spacer(Modifier.width(8.dp))
         }

@@ -170,7 +170,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         pane == "search" -> ({
             BackHandler(enabled = !win.split, onBack = closePane)
             Column(Modifier.fillMaxSize().background(C.bg)) {
-                ScreenBar(searchTitle, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
+                ScreenBar(searchTitle, calm = true, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Web search", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SearchSettings(app.prefs, s, initialDetail = if (searchDetail.isNotBlank()) SearchKind.of(searchDetail) else null, initialSpike = searchSpike) { searchTitle = it }
                 }
@@ -179,7 +179,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
         pane == "mem" -> ({
             BackHandler(enabled = !win.split, onBack = closePane)
             Column(Modifier.fillMaxSize().background(C.bg)) {
-                ScreenBar("Nowledge Mem", leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Nowledge Mem", onClick = closePane) }
+                ScreenBar("Nowledge Mem", calm = true, leading = if (win.split) null else ({ IconBtn(Ic.Back, "Back", onClick = closePane) })) { if (win.split) IconBtn(Ic.Close, "Close Nowledge Mem", onClick = closePane) }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MemSection(app.prefs, s)
                 }
@@ -245,7 +245,7 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
     }) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(pageTitle, leading = if (onBack != null && !win.split) ({ IconBtn(Ic.Back, "Back", onClick = onBack) }) else null)
+        ScreenBar(pageTitle, calm = true, leading = if (onBack != null && !win.split) ({ IconBtn(Ic.Back, "Back", onClick = onBack) }) else null)
         Column(Modifier.weight(1f).verticalScroll(listScroll).padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (part != "may-do") ConnectionsHeading(needsYou, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
             else {

@@ -31,7 +31,7 @@ How people use a folder like this: they open it when a mail came, when they have
 
 ## Starting a folder
 
-One way in, used everywhere: **New folder**. It stands in Library above the folders, and in place of them when there are none, with one line that says what a folder is: "A folder keeps one matter, such as a repair or a trip, up to date from your mail and papers." The other ways stay, and lead to the same place:
+One way in, used everywhere: **New folder**. It stands in Library above the folders, and in place of them when there are none, with one line that says what a folder is: "A folder keeps one matter, such as a repair or a trip." The other ways stay, and lead to the same place:
 
 | From | Button | What happens |
 |---|---|---|

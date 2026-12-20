@@ -40,7 +40,7 @@ fun permissionAudit(s: Settings, builtins: List<ToolDef>, servers: List<Pair<Mcp
 @Composable
 fun AuditPane(audit: Map<String, List<String>>, unknown: List<String>, autoMode: Boolean) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Permissions")
+        ScreenBar("Permissions", calm = true)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (autoMode) Panel(border = C.amber) { Text("Auto mode is on. Everything under Asks first runs without asking.", style = T.small, color = C.text, modifier = Modifier.padding(12.dp)) }
             listOf("auto" to "Acts without asking", "ask" to "Asks first", "off" to "Off").forEach { (lv, title) ->
@@ -102,7 +102,7 @@ fun LevelRow(name: String, level: String?, picked: Boolean = false, onOpen: () -
 @Composable
 fun GroupPane(name: String, tools: List<ToolDef>, s: Settings, beside: Boolean, each: MutableState<Boolean>, onLevel: (String) -> Unit, onTool: (ToolDef) -> Unit, header: @Composable () -> Unit = {}, more: @Composable () -> Unit = {}, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(name, fit = true, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
+        ScreenBar(name, fit = true, calm = true, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             header()
             LevelPicker(ToolLevels.one(tools.map { builtinLevel(s, it) }), tools.size, onLevel)
@@ -118,7 +118,7 @@ fun GroupPane(name: String, tools: List<ToolDef>, s: Settings, beside: Boolean, 
 fun BuiltinPane(t: ToolDef, level: String, beside: Boolean, onLevel: (String) -> Unit, onBack: () -> Unit) {
     val name = ToolNames.plain(t.label)
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(name, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
+        ScreenBar(name, calm = true, leading = if (beside) null else ({ IconBtn(Ic.Back, "Back", onClick = onBack) })) { if (beside) IconBtn(Ic.Close, "Close $name", onClick = onBack) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LevelPicker(level, 1, onLevel)
             Text(when (t.risk) { "read" -> "It only reads."; "local" -> "It saves to this phone."; "phone" -> "It opens something on this phone."; else -> "It talks to another service." }, style = T.small, color = C.text2)

@@ -41,6 +41,7 @@ import app.caboose.browser.Browser
 import app.caboose.browser.BrowserApprovalBuild
 import app.caboose.browser.BrowserPanelHost
 import app.caboose.browser.BrowserPrivateBuild
+import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
 import app.caboose.folders.FolderDesk
@@ -119,6 +120,12 @@ class CabooseApp : Application() {
         app.caboose.folders.FolderPdf.clearPages(this)
         // A forced stop takes the alarms away, and only the next start can bring them back.
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.remind.Reminders.restore(this@CabooseApp, again = false) } }
+        if (!getSharedPreferences("caboose", MODE_PRIVATE).contains("seenFloor")) {
+            app.caboose.agent.ContextEngine.scope.launch {
+                val newest = AppDb.get(this@CabooseApp).dao().lastMessageId().first() ?: 0L
+                Prefs.get(this@CabooseApp).update { it.copy(seenFloor = maxOf(it.seenFloor, newest)) }
+            }
+        }
         app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.data.ChatFiles.sweep(this@CabooseApp) }; app.caboose.data.AppDb.get(this@CabooseApp).dao().let { d -> Drafts.sweep(Drafts.dir(noBackupFilesDir)) { d.conversation(it) != null } }; runCatching { app.caboose.data.SavedSteps.tidyOnce(this@CabooseApp) }; runCatching { app.caboose.documents.Reports.adoptOnce(this@CabooseApp) } }
     }
 }
@@ -403,6 +410,7 @@ class MainActivity : ComponentActivity() {
                                 Place.Temporary -> { Links.wanted.value = null; chat.newTemporaryChat(); if (route != ChatNav.CHAT) goChat(); ComposerFocus.wanted.value = true }
                                 is Place.Shop -> { Links.wanted.value = null; val f = ShopDesk.shopping(this@MainActivity); if (f != null) { if (p.deal > 0) ShopDesk.dealOpen.value = p.deal; ChatNav.openFolder(nav, f.id) } }
                                 is Place.Settings -> { Links.wanted.value = null; goSettings(p.at) }
+                                Place.Folders -> { Links.wanted.value = null; nav.navigate("folders") { launchSingleTop = true } }
                                 // Beside the list of chats the palette finds them; on a phone the search box on Chats does.
                                 Place.Search -> if (listed) { Links.wanted.value = null; if (route != ChatNav.CHAT) goChat(); palette.value = true } else { Links.wanted.value = null; goChatsList(true) } }
                         }
@@ -548,6 +556,7 @@ class MainActivity : ComponentActivity() {
                         composable("settings/connections") { SettingsPanes(win, app, start = "Connections", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("settings/may-do") { SettingsPanes(win, app, start = "What Caboose may do", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("settings/more") { SettingsPanes(win, app, start = "More", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
+                        composable("folders") { Constrained(win) { FoldersPage { if (!nav.popBackStack()) goChatsList(false); Unit } } }
                         composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->

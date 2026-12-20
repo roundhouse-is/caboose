@@ -191,7 +191,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(if (again == null) "Add an account" else "Sign in to mail", leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
+        ScreenBar(if (again == null) "Add an account" else "Sign in to mail", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = leave) })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val st = step) {
                 Step.Address -> {
@@ -263,7 +263,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                 }
                 is Step.OAuth -> MailOAuthStep(st.provider, address, again, onBack = { step = if (st.provider == OAuthProvider.Google && old?.oauth != OAuthProvider.Google.id) Step.Password(Providers.gmail) else Step.Address }, onDone = { MailSignIn.reset(); step = Step.Perms(it) })
                 is Step.Password -> {
-                    Display(st.provider.name, 24)
+                    Display(st.provider.name, 24, caps = false)
                     if (st.provider == Providers.gmail) GmailStep(address, went, { went = it }, onBack = { step = Step.Address }, onOwnClient = { MailSignIn.reset(); step = Step.OAuth(OAuthProvider.Google) }) { connect(Providers.account(address, it, st.provider)) }
                     else {
                         Text(st.provider.how.ifBlank { "${st.provider.name} needs an app password for this address. Make one in your account settings." }, style = T.small, color = C.text2)
@@ -277,7 +277,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     }
                 }
                 Step.Other -> {
-                    Display("Mail server", 24)
+                    Display("Mail server", 24, caps = false)
                     Text("Both connections use TLS. A certificate that does not check out is refused and there is no way around it.", style = T.small, color = C.text2)
                     Section("Incoming (IMAP)"); Field(imapHost, "imap.example.com", mono = true, label = "Incoming mail server") { imapHost = it.trim() }; Field(imapPort, "993", mono = true, label = "Port for incoming mail") { imapPort = it.filter(Char::isDigit) }
                     Section("Outgoing (SMTP)"); Field(smtpHost, "smtp.example.com", mono = true, label = "Outgoing mail server") { smtpHost = it.trim() }
@@ -293,7 +293,7 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
                     }
                 }
                 Step.ProtonLink -> {
-                    Display("Proton calendar", 24)
+                    Display("Proton calendar", 24, caps = false)
                     Text("Paste the link that Proton Calendar made when you chose Share with anyone. It is read only and kept sealed on this phone.", style = T.small, color = C.text2)
                     Field(protonName, "Calendar name", singleLine = true, label = "Calendar name") { protonName = it }
                     Field(protonLink, "https://calendar.proton.me/...", secret = true, mono = true, label = "Calendar link") { protonLink = it.trim() }
@@ -345,7 +345,7 @@ private fun MailPermissions(core: MailCore, ctx: android.content.Context, detail
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) MailHub.sync(ctx) else { core.store.update { it.copy(watchContinuously = false) }; note = "Caboose cannot show the notification, so it will not watch continuously. Allow notifications to use it." }
     }
-    Display("What Caboose may do", 24)
+    Display("What Caboose may do", 24, caps = false)
     @Composable fun row(title: String, line: String, on: Boolean, onChange: (Boolean) -> Unit) {
         SwitchRow(title, on, line, strong = true, onChange = onChange)
         Rule()
@@ -393,7 +393,7 @@ fun MailDetailScreen(app: AppVm, account: String, onBack: () -> Unit, onSignIn: 
     }
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar("Mail", leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+        ScreenBar("Mail", calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             CabooseSwitch(state != MailState.Disabled, "Mail on") { on ->
                 if (on) { core.setState(MailState.Connected, System.currentTimeMillis()); MailHub.sync(ctx); scope.launch { runCatching { MailHub.check(core) } } }
                 else { core.setState(MailState.Disabled, System.currentTimeMillis()); MailHub.sync(ctx) }

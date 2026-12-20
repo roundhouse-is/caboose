@@ -1,0 +1,1827 @@
+{
+  "cases": [
+    {
+      "id": "none",
+      "today": "2026-12-20",
+      "folders": [],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [],
+        "stands": {}
+      }
+    },
+    {
+      "id": "two",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Boiler repair",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 90,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-16",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "Trip to Leipzig",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f2",
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 2",
+            "rows": [
+              "f2",
+              "f1"
+            ]
+          }
+        ],
+        "stands": {
+          "f1": {
+            "normal": "Last mail 16 December",
+            "short": "Last mail 16 December"
+          }
+        }
+      }
+    },
+    {
+      "id": "three",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "A",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 300,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "B",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "C",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1",
+            "f2",
+            "f3"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 3",
+            "rows": [
+              "f1",
+              "f2",
+              "f3"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "four_open",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "A",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 400,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "B",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 300,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "C",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f4",
+          "name": "D",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1",
+            "f2",
+            "f3",
+            "f4"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 4",
+            "rows": [
+              "f1",
+              "f2",
+              "f3",
+              "f4"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "thirty_five_need",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Folder f1",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-15"
+          },
+          "activity": 500,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "Folder f2",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-17"
+          },
+          "activity": 499,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "Folder f3",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-19"
+          },
+          "activity": 498,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f4",
+          "name": "Folder f4",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-21"
+          },
+          "activity": 497,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f5",
+          "name": "Folder f5",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-22"
+          },
+          "activity": 496,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f6",
+          "name": "Folder f6",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 594,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f7",
+          "name": "Folder f7",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 593,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f8",
+          "name": "Folder f8",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 592,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f9",
+          "name": "Folder f9",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 591,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f10",
+          "name": "Folder f10",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 590,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f11",
+          "name": "Folder f11",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 589,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f12",
+          "name": "Folder f12",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 588,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f13",
+          "name": "Folder f13",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 587,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f14",
+          "name": "Folder f14",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 586,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f15",
+          "name": "Folder f15",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 585,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f16",
+          "name": "Folder f16",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 584,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f17",
+          "name": "Folder f17",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 583,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f18",
+          "name": "Folder f18",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 582,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f19",
+          "name": "Folder f19",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 581,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f20",
+          "name": "Folder f20",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 580,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f21",
+          "name": "Folder f21",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 579,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f22",
+          "name": "Folder f22",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 578,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f23",
+          "name": "Folder f23",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 577,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f24",
+          "name": "Folder f24",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 576,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f25",
+          "name": "Folder f25",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 575,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f26",
+          "name": "Folder f26",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 574,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f27",
+          "name": "Folder f27",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 573,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f28",
+          "name": "Folder f28",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 572,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f29",
+          "name": "Folder f29",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 571,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f30",
+          "name": "Folder f30",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 570,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1",
+            "f2",
+            "f3"
+          ],
+          "allFolders": 30,
+          "moreNeed": 2
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 5",
+            "rows": [
+              "f1",
+              "f2",
+              "f3",
+              "f4",
+              "f5"
+            ]
+          },
+          {
+            "key": "open",
+            "title": "Open · 25",
+            "rows": [
+              "f6",
+              "f7",
+              "f8",
+              "f9",
+              "f10",
+              "f11",
+              "f12",
+              "f13",
+              "f14",
+              "f15",
+              "f16",
+              "f17",
+              "f18",
+              "f19",
+              "f20",
+              "f21",
+              "f22",
+              "f23",
+              "f24",
+              "f25",
+              "f26",
+              "f27",
+              "f28",
+              "f29",
+              "f30"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "thirty_none_need",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Folder f1",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 399,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "Folder f2",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 398,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "Folder f3",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 397,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f4",
+          "name": "Folder f4",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 396,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f5",
+          "name": "Folder f5",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 395,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f6",
+          "name": "Folder f6",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 394,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f7",
+          "name": "Folder f7",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 393,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f8",
+          "name": "Folder f8",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 392,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f9",
+          "name": "Folder f9",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 391,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f10",
+          "name": "Folder f10",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 390,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f11",
+          "name": "Folder f11",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 389,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f12",
+          "name": "Folder f12",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 388,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f13",
+          "name": "Folder f13",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 387,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f14",
+          "name": "Folder f14",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 386,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f15",
+          "name": "Folder f15",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 385,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f16",
+          "name": "Folder f16",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 384,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f17",
+          "name": "Folder f17",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 383,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f18",
+          "name": "Folder f18",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 382,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f19",
+          "name": "Folder f19",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 381,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f20",
+          "name": "Folder f20",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 380,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f21",
+          "name": "Folder f21",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 379,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f22",
+          "name": "Folder f22",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 378,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f23",
+          "name": "Folder f23",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 377,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f24",
+          "name": "Folder f24",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 376,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f25",
+          "name": "Folder f25",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 375,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f26",
+          "name": "Folder f26",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 374,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f27",
+          "name": "Folder f27",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 373,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f28",
+          "name": "Folder f28",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 372,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f29",
+          "name": "Folder f29",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 371,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f30",
+          "name": "Folder f30",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 370,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1",
+            "f2",
+            "f3"
+          ],
+          "allFolders": 30,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 30",
+            "rows": [
+              "f1",
+              "f2",
+              "f3",
+              "f4",
+              "f5",
+              "f6",
+              "f7",
+              "f8",
+              "f9",
+              "f10",
+              "f11",
+              "f12",
+              "f13",
+              "f14",
+              "f15",
+              "f16",
+              "f17",
+              "f18",
+              "f19",
+              "f20",
+              "f21",
+              "f22",
+              "f23",
+              "f24",
+              "f25",
+              "f26",
+              "f27",
+              "f28",
+              "f29",
+              "f30"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "only_closed",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "c1",
+          "name": "Closed one",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 10,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c2",
+          "name": "Closed two",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 30,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "c3",
+          "name": "Closed three",
+          "state": "closed",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 20,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [],
+          "allFolders": 3,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "closed",
+            "title": "Closed · 3",
+            "rows": [
+              "c2",
+              "c3",
+              "c1"
+            ]
+          }
+        ],
+        "stands": {
+          "c2": {
+            "normal": "Closed folder",
+            "short": "Closed folder"
+          }
+        }
+      }
+    },
+    {
+      "id": "largest_three",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "A",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 300,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "B",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 200,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "C",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 100,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": true,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1",
+            "f2",
+            "f3"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 3",
+            "rows": [
+              "f1",
+              "f2",
+              "f3"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "your_turn_passed",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Trip",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-17"
+          },
+          "activity": 10,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 1",
+            "rows": [
+              "f1"
+            ]
+          }
+        ],
+        "stands": {
+          "f1": {
+            "normal": "Your turn, was due Thursday 17 December",
+            "short": "Your turn, was due Thu 17 Dec"
+          }
+        }
+      }
+    },
+    {
+      "id": "their_turn_passed",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Trip",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": false,
+            "due": "2026-12-17"
+          },
+          "activity": 10,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 1",
+            "rows": [
+              "f1"
+            ]
+          }
+        ],
+        "stands": {
+          "f1": {
+            "normal": "Their turn, was due Thursday 17 December",
+            "short": "Their turn, was due Thu 17 Dec"
+          }
+        }
+      }
+    },
+    {
+      "id": "day_next_year",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Trip",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2027-01-04"
+          },
+          "activity": 10,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 1",
+            "rows": [
+              "f1"
+            ]
+          }
+        ],
+        "stands": {
+          "f1": {
+            "normal": "Your turn, by Monday 4 January 2027",
+            "short": "Your turn, by Mon 4 Jan 2027"
+          }
+        }
+      }
+    },
+    {
+      "id": "locked_health_folder",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "fh",
+          "name": "Your health",
+          "state": "kept",
+          "locked": true,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-18"
+          },
+          "activity": 50,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "fh"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 1",
+            "rows": [
+              "fh"
+            ]
+          }
+        ],
+        "stands": {
+          "fh": {
+            "normal": "",
+            "short": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "iphone_in_turn_skip",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "A",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-21"
+          },
+          "activity": 3,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "B",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-22"
+          },
+          "activity": 2,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f3",
+          "name": "C",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": {
+            "yours": true,
+            "due": "2026-12-23"
+          },
+          "activity": 1,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [
+        "f1",
+        "f2",
+        "f3"
+      ],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [],
+          "allFolders": 3,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 3",
+            "rows": [
+              "f1",
+              "f2",
+              "f3"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "shop_order_skipped",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Repair",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 10,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        },
+        {
+          "id": "f2",
+          "name": "Order 2048",
+          "state": "kept",
+          "locked": false,
+          "order": true,
+          "next": null,
+          "activity": 20,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": null,
+          "busy": false,
+          "stopped": false
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "open",
+            "title": "Open · 1",
+            "rows": [
+              "f1"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    },
+    {
+      "id": "stopped_read",
+      "today": "2026-12-20",
+      "folders": [
+        {
+          "id": "f1",
+          "name": "Papers",
+          "state": "kept",
+          "locked": false,
+          "order": false,
+          "next": null,
+          "activity": 5,
+          "newMails": 0,
+          "newMailAt": 0,
+          "stepAt": 0,
+          "lastMail": "2026-12-10",
+          "busy": false,
+          "stopped": true
+        }
+      ],
+      "inTurn": [],
+      "big": false,
+      "expect": {
+        "home": {
+          "rows": [
+            "f1"
+          ],
+          "allFolders": 0,
+          "moreNeed": 0
+        },
+        "page": [
+          {
+            "key": "needs",
+            "title": "Needs you · 1",
+            "rows": [
+              "f1"
+            ]
+          }
+        ],
+        "stands": {}
+      }
+    }
+  ]
+}
