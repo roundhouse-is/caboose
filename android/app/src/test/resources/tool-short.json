@@ -45,7 +45,8 @@
     "email_watch": "Tell the user when matching mail arrives or nobody replied.",
     "folder": "The user's folders, one per matter such as a repair or a trip. Not the calendar.",
     "nowledge_mem__search": "Search the user's Nowledge Mem for memories, decisions and notes.",
-    "nowledge_mem__save": "Save one lasting fact or decision to the user's Nowledge Mem."
+    "nowledge_mem__save": "Save one lasting fact or decision to the user's Nowledge Mem.",
+    "contacts_read": "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too."
   },
   "cut": [
     {"text": "Finds records. Lists them by date. Changes them.", "most": 30, "want": "Finds records."},

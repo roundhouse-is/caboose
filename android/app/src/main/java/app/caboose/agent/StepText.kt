@@ -18,7 +18,7 @@ object StepText {
     private val messages = setOf("email_search", "email_read", "email_watch")
 
     /** [result] of the step [label], as the screen shows it. Doing it twice gives the same. */
-    fun shown(label: String, result: String): String = CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, result))))))
+    fun shown(label: String, result: String): String = app.caboose.contacts.ContactsText.shown(CalendarText.shown(DocMessage.unfenced(PastChats.unfenced(PageText.unfenced(WebText.unfenced(mail(label, result)))))))
 
     /** Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later. */
     fun mail(label: String, result: String): String {

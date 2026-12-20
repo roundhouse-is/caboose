@@ -21,7 +21,7 @@ class SubAgentTest {
     private val mail = app.caboose.mail.MailTools.names.map { def(it, perm = "auto") }
 
     @Test fun aPartReadsWhatTheChatReadsWithoutAQuestion() {
-        assertEquals(listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run") + app.caboose.browser.BrowserTools.all.map { it.name },
+        assertEquals(listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", "contacts_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run") + app.caboose.browser.BrowserTools.all.map { it.name },
             kit(Builtins.all + mail + MemTools.defs()))
         assertFalse("half of a browser is of no use", kit(Builtins.all, off = setOf("browser_click")).any { it.startsWith("browser") })
         assertEquals("not what asks, and not what is off", listOf("web_search"), kit(listOf(def("web_search"), def("calendar_read", perm = "ask"), def("email_read")), off = setOf("email_read")))

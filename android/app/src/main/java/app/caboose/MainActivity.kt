@@ -64,6 +64,7 @@ import app.caboose.agent.PartsBuild
 import app.caboose.bills.BillBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
+import app.caboose.contacts.ContactsBuild
 import app.caboose.agent.HealthBuild
 import app.caboose.agent.TripBuild
 import app.caboose.agent.ProbeBuild
@@ -184,6 +185,7 @@ class MainActivity : ComponentActivity() {
         var connSeed: String? = null
         var connScreen: String? = null
         var selfHelpSeed: String? = null
+        var contactsSeed: String? = null
         var probeSeed: String? = null
         var probeTheme: String? = null
         var messagesChat: String? = null
@@ -230,6 +232,7 @@ class MainActivity : ComponentActivity() {
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
+            contactsSeed = ContactsBuild.prep(this, i)
             probeSeed = i.getStringExtra("seed_probe")?.takeIf { it.isNotBlank() }
             probeTheme = i.getStringExtra("seed_probe_theme")?.takeIf { it.isNotBlank() }
             if (probeSeed != null) ProbeBuild.apply(this, probeSeed!!, probeTheme)
@@ -442,6 +445,17 @@ class MainActivity : ComponentActivity() {
                     selfHelpSeed?.let { seedKind -> LaunchedEffect(seedKind) {
                         SelfHelpBuild.read(this@MainActivity, intent, chat)
                         goChat()
+                    } }
+                    contactsSeed?.let { seedKind -> LaunchedEffect(seedKind) {
+                        val id = ContactsBuild.read(this@MainActivity, intent, chat)
+                        goChat()
+                        if (seedKind == "ask" && id != null) {
+                            nav.currentBackStackEntryFlow.first { it.destination.route == ChatNav.CHAT }
+                            chat.messages.first { list -> list.any { it.conversationId == id } }
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
+                            ContactsBuild.ask(this@MainActivity)
+                        }
                     } }
                     probeSeed?.let { mode -> LaunchedEffect(mode) { goSettings("Models") } }
                     scannerDest?.let { dest -> LaunchedEffect(dest) {

@@ -12,6 +12,7 @@
     <!-- The phone's own screen lock may ask for a fingerprint to open a locked health folder. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Asked when the first event is to be added. Without it the calendar app opens and the user saves there. -->
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Only while Caboose is on the screen or follows a trip. Never ACCESS_BACKGROUND_LOCATION. -->
@@ -167,6 +168,7 @@
         <activity android:name=".work.RunReplyActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".surfaces.ApprovalActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".calendar.CalendarAccessActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name=".contacts.ContactsAccessActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".place.LocationAccessActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity android:name=".mail.MailActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
         <receiver android:name=".mail.MailActionReceiver" android:exported="false" />

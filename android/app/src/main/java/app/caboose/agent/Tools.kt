@@ -296,7 +296,7 @@ object Builtins {
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
         app.caboose.shop.ShopTool.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
@@ -324,6 +324,7 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             when (t.name) {
                 app.caboose.calendar.CalendarRead.NAME -> app.caboose.calendar.CalendarRead.exists(ctx)
                 app.caboose.calendar.CalendarAdd.NAME -> app.caboose.calendar.CalendarRead.canWrite(ctx)
+                app.caboose.contacts.ContactsRead.NAME -> app.caboose.contacts.ContactsRead.exists(ctx)
                 else -> true
             }
         }.toMutableList()

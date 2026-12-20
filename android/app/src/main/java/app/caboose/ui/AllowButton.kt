@@ -11,10 +11,20 @@ import app.caboose.place.Need
 
 /** What Android keeps from Caboose, as far as an answer can ask for it. */
 enum class Kept(val label: String, val missing: String) {
-    Calendar("Allow calendar", CalendarAccess.MISSING), Location("Allow location", LocationAccess.MISSING);
+    Calendar("Allow calendar", CalendarAccess.MISSING),
+    Contacts("Allow contacts", app.caboose.contacts.ContactsAccess.MISSING),
+    Location("Allow location", LocationAccess.MISSING);
 
-    fun open(ctx: Context) = if (this == Calendar) CalendarAccess.has(ctx) else LocationAccess.has(ctx)
-    fun ask(ctx: Context) = if (this == Calendar) CalendarAccess.show(ctx) else LocationAccess.show(ctx, Need.Position)
+    fun open(ctx: Context) = when (this) {
+        Calendar -> CalendarAccess.has(ctx)
+        Contacts -> app.caboose.contacts.ContactsAccess.has(ctx)
+        Location -> LocationAccess.has(ctx)
+    }
+    fun ask(ctx: Context) = when (this) {
+        Calendar -> CalendarAccess.show(ctx)
+        Contacts -> app.caboose.contacts.ContactsAccess.show(ctx)
+        Location -> LocationAccess.show(ctx, Need.Position)
+    }
 }
 
 /** What an answer went without. Null too when a step was approved by hand, because to answer again would do that step twice. */

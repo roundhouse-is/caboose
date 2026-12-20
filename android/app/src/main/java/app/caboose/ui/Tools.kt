@@ -59,6 +59,7 @@ import app.caboose.net.McpAuth
 import app.caboose.net.McpState
 import app.caboose.net.ServerStatus
 import app.caboose.place.LocationAccess
+import app.caboose.contacts.ContactsAccess
 import app.caboose.place.Need
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
@@ -322,6 +323,10 @@ fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (S
                                         else if (!CalendarAccess.has(ctx)) CalendarAccess.show(ctx, write = false)
                                         else if (!CalendarAccess.has(ctx, write = true)) CalendarAccess.show(ctx, write = true)
                                         else openPhoneAppSettings(ctx)
+                                    }
+                                    "phone:contacts" -> {
+                                        if (r.state == ConnState.NeedsYou || ContactsAccess.has(ctx)) openPhoneAppSettings(ctx)
+                                        else ContactsAccess.show(ctx)
                                     }
                                     "phone:location" -> {
                                         if (r.state == ConnState.NeedsYou) {

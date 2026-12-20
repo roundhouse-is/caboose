@@ -23,7 +23,7 @@ object ToolNames {
     private val plain = mapOf(
         "web.search" to "Search the web", "web.fetch" to "Read a web page", "code.run" to "Run code", "research" to "Research a question",
         "delegate" to "Work on several tasks at once", "memory.save" to "Save to memory", "memory.search" to "Search memory", PastChats.LABEL to "Look in past chats",
-        "image.generate" to "Draw an image", ClipTool.LABEL to "Make an audio clip", ReadOut.LABEL to "Read out a page or file", "document.read" to "Read a file or document", "document.write" to "Write a document", app.caboose.bills.BillTool.LABEL to "Read a bill", app.caboose.letters.LetterTool.LABEL to "Read a letter", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar",
+        "image.generate" to "Draw an image", ClipTool.LABEL to "Make an audio clip", ReadOut.LABEL to "Read out a page or file", "document.read" to "Read a file or document", "document.write" to "Write a document", app.caboose.bills.BillTool.LABEL to "Read a bill", app.caboose.letters.LetterTool.LABEL to "Read a letter", "device.info" to "Battery and network", "calendar.add" to "Add to calendar", "calendar.read" to "Read the calendar", "contacts.read" to "Read contacts",
         "location.read" to "Find where you are", "maps.open" to "Open the maps app", "trip.follow" to "Follow a trip",
         "alarm.set" to "Set an alarm", "reminder.add" to "Set a reminder", "timer.set" to "Start a timer", "message.draft" to "Draft a text", "phone.open" to "Offer a link", "messages.read" to "Read kept chats", "messages.draft" to "Draft a reply",
         "email.search" to "Search mail", "email.read" to "Read an email", "email.verification_code" to "Find a sign-in code",

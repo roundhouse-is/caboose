@@ -193,7 +193,7 @@ class PartLane(val key: String, val name: String, private val turns: PartTurns, 
  * service marks it as reading only.
  */
 object PartTools {
-    val open = listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run")
+    val open = listOf("web_search", "web_fetch", "memory_search", MemTools.SEARCH, "calendar_read", "contacts_read", PastChats.NAME, "email_search", "email_read", "skill", "code_run")
     /** The browser asks by itself, and on a page the rules are the same as for the chat. So what is set to ask is there too, see [Delegate]. */
     val browse = BrowserTools.names
     /** They act, spend, ask, need the screen, or say something that is not kept: where the person is, or a code. */
@@ -225,6 +225,7 @@ class PartReads {
         d.name == "web_fetch" || d.name == BrowserTools.OPEN -> "Reading ${host ?: "a web page"}"
         d.name in BrowserTools.names -> "Using the page"
         d.name == "calendar_read" -> "Reading your calendar"
+        d.name == "contacts_read" -> "Reading your contacts"
         d.name == PastChats.NAME -> "Looking in past chats"
         d.name == "memory_search" || d.name == MemTools.SEARCH -> "Searching memory"
         d.name in MailTools.names -> "Reading your mail"
@@ -240,6 +241,7 @@ class PartReads {
             d.name == "web_search" -> if (out.startsWith(SearchRefused.SAYS)) refused = true else searched = true
             d.name == "web_fetch" -> pages++
             d.name == "calendar_read" -> places += "your calendar"
+            d.name == "contacts_read" -> places += "your contacts"
             d.name == PastChats.NAME -> places += "past chats"
             d.name == "memory_search" || d.name == MemTools.SEARCH -> places += "memory"
             d.name == "email_read" -> mails++

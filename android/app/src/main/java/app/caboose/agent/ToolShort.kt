@@ -52,6 +52,7 @@ object ToolShort {
         "folder" to "The user's folders, one per matter such as a repair or a trip. Not the calendar.",
         "nowledge_mem__search" to "Search the user's Nowledge Mem for memories, decisions and notes.",
         "nowledge_mem__save" to "Save one lasting fact or decision to the user's Nowledge Mem.",
+        "contacts_read" to "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
     )
 
     /** The written short text of a tool of the app, null for a server's tool. */

@@ -181,6 +181,7 @@ object ConnSnapshot {
         val notifGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val calRead = CalendarAccess.has(ctx)
         val calWrite = CalendarAccess.has(ctx, write = true)
+        val contactsGranted = app.caboose.contacts.ContactsAccess.has(ctx)
         val locGranted = LocationAccess.has(ctx)
         val locSwitchOff = locGranted && !Need.Switch.met(ctx)
 
@@ -210,6 +211,15 @@ object ConnSnapshot {
                 granted = calRead,
                 allowedLine = if (calWrite) "Allowed, to read your events and add new ones" else "Allowed, to read your events",
                 notAskedLine = "Asked the first time Caboose needs your\u00A0calendar",
+                refusedLine = "Blocked in phone settings",
+            ),
+            permRow(
+                id = "phone:contacts",
+                name = "Contacts",
+                perm = Manifest.permission.READ_CONTACTS,
+                granted = contactsGranted,
+                allowedLine = "Allowed, to look up contacts you ask about",
+                notAskedLine = "Asked the first time Caboose needs your\u00A0contacts",
                 refusedLine = "Blocked in phone settings",
             ),
             permRow(

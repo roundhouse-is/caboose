@@ -17,6 +17,7 @@ private val intents = listOf(
     ReadOut.NAME to Regex("\\b(read (it|this|that|the \\w+|\\w+) (out|aloud|to me)|read out|listen|hear it)\\b", RegexOption.IGNORE_CASE),
     "calendar_add" to Regex("\\b(calendar|meeting|appointment|event|invite|schedule)", RegexOption.IGNORE_CASE),
     "calendar_read" to Regex("\\b(calendar|meeting|appointment|agenda|event|schedule|my day|busy|am i free|i.m free)", RegexOption.IGNORE_CASE),
+    "contacts_read" to Regex("\\b(contacts?|address book|phone ?number|birthday of|my (mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin|boss|manager|assistant)|(mom|mum|mother|dad|father|sister|brother|partner|wife|husband|grandma|grandmother|grandpa|grandfather|aunt|uncle|cousin).s (birthday|number|phone|email|address))\\b", RegexOption.IGNORE_CASE),
     "location_read" to Regex("\\b(where am i|near me|nearby|near here|around here|around me|weather|how far|distance|closest|nearest|my location|i parked|did i park|are we there|am i there)\\b", RegexOption.IGNORE_CASE),
     "maps_open" to Regex("\\b(directions?|navigate|navigation|route|maps?|get to|way to|near me|nearby|nearest|closest)\\b", RegexOption.IGNORE_CASE),
     "trip_follow" to Regex("\\b(tell me when (we|i)\\b|let me know when (we|i)\\b|follow (my|the|our) (trip|way|route)|(we|i) get (there|close))", RegexOption.IGNORE_CASE),

@@ -91,7 +91,7 @@ class ReadOutTest {
 
     @Test fun itStandsLastSoThatTheToolsBeforeItKeepTheirPlace() {
         val n = Builtins.all.map { it.name }
-        assertEquals(listOf(ReadOut.NAME, SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME, "messages_read", "messages_draft"), n.takeLast(5)); assertTrue(KeepRules.sorted(ReadOut.NAME)); assertTrue(ReadOut.NAME in PartTools.closed)
+        assertEquals(listOf(ReadOut.NAME, SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME, "messages_read", "messages_draft", app.caboose.contacts.ContactsRead.NAME), n.takeLast(6)); assertTrue(KeepRules.sorted(ReadOut.NAME)); assertTrue(ReadOut.NAME in PartTools.closed)
         assertTrue(ReadOut.LABEL in Builtins.shown)
     }
 
