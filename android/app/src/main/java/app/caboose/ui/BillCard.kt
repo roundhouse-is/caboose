@@ -50,6 +50,7 @@ import app.caboose.data.Prefs
 import app.caboose.scan.Spot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -86,7 +87,14 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     val destination = BillMemory.account(b)
     val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
     val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
-    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && destination != null && kept == false
+    // While the bill is kept in Your bills, a second question about keeping would read as if it still waited.
+    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && destination != null && kept == false && (n.keptIn == 0L || n.keepDone)
+    val scope = rememberCoroutineScope(); val folders = openFolders().orEmpty(); var picking by remember(m.id) { mutableStateOf(false) }
+    fun keepIn(f: app.caboose.folders.Folder) { scope.launch { desk.tell(desk.file(m, f) ?: "Kept in ${f.shown}") } }
+    /** Keep in a folder, for the More menu: not in a temporary chat, and not again once Your bills has it. */
+    val keepAction = if (temporary || n.keptIn != 0L || folders.isEmpty()) null
+        else MsgAction(if (folders.size == 1) "Keep in ${folders[0].shown}" else "Keep in a folder") { if (folders.size == 1) keepIn(folders[0]) else picking = true }
+    if (picking) FolderSheet(folders, { picking = false }) { picking = false; keepIn(it) }
 
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, if (n.paidOn != null) C.green else C.edge, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
@@ -94,7 +102,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
                 b.options.forEach { c -> PaperChoice(c.amount?.let { BillSay.amount(it, c.currency) } ?: "No amount", listOfNotNull(c.payee, c.reference).joinToString(", ")) { desk.edit(m) { it.copy(bill = BillRead.pick(it.bill, c)) } } }
                 return@Column }
             !whole -> { PaperHead(b.payee ?: "Bill"); PaperLine(if (b.kind == Bill.CREDIT) BillSay.CREDIT else BillSay.COLLECTED, C.amber)
-                TextAction("Show the details") { whole = true }
+                OutlineButton("Show the details", Modifier.fillMaxWidth()) { whole = true }
                 return@Column }
         }
         PaperHead(b.payee?.let { "Pay $it" } ?: "Pay a bill")
@@ -109,8 +117,10 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
         val strips by produceState<Bitmap?>(null, n.strips) { if (n.strips.isNotEmpty() && dir != null) value = withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile("$dir/${n.strips}") }.getOrNull() } }
         val closed = n.paidOn != null
         @Composable fun field(key: String, title: String, value: String?, mark: Mark, style: TextStyle, none: String, start: String = value.orEmpty(), copy: String? = null, copyNoun: String? = null) =
-            BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched, b.scheme, key), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }, onType = { if (!closed) ask = BillAsk.Type(key, title, start) }, copy = copy, copyNoun = copyNoun)
+            BillField(title, value, BillSay.mark(mark, key in n.typed, n.matched, b.scheme, key).takeUnless { it == BillSay.FROM_CODE }.orEmpty(), key in b.look && !n.matched && !closed, style, none, strips.takeIf { !n.matched && !closed }, n.cuts[key].takeIf { mark == Mark.compare || mark == Mark.missing }, onType = { if (!closed) ask = BillAsk.Type(key, title, start) }, copy = copy, copyNoun = copyNoun)
 
+        // What was read from the code is said once here, and not again on each field.
+        if (listOf("account" to b.marks.account, "reference" to b.marks.reference, "biller" to b.marks.biller, "particulars" to b.marks.particulars, "code" to b.marks.codeField).any { (k, m) -> m == Mark.code && k !in n.typed }) Text(BillSay.FROM_CODE, style = T.small, color = C.text2)
         // The name and the amount stand above already, and come again only when there is something to look at.
         if (b.marks.payee == Mark.compare && !n.matched || b.payee == null) field("payee", "Payee", b.payee, b.marks.payee, T.bold, "Type who gets the money")
         if (b.marks.amount == Mark.compare && !n.matched || b.amount == null) field("amount", "Amount", b.amount?.let { BillSay.amount(it, b.currency) }, b.marks.amount, T.bold, "Type the amount", b.amount.orEmpty())
@@ -129,11 +139,11 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             field("code", "Code", b.codeField, b.marks.codeField, T.bold, "None found. Type one", b.codeField.orEmpty(), copy = b.codeField.takeIf { copyOnly }, copyNoun = "code")
         }
         field("reference", if (b.scheme == Bill.AU) "Reference (CRN)" else "Reference", b.reference?.let { if (Checks.reference(it)) BillSay.account(it) else it }, b.marks.reference, T.bold, "None found. Type one", b.reference.orEmpty(), copy = b.reference.takeIf { copyOnly }, copyNoun = if (b.scheme == Bill.AU) "CRN" else "reference")
-        if (b.due == null && !closed) TextAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }
 
         if (closed) {
             PaperLine("Noted as paid on ${BillSay.date(n.paidOn!!, today)}. " + if (temporary) "Nothing of it is kept." else "The bill is filed in this chat.", C.green)
-            FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextAction("Not paid after all", C.text2) { desk.unpaid(m) }; if (!temporary) KeepInFolder({ f -> desk.file(m, f) }, desk::tell) }
+            ButtonPair { OutlineButton("Not paid after all") { desk.unpaid(m) }; if (keepAction != null) MoreButton(listOf(keepAction)) }
+            YoursLine(m, n, desk, temporary)
             return@Column
         }
 
@@ -174,21 +184,27 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
             val empty = remember(b, prefs.value.bank, ask) { prefs.value.bank.id.isNotEmpty() && !desk.gone() && desk.ways(n).firstOrNull() == Way.saved }
             if (empty) {
                 PrimaryButton(BillSay.saveAndOpen(bank), Modifier.fillMaxWidth()) { go() }
-                Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
+                Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
             } else PrimaryButton("Open in my bank app", Modifier.fillMaxWidth()) { go() }
             Text("$ONLY_YOU $BANK_NAME", style = T.small, color = C.text2)
         }
         if (!asksNow) n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
-        if (destination != null && b.payee != null) FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // What the question above offers already is not said twice.
-            if (n.took != false && !copyOnly) TextAction("Copy details", C.text) { copyAll(); ask = BillAsk.Copy }
-            if (!temporary && n.remindOn == null && !n.notYet) TextAction("Remind me", C.text) { remind() }
-            if (n.ready && n.took != false && PaymentPicture.code(b) != null) TextAction("Show the code", C.text) { ask = BillAsk.Code }
-            if (!asksNow) TextAction("I paid it", C.text) { desk.paid(m) }
-            // A notice of a fine or a fee has more days than the one to pay by.
-            if (m.mediaPath != null) TextAction("What else does it say?", C.text) { desk.letter(m) }
-            if (!temporary) KeepInFolder({ f -> desk.file(m, f) }, desk::tell)
+        // At most two ways besides the bank app stand as buttons; the rest is in More, in the same order on both phones.
+        val showCode = destination != null && b.payee != null && n.ready && n.took != false && PaymentPicture.code(b) != null
+        val copyDetails = destination != null && b.payee != null && n.took != false && !copyOnly
+        if (showCode || copyDetails) ButtonPair {
+            if (showCode) OutlineButton("Show the code") { ask = BillAsk.Code }
+            if (copyDetails) OutlineButton("Copy details") { copyAll(); ask = BillAsk.Copy }
         }
+        val more = listOfNotNull(
+            MsgAction("Remind me") { remind() }.takeIf { destination != null && b.payee != null && !temporary && n.remindOn == null && !n.notYet },
+            MsgAction("I paid it") { desk.paid(m) }.takeIf { destination != null && b.payee != null && !asksNow },
+            MsgAction("What else does it say?") { desk.letter(m) }.takeIf { destination != null && b.payee != null && m.mediaPath != null },
+            MsgAction("Add the date to pay by") { ask = BillAsk.Type("due", "Date to pay by", "") }.takeIf { b.due == null },
+            keepAction,
+        )
+        if (more.isNotEmpty()) MoreButton(more, Modifier.fillMaxWidth())
+        YoursLine(m, n, desk, temporary)
     }
 
     when (val a = ask) {
@@ -204,6 +220,39 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     }
 }
 
+/** Where the bill went by itself, with the way back, or the offer to start Your bills. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun YoursLine(m: Message, n: BillNote, desk: BillDesk, temporary: Boolean) {
+    val yours = openFolders()?.any { it.kind == app.caboose.folders.Folder.BILLS } ?: return
+    when (BillsKeep.line(n, temporary, yours)) {
+        BillsKeep.Line.kept -> Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Kept in your bills.", style = T.body, color = C.text)
+            ButtonPair {
+                OutlineButton("Undo", spoken = "Undo, take it out of Your bills") { desk.keptOut(m) }
+                OutlineButton("Not a bill", spoken = "Not a bill, take it out of Your bills") { desk.keptOut(m) }
+            }
+        }
+        BillsKeep.Line.start -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your bills keeps this bill and the next ones in one place.", style = T.body, color = C.text)
+            OutlineButton("Start Your bills", Modifier.fillMaxWidth()) { desk.startBills(m) }
+        }
+        BillsKeep.Line.none -> {}
+    }
+}
+
+/** One button that opens the rest of what the card can do. */
+@Composable
+private fun MoreButton(actions: List<MsgAction>, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlineButton("More", Modifier.fillMaxWidth(), spoken = "More for this bill") { open = true }
+        androidx.compose.material3.DropdownMenu(open, { open = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = androidx.compose.foundation.BorderStroke(2.dp, C.edge)) {
+            actions.forEach { a -> androidx.compose.material3.DropdownMenuItem(text = { Text(a.label, style = T.body, color = C.text) }, onClick = { open = false; a.run() }, modifier = Modifier.heightIn(min = 48.dp)) }
+        }
+    }
+}
+
 /** What to ask once the person is back from the bank app. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -212,7 +261,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
         val today = LocalDate.now()
         when {
             n.took == null -> {
-                if (n.way == Way.saved) Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
+                if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
                 Text(BillSay.askAfter(n.way ?: Way.link, bank), style = T.bold, color = C.text)
                 ButtonPair { OutlineButton("No") { desk.took(m, false) }; PrimaryButton("Yes") { desk.took(m, true) } }
             }
@@ -220,7 +269,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
                 // What did not work is now the last way, so the first one left is another, or there is none.
                 val next = remember(n) { desk.ways(n).firstOrNull()?.takeIf { it != n.way } }
                 Text(if (next != null) "Then try another way." else "Then copy the details, or scan the code with a second device.", style = T.bold, color = C.text)
-                if (n.way == Way.saved) Text(BillSay.opensEmpty(bank), style = T.body, color = C.text)
+                if (n.way == Way.saved) Text(BillSay.OPENS_EMPTY, style = T.body, color = C.text)
                 when (next) { null -> {}; Way.saved -> PrimaryButton(BillSay.saveAndOpen(bank.ifEmpty { "my bank app" }), Modifier.fillMaxWidth(), onClick = saved); else -> PrimaryButton(if (next == Way.pdf) "Send it as a PDF" else "Send the payment picture", Modifier.fillMaxWidth()) { desk.hand(m, next) } }
                 if (m.mediaPath != null) OutlineButton("Send the original bill", Modifier.fillMaxWidth()) { desk.original(m) }
                 if (n.way == Way.saved) OutlineButton("Try the saved picture again", Modifier.fillMaxWidth(), onClick = saved)
@@ -235,7 +284,7 @@ private fun After(m: Message, n: BillNote, desk: BillDesk, bank: String, tempora
             else -> {
                 Text("Did you pay it?", style = T.bold, color = C.text)
                 ButtonPair { OutlineButton("Not yet") { if (temporary || n.remindOn != null) desk.change(m) { x, _ -> x.copy(way = null, took = null) } else desk.notYet(m) }; PrimaryButton("Paid") { desk.paid(m) } }
-                Box(Modifier.offset(x = (-8).dp)) { TextAction("Open ${bank.ifEmpty { "my bank app" }} again", C.text, onClick = again) }
+                OutlineButton("Open ${bank.ifEmpty { "my bank app" }} again", Modifier.fillMaxWidth(), onClick = again)
                 n.remindOn?.let { Text("Reminder on ${BillSay.date(it, today)}.", style = T.small, color = C.text2) }
             }
         }
@@ -247,7 +296,7 @@ private fun BillField(title: String, value: String?, mark: String, look: Boolean
     @Composable fun body(modifier: Modifier = Modifier) {
         Column(modifier.focusRing(CardShape).clickable(role = Role.Button, onClickLabel = "Change", onClick = onType)
             .semantics(mergeDescendants = true) {}.heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(if (mark.isEmpty()) title else "$title · $mark", style = T.small, color = if (look) C.text else C.text2)
+            Text(BillSay.titled(title, mark), style = T.small, color = if (look) C.text else C.text2)
             Text(value ?: none, style = if (value == null) T.bold else style, color = if (value == null) C.accentText else C.text)
             if (strips != null && cut != null) {
                 val piece = remember(strips, cut) { runCatching { val x = (cut.left * strips.width).toInt(); val y = (cut.top * strips.height).toInt(); inked(Bitmap.createBitmap(strips, x, y, ((cut.right - cut.left) * strips.width).toInt().coerceIn(1, strips.width - x), ((cut.bottom - cut.top) * strips.height).toInt().coerceIn(1, strips.height - y))) }.getOrNull() }

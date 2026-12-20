@@ -115,7 +115,7 @@ class BillStoreTest {
 
     @Test fun `the card says what the main button does and what to do in the bank app`() {
         assertEquals("Save the code and open Nordbank", BillSay.saveAndOpen("Nordbank"))
-        assertEquals("Nordbank opens. Start a transfer, tap the scan icon and pick the code from your photos.", BillSay.opensEmpty("Nordbank"))
+        assertEquals("Your bank app opens empty.\n1. Start a transfer in your bank app.\n2. Tap its scan icon.\n3. Pick the code from your photos.", BillSay.OPENS_EMPTY)
     }
 
     @Test fun `typed numbers are checked and never put right`() {
@@ -174,5 +174,8 @@ class BillStoreTest {
         assertTrue(BillAnswer.ASK.contains("particulars") && BillAnswer.ASK.contains("code") && BillAnswer.ASK.contains("biller"))
         assertEquals("Compare with the bill", BillSay.mark(Mark.compare, false, false, Bill.AU, "reference"))
         assertEquals("Number checks out", BillSay.mark(Mark.sum, false, false, Bill.NZ, "account"))
+        assertEquals("Account (compare)", BillSay.titled("Account", "Compare"))
+        assertEquals("Reference (you typed it)", BillSay.titled("Reference", "You typed it"))
+        assertEquals("Amount", BillSay.titled("Amount", ""))
     }
 }

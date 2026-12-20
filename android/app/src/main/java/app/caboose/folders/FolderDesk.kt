@@ -118,6 +118,22 @@ object FolderDesk {
     /** The paper whose page opens at once, for screenshots (a debug seed). */
     val openPaper = MutableStateFlow<Long?>(null)
 
+    /** Starts Your bills, or finds it, and opens its page. It reads no mailbox yet. */
+    fun startBills(ctx: Context) {
+        val app = ctx.applicationContext
+        start.value = (start.value ?: FolderStart()).copy(line = "Starting", fault = "")
+        ContextEngine.scope.launch(jobs) {
+            try {
+                val id = work(app).bills()
+                start.value = null; Links.wanted.value = Place.Folder(id)
+            } catch (e: CancellationException) {
+                start.update { it?.copy(line = "") }; throw e
+            } catch (e: Exception) {
+                start.update { it?.copy(line = "", fault = why(e)) }
+            }
+        }
+    }
+
     /** Starts Your health with no mail search and no How far back, and opens its page. */
     fun startHealth(ctx: Context, bring: FolderThing? = null) {
         val app = ctx.applicationContext

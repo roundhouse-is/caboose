@@ -220,6 +220,12 @@ class FolderWork(
     suspend fun health(): Long = dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.id
         ?: dao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = clock(), checkedAt = clock(), kind = Folder.HEALTH))
 
+    /** Your bills, made once: kept, with its recipe and no mailbox. */
+    suspend fun bills(): Long = writing.withLock {
+        dao.keptOnce().firstOrNull { it.kind == Folder.BILLS }?.id
+            ?: dao.insert(Folder(name = FolderBill.YOURS, state = Folder.KEPT, createdAt = clock(), checkedAt = clock(), said = Folder.NONE, kind = Folder.BILLS, recipe = Recipes.text(Recipes.builtin(Folder.BILLS)!!)))
+    }
+
     enum class PutStatus { ADDED, ALREADY, MOVED_FROM_WAITS }
     class AddMailResult(val status: PutStatus, val mail: FolderMail, val oldMail: FolderMail? = null, val threadMails: List<FolderMail> = emptyList())
 

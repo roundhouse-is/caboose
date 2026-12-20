@@ -110,6 +110,10 @@ data class BillNote(
     /** The person answered Keep or Not now on this card. */
     val keepAsked: Boolean = false,
     val notYet: Boolean = false, val paidOn: String? = null, /** When the reminder comes, as a date, and its row in the Timetable. */ val remindOn: String? = null, val reminder: Long = 0,
+    /** The folder Your bills that this bill went into by itself, and its paper there. 0 for none. See [BillsKeep]. */
+    val keptIn: Long = 0, val keptPaper: Long = 0,
+    /** Nothing more goes into Your bills by itself and nothing is offered: it was taken out again, started from here, or made from it. */
+    val keepDone: Boolean = false,
 ) {
     val ready get() = with(bill) {
         val destination = if (scheme == Bill.AU) biller != null && reference != null else account != null
@@ -151,7 +155,11 @@ object BillSay {
     /** The main button for an app that takes nothing from other apps: it says what happens. */
     fun saveAndOpen(app: String) = "Save the code and open $app"
     /** The one line to read before the bank app opens without the details. */
-    fun opensEmpty(app: String) = "$app opens. Start a transfer, tap the scan icon and pick the code from your photos."
+    const val OPENS_EMPTY = "Your bank app opens empty.\n1. Start a transfer in your bank app.\n2. Tap its scan icon.\n3. Pick the code from your photos."
+    /** Said once above the fields that were read from the code. */
+    const val FROM_CODE = "Read from the QR code"
+    /** The name of a field with where its value came from, see [mark]. */
+    fun titled(title: String, mark: String): String = if (mark.isEmpty()) title else "$title (${mark.replaceFirstChar(Char::lowercase)})"
     /** What is asked once the person is back. A saved picture is not a link, so the question is about the picture. */
     fun askAfter(w: Way, app: String) = if (w == Way.saved) "Did $app read the code from the saved picture?" else "Did your bank app open with the details?"
     private val day = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH)
@@ -171,7 +179,7 @@ object BillSay {
         typed -> "You typed it"
         m == Mark.compare && scheme == Bill.AU && field == "reference" -> "Compare with the bill"
         m == Mark.compare && matched -> "You compared it"
-        else -> when (m) { Mark.code -> "From the code"; Mark.sum -> "Number checks out"; Mark.adds -> "Adds up"; Mark.compare -> "Compare"; else -> "" }
+        else -> when (m) { Mark.code -> FROM_CODE; Mark.sum -> "Number checks out"; Mark.adds -> "Adds up"; Mark.compare -> "Compare"; else -> "" }
     }
 
     data class Detail(val title: String, val field: String, val shown: String, val copy: String)

@@ -7,6 +7,7 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderBill
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderPapers
@@ -14,6 +15,9 @@ import app.caboose.folders.FolderState
 import app.caboose.ui.ChatVm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Debug builds only: a test bill with invented data, for tapping through the bank app hand-over on a phone (`seed_bill`, with
@@ -37,7 +41,7 @@ object BillBuild {
         val dao = AppDb.get(ctx).folders(); val now = System.currentTimeMillis()
         dao.allOnce().filter { it.name == FolderBill.DEFAULT_NAME || it.name == "Abrechnungsstelle Nord GmbH" }.forEach { dao.drop(it.id) }
         val id = dao.insert(Folder(name = FolderBill.DEFAULT_NAME, state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE))
-        val paper = FolderPapers.added(id, FolderMail.CAMERA, "Scan", now, REMINDER).copy(readAt = now, filesAt = now).let { it.copy(id = dao.insertMail(it)) }
+        val paper = FolderPapers.added(id, FolderMail.CAMERA, "A bill from Abrechnungsstelle Nord GmbH", now, REMINDER).copy(readAt = now, filesAt = now).let { it.copy(id = dao.insertMail(it)) }
         val case = FolderEntry(folderId = id, kind = "number", label = "case", words = "Invoice number", value = "2026-118804", quote = "Rechnung Nr. 2026-118804 vom 03.11.2026", sourceId = paper.id, at = now)
         val made = FolderBill.merge(paper, listOf(case), FolderBill.read(REMINDER, java.time.LocalDate.now()))
         dao.insertEntries(made)
@@ -52,6 +56,53 @@ object BillBuild {
         id
     }
 
+    /** One invented bill of `seed_bill=yours`. [paid] is the day the person said it was paid. */
+    data class Seeded(val payee: String, val amount: String, val due: LocalDate?, val paid: LocalDate? = null, val reference: String)
+
+    /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json. */
+    fun yours(today: LocalDate) = listOf(
+        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(11), reference = "2026-118804"),
+        Seeded("Stromwerk Beispiel", "84.00", today.plusDays(2), reference = "KD 40021-7"),
+        Seeded("Funkwelle Mobil", "44.99", today.minusDays(4), reference = "RE 99812"),
+        Seeded("Kraftraum Studio", "29.00", today.minusDays(18), today.minusDays(1), reference = "M-2211"),
+        Seeded("Malerbetrieb Lindner", "1,250.00", null, reference = "AN-0412"),
+    )
+
+    /** The scanned paper of [s], some weeks before [today]. */
+    fun paper(folder: Long, s: Seeded, today: LocalDate, zone: ZoneId): FolderMail {
+        val at = today.minusDays(25).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val words = listOfNotNull(s.payee, "Rechnung", "Betrag ${s.amount} EUR", s.due?.let { "Bitte zahlen Sie bis zum ${it.format(DAY)}." }, "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: ${s.reference}")
+        return FolderPapers.added(folder, FolderMail.CAMERA, "A bill from ${s.payee}", at, words.joinToString("\n")).copy(readAt = at)
+    }
+
+    /** What reading [paper] leaves, and the person's Paid when [s] was paid. */
+    fun entries(paper: FolderMail, s: Seeded, zone: ZoneId): List<FolderEntry> {
+        val bill = Bill(payee = s.payee, account = IBAN_YOURS, amount = s.amount, currency = "EUR", reference = s.reference, due = s.due?.toString())
+        val made = FolderBill.merge(paper, emptyList(), bill)
+        val step = made.first { it.kind == "step" }
+        val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
+            FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
+        } }
+        return made + listOfNotNull(done)
+    }
+
+    /** With `seed_bill=yours`: Your bills with five invented bills, one of each state. Gives its id. */
+    fun yoursFolder(ctx: Context, theme: String?): Long = runBlocking(Dispatchers.IO) {
+        Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
+        val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()
+        dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
+        val id = FolderDesk.work(ctx).bills()
+        for (s in yours(today)) {
+            val p = paper(id, s, today, zone).let { it.copy(id = dao.insertMail(it)) }
+            dao.insertEntries(entries(p, s, zone))
+        }
+        dao.updateEntries(FolderState.settle(dao.entriesOnce(id), dao.mailsOnce(id), zone))
+        id
+    }
+
+    private const val IBAN_YOURS = "DE89370400440532013000"
+    private val DAY = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
     fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm) {
         val now = System.currentTimeMillis(); val id = "seed-bill"
         runBlocking(Dispatchers.IO) {
@@ -60,7 +111,9 @@ object BillBuild {
             dao.deleteMessages(id); dao.deleteConversation(id)
             dao.upsert(Conversation(id, "Test bill", now - 60_000L, now))
             val bill = Bill(payee = PAYEE, account = IBAN, amount = AMOUNT, currency = "EUR", reference = REFERENCE, marks = Marks(Mark.code, Mark.code, Mark.code, Mark.code, Mark.printed), raw = BillCode.make(PAYEE, IBAN, AMOUNT, "EUR", REFERENCE))
-            dao.insert(BillNote(bill, matched = true).row(id, now, null))
+            // With `kept`, the card of a bill that went into Your bills by itself.
+            val yours = if (mode == "kept") AppDb.get(ctx).folders().keptOnce().firstOrNull { it.kind == Folder.BILLS }?.id ?: FolderDesk.work(ctx).bills() else 0L
+            dao.insert(BillNote(bill, matched = true, keptIn = yours).row(id, now, null))
         }
         chat.open(id)
     }

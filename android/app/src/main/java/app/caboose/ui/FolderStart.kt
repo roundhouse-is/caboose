@@ -130,6 +130,12 @@ private fun NewFolder(s: FolderStart) {
                             if (health != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(health.id) }
                             else set { it.copy(healthCard = true) }
                         }
+                        val bills = shelf.firstOrNull { it.state == Folder.KEPT && it.kind == Folder.BILLS }
+                        StartRow(if (bills != null) "Open Your bills" else "Your bills", detail = "Bills and what is left to pay",
+                            spoken = (if (bills != null) "Open Your bills" else "Your bills") + ". Bills and what is left to pay") {
+                            if (bills != null) { FolderDesk.start.value = null; Links.wanted.value = Place.Folder(bills.id) }
+                            else if (!busy) FolderDesk.startBills(ctx)
+                        }
                         val shopping by remember { app.caboose.shop.ShopDesk.dao(ctx).shoppingFlow() }.collectAsStateWithLifecycle(null)
                         val startScope = rememberCoroutineScope()
                         StartRow(if (shopping != null) "Open Your shopping" else "Your shopping",

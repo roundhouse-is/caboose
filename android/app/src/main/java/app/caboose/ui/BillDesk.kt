@@ -9,6 +9,7 @@ import app.caboose.data.Message
 import app.caboose.data.Prefs
 import app.caboose.docs.Reading
 import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderFiles
 import app.caboose.folders.FolderMail
 import app.caboose.folders.PaperFault
@@ -94,12 +95,46 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
     } } }
 
-    private suspend fun show(p: Place, made: BillRun.Made) {
+    private suspend fun show(p: Place, made: BillRun.Made, note: BillNote = made.note) {
         // The title goes into the list of chats, which a model may search. So it names nobody.
-        val chat = p.chat(made.note.bill.due?.let { "Bill, due ${BillSay.date(it, LocalDate.now())}" } ?: "Bill")
-        shown(chat, p.db.dao().insert(made.note.row(chat, System.currentTimeMillis(), made.file?.path)))
+        val chat = p.chat(note.bill.due?.let { "Bill, due ${BillSay.date(it, LocalDate.now())}" } ?: "Bill")
+        val id = p.db.dao().insert(note.row(chat, System.currentTimeMillis(), made.file?.path))
+        shown(chat, id)
         if (made.say.isNotEmpty()) say(made.say)
+        val yours = yours()
+        if (yours != null && BillsKeep.keeps(note, p.temp, true)) p.db.dao().message(id)?.let { m -> keepIn(m, yours)?.let(say) }
     }
+
+    /** Your bills, or null before it is started. */
+    private suspend fun yours(): Folder? = withContext(Dispatchers.IO) { FolderDesk.dao(ctx).keptOnce().firstOrNull { it.kind == Folder.BILLS } }
+
+    /** Puts the bill of the card [m] into Your bills [f] and notes its paper on the card, for Undo. Gives what went wrong. */
+    private suspend fun keepIn(m: Message, f: Folder): String? {
+        val dao = FolderDesk.dao(ctx); val before = withContext(Dispatchers.IO) { dao.mailsOnce(f.id).map { it.id }.toSet() }
+        file(m, f)?.let { return it }
+        val paper = withContext(Dispatchers.IO) { dao.mailsOnce(f.id).filter { it.id !in before }.maxOfOrNull { it.id } } ?: 0L
+        change(m) { n, _ -> n.copy(keptIn = f.id, keptPaper = paper) }
+        return null
+    }
+
+    /** Undo and Not a bill: the paper leaves Your bills again, and the card stays out of it. */
+    fun keptOut(m: Message) = change(m) { n, _ ->
+        if (n.keptIn != 0L && n.keptPaper != 0L) FolderDesk.work(ctx).decide(n.keptIn, n.keptPaper, false)
+        BillsKeep.out(n)
+    }
+
+    /** Starts Your bills from a card, with this bill in it. */
+    fun startBills(m: Message) { scope.launch {
+        val f = withContext(Dispatchers.IO) { FolderDesk.work(ctx).bills().let { FolderDesk.dao(ctx).one(it) } } ?: return@launch
+        val now = here().db.dao().message(m.id) ?: return@launch
+        keepIn(now, f)?.let(say)
+    } }
+
+    /** The card of the bill on a paper of Your bills, read again, for Pay on its case. It is in the folder already. */
+    fun payFrom(file: File?, words: String) = PaperSource(listOfNotNull(file), if (file == null) words else "").let { from -> again("the bill", from) { p ->
+        var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }
+        if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made, made.note.copy(keepDone = true))
+    } }
 
     /** Something was shared with the app. With a payment code in it the card comes by itself and nothing is sent. Otherwise [otherwise] goes on as with any other share. */
     fun shared(s: Prefill, otherwise: () -> Unit) {
@@ -160,7 +195,7 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
 
     /** Puts the bill of the card [m] into the folder [f], as the file it came in or else as the words of the card. Gives what went wrong. */
     suspend fun file(m: Message, f: Folder): String? {
-        val b = BillNote.of(m)?.bill ?: return "The paper could not be kept."; val name = listOfNotNull("Bill", b.payee).joinToString(" of ")
+        val b = BillNote.of(m)?.bill ?: return "The paper could not be kept."; val name = b.payee?.let { "A bill from $it" } ?: "A bill"
         val from = m.mediaPath?.let(::File)?.takeIf { it.isFile } ?: return try { FolderFiles.add(ctx, f.id, FolderMail.BILL, name, BillSay.paper(b)); null } catch (e: PaperFault) { e.message }
         return keepPaper(ctx, f.id, FolderMail.BILL, listOf(Uri.fromFile(from)), "$name.${from.extension}")
     }

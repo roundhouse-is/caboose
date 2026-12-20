@@ -94,27 +94,39 @@ internal object ManyWords {
 
 /** The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it. */
 @Composable
-internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?) {
+internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Thread>, papers: Int, reading: Boolean, hasMail: Boolean = true, fix: ((FolderEntry) -> Unit)?, sure: ((FolderEntry) -> Unit)? = null) {
     val facts = hasMail || threads.isNotEmpty() || papers > 0
-    val warnings = app.caboose.folders.RowKinds.warnings(numbers)
+    val warned = app.caboose.folders.RowKinds.warned(numbers)
+    val warnings = warned.mapNotNull(app.caboose.folders.RowKinds::warning)
     if (said.isNullOrBlank() && numbers.isEmpty() && warnings.isEmpty() && !facts && !reading) return
     val ctx = LocalContext.current
     Part("Where it stands") {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!said.isNullOrBlank()) Text(said, style = T.body.copy(fontSize = 19.sp, lineHeight = 26.sp), color = C.text)
         // A field shown only when it is wrong: it comes before the numbers, as the thing to check first.
-        warnings.forEach { Text(it, style = T.bold, color = C.amberText) }
+        // Each with what to do and the person's word that it is right, which their rows below do not repeat.
+        warned.forEach { e ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(app.caboose.folders.RowKinds.warning(e) ?: return@Column, style = T.bold, color = C.amberText)
+                Text("${FolderWords.label(e)} ${e.value}", style = T.body, color = C.text)
+                Text(app.caboose.folders.RowKinds.CHECK, style = T.body, color = C.text)
+                if (sure != null) OutlineButton("This is right", Modifier.padding(top = 4.dp), spoken = "This is right: ${FolderWords.label(e)} ${e.value}") { sure(e) }
+            }
+        }
         val key = ManyWords.key(numbers)
         if (key.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             key.forEach { e ->
                 val label = FolderWords.label(e)
-                // A chip that needs two lines, at a large text size, is a block: a pill would cut its words at the ends.
-                var lines by remember(e.id) { mutableIntStateOf(1) }
-                val shape = if (lines > 1) RoundedCornerShape(10.dp) else PillShape
+                // A label, the value and how to copy it: three lines, so a block and not a pill, like the account rows.
+                val shape = RoundedCornerShape(10.dp)
                 Box(Modifier.heightIn(min = 48.dp).clip(shape).border(2.dp, C.edge, shape).focusRing(shape)
                     // A number on top is in no list, so its chip is where it is put right, as the menu of a row does.
                     .combinedClickable(onClickLabel = "copy", role = Role.Button, onLongClickLabel = if (fix != null) "correct it" else null, onLongClick = fix?.let { { it(e) } }) { copyText(ctx, e.value) }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(buildAnnotatedString { append("$label "); pushStyle(SpanStyle(fontWeight = FontWeight.Bold)); append(e.value); pop() }, style = T.body, color = C.text, onTextLayout = { lines = it.lineCount })
+                    Column {
+                        Text(label, style = T.small, color = C.text2)
+                        Text(e.value, style = T.bold, color = C.text)
+                        Text("Tap to copy", style = T.small, color = C.text3)
+                    }
                 }
             }
         }
@@ -145,7 +157,7 @@ private fun ThreadLines(t: Thread, modifier: Modifier) = Column(modifier.semanti
 
 /** Every paper once, with how many mails it came with. */
 @Composable
-internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs) {
+internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, look: (() -> Unit)? = null) {
     if (groups.isEmpty() && missing == 0) return
     // The paper in view, by the id of its newest row, so that it stays the same one when a paper comes or goes.
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -171,7 +183,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     Text(ManyWords.title(g), style = T.bold, color = C.text)
                     ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                     Text(ManyWords.from(g), style = T.small, color = C.text2)
-                    gone?.let { Text(it, style = T.small, color = C.amberText) }
+                    gone?.let { Text(it, style = T.small, color = C.text2) }
                     if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
                 } }
                 val m = (if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
@@ -180,7 +192,11 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                 else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
             }
         }
-        if (missing > 0) { if (groups.isNotEmpty()) Rule(); Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp)) }
+        if (missing > 0) { if (groups.isNotEmpty()) Rule(); Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (missing == 1) "The papers of 1 mail are not on this phone yet. Tap Look now while you are online." else "The papers of $missing mails are not on this phone yet. Tap Look now while you are online.", style = T.body, color = C.text)
+            // The control the sentence names stands under it, wherever the line about mail is.
+            if (look != null) OutlineButton("Look now", spoken = "Look for the papers now", onClick = look)
+        } }
     }
 }
 

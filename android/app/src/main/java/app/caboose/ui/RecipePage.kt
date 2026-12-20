@@ -1,0 +1,187 @@
+package app.caboose.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.caboose.folders.*
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md. It has no summary and no Your turn on top unless
+ * its recipe has them. Gives false when the recipe is missing, fails, or leaves nothing to draw: then the general folder is drawn.
+ */
+@Composable
+internal fun RecipePage(
+    f: Folder, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean,
+    onAsk: () -> Unit, onAdd: () -> Unit, onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
+    papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit,
+): Boolean {
+    val ctx = LocalContext.current
+    val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
+    val zone = remember { ZoneId.systemDefault() }
+    val cases = remember(state, today) { BillCases.of(state, zone, today) }
+    val parts = remember(recipe, cases) { RecipeParts.of(recipe, cases) } ?: return false
+    var opened by rememberSaveable(f.id) { mutableStateOf<Long?>(null) }
+    var all by rememberSaveable(f.id) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // The same width side by side, as on the iPhone, and stacked when a label does not fit.
+        if (closed) OutlineButton("Ask about this", Modifier.fillMaxWidth(), onClick = onAsk)
+        else ButtonPair {
+            OutlineButton("Ask about this", onClick = onAsk)
+            OutlineButton("Add", onClick = onAdd)
+        }
+        for (p in parts) when (p) {
+            is RecipeParts.Due -> Part("To pay next") { p.cases.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
+            is RecipeParts.Bills -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val shown = if (all) p.cases else p.cases.take(p.show)
+                Part("Bills") { shown.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
+                if (shown.size < p.cases.size) OutlineButton("Show all (${p.cases.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.cases.size} bills") { all = true }
+            }
+            RecipeParts.Empty -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("No bills yet", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
+                Text("Scan a bill or add a photo or PDF of one.", style = T.body, color = C.text)
+                if (!closed) PrimaryButton("Add a bill", Modifier.fillMaxWidth(), onClick = onAddBill)
+            } }
+            RecipeParts.Papers -> papers(RecipeParts.Empty !in parts)
+            RecipeParts.Mails -> mails()
+        }
+    }
+    cases.firstOrNull { it.id == opened }?.let { c ->
+        val step = state.bills.firstOrNull { it.first.id == c.id }?.first
+        val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId && it.isPaper } }
+        CasePage(f, c, step, paper, state, today, closed, onPaper = onOpenPaper, onPay = {
+            val file = paper?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
+            onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty())
+        }) { opened = null }
+    }
+    return true
+}
+
+/** One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount. */
+@Composable
+private fun BillRow(c: BillCase, onOpen: () -> Unit) {
+    val big = bigText()
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the bill", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = c.spoken }
+        .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (big || c.amount.isEmpty()) {
+            Text(c.name, style = T.bold, color = C.text)
+            if (c.amount.isNotEmpty()) Text(c.amount, style = T.bold, color = C.text)
+            CaseState(c)
+            if (c.payBy.isNotEmpty()) Text(c.payBy, style = T.body, color = C.text2)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(c.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                Text(c.amount, style = T.bold, color = C.text)
+            }
+            if (c.payBy.isNotEmpty()) Text(c.payBy, style = T.body, color = C.text2)
+            CaseState(c)
+        }
+    }
+}
+
+/** The state in words, with its lamp before them. A state without a lamp has no dot. */
+@Composable
+private fun CaseState(c: BillCase) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    lampColor(c.lamp)?.let { Lamp(it, 10.dp) }
+    Text(c.state, style = T.body, color = C.text)
+}
+
+@Composable
+private fun lampColor(l: app.caboose.folders.Lamp): Color? = when (l) {
+    app.caboose.folders.Lamp.red -> C.accent
+    app.caboose.folders.Lamp.amber -> C.amber
+    app.caboose.folders.Lamp.green -> C.green
+    app.caboose.folders.Lamp.none -> null
+}
+
+/** The page of one case: what is owed, to whom, from which paper, and Pay or Paid. Caboose's own page, so nothing here asks first. */
+@Composable
+private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMail?, state: FolderState, today: LocalDate, closed: Boolean, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
+    fun paid() { FolderDesk.word(ctx, f.id) { w ->
+        val done = FolderCare(w).done(f.id, c.id) ?: return@word
+        // Back to the top, where the state now says paid, under the receipt.
+        scope.launch { scroll.animateScrollTo(0) }
+        scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done)) } }
+    } }
+    fun notPaid() { val done = step?.let { BillCases.paidBy(state, it) } ?: return; FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done.id)) } }
+    FullScreenDialog(C.bg, onBack) {
+        Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Column(Modifier.fillMaxSize()) {
+            ScreenBar(c.name, calm = true, leading = { IconBtn(Ic.Back, "Back to Your bills", onClick = onBack) })
+            // The receipt stands above the page, never over a button.
+            PassingMessage(snack, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (c.amount.isNotEmpty()) CaseLine("Amount now") { Text(c.amount, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
+                    CaseLine("Pay by") {
+                        Text(c.due?.let { FolderBill.day(it, today) } ?: "No pay-by day", style = T.body, color = C.text)
+                        if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
+                    }
+                    CaseLine("State") { CaseState(c) }
+                } }
+                val account = c.info.account.takeIf { it.isNotEmpty() }; val reference = c.info.reference.takeIf { it.isNotEmpty() }
+                if (account != null || reference != null) Part(if (c.open) "Pay to" else "Paid to") {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(c.name, style = T.bold, color = C.text)
+                        account?.let { a -> Copyable("Account", a.chunked(4).joinToString(" "), a, "Copy the account") }
+                        reference?.let { r -> Copyable("Reference", r, r, "Copy the reference") }
+                    }
+                }
+                if (paper != null) Part("Steps") {
+                    Row(Modifier.opens("open its paper") { onPaper(paper.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(paper.subject.ifBlank { "The bill" }, style = T.bold, color = C.text)
+                            Text(PaperWords.from(paper), style = T.small, color = C.text2)
+                        }
+                        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+                    }
+                }
+                if (!closed) {
+                    // Pay first at every size: side by side when both fit, else stacked full width.
+                    if (c.open) ButtonPair {
+                        PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onPay)
+                        OutlineButton("Paid", spoken = "Paid, mark it paid") { paid() }
+                    } else OutlineButton("Not paid after all", Modifier.fillMaxWidth()) { notPaid() }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun CaseLine(label: String, value: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(label, style = T.small, color = C.text2)
+    value()
+}
+
+/** A value on its own line that wraps anywhere, with Copy under it. */
+@Composable
+private fun Copyable(label: String, shown: String, copied: String, spoken: String) {
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        CaseLine(label) { Text(shown, style = T.monoB.copy(fontSize = 16.sp, lineHeight = 23.sp), color = C.text) }
+        OutlineButton("Copy", spoken = spoken) { copyText(ctx, copied) }
+    }
+}

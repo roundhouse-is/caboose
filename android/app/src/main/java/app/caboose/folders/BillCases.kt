@@ -59,11 +59,14 @@ object BillCases {
         val open = state.stepCards.map { it.id }.toSet()
         return state.bills.map { (e, info) ->
             val isOpen = e.id in open
-            val paid = if (isOpen) null else state.timeline.filter { it.kind == "event" && it.label == FolderEntry.DONE && !it.gone && it.words == FolderState.did(e.words) && it.at >= e.at }
-                .maxByOrNull { it.at }?.let { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
+            val paid = if (isOpen) null else paidBy(state, e)?.let { java.time.Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }
             case(e.id, info, paid, today, open = isOpen)
         }
     }
+
+    /** The person's Done that closed the bill's step [e], the newest, or null. Not paid after all takes it out. */
+    fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? =
+        state.timeline.filter { it.kind == "event" && it.label == FolderEntry.DONE && !it.gone && it.words == FolderState.did(e.words) && it.at >= e.at }.maxByOrNull { it.at }
 
     private fun paidWords(paid: LocalDate?, today: LocalDate) = paid?.let { "Paid ${it.format(if (it.year == today.year) DAY else DAY_YEAR)}, you said" } ?: "Paid, you said"
 

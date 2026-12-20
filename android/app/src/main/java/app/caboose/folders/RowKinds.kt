@@ -58,9 +58,16 @@ object RowKinds {
      * What the general folder says on top about a field that is shown only when it is wrong: a new account that is not the one before, and
      * that the person has not looked at. A first account is no change.
      */
-    fun warnings(numbers: List<FolderEntry>): List<String> = numbers.filter { it.kind == "number" && seen(NOTE, field(it)) == Seen.warning && !it.sure && it.doubt == FolderEntry.NEW }
-        .filter { e -> numbers.any { o -> o.sure && o.label == e.label && o.at < e.at && plain(o.value) != plain(e.value) } }
-        .mapNotNull { WARNINGS[it.label] }.distinct()
+    fun warnings(numbers: List<FolderEntry>): List<String> = warned(numbers).mapNotNull(::warning)
+
+    /** The numbers that [warnings] speaks of, the first of each kind, so that the warning on top carries their This is right and their rows do not say it again. */
+    fun warned(numbers: List<FolderEntry>): List<FolderEntry> = numbers.filter { it.kind == "number" && seen(NOTE, field(it)) == Seen.warning && !it.sure && it.doubt == FolderEntry.NEW }
+        .filter { e -> WARNINGS[e.label] != null && numbers.any { o -> o.sure && o.label == e.label && o.at < e.at && plain(o.value) != plain(e.value) } }
+        .distinctBy { it.label }
+
+    fun warning(e: FolderEntry): String? = WARNINGS[e.label]
+    /** What to do about a new account, under its warning. */
+    const val CHECK = "Call them on a number you already know before you pay."
 
     private fun plain(s: String) = s.filter(Char::isLetterOrDigit).uppercase()
     private const val NOTE = "note"

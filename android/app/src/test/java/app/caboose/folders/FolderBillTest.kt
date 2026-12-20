@@ -27,11 +27,11 @@ class FolderBillTest {
             val kept = FolderBill.merge(papers[0], model, FolderBill.read(papers[0].text, today)).mapIndexed { i, e -> e.copy(id = 200L + i) }
             val state = FolderState(papers + mails, kept)
             val got = mapOf(
-                "entries" to kept.map(::shown), "name" to FolderBill.name(f, papers + mails, kept), "line" to FolderBill.line(f, state, today),
+                "entries" to kept.map(::shown), "name" to FolderBill.name(f, papers + mails, kept), "line" to FolderBill.line(f, state, today), "page" to FolderBill.page(f, state, today),
                 "mailLine" to FolderBill.readsMail(f, papers + mails), "key" to ManyWords.key(state.numbers).map { it.value },
             )
             val want = mapOf(
-                "entries" to x.getValue("entries").jsonArray.mapIndexed { i, e -> shown(entry(e.jsonObject, 1, i)) }, "name" to x.str("name"), "line" to x.str("line"),
+                "entries" to x.getValue("entries").jsonArray.mapIndexed { i, e -> shown(entry(e.jsonObject, 1, i)) }, "name" to x.str("name"), "line" to x.str("line"), "page" to x.str("page"),
                 "mailLine" to x.getValue("mailLine").jsonPrimitive.boolean, "key" to x.getValue("key").jsonArray.map { it.jsonPrimitive.content },
             )
             want.keys.filter { got[it] != want[it] }.ifEmpty { null }?.let { k -> "$id: " + k.joinToString("; ") { "$it was ${got[it]}, not ${want[it]}" } }

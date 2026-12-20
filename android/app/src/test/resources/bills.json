@@ -11,7 +11,7 @@
     "misread": "With any one digit changed, each of these fails its check.",
     "answers": "What a model said about a page, and what of it counts: only words that are on the page.",
     "new fields": "scheme: nz (New Zealand account), au (BPAY) or upi (a UPI code). biller, particulars, code: fields of those bills; null elsewhere.",
-    "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence on top drawn by the app, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top.",
+    "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence the app draws for the folder, as its card in a chat carries it, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top. page: the sentence on top of the folder page, empty while the bill's step is open, since the Your turn card under it says the same; null where a model's sentence stands.",
     "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first."
   },
   "bills": [
@@ -1507,7 +1507,8 @@
         "mailLine": false,
         "key": [
           "2026-118804"
-        ]
+        ],
+        "page": ""
       }
     },
     {
@@ -1560,7 +1561,8 @@
         "name": null,
         "line": "A bill, 64.00 EUR, to pay by Tue 15 Dec, counted from the date of the bill.",
         "mailLine": false,
-        "key": []
+        "key": [],
+        "page": "The pay-by day is counted from the date of the bill."
       }
     },
     {
@@ -1619,7 +1621,8 @@
         "name": null,
         "line": null,
         "mailLine": true,
-        "key": []
+        "key": [],
+        "page": null
       }
     },
     {
@@ -1678,7 +1681,8 @@
         "name": null,
         "line": "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.",
         "mailLine": true,
-        "key": []
+        "key": [],
+        "page": ""
       }
     },
     {
@@ -1729,7 +1733,8 @@
         "name": null,
         "line": null,
         "mailLine": false,
-        "key": []
+        "key": [],
+        "page": null
       }
     },
     {
@@ -1787,7 +1792,8 @@
         "name": null,
         "line": "A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec.",
         "mailLine": false,
-        "key": []
+        "key": [],
+        "page": ""
       }
     }
   ],

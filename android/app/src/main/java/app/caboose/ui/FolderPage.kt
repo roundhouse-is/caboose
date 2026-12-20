@@ -62,7 +62,7 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onBack: () -> Unit) {
+fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplain: (FolderMail, List<FolderFile>) -> Unit = { _, _ -> }, onPay: (java.io.File?, String) -> Unit = { _, _ -> }, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     // A folder that is opened from another one takes over its place in the navigation, with everything in it.
     val vm: FolderVm = viewModel(key = "folder $id"); vm.id = id
@@ -240,9 +240,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     if (snack.offerUndo(ctx, "Not an order. Taken out of Your shopping.")) dao.setState(id, Folder.KEPT)
                 }
             })
+            if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAsk = { onAsk(f) }, onAdd = { addingAt = AddChoice.Menu to null }, onAddBill = { addingAt = AddChoice.Photo to null },
+                    onOpenPaper = { open = it to "" }, onPay = onPay,
+                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add) { snack.showSnackbar(it) } },
+                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } })) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
-            val summary = if (entries.isNotEmpty()) FolderBill.line(f, state, today) ?: state.summary(f.said) else null
-            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id })
+            val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said) else null
+            if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },
+                sure = if (closed) null else { e -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } })
             if (trip == null && shopRole == null && !isHealth) {
                 if (closed) OutlineButton("Ask about this") { onAsk(f) }
                 else if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -303,7 +308,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                             val undo: suspend (FolderWork) -> Unit = { if (idDone != null) it.untell(id, listOf(idDone)) }
                             undo
                         } }
-                        ButtonPair {
+                        // The pay step of a bill is done by paying it, so its button says so.
+                        if (state.bills.any { it.first.id == e.id }) PrimaryButton("I paid it", Modifier.fillMaxWidth(), spoken = "I paid it: ${e.words}") { done() }
+                        else ButtonPair {
                             if (FolderReply.canReply(state, e)) PrimaryButton("Reply", spoken = "Reply: ${e.words}") { replying = e.id }
                             OutlineButton("Done", spoken = "Done: ${e.words}") { done() }
                         }
@@ -344,8 +351,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             if (trip != null && clock != null) TripDays(trip, clock, files, acts)
             ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } })
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
-            // A folder of papers only looks in no mailbox, so it has no line about mail.
-            if (readsMail || shopRole != null) {
+            // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
+            if (readsMail && (f.boxIds().isNotEmpty() || FolderBill.newest(state) == null) || shopRole != null) {
                 // A folder that reads mail shows when it looked, as on the iPhone; only Your shopping asks for a mailbox.
                 if (shopRole != null && mailRead?.first == false) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
                 else if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -357,7 +364,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val more = if (trip == null && shopRole == null) state.numbers - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
             if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
-            val drawn = if (trip == null) state.timeline else state.timeline.filter { it.kind != Leg.KIND || !it.sure }
+            // A folder drawn as a bill has the open step in its Your turn card, so the timeline does not say it again.
+            val drawn = if (trip != null) state.timeline.filter { it.kind != Leg.KIND || !it.sure }
+                else if (FolderBill.drawn(f, state)) state.timeline.filter { e -> state.stepCards.none { it.id == e.id } } else state.timeline
             val rest = if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.OrderLines.newLines(drawn) else drawn
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading)
@@ -502,10 +511,12 @@ private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
     if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
     if (e.mine && (!e.said || e.was.isNotEmpty())) Text("You wrote this", style = T.small, color = C.text2)
     if (e.sure) return
+    // The warning on top of the folder speaks of this number and carries its This is right, so the row does not say it again.
+    if (app.caboose.folders.RowKinds.warned(state.numbers).any { it.id == e.id }) return
     val new = e.doubt == FolderEntry.NEW
     Text(if (new) "New. Check it" else "Compare", style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
-    Text(if (!new) "It does not agree with the sentence that it comes from." else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: "Anybody can ask for this in a mail. Ask them in a way you know.", style = T.small, color = C.text2)
-    if (does.open) TextAction("This is right", C.text, "This is right: ${e.words} ${FolderState.shown(e)}") { does.sure(e) }
+    Text(if (!new) "It does not agree with its sentence in the mail." else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: app.caboose.folders.RowKinds.CHECK, style = T.small, color = C.text2)
+    if (does.open) OutlineButton("This is right", Modifier.padding(top = 4.dp), spoken = "This is right: ${e.words} ${FolderState.shown(e)}") { does.sure(e) }
 }
 
 @Composable

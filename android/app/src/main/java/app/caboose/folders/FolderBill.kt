@@ -20,6 +20,8 @@ object FolderBill {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     const val DEFAULT_NAME = "New folder"
+    /** The name of the folder of all bills, see [FolderWork.bills]. */
+    const val YOURS = "Your bills"
 
     /** The bill on [text], or null when it asks for nothing to be paid to an account. */
     fun read(text: String, today: LocalDate): Bill? =
@@ -87,6 +89,17 @@ object FolderBill {
             due < today -> "$head. The pay-by day was ${day(due, today)}."
             else -> "$head, to pay by ${day(due, today)}" + (if (i.counted) ", counted from the date of the bill." else ".")
         }
+    }
+
+    /**
+     * The sentence on top of the folder page. While the bill's step is open it says nothing the Your turn card under it says: only that the
+     * day was counted, when it was. Null where a model's sentence stands, as for [line].
+     */
+    fun page(f: Folder, state: FolderState, today: LocalDate): String? {
+        val said = line(f, state, today) ?: return null
+        val (e, i) = newest(state) ?: return said
+        if (state.stepCards.none { it.id == e.id }) return said
+        return if (i.counted && i.due.isNotEmpty()) "The pay-by day is counted from the date of the bill." else ""
     }
 
     /** True when the app draws the sentence of [f] from its bill and asks no model: a folder of papers only that holds a bill. */

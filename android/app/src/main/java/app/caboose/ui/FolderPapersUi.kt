@@ -48,7 +48,7 @@ internal object PaperWords {
         p.why == FolderPapers.MANY -> "Its mail has more than ${FolderPapers.PER_MAIL} files, so this one stays there."
         p.file != 0L || (p.paper == FolderMail.BILL || p.paper == FolderMail.DOC) && p.text.isNotBlank() -> null
         p.added -> "The file is no longer on this phone. Caboose still has its words."
-        else -> "It is not on this phone yet. Tap Look now while you are online."
+        else -> "It is not on this phone yet. Caboose gets it the next time it looks in your mail."
     }
 }
 
@@ -59,7 +59,8 @@ internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val 
 @Composable
 internal fun PapersPart(id: Long, groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, showAddButton: Boolean = true, replaced: suspend (FolderFiles.Swap) -> Unit = {}, say: suspend (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
-    PaperGroupsPart(groups, missing, acts)
+    val ctx = LocalContext.current
+    PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null)
     if (acts.open && showAddButton) AddPaper(id, say, replaced)
 }
 

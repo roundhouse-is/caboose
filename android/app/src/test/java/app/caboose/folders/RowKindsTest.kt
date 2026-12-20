@@ -31,5 +31,8 @@ class RowKindsTest {
     @Test fun `a warning field speaks in the row only when it is wrong`() = all.getValue("warnings").jsonArray.forEach { c ->
         val o = c.jsonObject
         assertEquals(o.str("id"), o.getValue("warnings").jsonArray.map { it.jsonPrimitive.content }, RowKinds.warnings(numbers(o.getValue("numbers").jsonArray)))
+        // The warning on top carries the This is right of the number it speaks of, one number per warning.
+        val warned = RowKinds.warned(numbers(o.getValue("numbers").jsonArray))
+        assertEquals(o.str("id"), o.getValue("warnings").jsonArray.map { it.jsonPrimitive.content }, warned.mapNotNull(RowKinds::warning))
     }
 }

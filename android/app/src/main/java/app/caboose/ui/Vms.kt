@@ -172,6 +172,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         }
         if (!ok) notice.tryEmit("The report could not be sent now. Try again.")
     }
+    /** Opens a new chat with the card of the bill on a paper of Your bills, read again, as Pay on its case does. */
+    fun payPaper(file: java.io.File?, words: String) { newChat(); bills.payFrom(file, words) }
     /** A new chat about returning an order, with its page attached and the words in the composer, not sent. */
     fun returnDraft(f: app.caboose.folders.Folder) { newChat(); pickAbout(FolderTool.card(f)); draft.value = "Help me return this"; ComposerFocus.wanted.value = true }
     private fun pickSkill(f: SkillFull?) { skill.value = f; keep["skill"] = f?.row?.id }
