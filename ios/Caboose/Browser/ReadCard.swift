@@ -114,8 +114,39 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         )
     }
 
+    private static func isReadTool(_ raw: String) -> Bool {
+        let n = name(raw)
+        return n == "browser_open" || n == "web_fetch"
+    }
+
+    private static func isSearchTool(_ raw: String) -> Bool {
+        raw == "web.search" || raw == "web_search"
+    }
+
+    private static func hasRecovery(_ steps: [Step]) -> Bool {
+        steps.contains { s in
+            guard s.state == .done else { return false }
+            if isReadTool(s.tool) && s.readPage?.failed != true { return true }
+            return isSearchTool(s.tool) && s.searchProblem == nil && !(s.sources ?? []).isEmpty
+        }
+    }
+
+    /// Failed card metadata for a page-read step, or nil when the step did not fail reading a valid address.
+    static func failedCard(_ step: Step) -> ReadPageCard? {
+        guard isReadTool(step.tool) else { return nil }
+        let card: ReadPageCard?
+        if let rp = step.readPage, rp.failed {
+            card = rp
+        } else if step.state == .failed {
+            card = parseArgs(step).map { ReadPageCard.failed($0.url, detail: step.result, privateTask: $0.privateTask) }
+        } else {
+            card = nil
+        }
+        return card.flatMap { $0.host.isEmpty ? nil : $0 }
+    }
+
     /// Cards to show under an answer or live turn; empty when the full browser took over.
-    static func fromSteps(_ steps: [Step], browserActive: Bool = false) -> [ReadCardItem] {
+    static func fromSteps(_ steps: [Step], browserActive: Bool = false, hasAnswer: Bool = false, finished: Bool = true) -> [ReadCardItem] {
         let usedBrowser = steps.contains { s in
             guard s.state == .done else { return false }
             let n = name(s.tool)
@@ -143,17 +174,23 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
                 let card = step.readPage ?? (tool == "browser_open" && step.result.hasPrefix(QuietRead.READ) ? legacy(step) : nil)
                 if let card, !card.host.isEmpty { put(card.url, .ready(card)) }
             case .failed:
-                let card = step.readPage ?? parseArgs(step).map { ReadPageCard.failed($0.url, detail: step.result, privateTask: $0.privateTask) }
-                if let card, !card.host.isEmpty { put(card.url, .ready(card)) }
+                if let card = failedCard(step) { put(card.url, .ready(card)) }
             case .skipped:
                 break
             }
         }
-        return order.compactMap { byUrl[$0] }.prefix(3).map { $0 }
+        let quietFailures = !finished || (hasAnswer && hasRecovery(steps))
+        return order.compactMap { byUrl[$0] }
+            .filter { item in
+                guard quietFailures, case .ready(let card) = item else { return true }
+                return !card.failed
+            }
+            .prefix(3)
+            .map { $0 }
     }
 
-    static func shownUrls(_ steps: [Step], browserActive: Bool = false) -> Set<String> {
-        Set(fromSteps(steps, browserActive: browserActive).compactMap { item in
+    static func shownUrls(_ steps: [Step], browserActive: Bool = false, hasAnswer: Bool = false, finished: Bool = true) -> Set<String> {
+        Set(fromSteps(steps, browserActive: browserActive, hasAnswer: hasAnswer, finished: finished).compactMap { item in
             if case .ready(let card) = item { return card.url }
             return nil
         })
@@ -214,9 +251,11 @@ struct ReadCards: View {
     var browserActive = false
     var temporary = false
     var privateBrowser = false
+    var hasAnswer = false
+    var finished = true
 
     var body: some View {
-        let items = ReadPageCard.fromSteps(steps, browserActive: browserActive)
+        let items = ReadPageCard.fromSteps(steps, browserActive: browserActive, hasAnswer: hasAnswer, finished: finished)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -229,6 +268,50 @@ struct ReadCards: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Quiet Open in browser and Copy link actions shown inside a failed page-read step detail.
+struct ReadStepActions: View {
+    let card: ReadPageCard
+    let temporary: Bool
+    let privateBrowser: Bool
+    @State private var copied = false
+    @State private var confirm = false
+
+    private var privateTask: Bool { card.privateTask || temporary || privateBrowser }
+
+    var body: some View {
+        let decision = ReadCardActions.openDecision(card.url)
+        let copyTarget = ReadCardActions.copyUrl(card)
+        Wrap(gap: 12) {
+            if decision != .invalid {
+                Button("Open in browser") {
+                    switch decision {
+                    case .direct: Browser.shared.openForUser(card.url, privateTask: privateTask)
+                    case .confirm: confirm = true
+                    case .invalid: break
+                    }
+                }
+                .buttonStyle(WordButton(color: Ink.text))
+                .accessibilityHint("Opens \(card.host) in Caboose's browser")
+            }
+            if let copyTarget {
+                Button(copied ? "Copied" : "Copy link") {
+                    UIPasteboard.general.string = copyTarget
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        if !Task.isCancelled { copied = false }
+                    }
+                }
+                .buttonStyle(WordButton(color: Ink.text))
+                .accessibilityHint("Copies the link for \(card.host)")
+            }
+        }
+        .choices($confirm, "Open \(card.host) in browser?", note: card.url) {
+            [Choice(label: "Open in browser", icon: "safari") { Browser.shared.openForUser(card.url, privateTask: privateTask) }]
         }
     }
 }
@@ -320,15 +403,15 @@ private struct ReadyReadCard: View {
                 }
             }
             Rule()
-            Pair {
-                Button("Open in browser") { open(decision) }
-                    .buttonStyle(OutlineButton())
-                    .disabled(decision == .invalid)
-                    .accessibilityHint("Opens \(card.host) in Caboose's browser")
-                Button(copied ? "Copied" : "Copy link") { copy() }
-                    .buttonStyle(OutlineButton())
-                    .disabled(ReadCardActions.copyUrl(card) == nil)
-                    .accessibilityHint("Copies the link for \(card.host)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    openButton(decision, singleLine: true)
+                    copyButton(singleLine: true)
+                }
+                VStack(spacing: 8) {
+                    openButton(decision, singleLine: false)
+                    copyButton(singleLine: false)
+                }
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -336,6 +419,28 @@ private struct ReadyReadCard: View {
         .choices($confirm, "Open \(card.host) in browser?", note: card.url) {
             [Choice(label: "Open in browser", icon: "safari") { Browser.shared.openForUser(card.url, privateTask: privateTask) }]
         }
+    }
+
+    private func openButton(_ decision: ReadCardActions.OpenDecision, singleLine: Bool) -> some View {
+        Button {
+            open(decision)
+        } label: {
+            Text("Open in browser").lineLimit(singleLine ? 1 : nil).fixedSize(horizontal: singleLine, vertical: false)
+        }
+        .buttonStyle(OutlineButton(wrap: !singleLine))
+        .disabled(decision == .invalid)
+        .accessibilityHint("Opens \(card.host) in Caboose's browser")
+    }
+
+    private func copyButton(singleLine: Bool) -> some View {
+        Button {
+            copy()
+        } label: {
+            Text(copied ? "Copied" : "Copy link").lineLimit(singleLine ? 1 : nil).fixedSize(horizontal: singleLine, vertical: false)
+        }
+        .buttonStyle(OutlineButton(wrap: !singleLine))
+        .disabled(ReadCardActions.copyUrl(card) == nil)
+        .accessibilityHint("Copies the link for \(card.host)")
     }
 
     private func open(_ decision: ReadCardActions.OpenDecision) {

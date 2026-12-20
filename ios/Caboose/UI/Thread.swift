@@ -29,6 +29,8 @@ struct TrackView: View {
     /// The open folders, and what puts the mail of a step into one of them. Without an open folder the button is not there.
     var folders: [Folder] = []
     var add: ((Step, Folder) -> Void)?
+    var temporary = false
+    var privateBrowser = false
     @State private var adding: Step?
     @State private var picks = false
     @Environment(\.dynamicTypeSize) private var type
@@ -63,25 +65,32 @@ struct TrackView: View {
             if open {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(shown) { s in
+                        let failedRead = ReadPageCard.failedCard(s)
                         VStack(alignment: .leading, spacing: 2) {
                             line {
                                 Text(s.heading).voice(.smallStrong)
-                                Text(s.word).voice(.small, Ink.faint)
+                                Text(failedRead != nil ? "failed" : s.word).voice(.small, Ink.faint)
                             }
-                            if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
-                            let ways = PastChats.ways(s)
-                            // What such a search found is words for the model. The chats are what a person can use.
-                            if ways.isEmpty, case let (warns, shown) = StepText.warned(StepText.shown(s.tool, s.result)) {
-                                // A mail asked the assistant to act. Its lamp is the warning, and the words say what became of it.
-                                if warns { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(StepText.warns).voice(.small, Ink.text) } }
-                                if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(4) }
+                            if let failedRead {
+                                Text(failedRead.host).voice(.mono, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                                Text(failedRead.reason.isEmpty ? "Could not read this page." : failedRead.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                                ReadStepActions(card: failedRead, temporary: temporary, privateBrowser: privateBrowser)
+                            } else {
+                                if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
+                                let ways = PastChats.ways(s)
+                                // What such a search found is words for the model. The chats are what a person can use.
+                                if ways.isEmpty, case let (warns, shown) = StepText.warned(StepText.shown(s.tool, s.result)) {
+                                    // A mail asked the assistant to act. Its lamp is the warning, and the words say what became of it.
+                                    if warns { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(StepText.warns).voice(.small, Ink.text) } }
+                                    if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(4) }
+                                }
+                                ChatLinks(ways: ways)
+                                if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
+                                if add != nil, !folders.isEmpty, MailTools.mail(of: s) != nil { Button("Add to a folder") { adding = s; picks = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Puts this mail into a folder you have") }
                             }
-                            ChatLinks(ways: ways)
-                            if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }
-                            if add != nil, !folders.isEmpty, MailTools.mail(of: s) != nil { Button("Add to a folder") { adding = s; picks = true }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Puts this mail into a folder you have") }
                         }
-                        .accessibilityElement(children: PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
-                        .overlay(alignment: .topLeading) { Lamp(color: s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
+                        .accessibilityElement(children: failedRead == nil && PastChats.ways(s).isEmpty && (track == nil && (add == nil || folders.isEmpty) || MailTools.mail(of: s) == nil) ? .combine : .contain)
+                        .overlay(alignment: .topLeading) { Lamp(color: failedRead != nil ? Ink.red : s.color, pulse: s.state == .running, size: 11).offset(x: -25.5, y: 4) }
                     }
                 }
                 .padding(.leading, 28)
@@ -95,11 +104,11 @@ struct TrackView: View {
     }
     private func lamp(_ list: [Step]) -> Color {
         if list.contains(where: { $0.state == .running || $0.state == .waiting }) { return Ink.amber }
-        return list.allSatisfy { $0.state == .skipped } ? Ink.faint : list.allSatisfy { $0.state != .done } ? Ink.red : Ink.green
+        return list.allSatisfy { $0.state == .skipped } ? Ink.faint : list.allSatisfy { $0.state != .done || $0.readPage?.failed == true } ? Ink.red : Ink.green
     }
     private func summary(_ list: [Step]) -> String {
         if live, let now = list.last, now.state == .running { return now.label }
-        let failed = list.count { $0.state == .failed }
+        let failed = list.count { $0.state == .failed || $0.readPage?.failed == true }
         return list.count == 1 ? list[0].heading : "\(list.count) steps" + (failed > 0 ? ", \(failed) failed" : "")
     }
 }
@@ -418,10 +427,10 @@ struct EntryView: View {
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }) }
+            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
-            ReadCards(steps: entry.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
+            ReadCards(steps: entry.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
             SearchSourceLine(steps: entry.steps)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))

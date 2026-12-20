@@ -1,10 +1,15 @@
 package app.caboose.browser
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -21,13 +26,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.caboose.agent.ToolStep
 import app.caboose.agent.Web
 import app.caboose.ui.ButtonPair
@@ -40,6 +48,7 @@ import app.caboose.ui.Stencil
 import app.caboose.ui.T
 import app.caboose.ui.TextAction
 import app.caboose.ui.bigText
+import app.caboose.ui.focusRing
 import app.caboose.ui.plainAddress
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -152,51 +161,87 @@ data class ReadPageCard(
             return url to priv
         }
 
+        private fun isOpenTool(name: String): Boolean = name == "browser.open" || name == "browser_open"
+        private fun isReadTool(name: String): Boolean = isOpenTool(name) || name == "web.fetch" || name == "web_fetch"
+        private fun isSearchTool(name: String): Boolean = name == "web.search" || name == "web_search"
+        private fun isBrowserDriveTool(name: String): Boolean =
+            name == "browser.read" || name == "browser_read" ||
+                name == "browser.click" || name == "browser_click" ||
+                name == "browser.type" || name == "browser_type"
+
+        private fun hasRecovery(steps: List<ToolStep>): Boolean = steps.any { s ->
+            s.status == "done" && (
+                (isReadTool(s.name) && s.readPage?.failed != true) ||
+                    (isSearchTool(s.name) && s.searchProblem == null && s.sources.isNotEmpty())
+                )
+        }
+
+        /** Failed card metadata for a page-read step, or null when the step did not fail reading a valid address. */
+        fun failedCard(step: ToolStep): ReadPageCard? {
+            if (!isReadTool(step.name)) return null
+            val card = step.readPage?.takeIf { it.failed } ?: if (step.status == "failed") {
+                parseArgs(step)?.let { (url, priv) -> failed(url, detail = step.result, privateTask = priv) }
+            } else null
+            return card?.takeIf { it.host.isNotBlank() }
+        }
+
         /** Cards to show under an answer or live turn; empty when the full browser took over. */
-        fun fromSteps(steps: List<ToolStep>, browserActive: Boolean = false): List<ReadCardItem> {
+        fun fromSteps(
+            steps: List<ToolStep>,
+            browserActive: Boolean = false,
+            hasAnswer: Boolean = false,
+            finished: Boolean = true,
+        ): List<ReadCardItem> {
             val usedBrowser = steps.any {
                 it.status == "done" && (
-                    it.name == "browser.read" ||
-                        it.name == "browser.click" ||
-                        it.name == "browser.type" ||
-                        (it.name == "browser.open" && it.readPage == null && !it.result.startsWith(QuietRead.READ))
+                    isBrowserDriveTool(it.name) ||
+                        (isOpenTool(it.name) && it.readPage == null && !it.result.startsWith(QuietRead.READ))
                     )
             }
             if (usedBrowser) return emptyList()
             val byUrl = LinkedHashMap<String, ReadCardItem>()
             for (step in steps) {
-                if (step.name != "browser.open" && step.name != "web.fetch") continue
+                if (!isReadTool(step.name)) continue
                 when (step.status) {
                     "running", "waiting" -> {
-                        if (step.name == "browser.open" && browserActive) continue
+                        if (isOpenTool(step.name) && browserActive) continue
                         val (url, priv) = parseArgs(step) ?: continue
                         val host = hostOf(url).ifBlank { continue }
                         byUrl.remove(url)
                         byUrl[url] = ReadCardItem.Reading(url, host, priv)
                     }
                     "done" -> {
-                        val card = step.readPage ?: if (step.name == "browser.open" && step.result.startsWith(QuietRead.READ)) legacyReadCard(step) else null
+                        val card = step.readPage ?: if (isOpenTool(step.name) && step.result.startsWith(QuietRead.READ)) legacyReadCard(step) else null
                         if (card != null && card.host.isNotBlank()) {
                             byUrl.remove(card.url)
                             byUrl[card.url] = ReadCardItem.Ready(card)
                         }
                     }
                     "failed" -> {
-                        val card = step.readPage ?: parseArgs(step)?.let { (url, priv) ->
-                            failed(url, detail = step.result, privateTask = priv)
-                        }
-                        if (card != null && card.host.isNotBlank()) {
+                        val card = failedCard(step)
+                        if (card != null) {
                             byUrl.remove(card.url)
                             byUrl[card.url] = ReadCardItem.Ready(card)
                         }
                     }
                 }
             }
-            return byUrl.values.toList().take(3)
+            val quietFailures = !finished || (hasAnswer && hasRecovery(steps))
+            val items = if (quietFailures) {
+                byUrl.values.filterNot { (it as? ReadCardItem.Ready)?.card?.failed == true }
+            } else {
+                byUrl.values.toList()
+            }
+            return items.take(3)
         }
 
-        fun shownUrls(steps: List<ToolStep>, browserActive: Boolean = false): Set<String> =
-            fromSteps(steps, browserActive).mapNotNull { (it as? ReadCardItem.Ready)?.card?.url }.toSet()
+        fun shownUrls(
+            steps: List<ToolStep>,
+            browserActive: Boolean = false,
+            hasAnswer: Boolean = false,
+            finished: Boolean = true,
+        ): Set<String> =
+            fromSteps(steps, browserActive, hasAnswer, finished).mapNotNull { (it as? ReadCardItem.Ready)?.card?.url }.toSet()
     }
 }
 
@@ -228,10 +273,17 @@ object ReadCardActions {
 
 /** Compact one-shot read cards shown in the chat thread for quiet reads when the full browser panel was not opened. */
 @Composable
-fun ReadCards(steps: List<ToolStep>, chat: String?, temporary: Boolean, modifier: Modifier = Modifier) {
+fun ReadCards(
+    steps: List<ToolStep>,
+    chat: String?,
+    temporary: Boolean,
+    modifier: Modifier = Modifier,
+    hasAnswer: Boolean = false,
+    finished: Boolean = true,
+) {
     val modes by remember { Browser.modes }.collectAsState(emptyList())
     val browserActive = !chat.isNullOrBlank() && modes.any { it.first.chat == chat }
-    val items = remember(steps, browserActive) { ReadPageCard.fromSteps(steps, browserActive) }
+    val items = remember(steps, browserActive, hasAnswer, finished) { ReadPageCard.fromSteps(steps, browserActive, hasAnswer, finished) }
     if (items.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { item ->
@@ -241,6 +293,80 @@ fun ReadCards(steps: List<ToolStep>, chat: String?, temporary: Boolean, modifier
             }
         }
     }
+}
+
+/** Quiet Open in browser and Copy link actions shown inside a failed page-read step detail. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ReadStepActions(card: ReadPageCard, chat: String?, temporary: Boolean, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    var copied by remember(card.url) { mutableStateOf(false) }
+    var confirmUrl by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2_000)
+            copied = false
+        }
+    }
+    val openDecision = remember(card.url) { ReadCardActions.openDecision(card.url) }
+    val copyTarget = remember(card) { ReadCardActions.copyUrl(card) }
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (openDecision != ReadCardActions.OpenDecision.Invalid) {
+            StepLinkAction("Open in browser", "Open ${card.host} in browser") {
+                when (openDecision) {
+                    ReadCardActions.OpenDecision.Direct -> Browser.openForUser(ctx, chat.orEmpty(), card.url, card.privateTask || temporary)
+                    ReadCardActions.OpenDecision.Confirm -> confirmUrl = card.url
+                    ReadCardActions.OpenDecision.Invalid -> {}
+                }
+            }
+        }
+        if (copyTarget != null) {
+            StepLinkAction(
+                if (copied) "Copied" else "Copy link",
+                if (copied) "Copied link" else "Copy link for ${card.host}",
+            ) {
+                clip.setText(AnnotatedString(copyTarget))
+                copied = true
+            }
+        }
+    }
+    confirmUrl?.let { target ->
+        OpenReadDialog(card, target, chat, temporary) { confirmUrl = null }
+    }
+}
+
+@Composable
+private fun StepLinkAction(text: String, spoken: String, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 48.dp).focusRing().clickable(role = Role.Button, onClick = onClick).padding(end = 4.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text,
+            style = T.bold.copy(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp),
+            color = C.text,
+            modifier = Modifier.semantics { contentDescription = spoken },
+        )
+    }
+}
+
+@Composable
+private fun OpenReadDialog(card: ReadPageCard, target: String, chat: String?, temporary: Boolean, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = C.bg,
+        title = { Text("Open ${card.host} in browser?", style = T.bold, color = C.text) },
+        text = { SelectionContainer { Text(target, style = T.mono, color = C.text) } },
+        confirmButton = {
+            TextAction("Open in browser") {
+                onDismiss()
+                Browser.openForUser(ctx, chat.orEmpty(), target, card.privateTask || temporary)
+            }
+        },
+        dismissButton = { TextAction("Cancel", C.text, onClick = onDismiss) },
+    )
 }
 
 @Composable
@@ -335,19 +461,7 @@ private fun ReadyReadCard(card: ReadPageCard, chat: String?, temporary: Boolean)
         }
     }
     confirmUrl?.let { target ->
-        AlertDialog(
-            onDismissRequest = { confirmUrl = null },
-            containerColor = C.bg,
-            title = { Text("Open ${card.host} in browser?", style = T.bold, color = C.text) },
-            text = { SelectionContainer { Text(target, style = T.mono, color = C.text) } },
-            confirmButton = {
-                TextAction("Open in browser") {
-                    confirmUrl = null
-                    Browser.openForUser(ctx, chat.orEmpty(), target, card.privateTask || temporary)
-                }
-            },
-            dismissButton = { TextAction("Cancel", C.text) { confirmUrl = null } },
-        )
+        OpenReadDialog(card, target, chat, temporary) { confirmUrl = null }
     }
 }
 

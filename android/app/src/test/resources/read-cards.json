@@ -1,0 +1,664 @@
+{
+  "cases": [
+    {
+      "id": "recovered-after-search-with-results",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "2 results",
+          "sources": [
+            {
+              "title": "Harbour Noodle - Menu",
+              "url": "https://harbour-noodle.example/menu",
+              "date": "2026-11-10",
+              "service": "Kagi"
+            },
+            {
+              "title": "Harbour Noodle - Old Listing",
+              "url": "https://noodle-zone.example/menu",
+              "date": "2024-03-02",
+              "service": "Kagi"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "2",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "recovered-by-later-page-read",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://harbour-noodle.example/menu\"}",
+          "status": "done",
+          "result": "Menu",
+          "readPage": {
+            "url": "https://harbour-noodle.example/menu",
+            "host": "harbour-noodle.example",
+            "title": "Harbour Noodle Menu",
+            "words": 180,
+            "excerpt": "Broth noodles 12.50 EUR",
+            "failed": false
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://harbour-noodle.example/menu",
+          "failed": false
+        }
+      ],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "recovered-by-later-search",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "browser.open",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        },
+        {
+          "id": "2",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "1 result",
+          "sources": [
+            {
+              "title": "Harbour Noodle",
+              "url": "https://harbour-noodle.example/menu",
+              "date": "2026-11-10",
+              "service": "Kagi"
+            }
+          ]
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "recovered-same-url-retry",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: timeout"
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "done",
+          "result": "Menu",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "title": "Menu",
+            "words": 120,
+            "excerpt": "Soup 7.00 EUR",
+            "failed": false
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": false
+        }
+      ],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page."
+        }
+      ]
+    },
+    {
+      "id": "recovered-done-step-with-failed-card",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "1 result",
+          "sources": [
+            {
+              "title": "Harbour Noodle",
+              "url": "https://harbour-noodle.example/menu",
+              "date": "2026-11-10",
+              "service": "Kagi"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "done",
+          "result": "404 page",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "2",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "failure-with-no-answer",
+      "hasAnswer": false,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "failure-with-no-answer-even-after-search",
+      "hasAnswer": false,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "1 result",
+          "sources": [
+            {
+              "title": "Harbour Noodle",
+              "url": "https://harbour-noodle.example/menu",
+              "date": "2026-11-10",
+              "service": "Kagi"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "only-failure-with-answer",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "only-failure-done-step-with-failed-card",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "done",
+          "result": "404 page",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "two-failures-no-recovery",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://old-menu.example/list\"}",
+          "status": "failed",
+          "result": "Error: HTTP 403",
+          "readPage": {
+            "url": "https://old-menu.example/list",
+            "host": "old-menu.example",
+            "failed": true,
+            "reason": "Could not read this page. It needs a sign-in."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        },
+        {
+          "url": "https://old-menu.example/list",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "refused-search-does-not-recover",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "Refused",
+          "sources": [],
+          "searchProblem": "refused"
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "empty-search-does-not-recover",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.search",
+          "args": "{\"query\":\"Harbour Noodle menu\"}",
+          "status": "done",
+          "result": "No results",
+          "sources": []
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "unrelated-tool-does-not-recover",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        },
+        {
+          "id": "2",
+          "name": "contacts.read",
+          "args": "{\"query\":\"Harbour\"}",
+          "status": "done",
+          "result": "No match"
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://noodle-zone.example/menu",
+          "failed": true
+        }
+      ]
+    },
+    {
+      "id": "live-turn-keeps-failure-quiet",
+      "hasAnswer": false,
+      "finished": false,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [],
+      "failedSteps": [
+        {
+          "id": "1",
+          "host": "noodle-zone.example",
+          "reason": "Could not read this page. The address was not found."
+        }
+      ]
+    },
+    {
+      "id": "quiet-failure-does-not-consume-card-limit",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://a.example/1\"}",
+          "status": "done",
+          "result": "Page 1",
+          "readPage": {
+            "url": "https://a.example/1",
+            "host": "a.example",
+            "title": "Page 1",
+            "words": 10,
+            "excerpt": "One",
+            "failed": false
+          }
+        },
+        {
+          "id": "3",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://b.example/2\"}",
+          "status": "done",
+          "result": "Page 2",
+          "readPage": {
+            "url": "https://b.example/2",
+            "host": "b.example",
+            "title": "Page 2",
+            "words": 10,
+            "excerpt": "Two",
+            "failed": false
+          }
+        },
+        {
+          "id": "4",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://c.example/3\"}",
+          "status": "done",
+          "result": "Page 3",
+          "readPage": {
+            "url": "https://c.example/3",
+            "host": "c.example",
+            "title": "Page 3",
+            "words": 10,
+            "excerpt": "Three",
+            "failed": false
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://a.example/1",
+          "failed": false
+        },
+        {
+          "url": "https://b.example/2",
+          "failed": false
+        },
+        {
+          "url": "https://c.example/3",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "id": "recovered-read-earlier-then-failed-other",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://harbour-noodle.example/menu\"}",
+          "status": "done",
+          "result": "Menu",
+          "readPage": {
+            "url": "https://harbour-noodle.example/menu",
+            "host": "harbour-noodle.example",
+            "title": "Harbour Noodle Menu",
+            "words": 180,
+            "excerpt": "Broth noodles 12.50 EUR",
+            "failed": false
+          }
+        },
+        {
+          "id": "2",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "failed",
+          "result": "Error: HTTP 404",
+          "readPage": {
+            "url": "https://noodle-zone.example/menu",
+            "host": "noodle-zone.example",
+            "failed": true,
+            "reason": "Could not read this page. The address was not found."
+          }
+        }
+      ],
+      "expected": [
+        {
+          "url": "https://harbour-noodle.example/menu",
+          "failed": false
+        }
+      ]
+    },
+    {
+      "id": "denied-step-unchanged",
+      "hasAnswer": true,
+      "finished": true,
+      "steps": [
+        {
+          "id": "1",
+          "name": "web.fetch",
+          "args": "{\"url\":\"https://noodle-zone.example/menu\"}",
+          "status": "denied",
+          "result": "Skipped."
+        }
+      ],
+      "expected": [],
+      "failedSteps": []
+    }
+  ]
+}

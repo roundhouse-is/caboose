@@ -32,6 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.StepText
 import app.caboose.agent.ToolNames
 import app.caboose.agent.ToolStep
+import app.caboose.browser.ReadPageCard
+import app.caboose.browser.ReadStepActions
 import app.caboose.data.AppDb
 import kotlinx.coroutines.launch
 import java.io.File
@@ -107,11 +109,13 @@ fun ThreadWithPanel(win: Win, chat: ChatVm, state: PanelState, document: DocPage
 private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
     val messages by chat.messages.collectAsStateWithLifecycle()
     val live by chat.live.collectAsStateWithLifecycle()
+    val convId by chat.convId.collectAsStateWithLifecycle()
+    val temporary by chat.temporary.collectAsStateWithLifecycle()
     val running = live?.steps.orEmpty()
     Segmented(PanelLogic.tabs, state.tab, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { state.tab = it }
     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (state.tab) {
-            PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state)
+            PanelLogic.STEPS -> StepsTab(remember(messages, running) { PanelLogic.turns(messages, running) }, state, convId, temporary)
             PanelLogic.MEMORY -> MemoryTab(chat)
             else -> FilesTab(chat, remember(messages) { PanelLogic.files(messages) }) { chat.papers.open(it); state.sheet = false }
         }
@@ -121,7 +125,7 @@ private fun ColumnScope.PanelBody(chat: ChatVm, state: PanelState) {
 @Composable private fun Note(text: String) = Text(text, style = T.small, color = C.text2)
 
 @Composable
-private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState) {
+private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState, chatId: String?, temporary: Boolean) {
     if (turns.isEmpty()) { Note("No tools used in this chat yet. Each one shows here, with what was sent and what came back."); return }
     val at = PanelLogic.turnOf(turns, state.step)
     val turn = turns[at]
@@ -131,19 +135,24 @@ private fun StepsTab(turns: List<PanelLogic.Turn>, state: PanelState) {
         IconBtn(Ic.Back, "Earlier answer", if (at > 0) C.text else C.edge) { go(at - 1) }
         IconBtn(Ic.Chevron, "Later answer", if (at < turns.lastIndex) C.text else C.edge) { go(at + 1) }
     }
-    Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step) } } }
+    Track(Modifier.fillMaxWidth()) { turn.steps.forEach { s -> key(turn.id, PanelLogic.key(s)) { StepStop(s, picked = PanelLogic.key(s) == state.step, chatId = chatId, temporary = temporary) } } }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StepStop(s: ToolStep, picked: Boolean) {
+private fun StepStop(s: ToolStep, picked: Boolean, chatId: String?, temporary: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(picked) { if (picked) { open = true; view.bringIntoView() } }
+    val failedRead = remember(s) { ReadPageCard.failedCard(s) }
     val (warns, shown) = remember(s.name, s.result) { StepText.warned(StepText.shown(s.name, s.result)) }
-    val (color, word) = when (s.status) {
-        "done" -> C.green to "done"; "failed" -> C.accent to "failed"; "denied" -> C.text3 to "declined"
-        "waiting" -> C.amber to "needs your OK"; else -> C.amber to "running"
+    val (color, word) = when {
+        failedRead != null -> C.accent to "failed"
+        s.status == "done" -> C.green to "done"
+        s.status == "failed" -> C.accent to "failed"
+        s.status == "denied" -> C.text3 to "declined"
+        s.status == "waiting" -> C.amber to "needs your OK"
+        else -> C.amber to "running"
     }
     TrackStop(color, pulse = s.status == "running" || s.status == "waiting") {
         Column(Modifier.fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(8.dp)).background(if (picked) C.surface2 else C.bg).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -152,14 +161,25 @@ private fun StepStop(s: ToolStep, picked: Boolean) {
                 Text(ToolNames.plain(s.name), style = T.bold, color = C.text)
                 if (ToolNames.plain(s.name) != s.name) Text(s.name, style = T.mono, color = C.text3)
                 Text(listOfNotNull(word, took(s.ms), s.decision.ifBlank { null }).joinToString(" · "), style = T.small.copy(fontSize = 13.sp), color = C.text3)
-                if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (warns) MailWarning()
-                if (!open && shown.isNotBlank()) Text(shown, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!open && failedRead != null) {
+                    Text(failedRead.host, style = T.mono.copy(fontSize = 12.sp), color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(failedRead.reason.ifBlank { "Could not read this page." }, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else {
+                    if (!open && s.args.length > 2) Text(s.args, style = T.mono.copy(fontSize = 12.sp), color = C.text3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (warns) MailWarning()
+                    if (!open && shown.isNotBlank()) Text(shown, style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            if (open) SelectionContainer {
-                Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Stencil("Sent"); Text(s.args.ifBlank { "{}" }, style = T.mono.copy(fontSize = 12.sp), color = C.text)
-                    if (shown.isNotBlank()) { Stencil("Came back", modifier = Modifier.padding(top = 4.dp)); Text(shown, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+            if (open) {
+                if (failedRead != null) {
+                    Text(failedRead.reason.ifBlank { "Could not read this page." }, style = T.small, color = C.text2)
+                    ReadStepActions(failedRead, chatId, temporary)
+                }
+                SelectionContainer {
+                    Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Stencil("Sent"); Text(s.args.ifBlank { "{}" }, style = T.mono.copy(fontSize = 12.sp), color = C.text)
+                        if (shown.isNotBlank()) { Stencil("Came back", modifier = Modifier.padding(top = 4.dp)); Text(shown, style = T.mono.copy(fontSize = 12.sp), color = C.text) }
+                    }
                 }
             }
         }

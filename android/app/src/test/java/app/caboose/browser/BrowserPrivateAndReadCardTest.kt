@@ -5,15 +5,22 @@ import app.caboose.MockWebServer
 import app.caboose.agent.Builtins
 import app.caboose.agent.Caps
 import app.caboose.agent.KeepRules
+import app.caboose.agent.SearchProblem
+import app.caboose.agent.SearchSource
 import app.caboose.agent.ToolStep
 import app.caboose.agent.Web
 import app.caboose.net.RhException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -331,5 +338,91 @@ class BrowserPrivateAndReadCardTest {
         assertFalse("sk-abcdefghijklmnop1234" in saved.readPage!!.title)
         assertFalse("sk-abcdefghijklmnop1234" in saved.readPage!!.excerpt)
         assertTrue(KeepRules.HIDDEN in saved.readPage!!.excerpt)
+    }
+
+    @Test
+    fun readCardsFollowSharedRecoveryVectors() {
+        val root = Json.parseToJsonElement(javaClass.getResource("/read-cards.json")!!.readText()).jsonObject
+        val cases = root.getValue("cases").jsonArray.map { it.jsonObject }
+        assertTrue(cases.size >= 15)
+        for (c in cases) {
+            val id = c.getValue("id").jsonPrimitive.content
+            val hasAnswer = c.getValue("hasAnswer").jsonPrimitive.boolean
+            val finished = c.getValue("finished").jsonPrimitive.boolean
+            val steps = c.getValue("steps").jsonArray.map { el ->
+                val o = el.jsonObject
+                val sources = o["sources"]?.jsonArray?.map { srcEl ->
+                    val s = srcEl.jsonObject
+                    SearchSource(
+                        title = s.getValue("title").jsonPrimitive.content,
+                        url = s.getValue("url").jsonPrimitive.content,
+                        date = s["date"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        service = s["service"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }.orEmpty()
+                val problem = o["searchProblem"]?.jsonPrimitive?.contentOrNull?.let {
+                    SearchProblem(title = "Search turned away", words = "Refused", why = it)
+                }
+                val card = o["readPage"]?.jsonObject?.let { rp ->
+                    ReadPageCard(
+                        url = rp.getValue("url").jsonPrimitive.content,
+                        host = rp.getValue("host").jsonPrimitive.content,
+                        title = rp["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        words = rp["words"]?.jsonPrimitive?.intOrNull ?: 0,
+                        excerpt = rp["excerpt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        failed = rp["failed"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        reason = rp["reason"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    )
+                }
+                ToolStep(
+                    id = o.getValue("id").jsonPrimitive.content,
+                    name = o.getValue("name").jsonPrimitive.content,
+                    args = o["args"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    status = o.getValue("status").jsonPrimitive.content,
+                    result = o["result"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    sources = sources,
+                    searchProblem = problem,
+                    readPage = card,
+                )
+            }
+            val got = ReadPageCard.fromSteps(steps, hasAnswer = hasAnswer, finished = finished)
+                .map { item ->
+                    val ready = item as ReadCardItem.Ready
+                    ready.card.url to ready.card.failed
+                }
+            val want = c.getValue("expected").jsonArray.map { el ->
+                val o = el.jsonObject
+                o.getValue("url").jsonPrimitive.content to o.getValue("failed").jsonPrimitive.boolean
+            }
+            assertEquals("cards mismatch for $id", want, got)
+
+            val wantFailed = c["failedSteps"]?.jsonArray
+            if (wantFailed != null) {
+                val expectedById = wantFailed.associate { el ->
+                    val o = el.jsonObject
+                    o.getValue("id").jsonPrimitive.content to (
+                        o.getValue("host").jsonPrimitive.content to o.getValue("reason").jsonPrimitive.content
+                        )
+                }
+                for (step in steps) {
+                    val card = ReadPageCard.failedCard(step)
+                    val exp = expectedById[step.id]
+                    if (exp == null) {
+                        assertNull("expected no failedCard for $id step ${step.id}", card)
+                    } else {
+                        assertNotNull("expected failedCard for $id step ${step.id}", card)
+                        assertEquals("host mismatch for $id step ${step.id}", exp.first, card!!.host)
+                        assertEquals("reason mismatch for $id step ${step.id}", exp.second, card.reason)
+                    }
+                }
+            }
+        }
+        // Snake_case names work the same as dotted tool labels.
+        val snakeSteps = listOf(
+            ToolStep("1", "web_search", """{"query":"Harbour Noodle"}""", "done", "1 result", sources = listOf(SearchSource("Harbour Noodle", "https://harbour-noodle.example/menu", "2026-11-10", "Kagi"))),
+            ToolStep("2", "web_fetch", """{"url":"https://noodle-zone.example/menu"}""", "failed", "Error: HTTP 404"),
+        )
+        assertTrue(ReadPageCard.fromSteps(snakeSteps, hasAnswer = true, finished = true).isEmpty())
+        assertEquals("noodle-zone.example", ReadPageCard.failedCard(snakeSteps[1])?.host)
     }
 }

@@ -27,6 +27,7 @@ import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
 import app.caboose.browser.ReadCards
 import app.caboose.browser.ReadPageCard
+import app.caboose.browser.ReadStepActions
 import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionRules
 import app.caboose.agent.ImageChange
@@ -288,11 +289,11 @@ fun QuietLine(onAgain: () -> Unit) {
 }
 
 @Composable
-fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false) {
+fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean = false, chat: String? = null, temporary: Boolean = false) {
     if (steps.any { it.parts.isNotEmpty() }) {
         // A job in parts is a list of its own, in its place among the other steps.
         val (jobs, rest) = steps.partition { it.parts.isNotEmpty() }
-        if (rest.isNotEmpty()) StepsView(rest, startOpen, live)
+        if (rest.isNotEmpty()) StepsView(rest, startOpen, live, chat, temporary)
         jobs.forEach { key(it.id) { if (live && PartWords.above(it)) WorkingLine("Working on ${PartWords.title(it)}, see the card above") else PartsView(it, live) } }
         return
     }
@@ -301,7 +302,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     var open by remember { mutableStateOf(startOpen) }
     val panel = LocalPanel.current
     val total = steps.sumOf { it.ms }
-    val failed = steps.count { it.status == "failed" }
+    val failed = steps.count { it.status == "failed" || it.readPage?.failed == true }
     val lamp = when { steps.any { it.status == "running" || it.status == "waiting" } -> C.amber; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
     Column {
         Row(Modifier.heightIn(min = 48.dp).focusRing().clickable { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,25 +313,34 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
         AnimatedVisibility(open) {
             Track(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
                 steps.forEach { s ->
-                    val col = when (s.status) { "done" -> C.green; "failed" -> C.accent; "denied" -> C.text3; else -> C.amber }
+                    val failedRead = remember(s) { ReadPageCard.failedCard(s) }
+                    val col = when { failedRead != null -> C.accent; s.status == "done" -> C.green; s.status == "failed" -> C.accent; s.status == "denied" -> C.text3; else -> C.amber }
                     TrackStop(col, pulse = s.status == "running" || s.status == "waiting") {
-                        Column(if (panel == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(4.dp)).clickable(onClickLabel = "Show details") { panel.pick(s) }) {
-                            // The pages of a file say all there is to say. Its words are not shown here.
-                            val read = remember(s.result) { stepTitle(s) }
-                            val chats = remember(s.result) { PastChats.chats(s) }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
-                                Text(when (s.status) { "waiting" -> "needs approval"; "running" -> "running"; "denied" -> "skipped"; "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
+                        Column {
+                            Column(if (panel == null) Modifier else Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(4.dp)).clickable(onClickLabel = "Show details") { panel.pick(s) }) {
+                                // The pages of a file say all there is to say. Its words are not shown here.
+                                val read = remember(s.result) { stepTitle(s) }
+                                val chats = remember(s.result) { PastChats.chats(s) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
+                                    Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
+                                }
+                                chats.forEach { (title, to) -> ChatLink(title, to) }
+                                if (failedRead != null) {
+                                    Text(failedRead.host, style = T.mono.copy(fontSize = 13.sp), color = C.text2, maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis)
+                                    Text(failedRead.reason.ifBlank { "Could not read this page." }, style = T.small.copy(fontSize = 13.sp), color = C.text2)
+                                } else {
+                                    // While a step waits, the card under it says what it would do.
+                                    val args = remember(s.args) { ToolNames.args(s.args) }
+                                    if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    // While a step runs this is its progress, which is one line to be read whole.
+                                    val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
+                                    val (warns, rest) = StepText.warned(shown)
+                                    if (warns && read == null) MailWarning()
+                                    if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            chats.forEach { (title, to) -> ChatLink(title, to) }
-                            // While a step waits, the card under it says what it would do.
-                            val args = remember(s.args) { ToolNames.args(s.args) }
-                            if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            // While a step runs this is its progress, which is one line to be read whole.
-                            val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
-                            val (warns, rest) = StepText.warned(shown)
-                            if (warns && read == null) MailWarning()
-                            if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                            if (failedRead != null) ReadStepActions(failedRead, chat, temporary)
                         }
                     }
                 }
@@ -393,10 +403,13 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                 else -> {
                     val added = AnswerTag.added(m.mediaPath)
                     if (added != null) AnotherAnswer(added, AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty(), first)
-                    StepsView(steps)
+                    val rowChat by vm.convId.collectAsStateWithLifecycle()
+                    val rowTemp by vm.temporary.collectAsStateWithLifecycle()
+                    val hasAnswer = m.content.isNotBlank()
+                    StepsView(steps, chat = rowChat, temporary = rowTemp)
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
-                    if (m.content.isNotBlank()) AnswerText(m.content, vm::sharing, vm::askAbout)
+                    if (hasAnswer) AnswerText(m.content, vm::sharing, vm::askAbout)
                     SearchSourceLine(
                         steps,
                         onRetryNow = {
@@ -405,10 +418,8 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                         },
                         onSettings = { onConnections("search") },
                     )
-                    val rowChat by vm.convId.collectAsStateWithLifecycle()
-                    val rowTemp by vm.temporary.collectAsStateWithLifecycle()
-                    val readUrls = remember(steps) { ReadPageCard.shownUrls(steps) }
-                    ReadCards(steps, rowChat, rowTemp)
+                    val readUrls = remember(steps, hasAnswer) { ReadPageCard.shownUrls(steps, hasAnswer = hasAnswer, finished = true) }
+                    ReadCards(steps, rowChat, rowTemp, hasAnswer = hasAnswer, finished = true)
                     PageButtons(steps, m.content, skip = readUrls)
                     if (last) AllowButton(steps) { vm.regenerate() }
                     remember(m.content, steps) { PastChats.unlinked(m.content, steps) }.takeIf { it.isNotEmpty() }?.let { l -> Column { l.forEach { (title, to) -> ChatLink(title, to) } } }
@@ -1078,11 +1089,12 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AnswerMark()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StepsView(lt.steps, startOpen = true, live = true)
+                                StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
                                 lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
-                                val liveReadUrls = remember(lt.steps) { ReadPageCard.shownUrls(lt.steps) }
-                                ReadCards(lt.steps, convId, temporary)
+                                val liveHasAnswer = lt.text.isNotBlank()
+                                val liveReadUrls = remember(lt.steps, liveHasAnswer) { ReadPageCard.shownUrls(lt.steps, hasAnswer = liveHasAnswer, finished = false) }
+                                ReadCards(lt.steps, convId, temporary, hasAnswer = liveHasAnswer, finished = false)
                                 PageButtons(lt.steps, lt.text, skip = liveReadUrls)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)
