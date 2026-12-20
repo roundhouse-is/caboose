@@ -57,7 +57,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
     if (!closed) {
-        if (bigText()) OutlineButton("Add", Modifier.fillMaxWidth()) { choosing = true } else OutlineButton("Add") { choosing = true }
+        OutlineButton("Add", Modifier.fillMaxWidth()) { choosing = true }
     }
     val linked = remember(mails) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
     val chosen = f.boxIds()
@@ -151,15 +151,15 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
     val busy = keeping > 0
     val sure = card.orders.filter { !it.doubt }
     val doubt = card.orders.filter { it.doubt }
-    val rows = remember(card) { card.orders.map { c -> FindCard.Row(c.id, c.doubt, c.mails.map { m -> m.messageId.ifBlank { "${m.account}:${m.uid}:${m.at}" } }) } }
+    val rows = remember(card) { card.orders.map { c -> FindCard.Row(c.id, c.doubt) } }
     val picked = rememberSaveable(card) { mutableStateOf(FindCard.ticked(rows)) }
     @Composable fun row(c: ShopFind.Candidate) {
         val on = c.id in picked.value
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { picked.value = if (on) picked.value - c.id else picked.value + c.id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${c.shop}, ${c.item}", style = T.bold, color = C.text)
-                Text(ShopText.day(c.ordered), style = T.small, color = C.text2)
+                Text(c.item, style = T.bold, color = C.text)
+                Text("${c.shop}, ${ShopText.day(c.ordered)}", style = T.small, color = C.text2)
             }
         }
     }
@@ -175,10 +175,10 @@ private fun ShopFindCard(card: ShopFind.Card, keeping: Int, onKeep: (Set<String>
             }
             if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlineButton("Not now", Modifier.fillMaxWidth(), onClick = onNotNow)
-                PrimaryButton("Keep these", Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                PrimaryButton(FindCard.keepLabel(picked.value.size), Modifier.fillMaxWidth(), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             } else ButtonPair {
                 OutlineButton("Not now", onClick = onNotNow)
-                PrimaryButton("Keep these", enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
+                PrimaryButton(FindCard.keepLabel(picked.value.size), enabled = picked.value.isNotEmpty(), onClick = { onKeep(picked.value) })
             }
         }
     }

@@ -66,17 +66,19 @@ nonisolated enum OrderGroup {
     }
 }
 
-/// The card of found orders. Every row has a tick the person can change; the count line counts the rows shown and the mails in them, each
-/// mail once. Shared cases are in `shopping.json`, `findCard`.
+/// The card of found orders. Every row has a tick the person can change; the count line counts the rows shown. Shared cases are in `shopping.json`, `findCard`.
 nonisolated enum FindCard {
     struct Row: Equatable, Sendable {
-        var id: String, doubt: Bool, mails: [String]
+        var id: String, doubt: Bool
     }
 
     static func heading(_ rows: [Row]) -> String {
-        let n = rows.count, m = Set(rows.flatMap(\.mails)).count
-        return "\(n == 1 ? "1 order" : "\(n) orders"), \(m == 1 ? "1 mail" : "\(m) mails")"
+        let n = rows.count
+        return "\(n == 1 ? "1 order" : "\(n) orders") found in your mail"
     }
+
+    /// The keep button says how many orders it keeps.
+    static func keepLabel(_ n: Int) -> String { n == 0 ? "Keep these" : n == 1 ? "Keep 1 order" : "Keep \(n) orders" }
 
     /// Sure rows start ticked, the ones under Not sure about do not.
     static func ticked(_ rows: [Row]) -> Set<String> { Set(rows.filter { !$0.doubt }.map(\.id)) }

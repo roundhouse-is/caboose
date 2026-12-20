@@ -472,10 +472,11 @@ import Testing
         let cases = try #require(try vectors("shopping")["findCard"]?["cases"]?.items)
         #expect(cases.count >= 3)
         for c in cases {
-            let rows = (c["rows"]?.items ?? []).map { FindCard.Row(id: $0["id"]?.text ?? "", doubt: $0["doubt"]?.flag ?? false, mails: $0["mails"]?.items?.compactMap(\.text) ?? []) }
+            let rows = (c["rows"]?.items ?? []).map { FindCard.Row(id: $0["id"]?.text ?? "", doubt: $0["doubt"]?.flag ?? false) }
             let name = c["name"]?.text ?? ""
             #expect(FindCard.heading(rows) == (c["expect"]?["heading"]?.text ?? ""), Comment(rawValue: name))
             #expect(FindCard.ticked(rows) == Set(c["expect"]?["ticked"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: name))
+            #expect(FindCard.keepLabel(FindCard.ticked(rows).count) == (c["expect"]?["keep"]?.text ?? ""), Comment(rawValue: name))
         }
     }
 

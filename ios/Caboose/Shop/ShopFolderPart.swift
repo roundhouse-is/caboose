@@ -134,14 +134,10 @@ struct ShopFolderPart: View {
     private var watchingSection: some View {
         let all = groups
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
-                Spacer()
-                if open && watches.isEmpty {
-                    Button("Add a watch", action: onAddWatch)
-                        .buttonStyle(WordButton(color: Ink.text))
-                        .frame(minHeight: 44)
-                }
+            Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
+            if open && watches.isEmpty {
+                Button("Add a watch", action: onAddWatch)
+                    .buttonStyle(OutlineButton())
             }
             if !all.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -256,7 +252,7 @@ struct ShopFolderPart: View {
                     if idx > 0 { Rule() }
                     let (f, p) = pair
                     let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
-                    let sub = [summary.shopName, summary.step.label].filter { !$0.isEmpty }.joined(separator: " · ")
+                    let sub = [summary.shopName, summary.step.label].filter { !$0.isEmpty }.joined(separator: ", ")
                     let dayLine: String = {
                         if summary.isReceipt {
                             return ""

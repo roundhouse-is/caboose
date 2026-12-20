@@ -18,7 +18,7 @@ struct ShopFindSheet: View {
     private var keeping: Int { app.shop.keepingFound }
 
     private var rows: [FindCard.Row] {
-        result.orders.map { o in FindCard.Row(id: o.id, doubt: !o.sure, mails: o.mails.map { $0.messageId.isEmpty ? "\($0.box):\($0.uid):\($0.at.timeIntervalSince1970)" : $0.messageId }) }
+        result.orders.map { o in FindCard.Row(id: o.id, doubt: !o.sure) }
     }
 
     var body: some View {
@@ -38,8 +38,9 @@ struct ShopFindSheet: View {
                 .padding(.top, 6)
             } else if keeping > 0 {
                 // The rows wait behind this line, so it is the first thing seen at any text size.
-                HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Lamp(color: Ink.amber, pulse: true, size: 10)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     Text(keeping == 1 ? "Keeping 1 order" : "Keeping \(keeping) orders").voice(.lead)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -54,7 +55,7 @@ struct ShopFindSheet: View {
             let n = selected.count
             AccessibilityNotification.Announcement(n == 1 ? "Keeping 1 order" : "Keeping \(n) orders").post()
             let undo = onKeep(selected)
-            let said = n == 1 ? "1 order kept" : "\(n) orders kept"
+            let said = n == 1 ? "1 order kept in Your shopping" : "\(n) orders kept in Your shopping"
             kept = (said, undo)
             AccessibilityNotification.Announcement(said).post()
         }
@@ -67,7 +68,7 @@ struct ShopFindSheet: View {
 
     /// The found orders to tick, and the two answers.
     @ViewBuilder private var choose: some View {
-            Text(FindCard.heading(rows)).voice(.lead).accessibilityAddTraits(.isHeader)
+            Text(FindCard.heading(rows)).voice(.strong).accessibilityAddTraits(.isHeader)
 
             if result.orders.isEmpty {
                 Text("No orders were found in the last 60 days.")
@@ -85,7 +86,7 @@ struct ShopFindSheet: View {
                 .card(Ink.edge)
             }
             if !doubt.isEmpty {
-                Stencil("Not sure about", Ink.amberText)
+                Stencil("Not sure about", Ink.soft)
                     .padding(.top, 8)
                     .accessibilityAddTraits(.isHeader)
                 VStack(spacing: 0) {
@@ -104,7 +105,7 @@ struct ShopFindSheet: View {
                 }
                 .buttonStyle(OutlineButton())
 
-                Button("Keep these") {
+                Button(FindCard.keepLabel(selected.count)) {
                     app.shop.keepingFound = selected.count
                     asked = true
                 }
@@ -128,9 +129,6 @@ struct ShopFindSheet: View {
                     Text(o.title).voice(.strong)
                     Text([o.shopName, o.orderedDay.map { ActionRules.dayText($0) }].compactMap(\.self).joined(separator: ", "))
                         .voice(.small, Ink.soft)
-                    if !o.number.isEmpty {
-                        Text(o.number).voice(.monoSmall, Ink.soft)
-                    }
                     if o.forged {
                         Text("Your mail provider says this sender may be forged.").voice(.small, Ink.amberText)
                     } else if o.entries.contains(where: { $0.doubt != nil }) {

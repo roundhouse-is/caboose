@@ -34,7 +34,7 @@ final class ShopUITests: ScreenTest {
             case "empty":
                 seen("Find your orders")
             case "find":
-                seen("4 orders, 8 mails")
+                seen("4 orders found in your mail")
             case "folder":
                 seen("Orders")
             case "order":
@@ -219,20 +219,20 @@ final class ShopUITests: ScreenTest {
     func testRound1aLightLargest() { captureGroup(theme: "light", large: true, seeds: Self.round1aSeeds) }
     func testRound1aDarkLargest() { captureGroup(theme: "dark", large: true, seeds: Self.round1aSeeds) }
 
-    /// The card of found orders before Keep these, while keeping, after, and kept orders of one order merged in the list.
+    /// The card of found orders before keeping, while keeping, after, and kept orders of one order merged in the list.
     private func captureReview(theme: String, large: Bool) {
         let size = large ? "largest" : "normal"
         launchSeed("find", theme: theme, large: large)
-        seen("4 orders, 8 mails")
+        seen("4 orders found in your mail")
         seen("Not sure about")
         shot("review-before-\(theme)-\(size)")
         if large {
             for _ in 0..<4 { app.swipeUp() }
             shot("review-before-end-\(theme)-\(size)")
         }
-        tap("Keep these")
-        seen("3 orders kept")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "3 orders kept")).firstMatch.isHittable)
+        tap("Keep 3 orders")
+        seen("3 orders kept in Your shopping")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "3 orders kept in Your shopping")).firstMatch.isHittable)
         shot("review-after-\(theme)-\(size)")
         tap("Done")
         seen("Merino socks, 3 pairs")
@@ -241,7 +241,7 @@ final class ShopUITests: ScreenTest {
         launchSeed("find_keeping", theme: theme, large: large)
         seen("Keeping 3 orders")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Keeping 3 orders")).firstMatch.isHittable)
-        XCTAssertFalse(button("Keep these").exists)
+        XCTAssertFalse(button("Keep 3 orders").exists)
         shot("review-keeping-\(theme)-\(size)")
         app.terminate()
         launchSeed("merged", theme: theme, large: large)

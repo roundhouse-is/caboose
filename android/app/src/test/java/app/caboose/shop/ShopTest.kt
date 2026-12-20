@@ -85,10 +85,11 @@ class ShopTest {
 
     @Test fun theFoundOrdersCardCountsItsRowsAndTicksOnlyTheSureOnes() {
         for (c in doc.cases("findCard")) {
-            val rows = c.arr("rows").map { it.jsonObject }.map { FindCard.Row(it.s("id"), it.b("doubt"), it.strs("mails")) }
+            val rows = c.arr("rows").map { it.jsonObject }.map { FindCard.Row(it.s("id"), it.b("doubt")) }
             val expect = c.getValue("expect").jsonObject
             assertEquals(c.s("name"), expect.s("heading"), FindCard.heading(rows))
             assertEquals(c.s("name"), expect.strs("ticked").toSet(), FindCard.ticked(rows))
+            assertEquals(c.s("name"), expect.s("keep"), FindCard.keepLabel(FindCard.ticked(rows).size))
         }
     }
 

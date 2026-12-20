@@ -85,7 +85,7 @@ object ShopFind {
 
     /** What the card says while the ticked orders are kept, and after. */
     fun keepingLine(n: Int) = if (n == 1) "Keeping 1 order" else "Keeping $n orders"
-    fun keptLine(n: Int) = if (n == 1) "1 order kept" else "$n orders kept"
+    fun keptLine(n: Int) = if (n == 1) "1 order kept in Your shopping" else "$n orders kept in Your shopping"
 
     /**
      * Keeps the ticked orders. The card says at once that it is keeping them, and then how many were kept; the order pages read their
