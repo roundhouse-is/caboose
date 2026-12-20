@@ -1332,5 +1332,187 @@
       "ordered_on": "2026-12-23",
       "collected_on": "2026-12-23"
     }
+  },
+  "order_ways": {
+    "how": "How Order now picks the way and main button from the medicine's own override and the practice's info. Mail without a kept address falls back to phone.",
+    "effective": [
+      {
+        "name": "default is phone when nothing is set",
+        "medicine_way": "",
+        "practice_ways": [],
+        "practice_mail": "",
+        "expect": "phone"
+      },
+      {
+        "name": "first practice way wins when medicine way is empty",
+        "medicine_way": "",
+        "practice_ways": [
+          "form",
+          "phone"
+        ],
+        "practice_mail": "",
+        "expect": "form"
+      },
+      {
+        "name": "medicine way overrides practice ways",
+        "medicine_way": "app",
+        "practice_ways": [
+          "form",
+          "phone"
+        ],
+        "practice_mail": "",
+        "expect": "app"
+      },
+      {
+        "name": "mail without practice mail address falls back to phone",
+        "medicine_way": "mail",
+        "practice_ways": [
+          "mail"
+        ],
+        "practice_mail": "",
+        "expect": "phone"
+      },
+      {
+        "name": "mail with practice mail address stays mail",
+        "medicine_way": "",
+        "practice_ways": [
+          "mail",
+          "phone"
+        ],
+        "practice_mail": "rezepte@praxis-beispiel.example",
+        "expect": "mail"
+      }
+    ],
+    "buttons": [
+      {
+        "name": "phone with dialer shows Call the practice",
+        "way": "phone",
+        "practice": {
+          "phone": "0221 5550100"
+        },
+        "has_mailbox": true,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": true,
+        "expect_button": "Call the practice",
+        "expect_note": null
+      },
+      {
+        "name": "phone without dialer hides button",
+        "way": "phone",
+        "practice": {
+          "phone": "0221 5550100"
+        },
+        "has_mailbox": false,
+        "can_dial": false,
+        "app_installed": false,
+        "is_android": true,
+        "expect_button": null,
+        "expect_note": "0221 5550100"
+      },
+      {
+        "name": "form opens practice form URL",
+        "way": "form",
+        "practice": {
+          "form": "https://praxis-beispiel.example/rezept",
+          "page": "https://praxis-beispiel.example/aktuelles"
+        },
+        "has_mailbox": false,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": true,
+        "expect_button": "Open the form",
+        "expect_note": "praxis-beispiel.example/rezept"
+      },
+      {
+        "name": "form falls back to page URL when form is empty",
+        "way": "form",
+        "practice": {
+          "page": "https://praxis-beispiel.example/aktuelles"
+        },
+        "has_mailbox": false,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": false,
+        "expect_button": "Open the form",
+        "expect_note": "praxis-beispiel.example/aktuelles"
+      },
+      {
+        "name": "app on Android with installed app shows Open app name",
+        "way": "app",
+        "practice": {
+          "app": "de.example.praxisplus",
+          "app_name": "Praxis Plus"
+        },
+        "has_mailbox": false,
+        "can_dial": true,
+        "app_installed": true,
+        "is_android": true,
+        "expect_button": "Open Praxis Plus",
+        "expect_note": null
+      },
+      {
+        "name": "app on iPhone hides button and shows line",
+        "way": "app",
+        "practice": {
+          "app": "de.example.praxisplus",
+          "app_name": "Praxis Plus"
+        },
+        "has_mailbox": false,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": false,
+        "expect_button": null,
+        "expect_note": "Open your practice's app"
+      },
+      {
+        "name": "mail with address and mailbox shows Write to the practice",
+        "way": "mail",
+        "practice": {
+          "mail": "rezepte@praxis-beispiel.example"
+        },
+        "has_mailbox": true,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": true,
+        "expect_button": "Write to the practice",
+        "expect_note": "rezepte@praxis-beispiel.example"
+      },
+      {
+        "name": "mail without mailbox hides button and shows address",
+        "way": "mail",
+        "practice": {
+          "mail": "rezepte@praxis-beispiel.example"
+        },
+        "has_mailbox": false,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": false,
+        "expect_button": null,
+        "expect_note": "rezepte@praxis-beispiel.example"
+      },
+      {
+        "name": "in person shows hours and no button",
+        "way": "in_person",
+        "practice": {
+          "hours": "Mon to Fri 8 to 12"
+        },
+        "has_mailbox": true,
+        "can_dial": true,
+        "app_installed": false,
+        "is_android": true,
+        "expect_button": null,
+        "expect_note": "Mon to Fri 8 to 12"
+      }
+    ],
+    "draft": {
+      "to": "rezepte@praxis-beispiel.example",
+      "lines": [
+        "Ich hätte gern ein Folgerezept für Ramipril 5 mg, Packung mit 28 Stück.",
+        "I would like a repeat prescription for Ramipril 5 mg, pack of 28."
+      ],
+      "subject": "Repeat prescription",
+      "body": "Ich hätte gern ein Folgerezept für Ramipril 5 mg, Packung mit 28 Stück.\n\nI would like a repeat prescription for Ramipril 5 mg, pack of 28."
+    }
   }
 }

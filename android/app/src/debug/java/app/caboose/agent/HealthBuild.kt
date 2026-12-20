@@ -38,7 +38,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "page", "check", "order", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
+        if (mode !in setOf("start", "card", "page", "check", "order", "order-form", "order-mail", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -120,9 +120,15 @@ object HealthBuild {
             }
 
             when (mode) {
-                "page", "order" -> {
+                "page", "order", "order-form", "order-mail" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH, told = FolderTold.write(FolderTold())))
-                    practice(fid)
+                    val pInfo = when (mode) {
+                        "order-form" -> PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/aktuelles", form = "https://praxis-beispiel.example/rezept", ways = listOf("form"))
+                        "order-mail" -> PracticeInfo(phone = "0221 5550100", mail = "rezepte@praxis-beispiel.example", ways = listOf("mail"))
+                        else -> PracticeInfo(phone = "0221 5550100")
+                    }
+                    fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "",
+                        source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(pInfo))))
                     val p1 = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Dr. Beispiel\nMusterstraße 1, 50667 Köln\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)\nV. a. Bandscheibenprotrusion L4/5 links M51.2 V\nMedikation:\nRamipril 5 mg 1-0-0 bei arterieller Hypertonie\nPantoprazol 20 mg bei Bedarf", infoDate(-9))
                     val p2 = addPaper(fid, "Laborbefund 14.12.2026", "Laborbefund vom 14.12.2026\nBlutzucker 6.1 mmol/l\nGesamtcholesterin 5.2 mmol/l\nEmpfehlung: Kontrolle in 6 Monaten.", infoDate(-1))
                     val d1 = diagnosis(fid, "Arterielle Hypertonie", "High blood pressure", "I10.90", "G", "letter", infoDate(-9), quote = "Arterielle Hypertonie I10.90 G (Dauerdiagnose)", sourceId = p1)
@@ -146,7 +152,7 @@ object HealthBuild {
                     fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "appointment", words = "Kontrolle bei Dr. Beispiel", value = infoDate(30).toString(), quote = "Kontrolle in 6 Monaten.", sourceId = p2, at = infoDate(-1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())))
                     fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(p1, p2))))
                     fdao.setSaid(fid, Folder.NONE)
-                    out = if (mode == "order") Opened(folderId = fid, order = ram) else Opened(folderId = fid)
+                    out = if (mode.startsWith("order")) Opened(folderId = fid, order = ram) else Opened(folderId = fid)
                 }
                 "check" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE }.forEach { fdao.drop(it.id) }

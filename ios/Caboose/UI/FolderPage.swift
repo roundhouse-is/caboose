@@ -286,10 +286,12 @@ struct FolderPage: View {
                       let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
                 return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
             }
+            let practiceInfo = HealthOrders.practice(in: folder.entries).map { HealthOrders.parsePractice($0.entry) } ?? PracticeInfo()
             MedicineEditSheet(
                 existing: target.entry,
                 sourceMail: target.entry.flatMap { state.mail($0) },
                 linkedLabel: linkedLabel,
+                practiceInfo: practiceInfo,
                 onLink: target.entry.flatMap { e in state.diagnoses.isEmpty ? nil : { linkingMedicine = e } },
                 onOpenPaper: { read($0) },
                 onDelete: target.entry.map { e in { takeOut(e, "Taken out") } }
@@ -329,12 +331,25 @@ struct FolderPage: View {
     }
     @ViewBuilder private func orderSheet(_ entry: FolderEntry) -> some View {
         if let folder {
-            let phone = HealthOrders.practice(in: folder.entries)?.phone ?? ""
+            let p = HealthOrders.practice(in: folder.entries)
+            let pInfo = p.map { HealthOrders.parsePractice($0.entry) } ?? PracticeInfo()
+            let hasMailbox = app.mail.all.contains(where: { app.mail.works($0) })
+            #if DEBUG
+            let openDraft = Debug.healthSeed == "order-mail-draft"
+            let seededBox = Debug.healthSeed == "order-mail" || Debug.healthSeed == "order-mail-draft"
+            #else
+            let openDraft = false
+            let seededBox = false
+            #endif
             OrderNowSheet(
                 entry: entry,
-                practicePhone: phone,
+                practiceName: p?.entry.value ?? "",
+                practicePhone: p?.phone ?? "",
+                practiceInfo: pInfo,
+                hasMailbox: hasMailbox || seededBox,
                 region: HealthRegion.current,
-                orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current))
+                orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current)),
+                initialDraftOpen: openDraft
             ) {
                 markMedicineOrdered(folder, entry)
             }

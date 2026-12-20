@@ -68,6 +68,8 @@ object HealthWords {
     const val CALL_PRACTICE = "Call the practice"
     const val ORDER_CARD = "If you have not been to the practice this quarter, they may ask you to bring your card."
     const val ORDER_TAKE_CARD = "Take your card to the pharmacy, or use your E-Rezept app."
+    const val GERMAN_TO_SEND = "German (to send)"
+    const val ENGLISH_FOR_YOU = "English (for you)"
 
     const val DIAGNOSES = "Diagnoses"
     const val NO_DIAGNOSES = "Diagnoses from your letters show here"
@@ -167,7 +169,7 @@ object HealthWords {
         MEDICINES, NO_MEDICINES, ADD_MEDICINE, ADD_PRACTICE, PRACTICE, PRACTICE_NAME, PRACTICE_PHONE, SAVE, CANCEL,
         MED_NAME, MED_STRENGTH, MED_STRENGTH_HINT, MED_DOSE, MED_DOSE_HINT, MED_AS_NEEDED, MED_PACK, MED_PACK_HINT, MED_BEGAN, MED_NEEDS, MED_NEEDS_HINT,
         MED_PILL_COUNT, MED_LEFT, MED_LINK, MED_TAKE_OUT, MED_TAKEN_OUT, MED_SAVED, MED_SOURCE, MED_SOURCE_PAPER, MED_OPEN_PAPER,
-        MED_NO_PACK, MED_NO_DOSE, MED_AS_NEEDED_ROW, MED_NO_LINK, MED_COLLECT, MED_REDEEM, MED_ORDER_BY, ORDER_NOW, I_ORDERED, ORDERED_SNACK, COLLECTED, COPY, COPIED, CALL_PRACTICE, ORDER_CARD, ORDER_TAKE_CARD,
+        MED_NO_PACK, MED_NO_DOSE, MED_AS_NEEDED_ROW, MED_NO_LINK, MED_COLLECT, MED_REDEEM, MED_ORDER_BY, ORDER_NOW, I_ORDERED, ORDERED_SNACK, COLLECTED, COPY, COPIED, CALL_PRACTICE, ORDER_CARD, ORDER_TAKE_CARD, GERMAN_TO_SEND, ENGLISH_FOR_YOU,
         DIAGNOSES, NO_DIAGNOSES, TRANSLATION, MARK_CHRONIC, NOT_CHRONIC, EXPLAIN_LETTER, CHRONIC_PERSON, CONFIRMED, SUSPECTED, RULED_OUT, PAST_CONDITION, MEDICINES_FOR,
         EXPLAIN_REPORT, EXPLAIN_ASK, WHOM_TO_CALL, EXPLAIN_NOTE, OPEN_THE_REPORT, ROW_EMERGENCY, ROW_OUT_OF_HOURS, ROW_NOT_EMERGENCY, ROW_DOCTOR,
         LOCKED_LIBRARY, LOCKED_TITLE, LOCKED_BODY, UNLOCK, LOCK_REASON, LOCKED_CHAT, SET_LOCK_FIRST, OPEN_SETTINGS, NO_BIOMETRIC,
@@ -175,7 +177,10 @@ object HealthWords {
         PRACTICE_PART, FIND_IT, THIS_ONE, NONE_OF_THESE, USE_THIS_PAGE, NOT_THIS_PAGE, CHANGE_THE_PAGE, FROM_ITS_WEB_PAGE, WOULD_READ_PAGE, PRACTICE_PAGE_HOW,
         OPEN_THE_PAGE, REMIND_ME, PAST, ROBOTS_REFUSED, SAVE_CHANGES, MORE, LESS, ITS_PAGE, ITS_PAGE_HINT, NO_PRACTICES,
         ANOTHER_WAY, BY_PHONE, ON_WEB_FORM, IN_APP, BY_MAIL, IN_PERSON,
-    ) + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
+        OPEN_THE_FORM, WRITE_TO_PRACTICE, OPEN_PRACTICE_APP_LINE, HOW_YOU_ORDER, REPEAT_PRESCRIPTION,
+        SEND_THIS_MAIL, NOT_NOW, SEND, SAVE_AS_DRAFT, PICK_APP, NO_APPS_FOUND,
+        MAIL_SENT, DRAFT_SAVED, MAIL_NO_SENDER,
+    ) + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
@@ -226,5 +231,21 @@ quote: the sentence each notice comes from, copied sign by sign."""
     fun wayLabel(code: String): String = when (code) {
         "app" -> IN_APP; "form" -> ON_WEB_FORM; "phone" -> BY_PHONE; "mail" -> BY_MAIL; "in_person" -> IN_PERSON; else -> code
     }
+    const val OPEN_THE_FORM = "Open the form"
+    const val WRITE_TO_PRACTICE = "Write to the practice"
+    const val OPEN_PRACTICE_APP_LINE = "Open your practice's app"
+    const val HOW_YOU_ORDER = "How you order"
+    fun howYouOrder(way: String) = "How you order: $way"
+    fun openApp(name: String) = "Open $name"
+    const val REPEAT_PRESCRIPTION = "Repeat prescription"
+    const val SEND_THIS_MAIL = "Send this mail?"
+    const val NOT_NOW = "Not now"
+    const val SEND = "Send"
+    const val SAVE_AS_DRAFT = "Save as draft"
+    const val PICK_APP = "Pick an app"
+    const val NO_APPS_FOUND = "No apps found."
+    const val MAIL_SENT = "Sent"
+    const val DRAFT_SAVED = "Draft saved"
+    const val MAIL_NO_SENDER = "Sending is off for your mailbox. Save it as a draft or copy it."
 
 }

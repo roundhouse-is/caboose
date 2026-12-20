@@ -484,6 +484,7 @@ struct MedicineEditSheet: View {
     let existing: FolderEntry?
     let sourceMail: FolderMail?
     let linkedLabel: String?
+    let practiceInfo: PracticeInfo
     let onLink: (() -> Void)?
     let onOpenPaper: ((FolderMail) -> Void)?
     let onDelete: (() -> Void)?
@@ -498,6 +499,8 @@ struct MedicineEditSheet: View {
     @State private var began: Date
     @State private var needs: String
     @State private var leftToday: String
+    @State private var way: String
+    @State private var pickingWay = false
 
     private static let calendar = Calendar(identifier: .gregorian)
 
@@ -505,6 +508,7 @@ struct MedicineEditSheet: View {
         existing: FolderEntry?,
         sourceMail: FolderMail? = nil,
         linkedLabel: String? = nil,
+        practiceInfo: PracticeInfo = PracticeInfo(),
         onLink: (() -> Void)? = nil,
         onOpenPaper: ((FolderMail) -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
@@ -513,6 +517,7 @@ struct MedicineEditSheet: View {
         self.existing = existing
         self.sourceMail = sourceMail
         self.linkedLabel = linkedLabel
+        self.practiceInfo = practiceInfo
         self.onLink = onLink
         self.onOpenPaper = onOpenPaper
         self.onDelete = onDelete
@@ -528,6 +533,7 @@ struct MedicineEditSheet: View {
         _began = State(initialValue: Self.calendar.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: 12)) ?? .now)
         _needs = State(initialValue: info.needs.map(String.init) ?? "")
         _leftToday = State(initialValue: info.left.map(String.init) ?? "")
+        _way = State(initialValue: info.way)
     }
 
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -572,6 +578,16 @@ struct MedicineEditSheet: View {
                 field(HealthWords.fieldNeeds, HealthWords.hintNeeds, $needs)
                     .keyboardType(.numberPad)
             }
+
+            let shownWay = HealthOrders.effectiveWay(medicineWay: way, practice: practiceInfo)
+            Button(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay))) { pickingWay = true }
+                .buttonStyle(OutlineButton())
+                .choices($pickingWay, HealthWords.howYouOrder) {
+                    let codes = ["phone", "form", "app"] + (practiceInfo.mail.isEmpty ? [] : ["mail"]) + ["in_person"]
+                    return codes.map { code in
+                        Choice(label: HealthWords.wayLabel(code)) { way = code }
+                    }
+                }
 
             if existing != nil && !asNeeded {
                 field(HealthWords.fieldPillCount, HealthWords.hintPillCount, $leftToday)
@@ -626,6 +642,7 @@ struct MedicineEditSheet: View {
         info.began = Day(began, .current).iso
         let needsTrim = needs.trimmingCharacters(in: .whitespacesAndNewlines)
         info.needs = needsTrim.isEmpty ? nil : Int(needsTrim).flatMap { $0 >= 0 ? $0 : nil }
+        info.way = way
         let leftTrim = leftToday.trimmingCharacters(in: .whitespacesAndNewlines)
         if !asNeeded, let leftVal = Int(leftTrim), leftVal >= 0 {
             if info.left != leftVal || info.counted.isEmpty {
@@ -915,7 +932,7 @@ struct PracticeEditSheet: View {
                         Button(HealthWords.anotherWay) { anotherWay.toggle() }
                             .buttonStyle(WordButton(color: Ink.text))
                         if anotherWay {
-                            let codes = ["phone", "form", "app"] + ((!pv.mail.isEmpty || pv.ways.contains("mail")) ? ["mail"] : []) + ["in_person"]
+                            let codes = ["phone", "form", "app"] + (!pv.mail.isEmpty ? ["mail"] : []) + ["in_person"]
                             VStack(alignment: .leading, spacing: 8) {
                                 ForEach(codes, id: \.self) { code in
                                     Button(HealthWords.wayLabel(code)) {
@@ -944,7 +961,7 @@ struct PracticeEditSheet: View {
                         Button(HealthWords.anotherWay) { anotherWay.toggle() }
                             .buttonStyle(WordButton(color: Ink.text))
                         if anotherWay {
-                            let codes = ["phone", "form", "app"] + ((!info.mail.isEmpty || info.ways.contains("mail")) ? ["mail"] : []) + ["in_person"]
+                            let codes = ["phone", "form", "app"] + (!info.mail.isEmpty ? ["mail"] : []) + ["in_person"]
                             VStack(alignment: .leading, spacing: 8) {
                                 ForEach(codes, id: \.self) { code in
                                     Button(HealthWords.wayLabel(code)) {
@@ -1002,31 +1019,105 @@ struct PracticeEditSheet: View {
     }
 }
 
-/// The Order now sheet: drafted words to say/copy, the quarterly card line in Germany, and Copy, Call and I ordered in a sticky footer.
+/// The Order now sheet: drafted words to say/copy, the quarterly card line in Germany, and the practice's main action (phone, form, app, mail, or in person).
 struct OrderNowSheet: View {
     let entry: FolderEntry
+    let practiceName: String
     let practicePhone: String
+    let practiceInfo: PracticeInfo
+    let hasMailbox: Bool
     let region: String
     let orderedThisQuarter: Bool
+    var initialDraftOpen = false
     let onOrdered: () -> Void
 
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var type
     @State private var copied = false
+    @State private var drafting = false
+    @State private var busy = false
+    @State private var statusLine = ""
+    @State private var faultLine = ""
+
+    private var effectivePractice: PracticeInfo {
+        var p = practiceInfo
+        if p.phone.isEmpty { p.phone = practicePhone }
+        return p
+    }
 
     private var telURL: URL? {
-        let digits = practicePhone.filter { $0.isASCII && $0.isNumber || $0 == "+" }
+        let digits = effectivePractice.phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }
         guard !digits.isEmpty else { return nil }
         return URL(string: "tel:\(digits)")
     }
 
     private var canDial: Bool {
         guard let telURL else { return false }
+        #if targetEnvironment(simulator)
+        return true
+        #else
         return UIApplication.shared.canOpenURL(telURL)
+        #endif
+    }
+
+    private var formURL: URL? {
+        let raw = effectivePractice.form.isEmpty ? effectivePractice.page : effectivePractice.form
+        return URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var sender: Mailbox? { app.mail.all.first(where: { app.mail.works($0) }) }
+    private var canSend: Bool {
+        guard hasMailbox, let sender, sender.send else { return false }
+        return Tools.named(MailTools.send).map { app.settings.level($0) != .off } ?? false
+    }
+    private var canDraft: Bool {
+        guard hasMailbox, let sender, sender.read else { return false }
+        return Tools.named(MailTools.draft).map { app.settings.level($0) != .off } ?? false
+    }
+
+    private func sendOrderMail(_ draft: HealthOrders.OrderMailDraft, saveOnly: Bool) {
+        guard !busy, let sender else { return }
+        busy = true; faultLine = ""
+        Task {
+            do {
+                var fields: [JSON.Field] = [
+                    .init("to", .string(draft.to)),
+                    .init("subject", .string(draft.subject)),
+                    .init("body", .string(draft.body)),
+                    .init("account", .string(sender.address)),
+                ]
+                if saveOnly { fields.append(.init("mode", .string("drafts"))) }
+                guard let args = Arguments(JSON.object(fields).encoded) else { throw ToolFault("That did not work.") }
+                let settled = try app.mail.desk.settled(args, sends: !saveOnly)
+                if saveOnly { _ = try await app.mail.desk.draft(settled.arguments) }
+                else { _ = try await app.mail.desk.send(settled.arguments) }
+                await MainActor.run {
+                    statusLine = saveOnly ? HealthWords.draftSaved : HealthWords.mailSent
+                    drafting = false
+                    busy = false
+                }
+            } catch {
+                await MainActor.run {
+                    faultLine = app.told(error, "That did not work.")
+                    busy = false
+                }
+            }
+        }
     }
 
     var body: some View {
         let info = HealthOrders.parseInfo(entry)
+        let way = HealthOrders.effectiveWay(medicineWay: info.way, practice: effectivePractice)
+        let action = HealthOrders.orderMainAction(
+            way: way,
+            practice: effectivePractice,
+            hasMailbox: hasMailbox,
+            canDial: canDial,
+            appInstalled: false,
+            isAndroid: false
+        )
         let orderWords = HealthOrders.words(
             region: region,
             name: entry.value,
@@ -1035,51 +1126,184 @@ struct OrderNowSheet: View {
             orderedThisQuarter: orderedThisQuarter
         )
         let joined = orderWords.lines.joined(separator: "\n\n")
-        let words = orderWords.lines.joined(separator: "\n\n")
+        let draft = HealthOrders.mailDraft(to: effectivePractice.mail, lines: orderWords.lines)
+        let orderButtons = VStack(spacing: 8) {
+            ButtonPairView {
+                Button(copied ? HealthWords.copied : HealthWords.copy) {
+                    UIPasteboard.general.string = joined
+                    copied = true
+                    AccessibilityNotification.Announcement(HealthWords.copied).post()
+                }
+                .buttonStyle(OutlineButton(fill: true))
+                if let mainLabel = action.button {
+                    Button(mainLabel) {
+                        switch action.way {
+                        case "phone": if let telURL { openURL(telURL) }
+                        case "form": if let formURL { openURL(formURL) }
+                        case "mail": drafting = true
+                        default: break
+                        }
+                    }
+                    .buttonStyle(OutlineButton(fill: true))
+                }
+            }
+            ButtonPairView {
+                Button(HealthWords.cancel) { dismiss() }
+                    .buttonStyle(OutlineButton(fill: true))
+                Button(HealthWords.iOrdered) {
+                    onOrdered()
+                    dismiss()
+                }
+                .buttonStyle(MainButton())
+            }
+        }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(words)
-                        .voice(.lead)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if drafting && action.way == "mail" {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Stencil("Mail draft", Ink.soft)
+                            Text("To: \(draft.to.replacingOccurrences(of: "@", with: "@\u{200B}"))").voice(.small).fixedSize(horizontal: false, vertical: true)
+                            Text("Subject: \(draft.subject)").voice(.strong).fixedSize(horizontal: false, vertical: true)
+                            Rule()
+                            Text(draft.body).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Stencil(HealthWords.sendThisMail, Ink.amberText)
+                            let who = practiceName.isEmpty ? draft.to : practiceName
+                            let fromText = sender.map { "To \(who), from \($0.address.replacingOccurrences(of: "@", with: "@\u{200B}"))." } ?? "To \(who)."
+                            Text(fromText).voice(.body).fixedSize(horizontal: false, vertical: true)
+                            if !canSend {
+                                Text(HealthWords.mailNoSender).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if !faultLine.isEmpty {
+                                Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                            }
+                            ButtonPairView {
+                                Button(HealthWords.notNow) { drafting = false }
+                                    .buttonStyle(OutlineButton(fill: true)).disabled(busy)
+                                if canSend {
+                                    Button(HealthWords.send) { sendOrderMail(draft, saveOnly: false) }
+                                        .buttonStyle(MainButton()).disabled(busy)
+                                } else if canDraft {
+                                    Button(HealthWords.saveAsDraft) { sendOrderMail(draft, saveOnly: true) }
+                                        .buttonStyle(MainButton()).disabled(busy)
+                                }
+                            }
+                        }
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if orderWords.lines.count == 2 {
+                                Stencil(HealthWords.germanToSend, Ink.soft)
+                                Text(orderWords.lines[0])
+                                    .voice(.strong)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Rule()
+                                Stencil(HealthWords.englishForYou, Ink.soft)
+                                Text(orderWords.lines[1])
+                                    .voice(.body)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else {
+                                Text(joined)
+                                    .voice(.lead)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card(Ink.edge)
-                    if let card = orderWords.card {
-                        Text(card)
-                            .voice(.body, Ink.soft)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let card = orderWords.card {
+                            Text(card)
+                                .voice(.body, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if action.way == "form", let formURL {
+                            let label = (action.note ?? formURL.absoluteString).replacingOccurrences(of: "/", with: "/\u{200B}")
+                            Button { openURL(formURL) } label: {
+                                Text(label)
+                                    .voice(.body, Ink.redText)
+                                    .underline()
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        } else if action.way == "mail", !effectivePractice.mail.isEmpty {
+                            let label = effectivePractice.mail.replacingOccurrences(of: "@", with: "@\u{200B}")
+                            Button {
+                                if hasMailbox { drafting = true }
+                                else {
+                                    UIPasteboard.general.string = effectivePractice.mail
+                                    copied = true
+                                    AccessibilityNotification.Announcement(HealthWords.copied).post()
+                                }
+                            } label: {
+                                Text(label)
+                                    .voice(.body, Ink.redText)
+                                    .underline()
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        } else if action.way == "phone", !effectivePractice.phone.isEmpty {
+                            Button {
+                                if let telURL { openURL(telURL) }
+                                else {
+                                    UIPasteboard.general.string = effectivePractice.phone
+                                    copied = true
+                                    AccessibilityNotification.Announcement(HealthWords.copied).post()
+                                }
+                            } label: {
+                                Text(effectivePractice.phone)
+                                    .voice(.body, Ink.redText)
+                                    .underline()
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        } else if let note = action.note {
+                            Text(note)
+                                .voice(.body, Ink.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !statusLine.isEmpty {
+                            Text(statusLine).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if !faultLine.isEmpty {
+                            Text(faultLine).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if type.isAccessibilitySize {
+                            orderButtons.padding(.top, 8)
+                        }
                     }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollIndicators(.visible)
             .scrollDismissesKeyboard(.interactively).grounded()
             .navigationTitle(HealthWords.orderTitle(entry.value)).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Button(copied ? HealthWords.copied : HealthWords.copy) {
-                            UIPasteboard.general.string = joined
-                            copied = true
-                            AccessibilityNotification.Announcement(HealthWords.copied).post()
-                        }
-                        .buttonStyle(OutlineButton())
-                        if canDial, let telURL {
-                            Button(HealthWords.callThePractice) { openURL(telURL) }
-                                .buttonStyle(OutlineButton())
-                        }
-                    }
-                    Button(HealthWords.iOrdered) {
-                        onOrdered()
-                        dismiss()
-                    }
-                    .buttonStyle(MainButton())
+                if !drafting && !type.isAccessibilitySize {
+                    orderButtons
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(Ink.ground).overlay(alignment: .top) { Rule() }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(Ink.ground).overlay(alignment: .top) { Rule() }
             }
+        }
+        .onAppear {
+            if initialDraftOpen && action.way == "mail" && hasMailbox { drafting = true }
         }
         .task(id: copied) {
             if copied, (try? await Task.sleep(for: .seconds(2))) != nil { copied = false }

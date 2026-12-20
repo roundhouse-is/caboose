@@ -421,7 +421,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             },
             onLink = { linking = it },
             onTakeOut = { e -> medSheet = null; away(HealthWords.MED_TAKEN_OUT) { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } },
-            onOpenPaper = { e -> medSheet = null; if (e.sourceId > 0) open = e.sourceId to "" })
+            onOpenPaper = { e -> medSheet = null; if (e.sourceId > 0) open = e.sourceId to "" },
+            onPracticeUpdate = { next ->
+                val cur = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+                FolderDesk.word(ctx, id) { it.savePracticeInfo(id, cur?.value ?: HealthWords.PRACTICE, next); Unit }
+            })
     }
     if (!healthLocked && practiceSheet) {
         val current = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
@@ -439,7 +443,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     }
     if (!healthLocked) ordering?.let { med ->
         val fresh = entries.firstOrNull { it.id == med.id } ?: med
-        OrderNowSheet(fresh, state, region, today, onClose = { ordering = null }) {
+        OrderNowSheet(fresh, state, region, today, hasMailbox = hasMailbox, onClose = { ordering = null }) {
             ordering = null
             away(HealthWords.ORDERED_SNACK) { w -> val old = w.medicineOrdered(id, med.id); { if (old != null) it.restoreEntry(id, old) } }
         }

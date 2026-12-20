@@ -46,6 +46,8 @@ nonisolated enum HealthWords {
     static let copy = "Copy"
     static let copied = "Copied"
     static let callThePractice = "Call the practice"
+    static let germanToSend = "German (to send)"
+    static let englishForYou = "English (for you)"
     static func orderTitle(_ name: String) -> String { "Order \(name)" }
     static func orderAction(_ name: String) -> String { "Order \(name)" }
     static func collectAction(_ name: String) -> String { "Collect \(name)" }
@@ -192,6 +194,20 @@ nonisolated enum HealthWords {
     static func wayLabel(_ code: String) -> String {
         switch code { case "app": inApp; case "form": onWebForm; case "phone": byPhone; case "mail": byMail; case "in_person": inPerson; default: code }
     }
+    static let openTheForm = "Open the form"
+    static let writeToPractice = "Write to the practice"
+    static let openPracticeAppLine = "Open your practice's app"
+    static let howYouOrder = "How you order"
+    static func howYouOrder(_ way: String) -> String { "How you order: \(way)" }
+    static func openApp(_ name: String) -> String { "Open \(name)" }
+    static let repeatPrescription = "Repeat prescription"
+    static let sendThisMail = "Send this mail?"
+    static let notNow = "Not now"
+    static let send = "Send"
+    static let saveAsDraft = "Save as draft"
+    static let mailSent = "Sent"
+    static let draftSaved = "Draft saved"
+    static let mailNoSender = "Sending is off for your mailbox. Save it as a draft or copy it."
     static let more = "More"
     static let less = "Less"
     static let itsPage = "Its web page"
@@ -259,6 +275,8 @@ nonisolated enum HealthWords {
             copy,
             copied,
             callThePractice,
+            germanToSend,
+            englishForYou,
             orderTitle("Ramipril"),
             orderAction("Ramipril"),
             collectAction("Ramipril"),
@@ -336,6 +354,20 @@ nonisolated enum HealthWords {
             lockedExplainTitle,
             noticeReady,
             lockReason,
+            openTheForm,
+            writeToPractice,
+            openPracticeAppLine,
+            howYouOrder,
+            howYouOrder("By phone"),
+            openApp("Praxis Plus"),
+            repeatPrescription,
+            sendThisMail,
+            notNow,
+            send,
+            saveAsDraft,
+            mailSent,
+            draftSaved,
+            mailNoSender,
         ]
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -249,9 +250,12 @@ internal fun MedicineSheet(
     onLink: (FolderEntry) -> Unit,
     onTakeOut: (FolderEntry) -> Unit,
     onOpenPaper: (FolderEntry) -> Unit,
+    onPracticeUpdate: ((PracticeInfo) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val info = remember(initial?.id) { initial?.let { HealthOrders.parseInfo(it) } ?: MedicineInfo() }
+    val practiceEntry = remember(state) { state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } }
+    val practiceInfo = remember(practiceEntry?.plan) { practiceEntry?.let { HealthOrders.parsePractice(it) } ?: PracticeInfo() }
     val key = initial?.id ?: 0L
     var name by rememberSaveable(key) { mutableStateOf(initial?.value.orEmpty()) }
     var strength by rememberSaveable(key) { mutableStateOf(initial?.words.orEmpty()) }
@@ -261,10 +265,40 @@ internal fun MedicineSheet(
     var began by rememberSaveable(key) { mutableStateOf(info.began.ifBlank { today.toString() }) }
     var needs by rememberSaveable(key) { mutableStateOf(info.needs) }
     var left by rememberSaveable(key) { mutableStateOf(info.left) }
+    var way by rememberSaveable(key) { mutableStateOf(info.way) }
+    var pickWay by rememberSaveable(key) { mutableStateOf(false) }
+    var pickApp by rememberSaveable(key) { mutableStateOf(false) }
     val sourcePaper = remember(initial?.id, state) { initial?.let { state.mail(it) } }
+    val shownWay = HealthOrders.effectiveWay(way, practiceInfo)
     fun pickDate(now: String, set: (String) -> Unit) {
         val d = FolderCheck.date(now) ?: today
         DatePickerDialog(ctx, { _, y, m, x -> set(LocalDate.of(y, m + 1, x).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+    }
+    if (pickWay) {
+        val codes = buildList {
+            add("phone"); add("form"); add("app"); if (practiceInfo.mail.isNotBlank()) add("mail"); add("in_person")
+        }
+        PickSheet(HealthWords.HOW_YOU_ORDER, { pickWay = false }) {
+            codes.forEach { code ->
+                SheetRow(HealthWords.wayLabel(code), if (code == "app" && practiceInfo.appName.isNotBlank()) practiceInfo.appName else "") {
+                    way = code
+                    pickWay = false
+                    if (code == "app") pickApp = true
+                }
+            }
+        }
+    }
+    if (pickApp) {
+        val apps = remember { HealthApps.launchable(ctx) }
+        PickSheet(HealthWords.PICK_APP, { pickApp = false }) {
+            if (apps.isEmpty()) Text(HealthWords.NO_APPS_FOUND, style = T.body, color = C.text2)
+            apps.forEach { a ->
+                SheetRow(a.name, a.id) {
+                    pickApp = false
+                    onPracticeUpdate?.invoke(practiceInfo.copy(app = a.id, appName = a.name))
+                }
+            }
+        }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
@@ -278,6 +312,7 @@ internal fun MedicineSheet(
                 Stencil(HealthWords.MED_BEGAN)
                 OutlineButton(FolderCheck.date(began)?.let(FolderState::on) ?: today.toString(), spoken = "${HealthWords.MED_BEGAN}, ${FolderCheck.date(began)?.let(FolderState::on) ?: today}") { pickDate(began) { began = it } }
                 Stencil(HealthWords.MED_NEEDS); Field(needs, HealthWords.MED_NEEDS_HINT, label = HealthWords.MED_NEEDS) { needs = it.replace("\n", " ") }
+                OutlineButton(HealthWords.howYouOrder(HealthWords.wayLabel(shownWay)), Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickWay = true }
                 if (initial != null) {
                     Stencil(HealthWords.MED_PILL_COUNT)
                     Field(left, HealthWords.MED_LEFT, label = HealthWords.MED_LEFT) { left = it.replace("\n", " ") }
@@ -298,7 +333,7 @@ internal fun MedicineSheet(
                         } else ""
                         val out = info.copy(
                             per_day = perDay.trim(), as_needed = asNeeded, pack = pack.trim(), began = began.trim(),
-                            left = left.trim(), counted = counted, needs = needs.trim(),
+                            left = left.trim(), counted = counted, needs = needs.trim(), way = way,
                         )
                         onSaved(name.trim(), strength.trim(), out)
                     }
@@ -406,8 +441,23 @@ internal fun PracticeSheet(
     var hits by remember(current?.id, seededHits) { mutableStateOf(seededHits) }
     var preview by remember(current?.id) { mutableStateOf<HealthPage.Preview?>(null) }
     var anotherWay by remember(current?.id) { mutableStateOf(false) }
+    var pickPracticeApp by remember(current?.id) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var fault by remember { mutableStateOf("") }
+    if (pickPracticeApp) {
+        val apps = remember { HealthApps.launchable(ctx) }
+        PickSheet(HealthWords.PICK_APP, { pickPracticeApp = false }) {
+            if (apps.isEmpty()) Text(HealthWords.NO_APPS_FOUND, style = T.body, color = C.text2)
+            apps.forEach { a ->
+                SheetRow(a.name, a.id) {
+                    info = info.copy(app = a.id, appName = a.name, ways = listOf("app"))
+                    preview = preview?.copy(ways = listOf("app"))
+                    pickPracticeApp = false
+                    anotherWay = false
+                }
+            }
+        }
+    }
     LaunchedEffect(current?.plan) {
         if (current != null) {
             val p = HealthOrders.parsePractice(current)
@@ -499,13 +549,13 @@ internal fun PracticeSheet(
                             TextAction(HealthWords.ANOTHER_WAY, C.text, spoken = HealthWords.ANOTHER_WAY) { anotherWay = !anotherWay }
                             if (anotherWay) {
                                 val codes = buildList {
-                                    add("phone"); add("form"); add("app"); if (pv.mail.isNotBlank() || "mail" in pv.ways) add("mail"); add("in_person")
+                                    add("phone"); add("form"); add("app"); if (pv.mail.isNotBlank()) add("mail"); add("in_person")
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     codes.forEach { code ->
                                         OutlineButton(HealthWords.wayLabel(code), Modifier.fillMaxWidth()) {
                                             preview = pv.copy(ways = listOf(code))
-                                            anotherWay = false
+                                            if (code == "app") pickPracticeApp = true else anotherWay = false
                                         }
                                     }
                                 }
@@ -528,13 +578,13 @@ internal fun PracticeSheet(
                             TextAction(HealthWords.ANOTHER_WAY, C.text, spoken = HealthWords.ANOTHER_WAY) { anotherWay = !anotherWay }
                             if (anotherWay) {
                                 val codes = buildList {
-                                    add("phone"); add("form"); add("app"); if (info.mail.isNotBlank() || "mail" in info.ways) add("mail"); add("in_person")
+                                    add("phone"); add("form"); add("app"); if (info.mail.isNotBlank()) add("mail"); add("in_person")
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     codes.forEach { code ->
                                         OutlineButton(HealthWords.wayLabel(code), Modifier.fillMaxWidth()) {
                                             info = info.copy(ways = listOf(code))
-                                            anotherWay = false
+                                            if (code == "app") pickPracticeApp = true else anotherWay = false
                                         }
                                     }
                                 }
@@ -572,31 +622,162 @@ internal fun OrderNowSheet(
     state: FolderState,
     region: String,
     today: LocalDate,
+    hasMailbox: Boolean = false,
+    initialDraftOpen: Boolean = false,
+    previewSenderAddress: String? = null,
     onClose: () -> Unit,
     onOrdered: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val info = HealthOrders.parseInfo(e)
     val words = HealthOrders.words(e, state.health, region, today)
-    val practice = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
-    val phone = practice?.let { HealthOrders.parsePractice(it).phone }.orEmpty()
+    val practiceEntry = state.health.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+    val practice = practiceEntry?.let { HealthOrders.parsePractice(it) } ?: PracticeInfo()
+    val way = HealthOrders.effectiveWay(info.way, practice)
+    val appInstalled = remember(practice.app) { HealthApps.installed(ctx, practice.app) }
+    val dialable = remember(practice.phone) { canDial(ctx, practice.phone) }
+    val action = HealthOrders.orderMainAction(way, practice, hasMailbox, dialable, appInstalled, isAndroid = true)
+    val formUrl = practice.form.ifBlank { practice.page }.trim()
+    var drafting by rememberSaveable(e.id) { mutableStateOf(initialDraftOpen && action.way == "mail" && hasMailbox) }
+    var busy by remember { mutableStateOf(false) }
+    var statusLine by remember { mutableStateOf("") }
+    var faultLine by remember { mutableStateOf("") }
+    val draft = remember(practice.mail, words.lines) { HealthOrders.mailDraft(practice.mail, words.lines) }
+    val sender = remember(hasMailbox, ctx) {
+        if (!hasMailbox || previewSenderAddress != null) null else runCatching { app.caboose.mail.MailHub.linkedAll(ctx).firstOrNull { it.trouble == null } }.getOrNull()
+    }
+    val senderAddress = previewSenderAddress ?: sender?.address.orEmpty()
+    val canSend = previewSenderAddress != null || sender?.store?.value?.send == true
+    val canDraft = previewSenderAddress == null && sender?.store?.value?.read == true
+    fun sendOrderMail(saveOnly: Boolean) {
+        if (busy || previewSenderAddress != null) return
+        busy = true; faultLine = ""
+        scope.launch {
+            try {
+                val payload = kotlinx.serialization.json.buildJsonObject {
+                    put("to", kotlinx.serialization.json.JsonPrimitive(draft.to))
+                    put("subject", kotlinx.serialization.json.JsonPrimitive(draft.subject))
+                    put("body", kotlinx.serialization.json.JsonPrimitive(draft.body))
+                    if (saveOnly) put("mode", kotlinx.serialization.json.JsonPrimitive("drafts"))
+                }
+                val tool = if (saveOnly) "email_draft" else "email_send"
+                val pinned = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    app.caboose.mail.MailHub.pin(ctx, tool, payload)
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (saveOnly) app.caboose.mail.MailHub.ops(ctx).draft(pinned)
+                    else app.caboose.mail.MailHub.ops(ctx).send(pinned)
+                }
+                statusLine = if (saveOnly) HealthWords.DRAFT_SAVED else HealthWords.MAIL_SENT
+                drafting = false
+            } catch (ex: Exception) {
+                faultLine = ex.message.orEmpty().ifBlank { "That did not work." }
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val actions: @Composable () -> Unit = {
+        val mainLabel = action.button
+        ButtonPair {
+            OutlineButton(HealthWords.COPY, Modifier.heightIn(min = 52.dp)) {
+                copyText(ctx, words.lines.joinToString("\n"))
+            }
+            if (mainLabel != null) {
+                OutlineButton(mainLabel, Modifier.heightIn(min = 52.dp)) {
+                    when (action.way) {
+                        "phone" -> dial(ctx, practice.phone)
+                        "form" -> if (formUrl.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl))) }
+                        "app" -> HealthApps.open(ctx, practice.app)
+                        "mail" -> drafting = true
+                    }
+                }
+            }
+        }
+        ButtonPair {
+            OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
+            PrimaryButton(HealthWords.I_ORDERED, Modifier.heightIn(min = 52.dp)) { onOrdered() }
+        }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Display("Order ${e.value}", 28)
-                Text(words.lines.joinToString("\n\n"), style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text)
-                words.card?.let { Text(it, style = T.body, color = C.text2) }
-            }
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ButtonPair {
-                    OutlineButton(HealthWords.COPY, Modifier.heightIn(min = 52.dp)) {
-                        copyText(ctx, words.lines.joinToString("\n"))
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Order ${e.value}", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+                if (drafting && action.way == "mail") {
+                    Panel { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Stencil("Mail draft")
+                        Text("To: ${draft.to.replace("@", "@\u200B")}", style = T.small, color = C.text)
+                        Text("Subject: ${draft.subject}", style = T.bold, color = C.text)
+                        Rule()
+                        Text(draft.body, style = T.body, color = C.text)
+                    } }
+                    Panel(border = C.amber, fill = C.amberBg) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Stencil(HealthWords.SEND_THIS_MAIL, color = C.amberText)
+                        val who = practiceEntry?.value.orEmpty().ifBlank { draft.to }
+                        val fromText = senderAddress.takeIf { it.isNotBlank() }?.let { "To $who, from ${it.replace("@", "@\u200B")}." } ?: "To $who."
+                        Text(fromText, style = T.body, color = C.text)
+                        if (!canSend) Text(HealthWords.MAIL_NO_SENDER, style = T.small, color = C.text2)
+                        if (faultLine.isNotBlank()) Text(faultLine, style = T.small, color = C.amberText)
+                        ButtonPair {
+                            OutlineButton(HealthWords.NOT_NOW, Modifier.heightIn(min = 48.dp), enabled = !busy) { drafting = false }
+                            if (canSend) PrimaryButton(HealthWords.SEND, Modifier.heightIn(min = 48.dp), enabled = !busy) { sendOrderMail(saveOnly = false) }
+                            else if (canDraft) PrimaryButton(HealthWords.SAVE_AS_DRAFT, Modifier.heightIn(min = 48.dp), enabled = !busy) { sendOrderMail(saveOnly = true) }
+                        }
+                    } }
+                    Spacer(Modifier.height(16.dp))
+                } else {
+                    if (words.lines.size == 2) {
+                        Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Stencil(HealthWords.GERMAN_TO_SEND, color = C.text2)
+                            Text(words.lines[0], style = T.bold.copy(fontSize = 18.sp, lineHeight = 25.sp), color = C.text)
+                            Rule()
+                            Stencil(HealthWords.ENGLISH_FOR_YOU, color = C.text2)
+                            Text(words.lines[1], style = T.body.copy(fontSize = 18.sp, lineHeight = 25.sp), color = C.text)
+                        } }
+                    } else {
+                        Text(words.lines.joinToString("\n\n"), style = T.bold.copy(fontSize = 20.sp, lineHeight = 27.sp), color = C.text)
                     }
-                    if (phone.isNotBlank() && canDial(ctx, phone)) OutlineButton(HealthWords.CALL_PRACTICE, Modifier.heightIn(min = 52.dp)) { dial(ctx, phone) }
+                    words.card?.let { Text(it, style = T.body, color = C.text2) }
+                    when {
+                        action.way == "form" && formUrl.isNotBlank() -> {
+                            val label = (action.note ?: formUrl).replace("/", "/\u200B")
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(formUrl))) }
+                            }, contentAlignment = Alignment.CenterStart) {
+                                Text(label, style = T.body.copy(textDecoration = TextDecoration.Underline), color = C.accentText)
+                            }
+                        }
+                        action.way == "mail" && practice.mail.isNotBlank() -> {
+                            val label = practice.mail.replace("@", "@\u200B")
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+                                if (hasMailbox) drafting = true else copyText(ctx, practice.mail)
+                            }, contentAlignment = Alignment.CenterStart) {
+                                Text(label, style = T.body.copy(textDecoration = TextDecoration.Underline), color = C.accentText)
+                            }
+                        }
+                        action.way == "phone" && practice.phone.isNotBlank() -> {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) {
+                                if (dialable) dial(ctx, practice.phone) else copyText(ctx, practice.phone)
+                            }, contentAlignment = Alignment.CenterStart) {
+                                Text(practice.phone, style = T.body.copy(textDecoration = TextDecoration.Underline), color = C.accentText)
+                            }
+                        }
+                        action.note != null -> Text(action.note, style = T.body, color = C.text2)
+                    }
+                    if (statusLine.isNotBlank()) Text(statusLine, style = T.small, color = C.text)
+                    if (faultLine.isNotBlank()) Text(faultLine, style = T.small, color = C.amberText)
+                    if (bigText()) {
+                        Column(Modifier.padding(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            actions()
+                        }
+                    }
                 }
-                ButtonPair {
-                    OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
-                    PrimaryButton(HealthWords.I_ORDERED, Modifier.heightIn(min = 52.dp)) { onOrdered() }
+            }
+            if (!drafting && !bigText()) {
+                Rule()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    actions()
                 }
             }
         }

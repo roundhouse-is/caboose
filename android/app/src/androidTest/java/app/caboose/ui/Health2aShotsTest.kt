@@ -100,7 +100,7 @@ class Health2aShotsTest {
                     when (screen) {
                         "practice-part", "medicine-row" -> FolderPage(folderId) {}
                         "medicine-editor" -> if (med != null) MedicineSheet(folderId, state, med, "US", LocalDate.now(), {}, { _, _, _ -> }, {}, {}, {})
-                        "order-sheet" -> if (med != null) OrderNowSheet(med, state, "DE", LocalDate.now(), {}, {})
+                        "order-sheet" -> if (med != null) OrderNowSheet(med, state, "DE", LocalDate.now(), onClose = {}, onOrdered = {})
                         "practice-find-results", "practice-find-page" -> PracticeSheet(onClose = {}, current = null, folderId = folderId, canSearch = true, onSaved = { _, _ -> }, seededHits = hits, previewFn = { pv }, usePage = { _, _, _, _, _ -> })
                         "practice-card" -> if (currentPractice != null) PracticeSheet(onClose = {}, current = currentPractice, folderId = folderId, canSearch = true, onSaved = { _, _ -> })
                     }

@@ -28,6 +28,8 @@ data class MedicineInfo(
     val links: List<MedLink> = emptyList(),
     /** The earliest Order by this round has had, so a stopped closure never moves a reminder later. */
     val earliest: String = "",
+    /** Optional override for how this medicine is ordered: phone, form, app, mail, or in_person. */
+    val way: String = "",
 )
 
 /** The health fields of a diagnosis entry, kept in [FolderEntry.plan]. */
@@ -58,6 +60,10 @@ data class PracticeInfo(
     val minute: Int = 0,
     val etag: String = "",
     val modified: String = "",
+    val app: String = "",
+    val appName: String = "",
+    val form: String = "",
+    val hours: String = "",
 )
 
 /** One notice read from the practice's page. [kind] is closed, away or offer. */
@@ -95,7 +101,7 @@ object HealthOrders {
         return MedicineInfo(
             per_day = s("per_day"), as_needed = b("as_needed"), pack = s("pack"), began = s("began"),
             left = s("left"), counted = s("counted"), needs = s("needs"),
-            stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links, earliest = s("earliest"),
+            stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links, earliest = s("earliest"), way = s("way"),
         )
     }
 
@@ -125,6 +131,7 @@ object HealthOrders {
             ways = ways, way_quote = o.str("way_quote"), mail = o.str("mail"), checked = long("checked"),
             fault = o.str("fault"), faultSince = long("fault_since"), minute = int("minute"),
             etag = o.str("etag"), modified = o.str("modified"),
+            app = o.str("app"), appName = o.str("app_name"), form = o.str("form"), hours = o.str("hours"),
         )
     }
 
@@ -145,6 +152,10 @@ object HealthOrders {
             if (i.minute != 0) put("minute", i.minute)
             if (i.etag.isNotBlank()) put("etag", i.etag)
             if (i.modified.isNotBlank()) put("modified", i.modified)
+            if (i.app.isNotBlank()) put("app", i.app)
+            if (i.appName.isNotBlank()) put("app_name", i.appName)
+            if (i.form.isNotBlank()) put("form", i.form)
+            if (i.hours.isNotBlank()) put("hours", i.hours)
         }
         return o.toString()
     }
@@ -284,6 +295,59 @@ object HealthOrders {
     }
 
     data class Words(val lines: List<String>, val card: String? = null)
+    data class OrderMainAction(val way: String, val button: String?, val note: String?)
+    data class OrderMailDraft(val to: String, val subject: String, val body: String)
+
+    /** Resolves how a medicine is ordered: medicine override, else first practice way, else phone. Mail without an address falls back to phone. */
+    fun effectiveWay(medicineWay: String, practice: PracticeInfo): String {
+        val allowed = setOf("phone", "form", "app", "mail", "in_person")
+        val chosen = medicineWay.trim().lowercase().takeIf { it in allowed }
+            ?: practice.ways.firstOrNull { it.trim().lowercase() in allowed }?.trim()?.lowercase()
+            ?: "phone"
+        return if (chosen == "mail" && practice.mail.isBlank()) "phone" else chosen
+    }
+
+    private fun displayUrl(url: String): String =
+        url.trim().removePrefix("https://").removePrefix("http://").trimEnd('/')
+
+    /** Computes the main button label and helper note for Order now by way and device capabilities. */
+    fun orderMainAction(
+        way: String,
+        practice: PracticeInfo,
+        hasMailbox: Boolean,
+        canDial: Boolean,
+        appInstalled: Boolean,
+        isAndroid: Boolean,
+    ): OrderMainAction = when (way) {
+        "form" -> {
+            val url = practice.form.ifBlank { practice.page }.trim()
+            if (url.isNotEmpty()) OrderMainAction("form", HealthWords.OPEN_THE_FORM, displayUrl(url))
+            else OrderMainAction("form", null, null)
+        }
+        "app" -> {
+            if (isAndroid && appInstalled && practice.appName.isNotBlank()) {
+                OrderMainAction("app", HealthWords.openApp(practice.appName), null)
+            } else {
+                OrderMainAction("app", null, HealthWords.OPEN_PRACTICE_APP_LINE)
+            }
+        }
+        "mail" -> {
+            val addr = practice.mail.trim()
+            if (addr.isEmpty()) OrderMainAction("phone", if (canDial && practice.phone.isNotBlank()) HealthWords.CALL_PRACTICE else null, if (!canDial && practice.phone.isNotBlank()) practice.phone else null)
+            else if (hasMailbox) OrderMainAction("mail", HealthWords.WRITE_TO_PRACTICE, addr)
+            else OrderMainAction("mail", null, addr)
+        }
+        "in_person" -> OrderMainAction("in_person", null, practice.hours.ifBlank { practice.way_quote }.ifBlank { null })
+        else -> {
+            val phone = practice.phone.trim()
+            if (phone.isNotEmpty() && canDial) OrderMainAction("phone", HealthWords.CALL_PRACTICE, null)
+            else OrderMainAction("phone", null, phone.ifBlank { null })
+        }
+    }
+
+    /** Draft payload for ordering by mail: no name or date of birth is held or sent. */
+    fun mailDraft(to: String, lines: List<String>): OrderMailDraft =
+        OrderMailDraft(to.trim(), HealthWords.REPEAT_PRESCRIPTION, lines.joinToString("\n\n"))
 
     /** The lines of Order now and the German card line, from the printed name, strength and pack. */
     fun words(name: String, strength: String, pack: String, region: String, orderedThisQuarter: Boolean): Words {

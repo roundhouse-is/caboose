@@ -55,11 +55,12 @@ struct MainButton: ButtonStyle {
     }
 }
 struct OutlineButton: ButtonStyle {
+    var fill = false
     /// At the largest text the words get the width, so that a short label such as "Ask about this" stays on one line.
     @Environment(\.dynamicTypeSize) private var type
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.voice(.strong).multilineTextAlignment(.center).padding(.horizontal, type.isAccessibilitySize ? 8 : 20).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 50).overlay { RoundedRectangle(cornerRadius: 25, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
+            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: fill ? .infinity : nil).overlay { RoundedRectangle(cornerRadius: 25, style: .circular).strokeBorder(Ink.text, lineWidth: 2) }
             .contentShape(.rect(cornerRadius: 25, style: .circular)).opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
@@ -273,6 +274,66 @@ struct Pair<Content: View>: View {
     var body: some View {
         let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         l { content }
+    }
+}
+
+/// Side by side at equal width when every label fits on one line, else stacked full width.
+nonisolated struct ButtonRowLayout: Layout {
+    var gap: CGFloat = 8
+    var stacked = false
+
+    private func isHorizontal(width: CGFloat, subviews: Subviews) -> Bool {
+        guard !stacked, subviews.count > 1, width.isFinite else { return false }
+        let totalGap = gap * CGFloat(subviews.count - 1)
+        let each = (width - totalGap) / CGFloat(subviews.count)
+        guard each > 0 else { return false }
+        return subviews.allSatisfy { $0.sizeThatFits(.unspecified).width <= each + 0.5 }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = proposal.width ?? .infinity
+        if isHorizontal(width: width, subviews: subviews) {
+            let totalGap = gap * CGFloat(subviews.count - 1)
+            let each = (width - totalGap) / CGFloat(subviews.count)
+            let maxH = subviews.map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+            return CGSize(width: width, height: maxH)
+        }
+        let targetW = width.isFinite ? width : subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: targetW, height: nil)).height }
+        let totalH = heights.reduce(0, +) + gap * CGFloat(max(0, subviews.count - 1))
+        return CGSize(width: targetW, height: totalH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        if isHorizontal(width: bounds.width, subviews: subviews) {
+            let totalGap = gap * CGFloat(subviews.count - 1)
+            let each = (bounds.width - totalGap) / CGFloat(subviews.count)
+            let maxH = subviews.map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+            var x = bounds.minX
+            for v in subviews {
+                v.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: each, height: maxH))
+                x += each + gap
+            }
+        } else {
+            var y = bounds.minY
+            for v in subviews {
+                let h = v.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+                v.place(at: CGPoint(x: bounds.minX, y: y), proposal: ProposedViewSize(width: bounds.width, height: h))
+                y += h + gap
+            }
+        }
+    }
+}
+
+/// Equal-width button row that stacks full width when labels would wrap or at accessibility sizes.
+struct ButtonPairView<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var gap: CGFloat = 8
+    @ViewBuilder let content: Content
+    var body: some View {
+        ButtonRowLayout(gap: gap, stacked: type.isAccessibilitySize) { content }
     }
 }
 

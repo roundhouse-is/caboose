@@ -24,6 +24,8 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
     var links: [MedicineLink] = []
     /// The earliest Order by this round has had, so a stopped closure never moves a reminder later.
     var earliest = ""
+    /// Optional override for how this medicine is ordered: phone, form, app, mail, or in_person.
+    var way = ""
 
     enum CodingKeys: String, CodingKey {
         case perDay = "per_day"
@@ -37,6 +39,7 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         case ordered
         case links
         case earliest
+        case way
     }
 
     init() {}
@@ -59,6 +62,7 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         ordered = (try? c.decodeIfPresent(String.self, forKey: .ordered)) ?? ""
         links = (try? c.decodeIfPresent([MedicineLink].self, forKey: .links)) ?? []
         earliest = (try? c.decodeIfPresent(String.self, forKey: .earliest)) ?? ""
+        way = (try? c.decodeIfPresent(String.self, forKey: .way)) ?? ""
     }
 }
 
@@ -78,12 +82,17 @@ nonisolated struct PracticeInfo: Codable, Equatable, Sendable {
     var minute = 0
     var etag = ""
     var modified = ""
+    var app = ""
+    var appName = ""
+    var form = ""
+    var hours = ""
 
     enum CodingKeys: String, CodingKey {
-        case phone, page, site, title, ways, mail, checked, fault, minute, etag, modified
+        case phone, page, site, title, ways, mail, checked, fault, minute, etag, modified, app, form, hours
         case phoneFromPage = "phone_from_page"
         case wayQuote = "way_quote"
         case faultSince = "fault_since"
+        case appName = "app_name"
     }
 
     init() {}
@@ -105,6 +114,10 @@ nonisolated struct PracticeInfo: Codable, Equatable, Sendable {
         minute = (try? c.decodeIfPresent(Int.self, forKey: .minute)) ?? 0
         etag = (try? c.decodeIfPresent(String.self, forKey: .etag)) ?? ""
         modified = (try? c.decodeIfPresent(String.self, forKey: .modified)) ?? ""
+        app = (try? c.decodeIfPresent(String.self, forKey: .app)) ?? ""
+        appName = (try? c.decodeIfPresent(String.self, forKey: .appName)) ?? ""
+        form = (try? c.decodeIfPresent(String.self, forKey: .form)) ?? ""
+        hours = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? ""
     }
 }
 
@@ -154,6 +167,88 @@ nonisolated enum HealthOrders {
     struct OrderWords: Equatable, Sendable {
         var lines: [String]
         var card: String?
+    }
+
+    struct OrderMainAction: Equatable, Sendable {
+        var way: String
+        var button: String?
+        var note: String?
+    }
+
+    struct OrderMailDraft: Equatable, Sendable {
+        var to: String
+        var subject: String
+        var body: String
+    }
+
+    /// Resolves how a medicine is ordered: medicine override, else first practice way, else phone. Mail without an address falls back to phone.
+    static func effectiveWay(medicineWay: String, practice: PracticeInfo) -> String {
+        let allowed: Set<String> = ["phone", "form", "app", "mail", "in_person"]
+        let med = medicineWay.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let chosen: String
+        if allowed.contains(med) {
+            chosen = med
+        } else if let first = practice.ways.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }).first(where: { allowed.contains($0) }) {
+            chosen = first
+        } else {
+            chosen = "phone"
+        }
+        return chosen == "mail" && practice.mail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "phone" : chosen
+    }
+
+    private static func displayUrl(_ url: String) -> String {
+        var s = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("https://") { s = String(s.dropFirst(8)) }
+        else if s.hasPrefix("http://") { s = String(s.dropFirst(7)) }
+        while s.hasSuffix("/") { s.removeLast() }
+        return s
+    }
+
+    /// Computes the main button label and helper note for Order now by way and device capabilities.
+    static func orderMainAction(
+        way: String,
+        practice: PracticeInfo,
+        hasMailbox: Bool,
+        canDial: Bool,
+        appInstalled: Bool,
+        isAndroid: Bool
+    ) -> OrderMainAction {
+        switch way {
+        case "form":
+            let form = practice.form.trimmingCharacters(in: .whitespacesAndNewlines)
+            let url = form.isEmpty ? practice.page.trimmingCharacters(in: .whitespacesAndNewlines) : form
+            return url.isEmpty ? OrderMainAction(way: "form", button: nil, note: nil) : OrderMainAction(way: "form", button: HealthWords.openTheForm, note: displayUrl(url))
+        case "app":
+            if isAndroid, appInstalled, !practice.appName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return OrderMainAction(way: "app", button: HealthWords.openApp(practice.appName), note: nil)
+            }
+            return OrderMainAction(way: "app", button: nil, note: HealthWords.openPracticeAppLine)
+        case "mail":
+            let addr = practice.mail.trimmingCharacters(in: .whitespacesAndNewlines)
+            if addr.isEmpty {
+                let phone = practice.phone.trimmingCharacters(in: .whitespacesAndNewlines)
+                return OrderMainAction(way: "phone", button: (canDial && !phone.isEmpty) ? HealthWords.callThePractice : nil, note: (!canDial && !phone.isEmpty) ? phone : nil)
+            }
+            return OrderMainAction(way: "mail", button: hasMailbox ? HealthWords.writeToPractice : nil, note: addr)
+        case "in_person":
+            let hours = practice.hours.trimmingCharacters(in: .whitespacesAndNewlines)
+            let quote = practice.wayQuote.trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = hours.isEmpty ? (quote.isEmpty ? nil : quote) : hours
+            return OrderMainAction(way: "in_person", button: nil, note: note)
+        default:
+            let phone = practice.phone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !phone.isEmpty && canDial { return OrderMainAction(way: "phone", button: HealthWords.callThePractice, note: nil) }
+            return OrderMainAction(way: "phone", button: nil, note: phone.isEmpty ? nil : phone)
+        }
+    }
+
+    /// Draft payload for ordering by mail: no name or date of birth is held or sent.
+    static func mailDraft(to: String, lines: [String]) -> OrderMailDraft {
+        OrderMailDraft(
+            to: to.trimmingCharacters(in: .whitespacesAndNewlines),
+            subject: HealthWords.repeatPrescription,
+            body: lines.joined(separator: "\n\n")
+        )
     }
 
     static func parseInfo(_ e: FolderEntry) -> MedicineInfo {

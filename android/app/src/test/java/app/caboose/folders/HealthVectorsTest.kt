@@ -295,4 +295,39 @@ class HealthVectorsTest {
         assertTrue(minute in 420..599)
     }
 
+    @Test fun orderWaysAndMainButtonMatchSharedVectors() {
+        val ow = doc.o("order_ways")
+        for (c in ow.a("effective")) {
+            val practice = PracticeInfo(ways = c.strList("practice_ways"), mail = c.s("practice_mail"))
+            assertEquals(c.s("name"), c.s("expect"), HealthOrders.effectiveWay(c.s("medicine_way"), practice))
+        }
+        for (c in ow.a("buttons")) {
+            val p = c.o("practice")
+            val practice = PracticeInfo(
+                phone = p.s("phone"),
+                page = p.s("page"),
+                form = p.s("form"),
+                mail = p.s("mail"),
+                app = p.s("app"),
+                appName = p.s("app_name"),
+                hours = p.s("hours"),
+            )
+            val got = HealthOrders.orderMainAction(
+                way = c.s("way"),
+                practice = practice,
+                hasMailbox = c.boolean("has_mailbox"),
+                canDial = c.boolean("can_dial"),
+                appInstalled = c.boolean("app_installed"),
+                isAndroid = c.boolean("is_android"),
+            )
+            assertEquals(c.s("name") + " button", c.strOrNull("expect_button"), got.button)
+            assertEquals(c.s("name") + " note", c.strOrNull("expect_note"), got.note)
+        }
+        val d = ow.o("draft")
+        val draft = HealthOrders.mailDraft(d.s("to"), d.strList("lines"))
+        assertEquals(d.s("to"), draft.to)
+        assertEquals(d.s("subject"), draft.subject)
+        assertEquals(d.s("body"), draft.body)
+    }
+
 }

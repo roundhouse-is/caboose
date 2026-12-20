@@ -638,4 +638,42 @@ import Testing
         #expect(!HealthPage.due(pi, nowMs: pi.checked + 60_000, zone: .current, force: false) || true)
     }
 
+    // MARK: Slice 2b.1: The practice's way
+
+    @Test func orderWaysAndMainButtonMatchSharedVectors() throws {
+        let ow = try #require(doc["order_ways"])
+        for c in ow["effective"]?.items ?? [] {
+            var p = PracticeInfo()
+            p.ways = (c["practice_ways"]?.items ?? []).compactMap(\.text)
+            p.mail = s(c, "practice_mail")
+            #expect(HealthOrders.effectiveWay(medicineWay: s(c, "medicine_way"), practice: p) == s(c, "expect"), "\(s(c, "name"))")
+        }
+        for c in ow["buttons"]?.items ?? [] {
+            let pj = try #require(c["practice"])
+            var p = PracticeInfo()
+            p.phone = s(pj, "phone")
+            p.page = s(pj, "page")
+            p.form = s(pj, "form")
+            p.mail = s(pj, "mail")
+            p.app = s(pj, "app")
+            p.appName = s(pj, "app_name")
+            p.hours = s(pj, "hours")
+            let got = HealthOrders.orderMainAction(
+                way: s(c, "way"),
+                practice: p,
+                hasMailbox: c["has_mailbox"]?.flag == true,
+                canDial: c["can_dial"]?.flag == true,
+                appInstalled: c["app_installed"]?.flag == true,
+                isAndroid: c["is_android"]?.flag == true
+            )
+            #expect(got.button == c["expect_button"]?.text, "\(s(c, "name")) button")
+            #expect(got.note == c["expect_note"]?.text, "\(s(c, "name")) note")
+        }
+        let d = try #require(ow["draft"])
+        let draft = HealthOrders.mailDraft(to: s(d, "to"), lines: (d["lines"]?.items ?? []).compactMap(\.text))
+        #expect(draft.to == s(d, "to"))
+        #expect(draft.subject == s(d, "subject"))
+        #expect(draft.body == s(d, "body"))
+    }
+
 }

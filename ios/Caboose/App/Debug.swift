@@ -168,7 +168,7 @@ enum Debug {
             f.settle(zone)
         }
 
-        let openSeeds = ["page", "page-diagnoses", "order", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
+        let openSeeds = ["page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -178,9 +178,29 @@ enum Debug {
         case "card":
             app.folders.start = FolderStart(healthCard: true)
             router.path = [.newFolder]
-        case "page", "page-diagnoses", "order", "medicine":
+        case "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "medicine":
             let f = makeHealthFolder()
             populateRich(f)
+            if mode == "order-form" || mode == "order-mail" || mode == "order-mail-draft" {
+                var all = f.entries
+                if let idx = all.firstIndex(where: { $0.kind == .person && $0.label == "practice" }) {
+                    var pInfo = HealthOrders.parsePractice(all[idx])
+                    if mode == "order-form" {
+                        pInfo.ways = ["form"]
+                        pInfo.page = "https://praxis-beispiel.example/aktuelles"
+                        pInfo.form = "https://praxis-beispiel.example/rezept"
+                    } else {
+                        pInfo.ways = ["mail"]
+                        pInfo.mail = "rezepte@praxis-beispiel.example"
+                        var box = Mailbox("sam@example.org", Provider(name: "Fastmail", imap: "imap.example.com", smtp: "smtp.example.com"), user: "sam@example.org")
+                        box.send = true
+                        _ = try? app.mail.keep(box, "pass")
+                    }
+                    all[idx].plan = HealthOrders.encodePractice(pInfo)
+                    f.entries = all
+                }
+                healthOpenSheet = "order"
+            }
             if mode == "order" { healthOpenSheet = "order" }
             if mode == "medicine" { healthOpenSheet = "medicine" }
             if mode == "page-diagnoses" { healthScrollToDiagnoses = true }
