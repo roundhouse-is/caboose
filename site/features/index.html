@@ -106,8 +106,8 @@
           <p>Ask “What is in the news?” Caboose searches first, then answers.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Search the web</span></summary>
-            <p><b>Leaves your phone.</b> Your search words go to DuckDuckGo, or to Wikipedia when that turns the phone away. What comes back goes to your server.</p>
-            <p><b>Another search.</b> Kagi, Tavily, Staan or a SearXNG of your own can answer instead. The first three bill you for each search.</p>
+            <p><b>Leaves your phone.</b> Your search words go to the first free service that answers: Parallel, Tavily, Firecrawl or Exa on their keyless offers, then DuckDuckGo, then Wikipedia last. What comes back goes to your server.</p>
+            <p><b>Another search.</b> Add your own key for Brave, Kagi, Mojeek, Staan, a SearXNG of your own or a free service, and it goes first.</p>
             <p><b>Limit.</b> When no search stands behind an answer, the answer says so.</p>
           </details>
         </li>
@@ -191,9 +191,7 @@
           <p>Ask “When does the lease that Dana sent end?” Caboose finds the mail, opens the file that came with it and answers.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: Find something in your mail</span></summary>
-            <p><b>Which mail.</b> Gmail, iCloud, Fastmail and Yahoo with an app password, or the servers of another provider. You can add several mailboxes.</p>
-            <p class="on-a"><b>On Android.</b> Outlook.com and Microsoft 365 work too, with a Microsoft sign-in. Some employers have to approve Caboose first.</p>
-            <p class="on-i"><b>On iPhone.</b> No Outlook.com and no Microsoft 365. They take no app password.</p>
+            <p><b>Which mail.</b> Gmail, iCloud, Fastmail and Yahoo with an app password, or the servers of another provider. Outlook.com and Microsoft 365 work on both Android and iPhone with a Microsoft sign-in; some employers have to approve Caboose first. You can add several mailboxes.</p>
             <p><b>Leaves your phone.</b> Your phone talks straight to your mail provider. The text of the mails it reads goes to your server.</p>
             <p><b>Limit.</b> Files up to 25 MB. Archives and files with a password stay closed. Caboose does not delete, move or mark mail.</p>
           </details>
@@ -251,6 +249,8 @@
           <details><summary>Details<span class="vh">: Know what a letter wants</span></summary>
             <p><b>Next.</b> Put the days into your calendar, set a reminder, or let Caboose write an answer. It sends nothing.</p>
             <p><b>Counting days.</b> When a letter gives a period and no day, Caboose counts for Germany and the UK. For other countries it shows the sentence and names no day.</p>
+            <p class="on-a"><b>On Android.</b> Paper scanning uses Google's document scanner (ML Kit) if Google Play services is there. Your pictures stay on the phone; Google gets device, app, timing and error data with an installation ID. Switch off <b>Scan papers with Google's scanner</b> under Settings, <b>More</b>, <b>Scanning</b> to use the plain camera.</p>
+            <p class="on-i"><b>On iPhone.</b> Paper scanning uses Apple's built-in document camera.</p>
             <p><b>Limit.</b> It can misread a letter, and it cannot tell whether the letter is genuine. The card is no legal advice.</p>
           </details>
         </li>
@@ -270,7 +270,8 @@
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs no server for a bill with a payment code</li></ul>
           <details><summary>Details<span class="vh">: Pay a bill</span></summary>
             <p><b>Limit.</b> Caboose never pays. It has no access to your account. Only you can send the money.</p>
-            <p><b>Leaves your phone.</b> When something is missing on the card, the words of the bill go to your server, not the picture. The payee, account, amount and reference go to the bank app you pick.</p>
+            <p><b>Leaves your phone.</b> When something is missing on the card, the words of the bill go to your server. For a picture or scanned bill, the upright image may go to your server's text-reading or image-capable model when one is set up, else your phone reads it. The payee, account, amount and reference go to the bank app you pick.</p>
+            <p class="on-a"><b>On Android.</b> Scanning uses Google's scanner unless you turn it off under Settings, <b>More</b>, <b>Scanning</b>.</p>
             <p><b>What it reads.</b> The payment codes on euro and Swiss bills, and printed bills without one. Bank apps differ, and some need one more step.</p>
             <p class="on-a"><b>On Android.</b> It reads printed bills in German and English.</p>
             <p class="on-i"><b>On iPhone.</b> It reads the codes of Slovak bills too. You pick your bank app in the share list. Not every bank app is there.</p>
@@ -301,12 +302,24 @@
       <ul class="feats">
         <li class="feat a i">
           <h3>Your bills</h3>
-          <p>Scan a bill or read invoice mail. See what is due this month, group reminders with their invoice, and open your bank app with the transfer filled in.</p>
+          <p>Scan a bill, read invoice mail, or check a bank statement once to mark bills paid. See what is due this month, join reminders to their invoice, move a bill to another section, and open your bank app with the transfer filled in.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs no server for a bill with a payment code</li></ul>
           <details><summary>Details<span class="vh">: Your bills</span></summary>
-            <p><b>Checks.</b> Flags a changed account, a reminder that does not add up, and a bill you already marked as paid so you can check if it is the same bill.</p>
-            <p><b>Leaves your phone.</b> The words of a bill go to your server only when something is missing. Payees and accounts stay on your phone.</p>
+            <p><b>Mail.</b> Mailboxes start off until you turn them on. Payment confirmations mark matching bills paid, and a reminder after Paid offers <b>I paid, write to them</b>, which asks before sending.</p>
+            <p><b>Bank statements.</b> Share a PDF, picture, text or CSV statement to match outgoing payments to open bills. It is read once and not kept; only the paid marks you confirm stay.</p>
+            <p><b>Checks.</b> Joins reminders, final notices and collector letters to their invoice, flags a changed account or a sum that does not add up, and asks <b>Same bill</b> or <b>Not the same</b> when unsure. Reminds you 3 days ahead, on the day, and once the day after.</p>
+            <p><b>Leaves your phone.</b> Payees and accounts stay on your phone. Bill words go to your server when reading mail, a statement or missing fields; for a picture or scanned page, the upright image may go to your server's text-reading or image-capable model when one is set up.</p>
             <p><b>Limit.</b> Caboose never pays. Only you can send the money.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Track subscriptions</h3>
+          <p>Add a contract or bill to see its term, notice period, renewal and cancel-by day, with monthly and yearly totals.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
+          <details><summary>Details<span class="vh">: Track subscriptions</span></summary>
+            <p><b>Before it renews.</b> A yearly contract puts a row in <b>Your turn</b> 14 days before its cancel-by day, with <b>Keep it</b> and <b>Write to cancel</b>.</p>
+            <p><b>Your OK.</b> <b>Write to cancel</b> opens the provider's cancel link on the sender's domain, or drafts a mail that asks before it goes out.</p>
+            <p><b>Limit.</b> With no term or notice in the paper, the row says <b>End date not known</b> and offers to add the contract.</p>
           </details>
         </li>
         <li class="feat a i">
@@ -315,17 +328,18 @@
           <ul class="marks"><li>Android</li><li>iPhone</li></ul>
           <details><summary>Details<span class="vh">: Your shopping</span></summary>
             <p><b>Checks.</b> Warns on marketplace listings with payment-link or new-seller flags. Tracks price drops against your mark, its own daily record and the shop's stated 30-day lowest.</p>
-            <p><b>Leaves your phone.</b> Watched pages are fetched straight from your phone once a day. Order mails go to your server when a mailbox is connected.</p>
+            <p><b>Leaves your phone.</b> Watched pages are fetched straight from your phone once a day, and visible page text goes to your server when structured price data is incomplete. Order mails go to your server when a mailbox is connected.</p>
             <p><b>Limit.</b> Caboose never buys, bids or fills a basket. Sites that ask apps not to read them are skipped.</p>
           </details>
         </li>
         <li class="feat a i">
           <h3>Your health</h3>
-          <p>Keep medicines, diagnoses and doctor's letters in one folder locked behind your phone's screen lock. See the day to order a refill, and ask Caboose to explain a report.</p>
+          <p>Keep medicines, diagnoses, letters and doctors in one folder locked behind your phone's screen lock. See the day to order a refill, search for a doctor, and ask Caboose to explain a report.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li></ul>
           <details><summary>Details<span class="vh">: Your health</span></summary>
-            <p><b>Privacy.</b> Stays locked with your screen lock after 5 minutes away, including chats that explain its reports.</p>
-            <p><b>Leaves your phone.</b> Words from papers you add go to your server to read medicines, diagnoses and explanations.</p>
+            <p><b>People and finding a doctor.</b> Keep doctors, roles and referrals under <b>People</b>. <b>Find a doctor</b> searches the web for a specialty, town and language, checks clinic pages politely and leaves one card per doctor to keep.</p>
+            <p><b>Privacy.</b> Stays locked with your screen lock after 5 minutes away, including chats that explain its reports. Your insurance stays on your phone and is not put in web searches.</p>
+            <p><b>Leaves your phone.</b> Words from papers you add and text of clinic pages go to your server. Town and clinic addresses go to your phone's address service.</p>
             <p><b>Limit.</b> Not medical advice. Always check doses and urgency with your doctor or pharmacist.</p>
           </details>
         </li>
@@ -365,9 +379,20 @@
           <p>Say “Keep track of my Lisbon trip.” Flights, trains and hotels from your mail stand in order, with what comes next on top and any gap under <b>Not booked yet</b>.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: See a trip day by day</span></summary>
-            <p><b>On the way.</b> The page and its tickets open without a connection. Receipt mails on trip days can be added to Expenses.</p>
+            <p><b>On the way.</b> The page and its tickets open without a connection. In <b>Expenses</b>, tap <b>Pick</b> to check receipt mails from trip days before ticking which ones to add, sorted oldest first with a live total.</p>
             <p><b>Limit.</b> There is no live flight data, so check the board. It needs at least two bookings in your mail.</p>
             <p><b>Reminders.</b> The evening before a flight, a train or a stay. You also hear when a mail moves or cancels a booking.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Show your boarding pass</h3>
+          <p>Open a ticket or <code>.pkpass</code> file in your trip folder to show the code on a white screen at full brightness.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs a trip folder</li></ul>
+          <details><summary>Details<span class="vh">: Show your boarding pass</span></summary>
+            <p><b>At the gate.</b> Works without a connection, keeps the screen on, lets you swipe between passes, and redraws a blurry decoded code sharply.</p>
+            <p class="on-i"><b>On iPhone.</b> Valid <code>.pkpass</code> files show <b>Add to Wallet</b>.</p>
+            <p class="on-a"><b>On Android.</b> No Add to Wallet button; the pass stays in Caboose.</p>
+            <p><b>Leaves your phone.</b> Nothing. Codes are read on the phone and stay in the trip folder.</p>
           </details>
         </li>
         <li class="feat a i">
@@ -376,7 +401,8 @@
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: Keep the papers with it</span></summary>
             <p><b>Without a connection.</b> PDF files, pictures and tickets open from your phone.</p>
-            <p><b>Leaves your phone.</b> The phone reads the words in a paper, and your server reads those words. The picture stays on your phone.</p>
+            <p><b>Leaves your phone.</b> Your phone reads PDF files with text. For a picture or scanned page, the upright image may go to your server's text-reading or image-capable model when one is set up, else your phone reads it. Your server gets those words.</p>
+            <p class="on-a"><b>On Android.</b> Scanning uses Google's scanner unless you turn it off under Settings, <b>More</b>, <b>Scanning</b>.</p>
             <p><b>In your Google Drive, on Android.</b> If your backups go there, the papers and mails can too, as files you can open on a computer. They are not locked like a backup. It is off until you say yes.</p>
             <p><b>Limit.</b> 25 MB for a file and 500 MB for a folder.</p>
           </details>
@@ -418,7 +444,7 @@
           <p>Say “Open the Wikipedia page about the Forth Bridge and tell me when it opened.”</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
           <details><summary>Details<span class="vh">: Read a page for you</span></summary>
-            <p><b>Leaves your phone.</b> Your phone opens the page, so that website sees a visit. The text goes to your server.</p>
+            <p><b>Leaves your phone.</b> Your phone opens the page, so that website sees a visit. The text goes to your server. If a public page turns the phone away or has no words, its address goes to the free page readers of the search chain (Parallel, Firecrawl or Exa). Private addresses never leave.</p>
             <p><b>Limit.</b> A page behind a sign-in stays closed here. Caboose can open it in its browser.</p>
           </details>
         </li>
@@ -496,6 +522,16 @@
             <p class="on-a"><b>On Android.</b> A notification shows how far it still is. It ends after two hours at the latest.</p>
             <p class="on-i"><b>On iPhone.</b> It works while Caboose is closed. Up to five places can wait.</p>
             <p><b>Limit.</b> Do not rely on it alone for your stop. On iPhone it can come some minutes late, or miss a place you pass quickly.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Look up a contact</h3>
+          <p>Ask “When is Dana's birthday?” or “What is Sam's phone number?” Caboose searches your contacts on the phone.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools</li></ul>
+          <details><summary>Details<span class="vh">: Look up a contact</span></summary>
+            <p><b>Leaves your phone.</b> Only matching entries (at most 10) go to your server for the answer. The whole address book is never sent.</p>
+            <p class="on-i"><b>On iPhone.</b> You can share selected contacts only, using limited access.</p>
+            <p><b>Limit.</b> Read only. Caboose never adds or changes contacts.</p>
           </details>
         </li>
         <li class="feat a">
@@ -961,7 +997,7 @@
         <div>
           <h3>Not in the iPhone app</h3>
           <ul>
-            <li>Rules that watch your mail, and mail from Microsoft.</li>
+            <li>Rules that watch your mail.</li>
             <li>The papers of folders in your Google Drive.</li>
             <li>Text messages with the words filled in.</li>
             <li>Audio clips, and a microphone in the text box. The keyboard has one.</li>
