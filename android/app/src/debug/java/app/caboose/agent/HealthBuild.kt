@@ -22,6 +22,10 @@ import app.caboose.folders.HealthWords
 import app.caboose.folders.MedicineInfo
 import app.caboose.folders.MedLink
 import app.caboose.folders.DiagnosisInfo
+import app.caboose.folders.DoctorDesk
+import app.caboose.folders.DoctorFind
+import app.caboose.folders.HealthPeople
+import app.caboose.folders.NoticeInfo
 import app.caboose.folders.PracticeInfo
 import app.caboose.ui.ChatVm
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +42,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings")) return false
+        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings", "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -119,7 +123,89 @@ object HealthBuild {
                     plan = HealthOrders.encodeDiagnosis(DiagnosisInfo(code, certainty, "", chronic, if (chronic == "letter") quote else "", date.toString()))))).single()
             }
 
+            suspend fun person(folder: Long, name: String, what: String, role: String = "", phone: String = "", place: String = "", sourceId: Long = 0L, label: String = "doctor", quote: String = "Added by you", added: Boolean = false): Long {
+                val at = now
+                return fdao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "person", label = label, value = name, words = what, quote = quote,
+                    source = if (added || sourceId == 0L) FolderEntry.ADDED else FolderEntry.MAIL, sourceId = sourceId, at = at, confirmed = true,
+                    fix = if (added || sourceId == 0L) FolderEntry.MINE else "", fixedAt = if (added || sourceId == 0L) at else 0,
+                    plan = HealthPeople.encode(HealthPeople.PersonInfo(role = role, phone = phone, place = place, code = if (label == "referral") "123456789012" else ""))))).single()
+            }
+            fun docPage(kind: String = "official", host: String = "hautpraxis-beispiel.example", facts: Map<String, String>, lists: Map<String, List<String>> = emptyMap(), reviews: DoctorFind.ReviewInfo? = null, themes: List<DoctorFind.ThemeInfo> = emptyList()) =
+                DoctorFind.DoctorPageInfo(url = "https://$host/", host = host, kind = kind, read = today.toString(), ok = true, facts = facts, lists = lists, quotes = emptyMap(), reviews = reviews, themes = themes)
+            suspend fun seedPeople(fid: Long, withReferral: Boolean = true): Long {
+                val paper = addPaper(fid, "Arztbrief Praxis Beispiel", "Praxis Beispiel\nÜberweisung an Dermatologie, Terminservicestelle 123456789012\nDr Lena Beispiel, Hausärztin\nDr Max Muster, Dermatologe\nDr Anna Beispiel, Radiologin", infoDate(-9))
+                fdao.setTold(fid, FolderTold.write(FolderTold(health = listOf(paper))))
+                person(fid, "Dr Lena Beispiel", "Hausärztin", role = "gp", phone = "0221 5550100", sourceId = paper, quote = "Dr Lena Beispiel, Hausärztin")
+                val preferred = person(fid, "Dr Max Muster", "Dermatologe", role = "preferred", place = "Hautpraxis Muster, Ringstraße 4", sourceId = paper, quote = "Dr Max Muster, Dermatologe")
+                person(fid, "Dr Anna Beispiel", "Radiologin", place = "Radiologie am Ring", sourceId = paper, quote = "Dr Anna Beispiel, Radiologin")
+                person(fid, "Apotheke Beispiel", "Apotheke", role = "pharmacy", place = "Marktplatz 1", added = true)
+                fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "notice", label = "away", words = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da.",
+                    value = "Dr Max Muster away 4 to 15 Jan", quote = "Dr. Max Muster ist vom 04.01.2027 bis 15.01.2027 nicht da.", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now,
+                    plan = HealthOrders.encodeNotice(NoticeInfo(kind = "away", from = "2027-01-04", to = "2027-01-15", doctor = "Dr Max Muster", seen = today.toString())))))
+                if (withReferral) person(fid, "Dermatologie", "Abklärung eines Muttermals", label = "referral", sourceId = paper, quote = "Überweisung an Dermatologie, Terminservicestelle 123456789012")
+                return preferred
+            }
+            suspend fun seedCard(folder: Long, info: DoctorFind.CandidateInfo) {
+                fdao.insertEntries(listOf(FolderEntry(folderId = folder, kind = "candidate", value = info.name, words = listOf(info.kind, info.practice, info.address).filter { it.isNotBlank() }.joinToString(", "),
+                    quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, confirmed = true, plan = DoctorFind.encodeCandidate(info))))
+            }
+
             when (mode) {
+                "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper" -> {
+                    fdao.allOnce().filter { it.name == HealthWords.TITLE || it.name == "Your health" }.forEach { fdao.drop(it.id) }
+                    val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    practice(fid)
+                    val at = when (mode) {
+                        "person-add" -> "add-person"
+                        "role" -> "role:0"
+                        "find-start" -> "find"
+                        "find-referral" -> "find:Dermatologie"
+                        else -> ""
+                    }
+                    if (mode != "people-empty") {
+                        val preferred = seedPeople(fid)
+                        if (mode == "role") { out = Opened(folderId = fid, at = "role:$preferred") }
+                    }
+                    if (mode == "people" || mode == "people-empty") out = Opened(folderId = fid, at = "")
+                    if (mode == "person-add") out = Opened(folderId = fid, at = at)
+                    if (mode == "find-start" || mode == "find-referral") out = Opened(folderId = fid, at = at)
+                    if (mode == "find-running") {
+                        DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = true, done = 1, total = 4, line = "Reading hautsite.example...", spec = DoctorDesk.Spec(kind = "dermatologist", town = "Köln", region = "DE", insurance = "public", depth = 6)))
+                        out = Opened(folderId = fid)
+                    }
+                    if (mode == "no-results") {
+                        DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = false, noResults = HealthWords.noDoctors("dermatologists", "public"),
+                            spec = DoctorDesk.Spec(kind = "dermatologist", town = "Köln", region = "DE", insurance = "public", depth = 6)))
+                        out = Opened(folderId = fid)
+                    }
+                    if (mode == "cards") {
+                        val full = DoctorFind.CandidateInfo(
+                            name = "Dr Lena Haut", kind = "Dermatologin", practice = "Hautpraxis Beispiel", address = "Ringstraße 4, 50667 Köln",
+                            lat = 50.957, lon = 6.96, originLat = 50.938, originLon = 6.96, insurance = "public", read = today.toString(),
+                            registerUrl = "https://116117.example/arzt",
+                            pages = listOf(
+                                docPage(host = "hautpraxis-beispiel.example", facts = mapOf("name" to "Dr Lena Haut", "kind" to "Dermatologin", "practice" to "Hautpraxis Beispiel", "address" to "Ringstraße 4, 50667 Köln", "new_patients" to "yes", "phone" to "0221 5550101", "hours" to "Open now until 12:00"),
+                                    lists = mapOf("insurance" to listOf("public", "private"), "languages" to listOf("German", "English"), "booking" to listOf("online", "phone")),
+                                    reviews = DoctorFind.ReviewInfo("example-reviews.de", "4.4", "5", 87, 23), themes = listOf(DoctorFind.ThemeInfo("waiting", 9, "Man wartet lange."))),
+                                docPage(kind = "register", host = "116117.example", facts = mapOf("name" to "Dr Lena Haut", "address" to "Ringstraße 4, 50667 Köln"), lists = mapOf("insurance" to listOf("public")))
+                            ))
+                        val sparse = DoctorFind.CandidateInfo(
+                            name = "Dr Max Muster", kind = "Hausarzt", practice = "Praxis Muster", address = "Musterweg 2, 12345 Musterstadt",
+                            insurance = "public", read = today.toString(),
+                            pages = listOf(docPage(host = "praxis-muster.example", facts = mapOf("name" to "Dr Max Muster", "kind" to "Hausarzt", "practice" to "Praxis Muster", "address" to "Musterweg 2, 12345 Musterstadt", "phone" to "0221 5550199"),
+                                lists = mapOf("insurance" to listOf("public"))))
+                        )
+                        val closed = DoctorFind.CandidateInfo(
+                            name = "Dr Erika Muster", kind = "Dermatologin", practice = "Praxis am Markt", address = "Marktplatz 3, 50667 Köln",
+                            lat = 50.94, lon = 6.96, originLat = 50.938, originLon = 6.96, insurance = "public", read = today.minusDays(1).toString(), registerUrl = "https://116117.example/arzt",
+                            pages = listOf(docPage(host = "praxis-markt.example", facts = mapOf("name" to "Dr Erika Muster", "kind" to "Dermatologin", "practice" to "Praxis am Markt", "address" to "Marktplatz 3, 50667 Köln", "new_patients" to "no", "closed" to "21 Dec to 3 Jan", "phone" to "0221 5550102"),
+                                lists = mapOf("insurance" to listOf("private", "self_pay"), "languages" to listOf("German"), "booking" to listOf("mail")))),
+                            )
+                        seedCard(fid, full); seedCard(fid, sparse); seedCard(fid, closed)
+                        out = Opened(folderId = fid)
+                    }
+                    if (mode == "referral-paper") out = Opened(folderId = fid)
+                }
                 "page", "page-diagnoses", "order", "order-form", "order-mail", "redeem", "covered" -> {
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH, told = FolderTold.write(FolderTold())))
                     val pInfo = when (mode) {

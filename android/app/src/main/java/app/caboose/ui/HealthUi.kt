@@ -194,7 +194,7 @@ internal fun MedicinesPart(
                 }
             } else {
                 ButtonPair {
-                    PrimaryButton(HealthWords.ADD_MEDICINE) { onAdd() }
+                    OutlineButton(HealthWords.ADD_MEDICINE) { onAdd() }
                     if (practice == null) OutlineButton(HealthWords.ADD_PRACTICE) { onPractice() } else Spacer(Modifier)
                 }
             }

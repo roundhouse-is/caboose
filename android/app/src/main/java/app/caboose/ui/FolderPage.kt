@@ -150,6 +150,14 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     LaunchedEffect(id, isHealth, lockShut) {
         if (isHealth && !lockShut) FolderDesk.resumeUnreadHealthPapers(ctx, id)
     }
+    LaunchedEffect(id, isHealth, lockShut, entriesRead != null) {
+        if (isHealth && !lockShut && entriesRead != null) {
+            val now = System.currentTimeMillis()
+            if (entries.any { it.kind == "candidate" && !it.gone && DoctorFind.expired(it.at, now, it.mine) }) {
+                FolderDesk.word(ctx, id) { it.sweepCandidates(id, now) }
+            }
+        }
+    }
     BackHandler(open != null) { open = null }
     LaunchedEffect(mails.size) { FolderDesk.openPaper.value?.takeIf { p -> mails.any { it.id == p } }?.let { FolderDesk.openPaper.value = null; open = it to "" } }
     val state = remember(mails, entries) { FolderState(mails, entries) }
@@ -202,10 +210,28 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
     var practiceSheet by rememberSaveable { mutableStateOf(false) }
     var diagnosisSheet by remember { mutableStateOf<List<FolderEntry>?>(null) }
+    var addingPerson by rememberSaveable { mutableStateOf(false) }
+    var rolePerson by remember { mutableStateOf<FolderEntry?>(null) }
+    var findDoctorSheet by rememberSaveable { mutableStateOf(false) }
+    var findInitialKind by rememberSaveable { mutableStateOf("") }
+    val doctorStates by DoctorDesk.states.collectAsStateWithLifecycle()
+    val findStatus = doctorStates[id]
+    var atDone by rememberSaveable(id) { mutableStateOf("") }
     LaunchedEffect(entriesRead, at) {
-        if (at.startsWith("order:") && entriesRead != null) {
-            val id = at.removePrefix("order:").toLongOrNull()
-            entriesRead?.firstOrNull { it.id == id }?.let { ordering = it }
+        val er = entriesRead ?: return@LaunchedEffect
+        if (at.isBlank() || atDone == at) return@LaunchedEffect
+        when {
+            at.startsWith("order:") -> {
+                val target = at.removePrefix("order:").toLongOrNull()
+                er.firstOrNull { it.id == target }?.let { ordering = it; atDone = at }
+            }
+            at == "add-person" -> { addingPerson = true; atDone = at }
+            at == "find" -> { findInitialKind = ""; findDoctorSheet = true; atDone = at }
+            at.startsWith("find:") -> { findInitialKind = at.removePrefix("find:"); findDoctorSheet = true; atDone = at }
+            at.startsWith("role:") -> {
+                val target = at.removePrefix("role:").toLongOrNull()
+                er.firstOrNull { it.id == target }?.let { rolePerson = it; atDone = at }
+            }
         }
     }
     val region = HealthOrders.region()
@@ -412,6 +438,23 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
                     onRemind = { e -> FolderDesk.word(ctx, id) { it.remindOffer(id, e) } })
                 Box(spot.mark("diagnoses")) { DiagnosesPart(state, onOpen = { diagnosisSheet = it }) }
+                PeoplePart(
+                    state = state,
+                    region = region,
+                    today = today,
+                    canSearch = canSearchPractice,
+                    findStatus = findStatus,
+                    onAddPerson = { addingPerson = true },
+                    onRole = { rolePerson = it },
+                    onFind = { kind -> findInitialKind = kind; findDoctorSheet = true },
+                    onKeep = { e -> FolderDesk.word(ctx, id) { it.keepCandidate(id, e.id) } },
+                    onSearchFurther = { any ->
+                        val st = findStatus?.spec
+                        if (st != null) DoctorDesk.find(ctx, id, st.copy(insurance = if (any) "" else st.insurance, depth = (st.depth * 2).coerceAtMost(20)), null)
+                    },
+                    onStopSearch = { DoctorDesk.stop(id) },
+                    onSetPractice = {},
+                )
             }
             if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
             if (!closed && state.asks.isNotEmpty()) Part("You decide") { state.asks.forEachIndexed { i, e -> if (i > 0) Rule(); AskRow(state, e, { show(e) }, { away("Left as it was") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { sure(e) } } }
@@ -441,7 +484,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                 }
             }
             // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
-            val more = if (trip == null && shopRole == null) state.numbers - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
+            val more = if (trip == null && shopRole == null) (if (isHealth) state.numbers.filter { it.kind != "person" } else state.numbers) - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
             if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
             // A folder drawn as a bill has the open step in its Your turn card, so the timeline does not say it again.
@@ -450,7 +493,11 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val rest = if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.OrderLines.newLines(drawn) else drawn
             if (rest.isNotEmpty()) Part("Timeline") { Some(rest, spot.room(rest, 5), whole = true) { e -> Box(spot.mark(FolderSpot.entry(e.id))) { TimelineRow(state, e, does) } } }
             val covered = if (isHealth) FolderTold.of(f).covered.toSet() else emptySet()
-            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, covered = covered)
+            fun referralFor(p: FolderMail): FolderEntry? = entries.firstOrNull { it.kind == "person" && it.label == "referral" && it.sourceId == p.id && !it.gone }
+            val canFindOnPaper = isHealth && canSearchPractice && !closed
+            val paperActs = PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, if (isHealth) ({ p: FolderMail -> onExplain(p, files) }) else null, ::reread, rereading, covered = covered,
+                findDoctor = if (canFindOnPaper) ({ p -> referralFor(p)?.let { ref -> findInitialKind = ref.value; findDoctorSheet = true } }) else null,
+                findLabel = if (canFindOnPaper) ({ p -> referralFor(p)?.value?.takeIf { it.isNotBlank() }?.let { HealthWords.findKind(it) } }) else null)
             val hasDrive = remember(ctx) { app.caboose.folders.HealthBring.hasDriveProvider(ctx) }
             if (shopRole == null || groups.isNotEmpty()) PapersPart(
                 id,
@@ -549,6 +596,26 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
         OrderNowSheet(fresh, state, region, today, hasMailbox = hasMailbox, onClose = { ordering = null }) {
             ordering = null
             away(HealthWords.ORDERED_SNACK) { w -> val old = w.medicineOrdered(id, med.id); { if (old != null) it.restoreEntry(id, old) } }
+        }
+    }
+    if (!healthLocked && addingPerson) {
+        AddPersonSheet(onClose = { addingPerson = false }) { name, what, phone ->
+            addingPerson = false
+            FolderDesk.word(ctx, id) { it.addPerson(id, name, what, phone) }
+        }
+    }
+    if (!healthLocked) rolePerson?.let { person ->
+        PersonRoleSheet(person, onClose = { rolePerson = null }) { role ->
+            rolePerson = null
+            FolderDesk.word(ctx, id) { it.setPersonRole(id, person.id, role) }
+        }
+    }
+    if (!healthLocked && findDoctorSheet) {
+        val practiceInfo = entries.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }?.let { HealthOrders.parsePractice(it) }
+        FindDoctorSheet(region = region, initialKind = findInitialKind, initialInsurance = practiceInfo?.insurance.orEmpty(),
+            onClose = { findDoctorSheet = false; findInitialKind = "" }) { spec, origin ->
+            findDoctorSheet = false; findInitialKind = ""
+            DoctorDesk.find(ctx, id, spec, origin)
         }
     }
     if (!healthLocked) diagnosisSheet?.let { list ->

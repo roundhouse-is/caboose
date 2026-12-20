@@ -18,7 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -55,7 +57,7 @@ internal object PaperWords {
 }
 
 /** What can be done on the part with the papers. */
-internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet())
+internal class PaperActs(val open: Boolean, val view: (FolderFile) -> Unit, val words: (FolderMail) -> Unit, val out: (FolderMail) -> Unit, val explain: ((FolderMail) -> Unit)? = null, /** Reads the paper again with the best reader of now. */ val again: ((FolderMail) -> Unit)? = null, /** The paper that is being read again. */ val rereading: Long? = null, /** Paper ids that had Data Matrix codes covered before leaving the phone. */ val covered: Set<Long> = emptySet(), val findDoctor: ((FolderMail) -> Unit)? = null, val findLabel: ((FolderMail) -> String?)? = null)
 
 /** Every paper that the folder keeps once, with where it is from. [missing] is how many mails were not asked for theirs yet. */
 @Composable
@@ -135,10 +137,16 @@ internal fun fileName(ctx: Context, u: Uri): String = runCatching { ctx.contentR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PickSheet(title: String, onClose: () -> Unit, rows: @Composable ColumnScope.() -> Unit) =
+internal fun PickSheet(title: String, onClose: () -> Unit, caps: Boolean = true, rows: @Composable ColumnScope.() -> Unit) {
+    // ModalBottomSheet composes in its own window, which drops the outer density used by the rest of the app.
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Display(title, 28); rows() }
+        CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides configuration) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Display(title, 28, caps = caps); rows() }
+        }
     }
+}
 
 @Composable
 internal fun SheetRow(title: String, note: String, onClick: () -> Unit) = Panel { Column(Modifier.opens("choose", onClick), verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {

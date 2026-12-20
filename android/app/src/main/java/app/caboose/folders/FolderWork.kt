@@ -623,6 +623,64 @@ class FolderWork(
         old
     }
 
+    /** Adds a person by hand to the People part. */
+    suspend fun addPerson(id: Long, name: String, what: String, phone: String): FolderEntry = addHealth(id, FolderEntry(kind = "person", label = "person", value = name.trim(), words = what.trim(), quote = "Added by you", plan = HealthPeople.encode(HealthPeople.PersonInfo(phone = phone.trim()))))
+
+    /** Sets Your GP, Preferred doctor or Pharmacy on a person row. */
+    suspend fun setPersonRole(id: Long, entryId: Long, role: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && it.kind == "person" && !it.gone } ?: return@withLock null
+        val info = HealthPeople.parse(old).copy(role = role)
+        val next = old.copy(plan = HealthPeople.encode(info), fix = FolderEntry.MINE, fixedAt = clock())
+        dao.updateEntries(listOf(next)); settled(id); old
+    }
+
+    /** Saves the person's insurance answer in the practice entry, once. */
+    suspend fun savePracticeInsurance(id: Long, insurance: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val now = clock()
+        if (old != null) {
+            val info = HealthOrders.parsePractice(old).copy(insurance = insurance.trim(),
+                phone = HealthOrders.parsePractice(old).phone.trim(), app = HealthOrders.parsePractice(old).app)
+            val next = old.copy(plan = HealthOrders.encodePractice(info), fix = FolderEntry.MINE, fixedAt = now)
+            dao.updateEntries(listOf(next)); settled(id); old
+        } else {
+            val row = FolderEntry(folderId = id, kind = "person", label = "practice", value = "", words = "", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now,
+                fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(PracticeInfo(insurance = insurance.trim())))
+            val ins = dao.insertEntries(listOf(row)).single(); settled(id); row.copy(id = ins)
+        }
+    }
+
+    /** Keeps one candidate card as a person in People, and keeps the card from going after 30 days. */
+    suspend fun keepCandidate(id: Long, entryId: Long): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && it.kind == "candidate" && !it.gone } ?: return@withLock null
+        val info = DoctorFind.decodeCandidate(old.plan)
+        val all = dao.entriesOnce(id)
+        val name = info.name.trim().ifBlank { old.value.trim() }
+        if (name.isNotEmpty() && all.none { it.kind == "person" && it.label != "practice" && it.label != "patient" && it.label != "referral" && it.value.trim().equals(name, true) && !it.gone }) {
+            val what = listOf(info.kind, info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+            val place = listOf(info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+            val person = FolderEntry(folderId = id, kind = "person", label = "doctor", value = name, words = what, quote = "Added by you",
+                source = FolderEntry.ADDED, sourceId = 0, at = clock(), fix = FolderEntry.MINE, fixedAt = clock(), confirmed = true,
+                plan = HealthPeople.encode(HealthPeople.PersonInfo(place = place)))
+            dao.insertEntries(listOf(person))
+        }
+        val next = old.copy(fix = FolderEntry.MINE, fixedAt = clock())
+        dao.updateEntries(listOf(next)); settled(id); old
+    }
+
+    /** Adds a candidate card as a read row that goes after 30 days unless kept. */
+    suspend fun addCandidate(id: Long, info: DoctorFind.CandidateInfo, now: Long = clock()): FolderEntry = writing.withLock {
+        val row = FolderEntry(folderId = id, kind = "candidate", value = info.name.trim(), words = listOf(info.kind, info.practice, info.address).filter { it.isNotBlank() }.joinToString(", "),
+            quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, confirmed = true, plan = DoctorFind.encodeCandidate(info))
+        val ins = dao.insertEntries(listOf(row)).single(); settled(id); row.copy(id = ins)
+    }
+
+    /** Candidate cards older than 30 days go, unless kept. */
+    suspend fun sweepCandidates(id: Long, now: Long = clock()) = writing.withLock {
+        val gone = dao.entriesOnce(id).filter { it.kind == "candidate" && !it.gone && DoctorFind.expired(it.at, now, it.mine) }.map { it.id }
+        if (gone.isNotEmpty()) { dao.dropEntries(gone); settled(id) }
+    }
+
     /** Adds a typed health entry (a medicine or the practice) as the person's own. */
     suspend fun addHealth(id: Long, e: FolderEntry): FolderEntry = writing.withLock {
         val row = e.copy(folderId = id, source = FolderEntry.ADDED, sourceId = 0, at = if (e.at > 0) e.at else clock(), doubt = "", confirmed = false, fix = FolderEntry.MINE, fixedAt = clock())
@@ -990,6 +1048,12 @@ class FolderWork(
                     var cursor = 0
                     got.diagnoses.forEachIndexed { i, _ -> if (diagIds[i] == 0L) diagIds[i] = ids[cursor++] }
                 }
+                val newRefs = ArrayList<FolderEntry>()
+                got.referrals.forEach { ref ->
+                    if (existing.any { it.kind == "person" && it.label == "referral" && it.quote == ref.quote && it.sourceId == p.id }) return@forEach
+                    newRefs += FolderEntry(folderId = id, kind = "person", label = "referral", value = ref.kind, words = ref.reason, quote = ref.quote,
+                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, confirmed = true, plan = HealthPeople.encode(HealthPeople.PersonInfo(code = ref.code)))
+                }
                 val newMeds = ArrayList<FolderEntry>()
                 got.medicines.forEach { med ->
                     if (existing.any { it.kind == "medicine" && it.quote == med.quote && it.sourceId == p.id }) return@forEach
@@ -1002,6 +1066,7 @@ class FolderWork(
                         source = FolderEntry.MAIL, sourceId = p.id, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
                 }
                 if (newMeds.isNotEmpty()) dao.insertEntries(newMeds)
+                if (newRefs.isNotEmpty()) dao.insertEntries(newRefs)
                 val cur = dao.one(id) ?: return@withLock
                 val t = FolderTold.of(cur)
                 dao.setTold(id, FolderTold.write(t.copy(health = (t.health + p.id).distinct())))

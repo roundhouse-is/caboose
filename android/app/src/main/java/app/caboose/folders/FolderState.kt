@@ -18,8 +18,10 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     private val newest = ordered.filter { !health(it) }
     private val now = newest.filter { it.current }
     private val byId = entries.associateBy { it.id }
-    /** Medicines, diagnoses, practice, and patient stay out of the ordinary page; only the health parts read them. */
+    /** Medicines, diagnoses, notices, candidate cards, the practice and the patient stay out of the ordinary page; only the health parts read them. */
     val health: List<FolderEntry> = ordered.filter { health(it) && !it.gone }
+    /** The folder's people, the practice and patient included; the People part reads this list. */
+    val people: List<FolderEntry> = ordered.filter { it.kind == "person" && !it.gone }
     /** The patient's name when this health folder is for someone else, or blank for the user's own folder. */
     val patient: String = health.firstOrNull { it.kind == "person" && it.label == "patient" && !it.gone }?.value?.trim().orEmpty()
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
@@ -239,7 +241,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
         private fun base(host: String) = host.lowercase().split('.').takeLast(2).joinToString(".")
 
-        internal fun health(e: FolderEntry): Boolean = e.kind == "medicine" || e.kind == "diagnosis" || e.kind == "notice" || (e.kind == "person" && (e.label == "practice" || e.label == "patient"))
+        internal fun health(e: FolderEntry): Boolean = e.kind == "medicine" || e.kind == "diagnosis" || e.kind == "notice" || e.kind == "candidate" || (e.kind == "person" && (e.label == "practice" || e.label == "patient"))
 
         /** The mails of others that gave the page something after [since]. None before the first look. */
         fun fresh(mails: List<FolderMail>, since: Long): List<FolderMail> = if (since == 0L) emptyList() else mails.filter { !it.own && !it.isPaper && it.news > since }

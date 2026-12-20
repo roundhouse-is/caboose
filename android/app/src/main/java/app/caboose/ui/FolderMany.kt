@@ -217,11 +217,17 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     if (size.above) Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
                     else Row(m, horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
                 }
-                if (ex != null) {
+                val findTarget = g.words ?: g.latest
+                val findText = acts.findLabel?.invoke(findTarget)?.takeIf { it.isNotBlank() }
+                if (ex != null || findText != null) {
                     ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
                         PrimaryButton("Open", Modifier.heightIn(min = 48.dp), enabled = able) { viewing = g.latest.id }
-                        OutlineButton(HealthWords.EXPLAIN_REPORT, Modifier.heightIn(min = 48.dp)) { ex(g.words ?: g.latest) }
+                        if (ex != null) OutlineButton(HealthWords.EXPLAIN_REPORT, Modifier.heightIn(min = 48.dp)) { ex(findTarget) }
+                        else if (findText != null && acts.findDoctor != null) OutlineButton(findText, Modifier.heightIn(min = 48.dp)) { acts.findDoctor.invoke(findTarget) }
                     }
+                }
+                if (ex != null && findText != null && acts.findDoctor != null) {
+                    OutlineButton(findText, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), onClick = { acts.findDoctor.invoke(findTarget) })
                 }
             }
         }
