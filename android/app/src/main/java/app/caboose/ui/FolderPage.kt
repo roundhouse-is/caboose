@@ -346,7 +346,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
             val old = !closed && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail.
             if (readsMail || shopRole != null) {
-                if (mailRead?.first == false) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
+                // A folder that reads mail shows when it looked, as on the iPhone; only Your shopping asks for a mailbox.
+                if (shopRole != null && mailRead?.first == false) OutlineButton("Connect mail") { Links.wanted.value = Place.Mail() }
                 else if (shopRole != app.caboose.shop.ShopPage.SHOPPING) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(FolderWords.checked(f.checkedAt), style = T.small, color = if (old) C.amberText else C.text2, modifier = Modifier.padding(vertical = 4.dp))
                     if (!closed && now?.running != true) TextAction("Look now", C.text, "Look for new mails now") { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
@@ -373,6 +374,7 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     }
                 }
             }
+            if (!closed && shopRole == null) AskForNotices(remind)
             if (!closed && shopRole == null) ReminderSwitch(f, remind)
             if (shopRole == null && !isHealth) FilingPart(f, state, copies, ready = now?.running != true)
         }

@@ -91,7 +91,6 @@ fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
 fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: String, spot: PageSpot, snack: SnackbarHostState, away: Away) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     r ?: return
-    AskForNotices(r)
     r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp)) {
         Text(r.words(n), style = T.bold, color = C.text)
         if (r.canMove(n)) TextAction("Later", C.text, "Later, remind me tomorrow") { later(f.id, n, away) }
@@ -113,9 +112,10 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: Stri
     }
 }
 
-/** Asked when there is the first thing to remind of, and once. */
+/** Asked when there is the first thing to remind of, and once. It sits below the folder's content, so the content comes first. */
 @Composable
-private fun AskForNotices(r: FolderRemind) {
+fun AskForNotices(r: FolderRemind?) {
+    r ?: return
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); // Counts as asked until read on IO, so that the question does not flash up and the main thread reads no disk.
     var asked by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { asked = withContext(Dispatchers.IO) { FolderWatch.asked(ctx) } }
