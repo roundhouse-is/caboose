@@ -23,6 +23,8 @@ struct FolderWork {
     var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Nil when it has no answer.
     var creditor: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
+    /// The chances that a paper of Your bills follows one of the open cases, by `BillJoin.question`, or nil when the model gave none.
+    var follows: (_ cases: [BillJoin.Group], _ info: FolderBill.Info) async -> [String: Double]? = { _, _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
@@ -703,9 +705,54 @@ struct FolderWork {
             let files = try await copy(id, todo)
             try await entries(id, todo.map(\.id), files, progress)
         }
-        if open(id)?.isBills == true { await sectionBills(id) }
+        if open(id)?.isBills == true { await joinBills(id); await sectionBills(id) }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// Puts each bill of Your bills that has not been matched into its case, oldest first, by the table of `BillJoin`: the rows that code decides,
+    /// then what the decision model says of the open cases, which only offers Compare. Nothing that fits makes a case of its own.
+    func joinBills(_ id: UUID) async {
+        guard let f = open(id) else { return }
+        let todo = f.entries.filter { !$0.gone && FolderBill.of($0)?.join.isEmpty == true }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        for first in todo {
+            guard let f = open(id), let info = f.entries.first(where: { $0.id == first.id && !$0.gone }).flatMap(FolderBill.of), info.join.isEmpty else { continue }
+            let groups = BillJoin.groups(f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }
+                .sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap { e in FolderBill.of(e).map { (e, $0) } })
+            var got = info
+            switch BillJoin.match(info, groups) {
+            case .same(let head, let rule): got.join = BillJoin.same; got.into = head; got.rule = rule
+            case .ask(let head, let rule): got.join = BillJoin.ask; got.ask = head; got.rule = rule
+            case .none:
+                let open = Set(FolderState(f.mails, f.entries, zone: zone).stepCards.map(\.id))
+                let candidates = BillJoin.candidates(groups.filter { open.contains($0.newest.id) })
+                if !candidates.isEmpty, let head = BillJoin.follows(await follows(candidates, info)), groups.contains(where: { $0.head.id == head }) {
+                    got.join = BillJoin.ask; got.ask = head; got.rule = 5
+                } else { got.join = BillJoin.new }
+            }
+            // A paper of a case has the section of the case.
+            if got.join == BillJoin.same, let head = groups.first(where: { $0.head.id == got.into })?.head.info, !head.section.isEmpty {
+                got.section = head.section; got.how = head.how; got.creditor = head.creditor
+            }
+            // Not when the person answered while the model was asked.
+            guard let f = open(id), let at = f.entries.firstIndex(where: { $0.id == first.id && !$0.gone }), FolderBill.of(f.entries[at])?.join.isEmpty == true else { continue }
+            f.entries[at].plan = FolderBill.write(got)
+            save()
+        }
+    }
+
+    /// The person's answer to Compare for the bill of step `entry`: `same` joins it to the case that it was compared with, else it stays a case of
+    /// its own. Gives the step as it was, for Undo, or nil when it was not asked about.
+    @discardableResult func joinBill(_ f: Folder, step entry: Int, same: Bool) -> FolderEntry? {
+        guard let at = f.entries.firstIndex(where: { $0.id == entry && !$0.gone }), var info = FolderBill.of(f.entries[at]), info.join == BillJoin.ask else { return nil }
+        let old = f.entries[at]
+        let head = f.entries.first { $0.id == info.ask && !$0.gone }.flatMap(FolderBill.of)
+        if same, let head {
+            info.join = BillJoin.same; info.into = info.ask; info.ask = 0; info.rule = 0; info.section = head.section; info.how = head.how; info.creditor = head.creditor
+        } else { info.join = BillJoin.new; info.ask = 0 }
+        f.entries[at].plan = FolderBill.write(info)
+        save()
+        return old
     }
 
     /// Gives each bill of Your bills that has no section one, the oldest first: that of an earlier bill of the same payee that the person moved,
@@ -996,7 +1043,7 @@ struct FolderWork {
                     return out
                 }
                 // A paper that is a bill gives its step and account by the rules of the bill card, not by the model's reading.
-                let billed = m.isPaper ? FolderBill.merge(m, checked, FolderBill.read(m.text, today: Day(at, zone))) : checked
+                let billed = m.isPaper ? FolderBill.merge(m, checked, FolderBill.read(m.text, today: Day(at, zone))) : checked.filter { $0.kind != .bill }
                 let read = m.isPaper ? FolderPapers.fit(m, billed, mails, known, zone: zone) : Bookings.join(m, billed)
                 return read.map { e in
                     guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }

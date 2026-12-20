@@ -190,6 +190,11 @@ nonisolated struct FolderRemind: Sendable {
     private var turn: [Nudge] {
         s.openSteps.flatMap { e -> [Nudge] in
             guard let by = FolderCheck.date(e.due), !cards.contains(Self.day(.step, by.iso)) else { return [] }
+            // A bill is said 3 days ahead, on its day and once on the day after, and nothing more until a paper or the person changes it.
+            if FolderBill.of(e) != nil {
+                return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -3), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0)),
+                                                                   Stage(name: "late", at: Moment(by.plus(days: 1), Self.morning), end: Moment(by.plus(days: 2), 0))])
+            }
             // A day that has passed is said only when the person moved it there.
             return nudges(.turn, "turn:\(e.id):\(by.iso)", e, [Stage(name: "before", at: Moment(by.plus(days: -1), Self.morning), end: Moment(by, 0)), Stage(name: "last", at: Moment(by, Self.morning), end: Moment(by.plus(days: 1), 0))])
         }
@@ -366,7 +371,7 @@ nonisolated struct FolderRemind: Sendable {
                 guard let d = FolderCheck.date(e.value), s.timeline.first(where: { $0.kind == e.kind && $0.sure && $0.at < e.at })?.value != e.value else { return [] }
                 day = d
             case .money: if s.timeline.contains(where: { $0.kind == .money && $0.at < e.at && FolderCheck.amount($0.value) == FolderCheck.amount(e.value) }) { return [] }
-            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice: return []
+            case .event, .number, .person, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .bill: return []
             }
             return nudges(.change, "change:\(e.id)", e, [Stage(name: "", at: Self.awake(Moment(read, s.zone)), end: day.map { Moment($0.plus(days: 1), 0) })])
         }
@@ -419,7 +424,20 @@ nonisolated struct FolderRemind: Sendable {
     func newsLine(_ folder: String) -> String { Self.newsLine(quiet: quiet, folder: folder) }
 
     /// A step, a day and its change are one thing. A connection that got short is one of its own.
-    private func things(_ l: [Nudge]) -> [Nudge] { l.grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
+    private func things(_ l: [Nudge]) -> [Nudge] { (l.filter(Self.came) + l.filter { !Self.came($0) }).grouped { n in n.about.hasPrefix("tight:") ? n.about : n.entry.map { "\($0.id)" } ?? n.about }.map { $0.all[0] } }
+    /// A change that a paper of a bill asks again with: its line says what came, not the day.
+    private static func came(_ n: Nudge) -> Bool { n.kind == .change && n.entry.flatMap(FolderBill.of).map { !$0.kind.isEmpty } == true }
+    /// "A reminder came with a fee of 2.50 EUR": what a paper of a bill that asks again says, or nil for an invoice.
+    func paperCame(_ i: FolderBill.Info) -> String? {
+        let fee = i.lines.filter { $0.label != "claim" }.reduce(0) { $0 + (BillTotals.cents($1.amount.filter { $0.isNumber || $0 == "." || $0 == "," }) ?? 0) }
+        let with = fee > 0 ? " with a fee of \(BillJoin.plain(fee))" + (i.currency.isEmpty ? "" : " \(i.currency)") : ""
+        switch i.kind {
+        case BillJoin.reminder: return "A reminder came\(with)"
+        case BillJoin.finalNotice: return "A final notice came\(with)"
+        case BillJoin.collector: return "A letter from a collector came\(with)"
+        default: return nil
+        }
+    }
     /// What a notice says about `l`, one line for each thing. `looked`: the mailbox was asked just now.
     func lines(_ l: [Nudge], looked: Bool) -> [String] { things(l).map { words($0, looked: looked) } }
     func words(_ n: Nudge, looked: Bool = true) -> String {
@@ -428,6 +446,7 @@ nonisolated struct FolderRemind: Sendable {
         switch n.kind {
         case .turn:
             guard let by = last(e) else { return what }
+            if let e, FolderBill.of(e) != nil { return by < now.day ? "A bill is late" : by == now.day ? "A bill is due today" : "A bill is due on \(by.year == now.day.year ? by.short : by.long)" }
             return by == now.day ? "Today is the last day: \(what)" : by == now.day.plus(days: 1) ? "\(what), by tomorrow" : by < now.day ? "\(what). It was due by \(by.full)" : "\(what), by \(by.full)"
         case .medicine:
             let name = MailText.header(e?.value ?? "")
@@ -441,7 +460,7 @@ nonisolated struct FolderRemind: Sendable {
         case .booking, .moved, .trip: return said[n.about]?.words ?? ""
         case .change:
             switch e?.kind {
-            case .step: return "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
+            case .step: return e.flatMap(FolderBill.of).flatMap(paperCame) ?? "Your turn: \(what)" + (last(e).map { ", by \($0.full)" } ?? "")
             case .money: return "New amount: \(e?.value ?? "")" + (what.isBlank ? "" : ", \(what)")
             default: return "New date: \(e.map(FolderState.shown) ?? "")" + (what.isBlank ? "" : ", \(what)")
             }

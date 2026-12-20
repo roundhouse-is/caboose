@@ -8,8 +8,11 @@ import Testing
         for c in try #require(vectors("bills")["totals"]?.items) {
             let id = c["id"]?.text ?? "", today = try #require(Day(c["today"]?.text ?? ""))
             let cases = (c["bills"]?.items ?? []).map { x in
-                BillCases.case(x["id"]?.count ?? 0, FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", check: x["check"]?.flag ?? false),
-                               paid: (x["paid"]?.text).flatMap(Day.init), today: today)
+                var k = BillCases.case(x["id"]?.count ?? 0, FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", check: x["check"]?.flag ?? false),
+                                       paid: (x["paid"]?.text).flatMap(Day.init), today: today)
+                // A paper that waits for Compare has a question open against the case of the bill with the id in `asks`.
+                if let asks = x["asks"]?.count { let p = CasePaper(step: k.id, mail: 0, label: "Reminder 1", day: nil, info: k.info); k.compare = Compare(rule: 4, why: "", here: p, there: p, other: asks) }
+                return k
             }
             let m = BillTotals.month(cases, today: today)
             #expect(BillTotals.line(m) == c["line"]?.text, "\(id)")
@@ -17,6 +20,7 @@ import Testing
             #expect(m.open.map(\.id) == (c["open"]?.items ?? []).compactMap(\.count), "\(id)")
             #expect(m.paid.map(\.id) == (c["paid"]?.items ?? []).compactMap(\.count), "\(id)")
             #expect(m.check.map(\.id) == (c["check"]?.items ?? []).compactMap(\.count), "\(id)")
+            #expect(m.waiting.map(\.id) == (c["waiting"]?.items ?? []).compactMap(\.count), "\(id)")
         }
     }
 

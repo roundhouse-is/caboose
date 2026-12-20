@@ -4,12 +4,14 @@ import Foundation
 /// and only amounts that were checked. A bill whose amount did not agree with its paper is not counted, and the line says so. No budget, no
 /// chart and no advice. The cases are under `totals` in `bills.json`, as on Android. Pure. The same as `BillTotals` of the Android app.
 nonisolated enum BillTotals {
+    /// The line under a case in Not counted while its paper waits for Compare.
+    static let waiting = "Waiting for your answer: is this the same bill?"
     struct Money: Equatable, Sendable { let currency: String, cents: Int }
 
     /// `open` are the cases that are due by the end of the month, late ones from before it too, since they are still owed. `paid` are those the
     /// person marked paid in the month. `check` are the cases of both whose amount is not checked. `due` and `settled` add up the others.
     struct Month: Equatable, Sendable {
-        let name: String, open: [BillCase], paid: [BillCase], check: [BillCase], due: [Money], settled: [Money]
+        let name: String, open: [BillCase], paid: [BillCase], check: [BillCase], waiting: [BillCase], due: [Money], settled: [Money]
     }
 
     private static let months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
@@ -18,11 +20,11 @@ nonisolated enum BillTotals {
         func here(_ d: Day) -> Int { d.year * 12 + d.month - (today.year * 12 + today.month) }
         let open = cases.filter { c in c.open && c.due.map { here($0) <= 0 } == true }
         let paid = cases.filter { c in !c.open && c.paid.map { here($0) == 0 } == true }
-        func sure(_ c: BillCase) -> Bool { !c.info.check && cents(c.info.amount) != nil }
+        func sure(_ c: BillCase) -> Bool { !c.info.check && cents(c.info.amount) != nil && c.compare == nil }
         func sum(_ l: [BillCase]) -> [Money] {
             Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }
         }
-        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) }), due: sum(open), settled: sum(paid))
+        return Month(name: months[today.month - 1], open: BillCases.order(open), paid: BillCases.order(paid), check: BillCases.order((open + paid).filter { !sure($0) && $0.compare == nil }), waiting: BillCases.order((open + paid).filter { $0.compare != nil }), due: sum(open), settled: sum(paid))
     }
 
     /// "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Nil when there is nothing to say.
@@ -36,8 +38,11 @@ nonisolated enum BillTotals {
         }.joined(separator: "; ")
         let n = m.check.count
         let unchecked = n == 0 ? nil : n == 1 ? "1 bill still needs a check, so it is not in this total." : "\(n) bills still need a check, so they are not in this total."
-        if sums.isEmpty && unchecked == nil { return nil }
-        return [sums.isEmpty ? unchecked! : "\(sums).", sums.isEmpty ? nil : unchecked].compactMap(\.self).joined(separator: " ")
+        let w = m.waiting.count
+        let waits = w == 0 ? nil : w == 1 ? "1 bill is waiting for your answer, so it is not in this total." : "\(w) bills are waiting for your answer, so they are not in this total."
+        let notes = [unchecked, waits].compactMap(\.self)
+        if sums.isEmpty && notes.isEmpty { return nil }
+        return ((sums.isEmpty ? [] : ["\(sums)."]) + notes).joined(separator: " ")
     }
 
     /// The amount of a bill in cents, from "1,250.00" or "84.00", or nil when it is not a plain number.

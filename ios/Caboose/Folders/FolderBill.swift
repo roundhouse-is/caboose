@@ -9,11 +9,19 @@ nonisolated enum FolderBill {
     /// agree with the paper, so that no total counts it.
     struct Info: Codable, Equatable, Sendable {
         var payee = "", amount = "", currency = "", due = "", counted = false, account = "", reference = "", section = "", how = "", check = false, creditor = "", doctor = "", treated = ""
+        /// What the model said the paper is, see `BillJoin`: `kind` reminder, final or collector, blank for a bill; its own `word`; the invoice `number` and the number it `names` as the earlier one; the `collector`'s name; the `lines` that add to the total.
+        var kind = "", word = "", number = "", names = "", collector = "", lines: [BillJoin.Line] = []
+        /// Whether the paper joins an earlier bill, see `BillJoin`: blank until decided; `into` is the step of the case it joined, `ask` the one it may belong to, `rule` the row of the matching table that decided, 0 for the person.
+        var join = "", into = 0, ask = 0, rule = 0
         init(payee: String = "", amount: String = "", currency: String = "", due: String = "", counted: Bool = false, account: String = "", reference: String = "",
-             section: String = "", how: String = "", check: Bool = false, creditor: String = "", doctor: String = "", treated: String = "") {
+             section: String = "", how: String = "", check: Bool = false, creditor: String = "", doctor: String = "", treated: String = "",
+             kind: String = "", word: String = "", number: String = "", names: String = "", collector: String = "", lines: [BillJoin.Line] = [],
+             join: String = "", into: Int = 0, ask: Int = 0, rule: Int = 0) {
             self.payee = payee; self.amount = amount; self.currency = currency; self.due = due; self.counted = counted; self.account = account
             self.reference = reference; self.section = section; self.how = how; self.check = check
             self.creditor = creditor; self.doctor = doctor; self.treated = treated
+            self.kind = kind; self.word = word; self.number = number; self.names = names; self.collector = collector; self.lines = lines
+            self.join = join; self.into = into; self.ask = ask; self.rule = rule
         }
         /// A step kept before a field was there has none of it.
         init(from d: Decoder) throws {
@@ -21,9 +29,12 @@ nonisolated enum FolderBill {
             func text(_ k: Keys) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? "" }
             self.init(payee: try text(.payee), amount: try text(.amount), currency: try text(.currency), due: try text(.due), counted: try c.decodeIfPresent(Bool.self, forKey: .counted) ?? false,
                       account: try text(.account), reference: try text(.reference), section: try text(.section), how: try text(.how), check: try c.decodeIfPresent(Bool.self, forKey: .check) ?? false,
-                      creditor: try text(.creditor), doctor: try text(.doctor), treated: try text(.treated))
+                      creditor: try text(.creditor), doctor: try text(.doctor), treated: try text(.treated),
+                      kind: try text(.kind), word: try text(.word), number: try text(.number), names: try text(.names), collector: try text(.collector),
+                      lines: try c.decodeIfPresent([BillJoin.Line].self, forKey: .lines) ?? [], join: try text(.join), into: try c.decodeIfPresent(Int.self, forKey: .into) ?? 0,
+                      ask: try c.decodeIfPresent(Int.self, forKey: .ask) ?? 0, rule: try c.decodeIfPresent(Int.self, forKey: .rule) ?? 0)
         }
-        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, creditor, doctor, treated }
+        private enum Keys: String, CodingKey { case payee, amount, currency, due, counted, account, reference, section, how, check, creditor, doctor, treated, kind, word, number, names, collector, lines, join, into, ask, rule }
     }
     static let defaultName = "New folder"
     /// The name of the folder of all bills, see `FolderWork.startBills`.
@@ -48,19 +59,21 @@ nonisolated enum FolderBill {
     /// What the folder keeps of `paper`: the bill's own step and account take the place of what the model read for them, since they were checked
     /// by rule. Everything else the model read stays.
     static func merge(_ paper: FolderMail, _ model: [FolderEntry], _ bill: Bill?) -> [FolderEntry] {
-        guard let bill else { return model }
+        guard let bill else { return model.filter { $0.kind != .bill } }
         let lines = paper.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let visit = BillVisit.of(model, paper: paper.id)
+        let visit = BillVisit.of(model, paper: paper.id), said = BillJoin.read(model, paper: paper.id)
         let info = Info(payee: bill.payee.value ?? "", amount: bill.amount.value ?? "", currency: bill.currency, due: bill.due.value ?? "",
                         counted: bill.due.mark == .counted, account: bill.account.value ?? "", reference: bill.reference.value ?? "", check: bill.amount.mark == .compare,
-                        doctor: visit?.doctor ?? "", treated: visit?.day ?? "")
+                        doctor: visit?.doctor ?? "", treated: visit?.day ?? "",
+                        kind: said.kind, word: said.word, number: said.number, names: said.names, collector: said.collector, lines: said.lines)
         func entry(_ kind: FolderEntry.Kind, _ label: String, _ words: String, _ quote: String) -> FolderEntry {
             FolderEntry(kind: kind, label: label, words: words, quote: quote, mail: paper.id, at: paper.at)
         }
         var step = entry(.step, pay, words(info), quote(lines, due: info.due, amount: info.amount))
         step.yours = true; step.due = info.due
         step.plan = (try? encoder.encode(info)).flatMap { String(data: $0, encoding: .utf8) }
-        var out = model.filter { !($0.mail == paper.id && ($0.kind == .step && $0.label == pay || $0.kind == .number && $0.label == "account")) }
+        // What the model said of the paper is kept in the step, not as entries of their own.
+        var out = model.filter { $0.kind != .bill && !($0.mail == paper.id && ($0.kind == .step && $0.label == pay || $0.kind == .number && $0.label == "account")) }
         out.append(step)
         if let a = bill.account.value, let line = lines.first(where: { BillCheck.bare($0).contains(a) }) {
             // In groups of four, as banks print it, so that it breaks between groups at a large text size.

@@ -11,7 +11,21 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var section = BillSections.oneOff, how = BillSections.rule
     /// Whose account the bill is paid to, when that is not the creditor named in `name`: a billing service. Blank otherwise.
     var paidTo = ""
+    /// The papers of the case, oldest first, each opening its paper.
+    var papers: [CasePaper] = []
+    /// "These do not add up" when the newest paper's lines do not make its total, else blank. See `BillJoin.sum`.
+    var sums = ""
+    /// The case it may be the same as, when the paper has to be compared, else nil.
+    var compare: Compare?
+    /// "Abrechnungsstelle Nord asks again after you said you paid on Fri 18 Dec." when a paper came after Paid, else blank.
+    var again = ""
 }
+
+/// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
+nonisolated struct CasePaper: Equatable, Sendable { let step: Int, mail: Int, label: String, day: Day?, info: FolderBill.Info }
+
+/// The papers to compare side by side. `rule` is the row of the matching table, `why` what speaks for it. `here` is the paper that came, `there` the newest of the case it may belong to.
+nonisolated struct Compare: Equatable, Sendable { let rule: Int, why: String, here: CasePaper, there: CasePaper, other: Int }
 
 /// Your bills, one case per bill (docs/design/bills-folder.md, slice 2): what a row shows, its state and lamp, the order of a section and To pay
 /// next. Drawn from the folder's bills alone, never from a model. The cases are under `cases` in bills.json, which both apps are held to. Pure.
@@ -21,7 +35,7 @@ nonisolated enum BillCases {
     private static let soon = 3
 
     /// The case of the bill `info` of step `id`, which the person said was paid on `paid`, or that is still open when that is nil.
-    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil) -> BillCase {
+    static func `case`(_ id: Int, _ info: FolderBill.Info, paid: Day?, today: Day, open: Bool? = nil, pick: BillSections.Pick? = nil, reminders: Int = 1) -> BillCase {
         let pick = pick ?? BillSections.of(info, "")
         let open = open ?? (paid == nil)
         let due = info.due.isEmpty ? nil : Day(info.due)
@@ -32,11 +46,17 @@ nonisolated enum BillCases {
         let state: String, said: String, lamp: BillCase.Lamp
         if !open {
             (state, said, lamp) = (paidWords(paid, today), paidWords(paid, today), .green)
+        } else if info.kind == BillJoin.collector {
+            let w = "With \(info.collector.isEmpty ? "a collector" : info.collector)"; (state, said, lamp) = (w, w, .red)
+        } else if info.kind == BillJoin.finalNotice {
+            (state, said, lamp) = ("Final notice", "Final notice", .red)
+        } else if let left, left < 0 {
+            let n = -left, words = "Late, \(n) \(n == 1 ? "day" : "days")"
+            (state, said, lamp) = (words, words, .red)
+        } else if info.kind == BillJoin.reminder {
+            (state, said, lamp) = ("Reminder \(reminders)", "Reminder \(reminders)", .amber)
         } else if let left, let due, left <= soon {
-            if left < 0 {
-                let n = -left, words = "Late, \(n) \(n == 1 ? "day" : "days")"
-                (state, said, lamp) = (words, words, .red)
-            } else if left == 0 {
+            if left == 0 {
                 (state, said, lamp) = ("Due today", "Due today", .amber)
             } else {
                 (state, said, lamp) = ("Due \(FolderBill.day(due, today))", "Due \(long(due, today))", .amber)
@@ -71,13 +91,62 @@ nonisolated enum BillCases {
         Array(cases.filter { $0.open && $0.due != nil }.sorted { ($0.due!, $0.id) < ($1.due!, $1.id) }.prefix(most))
     }
 
-    /// The cases of a folder: each bill whose step is not taken out. A bill whose step is no longer open was paid, on the day the person said so.
+    /// The cases of a folder: the papers that `BillJoin` puts together are one case. A case whose newest step is no longer open was paid, on the day the person said so.
     static func of(_ state: FolderState, zone: TimeZone, today: Day) -> [BillCase] {
         let open = Set(state.stepCards.map(\.id))
-        return state.bills.map { e, info in
-            let isOpen = open.contains(e.id)
-            let paid = isOpen ? nil : paidBy(e, state).map { Day($0.at, zone) }
-            return `case`(e.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, state.mails.first { $0.id == e.mail }?.text ?? ""))
+        let bills = state.bills, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
+        let groups = BillJoin.groups(bills)
+        func papers(_ g: BillJoin.Group) -> [CasePaper] {
+            var n = 0
+            return g.items.map { x in
+                let e = steps[x.id]!
+                if x.info.kind == BillJoin.reminder { n += 1 }
+                return CasePaper(step: x.id, mail: e.mail, label: label(x.info, n), day: Day(e.at, zone), info: x.info)
+            }
+        }
+        let cases: [BillCase] = groups.map { g in
+            let newest = steps[g.newest.id]!, head = g.head.info
+            let isOpen = open.contains(newest.id)
+            let paid = isOpen ? nil : paidBy(newest, state).map { Day($0.at, zone) }
+            var info = g.newest.info
+            if g.items.count > 1 {
+                info.creditor = head.creditor.isEmpty ? head.payee : head.creditor; info.section = head.section; info.how = head.how
+                if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
+            }
+            let text = state.mails.first { $0.id == newest.mail }?.text ?? ""
+            let reminders = g.items.filter { $0.info.kind == BillJoin.reminder }.count
+            var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders)
+            c.papers = papers(g)
+            c.sums = g.items.count > 1 ? BillJoin.sum(g.newest.info, g.items[g.items.count - 2].info)?.message ?? "" : ""
+            if isOpen, let back = g.items.dropLast().lazy.compactMap({ x in paidBy(steps[x.id]!, state).map { Day($0.at, zone) } }).first {
+                c.again = "\(c.name) asks again after you said you paid on \(FolderBill.day(back, today))."
+            }
+            return c
+        }
+        // A paper that may belong to another case is compared with the newest paper of that one.
+        return groups.indices.map { i in
+            let g = groups[i], ask = g.head.info
+            guard ask.join == BillJoin.ask, g.items.count == 1, let at = groups.firstIndex(where: { $0.head.id == ask.ask }), at != i, let there = cases[at].papers.last, let here = cases[i].papers.last else { return cases[i] }
+            var c = cases[i]
+            c.compare = Compare(rule: ask.rule, why: why(ask.rule, here.info, there.info), here: here, there: there, other: cases[at].id)
+            return c
+        }
+    }
+
+    /// "Invoice", "Reminder 2", "Final notice" or "Collector's letter": what a paper is. `n` counts the reminders up to it.
+    static func label(_ i: FolderBill.Info, _ n: Int) -> String {
+        switch i.kind { case BillJoin.reminder: "Reminder \(n)"; case BillJoin.finalNotice: "Final notice"; case BillJoin.collector: "Collector's letter"; default: "Invoice" }
+    }
+
+    /// What speaks for the two papers being one bill, by the row of the table that offered Compare.
+    private static func why(_ rule: Int, _ here: FolderBill.Info, _ there: FolderBill.Info) -> String {
+        switch rule {
+        case 2: let m = BillJoin.sum(here, there)?.message ?? ""; return m.isEmpty ? "It names the number of that bill." : m
+        case 3: return "The same doctor on the same treatment day. Is this about the same treatment?"
+        case 4:
+            guard let s = BillJoin.sum(here, there), let open = s.open else { return "" }
+            return s.fees == 0 ? "From the same sender, for the same amount." : "From the same sender, and it adds up: \(BillJoin.plain(open)) + \(BillJoin.plain(s.fees)) is \(BillJoin.plain(open + s.fees))."
+        default: return "It may follow this bill."
         }
     }
 

@@ -104,7 +104,8 @@ struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
 
 /// One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount.
 struct BillRow: View {
-    let c: BillCase, tap: () -> Void
+    let c: BillCase, hint: Bool, tap: () -> Void
+    init(c: BillCase, hint: Bool = true, tap: @escaping () -> Void) { self.c = c; self.hint = hint; self.tap = tap }
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         Button(action: tap) {
@@ -114,6 +115,7 @@ struct BillRow: View {
                     if !c.amount.isEmpty { Text(c.amount).voice(.strong).fixedSize(horizontal: false, vertical: true) }
                     BillState(c: c)
                     if !c.payBy.isEmpty { PayBy(payBy: c.payBy, big: type.isAccessibilitySize) }
+                    if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(c.name).voice(.strong).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -121,12 +123,13 @@ struct BillRow: View {
                     }
                     if !c.payBy.isEmpty { PayBy(payBy: c.payBy, big: type.isAccessibilitySize) }
                     BillState(c: c)
+                    if c.compare != nil && hint { Text("May be the same bill. Compare.").voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 }
             }
             .multilineTextAlignment(.leading).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore).accessibilityLabel(c.spoken).accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel(c.spoken + (c.compare != nil ? " May be the same bill. Compare." : "")).accessibilityAddTraits(.isButton)
     }
 }
 
@@ -202,6 +205,8 @@ struct BillCasePage: View {
                 if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             line("State") { BillState(c: c) }
+            if !c.again.isEmpty { Text(c.again).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if !c.sums.isEmpty { line("Check the amount") { Text(Self.keep(c.sums)).voice(.strong).fixedSize(horizontal: false, vertical: true) } }
             if let visit = BillVisit.line(c.info, today) { line("Visit") { Text(visit).voice(.body).fixedSize(horizontal: false, vertical: true) } }
             line("Section") {
                 Text(BillSections.heading(c.section)).voice(.body).fixedSize(horizontal: false, vertical: true)
@@ -209,6 +214,7 @@ struct BillCasePage: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
+        if f.state == .kept, let cmp = c.compare { compare(f, c, cmp, today) }
         if f.state == .kept {
             Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton())
         }
@@ -246,7 +252,31 @@ struct BillCasePage: View {
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
             }
         }
-        if let paper = source(state, step) {
+        if c.papers.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                Stencil("Steps").padding(.top, 6).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(c.papers.enumerated()), id: \.element.step) { i, p in
+                        if let m = state.mails.first(where: { $0.id == p.mail && $0.isPaper }) {
+                            if i > 0 { Rule() }
+                            Button { ticket = m } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(p.label).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                                        Text([p.day.map { FolderBill.day($0, today) }, [p.info.amount, p.info.currency].filter { !$0.isEmpty }.joined(separator: " ").nilIfEmpty].compactMap(\.self).joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                                    if !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
+                                }
+                                .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityLabel("Open the \(p.label) paper")
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).card()
+            }
+        } else if let paper = source(state, step) {
             // The rows of a medical case stay open; its paper opens only after the lock, as health papers do.
             let locked = c.section == "medical" && { _ = app.lock.revision; return app.lock.isShut }()
             VStack(alignment: .leading, spacing: 10) {
@@ -270,7 +300,7 @@ struct BillCasePage: View {
                         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                         if !type.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).accessibilityHidden(true) }
                     }
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card(Ink.edge).contentShape(.rect)
+                    .padding(14).frame(maxWidth: .infinity, minHeight: 56, alignment: .leading).card().contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Opens its paper")
                 }
@@ -284,6 +314,45 @@ struct BillCasePage: View {
                 Button("Not paid after all") { notPaid(f, step, state) }.buttonStyle(OutlineButton())
             }
         }
+    }
+
+    /// Two papers side by side, and the question whether they are one bill. At the largest text they stand one above the other.
+    @ViewBuilder private func compare(_ f: Folder, _ c: BillCase, _ cmp: Compare, _ today: Day) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Is this the same bill?").voice(.strong).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            if !cmp.why.isEmpty { Text(Self.keep(cmp.why)).voice(.body).fixedSize(horizontal: false, vertical: true) }
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) { side("Earlier", cmp.there, today); side("This paper", cmp.here, today) }
+            } else {
+                HStack(alignment: .top, spacing: 12) { side("Earlier", cmp.there, today); side("This paper", cmp.here, today) }
+            }
+            Pair {
+                Button("Same bill") { join(f, c, true) }.buttonStyle(MainButton()).accessibilityLabel("These papers are the same bill")
+                Button("Not the same") { join(f, c, false) }.buttonStyle(OutlineButton()).accessibilityLabel("These papers are not the same bill")
+            }
+        }
+    }
+    private func side(_ title: String, _ p: CasePaper, _ today: Day) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).voice(.small, Ink.soft)
+            Text(p.label + (p.day.map { ", " + FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "")).voice(.strong).fixedSize(horizontal: false, vertical: true)
+            let amount = [p.info.amount, p.info.currency].filter { !$0.isEmpty }.joined(separator: " ")
+            if !amount.isEmpty { Text(Self.keep(amount)).voice(.strong).fixedSize(horizontal: false, vertical: true) }
+            if !p.info.number.isEmpty { Text("Number \(p.info.number)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(p.info.lines.enumerated()), id: \.offset) { _, l in
+                Text(Self.keep("\(l.label.prefix(1).uppercased() + l.label.dropFirst()) \(l.amount)")).voice(.body).fixedSize(horizontal: false, vertical: true)
+            }
+            if let d = Day(p.info.due) { Text("Pay by " + FolderBill.day(d, today).replacingOccurrences(of: " ", with: "\u{00A0}")).voice(.body).fixedSize(horizontal: false, vertical: true) }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).card().accessibilityElement(children: .combine)
+    }
+    /// A sum, an amount and its currency stay on one line each: no break before the plus or inside "1,257.50 EUR". At display time only.
+    private static func keep(_ s: String) -> String {
+        s.replacingOccurrences(of: " + ", with: "\u{00A0}+ ").replacingOccurrences(of: #"(\d) (EUR|USD|GBP|CHF)"#, with: "$1\u{00A0}$2", options: .regularExpression)
+    }
+    private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
+        guard let old = desk.word(f, { $0.joinBill(f, step: c.id, same: same) }) else { return }
+        back = Back(said: same ? "Joined to the bill" : "Kept apart") { desk.word(f) { $0.undo(f, entries: [old]) } }
     }
 
     private func source(_ state: FolderState, _ step: FolderEntry) -> FolderMail? { state.mails.first { $0.id == step.mail && $0.isPaper } }
@@ -358,9 +427,9 @@ struct BillMonthSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(month.name).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(BillTotals.body(month) ?? "").voice(.body).fixedSize(horizontal: false, vertical: true)
-                section("To pay", month.open.filter { c in !month.check.contains { $0.id == c.id } })
-                section("Paid", month.paid.filter { c in !month.check.contains { $0.id == c.id } })
-                section("Not counted: check the amount", month.check)
+                section("To pay", month.open.filter { c in !month.check.contains { $0.id == c.id } && c.compare == nil })
+                section("Paid", month.paid.filter { c in !month.check.contains { $0.id == c.id } && c.compare == nil })
+                section(month.waiting.isEmpty ? "Not counted: check the amount" : "Not counted", month.check, waiting: month.waiting)
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -368,14 +437,15 @@ struct BillMonthSheet: View {
         }
         .grounded()
     }
-    @ViewBuilder private func section(_ title: String, _ cases: [BillCase]) -> some View {
-        if !cases.isEmpty {
+    @ViewBuilder private func section(_ title: String, _ cases: [BillCase], waiting: [BillCase] = []) -> some View {
+        if !cases.isEmpty || !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Stencil(title).accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(cases.enumerated()), id: \.element.id) { i, c in
+                    ForEach(Array((cases.map { ($0, false) } + waiting.map { ($0, true) }).enumerated()), id: \.element.0.id) { i, x in
                         if i > 0 { Rule() }
-                        BillRow(c: c) { open(c) }.padding(.horizontal, 14)
+                        BillRow(c: x.0, hint: !x.1) { open(x.0) }.padding(.horizontal, 14)
+                        if x.1 { Text(BillTotals.waiting).voice(.body).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 14).padding(.bottom, 12) }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).card()
@@ -383,3 +453,5 @@ struct BillMonthSheet: View {
         }
     }
 }
+
+private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }

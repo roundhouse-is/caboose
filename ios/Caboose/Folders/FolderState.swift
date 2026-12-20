@@ -152,7 +152,9 @@ nonisolated struct FolderState: Sendable {
     /// The last step of a chain can be about something else.
     private static func alike(_ a: FolderEntry, _ b: FolderEntry) -> Bool { plain(a.words) == plain(b.words) || !a.due.isEmpty && a.due == b.due && a.label == b.label }
 
-    private var activeSteps: [FolderEntry] { now.filter { $0.kind == .step && !over($0) } }
+    /// The steps of bills that a later paper of their case has taken over, see `BillJoin.superseded`.
+    private var taken: Set<Int> { BillJoin.superseded(BillJoin.groups(bills)) }
+    private var activeSteps: [FolderEntry] { let taken = taken; return now.filter { $0.kind == .step && !over($0) && !taken.contains($0.id) } }
     private var pendingSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.yours && $0.doubt == .new && !$0.sure } }
     private func endedSteps(_ all: [FolderEntry]) -> [Int: Date] {
         Dictionary((all + pendingSteps).compactMap { e in (ended(e) ?? redone(e)).map { (e.id, $0) } }) { a, _ in a }
@@ -392,7 +394,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill: return nil
             }
         }
 

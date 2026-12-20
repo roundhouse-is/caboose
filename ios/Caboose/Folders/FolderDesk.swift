@@ -49,6 +49,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             guard let q = BillVisit.question(facts) else { return nil }
             return await app.decide([q], BillVisit.state(facts), seconds: FolderDesk.wait).odds(BillVisit.askedCreditor)
         }
+        w.follows = { [app] cases, info in
+            guard let q = BillJoin.question(cases) else { return nil }
+            return await app.decide([q], BillJoin.state(info), seconds: FolderDesk.wait).odds(BillJoin.asked)
+        }
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
         w.see = { @MainActor [app] in app.pageEye() }
         w.isPlace = { [app] word in await app.position.isPlace(word) }

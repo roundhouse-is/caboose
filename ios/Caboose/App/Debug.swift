@@ -958,7 +958,7 @@ enum Debug {
     /// With `yours`: Your bills with five invented bills around today, one of each state, as the `one-of-each` case of bills.json.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
-        if billSeed == "yours" || billSeed == "medical" { return seedYours(app, router: router, medical: billSeed == "medical") }
+        if billSeed == "yours" || billSeed == "medical" || billSeed == "join" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -997,7 +997,7 @@ enum Debug {
         router.path = [.folder(f.id)]
     }
     @MainActor
-    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false) {
+    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false, join: Bool = false) {
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
@@ -1023,7 +1023,31 @@ enum Debug {
             h.entries.append(FolderEntry(id: h.numbered(), kind: .appointment, words: "Appointment at Praxis Dr. Muster", quote: "Appointment", mail: 0, at: at))
             h.entries[h.entries.count - 1].value = (muster.treated?.iso ?? "") + "T09:30"
         }
-        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = medical ? medicals : [
+        // With `join`: a reminder that joined its invoice, one whose lines do not make its total, one to compare, a final notice and a collector's letter.
+        struct Joined { var ago = 25, number = "", kind = "", collector = "", lines: [BillJoin.Line] = [], join = "", to = 0, rule = 0 }
+        func fee(_ a: String, _ b: String, _ label: String = "fee") -> [BillJoin.Line] { [.init(label: "claim", amount: a), .init(label: label, amount: b)] }
+        let jumps: [(Joined)] = [
+            Joined(ago: 40, number: "2026-118"), Joined(ago: 5, number: "2026-118", kind: BillJoin.reminder, lines: fee("187.40 EUR", "2.50 EUR"), join: BillJoin.same, to: 0, rule: 1),
+            Joined(ago: 38, number: "R-100"), Joined(ago: 4, number: "R-100", kind: BillJoin.reminder, lines: fee("84.00 EUR", "2.50 EUR"), join: BillJoin.same, to: 2, rule: 1),
+            Joined(ago: 34), Joined(ago: 3, kind: BillJoin.reminder, lines: [.init(label: "fee", amount: "7.50 EUR")], join: BillJoin.ask, to: 4, rule: 4),
+            Joined(ago: 55, number: "F-7731"), Joined(ago: 30, number: "F-7731", kind: BillJoin.reminder, lines: fee("44.99 EUR", "5.00 EUR"), join: BillJoin.same, to: 6, rule: 1),
+            Joined(ago: 2, number: "F-7731", kind: BillJoin.finalNotice, lines: fee("49.99 EUR", "10.00 EUR", "costs"), join: BillJoin.same, to: 6, rule: 1),
+            Joined(ago: 70, number: "K-90"), Joined(ago: 1, number: "K-90", kind: BillJoin.collector, collector: "Inkasso Beispiel GmbH", lines: fee("29.00 EUR", "17.60 EUR", "costs"), join: BillJoin.same, to: 9, rule: 1),
+        ]
+        let joins: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = [
+            ("Abrechnungsstelle Nord GmbH", "187.40", today.plus(days: -20), nil, "2026-118804", "medical", "model", false, ("Praxis Dr. Muster", "", nil)),
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "", "", false, none),
+            ("Stromwerk Beispiel", "84.00", today.plus(days: -18), nil, "KD 40021-7", "subscriptions", "model", false, none),
+            ("Stromwerk Beispiel", "88.00", today.plus(days: 4), nil, "KD 40021-7", "", "", false, none),
+            ("Malerbetrieb Lindner", "1,250.00", today.plus(days: -14), nil, "M-2210", "", "", false, none),
+            ("Malerbetrieb Lindner", "1,257.50", today.plus(days: 9), nil, "M-2210", "", "", false, none),
+            ("Funkwelle Mobil", "44.99", today.plus(days: -30), nil, "F-7731", "", "", false, none),
+            ("Funkwelle Mobil", "49.99", today.plus(days: -9), nil, "F-7731", "", "", false, none),
+            ("Funkwelle Mobil", "59.99", today.plus(days: 6), nil, "F-7731", "", "", false, none),
+            ("Kraftraum Studio", "29.00", today.plus(days: -40), nil, "K-90", "", "", false, none),
+            ("Inkasso Beispiel GmbH", "46.60", today.plus(days: 8), nil, "K-90", "", "", false, none),
+        ]
+        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = join ? joins : medical ? medicals : [
             ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false, none),
             ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7", "subscriptions", "model", false, none),
             ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812", "subscriptions", "model", false, none),
@@ -1035,8 +1059,10 @@ enum Debug {
         ]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        var mails: [FolderMail] = [], entries: [FolderEntry] = []
-        for s in seeded {
+        var mails: [FolderMail] = [], entries: [FolderEntry] = [], steps: [Int] = []
+        for (n, s) in seeded.enumerated() {
+            let j = join ? jumps[n] : Joined()
+            let at = Moment(today.plus(days: -j.ago), 540).date(zone)
             let words = [s.payee, "Rechnung", "Betrag \(s.amount) EUR", s.due.map { String(format: "Bitte zahlen Sie bis zum %02d.%02d.%04d.", $0.day, $0.month, $0.year) },
                          "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: \(s.reference)"].compactMap(\.self)
             // A camera scan, as on Android: a picture of the invented page, kept as the file of the paper.
@@ -1044,12 +1070,16 @@ enum Debug {
             var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
             paper.id = f.numbered(); paper.read = true; paper.readAt = at
             mails.append(paper)
-            let info = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check,
-                                   creditor: s.visit.creditor, doctor: s.visit.doctor, treated: s.visit.treated?.iso ?? "")
+            let base = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check,
+                                   creditor: s.visit.creditor, doctor: s.visit.doctor, treated: s.visit.treated?.iso ?? "",
+                                   kind: j.kind, word: j.kind, number: j.number, collector: j.collector, lines: j.lines, join: j.join.isEmpty && !j.number.isEmpty ? BillJoin.new : j.join)
+            var info = base
+            // A paper that joined or may belong to an earlier one names its step.
+            if j.join == BillJoin.same { info.into = steps[j.to]; info.rule = j.rule } else if j.join == BillJoin.ask { info.ask = steps[j.to]; info.rule = j.rule }
             var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: words.first { $0.hasPrefix("Bitte") } ?? words[2], mail: paper.id, at: at)
             step.id = f.numbered(); step.yours = true; step.due = info.due
             step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }
-            entries.append(step)
+            entries.append(step); steps.append(step.id)
             if let paid = s.paid {
                 let when = Moment(paid, 1080).date(zone)
                 entries.append(FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: "Done", mail: 0, message: UUID(), at: when, fix: .mine, fixed: when))

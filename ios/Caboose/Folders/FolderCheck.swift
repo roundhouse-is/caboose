@@ -32,6 +32,10 @@ nonisolated enum FolderCheck {
         case .number: has(e.quote, e.value)
         case .person: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
+        case .bill:
+            if BillJoin.amounts.contains(e.label) { amount(e.value).map { amounts(e.quote).contains($0) } ?? false }
+            else if BillJoin.numbers.contains(e.label) { has(e.quote, e.value) }
+            else { e.quote.range(of: e.value, options: .caseInsensitive) != nil }
         case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }
