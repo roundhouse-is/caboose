@@ -223,7 +223,7 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
     val entries by remember(page.folderId) { folderDao.entries(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val mails by remember(page.folderId) { folderDao.mails(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val name = f?.shown ?: page.number
-    val shop = name.substringBefore(":").trim()
+    val shop = name.substringBefore(":").trim().let(ShopOrders::named)
     val item = name.substringAfter(": ", name).trim()
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val stages = entries.filter { it.kind == "stage" && !it.gone }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
@@ -240,17 +240,19 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
     val next = when {
         expected != null -> {
             val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
-            val by = mails.firstOrNull { it.id == expected.sourceId }?.senderName?.ifBlank { null } ?: shop
+            val by = shop.ifBlank { "The mail" }
             if (expected.value != expected.due && !expected.value.isNullOrBlank() && !expected.due.isNullOrBlank()) "$by expects delivery $span" else "$by expects it $span"
         }
         ret.lastDay.isNotEmpty() -> "Return until ${ShopText.day(ret.lastDay)}"
-        returnsEntry?.label == "none" -> "$shop says it cannot be returned"
+        returnsEntry?.label == "none" -> "${shop.ifBlank { "The mail" }} says it cannot be returned"
         ret.line.isNotEmpty() -> ret.line
         else -> ""
     }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the order", role = Role.Button) { onOpenOrder(page.folderId) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(item, style = T.bold, color = C.text)
-        Text("$shop, ${step.label.ifEmpty { "Ordered" }}", style = T.small, color = C.text2)
+        val stepLabel = step.label.ifEmpty { "Ordered" }
+        val paidWith = entries.lastOrNull { it.kind == "money" && it.label == "paid" && !it.gone }?.words.orEmpty().trim()
+        Text(ShopOrders.rowLine(shop, stepLabel, paidWith), style = T.small, color = C.text2)
         if (next.isNotBlank()) Text(next, style = T.small, color = C.text2)
     }
 }

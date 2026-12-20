@@ -410,7 +410,7 @@ final class ActionsDesk {
                 ))
             }
             let ret = ReturnDay.of(
-                shop: summary.shopName,
+                shop: summary.named,
                 returns: ReturnDay.Spec.from(summary.returnsEntry),
                 ordered: summary.orderedDay,
                 arrived: summary.arrivedDay,

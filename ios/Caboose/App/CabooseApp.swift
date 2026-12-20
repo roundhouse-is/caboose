@@ -203,7 +203,7 @@ extension ChatModel: Hashable {
             let summary = OrderSummary.build(folder: f, page: page, state: FolderState(f.mails, f.entries))
             guard !summary.isReceipt else { return nil }
             let ret = ReturnDay.of(
-                shop: summary.shopName,
+                shop: summary.named,
                 returns: ReturnDay.Spec.from(summary.returnsEntry),
                 ordered: summary.orderedDay,
                 arrived: summary.arrivedDay,

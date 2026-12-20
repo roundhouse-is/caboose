@@ -51,10 +51,11 @@ nonisolated enum ShopGate {
         return domain.isEmpty ? "" : ShopName.of(domain)
     }
 
-    /// The seller by the model's word when it is a company, else by the mail. A payment receipt names the shop that was paid.
+    /// The seller is the shop the model names, and nothing else: a mail from a payment service names the shop that was paid, or no shop.
+    /// The sender's name or domain is never a fallback, because it made the payment service the seller.
     static func seller(answer: String, view: View, text: String) -> String {
         let a = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !a.isEmpty && !a.contains("@") && !isPerson(a, in: text) ? a : view.seller
+        return !a.isEmpty && !a.contains("@") && !isPerson(a, in: text) ? a : ""
     }
 
     private static func key(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }

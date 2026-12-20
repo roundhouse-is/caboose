@@ -260,7 +260,7 @@ enum FolderTool {
                 let receipt = FolderReceipt(
                     folder: folder.id, action: "order", entries: [], mails: [],
                     oldMails: oldMails, oldEntries: oldEntries,
-                    mailTitle: "Kept in Your shopping: \(g.shopName) order", call: c.call, created: false
+                    mailTitle: "Kept in Your shopping: \(g.shopName.isEmpty ? "the" : g.shopName) order", call: c.call, created: false
                 )
                 c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
                 names.append(folder.shown)
@@ -283,7 +283,7 @@ enum FolderTool {
                 )
                 let receipt = FolderReceipt(
                     folder: folder.id, action: "order", entries: [], mails: [],
-                    mailTitle: "Kept in Your shopping: \(g.shopName) order", call: c.call, created: true
+                    mailTitle: "Kept in Your shopping: \(g.shopName.isEmpty ? "the" : g.shopName) order", call: c.call, created: true
                 )
                 c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
                 names.append(folder.shown)

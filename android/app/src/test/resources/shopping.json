@@ -1190,6 +1190,26 @@
     }
    },
    {
+    "name": "no shop named: the mail says it cannot be returned",
+    "shop": "",
+    "returns": {
+     "days": 0,
+     "from": "",
+     "none": true
+    },
+    "ordered": "2026-12-15",
+    "arrived": "2026-12-21",
+    "region": "DE",
+    "today": "2026-12-22",
+    "keeping": false,
+    "expect": {
+     "lastDay": "",
+     "source": "",
+     "line": "The mail says it cannot be returned",
+     "row": false
+    }
+   },
+   {
     "name": "stated, not yet arrived",
     "shop": "Voltwerk",
     "returns": {
@@ -3510,6 +3530,14 @@
    }
   ]
  },
+ "orderRow": {
+  "about": "The second line of an order row on Your shopping. shop is the shop the model named, or empty; step the label of the latest step; paidWith the payment service the model gave. With a shop the line is the shop and the step. Without one it never shows an address or the sender: it says how it was paid, or only the step.",
+  "cases": [
+   {"name": "a named shop", "shop": "Gamma Store", "step": "Paid", "paidWith": "PayPal", "expect": {"line": "Gamma Store, Paid"}},
+   {"name": "no shop, paid with PayPal", "shop": "", "step": "Paid", "paidWith": "PayPal", "expect": {"line": "Paid with PayPal"}},
+   {"name": "no shop, nothing about payment", "shop": "", "step": "Ordered", "paidWith": "", "expect": {"line": "Ordered"}}
+  ]
+ },
  "orderGate": {
   "about": "The facts that stand before the order question, with invented mails. rejected: the mail is no order (the model says none, or booking is travel or event). sender, forwarded and seller are what the reader judges: a forward is read by its original sender, and a person's name is never the seller. A mail with no original part left in a forward has no seller. shop and shopDomain are the order's seller and the domain kept for it: the model's shop when it is a company, else the sender's name, else the name of its domain; never a raw address. A payment service is never the seller: its receipt names the shop that was paid, and its own domain is not kept for the order. booking also leaves out a subscription (an app store or streaming receipt or renewal) and a mail a person wrote, such as about ending a contract: rejected. booking parcel is a carrier's notice about a parcel: no order of its own but a delivery update, delivery true, which only joins the order it matches and is left out otherwise.",
   "cases": [
@@ -3757,26 +3785,109 @@
     }
    },
    {
-    "name": "a payment receipt with no shop read is shown by the service's name, never its address",
+    "name": "a payment receipt with no shop named has no seller, whatever the model's words",
     "subject": "Receipt for your payment",
     "sender": "service@pay-beispiel.example",
     "senderName": "service@pay-beispiel.example",
-    "text": "Hello Alex Example,\nYou sent a payment of 549.00 EUR to Voltwerk.\nOrder number: VW-418833\nHalden Arc 7700 16 GB graphics card\nTransaction ID: 7KX21934PA556201Q\n",
+    "text": "Hello Alex Example,\nYou sent a payment of 549.00 EUR.\nTransaction ID: 7KX21934PA556201Q\n",
     "answer": {
      "kind": "payment",
      "booking": "none",
-     "order": "VW-418833",
+     "order": "",
      "shop": "",
+     "paid_with": "Pay-beispiel",
      "step": "paid",
-     "words": "You sent a payment of 549.00 EUR to Voltwerk."
+     "words": "You sent a payment of 549.00 EUR."
     },
     "expect": {
      "rejected": false,
      "forwarded": false,
      "sender": "service@pay-beispiel.example",
      "seller": "Pay-beispiel",
-     "shop": "Pay-beispiel",
-     "shopDomain": "pay-beispiel.example"
+     "shop": "",
+     "shopDomain": ""
+    }
+   },
+   {
+    "name": "a PayPal receipt with an empty shop: no seller, paid with PayPal",
+    "subject": "Receipt for your payment",
+    "sender": "service@paypal.example",
+    "senderName": "service@paypal.example",
+    "text": "Hello Alex Example,\nYou paid 89.00 EUR.\nGamma SSD 2 TB\nTransaction ID: 7KX21934PA556201Q\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "none",
+     "order": "",
+     "shop": "",
+     "paid_with": "PayPal",
+     "step": "paid",
+     "words": "You paid 89.00 EUR.",
+     "paid": {
+      "amount": "89.00 EUR",
+      "method": ""
+     }
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "service@paypal.example",
+     "seller": "Paypal",
+     "shop": "",
+     "shopDomain": "",
+     "paidWith": "PayPal"
+    }
+   },
+   {
+    "name": "a PayPal receipt from an Australian domain with an empty shop has no seller",
+    "subject": "Receipt for your payment",
+    "sender": "service@intl.paypal.com.au",
+    "senderName": "PayPal Australia",
+    "text": "Hello Alex Example,\nYou paid 89.00 AUD.\nGamma SSD 2 TB\nTransaction ID: 7KX21934PA556201Q\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "none",
+     "order": "",
+     "shop": "",
+     "paid_with": "PayPal",
+     "step": "paid",
+     "words": "You paid 89.00 AUD.",
+     "paid": {
+      "amount": "89.00 AUD",
+      "method": ""
+     }
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "service@intl.paypal.com.au",
+     "seller": "PayPal Australia",
+     "shop": "",
+     "shopDomain": "",
+     "paidWith": "PayPal"
+    }
+   },
+   {
+    "name": "a PayPal receipt that names Gamma Store keeps that shop",
+    "subject": "Receipt for your payment to Gamma Store",
+    "sender": "service@paypal.example",
+    "senderName": "service@paypal.example",
+    "text": "Hello Alex Example,\nYou paid 89.00 EUR to Gamma Store.\nGamma SSD 2 TB\n",
+    "answer": {
+     "kind": "payment",
+     "booking": "none",
+     "order": "",
+     "shop": "Gamma Store",
+     "paid_with": "PayPal",
+     "step": "paid",
+     "words": "You paid 89.00 EUR to Gamma Store."
+    },
+    "expect": {
+     "rejected": false,
+     "forwarded": false,
+     "sender": "service@paypal.example",
+     "seller": "Paypal",
+     "shop": "Gamma Store",
+     "shopDomain": ""
     }
    },
    {

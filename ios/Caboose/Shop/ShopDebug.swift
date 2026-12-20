@@ -92,6 +92,21 @@ enum ShopDebug {
             }
             router.path = [.folder(shopping.id)]
 
+        case "paypal":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            let at = now.addingTimeInterval(-86_400)
+            var m = FolderMail(id: 1, box: 1, uid: 90, sender: "service@paypal.example", name: "service@paypal.example", subject: "Receipt for your payment", at: at, text: "You paid 89.00 EUR.\nGamma SSD 2 TB")
+            m.place = .inside
+            m.read = true
+            m.readAt = at
+            let entries = [
+                FolderEntry(id: 1, kind: .stage, value: "paid", quote: "Receipt for your payment", mail: 1, at: at),
+                FolderEntry(id: 2, kind: .money, label: "paid", words: "PayPal", value: "89.00 EUR", quote: "You paid 89.00 EUR.", mail: 1, at: at),
+            ]
+            app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "", shopDomain: "", orderNumber: "", firstItem: "Gamma SSD 2 TB", mails: [m], entries: entries, foundAt: nil)
+            router.path = [.folder(shopping.id)]
+
         case "folder":
             let shopping = app.shop.openOrCreateShopping()
             _ = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")

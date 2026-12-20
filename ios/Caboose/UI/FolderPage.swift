@@ -769,7 +769,7 @@ struct FolderPage: View {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             let summary = OrderSummary.build(folder: f, page: sp, state: state)
             let ret = ReturnDay.of(
-                shop: summary.shopName,
+                shop: summary.named,
                 returns: ReturnDay.Spec.from(summary.returnsEntry),
                 ordered: summary.orderedDay,
                 arrived: summary.arrivedDay,

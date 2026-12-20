@@ -445,9 +445,21 @@ import Testing
                 #expect(ShopGate.shopDomain(view: v, shop: shop) == (expect["shopDomain"]?.text ?? ""), Comment(rawValue: "\(name): shopDomain"))
             }
             let got = OrderRead.accept(text: text, sender: v.sender, sentAt: Date(), answer: answer)
+            if let want = expect["paidWith"]?.text {
+                #expect(got.kept.first { $0.kind == .money && $0.label == "paid" }?.words == want, Comment(rawValue: "\(name): paidWith"))
+            }
             #expect(got.rejected == (expect["rejected"]?.flag ?? false), Comment(rawValue: "\(name): rejected"))
             #expect(got.delivery == (expect["delivery"]?.flag ?? false), Comment(rawValue: "\(name): delivery"))
             if got.rejected { #expect(got.kept.isEmpty, Comment(rawValue: "\(name): keeps nothing")) }
+        }
+    }
+
+    @Test func anOrderRowNeverShowsTheSenderAndSaysHowItWasPaidWithoutAShop() throws {
+        let cases = try #require(try vectors("shopping")["orderRow"]?["cases"]?.items)
+        #expect(cases.count == 3)
+        for c in cases {
+            let line = OrderSummary.rowLine(shop: c["shop"]?.text ?? "", step: c["step"]?.text ?? "", paidWith: c["paidWith"]?.text ?? "")
+            #expect(line == (c["expect"]?["line"]?.text ?? ""), Comment(rawValue: "\(c["name"]?.text ?? ""): \(line)"))
         }
     }
 

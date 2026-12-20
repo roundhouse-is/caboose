@@ -240,7 +240,8 @@ import SwiftData
         entries: [FolderEntry],
         foundAt: Date?
     ) -> Folder {
-        let name = firstItem.isEmpty ? shopName : "\(shopName): \(firstItem)"
+        let label = shopName.isEmpty ? ShopName.unknown : shopName
+        let name = firstItem.isEmpty ? label : "\(label): \(firstItem)"
         let f = Folder(name: name, at: mails.map(\.at).min() ?? .now)
         f.state = .kept
         app.store.context.insert(f)

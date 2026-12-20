@@ -63,9 +63,16 @@ class ShopTest {
                 assertEquals("$name shopDomain", expect.s("shopDomain"), ShopGate.shopDomain(v, shop))
             }
             val got = OrderRead.accept(c.s("text"), v.sender, "2026-12-18T10:00", c.getValue("answer").jsonObject)
+            if (expect.containsKey("paidWith")) assertEquals("$name paidWith", expect.s("paidWith"), got.entries.firstOrNull { it.kind == "money" && it.label == "paid" }?.words)
             assertEquals("$name rejected", expect.b("rejected"), got.rejected)
             assertEquals("$name delivery", expect.b("delivery"), got.delivery)
             if (got.rejected) assertTrue("$name keeps nothing", got.entries.isEmpty())
+        }
+    }
+
+    @Test fun anOrderRowNeverShowsTheSenderAndSaysHowItWasPaidWithoutAShop() {
+        for (c in doc.cases("orderRow")) {
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("line"), ShopOrders.rowLine(c.s("shop"), c.s("step"), c.s("paidWith")))
         }
     }
 

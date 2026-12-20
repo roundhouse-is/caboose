@@ -136,6 +136,9 @@ struct ShopFolderPart: View {
         return VStack(alignment: .leading, spacing: 8) {
             Stencil("Watching", Ink.soft).accessibilityAddTraits(.isHeader)
             if open && watches.isEmpty {
+                Text("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.")
+                    .voice(.body, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Add a watch", action: onAddWatch)
                     .buttonStyle(OutlineButton())
             }
@@ -252,14 +255,14 @@ struct ShopFolderPart: View {
                     if idx > 0 { Rule() }
                     let (f, p) = pair
                     let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
-                    let sub = [summary.shopName, summary.step.label].filter { !$0.isEmpty }.joined(separator: ", ")
+                    let sub = OrderSummary.rowLine(shop: summary.named, step: summary.step.label, paidWith: summary.paidWith)
                     let dayLine: String = {
                         if summary.isReceipt {
                             return ""
                         }
                         if summary.isDeliveredOrReceived {
                             let ret = ReturnDay.of(
-                                shop: summary.shopName,
+                                shop: summary.named,
                                 returns: ReturnDay.Spec.from(summary.returnsEntry),
                                 ordered: summary.orderedDay,
                                 arrived: summary.arrivedDay,

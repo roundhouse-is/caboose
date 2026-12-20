@@ -15,11 +15,24 @@ object ShopOrders {
 
     suspend fun ensureShopping(ctx: Context): Long = ShopDesk.start(ctx)
 
+    /** The name part of an order folder whose shop is not known: a row shows no shop then, never an address or a payment service. */
+    const val UNKNOWN = "Order"
+
+    /** The shop a folder name part stands for, or blank when it is the placeholder or an address. */
+    fun named(shop: String): String = shop.takeUnless { it == UNKNOWN || '@' in it }.orEmpty()
+
+    /** The second line of an order row: the shop and the step, or without a shop how it was paid. Shared cases: `orderRow`. */
+    fun rowLine(shop: String, step: String, paidWith: String): String =
+        if (shop.isNotEmpty()) "$shop, $step" else if (paidWith.isNotEmpty()) "Paid with $paidWith" else step
+
+    /** A sender's display name for a person to read, never an address. */
+    fun byName(m: FolderMail?, shop: String): String = m?.senderName?.takeIf { it.isNotBlank() && '@' !in it } ?: shop
+
     /** Makes an order page. With [wait] false its mails are read after it returns. */
     suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = "", wait: Boolean = true): Long {
         val now = System.currentTimeMillis()
         val item = itemName.takeIf { it.isNotBlank() } ?: mails.firstNotNullOfOrNull { m -> m.text.lines().firstOrNull { it.contains("1 x ") }?.substringAfter("1 x ")?.trim() }?.take(60)
-        val name = listOf(shop.ifBlank { senderDomain.ifBlank { "Order" } }, item ?: number.ifBlank { "Order" }).joinToString(": ").take(120)
+        val name = listOf(shop.ifBlank { UNKNOWN }, item ?: number.ifBlank { "Order" }).joinToString(": ").take(120)
         val folderDao = FolderDesk.dao(ctx)
         val id = folderDao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now, checkedAt = now))
         ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = senderDomain, foundAt = foundAt))

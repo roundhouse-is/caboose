@@ -97,6 +97,18 @@ object ShopBuild {
                 }
                 "folder:$id"
             }
+            // An order paid through PayPal whose shop no mail named, and no watch: the row says how it was paid, and Watching has one line.
+            "paypal" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val when_ = at(today().minusDays(1), 11, 30)
+                val oid = newOrderFolder(ctx, id, ShopOrders.UNKNOWN, "Gamma SSD 2 TB", "", "", when_)
+                val m = addMail(ctx, oid, "service@paypal.example", "service@paypal.example", "Receipt for your payment", when_, "You paid 89.00 EUR.\nGamma SSD 2 TB\n", "paypal.example")
+                entry(oid, "stage", value = "paid", quote = "Receipt for your payment", sourceId = m, at = when_)
+                entry(oid, "money", label = "paid", words = "PayPal", value = "89.00 EUR", quote = "You paid 89.00 EUR.", sourceId = m, at = when_)
+                "folder:$id"
+            }
             "folder" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)

@@ -386,7 +386,7 @@ object ActionsStore {
             val delivered = stageEntries.lastOrNull { it.value == "delivered" }
             val arrived = if (page.receivedAt > 0) dateOf(page.receivedAt) else delivered?.let { dateOf(it.at) }
             val region = java.util.Locale.getDefault().country
-            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOf(it.at) } ?: dateOf(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOf(it.at) } ?: dateOf(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, app.caboose.shop.ShopOrders.named(shop))
             if (ret.row) {
                 val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
                 val returnUrl = linksOf(mails).firstOrNull { link ->
@@ -611,7 +611,7 @@ object ActionsStore {
             val delivered = stageEntries.lastOrNull { it.value == "delivered" }
             val arrived = if (page.receivedAt > 0) dateOfMorning(page.receivedAt) else delivered?.let { dateOfMorning(it.at) }
             val region = java.util.Locale.getDefault().country
-            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, shop)
+            val ret = app.caboose.shop.ReturnDay.of(returns, ordered?.let { dateOfMorning(it.at) } ?: dateOfMorning(folder.createdAt), arrived, region, today.toString(), page.keepingAt > 0, app.caboose.shop.ShopOrders.named(shop))
             if (ret.row) {
                 val item = entries.filter { it.kind == "item" }.minByOrNull { it.id }?.words?.ifBlank { null } ?: folder.name.substringAfter(": ", folder.name)
                 val id = "shop:return:${folder.id}"

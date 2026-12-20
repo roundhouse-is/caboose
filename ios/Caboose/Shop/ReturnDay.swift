@@ -42,10 +42,10 @@ nonisolated enum ReturnDay {
 
         if let spec = returns {
             if spec.none {
-                return Result(lastDay: nil, source: "", line: "\(shopLabel) says it cannot be returned", row: false)
+                return Result(lastDay: nil, source: "", line: "\(shop.isEmpty ? "The mail" : shop) says it cannot be returned", row: false)
             }
             if spec.days > 0 {
-                let source = "\(shopLabel)'s order mail"
+                let source = shop.isEmpty ? "The order mail" : "\(shop)'s order mail"
                 let base: Day? = spec.from == "order" ? ordered : arrived
                 if let base {
                     let last = base.plus(days: spec.days)

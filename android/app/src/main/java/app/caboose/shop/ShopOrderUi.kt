@@ -82,9 +82,9 @@ internal fun ShopOrderTop(
     val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
     val today = java.time.LocalDate.now().toString()
     val region = LocalConfiguration.current.locales[0].country
-    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, shop)
+    val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, ShopOrders.named(shop))
     val expectedEntry = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
-    val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, mailById[e.sourceId]?.senderName?.ifBlank { null } ?: shop) }
+    val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, ShopOrders.byName(mailById[e.sourceId], shop)) }
     val late = OrderLate.of(shop, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
     val stepStage = stages.lastOrNull { it.value == step.step }
     val stageAt = when {
@@ -154,7 +154,7 @@ internal fun ShopOrderTop(
             if (step.words.isNotEmpty() && step.words != step.line) Text("\"${step.words}\"", style = T.body, color = C.text)
             if (!(isReceipt && stepStage?.value == "received")) stepStage?.let { e ->
                 val m = mailById[e.sourceId]
-                val name = m?.senderName?.ifBlank { null } ?: shop
+                val name = ShopOrders.byName(m, shop)
                 val source = if (e.value == "failed" || step.step == "failed") "$name's mail, ${ShopText.stamp(e.at)}" else "${senderName(m, shop)}'s mail, ${ShopText.stamp(e.at)}"
                 Text(source, style = T.small, color = C.text2)
                 if (e.source == FolderEntry.MAIL) TextAction("Open the mail", C.text) { onOpenMail(e.sourceId) }
@@ -248,7 +248,7 @@ internal fun ShopOrderTop(
                 if (!isReceipt) {
                     if (expected != null) {
                         val span = ShopText.rangeTo(expected.value, expected.due).ifEmpty { ShopText.day(expected.value) }
-                        val by = mailById[expected.sourceId]?.senderName?.ifBlank { null } ?: shop
+                        val by = ShopOrders.byName(mailById[expected.sourceId], shop)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             OrderDetail("Expected", "$span, $by's words")
                             if (canCalendar && calStop.isNotEmpty() && p.receivedAt == 0L && !closed) {
@@ -289,7 +289,7 @@ internal fun ShopOrderTop(
 
 private fun isoOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime().toString().take(16)
 private fun amountOf(text: String): String = Regex("\\d[\\d.,]*\\s*[A-Z]{3}").find(text)?.value.orEmpty()
-private fun senderName(m: FolderMail?, shop: String) = m?.senderName?.ifBlank { null } ?: shop
+private fun senderName(m: FolderMail?, shop: String) = ShopOrders.byName(m, shop)
 
 @Composable
 private fun OrderDetail(label: String, value: String, copySpoken: String? = null, onCopy: (() -> Unit)? = null) {

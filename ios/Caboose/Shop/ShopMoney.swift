@@ -56,6 +56,8 @@ nonisolated enum ShopMoney {
 
 /// A shop or site as a person says it: no "www.", no top-level domain, first letter capitalised. Never an address.
 nonisolated enum ShopName {
+    /// The name part of an order folder whose shop is not known: a row shows no shop then, never an address or a payment service.
+    static let unknown = "Order"
     static func of(_ host: String) -> String {
         var parts = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().split(separator: ".").map(String.init)
         if parts.first == "www", parts.count > 1 { parts.removeFirst() }

@@ -3,6 +3,11 @@ import SwiftUI
 /// Extracts structured order facts from a folder's mails and entries.
 nonisolated struct OrderSummary: Sendable {
     var shopName: String
+    /// False when no mail named the shop: the row then says how it was paid instead, never the sender.
+    var shopKnown: Bool
+    var paidWith: String
+    /// The shop a mail named, or empty.
+    var named: String { shopKnown ? shopName : "" }
     var shopDomain: String
     var orderNumber: String
     var orderedAt: Date?
@@ -37,6 +42,12 @@ nonisolated struct OrderSummary: Sendable {
 
     private static let onPage: Set<FolderEntry.Kind> = [.stage, .item, .money, .expect, .returns, .invoice, .number, .person]
 
+    /// The second line of an order row: the shop and the step, or without a shop how it was paid. Shared cases: `orderRow`.
+    static func rowLine(shop: String, step: String, paidWith: String) -> String {
+        if !shop.isEmpty { return [shop, step].filter { !$0.isEmpty }.joined(separator: ", ") }
+        return paidWith.isEmpty ? step : "Paid with \(paidWith)"
+    }
+
     static func newLines(_ entries: [FolderEntry]) -> [FolderEntry] {
         entries.filter { !onPage.contains($0.kind) }
     }
@@ -48,15 +59,12 @@ nonisolated struct OrderSummary: Sendable {
         let hasAsk = allEntries.contains { $0.doubt == .new }
 
         let shopDomain = page.shop.isEmpty ? (mails.first.map { Providers.domain($0.sender) } ?? "") : page.shop
-        let shopName: String = {
-            if let colon = folder.shown.firstIndex(of: ":") {
-                let prefix = String(folder.shown[..<colon]).trimmingCharacters(in: .whitespaces)
-                if !prefix.isEmpty { return prefix }
-            }
-            if let name = mails.first(where: { !$0.own && !$0.name.isBlank })?.name { return name }
-            if let first = shopDomain.split(separator: ".").first { return String(first).capitalized }
-            return "the shop"
+        let namedShop: String = {
+            guard let colon = folder.shown.firstIndex(of: ":") else { return "" }
+            let prefix = String(folder.shown[..<colon]).trimmingCharacters(in: .whitespaces)
+            return prefix == ShopName.unknown || prefix.contains("@") ? "" : prefix
         }()
+        let shopName = namedShop.isEmpty ? "the shop" : namedShop
 
         let orderNumber = page.number.isEmpty
             ? (sureEntries.first { $0.kind == .number && $0.label == "order" }?.value ?? "")
@@ -171,6 +179,8 @@ nonisolated struct OrderSummary: Sendable {
 
         return OrderSummary(
             shopName: shopName,
+            shopKnown: !namedShop.isEmpty,
+            paidWith: paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "",
             shopDomain: shopDomain,
             orderNumber: orderNumber,
             orderedAt: orderedAt,

@@ -797,6 +797,8 @@ A watch is made only by **Watch it**. The first price is its first record row.
 
 **Watching,** on Your shopping: a row per watch that is on: the title, "84.90 € now. You said 90 €" or "84.90 € now", "Checked 07:15" or the fault line. A tap opens the watch's card (slice 6's deal card without a verdict line when there is none). Menu and long press: **Stop watching**. Under the list **Pause all watches**, which sets `paused`, and then reads **Watch again**. A stopped watch leaves the list and keeps its record.
 
+**The shop on an order row, and Watching with no watch.** The shop is the one the decision model names in `shop` of the order question. A mail from a payment service names the shop that was paid, or no shop: the sender's name or domain never stands in for it, and no address is ever shown. With no shop the row says how it was paid ("Paid with PayPal", from `paid_with`, the payment service the model names) or only the step. The return line then says "The mail says it cannot be returned" instead of naming a shop. With no watch, **Watching** is one plain line ("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.") and one **Add a watch** button, with no card around them.
+
 **Bought it,** on a watch's card: sets the watch `bought`, keeps its record, and makes an order page with the person as source: "You said you bought it at bytehaus.example for 84.90 €." A later order mail with that shop fills the rest by slice 3; a differing value asks **Keep mine** or **Take theirs**, as every folder.
 
 **Hidden.** A watch needs no model and no mailbox, so **Add a watch** shows without either. Without a network the check waits for one.

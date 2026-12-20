@@ -43,10 +43,13 @@ object ShopGate {
         return if (domain.isEmpty()) "" else ShopText.shopName(domain)
     }
 
-    /** The seller by the model's word when it is a company, else by the mail. A payment receipt names the shop that was paid. */
+    /**
+     * The seller is the shop the model names, and nothing else: a mail from a payment service names the shop that was paid, or no shop.
+     * The sender's name or domain is never a fallback, because it made the payment service the seller.
+     */
     fun seller(answer: String, view: View, text: String): String {
         val a = answer.trim()
-        return if (a.isNotEmpty() && '@' !in a && !isPerson(a, text)) a else view.seller
+        return if (a.isNotEmpty() && '@' !in a && !isPerson(a, text)) a else ""
     }
 
     private fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
