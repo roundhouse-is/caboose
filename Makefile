@@ -13,7 +13,7 @@ SITE_TESTFLIGHT_URL ?= https://testflight.apple.com/join/gabGnf4E
 # The privacy policy. The address is also the default of `caboose.reportTo` in android/app/build.gradle.kts.
 SITE_CONTACT ?= hello@caboose.roundhouse.is
 # The day the text of the policy last changed.
-SITE_PRIVACY_DATE ?= 18 December 2026
+SITE_PRIVACY_DATE ?= 20 December 2026
 SITE_PORT ?= 8792
 PODMAN ?= podman
 IOS_SIMULATOR ?= iPhone 17

@@ -47,6 +47,7 @@ Read on 12 December 2026 from Google's own pages, linked at the end. This is a r
 | Background location (`ACCESS_BACKGROUND_LOCATION`) | No | Do not add | Only for a benefit tied to the core of the app, after a declaration and review [10]. See [Location](../design/location.md) |
 | AI-generated content | Yes | Ask before release | A generative app must let the user report or flag offensive output without leaving the app [11]. "Report this answer" shows the report in the app and opens a mail draft to the makers, or a share. The mail app sends it, so the last tap is outside Caboose |
 | Python and JavaScript sandbox | Yes | Fine | The ban on downloaded executable code exempts code in a virtual machine or interpreter with only indirect access to Android APIs [9] |
+| Google ML Kit Document Scanner | Yes, on by default, off in Settings | Fine | Runs on-device inside Google Play services and needs no extra app permission. Images stay on the phone; non-image usage data goes to Google and must be disclosed in Data safety [17], see [Privacy answers for the stores](store-privacy-answers.md#google-play-data-safety) |
 
 ## The data sync declaration
 

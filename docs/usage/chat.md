@@ -240,7 +240,7 @@ The plus button opens a sheet with up to four attachments per message. On iPhone
 | Source | Result |
 |---|---|
 | Photo | Images from the photo picker. Hidden when the chat model is known not to read images. When nobody knows, [the first photo tells](capabilities-follow-the-server.md#when-nobody-knows-whether-a-model-reads-photos). |
-| Camera | One picture, taken by the system camera app. The first time, Android asks for camera access. |
+| Camera | On Android, uses Google's document scanner when Play services and its module are ready, returning JPEG pages up to the remaining attachment slots (four per message). Falls back to the system camera app when the setting is off, Play services or the module is missing, or the scanner fails. |
 | File | Documents and pictures, several at once. Hold one to pick more. Those beyond four attachments are left out, and a line says so. The words of a document are read on the phone, see below. |
 | Share to Caboose | The same files, from another app, up to four at once. A new chat opens with the files attached. |
 
@@ -280,7 +280,7 @@ A chat model without tools cannot ask for a page. Then only the first pages go, 
 
 | Problem | What happens |
 |---|---|
-| Camera access is denied | A message reads "Camera is blocked." with **Open settings**. Tap Camera again to be asked once more, until Android stops asking. Photo and File still work. |
+| Camera access is denied | Only asked by the plain camera fallback (Google's scanner uses Play services' own permission). A message reads "Camera is blocked." with **Open settings**. Tap Camera again to be asked once more, until Android stops asking. Photo and File still work. |
 | No camera app on the phone | A message says so. |
 | You leave the camera without a picture | Nothing is added and no file stays behind. |
 | A photo is stored on its side, as many cameras do | It shows upright in the composer and the chat, and the model gets it upright. A photo that an earlier version of the app kept on its side stays so. Attach it again to get it upright. |

@@ -155,7 +155,7 @@ This is in the Android app.
 | A paper gets in | How |
 |---|---|
 | With its mail | By itself: PDF files, pictures and passes |
-| From the camera | **Add a paper**, **Camera**. All pages become one PDF |
+| From the camera | **Add a paper**, **Camera** (or **Add**, **A photo or file**, **Camera**). Uses Google's document scanner on Android when on and available, returning one PDF (up to 20 pages). Falls back to the plain camera otherwise |
 | As a file | **Add a paper**, then **Photos** or **File** |
 | From another app | Share it with Caboose and tap **Keep in a folder** above the text box |
 | From a bill | **Keep in a folder** on its [card](pay-a-bill.md) |
@@ -171,6 +171,8 @@ When the same file comes with several mails, as a photo that each reply carries 
 - **Not this**: takes out the paper and all it says, from all its mails. **Undo** is there for a few seconds.
 
 A file may have up to 25 MB, and the papers of one folder up to 500 MB. When a limit is reached, the page says so. A file of a mail then stays in its mail.
+
+Google's document scanner runs on the phone and never sends pictures to Google, but it sends Google non-image usage data (device model, app version, an installation ID, timings and errors). Switch off **Scan papers with Google's scanner** under Settings, **More**, **Scanning** to use the plain camera with no Google call.
 
 ## Share as PDF
 

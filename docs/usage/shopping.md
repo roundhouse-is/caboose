@@ -36,7 +36,7 @@ At the end of **All orders**, once the 60-day find has run or was declined, **Lo
 
 ### A receipt
 
-**Add** on Your shopping offers **A receipt**: a photo or a PDF from a shop, taken in as a paper the folder engine reads. The phone reads its words and `ReceiptRead` checks the shop, day, items, total and payment method against those words; nothing that is not printed there is kept. It makes an order page with no delivery parts: no Ships to, no carrier and no delivery day. Its step is **Received** on the receipt's day with "Your receipt" as its source, and its return line reads "Bought in the shop: the shop's own return rules". A receipt can be undone with **Undo** right after it is kept. Where the server has no model that reads pictures, the photo choices are not shown; a PDF with words still works.
+**Add** on Your shopping offers **A receipt**: a photo (via Google's document scanner when on and available, or the plain camera fallback) or a PDF from a shop, taken in as a paper the folder engine reads. The phone reads its words and `ReceiptRead` checks the shop, day, items, total and payment method against those words; nothing that is not printed there is kept. It makes an order page with no delivery parts: no Ships to, no carrier and no delivery day. Its step is **Received** on the receipt's day with "Your receipt" as its source, and its return line reads "Bought in the shop: the shop's own return rules". A receipt can be undone with **Undo** right after it is kept. Where the server has no model that reads pictures, the photo choices are not shown; a PDF with words still works.
 
 ### The order page
 

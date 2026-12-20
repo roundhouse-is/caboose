@@ -79,3 +79,4 @@ Entries from December 2026.
 - [A server that lists only model names picks the chat model](20-ux-shell-slice-12.md)
 - [Android keeps the words, not the bars, at the largest text](20-ux-shell-finding-4.md)
 - [What a paper commits you to](20-terms.md)
+- [Google ML Kit Document Scanner on Android](20-android-document-scanner.md)

@@ -16,7 +16,7 @@ Scan a bill, check one card, tap once, and your bank app shows the transfer fill
 
 | Way | What happens |
 |---|---|
-| Plus menu, **Scan a bill or letter** | Take a photo, pick photos of one bill, or pick a PDF. If it turns out to be [a letter](what-a-letter-wants.md), its card says what it wants |
+| Plus menu, **Scan a bill or letter** | Scan pages with Google's document scanner (falling back to the plain camera when off or unavailable), pick photos of one bill, or pick a PDF. If it turns out to be [a letter](what-a-letter-wants.md), its card says what it wants |
 | Share a picture or a PDF with Caboose | If it holds a payment code, the card appears by itself and nothing is sent. Any other file is attached to a message, and **Read it as a bill or letter** makes the card |
 | A bill in a chat, as a photo, a PDF or pasted text | Say that you want to pay it. The card appears under the answer |
 

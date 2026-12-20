@@ -43,11 +43,14 @@ The answers are for the `play` flavor.
 | Approximate and precise location | When a question needs it, and the address lookup of the phone | AI server, the address service (Google on most phones) |
 | Web browsing history, in-app search history | Search words, opened pages, the address of a public page that turned the phone away (to the free readers Parallel, Firecrawl or Exa, or Kagi when its sign-in exists), and up to 6 page pictures per part read for the AI server's vision model | AI server, the search service or free reader that answers (Parallel, Tavily, Firecrawl, Exa, DuckDuckGo or Wikipedia by default, or the person's own keyed service first), the websites |
 | Other user-generated content | Instructions, memories and skills in the prompt. Memories and the start of documents, to find them by meaning | AI server |
-| Device or other IDs | Not collected. The phone's model and Android version go along when a question asks for them, and neither identifies a device. The ChatGPT sign-in gives OpenAI a random name made for it, which identifies neither the phone nor the person | |
-| Crash logs, diagnostics | Not collected by the app. See the WebView below | |
+| Device or other IDs | Collected when Google's document scanner is on (Android default): Google ML Kit sends a per-installation identifier for diagnostics and usage analytics. The phone's model and Android version also go to the AI server when a question asks for them. The ChatGPT sign-in gives OpenAI a random name made for it, which identifies neither the phone nor the person | Google (ML Kit, when on), AI server |
+| App info and performance (diagnostics) | Collected when Google's document scanner is on (Android default): Google ML Kit sends device manufacturer, model, OS version, build, hardware accelerators, package name, app version, latency, API config, input/output sizes, feature version, event types and error codes. Document images and output PDFs never leave the phone for Google. See also the WebView note below | Google (ML Kit, when on) |
+| Crash logs | Not collected by the app | |
 | Contacts, SMS, call log, health, payment | Not collected | |
 
 For each type that is collected: the purpose is app functionality, it is optional, it is not for advertising or analytics, and it is not only kept for the moment, because the AI server decides that.
+
+For Google ML Kit Document Scanner (on by default on Android, switchable off under Settings, **More**, **Scanning**): scanned pictures and PDFs stay on the phone and are never sent to Google. Google receives non-image diagnostics and usage data (device model, app version, an installation ID, timings and error codes), encrypted in transit over HTTPS and not shared with third parties. Mark those entries as **App functionality** and **Analytics** (optional, because the user can switch the scanner off and use the plain camera).
 
 The WebView of Android can send diagnostic data to Google if the person allowed that for the phone, and it checks addresses with Safe Browsing [3]. The app turns neither off. `android.webkit.WebView.MetricsOptOut` in the manifest would end the first.
 
