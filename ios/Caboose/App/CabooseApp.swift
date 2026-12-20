@@ -469,6 +469,9 @@ struct CabooseApp: App {
         if Debug.selfHelpSeed != nil {
             Debug.seedSelfHelp(app, router: router)
         }
+        if Debug.contactsSeed != nil {
+            Debug.seedContacts(app, router: router)
+        }
         if Debug.probeSeed != nil {
             Debug.seedProbe(app: app, router: router)
         }
@@ -543,6 +546,7 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(\.scenePhase) private var phase
     @State private var consent = CalendarConsent.shared
+    @State private var contactsConsent = ContactsConsent.shared
     private var screenUnderLock: Bool {
         guard app.lock.isEnabled else { return false }
         switch router.path.last {
@@ -562,7 +566,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.contactsSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -573,7 +577,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && ShopDebug.seed == nil && Debug.healthSeed == nil && Debug.navSeed != "chats" && !Debug.tripSeeds.contains(Debug.navSeed ?? "") && Debug.foldersSeed == nil && Debug.shellSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.contactsSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && Debug.pagesSeed == nil && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && ShopDebug.seed == nil && Debug.healthSeed == nil && Debug.navSeed != "chats" && !Debug.tripSeeds.contains(Debug.navSeed ?? "") && Debug.foldersSeed == nil && Debug.shellSeed == nil {
                 if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
                     app.settings.look = l
                 }
@@ -600,6 +604,10 @@ struct RootView: View {
             Button("Not now", role: .cancel) { consent.answer(false) }
             Button("Allow") { consent.answer(true) }
         } message: { Text(PermissionTiming.calendar) }
+        .alert("Read your contacts?", isPresented: Binding(get: { contactsConsent.asking }, set: { if !$0 { contactsConsent.answer(false) } })) {
+            Button("Not now", role: .cancel) { contactsConsent.answer(false) }
+            Button("Allow") { contactsConsent.answer(true) }
+        } message: { Text(PermissionTiming.contacts) }
         .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
             if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue() } }

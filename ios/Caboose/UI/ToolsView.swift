@@ -5,7 +5,7 @@ struct ToolsView: View {
     @Environment(AppModel.self) private var app
     private var tools: [Tool] { Tools.listed(app.caps).filter { $0.name != "skill" } }
     private var groups: [(String, [Tool])] {
-        ToolGroups.of(tools).filter { $0.1.contains { $0.name != CalendarRead.name || app.calendarOffer.read } }
+        ToolGroups.of(tools).filter { $0.1.contains { ($0.name != CalendarRead.name || app.calendarOffer.read) && ($0.name != ContactsRead.name || app.contactsOffer) } }
     }
 
     var body: some View {
@@ -82,7 +82,10 @@ struct ToolGroupPage: View {
             if hasCalendars || name == "Look at this phone" {
                 Section {
                     if hasCalendars { NavigationLink { CalendarsView() } label: { Text("Calendars").voice(.body) } }
-                    if name == "Look at this phone" { NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) } }
+                    if name == "Look at this phone" {
+                        NavigationLink { ContactsAccessView() } label: { Text("Contacts").voice(.body) }
+                        NavigationLink { NearView() } label: { Text("Places you are told about").voice(.body) }
+                    }
                 }
                 .listRowBackground(Ink.surface)
             }
@@ -124,7 +127,7 @@ enum ToolGroups {
         ToolGroupDef(name: "Use web pages", names: ["browser_open", "browser_read", "browser_click", "browser_type"]),
         ToolGroupDef(name: "Read files and calculate", names: ["document_read", "code_run"]),
         ToolGroupDef(name: "Memory and past chats", names: ["memory_save", "memory_search", "chats_search"]),
-        ToolGroupDef(name: "Look at this phone", names: ["calendar_read", "location_read", "trip_follow", "device_info"]),
+        ToolGroupDef(name: "Look at this phone", names: ["calendar_read", "contacts_read", "location_read", "trip_follow", "device_info"]),
         ToolGroupDef(name: "Do things on this phone", names: ["calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "maps_open"]),
         ToolGroupDef(name: "Cards, documents and parts", names: ["ui_show", "document_write", "bill_read", "letter_read", "delegate", "messages_read", "messages_draft", "shop"]),
         ToolGroupDef(name: "About Caboose", names: [SelfHelp.statusName, SelfHelp.changeName]),
@@ -211,4 +214,39 @@ struct CalendarsView: View {
         .onChange(of: phase) { if phase == .active { Task { await load() } } }
     }
     private func load() async { allowed = CalendarRead.allowed; list = await CalendarRead.calendars() }
+}
+
+/// Current iOS access state for Contacts.
+struct ContactsAccessView: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var allowed = ContactsRead.allowed
+    @State private var limited = ContactsRead.limited
+    @State private var refused = false
+
+    var body: some View {
+        Form {
+            Section {
+                if allowed && limited {
+                    Text(ContactsRead.limitedNote).voice(.body)
+                    OpenSettings().voice(.strong, Ink.redText)
+                } else if allowed {
+                    Text("Caboose can look up contacts you ask about on this iPhone. Only matching entries go to your server.").voice(.body)
+                } else {
+                    Text(refused || ContactsRead.status == .denied || ContactsRead.status == .restricted
+                         ? "iOS did not allow it. In the Settings app, open Contacts under Caboose and allow access."
+                         : "iOS has not allowed Caboose to read your contacts yet.").voice(.body)
+                    if refused || ContactsRead.status == .denied || ContactsRead.status == .restricted {
+                        OpenSettings().voice(.strong, Ink.redText)
+                    } else {
+                        Button("Allow") { Task { let ok = await ContactsRead.ask(); refused = !ok; load() } }.voice(.strong, Ink.redText)
+                    }
+                }
+            }
+            .listRowBackground(Ink.surface)
+        }
+        .settingsPage("Contacts")
+        .onAppear(perform: load)
+        .onChange(of: phase) { if phase == .active { load() } }
+    }
+    private func load() { allowed = ContactsRead.allowed; limited = ContactsRead.limited }
 }

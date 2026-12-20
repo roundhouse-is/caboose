@@ -11,7 +11,7 @@ nonisolated enum StepText {
     private static let messages: Set = [MailTools.search, MailTools.read]
 
     /// `result` of `tool` as the screen shows it. Doing it twice gives the same.
-    static func shown(_ tool: String, _ result: String) -> String { CalendarText.shown(PastChats.unfenced(FileMessage.unfenced(mail(tool, result)))) }
+    static func shown(_ tool: String, _ result: String) -> String { ContactsText.shown(CalendarText.shown(PastChats.unfenced(FileMessage.unfenced(mail(tool, result))))) }
 
     /// Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later.
     static func mail(_ tool: String, _ result: String) -> String {

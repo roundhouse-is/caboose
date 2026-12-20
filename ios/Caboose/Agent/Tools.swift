@@ -342,6 +342,7 @@ enum Tools {
             return r.text
         },
         ShopTool.tool,
+        ContactsRead.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
@@ -350,7 +351,7 @@ enum Tools {
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.
-    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool, calendar: Bool = true, calendarWrite: Bool = true) -> [Tool] {
+    static func offered(_ caps: Caps, _ level: (Tool) -> Permission, mail: Set<String> = [], temporary: Bool, calendar: Bool = true, calendarWrite: Bool = true, contacts: Bool = true) -> [Tool] {
         guard caps.tools else { return [] }
         return all.filter {
             level($0) != .off && caps.offers($0.name)
@@ -358,6 +359,7 @@ enum Tools {
                 && !(temporary && saved.contains($0.name))
                 && ($0.name != CalendarRead.name || calendar)
                 && ($0.name != EventPlan.name || calendarWrite)
+                && ($0.name != ContactsRead.name || contacts)
         }
     }
 

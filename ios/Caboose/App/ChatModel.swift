@@ -1037,7 +1037,7 @@ import SwiftData
     func offered(_ caps: Caps, _ id: String, another: Bool = false) async throws -> [Tool] {
         let others = caps.tools ? try await app.connections.offered(id).filter { app.settings.level($0) != .off } : []
         let cal = app.calendarOffer
-        return Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
+        return Tools.offered(caps, app.settings.level, mail: app.folders.tools, temporary: temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).filter { !another || !$0.plans } + (temporary ? [] : app.mem.tools) + others
     }
     /// As Live opens: makes a long chat shorter while somebody begins to speak, so that the voice does not have to wait for it.
     func prepare() {

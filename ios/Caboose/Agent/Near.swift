@@ -144,5 +144,5 @@ enum NearTool {
 
 extension Step {
     /// Whether it leaves a receipt below the answer. One that goes on after the answer does so also when nobody was asked.
-    var receipted: Bool { decision != nil || events != nil || tool == NearTool.name && state == .done && alarm != nil }
+    var receipted: Bool { decision != nil || events != nil || settings == true || tool == NearTool.name && state == .done && alarm != nil }
 }

@@ -248,6 +248,7 @@ private struct PlainReceipt: View {
         if step.state == .skipped { return "Skipped. \(step.label)" }
         if step.tool == SelfHelp.changeName { return SelfHelp.receipt(step.result) }
         // Why a script failed is for the model. The steps above the answer have it.
+        if step.state == .failed && step.settings == true { return step.result }
         if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
         let how = switch step.decision { case .always, nil: "always allowed"; case .auto: "auto mode"; default: "once" }
         if let events = step.events {

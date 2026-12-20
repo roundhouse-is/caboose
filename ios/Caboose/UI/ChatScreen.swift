@@ -315,7 +315,7 @@ struct ChatScreen: View {
     }
     private var ideas: [String] {
         let cal = app.calendarOffer
-        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write).map(\.name)
+        let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).map(\.name)
         return Starters.list(Starters.State(
             listLoaded: app.list != nil || app.unlisted,
             fromBackup: app.settings.fromBackup,
@@ -486,7 +486,7 @@ private struct Composer: View {
     private var thumb: CGFloat { type.isAccessibilitySize ? 80 : 64 }
     private func has(_ tool: String) -> Bool {
         let cal = app.calendarOffer
-        return Tools.offered(caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write).contains { $0.name == tool }
+        return Tools.offered(caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).contains { $0.name == tool }
     }
     /// What is made from the words in the box alone.
     private var alone: Bool { chat.mode == .image || chat.mode == .research }

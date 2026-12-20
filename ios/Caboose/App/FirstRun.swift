@@ -51,6 +51,7 @@ nonisolated enum PermissionTiming {
     static let mic = "To talk with Caboose, it needs the microphone."
     static let dictate = "To write down what you say, Caboose needs the microphone."
     static let calendar = "Caboose needs this to see your events. It reads them only when you or a scheduled run ask, and sends them to your server for the answer. It changes nothing."
+    static let contacts = "Caboose needs this to look up people you ask about. It reads contacts on this iPhone only when you ask, and sends only the matching entries to your server for the answer. It changes nothing."
     static func ownLineFirst(allowed: Bool) -> Bool { !allowed }
 }
 

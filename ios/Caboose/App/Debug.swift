@@ -1232,6 +1232,7 @@ enum Debug {
     }
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var contactsSeed: String? { env["CABOOSE_SEED_CONTACTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeSeed: String? { env["CABOOSE_SEED_PROBE"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeBusy: Bool { env["CABOOSE_SEED_PROBE"] == "running" }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
@@ -1762,6 +1763,43 @@ enum Debug {
     private nonisolated static func wellState() -> SelfHelpState {
         SelfHelpState(part: "search", title: "Web search", subject: "Kagi", status: "Working", tone: "green", why: "Last search 09:40.",
                       rows: ["Chosen: Kagi. Key: saved on this phone.", "Last search: today 09:40, it answered."], screen: "search", screenTitle: "Web search")
+    }
+
+    /// Seeds invented contacts tool states for screenshots (`CABOOSE_SEED_CONTACTS=ask|answer|refused`).
+    @MainActor
+    static func seedContacts(_ app: AppModel, router: Router) {
+        guard let mode = contactsSeed else { return }
+        let url = "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat = Chat(title: "Mom's birthday", system: "")
+        ctx.insert(chat)
+        func entry(_ i: Int, _ role: Turn.Role, _ text: String, steps: [Step] = []) {
+            let e = Entry(order: i, role: role, kind: .text, text: text)
+            if !steps.isEmpty { e.steps = steps }
+            ctx.insert(e); e.chat = chat
+        }
+        switch mode {
+        case "answer":
+            entry(0, .user, "When is mom's birthday?")
+            let result = "Found 1 contact for \"mom\":\n- Clara Lind (nickname: Mom)\n  Relations: mother\n  Birthday: 12 April 1962\n  Phone: +49 170 5550101 (mobile)\n\(ContactsRead.dataNote)"
+            let step = Step(id: "seed-contacts-1", tool: ContactsRead.name, arguments: #"{"query":"mom"}"#, state: .done, result: result, seconds: 0.14)
+            entry(1, .assistant, "Your mom's birthday is 12 April 1962.", steps: [step])
+        case "refused":
+            entry(0, .user, "Can you check my contacts for mom's birthday?")
+            let step = Step(id: "seed-contacts-2", tool: ContactsRead.name, arguments: #"{"query":"mom"}"#, state: .failed, result: ContactsRead.missing, seconds: 0.05, settings: true)
+            entry(1, .assistant, "I could not check your contacts because access is off.", steps: [step])
+        default:
+            entry(0, .user, "When is mom's birthday?")
+        }
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
+        if mode == "ask" { ContactsConsent.shared.showForDebug() }
     }
 
     /// Seeds invented page-reading states for screenshots (`CABOOSE_SEED_PAGES=readout|chart|novision`).

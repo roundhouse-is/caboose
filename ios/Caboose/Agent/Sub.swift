@@ -335,7 +335,7 @@ nonisolated enum PartTask {
 /// the app stands in one of the sets, and a test fails for one that does not. A tool of a connected service comes along when that service
 /// marks it as reading only.
 @MainActor enum PartTools {
-    static let open = ["web_search", "web_fetch", "memory_search", MemTools.search, "calendar_read", PastChats.name, MailTools.search, MailTools.read, SkillTool.name, CodeRun.name]
+    static let open = ["web_search", "web_fetch", "memory_search", MemTools.search, "calendar_read", ContactsRead.name, PastChats.name, MailTools.search, MailTools.read, SkillTool.name, CodeRun.name]
     /// The browser tools. The iPhone parts do not drive a page; the chat does.
     static let browse: [String] = ["browser_open", "browser_read", "browser_click", "browser_type"]
     /// They act, spend, ask, need the screen, or say something that is not kept: where the person is, or a code.
@@ -376,6 +376,7 @@ nonisolated struct PartReads {
         case "web_fetch", "browser_open": return "Reading \(host ?? "a web page")"
         case let n where Self.browser.contains(n): return "Using the page"
         case "calendar_read": return "Reading your calendar"
+        case ContactsRead.name: return "Reading your contacts"
         case PastChats.name: return "Looking in past chats"
         case "memory_search", MemTools.search: return "Searching memory"
         case let n where n == MailTools.search || n == MailTools.read || n == MailTools.draft || n == MailTools.send || n == MailTools.folder: return "Reading your mail"
@@ -392,6 +393,7 @@ nonisolated struct PartReads {
         case "web_search": if out.hasPrefix("The web search does not answer right now.") { refused = true } else { searched = true }
         case "web_fetch": pages += 1
         case "calendar_read": if !places.contains("your calendar") { places.append("your calendar") }
+        case ContactsRead.name: if !places.contains("your contacts") { places.append("your contacts") }
         case PastChats.name: if !places.contains("past chats") { places.append("past chats") }
         case "memory_search", MemTools.search: if !places.contains("memory") { places.append("memory") }
         case MailTools.read: mails += 1

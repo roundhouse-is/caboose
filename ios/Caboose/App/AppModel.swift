@@ -263,6 +263,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let phoneWrite = phoneRead || Phone.mayWriteEvents
         return (phoneRead || calendars.hasReadable(off: off), phoneWrite || calendars.hasWritable(off: off))
     }
+    var contactsOffer: Bool { ContactsRead.offered }
 
     var ready: Bool { settings.ready }
     /// The iPhone has some network. Without one nobody else can be reached either.
