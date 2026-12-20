@@ -154,7 +154,7 @@ i, em { font-style: normal; }
 .stage { --arch: var(--surface-2); position: relative; display: flex; justify-content: center; align-items: flex-end; isolation: isolate; overflow: hidden; padding-top: 4px; }
 .stage.red { --arch: var(--brand); }
 .stage::before { content: ""; position: absolute; z-index: -1; left: 50%; bottom: 0; width: min(100%, 460px); height: 84%; transform: translateX(-50%); border-radius: 230px 230px 0 0; background: var(--arch); }
-.phone { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 372px; height: 756px; margin-bottom: 28px; overflow: hidden; border: 8px solid #0c0c0a; border-radius: 38px; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.4; outline: 1px solid #57574e; outline-offset: -1px; }
+.phone { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 372px; height: 700px; margin-bottom: 28px; overflow: hidden; border: 8px solid #0c0c0a; border-radius: 38px; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.4; outline: 1px solid #57574e; outline-offset: -1px; }
 .phone svg { flex: none; display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; }
 .phone label { cursor: pointer; }
 .phone b { font-weight: 700; }
@@ -207,7 +207,7 @@ i, em { font-style: normal; }
 .item .ticked { background: var(--inv); border-color: var(--inv); color: var(--on-inv); }
 .item svg { width: 14px; height: 14px; }
 .doc + .composer { margin-top: 10px; }
-.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; padding: 0 4px 9px; border-top: 2px solid var(--text); font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; color: var(--text-3); background: var(--bg); }
+.tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; padding: 0 4px 9px; border-top: 2px solid var(--text); font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; text-align: center; color: var(--text-3); background: var(--bg); }
 .tabs > span { padding-top: 10px; }
 .tabs svg { margin: 0 auto 4px; }
 .tabs .on { color: var(--text); background: linear-gradient(var(--brand), var(--brand)) 50% 0 / 32px 4px no-repeat; }
@@ -215,8 +215,8 @@ i, em { font-style: normal; }
 .tabs .live i { display: grid; place-items: center; width: 40px; height: 46px; margin: -14px auto 4px; border-radius: 20px 20px 4px 4px; background: var(--brand); color: #fffbf2; outline: 3px solid var(--bg); }
 .tabs .live svg { margin: 0; }
 
-.hero .phone { height: 716px; }
-@media (max-width: 400px) { .phone { height: 768px; } .hero .phone { height: 728px; } }
+.hero .phone { height: 660px; }
+@media (max-width: 400px) { .phone { height: 712px; } .hero .phone { height: 672px; } }
 @media (max-width: 350px) { .phone { zoom: .84; } }
 
 /* Sheets and forms */

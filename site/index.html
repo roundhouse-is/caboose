@@ -56,6 +56,7 @@
   <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h12v12H8zM4 4h12v2M4 4v12h2"/></symbol>
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M5.5 9A8 8 0 0 1 20 11M18.5 15A8 8 0 0 1 4 13"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
 <header class="top">
@@ -100,7 +101,7 @@
   <div class="stage red" aria-hidden="true">
     <div class="phone">
       <div class="bar"><span>20:14</span></div>
-      <div class="head" data-s="1 3 4"><svg><use href="#i-menu"/></svg><h4 class="calm">Weekend</h4><svg><use href="#i-plus"/></svg><svg><use href="#i-gear"/></svg></div>
+      <div class="head" data-s="1 3 4"><svg><use href="#i-back"/></svg><h4 class="calm">Weekend</h4><svg><use href="#i-more"/></svg><svg><use href="#i-plus"/></svg></div>
       <div class="screen" data-s="1 3 4">
         <p class="me">Plan a weekend in Port Ellery</p>
         <div class="bot">
@@ -127,10 +128,9 @@
           </div>
         </div>
       </div>
-      <div class="composer" data-s="1 3 4"><svg><use href="#i-plus"/></svg><span>Message Caboose</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
-      <div class="tabs" data-s="1 3 4"><span class="on"><svg><use href="#i-chat"/></svg>Chat</span><span><svg><use href="#i-lib"/></svg>Library</span><span class="live"><i><svg><use href="#i-mic"/></svg></i>Live</span><span><svg><use href="#i-clock"/></svg>Timetable</span><span><svg><use href="#i-tool"/></svg>Tools</span></div>
+      <div class="composer" data-s="1 3 4"><svg><use href="#i-plus"/></svg><span>Message</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
 
-      <div class="head" data-s="2"><label for="ask3"><svg><use href="#i-back"/></svg></label><h4 class="calm">Document</h4><svg><use href="#i-share"/></svg></div>
+      <div class="head" data-s="2"><label for="ask3"><svg><use href="#i-back"/></svg></label><h4 class="calm">Document</h4><svg><use href="#i-share"/></svg><svg><use href="#i-more"/></svg></div>
       <div class="screen doc" data-s="2">
         <p class="doc-name">Weekend in Port Ellery</p>
         <p>Two days on foot, with a boat trip on Sunday.</p>
@@ -158,7 +158,7 @@
   <fieldset class="steps four">
     <legend class="vh">Steps of connecting a service</legend>
     <ol>
-      <li><input class="r1" type="radio" name="tools" id="tools1" aria-labelledby="tools1t" aria-describedby="tools1d" checked><label for="tools1"><b id="tools1t">Add it</b><span id="tools1d">Two are suggested, alphaXiv and Readwise. For another one, paste the address from its website, where it is called MCP.</span></label></li>
+      <li><input class="r1" type="radio" name="tools" id="tools1" aria-labelledby="tools1t" aria-describedby="tools1d" checked><label for="tools1"><b id="tools1t">Add it</b><span id="tools1d">Open Tools in Settings. Two services are suggested, alphaXiv and Readwise. For another one, paste the address from its website, where it is called MCP.</span></label></li>
       <li><input class="r2" type="radio" name="tools" id="tools2" aria-labelledby="tools2t" aria-describedby="tools2d"><label for="tools2"><b id="tools2t">Sign in</b><span id="tools2d">On the service's own page. Caboose never sees your password, and the sign-in it gets back stays on your phone.</span></label></li>
       <li><input class="r3" type="radio" name="tools" id="tools3" aria-labelledby="tools3t" aria-describedby="tools3d"><label for="tools3"><b id="tools3t">Ask</b><span id="tools3d">Renew a library book, say. Every new tool asks before it runs, until you decide otherwise.</span></label></li>
       <li><input class="r4" type="radio" name="tools" id="tools4" aria-labelledby="tools4t" aria-describedby="tools4d"><label for="tools4"><b id="tools4t">Done</b><span id="tools4d">Your phone called the library directly. The step shows what was sent and what came back.</span></label></li>
@@ -168,7 +168,7 @@
     <div class="phone">
       <div class="bar"><span data-s="1 2">17:31</span><span data-s="3 4">17:33</span></div>
 
-      <div class="head" data-s="1"><svg><use href="#i-back"/></svg><h4>Add a service</h4></div>
+      <div class="head" data-s="1"><svg><use href="#i-back"/></svg><h4 class="calm">Add a service</h4></div>
       <div class="screen form" data-s="1">
         <p class="soft">A service gives Caboose more tools, such as your notes or research papers.</p>
         <p class="stencil">Suggested</p>
@@ -192,7 +192,7 @@
         <span class="site-no">Cancel</span>
       </div>
 
-      <div class="head" data-s="3 4"><svg><use href="#i-menu"/></svg><h4 class="calm">Renewal</h4><svg><use href="#i-plus"/></svg><svg><use href="#i-gear"/></svg></div>
+      <div class="head" data-s="3 4"><svg><use href="#i-back"/></svg><h4 class="calm">Renewal</h4><svg><use href="#i-more"/></svg><svg><use href="#i-plus"/></svg></div>
       <div class="screen" data-s="3 4">
         <p class="me">I need longer with The Long Tide. Can you renew it?</p>
         <div class="bot" data-s="3">
@@ -214,8 +214,7 @@
           </div>
         </div>
       </div>
-      <div class="composer" data-s="3 4"><svg><use href="#i-plus"/></svg><span>Message Caboose</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
-      <div class="tabs" data-s="3 4"><span class="on"><svg><use href="#i-chat"/></svg>Chat</span><span><svg><use href="#i-lib"/></svg>Library</span><span class="live"><i><svg><use href="#i-mic"/></svg></i>Live</span><span><svg><use href="#i-clock"/></svg>Timetable</span><span><svg><use href="#i-tool"/></svg>Tools</span></div>
+      <div class="composer" data-s="3 4"><svg><use href="#i-plus"/></svg><span>Message</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
     </div>
   </div>
  </div>
@@ -286,7 +285,7 @@
   <div class="stage">
     <div class="phone">
       <div class="bar" aria-hidden="true"><span>11:05</span></div>
-      <div class="head" aria-hidden="true"><svg><use href="#i-menu"/></svg><h4 class="calm">Selfie</h4><svg><use href="#i-plus"/></svg><svg><use href="#i-gear"/></svg></div>
+      <div class="head" aria-hidden="true"><svg><use href="#i-back"/></svg><h4 class="calm">Selfie</h4><svg><use href="#i-more"/></svg><svg><use href="#i-plus"/></svg></div>
       <div class="screen">
         <p class="me" aria-hidden="true" data-s="1">A red caboose with yellow handrails in a train yard, flat poster style</p>
         <p class="me" aria-hidden="true" data-s="2">make it night, with snow falling</p>
@@ -303,7 +302,7 @@
       <div class="start" aria-hidden="true" data-s="1"><img src="/assets/img/caboose-day.webp" width="40" height="40" loading="lazy" alt=""><span>Change this image</span><svg><use href="#i-close"/></svg></div>
       <p class="pick" aria-hidden="true" data-s="1">Makes a picture of your words<svg><use href="#i-close"/></svg></p>
       <label class="composer draft" for="draw2" aria-hidden="true" data-s="1"><svg><use href="#i-plus"/></svg><span>make it night, with snow falling</span><i class="tap"><svg><use href="#i-send"/></svg></i></label>
-      <div class="composer" aria-hidden="true" data-s="2"><svg><use href="#i-plus"/></svg><span>Message Caboose</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
+      <div class="composer" aria-hidden="true" data-s="2"><svg><use href="#i-plus"/></svg><span>Message</span><svg><use href="#i-mic"/></svg><svg><use href="#i-wave"/></svg></div>
     </div>
   </div>
   <p class="real"><strong>Both pictures are real.</strong> Caboose made them from these words, through its owner's server. That server draws a change from a new description, so small details moved. A server that can edit changes the picture itself.</p>
@@ -335,7 +334,7 @@
       </picture>
       <picture data-s="2">
         <source srcset="/assets/img/paper-bill-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
-        <img src="/assets/img/paper-bill-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The card of a bill: Pay Painters of Port Ellery, 240 euros, due 4 January, with the account number and the reference from the code on the bill. Under it the button Open in my bank app and the words Only you can send it.">
+        <img src="/assets/img/paper-bill-light.webp" width="800" height="1800" loading="lazy" decoding="async" alt="The card of a bill: Pay Muster Praxis GmbH, 1.00 euro, with the account number DE89 3704 0044 0532 0130 00 and reference TEST 4711 from the QR code. Under it the button Open in my bank app, the words Only you can send it, and Kept in your bills with Undo and Not a bill.">
       </picture>
       <picture data-s="3">
         <source srcset="/assets/img/paper-folder-dark.webp" media="(prefers-color-scheme: dark)" width="800" height="1800">
@@ -378,13 +377,13 @@
           <div class="found">
             <p class="field">electricity bill</p>
             <p class="stencil">Similar</p>
-            <p class="soft">Nothing has these words. This comes closest.</p>
-            <p class="paper"><svg><use href="#i-doc"/></svg><span><b>Stromabschlag.pdf</b>Flat papers</span></p>
+            <p class="soft">Searched chats, folders, files and memory.</p>
+            <p class="paper"><svg><use href="#i-doc"/></svg><span><b>Stromabschlag.pdf</b>Files</span></p>
           </div>
         </div>
         <div>
           <h3>Find it again</h3>
-          <p>Search your chats, documents and files in one place. If your server has a model that compares meanings, Caboose also finds what uses other words, or another language.</p>
+          <p>Search chats, folders, files and memory on Chats. If your server has a model that compares meanings, Caboose also finds what uses other words, or another language.</p>
         </div>
       </li>
     </ul>
