@@ -97,7 +97,7 @@ Without a decision model, row 2 needs both a place and a month or day in the lin
 | Step | Shows | Asks | Filled in without asking |
 |---|---|---|---|
 | 1. The line | As today, with **A trip** under the examples beside **Your health** and **Your shopping** | The line | The kind, when it is found from the line |
-| 2. Where to look | Each mailbox, off until turned on. **Your calendar**, off until turned on, shown only when a calendar can be read. **Photos and files** | The switches. With one mailbox the button names it: **Look in Posteo** | Nothing is read before a switch is on |
+| 2. Where to look | Each mailbox, off until turned on. The switch **Read your calendar for the trip's days**, off until turned on, with the note "Caboose reads only events inside the trip's days, on this phone.", shown only when a calendar can be read. **Photos and files** | The switches. With one mailbox the button names it: **Look in Posteo**. Otherwise the last button is **Find my bookings**, or **Make the folder** when no mailbox is on. Step 3 shows it only once a place is typed | Nothing is read before a switch is on |
 | 2a. Where to? | Only when the line names no place | One field, "Where are you going?", and **Not sure yet** | Proposed: a town from the calendar in the coming 12 months that has an event of more than one day away from home. Only when the calendar is on |
 | The look | The folder opens at once and reads, as for any folder | | The window and the words, see [The mail search](#the-mail-search) |
 | 3. Your trip | A card on top of the page after the first look, only when a part is still open | Only the open parts: **When?** with a day range picker and **Not sure yet** | Each part shows its source, see below |
@@ -247,7 +247,7 @@ flowchart LR
 | Action | Asks |
 |---|---|
 | Reading a mailbox for the folder | Each mailbox is off until turned on on step 2, as for every folder ([Reading mail for a folder](mail-reading.md)) |
-| Reading the calendar for the frame | **Your calendar** on step 2, off until turned on. On the phone the system permission comes on that tap, the first time |
+| Reading the calendar for the frame | the calendar switch on step 2, off until turned on. On the phone the system permission comes on that tap, the first time |
 | The kind, the frame, a new stop, the frame following a booking | No: changes to Caboose's own page, each with a receipt and **Undo** |
 | Calendar holds, **Add the trip to your calendar** | The calendar's own ask, as today |
 | Plan the way there | As in [Plan the trip](plan-the-trip.md#the-answer-to-the-owner): searching asks nothing, holds and sending ask |
@@ -296,7 +296,7 @@ Each slice is whole on its own: its shared cases first, seen failing, then the c
 
 | Part | Rule |
 |---|---|
-| Steps | Step 1 with **A trip**; step 2 with **Your calendar** off until turned on (the system permission on that tap); step 2a only without a place; no **How far back** |
+| Steps | Step 1 with **A trip**; step 2 with the calendar switch off until turned on (the system permission on that tap); step 2a only without a place; no **How far back** |
 | The card | After the first look, only for open parts, with **Not sure yet** and the card's one return |
 | Calendar | Read only inside the frame and only with the switch on |
 | UI test | Both phones: the owner's line, step 2, gather against a stand-in mail server, no card; "Trip", step 2a, the card asks When |
