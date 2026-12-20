@@ -83,3 +83,4 @@ Entries from December 2026.
 - [The look of terms and talking with them](20-terms-look.md)
 - [Restaurant and cafe menus](20-menus.md)
 - [Paired desktop worker](20-desktop-worker.md)
+- [One omni model](20-omni-model.md)

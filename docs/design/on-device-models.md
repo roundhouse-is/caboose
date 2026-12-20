@@ -16,6 +16,8 @@ Hearing and speaking are not on this page. They have another answer, because And
 
 **Not worth it yet for chat, offline answers, compaction or tool choice. One narrow job deserves a spike: checking on the phone whether an incoming message looks private, before its text goes to the gateway.** It ships only if the spike in section 8 passes.
 
+**20 December 2026 update:** The 12 December verdict still holds for full agentic chat, compaction, and tool choice. What changed is that a single 2B omni model (`LFM3-Omni-2B` on `llama.cpp`) now handles text, photos, hearing, and 24 kHz speech in one runtime (about 1.4 to 1.6 GB). That reopens an offline voice, vision, and light-chat fallback, evaluated first on the user's own server and only conditionally on the phone: see [One omni model](omni-model.md).
+
 | Job | Verdict | Deciding reason |
 |---|---|---|
 | Tool choice (the [sensor](../architecture/model-routing.md)) | No | The message goes to the gateway anyway, so nothing stays private. The gateway's decision models answered in about 50 and 130 ms (section 5), so there is little time to win. |
@@ -179,6 +181,7 @@ The switch promises that private messages stay, so a check that cannot run holds
 | The wrong-output reports above are closed and a run on the phone is clean | Gemma-class models on the GPU |
 | People still want an answer while offline, now that messages wait in a queue | A read-only offline chat, with no tools, labelled as the small model |
 | A gateway without a decision model becomes common | Tool choice on the phone, sharing the message checker's runtime |
+| A single 2B omni model (such as `LFM3-Omni-2B` on `llama.cpp`) passes tool, vision, and German/English speech checks on the user's server and fits the test phone's speed and memory limits | Offline voice, vision, and light chat in one model (possibly replacing Parakeet and system TTS), evaluated in [One omni model](omni-model.md). Still not a replacement for a server model on heavy tool or reasoning chats. |
 
 ## 8. Spike plan
 
