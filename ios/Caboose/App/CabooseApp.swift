@@ -437,6 +437,7 @@ struct CabooseApp: App {
         if Store.shut { RunWake.ask(.now + BackupPlan.hour); BackupPhone.ask(.now + BackupPlan.hour); exit(0) }
         Store.sweep(); BackupFolder.clear(); Keyboard.watch()
         if UserDefaults.standard.object(forKey: "settings") == nil { Keychain.clear() }
+        AppChrome.solidBars()
         #if DEBUG
         if Debug.fresh { Debug.reset() }
         #endif

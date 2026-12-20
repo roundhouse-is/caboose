@@ -243,8 +243,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
             try {
                 f.found = Rh(ModelServer("", sv.api, key = f.key)).look().also { if (it is Checked.Refused || it is Checked.NoPlan) f.key = "" }
                 if (f.list?.let { ModelProbe.needed(sv.auto.ifEmpty { s.named(ModelJob.Chat) }, was, it) } == true) {
-                    val m = f.probe(s, UUID.randomUUID().toString().take(8))
-                    if (m != null) f.chat = m else f.test = "None of the models answered."
+                    f.probe(s, UUID.randomUUID().toString().take(8))?.let { f.chat = it }
                 }
             } finally { f.busy = false }
         }
@@ -281,7 +280,7 @@ fun ColumnScope.PlanKey(app: AppVm, sv: Service, onDone: (String) -> Unit) {
             Checked.NoPlan -> ServerLogic.Card(LampTone.Red, "This key has no ${sv.name} plan", "Make the key in the workspace that has the plan, then paste it.")
             Checked.NoAnswer, Checked.NoName -> ServerLogic.Card(LampTone.Red, "Cannot reach ${sv.name}", "Check the connection, then try again.")
             is Checked.Listed -> c.list.models.count { m -> ModelJob.entries.any { it.kind == m.modality } }.let { n -> ServerLogic.Card(LampTone.Green, "The key works", if (n == 1) "It opens 1 model." else "It opens $n models.") }
-            else -> ServerLogic.card(c)
+            else -> serverCard(f) ?: ServerLogic.card(c)
         })
     }
     if (f.list != null) {

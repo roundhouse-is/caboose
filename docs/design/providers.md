@@ -121,7 +121,7 @@ Opened from a job's page, the form asks about that job only. If the server does 
 | Check result | Text |
 |---|---|
 | Full list | "Connected, 9 models" / "Lists: chat, images, decisions." / "Does not list: speech to text, text to speech." |
-| Names only | "Connected, 3 models" / "This server gives names but not what each model does. Pick a model for each job you want it to do." |
+| Names only | "Connected, 3 models" / "Chats use {model}." Other jobs stay hidden: "Your server does not say which model makes pictures or speaks. Name one in Settings, Server, if it has one." |
 | No list (404 or 405) | "It answers, but has no model list" / "Type the model names yourself." |
 | Empty list | "Connected, no models" / "Add a model on the server, then check again." |
 | Key refused | "The server refused this key" |

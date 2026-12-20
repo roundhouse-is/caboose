@@ -45,6 +45,9 @@ struct ConnectView: View {
     @State private var guessed = false
     @State private var busy = false
     @State private var probing = false
+    @State private var probeLine = ""
+    @State private var probeCard: ModelProbe.Card?
+    @State private var probeFailed = false
     @State private var problem: String?
     @State private var nothing = false
     @State private var help = false
@@ -68,15 +71,20 @@ struct ConnectView: View {
                 GoesToServer()
             }
             VStack(alignment: .leading, spacing: 6) {
-                Stencil(roundhouse ? "Your key" : "Key, if it needs one", Ink.soft)
+                Stencil(roundhouse ? "Your key" : "Key", Ink.soft)
                 SecureField("", text: $key, prompt: Text(roundhouse ? "rh_…" : "No key").foregroundStyle(Ink.faint)).submitLabel(.go).onSubmit(check).focused($field, equals: 1).entry(field == 1).accessibilityLabel("Key")
+                if !roundhouse { Text("Only if the server asks for one").voice(.small, Ink.soft) }
             }
-            if let twin { KnownServer(server: twin) } else if let found { CheckCard(found: found, guessed: guessed, adds: goal.adds) }
-            if probing { NoteCard(color: Ink.amber, title: "Trying each model", line: "One short word to each, to see which one chats.") }
+            if let twin { KnownServer(server: twin) } else if let found, list?.kinds != false { CheckCard(found: found, guessed: guessed, adds: goal.adds) }
+            if probing { let c = ModelProbe.runningCard(probeLine); NoteCard(color: Ink.amber, title: c.title, line: c.line) }
+            else if let probeCard { NoteCard(color: probeCard.tone == "green" ? Ink.green : Ink.red, title: probeCard.title, line: probeCard.line) }
+            else if probeFailed { NoteCard(color: Ink.red, title: "No model answered", line: (list?.models.count ?? 0) == 1 ? "The model \(list?.models.first?.id ?? "") did not answer. Check that the server runs it, then try again." : "None of the \(list?.models.count ?? 0) models answered. Check that the server runs a chat model, then try again.") }
+            if probeFailed && !probing { Button("Try again") { check() }.buttonStyle(OutlineButton()) }
             if let found, [.noAnswer, .shut].contains(found), guessed { Button("Use http instead") { address = at.replacingOccurrences(of: "https://", with: "http://"); check() }.buttonStyle(OutlineButton()) }
-            if asksModel, !probing, (list?.kinds != false || chatModel.isEmpty) { model }
+            if asksModel, !probing, probeCard == nil, !probeFailed, (list == nil || (list?.kinds == true && chatModel.isEmpty)) { model }
             if let problem { Text(problem).voice(.small, Ink.redText) }
-            Button(help ? "Fewer details" : FirstRunChoices.connectHelp) { help.toggle() }.buttonStyle(WordButton(color: Ink.text))
+            Button(help ? "Fewer details" : FirstRunChoices.connectHelp) { help.toggle() }
+                .buttonStyle(FixedWordButton())
             if help {
                 Text(roundhouse ? FirstRunChoices.roundhouseHelp : FirstRunChoices.addressHelp).voice(.small, Ink.soft)
             }
@@ -85,7 +93,8 @@ struct ConnectView: View {
             }
         } foot: {
             Group {
-                if answers { Button(busy ? "Testing" : "Continue", action: keep).disabled(busy || twin != nil || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
+                if probeFailed && !busy { EmptyView() }
+                else if answers { Button(busy ? "Testing" : "Continue", action: keep).disabled(busy || twin != nil || (asksModel && chatModel.trimmingCharacters(in: .whitespaces).isEmpty)) }
                 else { Button(busy ? "Checking" : "Connect", action: check).disabled(busy || address.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
             .buttonStyle(MainButton())
@@ -133,10 +142,11 @@ struct ConnectView: View {
             let r = await Server(url: a.url, key: k).look()
             found = r; checkedKey = k
             if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: a.url, r)) {
-                probing = true
-                let m = await ModelProbe.first(server: Server(url: a.url, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l))
+                probing = true; probeLine = ""; probeCard = nil; probeFailed = false
+                let run = await ModelProbe.first(server: Server(url: a.url, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { m, n, c in probeLine = ModelProbe.progress(m, n, c) }
                 probing = false; busy = false
-                if let m { chatModel = m; if autoConnect { keep() } } else { problem = "None of the models answered." }
+                if let m = run.kept { chatModel = m; probeCard = ModelProbe.rule(models: l.models.map { ModelProbe.Model(id: $0.id, text: $0.kind == Job.chat.kind) }, chat: m, outcomes: [:]).card }
+                else { probeFailed = true }
                 return
             }
             busy = false

@@ -118,6 +118,12 @@ fun ColumnScope.ModelsSettings(app: AppVm, onServer: (String) -> Unit) {
             if (job == ModelJob.Second) Text("Asked when you tap Ask another model.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Research) Text("Used for research runs.", style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp))
             if (job == ModelJob.Chat) ModelCheckRow(app, s, lists, use)
+            if (job == ModelJob.Chat && lists[s.main.id]?.state == ListState.Names) {
+                Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Your server does not say which model makes pictures or speaks. Name one if it has one.", style = T.small, color = C.text2)
+                    TextAction("Name a model") { picking = ModelJob.Images }
+                }
+            }
             if (job == ModelJob.Chat) remember(s, lists) { Router.photos(s) }?.let { Text(it, style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) }
             if (job == ModelJob.Chat) remember(s, lists) { HomeWords.tight(s, lists) }?.let { SelectionContainer { Text(HomeWords.room(it), style = T.small, color = C.text2, modifier = Modifier.padding(bottom = 10.dp)) } }
             if (job == ModelJob.Chat) Spare.asked(s, lists).forEach { (sv, ok) -> SwitchRow("Ask ${sv.name} while your computer is away", ok, "Your chat then goes there.") { on -> app.prefs.update { Spare.set(it, sv, on, lists) } } }
@@ -173,7 +179,7 @@ private fun ModelCheckRow(app: AppVm, s: Settings, lists: Map<String, SavedList>
     var why by remember(model, sv.id) { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Sends a few small requests to your server for this model. It costs a few tokens.", style = T.small, color = C.text2)
-        OutlineButton(if (busy) "Checking" else "Check what this model can do", Modifier.fillMaxWidth(), enabled = !busy) {
+        OutlineButton(if (busy) "Checking" else "Check this model", Modifier.fillMaxWidth(), enabled = !busy) {
             why = ""
             busy = true
             scope.launch {

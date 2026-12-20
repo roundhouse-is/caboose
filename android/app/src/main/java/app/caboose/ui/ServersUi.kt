@@ -84,6 +84,9 @@ class ServerForm(was: ModelServer?) {
     /** The model for chats, when the server does not list the one in use. */
     var chat by mutableStateOf("")
     var test by mutableStateOf<String?>(null)
+    var probeCard by mutableStateOf<ServerLogic.Card?>(null)
+    var probeRefused by mutableStateOf(false)
+    var probeNone by mutableStateOf(false)
     /** What a test of a typed name is doing or said, by job. */
     val trying = mutableStateMapOf<ModelJob, String>()
     val picks = mutableStateMapOf<ModelJob, String>()
@@ -92,7 +95,7 @@ class ServerForm(was: ModelServer?) {
     /** Where the server has its endpoints, when the check found that they differ from the usual ones. */
     val foundPaths: Map<String, String> get() = (found as? Checked.Listed)?.paths.orEmpty()
     val list: SavedList? get() = when (val f = found) { is Checked.Listed -> f.list; Checked.NoList -> SavedList(state = ListState.None); Checked.Empty -> SavedList(); else -> null }
-    fun edited() { found = null; program = null; twin = ""; saved = false; chat = ""; test = null; trying.clear(); picks.clear(); paths.clear() }
+    fun edited() { found = null; program = null; twin = ""; saved = false; chat = ""; test = null; probeCard = null; probeRefused = false; probeNone = false; trying.clear(); picks.clear(); paths.clear() }
 
     /** Looks at the typed address. Nothing is saved. */
     suspend fun check(s: Settings, id: String?, savedKey: String = "") {
@@ -123,6 +126,24 @@ class ServerForms {
     fun close(id: String) { open.remove(id) }
 }
 
+/** The card for what the check found, including the probe of a names-only server. */
+fun serverCard(f: ServerForm): ServerLogic.Card? {
+    val c = f.found ?: return null
+    f.probeCard?.let { return it }
+    if (c is Checked.Listed && c.list.state == ListState.Names) {
+        if (f.probeRefused) return ServerLogic.Card(LampTone.Red, "The server refused this key")
+        if (f.probeNone) return ServerLogic.noAnswer(c.list.models.size, c.list.models.firstOrNull()?.id.orEmpty())
+    }
+    return ServerLogic.card(c, f.guessed, f.chat)
+}
+
+/** The card for what a check found, and Try again under it when no model of a names-only server answered. Nothing else competes with it. */
+@Composable
+internal fun ProbeOutcome(f: ServerForm, card: ServerLogic.Card, onTryAgain: () -> Unit) {
+    CheckCard(card)
+    if (f.list?.state == ListState.Names && !f.busy && (f.probeNone || f.probeRefused)) OutlineButton("Try again", Modifier.fillMaxWidth(), onClick = onTryAgain)
+}
+
 /** The result of a check, said politely when it arrives. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -148,13 +169,14 @@ fun CheckCard(c: ServerLogic.Card) {
 private fun Login(f: ServerForm, keyHint: String, onHttp: () -> Unit, onOpen: (String) -> Unit) {
     Stencil("Address", C.text2)
     Field(f.url, "http://studio.example.net:8080", mono = true, label = "Address") { f.url = it; f.edited() }
-    Stencil("Key, if it needs one", C.text2)
+    Stencil("Key", C.text2)
     Field(f.key, keyHint, secret = true, mono = true, label = "Key. $keyHint") { f.key = it; f.edited() }
+    Text("Only if the server asks for one", style = T.small, color = C.text2)
     if (f.twin.isNotEmpty()) {
         CheckCard(ServerLogic.Card(LampTone.Amber, "You already have this server"))
         TextAction("Open") { onOpen(f.twin) }
     }
-    f.found?.let { CheckCard(ServerLogic.card(it, f.guessed)) }
+    serverCard(f)?.let { CheckCard(it) }
     if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth(), onClick = onHttp)
 }
 
@@ -222,7 +244,7 @@ fun AppVm.learned(id: String, url: String, list: SavedList) {
 
 @Composable
 internal fun ServerPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(C.bg)) {
-    ScreenBar(title, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
+    ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
@@ -251,7 +273,7 @@ fun AddServerScreen(app: AppVm, page: String, onBack: () -> Unit, onOpen: (Strin
             ChoiceCard("Sign in with OpenRouter", "Many models with one account. You pay for what you use.") { onOpen(SERVICE_PAGE + Service.OpenRouter.id) }
             ChoiceCard(CONTINUE, PLAN_ROW) { onOpen(chatGptPage()) }
             ChoiceCard("Use another AI plan", "Mammouth, OpenCode Go and others.") { onOpen(SERVICE_PAGE + PLANS) }
-            Display("Or type an address", 24, modifier = Modifier.padding(top = 8.dp))
+            Display("Or type an address", 24, modifier = Modifier.padding(top = 8.dp), caps = false)
         }
         Login(f, "No key", onHttp = { f.url = Address.http(f.at); check() }, onOpen = { app.forms.close(page); onOpen(it) })
         val l = f.list
@@ -555,7 +577,7 @@ private fun RemoveSheet(app: AppVm, s: Settings, sv: ModelServer, lists: Map<Str
     val moves = remember(s, lists) { ServerLogic.moves(s, sv.id, lists) }
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Display("Remove ${sv.name}?", 28)
+            Display("Remove ${sv.name}?", 28, caps = false)
             Text(if (sv.login.isNotEmpty()) SIGN_OUT else if (sv.key.isEmpty()) "Your chats stay." else "Its key is deleted from this phone. Your chats stay." + (sv.service?.let { " ${it.name} still knows the key until you delete it there." } ?: ""), style = T.body, color = C.text2)
             if (moves.isNotEmpty()) {
                 Stencil("Its jobs", C.text2)
@@ -607,6 +629,6 @@ fun ValueRow(label: String, value: String, modifier: Modifier = Modifier, under:
 @Composable
 private fun Value(value: String, under: String, side: Alignment.Horizontal) = Column(horizontalAlignment = side) {
     val align = if (side == Alignment.End) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start
-    Text(value, style = T.monoB, color = C.text2, textAlign = align)
+    Text(value, style = T.bold, color = C.text2, textAlign = align)
     if (under.isNotBlank()) Text(under, style = T.small, color = C.text2, textAlign = align)
 }

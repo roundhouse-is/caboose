@@ -76,3 +76,4 @@ Entries from December 2026.
 - [One search and one home on both phones](20-ux-shell-slice-18.md)
 - [Settings with Tools folded in, on both phones](20-ux-shell-slice-17.md)
 - [Many folders on Chats, both phones](20-ux-shell-slice-19.md)
+- [A server that lists only model names picks the chat model](20-ux-shell-slice-12.md)

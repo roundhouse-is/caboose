@@ -53,11 +53,34 @@ final class FirstRunTests: ScreenTest {
         other("Type an address", until: app.textFields["Server address"])
         write(server.url, into: app.textFields["Server address"])
         app.buttons["Connect"].tap()
-        seen("Connected to 127.0.0.1.")
+        seen("Connected, 2 models")
+        seen("Chats now use second.")
         XCTAssertEqual(server.chats.count, 2)
         XCTAssertTrue(server.chats.allSatisfy { $0.body.contains(#""content":"OK""#) })
+        tap("Continue")
+        seen("Connected to 127.0.0.1.")
         tap("What works")
         seen("Model: second")
+    }
+
+    /// A names-only list says which model chats before the chat opens, with no job to pick.
+    func testNamesOnlyServerSaysWhichModelChats() {
+        server.models(#"{"data":[{"id":"first"},{"id":"second"}]}"#)
+        server.on("/v1/chat/completions") { r in
+            r.body.contains(#""model":"first""#) ? .json(400, #"{"error":{"message":"no chat"}}"#) : .words("It answers.")
+        }
+        app.launch()
+        getStarted()
+        other("Type an address", until: app.textFields["Server address"])
+        write(server.url, into: app.textFields["Server address"])
+        app.buttons["Connect"].tap()
+        seen("Chats now use second.")
+        XCTAssertFalse(button("Pick a model").exists)
+        tap("Continue")
+        seen("What are we working on?")
+        tap("What works")
+        seen("Your server does not say which model does this. Name one in Settings, Server, if it has one.")
+        tap("Done")
     }
 
     /// The welcome offers the backup before the server, as it did before.

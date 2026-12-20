@@ -1,0 +1,271 @@
+{
+  "cases": [
+    {
+      "id": "names_with_text_hints",
+      "models": [
+        {
+          "id": "b",
+          "text": true
+        },
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "c",
+          "text": true
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "b": "error",
+        "c": "ok"
+      },
+      "expect": {
+        "order": [
+          "b",
+          "c"
+        ],
+        "kept": "c",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 3 models",
+          "line": "Chats now use c."
+        }
+      }
+    },
+    {
+      "id": "names_without_hints",
+      "models": [
+        {
+          "id": "b",
+          "text": false
+        },
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "c",
+          "text": false
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "b": "error",
+        "a": "ok"
+      },
+      "expect": {
+        "order": [
+          "b",
+          "a"
+        ],
+        "kept": "a",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 3 models",
+          "line": "Chats now use a."
+        }
+      }
+    },
+    {
+      "id": "auto_listed",
+      "models": [
+        {
+          "id": "auto",
+          "text": false
+        },
+        {
+          "id": "x",
+          "text": false
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "auto": "ok"
+      },
+      "expect": {
+        "order": [
+          "auto"
+        ],
+        "kept": "auto",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 2 models",
+          "line": "Chats now use auto."
+        }
+      }
+    },
+    {
+      "id": "first_refuses_then_second_answers",
+      "models": [
+        {
+          "id": "m1",
+          "text": true
+        },
+        {
+          "id": "m2",
+          "text": true
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "m1": "refuse",
+        "m2": "ok"
+      },
+      "expect": {
+        "order": [
+          "m1",
+          "m2"
+        ],
+        "kept": "m2",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 2 models",
+          "line": "Chats now use m2."
+        }
+      }
+    },
+    {
+      "id": "none_answers_many",
+      "models": [
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "b",
+          "text": false
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "a": "error",
+        "b": "refuse"
+      },
+      "expect": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "kept": null,
+        "card": {
+          "tone": "red",
+          "title": "No model answered",
+          "line": "None of the 2 models answered. Check that the server runs a chat model, then try again."
+        }
+      }
+    },
+    {
+      "id": "one_model",
+      "models": [
+        {
+          "id": "solo",
+          "text": true
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "solo": "error"
+      },
+      "expect": {
+        "order": [
+          "solo"
+        ],
+        "kept": null,
+        "card": {
+          "tone": "red",
+          "title": "No model answered",
+          "line": "The model solo did not answer. Check that the server runs it, then try again."
+        }
+      }
+    },
+    {
+      "id": "key_refused_midway",
+      "models": [
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "b",
+          "text": false
+        },
+        {
+          "id": "c",
+          "text": false
+        }
+      ],
+      "chatModel": "",
+      "outcomes": {
+        "a": "error",
+        "b": "key_refused",
+        "c": "ok"
+      },
+      "expect": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "kept": null,
+        "card": {
+          "tone": "red",
+          "title": "The server refused this key",
+          "line": ""
+        }
+      }
+    },
+    {
+      "id": "chat_model_already_set",
+      "models": [
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "b",
+          "text": false
+        }
+      ],
+      "chatModel": "a",
+      "outcomes": {},
+      "expect": {
+        "order": [],
+        "kept": "a",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 2 models",
+          "line": "Chats now use a."
+        }
+      }
+    },
+    {
+      "id": "chat_model_left_list",
+      "models": [
+        {
+          "id": "a",
+          "text": false
+        },
+        {
+          "id": "b",
+          "text": false
+        }
+      ],
+      "chatModel": "old",
+      "outcomes": {
+        "a": "ok"
+      },
+      "expect": {
+        "order": [
+          "a"
+        ],
+        "kept": "a",
+        "card": {
+          "tone": "green",
+          "title": "Connected, 2 models",
+          "line": "Chats now use a."
+        }
+      }
+    }
+  ]
+}

@@ -73,7 +73,7 @@ import Testing
         #expect(!ModelProbe.needed(list: list, asksChat: false))
         #expect(!ModelProbe.needed(list: ModelList(models: list.models, kinds: true, url: s.url), asksChat: true))
         let found = await ModelProbe.first(server: Server(url: s.url, key: "k", roundhouse: false, list: list), models: ModelProbe.candidates(list))
-        #expect(found == "second" && s.chats.count == 2)
+        #expect(found.kept == "second" && s.chats.count == 2)
         let contents = s.chats.compactMap { JSON.parse($0.body)?["messages"]?.items?.first?["content"]?.text }
         #expect(contents == ["OK", "OK"])
     }
@@ -106,4 +106,24 @@ import Testing
         let a = try fresh()
         #expect(!a.settings.connectedLine)
     }
+    @Test func theModelProbeFollowsTheSharedCases() throws {
+        final class Here {}
+        struct Doc: Decodable {
+            struct Card: Decodable { let tone: String; let title: String; let line: String }
+            struct Expect: Decodable { let order: [String]; let kept: String?; let card: Card }
+            struct Case: Decodable { let id: String; let models: [ModelProbe.Model]; let chatModel: String; let outcomes: [String: String]; let expect: Expect }
+            let cases: [Case]
+        }
+        let url = try #require(Bundle(for: Here.self).url(forResource: "model-probe", withExtension: "json"))
+        let doc = try JSONDecoder().decode(Doc.self, from: Data(contentsOf: url))
+        for c in doc.cases {
+            let r = ModelProbe.rule(models: c.models, chat: c.chatModel, outcomes: c.outcomes)
+            #expect(r.order == c.expect.order, "\(c.id): order")
+            #expect(r.kept == c.expect.kept, "\(c.id): kept")
+            #expect(r.card.tone == c.expect.card.tone, "\(c.id): tone")
+            #expect(r.card.title == c.expect.card.title, "\(c.id): title")
+            #expect(r.card.line == c.expect.card.line, "\(c.id): line")
+        }
+    }
+
 }

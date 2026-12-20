@@ -81,6 +81,9 @@ struct HomeView: View {
     @State private var result: HomeServer.Found?
     @State private var busy = false
     @State private var probing = false
+    @State private var probeLine = ""
+    @State private var probeCard: ModelProbe.Card?
+    @State private var probeFailed = false
     @State private var problem: String?
     @FocusState private var typing: Bool
     @Environment(\.scenePhase) private var phase
@@ -107,12 +110,16 @@ struct HomeView: View {
                 if wantsKey { KeyField(text: $key, hint: "Key", label: "Key", short: "Key", go: find) }
             }
             if let r = result {
-                if let twin { KnownServer(server: twin) } else if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
+                if let twin { KnownServer(server: twin) } else if list?.kinds == false { EmptyView() }
+                else if let c = HomeWords.card(r.found, address, r.program) { NoteCard(color: c.lamp == .good ? Ink.green : c.lamp == .unsure ? Ink.amber : Ink.red, title: c.title, line: c.line) }
                 else { CheckCard(found: r.found, guessed: false) }
                 ForEach(r.others, id: \.self) { o in Button("Use \(Address.bare(o)) instead") { address = o; find() }.buttonStyle(WordButton(color: Ink.text)) }
             }
-            if probing { NoteCard(color: Ink.amber, title: "Trying each model", line: "One short word to each, to see which one chats.") }
-            if asks, let list, !probing, (list.kinds || chatModel.isEmpty) { ModelMenu(list: list, picked: $chatModel) }
+            if probing { let c = ModelProbe.runningCard(probeLine); NoteCard(color: Ink.amber, title: c.title, line: c.line) }
+            else if let probeCard { NoteCard(color: probeCard.tone == "green" ? Ink.green : Ink.red, title: probeCard.title, line: probeCard.line) }
+            else if probeFailed { NoteCard(color: Ink.red, title: "No model answered", line: (list?.models.count ?? 0) == 1 ? "The model \(list?.models.first?.id ?? "") did not answer. Check that the server runs it, then try again." : "None of the \(list?.models.count ?? 0) models answered. Check that the server runs a chat model, then try again.") }
+            if probeFailed && !probing { Button("Try again") { find() }.buttonStyle(OutlineButton()) }
+            if asks, let list, list.kinds, !probing, chatModel.isEmpty { ModelMenu(list: list, picked: $chatModel) }
             if let problem { Text(problem).voice(.small, Ink.redText) }
         } foot: {
             Group {
@@ -142,10 +149,11 @@ struct HomeView: View {
             // The one that is loaded answers at once.
             if let all = list?.models(for: .chat) { let up = all.filter { $0.loaded == true }; chatModel = up.count == 1 ? up[0].id : "" }
             if case .listed(let l) = r.found, ModelProbe.needed(list: l, asksChat: app.asksChat(at: r.url, r.found)) {
-                probing = true
-                let m = await ModelProbe.first(server: Server(url: r.url, key: typedKey, roundhouse: false, list: l), models: ModelProbe.candidates(l))
+                probing = true; probeLine = ""; probeCard = nil; probeFailed = false
+                let run = await ModelProbe.first(server: Server(url: r.url, key: typedKey, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { m, n, c in probeLine = ModelProbe.progress(m, n, c) }
                 probing = false; busy = false
-                if let m { chatModel = m; if !goal.adds { keep() } } else { problem = "None of the models answered." }
+                if let m = run.kept { chatModel = m; probeCard = ModelProbe.rule(models: l.models.map { ModelProbe.Model(id: $0.id, text: $0.kind == Job.chat.kind) }, chat: m, outcomes: [:]).card }
+                else { probeFailed = true }
                 return
             }
             busy = false

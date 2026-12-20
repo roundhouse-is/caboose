@@ -78,6 +78,12 @@ struct WordButton: ButtonStyle {
         configuration.label.voice(.smallStrong, on ? color : Ink.faint).target().opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
+/// A quiet action that stays the same size at every text size, for a small second link under a form.
+struct FixedWordButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(Face.text(15, 700)).foregroundStyle(Ink.text).frame(minHeight: 44).contentShape(.rect).opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
 /// The page of Caboose in the Settings app, for what iOS refused.
 struct OpenSettings: View {
     var title = "Open Settings"

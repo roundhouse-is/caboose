@@ -102,14 +102,35 @@ extension View {
     func grounded() -> some View { ground(under: .all) }
     /// The same, but the ground under the keyboard does not cover the strip of the home indicator, so what scrolls runs to the bottom of the screen.
     func groundedFlush() -> some View { ground(under: .keyboard) }
-    private func ground(under region: SafeAreaRegions) -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { Ink.ground.ignoresSafeArea(region, edges: .bottom) } }
-            .background(Ink.ground).toolbarBackground(Ink.ground, for: .navigationBar, .bottomBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
+    /// A plain list of rows on the surface colour: where the rows end the page goes on in the same colour, with no band under them.
+    func surfaced() -> some View { ground(under: .keyboard, color: Ink.surface) }
+    private func ground(under region: SafeAreaRegions, color: Color = Ink.ground) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 0).background { color.ignoresSafeArea(region, edges: .bottom) } }
+            .background(color).toolbarBackground(Ink.ground, for: .navigationBar, .bottomBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
     }
 }
 
 /// What stands in an empty field. The system makes it smaller until it fits into one line, so in large text it is a shorter word.
 func prompt(_ long: String, _ short: String, _ type: DynamicTypeSize) -> Text { Text(type.isAccessibilitySize ? short : long).foregroundStyle(Ink.soft) }
+
+/// Solid grounds for the navigation bars, so scrolled text never shows through behind them.
+enum AppChrome {
+    static func solidBars() {
+        let ground = UIColor { t in
+            let v: UInt32 = t.userInterfaceStyle == .dark ? 0x141412 : 0xF6F3EA
+            return UIColor(red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255, alpha: 1)
+        }
+        let bar = UINavigationBarAppearance()
+        bar.configureWithOpaqueBackground()
+        bar.backgroundColor = ground
+        bar.shadowColor = .clear
+        UINavigationBar.appearance().standardAppearance = bar
+        UINavigationBar.appearance().compactAppearance = bar
+        UINavigationBar.appearance().scrollEdgeAppearance = bar
+        UINavigationBar.appearance().compactScrollEdgeAppearance = bar
+        UINavigationBar.appearance().isTranslucent = false
+    }
+}
 
 /// Screen titles: condensed, heavy, in capitals. VoiceOver reads the words as they were written.
 struct Display: View {

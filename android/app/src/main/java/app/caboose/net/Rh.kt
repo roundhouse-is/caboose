@@ -336,6 +336,19 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
         }
     } catch (e: CancellationException) { throw e } catch (e: IOException) { e.told("It did not answer.") } catch (_: Exception) { "Its answer was not what this job needs." }
 
+    enum class Probe { Ok, Refused, Failed }
+
+    /** One short word to [model], saying only whether it answered, the key was refused, or it failed. */
+    suspend fun probe(model: String): Probe {
+        var said = false
+        return try {
+            send(model, JsonArray(listOf(buildJsonObject { put("role", "user"); put("content", "OK") })), null, "test", maxTokens = 16) { if (it is ChatEvent.Delta || it is ChatEvent.Reasoning) said = true }
+            if (said) Probe.Ok else Probe.Failed
+        } catch (e: CancellationException) { throw e
+        } catch (e: RhException) { if (e.code == 401 || e.code == 403) Probe.Refused else Probe.Failed
+        } catch (e: Exception) { if (e is CutOff && !said) Probe.Failed else Probe.Failed }
+    }
+
     /** Sends one fixed line to [model]. It runs only when a person asks for it. Null when the model answered, else why not. */
     suspend fun test(model: String): String? {
         var said = false

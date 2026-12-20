@@ -30,10 +30,13 @@ object ServerLogic {
     fun join(l: List<String>) = if (l.size < 2) l.firstOrNull().orEmpty() else l.dropLast(1).joinToString(", ") + " and " + l.last()
     private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
-    /** [guessed] is true when no scheme was typed, so only https was tried. */
-    fun card(c: Checked, guessed: Boolean = false): Card = when (c) {
-        is Checked.Listed -> if (c.list.state == ListState.Names) Card(LampTone.Amber, "Connected, ${count(c.list.models.size)}", "This server gives names but not what each model does. Pick a model for each job you want it to do.")
-            else Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list))
+    /** [guessed] is true when no scheme was typed, so only https was tried. [chat] is the model a names-only probe kept. */
+    fun card(c: Checked, guessed: Boolean = false, chat: String = ""): Card = when (c) {
+        is Checked.Listed -> when {
+            c.list.state != ListState.Names -> Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", offers(c.list))
+            chat.isNotBlank() -> Card(LampTone.Green, "Connected, ${count(c.list.models.size)}", "Chats now use $chat.")
+            else -> Card(LampTone.Amber, "Trying each model")
+        }
         Checked.NoList -> Card(LampTone.Amber, "It answers, but has no model list", "Type the model names yourself.")
         Checked.Empty -> Card(LampTone.Amber, "Connected, no models", "Add a model on the server, then check again.")
         Checked.Refused -> Card(LampTone.Red, "The server refused this key")
@@ -58,8 +61,21 @@ object ServerLogic {
             no.takeIf { it.isNotEmpty() }?.let { "Does not list: " + it.joinToString(", ") { j -> j.noun } + "." }).joinToString("\n")
     }
 
+    fun probing(model: String, n: Int, count: Int): Card =
+        Card(LampTone.Amber, "Trying each model, $n\u00A0of\u00A0$count", model)
+
+    fun noAnswer(count: Int, model: String): Card = Card(LampTone.Red, "No model answered",
+        if (count == 1) "The model $model did not answer. Check that the server runs it, then try again."
+        else "None of the $count models answered. Check that the server runs a chat model, then try again.")
+
+    fun noteNameModel(c: Checked, chat: String): String {
+        val n = (c as? Checked.Listed)?.list?.models?.size ?: 0
+        return "Your server does not say which model makes pictures or speaks. Name one if it has one."
+    }
+
     /** Why a feature is not there: the server has nothing for [job], or only a person can say what it has. */
-    fun none(list: SavedList?, job: ModelJob) = if (list?.open(job) == true) "Name a model for it in Settings, if your server has one." else "Not from this server."
+    fun none(list: SavedList?, job: ModelJob) = if (list?.state == ListState.Names) "Your server does not say which model does this. Name one in Settings, Server, if it has one."
+        else if (list?.open(job) == true) "Name a model for it in Settings, if your server has one." else "Not from this server."
 
     /** The jobs [id] does now. One that falls to it only because nothing was chosen counts when the server can do it. */
     fun jobsOf(s: Settings, id: String, lists: Map<String, SavedList>): List<ModelJob> = ModelJob.entries.filter { s.of(it).id == id && Jobs.use(s, it, lists) != null }

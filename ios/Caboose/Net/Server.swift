@@ -5,6 +5,7 @@ nonisolated struct ChatRequest: Sendable {
     var model: String, messages: [JSON], tools: [JSON] = [], toolChoice = "auto", session: String, maxOut: Int?
     /// What a Roundhouse lets go first.
     var intent = "interactive"
+    var timeout: TimeInterval? = nil
 
     var body: String { body(marks: false) }
     /// `marks` asks the prompt cache of a Claude model to keep what the next turn sends again.
@@ -224,6 +225,18 @@ nonisolated struct Server: ChatBackend, Sendable {
         return code == 401 ? .refused : code == 403 && service?.usage != nil ? .noPlan : nil
     }
 
+    enum ProbeOutcome { case ok, refused, failed }
+    /// One short word to [model], saying only whether it answered, the key was refused, or it failed.
+    func probe(_ model: String) async -> ProbeOutcome {
+        let ask = ChatRequest(model: model, messages: [.obj(("role", .string("user")), ("content", .string("OK")))], session: "test", maxOut: 16, timeout: 60)
+        var said = false
+        do {
+            for try await e in chat(ask) { switch e { case .text, .reasoning: said = true; default: break } }
+            return said ? .ok : .failed
+        } catch let e as ServerError where e.kind == .refused && [401, 403].contains(e.code) { return .refused
+        } catch { return .failed }
+    }
+
     /// Sends one fixed line to a model whose name was typed. Nil when it answered, else why not.
     func test(_ model: String) async -> String? {
         let ask = ChatRequest(model: model, messages: [.obj(("role", .string("user")), ("content", .string("OK")))], session: "test", maxOut: 16)
@@ -397,7 +410,7 @@ nonisolated struct Server: ChatBackend, Sendable {
 
     private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
         if ask.model.isEmpty { throw Job.chat.unnamed }
-        var r = try request(path(.chat), intent: ask.intent)
+        var r = try request(path(.chat), intent: ask.intent, timeout: ask.timeout)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("text/event-stream", forHTTPHeaderField: "Accept")

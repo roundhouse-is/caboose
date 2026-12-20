@@ -255,10 +255,9 @@ fun SetupScreen(app: AppVm, onDone: () -> Unit) {
                 fun find() { focus.clearFocus(); scope.launch {
                     others = f.findHome()
                     if (f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), s.server(s.placeFor(f.at))?.takeIf { it.url == f.at }, it) } == true) {
-                        val m = f.probe(s, s.placeFor(f.at))
-                        if (m != null) f.chat = m else f.test = "None of the models answered."
+                        f.probe(s, s.placeFor(f.at))?.let { f.chat = it }
                     }
-                    if (others.isEmpty() && settled(f, s, s.placeFor(f.at))) keep()
+                    if (others.isEmpty() && settled(f, s, s.placeFor(f.at)) && f.list?.state != ListState.Names) keep()
                 } }
                 SetupPage("My own computer", ::back, foot = {
                     Spacer(Modifier.height(8.dp))
@@ -289,8 +288,14 @@ private fun settled(f: ServerForm, s: Settings, id: String = s.main.id): Boolean
 internal suspend fun ServerForm.probe(s: Settings, id: String): String? {
     val list = list ?: return null
     val sv = ModelServer("", at, key = key.trim()).let { if (foundPaths.isEmpty()) it else it.copy(paths = foundPaths) }
-    busy = true
-    return try { ModelProbe.first(Rh(sv), list) } finally { busy = false }
+    busy = true; probeCard = null; probeRefused = false; probeNone = false
+    return try {
+        val run = ModelProbe.first(Rh(sv), ModelProbe.candidates(list), onTry = { m, n, c -> probeCard = ServerLogic.probing(m, n, c) })
+        probeCard = null
+        if (run.refused) probeRefused = true
+        if (run.kept == null && !run.refused) probeNone = true
+        run.kept
+    } finally { busy = false }
 }
 
 /** The id under which setup keeps the server at [url]: its own when it is known already, else that of the server setup is about. */
@@ -318,10 +323,9 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
         f.check(s, Address.clean(f.url)?.url?.let { s.placeFor(it) })
         val pid = s.placeFor(f.at)
         if (f.list?.let { ModelProbe.needed(s.named(ModelJob.Chat), s.server(pid)?.takeIf { it.url == f.at }, it) } == true) {
-            val m = f.probe(s, pid)
-            if (m != null) f.chat = m else f.test = "None of the models answered."
+            f.probe(s, pid)?.let { f.chat = it }
         }
-        if (settled(f, s, pid)) keep()
+        if (settled(f, s, pid) && f.list?.state != ListState.Names) keep()
     } }
     SetupPage(when (ask) { Ask.Roundhouse -> "Connect Roundhouse"; Ask.Address -> "Type an address"; Ask.Key -> "Enter your key" }, onBack, foot = {
         Spacer(Modifier.height(8.dp))
@@ -338,8 +342,8 @@ private fun ColumnScope.Connect(app: AppVm, sv: ModelServer, ask: Ask, onBack: (
             if (nothing) CheckCard(ServerLogic.Card(LampTone.Amber, "Nothing to paste", "Copy the address of your Roundhouse, or a key that starts with rh_. Both at once work too."))
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil("Address", C.text2); Field(f.url, if (roundhouse) "https://roundhouse.example.net" else "https://server.example.net", mono = true, label = "Server address") { f.url = it; f.edited() } }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key, if it needs one" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() } }
-        f.found?.let { CheckCard(if (it == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(it, f.url) else ServerLogic.card(it, f.guessed)) }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Stencil(if (ask == Ask.Address) "Key" else "Your key", C.text2); Field(f.key, when (ask) { Ask.Roundhouse -> "rh_…"; Ask.Address -> "No key"; Ask.Key -> "Paste or type it" }, secret = true, mono = true, label = "Key") { f.key = it; f.edited() }; if (ask == Ask.Address) Text("Only if the server asks for one", style = T.small, color = C.text2) }
+        serverCard(f)?.let { c -> ProbeOutcome(f, if (f.found == Checked.NoAnswer && HomeServer.isPhone(f.url)) HomeWords.card(f.found!!, f.url) else c) { connect() } }
         if (f.found == Checked.NoAnswer && f.guessed) OutlineButton("Use http instead", Modifier.fillMaxWidth()) { f.url = Address.http(f.at); connect() }
         if (f.list?.let { ServerLogic.asksChat(s.named(ModelJob.Chat), s.server(id)?.takeIf { it.url == f.at }, it) && it.state != ListState.Names } == true) AskChatModel(f, f.key.trim())
         if (f.test != null && f.list?.state == ListState.Names) CheckCard(ServerLogic.Card(LampTone.Red, "No model answered", f.test.orEmpty()))

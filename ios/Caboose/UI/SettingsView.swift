@@ -92,7 +92,7 @@ struct SettingsView: View {
                     .listRowBackground(Ink.surface)
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+            .listStyle(.plain).scrollContentBackground(.hidden).surfaced()
             .navigationTitle("Settings").toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) }
@@ -191,6 +191,7 @@ struct ServerSettingsPage: View {
     @State private var signOut = false
     @State private var power: PowerSheet?
     @State private var works = false
+    @State private var naming = false
 
     var body: some View {
         @Bindable var app = app
@@ -201,7 +202,15 @@ struct ServerSettingsPage: View {
                 Section {
                     ForEach(Job.allCases.filter(shown)) { job in
                         NavigationLink { ModelPicker(job: job) } label: { row(job) }
-                        if job == .chat { ModelCheckRow(); spares }
+                        if job == .chat {
+                            ModelCheckRow(); spares
+                            if app.list?.kinds == false {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Your server does not say which model makes pictures or speaks. Name one if it has one.").voice(.small, Ink.soft)
+                                    Button("Name a model") { naming = true }.voice(.body, Ink.redText)
+                                }
+                            }
+                        }
                     }
                     if let lacking = app.lacking { missingRow(lacking) }
                 } header: { head("Models") } footer: { foot((app.unlisted ? "Your server has no list of its models. Give the name of one to use it for pictures or speech. " : "") + "Every chat uses the chat model, also chats that are open.") }.id("models")
@@ -210,6 +219,9 @@ struct ServerSettingsPage: View {
         }
         .settingsPage("Server")
         .sheet(isPresented: $works) { ReadySheet { works = false } }
+        .sheet(isPresented: $naming) {
+            NavigationStack { ModelPicker(job: .images).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { naming = false } } } }
+        }
     }
 
     @ViewBuilder private var servers: some View {
@@ -405,7 +417,7 @@ private struct MoreSettingsView: View {
                 .listRowBackground(Ink.surface)
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .listStyle(.plain).scrollContentBackground(.hidden).surfaced()
         .settingsPage("More settings")
     }
 }
@@ -521,6 +533,7 @@ struct ModelPicker: View {
                 if (job == .second || job == .research), !all.isEmpty, words.isEmpty { ModelChoice(name: job == .research ? "Same as chat" : Self.notSet, plain: true, on: app.model(job).isEmpty) { pick("") } }
                 ForEach(all.filter { $0.fits(words) }) { m in ModelChoice(name: m.shown, detail: job == .research ? m.researchDetail : (job == .chat || job == .second ? m.can : nil), on: place.id == now.id && m.id == app.model(job)) { pick(m.id) } }
                 if all.isEmpty { if several, list == nil { Text("The list of models has not come yet.").voice(.small, Ink.soft).listRowBackground(Ink.surface) } else if !several || list?.models.isEmpty == true { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: job != .chat, act: pick) } }
+                else if list?.kinds == false, job != .chat, words.isEmpty { ModelName(word: "Use", name: place.id == now.id ? app.model(job) : "", none: true, act: pick) }
             } header: { if several { head("Model") } }
         }
         .listSectionSpacing(8).scrollContentBackground(.hidden).groundedFlush()
@@ -621,7 +634,7 @@ private struct ModelCheckRow: View {
         if !model.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sends a few small requests to your server for this model. It costs a few tokens.").voice(.small, Ink.faint)
-                Button(busy ? "Checking" : "Check what this model can do") {
+                Button(busy ? "Checking" : "Check this model") {
                     guard !busy else { return }
                     busy = true
                     Task {

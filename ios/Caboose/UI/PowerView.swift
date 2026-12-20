@@ -117,8 +117,13 @@ struct SetupPage<Content: View, Foot: View>: View {
                 .padding(.horizontal, 24).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively).grounded()
+        // The back button floats over the page, so what scrolls up must end at a solid edge under it.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background { Ink.ground.ignoresSafeArea(.container, edges: .top) } }
         // Pinned, so they stay above the keyboard. In the largest sizes they would leave the page a few lines, so their words stop at the size where the title stops too.
-        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { foot }.dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.horizontal, 24).padding(.vertical, 10).frame(maxWidth: .infinity).background(Ink.ground) }
+        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { foot }.dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.horizontal, 24).padding(.vertical, foot is EmptyView ? 0 : 10).frame(maxWidth: .infinity).background(Ink.ground)
+            // A short fade, so what scrolls under the bar does not end in a hard cut.
+            .overlay(alignment: .top) { LinearGradient(colors: [Ink.ground.opacity(0), Ink.ground], startPoint: .top, endPoint: .bottom).frame(height: 16).offset(y: -16).allowsHitTesting(false) } }
+        .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
         .toolbarTitleDisplayMode(.inline)
     }
 }
@@ -397,7 +402,11 @@ private struct PlanKeyView: View {
             default: CheckCard(found: found, guessed: false)
             }
         }
-        if asks, let list, (list.kinds || chat.isEmpty) { ModelMenu(list: list, picked: $chat) }
+        if probing { let c = ModelProbe.runningCard(probeLine); NoteCard(color: Ink.amber, title: c.title, line: c.line) }
+        else if let probeCard { NoteCard(color: probeCard.tone == "green" ? Ink.green : Ink.red, title: probeCard.title, line: probeCard.line) }
+        else if probeFailed { NoteCard(color: Ink.red, title: "No model answered", line: (list?.models.count ?? 0) == 1 ? "The model \(list?.models.first?.id ?? "") did not answer. Check that the server runs it, then try again." : "None of the \(list?.models.count ?? 0) models answered. Check that the server runs a chat model, then try again.") }
+        if probeFailed && !probing { Button("Try again") { check(key) }.buttonStyle(OutlineButton()) }
+        if asks, let list, list.kinds, !probing, chat.isEmpty { ModelMenu(list: list, picked: $chat) }
     }
 
     private func check(_ raw: String) {
@@ -409,12 +418,19 @@ private struct PlanKeyView: View {
             checked = k; found = r; busy = false
             if r == .refused || r == .noPlan { key = "" }
             if case .listed(let l) = r, ModelProbe.needed(list: l, asksChat: app.asksChat(at: service.api, r)) {
-                if let m = await ModelProbe.first(server: Server(url: service.api, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { chat = m }
-                else { note = "None of the models answered." }
+                probing = true; probeLine = ""; probeCard = nil; probeFailed = false
+                let run = await ModelProbe.first(server: Server(url: service.api, key: k, roundhouse: false, list: l), models: ModelProbe.candidates(l)) { m, n, c in probeLine = ModelProbe.progress(m, n, c) }
+                probing = false
+                if let m = run.kept { chat = m; probeCard = ModelProbe.rule(models: l.models.map { ModelProbe.Model(id: $0.id, text: $0.kind == Job.chat.kind) }, chat: m, outcomes: [:]).card }
+                else { probeFailed = true }
             }
         }
     }
     @State private var checked = ""
+    @State private var probing = false
+    @State private var probeLine = ""
+    @State private var probeCard: ModelProbe.Card?
+    @State private var probeFailed = false
     private func keep() {
         do { try take(Reached(url: service.api, key: checked, list: list, chat: asks ? chat : nil)) } catch { note = error.told("Something went wrong. Try again.") }
     }
@@ -460,7 +476,7 @@ struct ReadySheet: View {
     }
     @ScaledMetric(relativeTo: .body) private var mark = 24
     var body: some View {
-        let caps = app.caps, chat = app.model(.chat), no = app.unlisted ? "Name a model for it in Settings, if your server has one." : "Not from this server."
+        let caps = app.caps, chat = app.model(.chat), no = app.list?.kinds == false ? "Your server does not say which model does this. Name one in Settings, Server, if it has one." : app.unlisted ? "Name a model for it in Settings, if your server has one." : "Not from this server."
         NavigationStack {
             SetupPage(title: "What works") {
                 Text("Caboose uses \(app.serverName).").voice(.body, Ink.soft)
