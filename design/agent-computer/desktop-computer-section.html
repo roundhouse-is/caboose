@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop worker agent's computer section (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --amber-text: #f5b21b;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --amber-text: #805300;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+
+.win-grid { display: flex; gap: 24px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.win {
+  width: 784px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.win.big { font-size: 18px; line-height: 1.24; }
+
+.win-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 2px solid var(--text);
+  background: var(--bg);
+}
+.win-title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.win-title {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 24px;
+  text-transform: uppercase;
+  color: var(--text);
+  line-height: 1;
+}
+.big .win-title { font-size: 26px; }
+.win-sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); font-weight: 700; }
+.big .win-sub { font-size: 15.5px; }
+.win-actions { display: flex; gap: 8px; flex: none; }
+.big .win-bar { flex-direction: column; align-items: flex-start; padding: 10px 16px; gap: 8px; }
+.big .win-actions { width: 100%; }
+
+.win-body {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 14px;
+}
+.big .win-body { grid-template-columns: 1fr; gap: 10px; padding: 12px 14px; }
+
+.col-stack { display: flex; flex-direction: column; gap: 14px; }
+.big .col-stack { gap: 10px; }
+
+.card {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.big .card { padding: 10px 12px; gap: 6px; }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stencil {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+.big .stencil { font-size: 13.5px; letter-spacing: 0.06em; }
+
+.state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  border: 1.5px solid var(--lamp-amber);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--amber-text);
+  white-space: nowrap;
+}
+.big .state-pill { font-size: 13.5px; }
+
+.lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.lamp.green { background: var(--lamp-green); }
+.lamp.amber { background: var(--lamp-amber); }
+
+.desc { font-size: 13px; color: var(--text-2); line-height: 1.35; }
+.big .desc { font-size: 15px; line-height: 1.25; }
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1.5px solid var(--line);
+}
+.row:last-child { border-bottom: 0; padding-bottom: 0; }
+.row-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row-title { font-size: 14px; font-weight: 800; color: var(--text); }
+.row-sub { font-size: 12.5px; color: var(--text-2); line-height: 1.28; }
+.big .row { padding: 5px 0; }
+.big .row-title { font-size: 16.5px; }
+.big .row-sub { font-size: 14.5px; }
+
+.switch {
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  flex: none;
+  position: relative;
+  border: 2px solid var(--edge);
+  background: transparent;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--edge);
+}
+.switch.on {
+  background: var(--text);
+  border-color: var(--text);
+}
+.switch.on::after {
+  left: auto;
+  right: 3px;
+  top: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--bg);
+}
+
+.folder-box {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.folder-path { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--text); word-break: break-word; }
+.folder-mode { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.big .folder-path { font-size: 14.5px; }
+.big .folder-mode { font-size: 14px; }
+
+.meter-box {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.meter-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--text); }
+.big .meter-head { font-size: 14.5px; flex-wrap: wrap; gap: 4px; }
+.meter-track { height: 7px; border-radius: 999px; background: var(--bg); border: 1.5px solid var(--edge); overflow: hidden; }
+.meter-fill { height: 100%; width: 31%; background: var(--lamp-amber); }
+
+.btn-row { display: flex; gap: 8px; align-items: stretch; margin-top: 2px; }
+.btn {
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex: 1;
+}
+.btn.main { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.btn.danger { border-color: var(--accent); color: var(--accent-text); }
+.btn.sm { min-height: 34px; padding: 5px 11px; font-size: 12px; flex: none; }
+.win-actions .btn { flex: none; }
+.big .win-actions .btn { flex: 1; min-height: 44px; font-size: 16px; }
+.big .btn-row .btn { min-height: 44px; font-size: 16px; }
+.big .btn.sm { min-height: 38px; font-size: 14px; }
+
+.kv-line { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-bottom: 1.5px solid var(--line); }
+.kv-line:last-child { border-bottom: 0; padding-bottom: 0; }
+.kv-line span:first-child { color: var(--text-2); font-weight: 700; }
+.kv-line span:last-child { color: var(--text); font-weight: 800; text-align: right; }
+.big .kv-line { font-size: 15px; flex-wrap: wrap; }
+
+.log-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1.5px solid var(--line);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.log-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.log-left { display: flex; gap: 6px; min-width: 0; align-items: baseline; }
+.mono { font-family: var(--font-mono); color: var(--text); font-weight: 700; }
+.log-status { font-weight: 800; color: var(--text); white-space: nowrap; flex: none; }
+.log-status.wait { color: var(--amber-text); }
+.big .log-row { flex-direction: column; gap: 1px; font-size: 14.5px; padding: 4px 0; }
+
+.foot-note { font-size: 12px; color: var(--text-2); }
+.big .foot-note { font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Desktop control window</h1>
+    <div class="sub">Studio PC | Agent's computer section, shared folders, resource use | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="win-grid">
+      <figure>
+        <figcaption>Desktop / Dark / Normal</figcaption>
+        <section class="win" data-theme="dark">
+          <header class="win-bar">
+            <div class="win-title-wrap">
+              <div class="win-title">Caboose Worker · Studio PC</div>
+              <div class="win-sub"><span class="lamp green"></span><span>Connected · Same Wi-Fi · Relay ready</span></div>
+            </div>
+            <div class="win-actions">
+              <span class="btn">Pause</span>
+              <span class="btn main">Pair phone</span>
+            </div>
+          </header>
+          <div class="win-body">
+            <section class="card">
+              <div class="card-head">
+                <div class="stencil">Agent's computer</div>
+                <span class="state-pill"><span class="lamp amber"></span>Running · Isolated Linux</span>
+              </div>
+              <p class="desc">Runs code and files in a separate sandbox. Your files stay closed unless shared.</p>
+              <div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Agent's computer</div>
+                    <div class="row-sub">On · Ready for phone tasks</div>
+                  </div>
+                  <span class="switch on" aria-label="Agent's computer on"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Internet access</div>
+                    <div class="row-sub">Off · Ask per site</div>
+                  </div>
+                  <span class="switch" aria-label="Internet access off"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Keep changes</div>
+                    <div class="row-sub">Off · Fresh copy each time</div>
+                  </div>
+                  <span class="switch" aria-label="Keep changes off"></span>
+                </div>
+              </div>
+              <div class="stencil" style="margin-top:2px;">Shared folders</div>
+              <div class="folder-box">
+                <div>
+                  <div class="folder-path">Documents/Receipts-2026</div>
+                  <div class="folder-mode">Read only · Saving back asks on phone</div>
+                </div>
+                <span class="btn danger sm">Remove</span>
+              </div>
+              <div class="meter-box">
+                <div class="meter-head">
+                  <span>310 MB of 1 GB memory</span>
+                  <span>48 MB disk</span>
+                </div>
+                <div class="meter-track"><div class="meter-fill"></div></div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Reset</span>
+                <span class="btn main">Stop</span>
+              </div>
+            </section>
+
+            <div class="col-stack">
+              <section class="card">
+                <div class="stencil">Paired phone and status</div>
+                <div class="kv-line"><span>Phone</span><span>Maya's Pixel · Active</span></div>
+                <div class="kv-line"><span>Other tools</span><span>Files, Browser</span></div>
+                <div class="kv-line"><span>Local model</span><span>Medium (M) · Ready</span></div>
+              </section>
+
+              <section class="card">
+                <div class="stencil">Activity log (last 30 days)</div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:22</span><span>Started fresh computer</span></div>
+                  <span class="log-status">Done</span>
+                </div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:22</span><span>Shared Receipts-2026 (Read&nbsp;only)</span></div>
+                  <span class="log-status">Allowed</span>
+                </div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:23</span><span>Save 2026-summary.csv</span></div>
+                  <span class="log-status wait">Waiting</span>
+                </div>
+                <p class="foot-note">No chat text or file contents are stored on Studio PC.</p>
+              </section>
+            </div>
+          </div>
+        </section>
+      </figure>
+
+      <figure>
+        <figcaption>Desktop / Light / Normal</figcaption>
+        <section class="win" data-theme="light">
+          <header class="win-bar">
+            <div class="win-title-wrap">
+              <div class="win-title">Caboose Worker · Studio PC</div>
+              <div class="win-sub"><span class="lamp green"></span><span>Connected · Same Wi-Fi · Relay ready</span></div>
+            </div>
+            <div class="win-actions">
+              <span class="btn">Pause</span>
+              <span class="btn main">Pair phone</span>
+            </div>
+          </header>
+          <div class="win-body">
+            <section class="card">
+              <div class="card-head">
+                <div class="stencil">Agent's computer</div>
+                <span class="state-pill"><span class="lamp amber"></span>Running · Isolated Linux</span>
+              </div>
+              <p class="desc">Runs code and files in a separate sandbox. Your files stay closed unless shared.</p>
+              <div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Agent's computer</div>
+                    <div class="row-sub">On · Ready for phone tasks</div>
+                  </div>
+                  <span class="switch on" aria-label="Agent's computer on"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Internet access</div>
+                    <div class="row-sub">Off · Ask per site</div>
+                  </div>
+                  <span class="switch" aria-label="Internet access off"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Keep changes</div>
+                    <div class="row-sub">Off · Fresh copy each time</div>
+                  </div>
+                  <span class="switch" aria-label="Keep changes off"></span>
+                </div>
+              </div>
+              <div class="stencil" style="margin-top:2px;">Shared folders</div>
+              <div class="folder-box">
+                <div>
+                  <div class="folder-path">Documents/Receipts-2026</div>
+                  <div class="folder-mode">Read only · Saving back asks on phone</div>
+                </div>
+                <span class="btn danger sm">Remove</span>
+              </div>
+              <div class="meter-box">
+                <div class="meter-head">
+                  <span>310 MB of 1 GB memory</span>
+                  <span>48 MB disk</span>
+                </div>
+                <div class="meter-track"><div class="meter-fill"></div></div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Reset</span>
+                <span class="btn main">Stop</span>
+              </div>
+            </section>
+
+            <div class="col-stack">
+              <section class="card">
+                <div class="stencil">Paired phone and status</div>
+                <div class="kv-line"><span>Phone</span><span>Maya's Pixel · Active</span></div>
+                <div class="kv-line"><span>Other tools</span><span>Files, Browser</span></div>
+                <div class="kv-line"><span>Local model</span><span>Medium (M) · Ready</span></div>
+              </section>
+
+              <section class="card">
+                <div class="stencil">Activity log (last 30 days)</div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:22</span><span>Started fresh computer</span></div>
+                  <span class="log-status">Done</span>
+                </div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:22</span><span>Shared Receipts-2026 (Read&nbsp;only)</span></div>
+                  <span class="log-status">Allowed</span>
+                </div>
+                <div class="log-row">
+                  <div class="log-left"><span class="mono">14:23</span><span>Save 2026-summary.csv</span></div>
+                  <span class="log-status wait">Waiting</span>
+                </div>
+                <p class="foot-note">No chat text or file contents are stored on Studio PC.</p>
+              </section>
+            </div>
+          </div>
+        </section>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (zoomed desktop)</div>
+    <div class="win-grid">
+      <figure>
+        <figcaption>Desktop / Dark / Largest</figcaption>
+        <section class="win big" data-theme="dark">
+          <header class="win-bar">
+            <div class="win-title-wrap">
+              <div class="win-title">Caboose Worker · Studio PC</div>
+              <div class="win-sub"><span class="lamp green"></span><span>Connected · Same Wi-Fi · Relay ready</span></div>
+            </div>
+            <div class="win-actions">
+              <span class="btn">Pause</span>
+              <span class="btn main">Pair phone</span>
+            </div>
+          </header>
+          <div class="win-body">
+            <section class="card">
+              <div class="card-head">
+                <div class="stencil">Agent's computer</div>
+                <span class="state-pill"><span class="lamp amber"></span>Running · Isolated Linux</span>
+              </div>
+              <p class="desc">Runs code and files in a separate sandbox. Your files stay closed unless shared.</p>
+              <div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Agent's computer</div>
+                    <div class="row-sub">On · Ready for phone tasks</div>
+                  </div>
+                  <span class="switch on" aria-label="Agent's computer on"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Internet access</div>
+                    <div class="row-sub">Off · Ask per site</div>
+                  </div>
+                  <span class="switch" aria-label="Internet access off"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Keep changes</div>
+                    <div class="row-sub">Off · Fresh copy each time</div>
+                  </div>
+                  <span class="switch" aria-label="Keep changes off"></span>
+                </div>
+              </div>
+              <div class="stencil">Shared folders</div>
+              <div class="folder-box">
+                <div>
+                  <div class="folder-path">Documents/Receipts-2026</div>
+                  <div class="folder-mode">Read only · Saving asks on phone</div>
+                </div>
+                <span class="btn danger sm">Remove</span>
+              </div>
+              <div class="meter-box">
+                <div class="meter-head">
+                  <span>310 MB of 1 GB memory</span>
+                  <span>48 MB disk</span>
+                </div>
+                <div class="meter-track"><div class="meter-fill"></div></div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Reset</span>
+                <span class="btn main">Stop</span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="stencil">Paired phone and status</div>
+              <div class="kv-line"><span>Phone</span><span>Maya's Pixel · Active</span></div>
+              <div class="kv-line"><span>Other tools</span><span>Files, Browser</span></div>
+              <div class="kv-line"><span>Local model</span><span>Medium (M) · Ready</span></div>
+            </section>
+
+            <section class="card">
+              <div class="stencil">Activity log (last 30 days)</div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:22</span><span>Started fresh computer</span></div>
+                <span class="log-status">Done</span>
+              </div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:22</span><span>Shared Receipts-2026 (Read&nbsp;only)</span></div>
+                <span class="log-status">Allowed</span>
+              </div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:23</span><span>Save 2026-summary.csv</span></div>
+                <span class="log-status wait">Waiting on phone</span>
+              </div>
+            </section>
+          </div>
+        </section>
+      </figure>
+
+      <figure>
+        <figcaption>Desktop / Light / Largest</figcaption>
+        <section class="win big" data-theme="light">
+          <header class="win-bar">
+            <div class="win-title-wrap">
+              <div class="win-title">Caboose Worker · Studio PC</div>
+              <div class="win-sub"><span class="lamp green"></span><span>Connected · Same Wi-Fi · Relay ready</span></div>
+            </div>
+            <div class="win-actions">
+              <span class="btn">Pause</span>
+              <span class="btn main">Pair phone</span>
+            </div>
+          </header>
+          <div class="win-body">
+            <section class="card">
+              <div class="card-head">
+                <div class="stencil">Agent's computer</div>
+                <span class="state-pill"><span class="lamp amber"></span>Running · Isolated Linux</span>
+              </div>
+              <p class="desc">Runs code and files in a separate sandbox. Your files stay closed unless shared.</p>
+              <div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Agent's computer</div>
+                    <div class="row-sub">On · Ready for phone tasks</div>
+                  </div>
+                  <span class="switch on" aria-label="Agent's computer on"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Internet access</div>
+                    <div class="row-sub">Off · Ask per site</div>
+                  </div>
+                  <span class="switch" aria-label="Internet access off"></span>
+                </div>
+                <div class="row">
+                  <div class="row-main">
+                    <div class="row-title">Keep changes</div>
+                    <div class="row-sub">Off · Fresh copy each time</div>
+                  </div>
+                  <span class="switch" aria-label="Keep changes off"></span>
+                </div>
+              </div>
+              <div class="stencil">Shared folders</div>
+              <div class="folder-box">
+                <div>
+                  <div class="folder-path">Documents/Receipts-2026</div>
+                  <div class="folder-mode">Read only · Saving asks on phone</div>
+                </div>
+                <span class="btn danger sm">Remove</span>
+              </div>
+              <div class="meter-box">
+                <div class="meter-head">
+                  <span>310 MB of 1 GB memory</span>
+                  <span>48 MB disk</span>
+                </div>
+                <div class="meter-track"><div class="meter-fill"></div></div>
+              </div>
+              <div class="btn-row">
+                <span class="btn">Reset</span>
+                <span class="btn main">Stop</span>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="stencil">Paired phone and status</div>
+              <div class="kv-line"><span>Phone</span><span>Maya's Pixel · Active</span></div>
+              <div class="kv-line"><span>Other tools</span><span>Files, Browser</span></div>
+              <div class="kv-line"><span>Local model</span><span>Medium (M) · Ready</span></div>
+            </section>
+
+            <section class="card">
+              <div class="stencil">Activity log (last 30 days)</div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:22</span><span>Started fresh computer</span></div>
+                <span class="log-status">Done</span>
+              </div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:22</span><span>Shared Receipts-2026 (Read&nbsp;only)</span></div>
+                <span class="log-status">Allowed</span>
+              </div>
+              <div class="log-row">
+                <div class="log-left"><span class="mono">14:23</span><span>Save 2026-summary.csv</span></div>
+                <span class="log-status wait">Waiting on phone</span>
+              </div>
+            </section>
+          </div>
+        </section>
+      </figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>

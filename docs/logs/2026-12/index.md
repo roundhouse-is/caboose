@@ -84,3 +84,4 @@ Entries from December 2026.
 - [Restaurant and cafe menus](20-menus.md)
 - [Paired desktop worker](20-desktop-worker.md)
 - [One omni model](20-omni-model.md)
+- [Agent's computer (unkernel)](20-agent-computer.md)

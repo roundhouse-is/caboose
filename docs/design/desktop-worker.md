@@ -153,6 +153,8 @@ The desktop worker exposes one local MCP server behind the `mcp` Tendril stream.
 
 Every path-scoped call uses Tendril's `canonicalize_capability_path` and `SessionMachine::authorize_path` to reject `..`, backslashes, duplicate separators, control characters, and prefix confusion (`/public/*` never covers `/public_secrets/key.pem`). Symlinks resolving outside a granted directory are refused after canonicalization on the desktop.
 
+A separate discovery evaluates adding an isolated Linux sandbox (`unkernel`) alongside these plain tools as the agent's computer: see [Agent's computer (unkernel)](agent-computer.md).
+
 ### Hosted model as a server in Caboose
 
 The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model) or `llama-server`, bound strictly to `127.0.0.1` on an ephemeral port with a random per-launch key. It never binds `0.0.0.0`.

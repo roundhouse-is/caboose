@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Approve computer action (Caboose mockup)</title>
+<style>
+@font-face {
+  font-family: "Archivo";
+  src: url("../../site/assets/fonts/archivo-body.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Display";
+  src: url("../../site/assets/fonts/archivo-display.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../../site/assets/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --coal-950: #0c0c0a;
+  --coal-900: #141412;
+  --coal-800: #1c1c19;
+  --coal-700: #272723;
+  --coal-600: #36362f;
+  --coal-500: #57574e;
+  --coal-200: #d6d3c4;
+  --paper-200: #dedacb;
+  --paper-100: #ece8db;
+  --paper-50: #f6f3ea;
+  --paper-0: #fffbf2;
+  --caboose-500: #e23a22;
+  --caboose-400: #ff6a54;
+  --caboose-600: #b82914;
+  --lamp-amber-dark: #f5b21b;
+  --lamp-green-dark: #3dbe7f;
+  --lamp-amber-light: #a66c00;
+  --lamp-green-light: #166e47;
+  --font-display: "Archivo Display", "Archivo", "Arial Narrow", sans-serif;
+  --font-body: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: var(--coal-900);
+  --surface: var(--coal-800);
+  --surface-2: var(--coal-700);
+  --line: var(--coal-600);
+  --edge: #7c7c71;
+  --amber-bg: #382d13;
+  --amber-text: #f5b21b;
+  --red-bg: #311914;
+  --green-bg: #1a2c21;
+  --text: var(--paper-50);
+  --text-2: var(--coal-200);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-400);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-dark);
+  --lamp-green: var(--lamp-green-dark);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: var(--paper-50);
+  --surface: var(--paper-0);
+  --surface-2: var(--paper-100);
+  --line: var(--paper-200);
+  --edge: #7f7f73;
+  --amber-bg: #f6e9c9;
+  --amber-text: #805300;
+  --red-bg: #f3d9ce;
+  --green-bg: #d7e1d4;
+  --text: var(--coal-900);
+  --text-2: var(--coal-500);
+  --accent: var(--caboose-500);
+  --accent-fill: #d6341d;
+  --accent-text: var(--caboose-600);
+  --on-accent: var(--paper-0);
+  --lamp-amber: var(--lamp-amber-light);
+  --lamp-green: var(--lamp-green-light);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+body {
+  margin: 0;
+  background: #3f3f39;
+  color: #f6f3ea;
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.page { padding: 20px 24px 28px; width: 1640px; }
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #7c7c71;
+}
+.page-head h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fffbf2;
+}
+.page-head .sub { font-size: 14px; color: #d6d3c4; }
+.row-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6d3c4;
+  margin: 12px 0 8px;
+}
+.phones { display: flex; gap: 20px; align-items: flex-start; }
+
+body.only-normal #section-largest { display: none; }
+body.only-largest #section-normal { display: none; }
+body.only-normal .page, body.only-largest .page { padding-top: 14px; padding-bottom: 16px; }
+body.only-normal .page-head, body.only-largest .page-head { margin-bottom: 8px; padding-bottom: 8px; }
+body.only-normal .row-label, body.only-largest .row-label { margin: 6px 0 8px; }
+
+figure { margin: 0; }
+figcaption {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fffbf2;
+  margin-bottom: 6px;
+}
+
+.phone {
+  width: 360px;
+  height: 780px;
+  background: var(--bg);
+  color: var(--text);
+  border: 4px solid #0c0c0a;
+  border-radius: 28px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.phone.ios { width: 390px; border-radius: 44px; }
+.phone.big { height: 960px; font-size: 18px; line-height: 1.24; }
+
+.status {
+  flex: none;
+  height: 28px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ios .status { height: 44px; padding: 0 24px; font-size: 15px; }
+.island { width: 96px; height: 26px; background: #0c0c0a; border-radius: 999px; }
+.sys-icons { display: flex; align-items: center; gap: 5px; }
+.sig { display: inline-block; width: 12px; height: 9px; background: var(--text); border-radius: 2px; }
+.bat { display: inline-block; width: 20px; height: 10px; border: 1.5px solid var(--text); border-radius: 2px; position: relative; }
+.bat::after { content: ""; position: absolute; inset: 1.5px 4px 1.5px 1.5px; background: var(--text); }
+
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  min-height: 52px;
+  border-bottom: 2px solid var(--text);
+}
+.ios .bar { border-bottom: 0; padding: 2px 14px 6px; min-height: 48px; }
+.bar-btn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; color: var(--text); }
+.ios .bar-btn.round { border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); }
+.bar-btn svg { width: 22px; height: 22px; }
+.bar-title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ios .bar-title { text-align: center; font-size: 17px; }
+.big .bar-title { font-size: 20px; }
+.bar-spacer { width: 44px; flex: none; }
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.big .screen { padding: 10px 12px; gap: 8px; }
+
+.user-msg {
+  align-self: flex-end;
+  max-width: 92%;
+  background: var(--surface-2);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 14.5px;
+  color: var(--text);
+}
+.big .user-msg { font-size: 16.5px; max-width: 100%; padding: 8px 10px; }
+
+.track {
+  position: relative;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.track::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--line);
+}
+.stop { position: relative; font-size: 13px; color: var(--text-2); }
+.stop::before {
+  content: "";
+  position: absolute;
+  left: -21px;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lamp-green);
+}
+.stop.wait::before { background: var(--lamp-amber); }
+.stop strong { color: var(--text); }
+.big .stop { font-size: 15px; }
+.big .stop::before { top: 5px; }
+
+.mini-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.chip-btn {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+.chip-btn.stop-chip { border-color: var(--accent); color: var(--accent-text); }
+.big .chip-btn { min-height: 44px; font-size: 15px; }
+
+.gate {
+  background: var(--amber-bg);
+  border: 2px solid var(--lamp-amber);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.big .gate { padding: 10px; gap: 6px; }
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--amber-text);
+}
+.big .gate-head { font-size: 13.5px; letter-spacing: 0.05em; }
+.lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.lamp.amber { background: var(--lamp-amber); }
+
+.cmd-box {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-word;
+}
+.big .cmd-box { font-size: 15.5px; padding: 8px 9px; }
+
+.gate-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--text);
+}
+.gate-meta .label { font-weight: 800; }
+.gate-note { font-size: 12.5px; color: var(--text-2); line-height: 1.32; }
+.big .gate-meta { font-size: 15px; }
+.big .gate-note { font-size: 14.5px; line-height: 1.24; }
+
+.btn-row { display: flex; gap: 10px; align-items: stretch; }
+.btn {
+  min-height: 46px;
+  padding: 9px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--edge);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex: 1;
+}
+.btn.main { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); }
+.big .btn-row { flex-direction: column-reverse; gap: 7px; }
+.big .btn { min-height: 46px; font-size: 17px; width: 100%; flex: none; }
+
+.always-link {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--edge);
+  background: var(--surface);
+  min-height: 42px;
+  display: grid;
+  place-items: center;
+}
+.big .always-link { font-size: 15px; min-height: 44px; }
+
+.composer {
+  flex: none;
+  margin-top: auto;
+  padding: 8px 12px 10px;
+  border-top: 2px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-box {
+  flex: 1;
+  min-height: 42px;
+  border: 2px solid var(--edge);
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.big .composer-box { font-size: 16px; min-height: 40px; padding: 7px 14px; }
+
+.home-ind {
+  flex: none;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.home-ind::after { content: ""; width: 112px; height: 4px; border-radius: 999px; background: var(--text-2); }
+.ios .home-ind::after { width: 134px; height: 5px; background: var(--text); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <h1>Approve computer action</h1>
+    <div class="sub">Chat approval gate to save a file from the isolated computer | ADR 0003 | Invented data only</div>
+  </header>
+
+  <section id="section-normal">
+    <div class="row-label">Normal text size (100%)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Normal</figcaption>
+        <div class="phone" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs in isolated computer</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file to your computer</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer (isolated)</div>
+              </div>
+              <p class="gate-note">The isolated computer cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Normal</figcaption>
+        <div class="phone" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs in isolated computer</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file to your computer</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer (isolated)</div>
+              </div>
+              <p class="gate-note">The isolated computer cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Normal</figcaption>
+        <div class="phone ios" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs in isolated computer</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file to your computer</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer (isolated)</div>
+              </div>
+              <p class="gate-note">The isolated computer cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Normal</figcaption>
+        <div class="phone ios" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs in isolated computer</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file to your computer</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer (isolated)</div>
+              </div>
+              <p class="gate-note">The isolated computer cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section id="section-largest">
+    <div class="row-label">Largest text size (Android 200%, iPhone AX5)</div>
+    <div class="phones">
+      <figure>
+        <figcaption>Android / Dark / Largest</figcaption>
+        <div class="phone big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer</div>
+              </div>
+              <p class="gate-note">Cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>Android / Light / Largest</figcaption>
+        <div class="phone big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer</div>
+              </div>
+              <p class="gate-note">Cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Dark / Largest</figcaption>
+        <div class="phone ios big" data-theme="dark">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer</div>
+              </div>
+              <p class="gate-note">Cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+
+      <figure>
+        <figcaption>iPhone / Light / Largest</figcaption>
+        <div class="phone ios big" data-theme="light">
+          <div class="status"><span>9:41</span><span class="island" aria-hidden="true"></span><span class="sys-icons"><span class="sig"></span><span class="bat"></span></span></div>
+          <header class="bar">
+            <span class="bar-btn round" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M15 5l-7 7 7 7"/></svg></span>
+            <div class="bar-title">2026 receipts</div>
+            <span class="bar-spacer"></span>
+          </header>
+          <div class="screen">
+            <div class="user-msg">Check my 2026 receipts and save a CSV summary.</div>
+            <div class="track">
+              <div class="stop"><strong>Studio PC</strong> · Read 14 PDFs</div>
+              <div class="stop wait"><strong>Needs your OK</strong> · Save file</div>
+            </div>
+            <div class="mini-actions">
+              <span class="chip-btn">Live view</span>
+              <span class="chip-btn stop-chip">Stop</span>
+            </div>
+            <section class="gate">
+              <div class="gate-head"><span class="lamp amber"></span><span>Studio PC · Save file</span></div>
+              <div class="cmd-box">2026-summary.csv</div>
+              <div class="gate-meta">
+                <div><span class="label">Folder:</span> Documents/Receipts-2026</div>
+                <div><span class="label">From:</span> Agent's computer</div>
+              </div>
+              <p class="gate-note">Cannot change your files without your OK.</p>
+              <div class="btn-row">
+                <span class="btn">Not now</span>
+                <span class="btn main">Allow once</span>
+              </div>
+              <div class="always-link">Always for this folder</div>
+            </section>
+          </div>
+          <div class="composer"><div class="composer-box">Reply or stop</div></div>
+          <div class="home-ind" aria-hidden="true"></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+</div>
+<script>
+if (location.hash === "#normal") document.body.classList.add("only-normal");
+if (location.hash === "#largest") document.body.classList.add("only-largest");
+</script>
+</body>
+</html>
