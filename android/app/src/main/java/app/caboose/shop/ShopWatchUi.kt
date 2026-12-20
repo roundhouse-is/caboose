@@ -109,7 +109,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                         if (fault.isNotEmpty()) Text(fault, style = T.body, color = C.text, modifier = Told)
                         else {
                             Text("Link to the product page", style = T.small, color = C.text2)
-                            Field(input, "https://shop.example/product", label = "Link to the product page") { input = it.trim() }
+                            Field(input, "https://shop.example/product", label = "Link to the product page") { input = it }
                         }
                     }
                     fault.isNotEmpty() -> {
@@ -133,7 +133,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                     else -> {
                         Display("Add a watch", 28)
                         Text(if (canName) "Link or product name" else "Link to the product page", style = T.small, color = C.text2)
-                        Field(input, if (canName) "https://shop.example/product or a product name" else "https://shop.example/product", label = if (canName) "Link or product name" else "Link to the product page") { input = it.trim() }
+                        Field(input, if (canName) "https://shop.example/product or a product name" else "https://shop.example/product", label = if (canName) "Link or product name" else "Link to the product page") { input = it }
                         if (!canName) Text("Turn on web search to start from a product's name.", style = T.small, color = C.text2)
                         if (orderStart != null) {
                             Text("Pieces in one pack", style = T.small, color = C.text2)
@@ -179,7 +179,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                             PrimaryButton("Watch it", onClick = act)
                         }
                     }
-                    else -> OutlineButton(if (canName) "Read the page" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
+                    else -> OutlineButton(if (canName && !input.trim().let { it.startsWith("http") || it.contains('/') }) "Find it" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
                 }
             }
         }
@@ -261,6 +261,14 @@ internal fun ShopWatchesList(id: Long, closed: Boolean, page: ShopPage, watches:
     LaunchedEffect(ids) {
         latest = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { watches.associate { it.id to dao.pricesOnce(it.id).lastOrNull() } }
     }
+    if (watches.isEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Section("Watching")
+            Text("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.", style = T.body, color = C.text2)
+            if (!closed) OutlineButton("Add a watch", Modifier.fillMaxWidth()) { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
+        }
+        return
+    }
     Part("Watching") {
         Column {
             groups.forEachIndexed { i, (gid, ws) ->
@@ -279,8 +287,7 @@ internal fun ShopWatchesList(id: Long, closed: Boolean, page: ShopPage, watches:
             if (watches.isNotEmpty()) Rule()
             Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!closed) {
-                    if (watches.isEmpty()) OutlineButton("Add a watch", Modifier.fillMaxWidth()) { ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
-                    if (watches.isNotEmpty()) OutlineButton(if (page.paused) "Watch again" else "Pause all watches", Modifier.fillMaxWidth()) {
+                    OutlineButton(if (page.paused) "Watch again" else "Pause all watches", Modifier.fillMaxWidth()) {
                         scope.launch { dao.setPaused(id, !page.paused); onSnack(if (page.paused) "Watches check again" else "All watches paused") }
                     }
                 }

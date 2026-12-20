@@ -19,6 +19,7 @@ import app.caboose.mail.MailHub
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopPage
 import app.caboose.shop.ShopText
+import app.caboose.shop.ShopTool
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import kotlinx.coroutines.runBlocking
@@ -191,6 +192,29 @@ class ShopUiTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Marked as asked").fetchSemanticsNodes().isEmpty() }
     }
 
+    @Test fun anEmptyWatchingSectionIsOneLineAndOneButtonAndAPaypalOrderNamesNoAddress() {
+        var id = 0L
+        runBlocking {
+            addBox("alex@example.com", "Fastmail")
+            id = ShopDesk.start(ctx)
+            shop.setFindAsked(id, ShopPage.ASK_NO)
+            val now = System.currentTimeMillis()
+            val oid = folders.insert(Folder(name = "Order: Gamma SSD 2 TB", state = Folder.KEPT, createdAt = now, checkedAt = now, said = Folder.NONE))
+            shop.putPage(ShopPage(folderId = oid, role = ShopPage.ORDER, parentId = id, number = ""))
+            val m = folders.insertMail(FolderMail(folderId = oid, account = "1", box = "all", uid = 1, sender = "service@paypal.example", senderName = "service@paypal.example", subject = "Receipt for your payment", at = now,
+                text = "You paid 89.00 EUR.\nGamma SSD 2 TB\n", hosts = "paypal.example", place = FolderMail.IN, readAt = now))
+            folders.insertEntries(listOf(
+                FolderEntry(folderId = oid, kind = "stage", value = "paid", quote = "Receipt for your payment", sourceId = m, at = now),
+                FolderEntry(folderId = oid, kind = "money", label = "paid", words = "PayPal", value = "89.00 EUR", quote = "You paid 89.00 EUR.", sourceId = m, at = now),
+            ))
+        }
+        rule.setContent { CabooseTheme("light") { FolderPage(id) {} } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Paid with PayPal").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.").assertExists()
+        assertEquals(1, rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText("service@", substring = true).fetchSemanticsNodes().size)
+    }
+
     @Test fun theTurnBannerShowsItsNoteAndDismisses() {
         var closed = false
         rule.setContent { CabooseTheme("light") {
@@ -261,5 +285,30 @@ class ShopUiTest {
         rule.onNodeWithText("Add a watch").assertExists()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("https://bytehaus.example/p/tern-nv2-2tb").assertExists()
+    }
+
+    @Test fun aProductNameWithASpaceCanBeTypedWhole() {
+        val app = ctx.applicationContext as Application
+        lateinit var vmApp: AppVm
+        lateinit var vmChat: ChatVm
+        rule.runOnIdle {
+            vmApp = AppVm(app)
+            vmChat = ChatVm(app, SavedStateHandle())
+            Handoff.offer(Handoff.start(Handoff.ASK, "https://bytehaus.example/p/tern-nv2-2tb"))
+        }
+        rule.setContent { CabooseTheme("light") {
+            ChatScreen(vmChat, vmApp, onLibrary = null)
+            ShopWatchHost()
+        } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Watch its price").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Watch its price").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("https://bytehaus.example/p/tern-nv2-2tb").fetchSemanticsNodes().isNotEmpty() }
+        val canName = ShopTool.searchOn(ctx)
+        val label = if (canName) "Link or product name" else "Link to the product page"
+        val field = rule.onNodeWithContentDescription(label)
+        field.performTextClearance()
+        // One key at a time, as a person types: a space at the end of "DDR5" must stay.
+        "DDR5 32GB".forEach { field.performTextInput(it.toString()) }
+        rule.onNodeWithText("DDR5 32GB").assertExists()
     }
 }

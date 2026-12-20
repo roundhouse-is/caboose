@@ -208,6 +208,32 @@ final class ShopUITests: ScreenTest {
         app.terminate()
     }
 
+    private func typeAProductName(theme: String, large: Bool) {
+        launchSeed("share", theme: theme, large: large)
+        seen("Watch its price")
+        tap("Watch its price")
+        seen("Add a watch")
+        XCTAssert(app.textFields.firstMatch.waitForExistence(timeout: patience))
+        // The chat's own box lies behind the sheet: the sheet's field is the one near the top.
+        let field = app.textFields.allElementsBoundByIndex.first { $0.frame.minY > 50 && $0.frame.minY < 400 } ?? app.textFields.firstMatch
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: patience), "the keyboard did not come up")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
+        // What lay after the cursor shows shorter each time: the cursor goes to its end and that goes too.
+        for _ in 0..<4 where (field.value as? String)?.isEmpty == false {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
+        }
+        field.typeText("DDR5 32GB")
+        XCTAssertEqual((field.value as? String)?.replacingOccurrences(of: "\u{00A0}", with: " "), "DDR5 32GB", "the space was lost")
+        XCTAssert(button("Find it").waitForExistence(timeout: patience), "a product name reads Find it")
+        shot("watch-name-\(theme)-\(large ? "largest" : "normal")")
+        app.terminate()
+    }
+
+    func testWatchSheetKeepsASpaceInAProductName() { typeAProductName(theme: "light", large: false) }
+    func testWatchSheetNameDarkLargest() { typeAProductName(theme: "dark", large: true) }
+
     func testShotsLightNormal() { captureGroup(theme: "light", large: false) }
     func testShotsDarkNormal() { captureGroup(theme: "dark", large: false) }
     func testShotsLightLargest() { captureGroup(theme: "light", large: true) }
@@ -251,6 +277,25 @@ final class ShopUITests: ScreenTest {
         shot("merge-old-\(theme)-\(size)")
         app.terminate()
     }
+
+    private func capturePaypal(theme: String, large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("paypal", theme: theme, large: large)
+        seen("Gamma SSD 2 TB")
+        seen("Paid with PayPal")
+        seen("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "service@")).firstMatch.exists, "an address is shown")
+        XCTAssertEqual(app.buttons.matching(identifier: "Add a watch").count, 1, "Add a watch is repeated")
+        shot("paypal-\(theme)-\(size)")
+        app.swipeUp()
+        shot("paypal-\(theme)-\(size)-more")
+        app.terminate()
+    }
+
+    func testPaypalLightNormal() { capturePaypal(theme: "light", large: false) }
+    func testPaypalDarkNormal() { capturePaypal(theme: "dark", large: false) }
+    func testPaypalLightLargest() { capturePaypal(theme: "light", large: true) }
+    func testPaypalDarkLargest() { capturePaypal(theme: "dark", large: true) }
 
     func testReviewLightNormal() { captureReview(theme: "light", large: false) }
     func testReviewDarkNormal() { captureReview(theme: "dark", large: false) }

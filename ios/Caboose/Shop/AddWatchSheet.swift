@@ -117,7 +117,7 @@ struct AddWatchSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(canName ? "Link or product name" : "Link to the product page").voice(.smallStrong, Ink.soft)
                 TextField(canName ? "https://shop.example/product or a product name" : "https://shop.example/product", text: $link)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).card(Ink.edge)
+                    .keyboardType(canName ? .default : .URL).textInputAutocapitalization(.never).autocorrectionDisabled().padding(12).card(Ink.edge)
                 if !canName { Text("Turn on web search to start from a product's name.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
             }
             if let ord = orderStart {
@@ -136,7 +136,7 @@ struct AddWatchSheet: View {
                 Text(orderStart != nil ? "Leave empty to hear when it is cheaper per \(orderStart!.unit.isEmpty ? "piece" : orderStart!.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen")
                     .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            Button("Read the page") { Task { await readPage() } }.buttonStyle(MainButton()).disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(canName && !ShopLinks.isLink(link.trimmingCharacters(in: .whitespacesAndNewlines)) ? "Find it" : "Read the page") { Task { await readPage() } }.buttonStyle(MainButton()).disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
