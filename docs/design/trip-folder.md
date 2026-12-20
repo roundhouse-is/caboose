@@ -327,6 +327,8 @@ Each slice is whole on its own: its shared cases first, seen failing, then the c
 | Shared cases | `trips.json`, `gaps`, `phases`, `closes`; `folders.json`, `reminders` and `ahead` for the three-stop trip |
 | UI test | Both phones: the seeded three-stop trip before and on a hop day, at the largest text |
 
+Built as `TripPlan` and `TripClose` on both phones. The app reads no distances yet: two stops with other names are far apart, and a way is near a stop when it names that town. With no home town set, the way out and back is not asked about, and every night without a stay is named. Night gaps are said once each; a closed-after-the-trip folder carries `TripData.closed`, so **Open again** is for good.
+
 ### Slice 6: Plan the trip
 
 **What the person gets.** A gap's **Plan the way there** opens the sheet for that hop; **Keep this plan** makes a trip folder.
