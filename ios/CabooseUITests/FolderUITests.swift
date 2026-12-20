@@ -74,7 +74,9 @@ final class FolderUITests: ScreenTest {
         }
         tapSheetDone()
         seen(sends ? "Reads and sends" : "Connected")
-        app.buttons["Done"].tap(); app.buttons["New chat"].tap()
+        app.buttons["Done"].tap()
+        XCTAssert(app.buttons["Done"].waitForNonExistence(timeout: patience))
+        app.buttons["New chat"].tap()
         guard folder else { return }
         say("Keep track of my laptop repair")
         seen("Not kept yet")
@@ -128,10 +130,9 @@ final class FolderUITests: ScreenTest {
         tap("More for this folder")
         tap("Where to look")
         seen("Caboose copies order and shipping mails from these mailboxes")
-        XCTAssert(app.staticTexts["alex@example.com"].waitForExistence(timeout: patience))
-        let switches = app.switches
-        XCTAssertGreaterThanOrEqual(switches.count, 1)
-        XCTAssertEqual(switches.firstMatch.value as? String, "0")
+        let sw = app.switches.matching(NSPredicate(format: "label CONTAINS 'alex@example.com'")).firstMatch
+        XCTAssert(sw.waitForExistence(timeout: patience))
+        XCTAssertEqual(sw.value as? String, "0")
         app.terminate()
     }
 
@@ -173,8 +174,7 @@ final class FolderUITests: ScreenTest {
         // The numbers lie below the top of the page: up to the top, then down to the new number.
         top(); reach("SB-90133726")
         // Their new number is theirs after the person says so.
-        // The first one on the screen: the panel on top makes the page longer, so others can be laid out above it.
-        let word = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'This is right: '")).allElementsBoundByIndex.first { $0.isHittable })
+        let word = find("This is right: ")
         let before = word.label
         word.tap()
         XCTAssert(app.buttons[before].firstMatch.waitForNonExistence(timeout: patience))
@@ -282,6 +282,7 @@ final class FolderUITests: ScreenTest {
         back(); back()
         reach("Folders")
         shot("chats-largest")
+        if button("All folders").exists { tap("All folders") }
         tap("Laptop repair")
         _ = find("Your turn")
         shot("turn-largest")
@@ -336,6 +337,7 @@ final class FolderUITests: ScreenTest {
         shot("rename-\(tag)-page")
         tap("Undo"); seen("Employment contract")
         back(); back(); reach("Folders")
+        if button("All folders").exists { tap("All folders") }
         // A long press on the row opens the same menu.
         let row = button("Employment contract")
         XCTAssert(row.waitForExistence(timeout: patience))
@@ -379,10 +381,27 @@ final class FolderUITests: ScreenTest {
                 let f = it.frame
                 if f.width > 0, f.height > 0, f.midX.isFinite, f.midY.isFinite, f.midY > 0, f.midY < app.frame.height * 0.8, it.isHittable { return }
             }
-            app.swipeUp(velocity: .slow)
+            let a = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+            let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            a.press(forDuration: 0.05, thenDragTo: b, withVelocity: .slow, thenHoldForDuration: 0)
         }
         // The end of the page cannot come higher.
         XCTAssert(it.exists && it.isHittable, "\(words) is not on the screen")
+    }
+    /// Scrolls an open choice sheet upward (without pulling down to dismiss it) until a button is clear of the bottom edge.
+    private func tapSheetChoice(_ start: String) {
+        let b = button(start)
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<8 {
+            if b.exists, b.isHittable, b.frame.midY < app.frame.height * 0.85 { break }
+            if scroll.exists {
+                let a = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                let z = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+                a.press(forDuration: 0.05, thenDragTo: z, withVelocity: .slow, thenHoldForDuration: 0)
+            }
+        }
+        XCTAssert(b.waitForExistence(timeout: patience) && b.isHittable, "\(start) is not on the screen")
+        b.tap()
     }
     private func top() { for _ in 0..<5 { app.swipeDown(velocity: .fast) } }
 
@@ -671,14 +690,14 @@ final class FolderUITests: ScreenTest {
         seen("Back up the bike computer")
         // Per RowKinds, only case/order/booking/tracking sit on top; serial and other stay in Numbers and people.
         reach("Numbers and people")
-        find("More for Complaint ID 77810452").tap(); tap("Not right")
+        find("More for Complaint ID 77810452").tap(); tapSheetChoice("Not right")
         seen("What is right?"); tap("Kind"); app.buttons["Case number"].firstMatch.tap(); tap("Save")
         top()
         XCTAssert(find("Case number 77810452").exists, "the chip says what the person chose")
         // A long press on a chip on top puts it right as the menu of a row does.
         find("Case number 77810452").press(forDuration: 1)
         seen("What is right?"); tap("Cancel")
-        find("More for Serial number C-30117").tap(); tap("Not right")
+        find("More for Serial number C-30117").tap(); tapSheetChoice("Not right")
         seen("What is right?"); tap("Kind"); app.buttons["Other"].firstMatch.tap()
         let field = app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]
         // The cursor goes to the end, so that the old name is taken out before the new one.
@@ -750,7 +769,10 @@ final class FolderUITests: ScreenTest {
         seen("KL-4471902"); shot("doc-folder-top\(end)")
         reach("From your Library, added on")
         seen("Repair notes"); shot("doc-in-folder\(end)")
-        find("Repair notes").tap()
+        let paper = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Repair notes")).firstMatch
+        for _ in 0..<12 { if paper.exists, paper.isHittable, paper.frame.midY < app.frame.height * 0.8 { break }; app.swipeUp(velocity: .slow) }
+        XCTAssert(paper.isHittable, "Repair notes is not on the screen")
+        paper.tap()
         seen("Case KL-4471902. The screen flickers again.")
         guard end.isEmpty else { return }
         back(); back(); tap("Files")
@@ -800,11 +822,11 @@ final class FolderUITests: ScreenTest {
         seen("The screen is late.")
         let asked = expectation(for: NSPredicate { _, _ in self.server.chats.contains { $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") } }, evaluatedWith: nil)
         wait(for: [asked], timeout: patience * 3)
-        reach("offer.pdf")
+        reach("offer")
         shot("papers\(end)")
         XCTAssert(server.chats.contains { $0.body.contains(#"file=\"attached\""#) && $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
         XCTAssertFalse(server.chats.contains { $0.body.contains("JVBERi") }, "and never the file")
-        find("More for the paper offer.pdf").tap(); tap("What it says")
+        find("More for the paper offer").tap(); tap("What it says")
         seen("Offer 2027-118")
         shot("paper-words\(end)")
         back()
@@ -993,7 +1015,7 @@ final class FolderUITests: ScreenTest {
     }
     private func manyMails(_ end: String, connect: Bool) throws {
         try seed(connected: !connect)
-        seen("A folder keeps one matter, such as a repair or a trip.")
+        reach("A folder keeps one matter, such as a repair or a trip.")
         shot("chats-empty\(end)")
         gather(end, connect: connect)
         seen("Pinecrest asks if they should clean the keyboard too.")
@@ -1055,7 +1077,7 @@ final class FolderUITests: ScreenTest {
         app.launch()
         let row = app.staticTexts[seed == "mailcar" ? "Your booking 4400112233 is confirmed" : "Your stay at Hotel Example is booked"].firstMatch
         seen(seed == "mailcar" ? "Car to Exampletown" : "Stay in Sampletown")
-        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<14 where !(row.isHittable && row.frame.midY < app.frame.height * 0.8) { app.swipeUp() }
         XCTAssert(row.isHittable)
         row.tap()
         XCTAssert(app.navigationBars["Mail"].waitForExistence(timeout: patience))
