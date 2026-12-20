@@ -453,10 +453,11 @@ struct NewFolderPage: View {
                 .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
                 .background(Ink.surface, in: .rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Ink.edge, lineWidth: 2) }
                 .accessibilityLabel("What it is about")
-            Wrap(gap: 8) {
-                ForEach(Self.examples, id: \.self) { e in
-                    Chip(text: e, on: s.about == e, tall: true) { set { $0.about = e; $0.months = nil } }.accessibilityLabel("Take the example \(e)")
-                }
+            // At the largest text each example has a line of its own, so none is wrapped inside its pill.
+            if type.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) { examples }
+            } else {
+                Wrap(gap: 8) { examples }
             }
             Stencil("Or keep track of", Ink.soft).padding(.top, 10).accessibilityAddTraits(.isHeader)
             // A line with a place puts the trip first, since that is what it most likely is.
@@ -475,6 +476,12 @@ struct NewFolderPage: View {
         .task(id: s.about) { [app] in
             let line = s.about
             tripPlace = line.isBlank ? nil : await TripKind.place(line, said: "") { await app.position.isPlace($0) }
+        }
+    }
+
+    private var examples: some View {
+        ForEach(Self.examples, id: \.self) { e in
+            Chip(text: e, on: s.about == e, tall: true) { set { $0.about = e; $0.months = nil } }.accessibilityLabel("Take the example \(e)")
         }
     }
 

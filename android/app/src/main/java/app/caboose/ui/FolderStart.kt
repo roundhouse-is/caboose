@@ -171,7 +171,8 @@ private fun NewFolder(s: FolderStart, previewBoxes: List<app.caboose.mail.Linked
                         Display("What is it about?", 28)
                         Text("One line is enough. Caboose names the folder and looks for what belongs to it.", style = T.body, color = C.text2)
                         s.bring?.let { Text("It starts with \u201c${it.name}\u201d in it.", style = T.body, color = C.text) }
-                        Field(s.about, "Like: my laptop repair", label = "What it is about") { v -> set { it.copy(about = v.replace("\n", " "), months = null) } }
+                        // The line wraps rather than run off the field at the largest text; a new line is taken out, as before.
+                        Field(s.about, "Like: my laptop repair", singleLine = false, label = "What it is about") { v -> set { it.copy(about = v.replace("\n", " "), months = null) } }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             examples.forEach { e -> OutlineButton(e, spoken = "Take the example $e") { set { it.copy(about = e, months = null) } } }
                         }
