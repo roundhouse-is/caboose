@@ -72,7 +72,7 @@ class FolderDaysTest {
 
     @Test fun aRowSaysWhereItsDayComesFrom() {
         val now = ms("2026-12-16T12:00:00+01:00")
-        assertTrue(FolderWords.came(pickup, paper = false, now = now).matches(Regex("Mail of 1[45] December")))
+        assertTrue(FolderWords.came(pickup, paper = false, now = now).matches(Regex("Mail of 1[45] Dec")))
         assertTrue(FolderWords.came(pickup, paper = true, now = now).startsWith("Paper of "))
         assertTrue(FolderWords.came(did, paper = false, now = now).startsWith("Said on "))
         assertTrue(FolderWords.came(pickup.copy(source = FolderEntry.LETTER), paper = false, now = now).startsWith("Letter of "))

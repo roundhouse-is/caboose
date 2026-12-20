@@ -85,7 +85,12 @@ object FolderTool {
     fun isHealth(f: Folder) = f.kind == Folder.HEALTH
 
     /** With a folder on the phone a chat carries the tool from the start: whether a message is about one is not to be seen in its words. */
-    suspend fun given(ctx: Context, usable: List<ToolDef>): Set<String> = if (usable.any { it.name == NAME } && FolderDesk.dao(ctx).any()) setOf(NAME) else emptySet()
+    suspend fun given(ctx: Context, usable: List<ToolDef>): Set<String> {
+        val out = LinkedHashSet<String>()
+        if (usable.any { it.name == NAME } && FolderDesk.dao(ctx).any()) out += NAME
+        out += DoctorTool.given(ctx, usable)
+        return out
+    }
 
     /** The tool when no mailbox brings it, because it was removed or wants its password again. The folders are still there to ask. */
     suspend fun alone(ctx: Context, list: List<ToolDef>): ToolDef? = if (list.none { it.name == NAME } && FolderDesk.dao(ctx).any()) def else null

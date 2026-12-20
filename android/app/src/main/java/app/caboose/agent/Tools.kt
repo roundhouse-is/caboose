@@ -336,7 +336,12 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             }
         }
         if (TempChat.memActive(prefs.value, temporary)) list += MemTools.defs()
-        if (!temporary) { list += app.caboose.mail.MailHub.tools(ctx); app.caboose.folders.FolderTool.alone(ctx, list)?.let { list += it } }
+        if (!temporary) {
+            list += app.caboose.mail.MailHub.tools(ctx); app.caboose.folders.FolderTool.alone(ctx, list)?.let { list += it }
+            val health = app.caboose.folders.DoctorTool.healthFolders(ctx).isNotEmpty()
+            val carried = Sensor.PrefsMemo(ctx).extras(chat)?.contains(app.caboose.folders.DoctorTool.NAME) == true
+            if (app.caboose.folders.DoctorTool.available(health, app.caboose.folders.DoctorTool.searchOn(ctx), carried)) list += app.caboose.folders.DoctorTool.def
+        }
         return TempChat.offer(list, temporary)
     }
 

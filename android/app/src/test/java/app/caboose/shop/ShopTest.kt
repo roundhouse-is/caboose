@@ -236,7 +236,7 @@ class ShopTest {
         assertFalse(FolderWords.value(expect).contains("2026-12-21"))
         assertEquals("30 days after delivery", FolderWords.value(returns))
         assertEquals("None", FolderWords.value(returns.copy(label = "none", value = "0")))
-        assertEquals("By Monday 21 December 2026", FolderWords.value(act.copy(due = "2026-12-21")))
+        assertEquals("By Mon 21 Dec", FolderWords.value(act.copy(due = "2026-12-21")))
     }
 
     @Test fun orderCalendarMakesOneAllDayEventAcrossEveryExpectedDay() {

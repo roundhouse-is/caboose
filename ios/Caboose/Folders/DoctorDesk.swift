@@ -14,6 +14,7 @@ nonisolated enum DoctorDesk {
         var running = false, done = 0, total = 0
         var line = "", fault = "", noResults = ""
         var spec: Spec? = nil
+        var cards: [DoctorFind.CandidateInfo] = []
     }
 }
 
@@ -56,10 +57,10 @@ nonisolated enum DoctorDesk {
 
 @MainActor
 enum DoctorDeskRun {
-    static func search(app: AppModel, work w: FolderWork, folderId: UUID, spec: DoctorDesk.Spec, origin: Spot?, report: @escaping (DoctorDesk.Status) -> Void) async -> DoctorDesk.Status {
+    static func search(app: AppModel, work w: FolderWork, folderId: UUID, spec: DoctorDesk.Spec, origin: Spot?, store: Bool = true, report: @escaping (DoctorDesk.Status) -> Void) async -> DoctorDesk.Status {
         let today = Day(.now, .current)
         let now = Date.now
-        if !spec.insurance.isEmpty {
+        if store && !spec.insurance.isEmpty {
             if Task.isCancelled { return DoctorDesk.Status(running: false, spec: spec) }
         if let f = app.store.folder(folderId) {
                 let old = w.savePracticeInsurance(f, insurance: spec.insurance)
@@ -133,14 +134,14 @@ enum DoctorDeskRun {
             cards.append(info)
         }
         if Task.isCancelled { return DoctorDesk.Status(running: false, spec: spec) }
-        if let f = app.store.folder(folderId) {
+        if store, let f = app.store.folder(folderId) {
             for info in cards { _ = w.addCandidate(f, info, at: now) }
             w.sweepCandidates(f, now: now)
         }
         if cards.isEmpty {
-            return DoctorDesk.Status(running: false, noResults: HealthWords.noDoctors(plural(kindWord), spec.insurance), spec: spec)
+            return DoctorDesk.Status(running: false, noResults: HealthWords.noDoctors(plural(kindWord), spec.insurance), spec: spec, cards: [])
         }
-        return DoctorDesk.Status(running: false, done: cards.count, total: cards.count, spec: spec)
+        return DoctorDesk.Status(running: false, done: cards.count, total: cards.count, spec: spec, cards: cards)
     }
 
     private static func plural(_ kind: String) -> String {

@@ -914,6 +914,9 @@ import Testing
         for r in pe["roles"]?.items ?? [] {
             #expect(HealthPeople.roleLabel(s(r, "role")) == s(r, "label"))
         }
+        for c in pe["place_dedupe"]?.items ?? [] {
+            #expect(HealthPeople.placeLine(words: s(c, "words"), place: s(c, "place")) == s(c, "expect"))
+        }
         for c in pe["stored"]?.items ?? [] {
             let e = FolderEntry(kind: .person, words: "Radiologist", value: "Dr Lena Beispiel", quote: "", mail: 0, at: .now, plan: s(c, "input"))
             let info = HealthPeople.parse(e)
@@ -966,6 +969,9 @@ import Testing
             let info = DoctorFind.decodeCandidate(try #require(c["candidate"]).encoded)
             let want = (c["expect"]?.items ?? []).compactMap(\.text)
             #expect(DoctorFind.flags(info).map(\.title) == want, "\(s(c, "name"))")
+        }
+        for c in d["hours"]?.items ?? [] {
+            #expect(HealthHours.display(s(c, "raw")) == s(c, "expect"), "\(s(c, "raw"))")
         }
         for c in d["cards"]?.items ?? [] {
             let info = DoctorFind.decodeCandidate(try #require(c["candidate"]).encoded)
@@ -1051,9 +1057,154 @@ import Testing
         #expect(HealthWords.fromLetter("11 Dec 2026") == "From the letter of 11 Dec 2026")
         #expect(HealthWords.bookMail == "email")
         #expect(HealthWords.anyInsurance == "Try any insurance")
-        #expect(HealthWords.noDoctors("dermatologists", "public") == "No dermatologists found within 10 km who take public insurance and new patients")
-        #expect(HealthWords.noDoctors("dermatologists", "any") == "No dermatologists found within 10 km who take new patients")
+        #expect(HealthWords.noDoctors("dermatologists", "public") == "No dermatologists found within 10\u{00A0}km who take public insurance and new patients")
+        #expect(HealthWords.noDoctors("dermatologists", "any") == "No dermatologists found within 10\u{00A0}km who take new patients")
         #expect(HealthWords.doctorsFound(1) == "1 doctor found")
         #expect(HealthWords.doctorsFound(3) == "3 doctors found")
+    }
+
+    // MARK: Round 2e: booking, I booked and the doctors tool
+
+    @Test func bookingWordsMatchSharedCases() throws {
+        let booking = try #require(doc["booking"])
+        for c in booking["words"]?.items ?? [] {
+            let got = HealthBooking.words(
+                region: s(c, "region"),
+                insurance: s(c, "insurance"),
+                kind: s(c, "kind"),
+                custom: s(c, "custom"),
+                name: s(c, "name_fill"),
+                reason: s(c, "reason"),
+                addReason: c["add_reason"]?.flag == true
+            )
+            let want = try #require(c["expect"])
+            #expect(got.primary == s(want, "primary"), "\(s(c, "name")) primary")
+            #expect(got.secondary == want["secondary"]?.text, "\(s(c, "name")) secondary")
+            #expect(got.online == s(want, "online"), "\(s(c, "name")) online")
+            #expect(got.mailSubject == s(want, "mail_subject"), "\(s(c, "name")) mail subject")
+            #expect(HealthBooking.mailSubjectLine(got) == s(want, "mail_subject_line"), "\(s(c, "name")) mail subject line")
+            #expect(HealthBooking.mailDraft(to: "x@example.test", words: got).body == s(want, "mail_body"), "\(s(c, "name")) mail body")
+            #expect(got.secondary == want["mail_preview"]?.text, "\(s(c, "name")) mail preview")
+        }
+    }
+
+    @Test func bookingTemplatesMatchSharedText() throws {
+        let booking = try #require(doc["booking"])
+        let templates = try #require(booking["templates"]?.fields)
+        for f in templates {
+            #expect(HealthBooking.template(f.key) == (f.value.text ?? ""), "\(f.key)")
+        }
+        #expect(HealthBooking.defaultName("") == s(booking, "default_name"))
+        #expect(HealthBooking.kindWord("de", "dermatologist", "") == "Dermatologie")
+        #expect(HealthBooking.kindWord("en", "dermatologist", "") == "a dermatologist")
+    }
+
+    @Test func bookingReasonIsOutUntilAdded() {
+        let without = HealthBooking.words(region: "GB", insurance: "nhs", kind: "dermatologist", custom: "", name: "Sam Example", reason: "Mole check", addReason: false)
+        #expect(!without.primary.contains("Mole check"))
+        let with = HealthBooking.words(region: "GB", insurance: "nhs", kind: "dermatologist", custom: "", name: "Sam Example", reason: "Mole check", addReason: true)
+        #expect(with.primary.hasSuffix("\n\nReason for referral: Mole check"))
+        let de = HealthBooking.words(region: "DE", insurance: "public", kind: "dermatologist", custom: "", name: "Sam Example", reason: "Abklärung eines Muttermals", addReason: true)
+        let joined = [de.primary, de.secondary ?? "", de.online].joined(separator: "\n")
+        for secret in ["Ramipril", "Metformin", "Arterielle Hypertonie", "M51.2", "6.1 mmol", "I10.90"] {
+            #expect(!joined.contains(secret), "\(secret)")
+        }
+    }
+
+    @Test func bookingReferralCodeGroupsDigitsForDisplayOnly() throws {
+        let booking = try #require(doc["booking"])
+        for c in booking["code_display"]?.items ?? [] {
+            #expect(HealthBooking.groupCode(s(c, "raw")) == s(c, "expect"))
+        }
+        #expect(HealthBooking.groupCode("123456789012") == "1234 5678 9012")
+    }
+
+    @Test func conciseFolderDatesMatchSharedCases() throws {
+        let dates = try #require(doc["dates"])
+        for c in dates["brief"]?.items ?? [] {
+            #expect(HealthDates.brief(Day(s(c, "iso"))!) == s(c, "expect"))
+        }
+        for c in dates["day"]?.items ?? [] {
+            #expect(HealthDates.day(Day(s(c, "iso"))!) == s(c, "expect"))
+        }
+    }
+
+    @Test func booking116117NeedsGermanyPublicAndTwelveDigitCode() {
+        #expect(HealthBooking.can116117("DE", "public", "123456789012"))
+        #expect(!HealthBooking.can116117("DE", "public", "12345"))
+        #expect(!HealthBooking.can116117("DE", "private", "123456789012"))
+        #expect(!HealthBooking.can116117("GB", "nhs", "123456789012"))
+        #expect(!HealthBooking.can116117("DE", "public", "12345678901x"))
+    }
+
+    @Test func doctorToolTextMatchesSharedText() throws {
+        let t = try #require(doc["doctors_tool"])
+        #expect(DoctorTool.name == s(t, "name"))
+        #expect(HealthWords.doctorsTool == s(t, "description"))
+        #expect(HealthWords.doctorToolRefusal == s(t, "refusal"))
+        #expect(DoctorTool.kindArg == s(t, "kind"))
+        #expect(DoctorTool.placeArg == s(t, "place"))
+        #expect(DoctorTool.languagesArg == s(t, "languages"))
+        let answer = s(t, "answer").replacingOccurrences(of: "{n}", with: "3").replacingOccurrences(of: "{kind}", with: "dermatologist").replacingOccurrences(of: "{place}", with: "Köln")
+        #expect(HealthWords.doctorToolAnswer(3, "dermatologist", "Köln") == answer)
+        #expect(HealthWords.doctorPlanTitle("dermatologist", "Köln") == s(t, "plan_title"))
+        for c in t["plan_summary"]?.items ?? [] {
+            let langs = (c["languages"]?.items ?? []).compactMap(\.text)
+            #expect(DoctorTool.planSummary(region: s(c, "region"), insurance: s(c, "insurance"), languages: langs) == s(c, "expect"), "\(s(c, "region"))")
+        }
+    }
+
+    @Test func doctorToolJoinsOnlyWithHealthFolderAndWebSearchAndStays() {
+        #expect(!DoctorTool.available(hasHealthFolder: false, hasWebSearch: false, carried: false))
+        #expect(!DoctorTool.available(hasHealthFolder: true, hasWebSearch: false, carried: false))
+        #expect(!DoctorTool.available(hasHealthFolder: false, hasWebSearch: true, carried: false))
+        #expect(DoctorTool.available(hasHealthFolder: true, hasWebSearch: true, carried: false))
+        #expect(DoctorTool.available(hasHealthFolder: false, hasWebSearch: false, carried: true))
+        #expect(DoctorTool.checkKind("") == HealthWords.doctorToolRefusal)
+        #expect(DoctorTool.checkKind("   ") == HealthWords.doctorToolRefusal)
+        #expect(DoctorTool.checkKind("dermatologist") == nil)
+    }
+
+    @Test func wrapWordsKeepPunctuationAndHostBreaks() {
+        #expect(WrapWords.tightPunctuation("a dermatologist. Do") == "a dermatologist\u{2060}. Do")
+        #expect(WrapWords.hostBreaks("Reading hautsite.example...") == "Reading hautsite.\u{200B}example...")
+        #expect(WrapWords.hostBreaks("No dots") == "No dots")
+        let fits = WrapWords.emailFitted("sam@example.org", width: 500, voice: .body)
+        #expect(fits == "s\u{2060}a\u{2060}m\u{2060}@\u{2060}e\u{2060}x\u{2060}a\u{2060}m\u{2060}p\u{2060}l\u{2060}e\u{2060}.\u{2060}o\u{2060}r\u{2060}g")
+        #expect(!fits.contains("\u{200B}"))
+        let breaks = WrapWords.emailFitted("sam@example.org", width: 10, voice: .body)
+        #expect(breaks == "sam@\u{200B}example.org")
+    }
+
+    @Test func iBookedAddsOneAppointmentAndOnePerson() async throws {
+        let app = try phone()
+        let f = Folder(name: "Your health", at: .now)
+        f.kindName = Folder.healthKind
+        f.state = .kept
+        app.store.context.insert(f)
+        app.store.number(f)
+        let work = app.folders.work
+        var info = DoctorFind.CandidateInfo()
+        info.name = "Dr Lena Beispiel"; info.kind = "Dermatologin"; info.practice = "Hautpraxis Beispiel"; info.address = "Ringstraße 4, 50667 Köln"
+        work.keepDoctor(f, info)
+        work.keepDoctor(f, info)
+        let people = f.entries.filter { $0.kind == .person && !$0.gone && HealthPeople.isPersonRow($0) }
+        #expect(people.count == 1)
+        #expect(people.first?.value == "Dr Lena Beispiel")
+        let card = work.addCandidate(f, info, at: .now)
+        work.bookCandidate(f, entryId: card.id, value: "2026-12-22T10:30")
+        let appointments = f.entries.filter { $0.kind == .appointment && !$0.gone }
+        #expect(appointments.count == 1)
+        #expect(appointments.first?.value == "2026-12-22T10:30")
+        #expect(appointments.first?.words == "Appointment with Dr Lena Beispiel")
+        #expect(f.entries.filter { $0.kind == .person && !$0.gone && HealthPeople.isPersonRow($0) }.count == 1)
+        work.bookCandidate(f, entryId: card.id, value: "2026-12-23T11:00")
+        #expect(f.entries.filter { $0.kind == .appointment && !$0.gone }.count == 1)
+        #expect(f.entries.first { $0.kind == .appointment && !$0.gone }?.value == "2026-12-23T11:00")
+        // The evening-before reminder exists for the appointment.
+        let state = FolderState([], f.entries, zone: zone)
+        let remind = FolderRemind(state, FolderTold(), seen: nil, now: Moment(Day("2026-12-23")!, 19 * 60))
+        let n = try #require(remind.all.first { $0.kind == Nudge.Kind.appointment })
+        #expect(remind.words(n).hasPrefix("Appointment with Dr Lena Beispiel"))
     }
 }

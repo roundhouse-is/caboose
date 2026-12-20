@@ -34,6 +34,9 @@ class Health2dVectorsTest {
             }
             assertEquals(c.s("encoded"), if (info == HealthPeople.PersonInfo()) "" else HealthPeople.encode(info))
         }
+        for (c in pe.a("place_dedupe")) {
+            assertEquals(c.s("place"), c.s("expect"), HealthPeople.placeLine(c.s("words"), c.s("place")))
+        }
         for (c in pe.a("away")) {
             val n = c.o("notice")
             val notice = FolderEntry(kind = "notice", label = n.s("kind"), value = "", quote = n.s("quote"), at = 1_000L,
@@ -97,6 +100,12 @@ class Health2dVectorsTest {
             val info = DoctorFind.decodeCandidate(c.o("candidate").toString())
             val got = DoctorFind.flags(info)
             assertEquals(c.s("name"), c.strList("expect"), got.map { it.title })
+        }
+    }
+
+    @Test fun doctorHoursMatchSharedCases() {
+        for (c in doc.o("doctors").a("hours")) {
+            assertEquals(c.s("raw"), c.s("expect"), HealthHours.display(c.s("raw")))
         }
     }
 
@@ -197,8 +206,8 @@ class Health2dVectorsTest {
         assertEquals("From the letter of 11 Dec 2026", HealthWords.fromLetter("11 Dec 2026"))
         assertEquals("email", HealthWords.BOOK_MAIL)
         assertEquals("Try any insurance", HealthWords.ANY_INSURANCE)
-        assertEquals("No dermatologists found within 10 km who take public insurance and new patients", HealthWords.noDoctors("dermatologists", "public"))
-        assertEquals("No dermatologists found within 10 km who take new patients", HealthWords.noDoctors("dermatologists", "any"))
+        assertEquals("No dermatologists found within 10\u00A0km who take public insurance and new patients", HealthWords.noDoctors("dermatologists", "public"))
+        assertEquals("No dermatologists found within 10\u00A0km who take new patients", HealthWords.noDoctors("dermatologists", "any"))
         assertEquals("1 doctor found", HealthWords.doctorsFound(1))
         assertEquals("3 doctors found", HealthWords.doctorsFound(3))
     }

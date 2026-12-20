@@ -37,6 +37,11 @@ object DoctorDesk {
         val fault: String = "", val noResults: String = "", val spec: Spec? = null,
     )
 
+    data class Outcome(
+        val cards: List<DoctorFind.CandidateInfo> = emptyList(),
+        val fault: String = "", val noResults: String = "",
+    )
+
     val states = MutableStateFlow<Map<Long, Status>>(emptyMap())
     private val jobs = ConcurrentHashMap<Long, Job>()
     fun state(id: Long): Status? = states.value[id]
@@ -53,7 +58,7 @@ object DoctorDesk {
         states.update { it + (id to Status(running = true, line = "${HealthWords.FINDING_DOCTORS}...", spec = spec)) }
         val job = ContextEngine.scope.launch(Dispatchers.IO) {
             try {
-                run(app, id, spec, origin) { s -> states.update { it + (id to s) } }
+                run(app, id, spec, origin, { s -> states.update { it + (id to s) } }, store = true)
             } catch (e: CancellationException) {
                 states.update { it + (id to Status(running = false, spec = spec)) }; throw e
             } catch (e: Exception) {
@@ -64,11 +69,14 @@ object DoctorDesk {
         job.invokeOnCompletion { jobs.remove(id, job) }
     }
 
-    private suspend fun run(ctx: Context, id: Long, spec: Spec, originIn: Spot?, report: (Status) -> Unit) {
+    suspend fun search(ctx: Context, spec: Spec, origin: Spot? = null, report: (Status) -> Unit = {}): Outcome =
+        run(ctx.applicationContext, 0L, spec, origin, report, store = false)
+
+    private suspend fun run(ctx: Context, id: Long, spec: Spec, originIn: Spot?, report: (Status) -> Unit, store: Boolean = true): Outcome {
         val w = FolderDesk.work(ctx)
         val today = LocalDate.now()
         val now = System.currentTimeMillis()
-        if (spec.insurance.isNotBlank()) w.savePracticeInsurance(id, spec.insurance)
+        if (store && spec.insurance.isNotBlank()) w.savePracticeInsurance(id, spec.insurance)
         var origin = originIn
         var town = spec.town.trim()
         if (town.isEmpty() && spec.nearHere) {
@@ -89,11 +97,12 @@ object DoctorDesk {
             if (hits.size >= spec.depth * 2) break
         }
         if (hits.isEmpty()) {
-            report(Status(running = false, spec = spec, noResults = HealthWords.noDoctors(plural(kindWord), spec.insurance)))
-            return
+            val none = HealthWords.noDoctors(plural(kindWord), spec.insurance)
+            report(Status(running = false, spec = spec, noResults = none))
+            return Outcome(noResults = none)
         }
         val m = w.model()
-        val store = DbShopStore(AppDb.get(ctx).shop())
+        val shopStore = DbShopStore(AppDb.get(ctx).shop())
         val cards = ArrayList<DoctorFind.CandidateInfo>()
         val seenNames = HashSet<String>()
         val total = minOf(hits.size, spec.depth * 2)
@@ -103,7 +112,7 @@ object DoctorDesk {
             val host = runCatching { URI(hit.url).host.lowercase().removePrefix("www.") }.getOrNull().orEmpty()
             report(Status(running = true, done = i + 1, total = total, line = "Reading $host...", spec = spec))
             val url = runCatching { Ssrf.check(hit.url).toString() }.getOrNull() ?: continue
-            val (robots, path) = PoliteFetch.robotsFor(url, store, now)
+            val (robots, path) = PoliteFetch.robotsFor(url, shopStore, now)
             if (Robots.allows(robots.body, robots.status, path) != "allowed") continue
             val res = try { ShopFetch.get(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
             if (res.status !in 200..299) continue
@@ -124,10 +133,17 @@ object DoctorDesk {
             }
             cards += info
         }
-        for (info in cards) w.addCandidate(id, info, now)
-        w.sweepCandidates(id, now)
-        if (cards.isEmpty()) report(Status(running = false, spec = spec, noResults = HealthWords.noDoctors(plural(kindWord), spec.insurance)))
-        else report(Status(running = false, done = cards.size, total = cards.size, spec = spec))
+        if (store) {
+            for (info in cards) w.addCandidate(id, info, now)
+            w.sweepCandidates(id, now)
+        }
+        if (cards.isEmpty()) {
+            val none = HealthWords.noDoctors(plural(kindWord), spec.insurance)
+            report(Status(running = false, spec = spec, noResults = none))
+            return Outcome(noResults = none)
+        }
+        report(Status(running = false, done = cards.size, total = cards.size, spec = spec))
+        return Outcome(cards = cards)
     }
 
     private fun plural(kind: String): String {

@@ -71,6 +71,11 @@ object HealthPeople {
         return null
     }
 
+    fun placeLine(words: String, place: String): String {
+        val p = place.trim()
+        return if (p.isEmpty() || words.contains(p, ignoreCase = true)) "" else p
+    }
+
     fun isPersonRow(e: FolderEntry): Boolean = e.kind == "person" && !e.gone && e.label != "practice" && e.label != "patient"
 
     fun isReferral(e: FolderEntry): Boolean = e.kind == "person" && e.label == "referral" && !e.gone

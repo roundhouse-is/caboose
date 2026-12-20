@@ -748,22 +748,68 @@ class FolderWork(
         }
     }
 
+    private suspend fun ensureDoctorLocked(id: Long, all: List<FolderEntry>, info: DoctorFind.CandidateInfo, fallbackName: String = ""): FolderEntry? {
+        val name = info.name.trim().ifBlank { fallbackName.trim() }
+        if (name.isEmpty() || all.any { it.kind == "person" && it.label != "practice" && it.label != "patient" && it.label != "referral" && it.value.trim().equals(name, true) && !it.gone }) return null
+        val what = listOf(info.kind, info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        val place = listOf(info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        val now = clock()
+        val person = FolderEntry(folderId = id, kind = "person", label = "doctor", value = name, words = what, quote = "Added by you",
+            source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true,
+            plan = HealthPeople.encode(HealthPeople.PersonInfo(place = place)))
+        val ins = dao.insertEntries(listOf(person)).single()
+        return person.copy(id = ins)
+    }
+
     /** Keeps one candidate card as a person in People, and keeps the card from going after 30 days. */
     suspend fun keepCandidate(id: Long, entryId: Long): FolderEntry? = writing.withLock {
         val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && it.kind == "candidate" && !it.gone } ?: return@withLock null
         val info = DoctorFind.decodeCandidate(old.plan)
         val all = dao.entriesOnce(id)
-        val name = info.name.trim().ifBlank { old.value.trim() }
-        if (name.isNotEmpty() && all.none { it.kind == "person" && it.label != "practice" && it.label != "patient" && it.label != "referral" && it.value.trim().equals(name, true) && !it.gone }) {
-            val what = listOf(info.kind, info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
-            val place = listOf(info.practice, info.address).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
-            val person = FolderEntry(folderId = id, kind = "person", label = "doctor", value = name, words = what, quote = "Added by you",
-                source = FolderEntry.ADDED, sourceId = 0, at = clock(), fix = FolderEntry.MINE, fixedAt = clock(), confirmed = true,
-                plan = HealthPeople.encode(HealthPeople.PersonInfo(place = place)))
-            dao.insertEntries(listOf(person))
-        }
+        ensureDoctorLocked(id, all, info, old.value)
         val next = old.copy(fix = FolderEntry.MINE, fixedAt = clock())
         dao.updateEntries(listOf(next)); settled(id); old
+    }
+
+    /** Keeps a doctor found in a chat in People, once. */
+    suspend fun keepDoctor(id: Long, info: DoctorFind.CandidateInfo): FolderEntry? = writing.withLock {
+        val all = dao.entriesOnce(id)
+        val person = ensureDoctorLocked(id, all, info)
+        settled(id)
+        person
+    }
+
+    private suspend fun bookLocked(id: Long, info: DoctorFind.CandidateInfo, value: String, candidate: FolderEntry?): FolderEntry {
+        val all = dao.entriesOnce(id)
+        ensureDoctorLocked(id, all, info, candidate?.value.orEmpty())
+        val now = clock()
+        val name = info.name.trim().ifBlank { candidate?.value?.trim().orEmpty() }
+        val words = HealthWords.appointmentWith(name)
+        val existing = all.firstOrNull { it.kind == "appointment" && !it.gone && it.label == "doctor" && it.words == words }
+        val appt = if (existing != null) {
+            existing.copy(value = value.trim(), words = words, fix = FolderEntry.MINE, fixedAt = now)
+        } else {
+            FolderEntry(folderId = id, kind = "appointment", label = "doctor", words = words, value = value.trim(), quote = "Added by you",
+                source = FolderEntry.ADDED, sourceId = 0, at = now, confirmed = true, fix = FolderEntry.MINE, fixedAt = now)
+        }
+        if (candidate != null) dao.updateEntries(listOf(candidate.copy(fix = FolderEntry.MINE, fixedAt = now)))
+        if (existing != null) {
+            dao.updateEntries(listOf(appt)); settled(id); return appt
+        }
+        val ins = dao.insertEntries(listOf(appt)).single()
+        settled(id)
+        return appt.copy(id = ins)
+    }
+
+    /** I booked on a candidate card: adds the appointment and the doctor in People, once each. */
+    suspend fun bookCandidate(id: Long, entryId: Long, value: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entryId && it.kind == "candidate" && !it.gone } ?: return@withLock null
+        bookLocked(id, DoctorFind.decodeCandidate(old.plan), value, old)
+    }
+
+    /** I booked on a card in a chat: adds the appointment and the doctor in People, once each. */
+    suspend fun bookDoctor(id: Long, info: DoctorFind.CandidateInfo, value: String): FolderEntry = writing.withLock {
+        bookLocked(id, info, value, null)
     }
 
     /** Adds a candidate card as a read row that goes after 30 days unless kept. */

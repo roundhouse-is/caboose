@@ -108,7 +108,7 @@ object DoctorFind {
         val o = objectOf(answer) ?: return DoctorPageInfo(url = url, host = host, kind = kind, read = readDay)
         val quotes = (o["quotes"] as? JsonObject).orEmpty().mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() }
         val facts = LinkedHashMap<String, String>()
-        for (field in listOf("name", "kind", "practice", "address", "new_patients", "phone", "mail", "hours", "closed", "wait")) {
+        for (field in listOf("name", "kind", "practice", "address", "new_patients", "phone", "mail", "hours", "open_now", "closed", "wait")) {
             val v = str(o, field)
             if (v.isNotEmpty() && quoted(page, quotes, field) != null) facts[field] = v
         }
@@ -309,7 +309,7 @@ object DoctorFind {
         val closedFact = fact(info, "closed", "official", "press")?.first.orEmpty().trim()
         val hours = when {
             closedFact.isNotEmpty() -> "Closed $closedFact"
-            hoursFact.isNotEmpty() -> hoursFact
+            hoursFact.isNotEmpty() -> HealthHours.display(hoursFact)
             else -> HealthWords.HOURS_NOT_FOUND
         }
         val ways = list(info, "booking", "official", "register", "booking")
@@ -318,14 +318,14 @@ object DoctorFind {
             ways.map { raw ->
                 val l = raw.trim(); val w = l.substringBefore(' ').lowercase()
                 when (w) {
-                    "online" -> HealthWords.BOOK_ONLINE
-                    "form" -> HealthWords.BOOK_FORM
-                    "mail" -> HealthWords.BOOK_MAIL
+                    "online" -> HealthWords.BOOK_ONLINE.lowercase(Locale.ENGLISH)
+                    "form" -> HealthWords.BOOK_FORM.lowercase(Locale.ENGLISH)
+                    "mail" -> HealthWords.BOOK_MAIL.lowercase(Locale.ENGLISH)
                     "phone" -> "phone"
                     else -> l
                 }
             }.joinToString(", ").replaceFirstChar { it.titlecase(Locale.ENGLISH) }
-        } else if (phoneFact.isNotEmpty()) phoneFact else HealthWords.NOT_STATED
+        } else if (phoneFact.isNotEmpty()) "Phone: $phoneFact" else HealthWords.NOT_STATED
         val reviewLines = ArrayList<String>()
         val themeLines = ArrayList<String>()
         for (p in info.pages.filter { it.ok }) {
@@ -371,4 +371,26 @@ object DoctorFind {
         list.withIndex().sortedWith(compareBy({ isExcluded(it.value) }, { it.value.soonestDays ?: Int.MAX_VALUE }, { it.index })).map { it.value }
 
     fun expired(at: Long, now: Long, kept: Boolean): Boolean = !kept && now - at > 30L * 86_400_000L
+
+    fun phone(info: CandidateInfo): String = fact(info, "phone", "official", "register", "booking")?.first.orEmpty().trim()
+
+    fun mail(info: CandidateInfo): String = fact(info, "mail", "official", "register", "booking")?.first.orEmpty().trim()
+
+    fun hours(info: CandidateInfo): String = HealthHours.display(fact(info, "hours", "official", "register", "booking")?.first.orEmpty().trim())
+
+    fun openNow(info: CandidateInfo): String = fact(info, "open_now", "official", "register", "booking")?.first.orEmpty().trim()
+
+    fun bookingEntries(info: CandidateInfo): List<String> = list(info, "booking", "official", "register", "booking")
+
+    fun bookingUrl(info: CandidateInfo, way: String): String? {
+        val prefix = way.trim().lowercase()
+        val raw = bookingEntries(info).firstOrNull { it.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() == prefix } ?: return null
+        val url = raw.trim().substringAfter(' ', "").trim()
+        return url.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    }
+
+    fun bookingWays(info: CandidateInfo): List<String> {
+        val found = bookingEntries(info).mapNotNull { it.trim().split(Regex("\\s+")).firstOrNull()?.lowercase() }.toSet()
+        return listOf("online", "phone", "form", "mail").filter { it in found }
+    }
 }

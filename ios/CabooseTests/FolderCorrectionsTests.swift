@@ -176,12 +176,12 @@ import Testing
         let now = step("Back up the bike computer", "2026-12-09", at: 2)
         #expect(FolderWords.struck(step("  back up the Bike-Computer. ", "2026-12-09"), now) == nil, "case, spaces and marks")
         #expect(FolderWords.struck(step("Bring the receipt"), now) == "Bring the receipt", "other words")
-        #expect(FolderWords.struck(step("Back up the bike computer", "2026-12-07"), now) == "By Monday 7 December 2026", "the same words with another last day")
+        #expect(FolderWords.struck(step("Back up the bike computer", "2026-12-07"), now) == "By Mon 7 Dec", "the same words with another last day")
         #expect(FolderWords.struck(step("Back up the bike computer"), now) == nil, "the same words, no day before")
-        #expect(FolderWords.now(now, step("Back up the bike computer", "2026-12-07")) == "By Wednesday 9 December 2026", "Now: the new last day")
+        #expect(FolderWords.now(now, step("Back up the bike computer", "2026-12-07")) == "By Wed 9 Dec", "Now: the new last day")
         let frame = FolderEntry(kind: .deadline, words: "New frame", value: "2026-12-11", quote: "", mail: 2, at: Date(timeIntervalSince1970: 2))
         var other = frame; other.value = "2026-12-10"
-        #expect(FolderWords.struck(other, frame) == "Thursday 10 December 2026", "a day")
+        #expect(FolderWords.struck(other, frame) == "Thu 10 Dec", "a day")
         let paid = FolderEntry(kind: .money, words: "Repair", value: "89.00 EUR", quote: "", mail: 2, at: Date(timeIntervalSince1970: 2))
         var same = paid; same.value = "89,00 EUR"
         #expect(FolderWords.struck(same, paid) == nil, "an amount that reads the same")

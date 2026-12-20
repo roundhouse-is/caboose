@@ -98,6 +98,11 @@ nonisolated enum HealthPeople {
         return nil
     }
 
+    static func placeLine(words: String, place: String) -> String {
+        let p = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        return p.isEmpty || words.lowercased().contains(p.lowercased()) ? "" : p
+    }
+
     static func isPersonRow(_ e: FolderEntry) -> Bool {
         e.kind == .person && !e.gone && e.label != "practice" && e.label != "patient"
     }

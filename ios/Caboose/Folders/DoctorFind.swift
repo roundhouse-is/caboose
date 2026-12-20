@@ -146,7 +146,7 @@ nonisolated enum DoctorFind {
         var quotes: [String: String] = [:]
         for f in o["quotes"]?.fields ?? [] { quotes[f.key] = (f.value.word ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         var facts: [String: String] = [:]
-        for field in ["name", "kind", "practice", "address", "new_patients", "phone", "mail", "hours", "closed", "wait"] {
+        for field in ["name", "kind", "practice", "address", "new_patients", "phone", "mail", "hours", "open_now", "closed", "wait"] {
             let v = s(o, field)
             if !v.isEmpty, quoted(page, quotes, field) != nil { facts[field] = v }
         }
@@ -368,7 +368,7 @@ nonisolated enum DoctorFind {
         let closedFact = fact(info, "closed", ["official", "press"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let hours: String
         if !closedFact.isEmpty { hours = "Closed \(closedFact)" }
-        else if !hoursFact.isEmpty { hours = hoursFact }
+        else if !hoursFact.isEmpty { hours = HealthHours.display(hoursFact) }
         else { hours = HealthWords.hoursNotFound }
         let ways = list(info, "booking", ["official", "register", "booking"])
         let phoneFact = fact(info, "phone", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -378,15 +378,15 @@ nonisolated enum DoctorFind {
                 let l = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 let w = l.split(whereSeparator: \.isWhitespace).first.map(String.init)?.lowercased() ?? ""
                 switch w {
-                case "online": return HealthWords.bookOnline
-                case "form": return HealthWords.bookForm
-                case "mail": return HealthWords.bookMail
+                case "online": return HealthWords.bookOnline.lowercased()
+                case "form": return HealthWords.bookForm.lowercased()
+                case "mail": return HealthWords.bookMail.lowercased()
                 case "phone": return "phone"
                 default: return l
                 }
             }.joined(separator: ", ")
             booking = cap(mapped)
-        } else if !phoneFact.isEmpty { booking = phoneFact }
+        } else if !phoneFact.isEmpty { booking = "Phone: \(phoneFact)" }
         else { booking = HealthWords.notStated }
         var reviewLines: [String] = [], themeLines: [String] = []
         for p in info.pages where p.ok {
@@ -445,5 +445,41 @@ nonisolated enum DoctorFind {
 
     static func expired(at: Date, now: Date, kept: Bool) -> Bool {
         !kept && now.timeIntervalSince(at) > 30 * 86_400
+    }
+
+    static func phone(_ info: CandidateInfo) -> String {
+        fact(info, "phone", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    static func mail(_ info: CandidateInfo) -> String {
+        fact(info, "mail", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    static func hours(_ info: CandidateInfo) -> String {
+        HealthHours.display(fact(info, "hours", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+    }
+
+    static func openNow(_ info: CandidateInfo) -> String {
+        fact(info, "open_now", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    static func bookingEntries(_ info: CandidateInfo) -> [String] {
+        list(info, "booking", ["official", "register", "booking"])
+    }
+
+    static func bookingUrl(_ info: CandidateInfo, _ way: String) -> String? {
+        let prefix = way.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let raw = bookingEntries(info).first(where: {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).first.map(String.init)?.lowercased() == prefix
+        }) else { return nil }
+        let url = raw.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init) ?? ""
+        return url.hasPrefix("http://") || url.hasPrefix("https://") ? url : nil
+    }
+
+    static func bookingWays(_ info: CandidateInfo) -> [String] {
+        let found = Set(bookingEntries(info).compactMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).first.map(String.init)?.lowercased()
+        })
+        return ["online", "phone", "form", "mail"].filter { found.contains($0) }
     }
 }

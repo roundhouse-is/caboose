@@ -1659,26 +1659,79 @@ struct FolderWork {
         return entry
     }
 
+    private func doctorPerson(_ f: Folder, _ info: DoctorFind.CandidateInfo, fallback: String, all: [FolderEntry]) -> FolderEntry? {
+        let fallbackName = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? fallbackName : info.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { return nil }
+        let exists = all.contains { $0.kind == .person && $0.label != "practice" && $0.label != "patient" && $0.label != "referral" && !$0.gone && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
+        if exists { return nil }
+        let what = [info.kind, info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        let place = [info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        let t = now()
+        return FolderEntry(id: f.numbered(), kind: .person, label: "doctor", words: what, value: name, quote: "Added by you", mail: 0, at: t, confirmed: true, fix: .mine, fixed: t, plan: HealthPeople.encode(PersonInfo(place: place)))
+    }
+
     /// Keeps one candidate card as a person in People, and keeps the card from going after 30 days.
     @discardableResult func keepCandidate(_ f: Folder, entryId: Int) -> [FolderEntry] {
         var all = f.entries
         guard let i = all.firstIndex(where: { $0.id == entryId && $0.kind == .candidate && !$0.gone }) else { return [] }
         let old = all[i]
         let info = DoctorFind.decodeCandidate(old.plan ?? "")
-        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? old.value.trimmingCharacters(in: .whitespacesAndNewlines) : info.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let exists = all.contains { $0.kind == .person && $0.label != "practice" && $0.label != "patient" && $0.label != "referral" && !$0.gone && $0.value.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }
-        if !name.isEmpty, !exists {
-            let what = [info.kind, info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
-            let place = [info.practice, info.address].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
-            let person = FolderEntry(id: f.numbered(), kind: .person, label: "doctor", words: what, value: name, quote: "Added by you", mail: 0, at: now(), confirmed: true, fix: .mine, fixed: now(), plan: HealthPeople.encode(PersonInfo(place: place)))
-            all.append(person)
-        }
+        if let person = doctorPerson(f, info, fallback: old.value, all: all) { all.append(person) }
         let t = now()
-        all[i].fix = .mine
-        all[i].fixed = t
+        if let j = all.firstIndex(where: { $0.id == old.id }) { all[j].fix = .mine; all[j].fixed = t }
         f.entries = all
         settle(f)
         return [old]
+    }
+
+    /// Keeps a doctor found in a chat in People, once.
+    @discardableResult func keepDoctor(_ f: Folder, _ info: DoctorFind.CandidateInfo) -> FolderEntry? {
+        let all = f.entries
+        guard let person = doctorPerson(f, info, fallback: "", all: all) else { return nil }
+        f.entries = all + [person]
+        settle(f)
+        return person
+    }
+
+    private func bookLocked(_ f: Folder, _ info: DoctorFind.CandidateInfo, value: String, candidate: FolderEntry?) -> FolderEntry {
+        var all = f.entries
+        let t = now()
+        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (candidate?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            : info.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let person = doctorPerson(f, info, fallback: candidate?.value ?? "", all: all) { all.append(person) }
+        if let candidate, let j = all.firstIndex(where: { $0.id == candidate.id }) {
+            all[j].fix = .mine; all[j].fixed = t
+        }
+        let words = HealthWords.appointmentWith(name)
+        let appt: FolderEntry
+        if let j = all.firstIndex(where: { $0.kind == .appointment && !$0.gone && $0.label == "doctor" && $0.words == words }) {
+            all[j].value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            all[j].words = words
+            all[j].fix = .mine; all[j].fixed = t
+            appt = all[j]
+        } else {
+            let row = FolderEntry(id: f.numbered(), kind: .appointment, label: "doctor", words: words,
+                                  value: value.trimmingCharacters(in: .whitespacesAndNewlines), quote: "Added by you", mail: 0, at: t,
+                                  confirmed: true, fix: .mine, fixed: t)
+            all.append(row)
+            appt = row
+        }
+        f.entries = all
+        settle(f)
+        return appt
+    }
+
+    /// I booked on a candidate card: adds the appointment and the doctor in People, once each.
+    @discardableResult func bookCandidate(_ f: Folder, entryId: Int, value: String) -> FolderEntry? {
+        guard let old = f.entries.first(where: { $0.id == entryId && $0.kind == .candidate && !$0.gone }) else { return nil }
+        return bookLocked(f, DoctorFind.decodeCandidate(old.plan ?? ""), value: value, candidate: old)
+    }
+
+    /// I booked on a card in a chat: adds the appointment and the doctor in People, once each.
+    @discardableResult func bookDoctor(_ f: Folder, _ info: DoctorFind.CandidateInfo, value: String) -> FolderEntry {
+        bookLocked(f, info, value: value, candidate: nil)
     }
 
     /// Candidate cards older than 30 days go, unless kept.
