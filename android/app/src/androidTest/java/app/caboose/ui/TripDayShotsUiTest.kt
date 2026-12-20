@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
@@ -51,8 +52,8 @@ class TripDayShotsUiTest {
         suspend fun mail(uid: Long, name: String, subject: String, text: String) = folders.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = uid, messageId = "<seed-$uid@trip.example>", sender = "booking@stays.example",
             senderName = name, subject = subject, at = at(first.minusDays(20)), text = text, fits = "yes", place = FolderMail.IN, readAt = at(first.minusDays(20)), filesAt = now))
         suspend fun stay(uid: Long, name: String, town: String, a: LocalDate, b: LocalDate): FolderEntry {
-            val m = mail(uid, name, "Your stay at $name", "$name, $town. Check-in $a, check-out $b.")
-            return FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = m, kind = Leg.KIND, words = name, value = "$a", quote = "$name, $town. Check-in $a, check-out $b.", at = at(first.minusDays(20)),
+            val m = mail(uid, name, "Your stay at $name", "$name, $town. Check-in ${day(a)}, check-out ${day(b)}.")
+            return FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = m, kind = Leg.KIND, words = name, value = "$a", quote = "$name, $town. Check-in ${day(a)}, check-out ${day(b)}.", at = at(first.minusDays(20)),
                 plan = Leg(type = Leg.STAY, name = name, from = Spot(name, address = "Strandgata $uid, 880$uid $town, Norland", zone = "Europe/Oslo"), end = "$b").text)
         }
         val rail = mail(11, "Norland Rail", "Your train to Kornmark", "Train R 41 Selvhaven to Kornmark on ${first.plusDays(3)} at 11:04.")
@@ -64,6 +65,8 @@ class TripDayShotsUiTest {
             stay(3, "Tindvik Fjordhotell", "Tindvik", first.plusDays(5), first.plusDays(7)),
         ))
     }
+
+    private fun day(d: LocalDate) = "${d.dayOfMonth} " + d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
 
     private fun shot(name: String) {
         page.waitForIdle()
@@ -85,13 +88,14 @@ class TripDayShotsUiTest {
         shot("page-$phase-$tag")
         wants.forEach { check(has(it)) { "missing: $it" } }
         page.onAllNodesWithText(scroll, substring = true)[0].performScrollTo()
+        if (phase == "after") { page.onNodeWithText(scroll).performClick(); page.waitUntil(5_000) { has("Nothing planned") } }
         shot("page-$phase-days-$tag")
     }
 
     private val today = LocalDate.now()
     private fun before(theme: String, scale: Float, tag: String) = capture("before", today.plusDays(4), listOf("Not booked yet", "Starts in 4 days", "No way from Kornmark to Tindvik yet", "Nothing planned"), "Nothing planned", theme, scale, tag)
     private fun during(theme: String, scale: Float, tag: String) = capture("during", today.minusDays(3), listOf("Show the other", "Day 4 of 8", "Selvhaven to Kornmark today"), "Show the other", theme, scale, tag)
-    private fun after(theme: String, scale: Float, tag: String) = capture("after", today.minusDays(10), listOf("Show the days", "Ended"), "Show the days", theme, scale, tag)
+    private fun after(theme: String, scale: Float, tag: String) = capture("after", today.minusDays(10), listOf("Show the days", "This trip is over"), "Show the days", theme, scale, tag)
 
     @Test fun beforeLightNormal() = before("light", 1f, "light-normal")
     @Test fun beforeDarkNormal() = before("dark", 1f, "dark-normal")

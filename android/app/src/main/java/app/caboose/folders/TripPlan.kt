@@ -41,7 +41,7 @@ class TripPlan(val sections: List<TripSection>, val gaps: List<TripGap>) {
             val a = frame.first ?: return TripPhase("", "", ""); val b = frame.last ?: a
             if (frame.month) return TripPhase("", "", "")
             if (today < a) { val off = ChronoUnit.DAYS.between(today, a); return TripPhase(TripPhase.BEFORE, if (off == 1L) "Starts tomorrow" else "Starts in $off days", "") }
-            if (today > b) return TripPhase(TripPhase.AFTER, "Ended ${TripFrame.short(b)}", "")
+            if (today > b) return TripPhase(TripPhase.AFTER, "", "")
             val n = ChronoUnit.DAYS.between(a, today) + 1; val all = ChronoUnit.DAYS.between(a, b) + 1
             val i = plan.sections.indexOfFirst { sec -> sec.days.any { it.day == today } }
             val where = if (i > 0 && plan.sections[i].stop.from == today) "${plan.sections[i - 1].stop.place} to ${plan.sections[i].stop.place} today" else plan.sections.getOrNull(i)?.stop?.place.orEmpty()
