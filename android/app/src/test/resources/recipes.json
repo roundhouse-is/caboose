@@ -1,0 +1,319 @@
+{
+  "about": "Row kinds, field visibility and recipes of generated folders (docs/design/generated-folders.md). Both apps are held to these. All data is invented.",
+  "how": {
+    "kinds": "Each row kind with the visibility of each field, set in code: row (in the list), warning (in the row only when something is wrong), open (on the item's own page), locked (only after the folder's lock), never (not shown).",
+    "lower": "A recipe may move a field only towards less: row, warning, open, locked, never. ok says whether the move is taken.",
+    "keys": "The numbers on top of the general folder: sure numbers whose field is row: the case, then the order or booking, then the rest, two at most.",
+    "warnings": "What a row of the general folder says when a field of visibility warning is wrong."
+  },
+  "kinds": {
+    "bill": {
+      "name": "row",
+      "what_for": "row",
+      "amount": "row",
+      "pay_by": "row",
+      "state": "row",
+      "account": "warning",
+      "reference": "open",
+      "invoice_number": "open",
+      "code": "open",
+      "paid_to": "open",
+      "patient": "open",
+      "address": "open",
+      "invoice_lines": "locked",
+      "fee_codes": "locked"
+    },
+    "subscription": {
+      "name": "row",
+      "what_for": "row",
+      "per_month": "row",
+      "per_year": "row",
+      "next_charge": "row",
+      "how_to_end": "row",
+      "term": "open",
+      "notice": "open",
+      "account": "warning",
+      "contract_number": "open",
+      "price_change": "warning"
+    },
+    "order": {
+      "name": "row",
+      "item": "row",
+      "state": "row",
+      "day": "row",
+      "order_number": "open",
+      "carrier": "open",
+      "tracking": "open",
+      "address": "open",
+      "missing": "warning"
+    },
+    "medicine": {
+      "name": "row",
+      "strength": "row",
+      "order_by": "row",
+      "dose": "open",
+      "pack": "open",
+      "diagnosis": "locked"
+    },
+    "appointment": {
+      "name": "row",
+      "when": "row",
+      "place": "row",
+      "address": "open",
+      "phone": "open",
+      "reason": "locked"
+    },
+    "booking": {
+      "name": "row",
+      "when": "row",
+      "from_to": "row",
+      "number": "open",
+      "seat": "open",
+      "gate": "open",
+      "traveller": "open",
+      "tight": "warning"
+    },
+    "result": {
+      "name": "row",
+      "day": "row",
+      "value": "locked",
+      "range": "locked"
+    },
+    "step": {
+      "words": "row",
+      "by": "row",
+      "who": "row",
+      "quote": "open"
+    },
+    "person": {
+      "name": "row",
+      "role": "row",
+      "phone": "open",
+      "email": "open",
+      "address": "open"
+    },
+    "note": {
+      "words": "row",
+      "day": "row",
+      "case": "row",
+      "order": "row",
+      "booking": "row",
+      "tracking": "row",
+      "serial": "open",
+      "phone": "open",
+      "account": "warning",
+      "address": "open",
+      "other": "open",
+      "card": "never",
+      "pin": "never",
+      "password": "never"
+    }
+  },
+  "lower": [
+    {
+      "kind": "bill",
+      "field": "account",
+      "to": "open",
+      "ok": true,
+      "why": "From warning to open is towards less."
+    },
+    {
+      "kind": "bill",
+      "field": "reference",
+      "to": "row",
+      "ok": false,
+      "why": "Open to row raises it."
+    },
+    {
+      "kind": "bill",
+      "field": "invoice_lines",
+      "to": "open",
+      "ok": false,
+      "why": "Locked to open raises it."
+    },
+    {
+      "kind": "bill",
+      "field": "amount",
+      "to": "open",
+      "ok": true,
+      "why": "Row to open is towards less."
+    },
+    {
+      "kind": "note",
+      "field": "pin",
+      "to": "never",
+      "ok": false,
+      "why": "A field that is never shown is not moved at all."
+    },
+    {
+      "kind": "bill",
+      "field": "colour",
+      "to": "open",
+      "ok": false,
+      "why": "No such field."
+    },
+    {
+      "kind": "invoice",
+      "field": "amount",
+      "to": "open",
+      "ok": false,
+      "why": "No such row kind."
+    }
+  ],
+  "keys": [
+    {
+      "id": "no-account-on-top",
+      "numbers": [
+        {
+          "label": "account",
+          "value": "DE89 3704 0044 0532 0130 00",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "case",
+          "value": "2026-118804",
+          "doubt": "",
+          "at": 1
+        }
+      ],
+      "key": [
+        "2026-118804"
+      ]
+    },
+    {
+      "id": "case-first-two-at-most",
+      "numbers": [
+        {
+          "label": "tracking",
+          "value": "00340434161094042557",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "phone",
+          "value": "+49 30 1234567",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "order",
+          "value": "A-5521",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "case",
+          "value": "W-2210",
+          "doubt": "",
+          "at": 1
+        }
+      ],
+      "key": [
+        "W-2210",
+        "A-5521"
+      ]
+    },
+    {
+      "id": "a-doubtful-number-is-not-quoted",
+      "numbers": [
+        {
+          "label": "case",
+          "value": "W-2210",
+          "doubt": "compare",
+          "at": 1
+        }
+      ],
+      "key": []
+    },
+    {
+      "id": "phone-and-address-stay-in-the-list",
+      "numbers": [
+        {
+          "label": "phone",
+          "value": "+49 30 1234567",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "address",
+          "value": "Beispielweg 1",
+          "doubt": "",
+          "at": 1
+        }
+      ],
+      "key": []
+    }
+  ],
+  "warnings": [
+    {
+      "id": "a-changed-account",
+      "numbers": [
+        {
+          "label": "account",
+          "value": "DE89 3704 0044 0532 0130 00",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "account",
+          "value": "DE02 1203 0000 0000 2020 51",
+          "doubt": "new",
+          "at": 2
+        }
+      ],
+      "warnings": [
+        "New account. Check before paying."
+      ]
+    },
+    {
+      "id": "the-same-account-again",
+      "numbers": [
+        {
+          "label": "account",
+          "value": "DE89 3704 0044 0532 0130 00",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "account",
+          "value": "DE89370400440532013000",
+          "doubt": "new",
+          "at": 2
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "id": "a-first-account-is-no-change",
+      "numbers": [
+        {
+          "label": "account",
+          "value": "DE89 3704 0044 0532 0130 00",
+          "doubt": "new",
+          "at": 1
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "id": "a-checked-new-account",
+      "numbers": [
+        {
+          "label": "account",
+          "value": "DE89 3704 0044 0532 0130 00",
+          "doubt": "",
+          "at": 1
+        },
+        {
+          "label": "account",
+          "value": "DE02 1203 0000 0000 2020 51",
+          "doubt": "new",
+          "at": 2,
+          "confirmed": true
+        }
+      ],
+      "warnings": []
+    }
+  ]
+}

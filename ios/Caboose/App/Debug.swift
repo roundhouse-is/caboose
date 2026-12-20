@@ -600,9 +600,10 @@ enum Debug {
     static var billSeed: String? { env["CABOOSE_SEED_BILL"].flatMap { $0.isEmpty ? nil : $0 } }
 
     /// With `CABOOSE_SEED_BILL=folder`: a folder made from a scan of an invented payment reminder, as reading it leaves it without a model.
+    /// With `changed`, a mail from the payee after the scan names another account, which the folder warns about.
     @MainActor
     static func seedBill(_ app: AppModel, router: Router) {
-        guard billSeed == "folder" else { return }
+        guard billSeed == "folder" || billSeed == "changed" else { return }
         if !app.ready { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
@@ -621,6 +622,16 @@ enum Debug {
         f.entries = FolderBill.merge(paper, [number], FolderBill.read(text, today: Day(now, .current))).map { e in var e = e; e.id = f.numbered(); return e }
         if let payee = FolderBill.name(name: f.name, given: f.given, boxes: f.boxIds, f.mails, f.entries) { f.name = payee }
         f.settle()
+        if billSeed == "changed" {
+            let line = "Unsere Bankverbindung hat sich geändert, IBAN: DE02 1203 0000 0000 2020 51", later = now.addingTimeInterval(60)
+            var mail = FolderMail()
+            mail.id = f.numbered(); mail.box = 1; mail.uid = 1; mail.sender = "service@abrechnung-nord.example"; mail.name = "Abrechnungsstelle Nord GmbH"
+            mail.subject = "Neue Bankverbindung"; mail.at = later; mail.text = "Sehr geehrte Damen und Herren,\n\(line)\nMit freundlichen Grüßen"; mail.place = .inside; mail.read = true
+            f.mails.append(mail)
+            var account = FolderEntry(kind: .number, label: "account", words: "Account", quote: line, mail: mail.id, at: later)
+            account.id = f.numbered(); account.value = "DE02 1203 0000 0000 2020 51"; account.doubt = .new
+            f.entries.append(account)
+        }
         f.said = Folder.none
         ctx.insert(f)
         try? ctx.save()

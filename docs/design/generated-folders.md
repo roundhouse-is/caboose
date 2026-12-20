@@ -155,7 +155,7 @@ The trip folder is built first as a kind with its page in code (the owner, 20 De
 
 | Slice | What |
 |---|---|
-| 1 | The row kinds and field visibility, used by the general folder: no account as a key number, warnings in rows |
+| 1 | The row kinds and field visibility, used by the general folder: no account as a key number, warnings in rows. Built, see [Row kinds](../architecture/folders.md#row-kinds) |
 | 2 | The block catalogue and the recipe schema in both apps, with Your bills as the first recipe |
 | 3 | `kind` on `folder` `start`, the start card that names the sections |
 | 4 | Health, shopping and trips as recipes, page for page the same; trips need `frame`, `stops` and `gaps`, see [Trip recipe requirements](#trip-recipe-requirements) |

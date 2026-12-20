@@ -332,7 +332,28 @@ A paper the person put in is no stranger's ask, so neither is marked **New. Chec
 | Where it stands | Drawn by the app from the newest bill: "A bill from Abrechnungsstelle Nord GmbH. 189.90 EUR to pay by Wednesday 30 December 2026." No model sentence is asked for, since one could promise an answer that no bill brings |
 | Mail line | Neither **Look now** nor **Connect mail**: nothing is looked for |
 
-An account is never one of the numbers on top, in any folder: it decides nothing in a list and is checked where it is paid. The cases are under `folders` in `bills.json`, read by `FolderBillTest` and `FolderBillTests` on the iPhone. See [Your bills](../design/bills-folder.md).
+An account is never one of the numbers on top, in any folder, see [Row kinds](#row-kinds). The cases are under `folders` in `bills.json`, read by `FolderBillTest` and `FolderBillTests` on the iPhone. See [Your bills](../design/bills-folder.md).
+
+## Row kinds
+
+`RowKinds` (Android `folders/RowKinds.kt`, iPhone `Folders/RowKinds.swift`) is the fixed list of row kinds of [generated folders](../design/generated-folders.md): `bill`, `subscription`, `order`, `medicine`, `appointment`, `booking`, `result`, `step`, `person` and `note`. Each field of a kind has a visibility, set in code and never by a model:
+
+| Visibility | Where the field is shown |
+|---|---|
+| `row` | In the list |
+| `warning` | In the row only when something is wrong, else as `open` |
+| `open` | On the item's own page |
+| `locked` | Only after the folder's lock |
+| `never` | Nowhere, also not when opened |
+
+`RowKinds.lower` lets a recipe move a field only down this list, and never a field that is `never`. The general folder draws its numbers as the kind `note`:
+
+| Part | Rule |
+|---|---|
+| Numbers on top | `RowKinds.key`: sure numbers whose field is `row`, the case, then the order or booking, then the rest, two at most. A phone, an address or an account stays in **Numbers and people** |
+| Warnings | `RowKinds.warnings`: an account read as **New. Check it** that is not the sure account before it, ignoring spaces, puts "New account. Check before paying." in amber under **Where it stands**, above the numbers. A first account, the same account written another way, or one the person said is right, says nothing |
+
+The table and the cases are in `recipes.json`, read by `RowKindsTest` and `RowKindsTests` on the iPhone.
 
 ## Many mails
 

@@ -44,10 +44,8 @@ enum ManyWords {
     static func out(_ t: Conversation) -> String { t.mails.count == 1 ? "Takes out the mail and what it says" : "Takes out \(t.mails.count) mails and what they say" }
     static func out(_ g: PaperGroup) -> String { g.mails <= 1 ? "Takes out the paper and what it says" : "Takes out this paper from \(g.mails) mails" }
     /// The numbers to quote: case, order and booking first. An account is never one: it decides nothing in a list, and it is checked where it is paid.
-    static func key(_ numbers: [FolderEntry]) -> [FolderEntry] {
-        let l = numbers.filter { $0.sure && $0.kind == .number && $0.label != "account" }, first = ["case", "order", "booking"]
-        return Array((l.filter { first.contains($0.label) } + l.filter { !first.contains($0.label) }).prefix(2))
-    }
+    /// The numbers on top, as the row kind `note` shows them, see `RowKinds.key`.
+    static func key(_ numbers: [FolderEntry]) -> [FolderEntry] { RowKinds.key(numbers) }
 }
 
 /// The panel on top: where it stands, the numbers to quote, and the facts that the rows give. Nothing in it is written for it.
@@ -63,6 +61,8 @@ struct FolderSummary: View {
             Stencil("Where it stands").fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 12) {
                 if let said, !said.isBlank { Text(said).voice(.lead).fixedSize(horizontal: false, vertical: true) }
+                // A field shown only when it is wrong: it comes before the numbers, as the thing to check first.
+                ForEach(RowKinds.warnings(numbers), id: \.self) { Text($0).voice(.strong, Ink.amberText).fixedSize(horizontal: false, vertical: true) }
                 let key = ManyWords.key(numbers)
                 if !key.isEmpty { Wrap(gap: 8) { ForEach(key) { number($0) } } }
                 Text(ManyWords.facts(threads, papers: papers)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)

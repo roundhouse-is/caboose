@@ -31,7 +31,8 @@ object BillBuild {
         "Bitte überweisen Sie den offenen Betrag bis zum 30.12.2026.", "Zahlungsempfänger: Abrechnungsstelle Nord GmbH", "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: 2026-118804").joinToString("\n")
 
     /** With `seed_bill=folder`: a folder made from a scan of that reminder, as reading it leaves it, without a model. Gives its id. */
-    fun folder(ctx: Context, theme: String?): Long = runBlocking(Dispatchers.IO) {
+    /** With [changed], a mail from the payee after the scan names another account, which the folder warns about. */
+    fun folder(ctx: Context, theme: String?, changed: Boolean = false): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val now = System.currentTimeMillis()
         dao.allOnce().filter { it.name == FolderBill.DEFAULT_NAME || it.name == "Abrechnungsstelle Nord GmbH" }.forEach { dao.drop(it.id) }
@@ -42,6 +43,12 @@ object BillBuild {
         dao.insertEntries(made)
         val all = dao.entriesOnce(id); dao.updateEntries(FolderState.settle(all, dao.mailsOnce(id)))
         dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
+        if (changed) {
+            val line = "Unsere Bankverbindung hat sich geändert, IBAN: DE02 1203 0000 0000 2020 51"
+            val mail = dao.insertMail(FolderMail(folderId = id, account = "seed", box = "INBOX", uid = 1, sender = "service@abrechnung-nord.example", senderName = "Abrechnungsstelle Nord GmbH",
+                subject = "Neue Bankverbindung", at = now + 60_000L, text = "Sehr geehrte Damen und Herren,\n$line\nMit freundlichen Grüßen", place = FolderMail.IN))
+            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "number", label = "account", words = "Account", value = "DE02 1203 0000 0000 2020 51", quote = line, sourceId = mail, at = now + 60_000L, doubt = FolderEntry.NEW)))
+        }
         id
     }
 

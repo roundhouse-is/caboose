@@ -37,6 +37,24 @@ final class BillFolderShotsUITests: ScreenTest {
         for i in 1...3 { app.swipeUp(); shot("iphone-\(tag)-\(i)") }
     }
 
+    /// The general folder with a mail that names another account: the warning stands on top, and the account is no number on top.
+    private func changed(theme: String, size: String) {
+        app.terminate()
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_BILL": "changed", "CABOOSE_SEED_THEME": theme]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["New account. Check before paying."].waitForExistence(timeout: patience), "the changed account is a warning on top")
+        let tag = "changed-\(theme)-\(size)"
+        shot("iphone-\(tag)-0")
+        for i in 1...2 { app.swipeUp(); shot("iphone-\(tag)-\(i)") }
+    }
+
+    func testChangedLightNormal() { changed(theme: "light", size: "normal") }
+    func testChangedDarkNormal() { changed(theme: "dark", size: "normal") }
+    func testChangedLightLargest() { changed(theme: "light", size: "largest") }
+    func testChangedDarkLargest() { changed(theme: "dark", size: "largest") }
+
     func testLightNormal() { run(theme: "light", size: "normal") }
     func testDarkNormal() { run(theme: "dark", size: "normal") }
     func testLightLargest() { run(theme: "light", size: "largest") }

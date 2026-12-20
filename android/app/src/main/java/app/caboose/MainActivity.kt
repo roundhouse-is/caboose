@@ -435,7 +435,7 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     billSeed?.let { mode -> LaunchedEffect(mode, billTheme) {
-                        if (mode == "folder") { val id = BillBuild.folder(this@MainActivity, billTheme); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
+                        if (mode == "folder" || mode == "changed") { val id = BillBuild.folder(this@MainActivity, billTheme, changed = mode == "changed"); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
                         else { BillBuild.apply(this@MainActivity, mode, billTheme, chat); goChat() }
                     } }
                     partsSeed?.let { mode -> LaunchedEffect(mode, partsTheme) {
