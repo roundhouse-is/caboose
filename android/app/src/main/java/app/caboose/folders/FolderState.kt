@@ -29,7 +29,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The day they promised, when it is no earlier than [since], the day the turn began. One before it was of an earlier round. */
     private fun promise(since: LocalDate) = promised?.let { FolderCheck.date(it.value) }?.takeIf { it >= since }
     /** Newest first. Numbers and people have a part of their own. */
-    val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" && it.doubt != FolderEntry.ASKS }
+    val timeline: List<FolderEntry> = newest.filter { it.kind != "number" && it.kind != "person" && it.kind != BillSubs.KIND && it.doubt != FolderEntry.ASKS }
     /** What speaks against a word of the person and waits for their answer. */
     val asks: List<FolderEntry> = newest.filter { it.doubt == FolderEntry.ASKS && !it.sure }
     /** The bills read from papers, oldest first, with what each said. See [FolderBill]. */

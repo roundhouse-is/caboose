@@ -302,7 +302,9 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
                     onOpenPaper = { open = it to "" }, onPay = onPay,
                     papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add) { snack.showSnackbar(it) } },
                     mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
-                    health = healthLink, onOpenFolder = onOpenFolder)) return@Column
+                    health = healthLink, onOpenFolder = onOpenFolder,
+                    startCase = at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
+                    startCancel = at.startsWith("cancel:"))) return@Column
             val readsMail = FolderBill.readsMail(f, mails)
             val summary = if (entries.isNotEmpty()) FolderBill.page(f, state, today) ?: state.summary(f.said) else null
             if (trip == null && shopRole == null && !isHealth) Summary(summary, state.numbers, inside, groups.size, now?.running == true, hasMail && readsMail, if (closed) null else { e -> fixing = e.id },

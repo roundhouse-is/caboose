@@ -12,6 +12,8 @@ import app.caboose.data.AppDb
 import app.caboose.data.Automation
 import app.caboose.data.AutomationRun
 import app.caboose.data.Prefs
+import app.caboose.folders.BillCases
+import app.caboose.folders.BillSubs
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderCheck
@@ -268,6 +270,22 @@ object ActionsStore {
                 )
             }
 
+            for (sub in BillSubs.of(BillCases.of(state, zone, today), today)) {
+                val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
+                val at = entriesByFolder[fid].orEmpty().firstOrNull { it.id == sub.id }?.at ?: f.createdAt
+                out += ActionInput(
+                    id = "folder:$fid:${row.id}",
+                    kind = ActionKind.SUBSCRIPTION_CANCEL,
+                    title = row.title,
+                    fromKind = "Folder",
+                    fromName = f.shown,
+                    at = at,
+                    dueDay = row.dueDay,
+                    folderId = "$fid",
+                    folderName = f.shown,
+                    target = ActionTarget.SubscriptionCancel(fid, sub.id, row.cancelBy.toString()),
+                )
+            }
             if (f.kind == Folder.HEALTH) {
                 for (e in state.health.filter { it.kind == "medicine" && it.sure }) {
                     val info = HealthOrders.parseInfo(e)
@@ -596,6 +614,23 @@ object ActionsStore {
             }
         }
 
+        for ((fid, f) in keptFolders) {
+            val told = FolderTold.of(f)
+            if (told.off) continue
+            val state = FolderState(mailsByFolder[fid].orEmpty(), entriesByFolder[fid].orEmpty(), zone)
+            for (sub in BillSubs.of(BillCases.of(state, zone, today), today)) {
+                val row = BillSubs.cancelRow(sub, today, told.kept.toSet()) ?: continue
+                if (row.dueDay <= today) out += MorningCandidate(
+                    id = "folder:$fid:${row.id}",
+                    label = row.title,
+                    at = row.dueDay.atTime(9, 0),
+                    overdue = false,
+                    ownTime = false,
+                    done = false,
+                )
+            }
+        }
+
         // The last day to return and open deals join the morning notice when they are due.
         val shopMorning = db.shop()
         fun dateOfMorning(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
@@ -781,6 +816,17 @@ object ActionsStore {
         }
 
         return out
+    }
+
+    /** Keep it ends a cancel row for that term, with Undo. */
+    suspend fun keepCancel(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val t = row.input.target as? ActionTarget.SubscriptionCancel ?: return@withContext null
+        val key = "cancel:${t.entryId}:${t.cancelBy}"
+        val care = FolderCare(FolderDesk.work(ctx))
+        var prev = emptyList<String>()
+        care.tell(t.folderId) { prev = it.kept; it.copy(kept = (it.kept + key).distinct()) }
+        FolderWatch.refresh(ctx); bump()
+        suspend { FolderCare(FolderDesk.work(ctx)).tell(t.folderId) { it.copy(kept = prev) }; FolderWatch.refresh(ctx); bump() }
     }
 
     /** Marks [row] done on its original store and returns an Undo callback, or null when nothing changed. */

@@ -303,9 +303,16 @@ private fun ActionItemRow(
                 rowWords(Modifier.weight(1f))
                 moreMenu()
             }
-            ButtonPair {
-                OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
-                OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+            if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
+                ButtonPair {
+                    OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+                    OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+                }
+            } else {
+                ButtonPair {
+                    OutlineButton(btnLabel, spoken = "$btnLabel: ${row.title}", onClick = onPrimary)
+                    OutlineButton(secondLabel, spoken = "$secondLabel: ${row.title}", onClick = onHaveIt)
+                }
             }
         }
     } else {

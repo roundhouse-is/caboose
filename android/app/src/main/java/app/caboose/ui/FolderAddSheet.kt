@@ -129,7 +129,7 @@ internal fun FolderAddSheet(
                         SheetRow("A note", "Write down what happened or what to remember") { step = AddChoice.Note }
                     }
                     AddChoice.Photo -> {
-                        Display("Add a photo or file", 28)
+                        Display("Add a photo or file", 28, caps = false)
                         Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
                         if (busy) TaskLine("Putting the paper in") else {
                             SheetRow("Camera", "One page after the other") { shoot() }
@@ -152,7 +152,7 @@ internal fun FolderAddSheet(
                 Spacer(Modifier.height(4.dp))
             }
             if (step != AddChoice.Menu && !busy) {
-                OutlineButton("Back", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                OutlineButton(if (initialChoice == AddChoice.Menu) "Back" else "Cancel", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                     if (initialChoice == AddChoice.Menu) step = AddChoice.Menu else onClose()
                 }
             } else {

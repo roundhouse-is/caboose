@@ -32,7 +32,7 @@ object FolderRead {
         "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM. at, address and town: the place, copied, when the mail gives it. label: treatment for the day that a bill or a letter gives as the day the owner was treated.\n" +
         "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other. Write down each number a person would need to call or write about this, the case number first.\n" +
         "person: value: the name of the company or person to deal with. words: who that is. label: doctor for the doctor who treated the owner, as a bill or a letter names them, with or without a title.\n" +
-        BillJoin.READING + "\n" +
+        BillJoin.READING + "\n" + BillSubs.READING + "\n" +
         "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n" +
         "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: " +
         "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. " +
@@ -215,9 +215,9 @@ object FolderRead {
     /** The words a model is asked with. On a real one, "deadline" also took what the person had to do. */
     private val names = mapOf("todo" to "step", "promise" to "deadline")
     private val mine = setOf("owner", "person", "user", "me", "you")
-    private val kinds = setOf("event", "deadline", "appointment", "step", "number", "person", "money", BillJoin.KIND)
+    private val kinds = setOf("event", "deadline", "appointment", "step", "number", "person", "money", BillJoin.KIND, BillSubs.KIND)
     private val dated = setOf("deadline", "appointment")
-    private val valued = setOf("deadline", "appointment", "number", "person", "money", BillJoin.KIND)
+    private val valued = setOf("deadline", "appointment", "number", "person", "money", BillJoin.KIND, BillSubs.KIND)
     private val idle = setOf("offered", "offer", "pending", "unconfirmed")
 
     /** A booking or stated plan as the model gave it, not yet checked. Null for what is not booked. */
@@ -285,7 +285,8 @@ object FolderRead {
             if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() else words.isEmpty())) return@mapNotNull null
             // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
             if (kind == "step" && FolderCheck.find(m.text, quote) == null) return@mapNotNull null
-            val label = if (done) FolderEntry.DONE else o.s("label").lowercase().takeWhile(Char::isLetter).take(20).takeUnless { it == FolderEntry.DONE }.orEmpty()
+            val rawLabel = o.s("label").lowercase()
+            val label = if (done) FolderEntry.DONE else (if (kind == BillSubs.KIND) rawLabel.filter { it.isLetterOrDigit() || it == '_' }.take(20) else rawLabel.takeWhile(Char::isLetter).take(20)).takeUnless { it == FolderEntry.DONE }.orEmpty()
             val info = if (kind == "money" && label == "paid") {
                 val day = o.s("day").take(10).takeIf { FolderCheck.date(it) != null }.orEmpty()
                 val merchant = MailText.header(o.s("merchant")).take(120)

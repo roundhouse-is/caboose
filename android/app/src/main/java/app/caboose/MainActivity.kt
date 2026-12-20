@@ -457,7 +457,10 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     billSeed?.let { mode -> LaunchedEffect(mode, billTheme) {
-                        if (mode == "yours" || mode == "medical" || mode == "join") { val id = BillBuild.yoursFolder(this@MainActivity, billTheme, medical = mode == "medical", join = mode == "join"); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
+                        if (mode == "yours" || mode == "medical" || mode == "join" || mode == "subscriptions" || mode == "subscriptions_turn") {
+                            val id = BillBuild.yoursFolder(this@MainActivity, billTheme, medical = mode == "medical", join = mode == "join", subs = mode.startsWith("subscriptions"))
+                            if (mode == "subscriptions_turn") goDest(Dest.Timetable) else if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true }
+                        }
                         else if (mode == "folder" || mode == "changed") { val id = BillBuild.folder(this@MainActivity, billTheme, changed = mode == "changed"); if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true } }
                         else { BillBuild.apply(this@MainActivity, mode, billTheme, chat); goChat() }
                     } }

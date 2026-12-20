@@ -202,6 +202,14 @@ fun TimetableScreen(
     }
 
     fun markHaveIt(row: ActionRow) {
+        if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
+            scope.launch {
+                val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
+                view.announceForAccessibility("Kept it")
+                if (snack.offerUndo(ctx, "Kept it")) { undo(); ActionsStore.bump() }
+            }
+            return
+        }
         scope.launch {
             val undo = ActionsStore.markOrderReceived(ctx, row) ?: return@launch
             view.announceForAccessibility("${row.title}, marked received. Undo is in the bar")
@@ -294,6 +302,7 @@ fun TimetableScreen(
             is ActionTarget.OrderMissing -> onOpenFolder(t.orderId, "")
             is ActionTarget.CarrierAsks -> if (t.trackingUrl.isNotBlank()) openUrl(t.trackingUrl) else onOpenFolder(t.orderId, "")
             is ActionTarget.WatchStill -> ShopDesk.watchOpen.value = t.watchId
+            is ActionTarget.SubscriptionCancel -> onOpenFolder(t.folderId, "cancel:${t.entryId}")
             ActionTarget.None -> {}
         }
     }
@@ -320,7 +329,7 @@ fun TimetableScreen(
                         ActionKind.WATCH_STILL -> keepStill(row)
                         ActionKind.FOLDER_STEP, ActionKind.LETTER_STEP, ActionKind.REMINDER, ActionKind.RETURN_DAY -> markDone(row)
                         ActionKind.ORDER_LATE -> writeOrderMail(row)
-                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL -> openSource(row)
+                        ActionKind.BILL, ActionKind.FOLDER_DECIDE, ActionKind.MAIL_REMINDER, ActionKind.FOLDER_SILENCE, ActionKind.RUN, ActionKind.DEAL, ActionKind.SUBSCRIPTION_CANCEL -> openSource(row)
                         ActionKind.APPROVAL -> {}
                         ActionKind.REPLY_DRAFT -> openSource(row)
                     }
@@ -407,9 +416,12 @@ fun TimetableScreen(
                 }
             }
         }
+        // Keep the Undo bar outside the scrolling list so it never covers a row's Done button.
+        if (snack.currentSnackbarData != null) {
+            PassingMessage(snack, Modifier.fillMaxWidth().background(C.bg).padding(horizontal = 16.dp, vertical = 8.dp))
+        }
     }
     }
-    PassingMessage(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))
     }
     replying?.let { (fid, eid) -> ReplySheet(fid, eid, { replying = null }) { said -> replying = null; scope.launch { snack.showSnackbar(said) } } }
     if (sheet) RunSheet(app, null, onClose = { sheet = false }) { a, t -> scope.launch { val id = dao.insert(a); RunTools.get(ctx).set(id, a.prompt, t); Scheduler.schedule(ctx, a.copy(id = id)) }; sheet = false; ensureCalendar(t) }

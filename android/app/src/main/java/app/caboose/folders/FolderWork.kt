@@ -823,7 +823,7 @@ class FolderWork(
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
-        if (dao.one(id)?.kind == Folder.BILLS) { joinBills(id); sectionBills(id) }
+        if (dao.one(id)?.kind == Folder.BILLS) { joinBills(id); sectionBills(id); subscribeBills(id) }
         if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
@@ -856,6 +856,36 @@ class FolderWork(
                 val now = dao.entriesOnce(id).firstOrNull { it.id == first.id }?.takeIf { !it.gone } ?: return@withLock
                 if (FolderBill.of(now)?.join?.isEmpty() != true) return@withLock
                 dao.updateEntries(listOf(now.copy(plan = FolderBill.write(kept))))
+            }
+        }
+    }
+
+
+    /**
+     * Fills the subscription fields of a case from a contract paper added later: a paper whose model reading kept subscription entries is
+     * matched to the newest subscription case of the same provider, and those fields fill the blanks. The model entries are then spent.
+     */
+    internal suspend fun subscribeBills(id: Long) {
+        val entries = dao.entriesOnce(id)
+        val papers = entries.filter { it.kind == BillSubs.KIND && it.doubt.isEmpty() && !it.gone }.map { it.sourceId }.distinct()
+        for (paper in papers) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val said = BillSubs.read(dao.entriesOnce(id), paper)
+            val key = BillSections.payeeKey(said.provider).takeIf { it.isNotEmpty() } ?: continue
+            val all = dao.entriesOnce(id).filter { !it.gone }
+            val target = all.sortedWith(compareBy({ it.at }, { it.id })).lastOrNull { e ->
+                val info = FolderBill.of(e) ?: return@lastOrNull false
+                val pick = BillSections.of(info, dao.mailsOnce(id).firstOrNull { it.id == e.sourceId }?.text.orEmpty())
+                pick.section == BillSections.SUBSCRIPTIONS && (BillSections.payeeKey(info.payee) == key || BillSections.payeeKey(info.creditor) == key)
+            } ?: continue
+            val info = FolderBill.of(target) ?: continue
+            writing.withLock {
+                val now = dao.entriesOnce(id).firstOrNull { it.id == target.id && !it.gone } ?: return@withLock
+                val fresh = FolderBill.of(now) ?: return@withLock
+                dao.updateEntries(listOf(now.copy(plan = FolderBill.write(fresh.copy(sub = fresh.sub.merged(said))))))
+                val spent = dao.entriesOnce(id).filter { it.kind == BillSubs.KIND && it.sourceId == paper && !it.gone }
+                // Spent model fields stay in the table as gone, so the next reading does not add them again.
+                dao.updateEntries(spent.map { it.copy(fix = FolderEntry.GONE) })
             }
         }
     }

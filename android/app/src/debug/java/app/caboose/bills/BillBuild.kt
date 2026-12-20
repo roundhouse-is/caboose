@@ -1,13 +1,23 @@
 package app.caboose.bills
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.BillJoin
+import app.caboose.folders.BillSubs
 import app.caboose.folders.FolderBill
+import app.caboose.folders.FolderFile
+import app.caboose.folders.FolderFiles
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
@@ -16,6 +26,7 @@ import app.caboose.folders.FolderState
 import app.caboose.ui.ChatVm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,7 +75,9 @@ object BillBuild {
         /** For `seed_bill=medical`: whom the bill is owed to, the doctor as printed and the treatment day. */
         val creditor: String = "", val doctor: String = "", val treated: LocalDate? = null,
         /** For `seed_bill=join`: days since the paper came, what it is and its lines, and the earlier paper (its index) that it joined or may belong to. */
-        val ago: Int = 25, val number: String = "", val kind: String = "", val collector: String = "", val lines: List<BillJoin.Line> = emptyList(), val join: String = "", val to: Int = 0, val rule: Int = 0)
+        val ago: Int = 25, val number: String = "", val kind: String = "", val collector: String = "", val lines: List<BillJoin.Line> = emptyList(), val join: String = "", val to: Int = 0, val rule: Int = 0,
+        /** For `seed_bill=subscriptions`: the contract fields and the sender of its mail. */
+        val sub: BillSubs.Data = BillSubs.Data(), val sender: String = "")
 
     /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json, then three more for the other sections. */
     fun yours(today: LocalDate) = listOf(
@@ -76,6 +89,26 @@ object BillBuild {
         Seeded("Finanzamt Beispiel", "310.00", today.plusDays(25), reference = "ST-2026-04", section = "taxes"),
         Seeded("Stadt Beispielstadt", "25.00", today.plusDays(6), reference = "VW-77120", section = "fines"),
         Seeded("Labor Beispiel", "31.00", today.plusDays(9), reference = "L-5530", section = "medical", check = true),
+    )
+
+    /** The subscriptions of `seed_bill=subscriptions`: a yearly contract with a cancel page, one due its 14-day cancel row today, a monthly rolling one and one without a contract. */
+    fun subscriptions(today: LocalDate) = listOf(
+        Seeded("StreamBox", "12.99", today.plusDays(15), reference = "SB-2041", section = "subscriptions", ago = 20, sender = "service@streambox.example",
+            sub = BillSubs.Data(provider = "StreamBox", what = "streaming", billing = BillSubs.MONTH, start = BillSubs.Clause("2026-03-01", "Beginn: 01.03.2026"),
+                term = BillSubs.Clause("12 months", "Mindestlaufzeit: 12 Monate"), notice = BillSubs.Clause("1 month", "Kündigungsfrist: 1 Monat"),
+                renewal = BillSubs.Clause("12 months", "Verlängerung: 12 Monate"),
+                cancelUrl = BillSubs.Clause("https://streambox.example/cancel", "Kündigung unter https://streambox.example/cancel"))),
+        Seeded("Kraftraum Studio", "29.00", today.plusDays(20), reference = "M-2211", section = "subscriptions", ago = 20, sender = "service@kraftraum.example",
+            sub = BillSubs.Data(provider = "Kraftraum Studio", what = "gym", billing = BillSubs.MONTH, start = BillSubs.Clause(today.minusMonths(10).toString(), "Beginn"),
+                term = BillSubs.Clause("12 months", "Mindestlaufzeit: 12 Monate"), notice = BillSubs.Clause("1 month", "Kündigungsfrist: 1 Monat"),
+                cancelBy = BillSubs.Clause(today.plusDays(14).toString(), "Kündigen bis " + today.plusDays(14)))),
+        Seeded("Stromwerk Beispiel", "84.00", today.plusDays(25), reference = "KD 40021-7", section = "subscriptions", ago = 20, sender = "service@stromwerk.example",
+            sub = BillSubs.Data(provider = "Stromwerk Beispiel", what = "power", billing = BillSubs.MONTH, term = BillSubs.Clause("none", "Jederzeit kündbar"))),
+        Seeded("Funkwelle Mobil", "44.99", today.plusDays(30), reference = "RE 99812", section = "subscriptions", ago = 20, sender = "service@funkwelle.example",
+            sub = BillSubs.Data(provider = "Funkwelle Mobil", what = "phone", billing = BillSubs.MONTH)),
+        Seeded("Malerbetrieb Lindner", "1,250.00", today.plusDays(1), reference = "AN-0412", section = "one_off", how = "unsure", ago = 20),
+        Seeded("Stadt Beispielstadt", "25.00", today.plusDays(2), reference = "VW-77120", section = "fines", ago = 20),
+        Seeded("Finanzamt Beispiel", "310.00", today.plusDays(3), reference = "ST-2026-04", section = "taxes", ago = 20),
     )
 
     /** The bills of `seed_bill=medical`: one visit with a billing service and a lab, a visit of another doctor, and a medical bill with no visit. */
@@ -106,7 +139,7 @@ object BillBuild {
     fun paper(folder: Long, s: Seeded, today: LocalDate, zone: ZoneId): FolderMail {
         val at = today.minusDays(s.ago.toLong()).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val words = listOfNotNull(s.payee, "Rechnung", "Betrag ${s.amount} EUR", s.due?.let { "Bitte zahlen Sie bis zum ${it.format(DAY)}." }, "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: ${s.reference}")
-        return FolderPapers.added(folder, FolderMail.CAMERA, "A bill from ${s.payee}", at, words.joinToString("\n")).copy(readAt = at)
+        return FolderPapers.added(folder, FolderMail.CAMERA, "A bill from ${s.payee}", at, words.joinToString("\n")).copy(readAt = at, sender = s.sender)
     }
 
     /** What reading [paper] leaves, and the person's Paid when [s] was paid. */
@@ -115,7 +148,7 @@ object BillBuild {
         val made = FolderBill.merge(paper, emptyList(), bill)
         val first = made.first { it.kind == "step" }
         val step = first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = if (s.section.isEmpty()) "" else s.how, check = s.check, creditor = s.creditor, doctor = s.doctor, treated = s.treated?.toString().orEmpty(),
-            number = s.number, kind = s.kind, collector = s.collector, word = if (s.kind.isEmpty()) "" else s.kind, lines = s.lines, join = if (s.join.isEmpty() && s.number.isNotEmpty()) BillJoin.NEW else s.join)))
+            number = s.number, kind = s.kind, collector = s.collector, word = if (s.kind.isEmpty()) "" else s.kind, lines = s.lines, join = if (s.join.isEmpty() && s.number.isNotEmpty()) BillJoin.NEW else s.join, sub = s.sub)))
         val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
             FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         } }
@@ -123,7 +156,7 @@ object BillBuild {
     }
 
     /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. */
-    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false): Long = runBlocking(Dispatchers.IO) {
+    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false, subs: Boolean = false): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()
         dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
@@ -135,15 +168,47 @@ object BillBuild {
             val at = today.minusDays(30).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
             dao.insertEntries(listOf(FolderEntry(folderId = h, kind = "appointment", words = "Appointment at Praxis Dr. Muster", value = today.minusDays(30).toString() + "T09:30", quote = "Appointment", at = at)))
         }
+        if (subs) {
+            val mail = MailHub.accounts(ctx)
+            if (mail.all.none { it.address == "sam@example.org" }) {
+                val core = mail.save(MailAccount(address = "sam@example.org", imapHost = "imap.example.com", smtpHost = "smtp.example.com", secret = "pass", provider = "Fastmail"), "", System.currentTimeMillis())
+                core.store.update { it.copy(send = true, read = true, watch = false) }
+            }
+        }
         val steps = mutableListOf<Long>()
-        for (s in if (join) joined(today) else if (medical) medical(today) else yours(today)) {
-            val p = paper(id, s, today, zone).let { it.copy(id = dao.insertMail(it)) }
+        for (s in if (subs) subscriptions(today) else if (join) joined(today) else if (medical) medical(today) else yours(today)) {
+            val base = paper(id, s, today, zone)
+            val p = base.let { it.copy(id = dao.insertMail(it)) }.let { row ->
+                if (!subs) row else {
+                    val bytes = scanJpeg(row.text.lines())
+                    val fRow = FolderFile(folderId = id, mailId = row.id, name = "${s.payee}.jpg", mime = "image/jpeg", size = bytes.size.toLong())
+                    val fileId = dao.insertFile(fRow)
+                    FolderFiles.dir(ctx).mkdirs()
+                    FolderFiles.file(ctx, fRow.copy(id = fileId)).writeBytes(bytes)
+                    dao.setPaper(row.id, fileId)
+                    row.copy(file = fileId)
+                }
+            }
             // A paper that joined or may belong to an earlier one names its step.
             val made = entries(p, s, zone).map { e -> if (e.kind == "step" && s.join.isNotEmpty()) e.copy(plan = FolderBill.write(FolderBill.of(e)!!.let { i -> if (s.join == BillJoin.SAME) i.copy(into = steps[s.to], rule = s.rule) else i.copy(ask = steps[s.to], rule = s.rule) })) else e }
             val ids = dao.insertEntries(made); steps += ids[made.indexOfFirst { it.kind == "step" && it.label == FolderBill.PAY }]
         }
         dao.updateEntries(FolderState.settle(dao.entriesOnce(id), dao.mailsOnce(id), zone))
         id
+    }
+
+    /** A page of invented bill words as a camera takes it, matching the iPhone fixture thumbnails. */
+    private fun scanJpeg(lines: List<String>): ByteArray {
+        val w = 620; val h = 877
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.rgb(245, 245, 245))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; typeface = Typeface.DEFAULT_BOLD }
+        lines.forEachIndexed { i, line ->
+            paint.textSize = if (i == 0) 48f else 34f
+            c.drawText(line.take(36), 40f, 90f + i * 110f, paint)
+        }
+        return ByteArrayOutputStream().use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 80, out); bmp.recycle(); out.toByteArray() }
     }
 
     private const val IBAN_YOURS = "DE89370400440532013000"

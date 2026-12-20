@@ -15,7 +15,8 @@
     "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first.",
     "sections": "Which section of Your bills a case is in (bills-folder.md, slice 4). order: the five sections, their headings and the sentence the decision model gets for each. facts: the plain facts read from a paper: top (the first three lines that are not the payee), contract (a contract number), period (a month, an advance payment or a range of days), authority (a law or an authority) and lines (line items, up to eight); rule: the section without a decision model. pick: the section from the chances of the decision model, null when it gave none. follow: a later bill of a payee that the person moved goes where it went, the earlier bills oldest first.",
     "medical": "Medical bills (bills-folder.md, slice 5). read: what the server model answered in the reading of a paper (answer, as the model said it, null for no answer), and the visit kept from it: the doctor as printed and the treatment day, null when either is missing or the checks of the reading dropped it. groups: cases of one visit in a line, by the day and the doctor's name as printed, letters only, case ignored; the groups in the order of their first case, those without a visit last under a null line. creditor: the question for the decision model holds the lines on top of the paper and the name beside the account; the answer stands from 0.6, and paid_to or no answer keeps the name beside the account. health: the one appointment of Your health on the treatment day, null when none or more than one is.",
-    "totals": "The month line of Your bills: waiting (a paper that waits for Compare is not counted, and the line says so), due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say."
+    "totals": "The month line of Your bills: waiting (a paper that waits for Compare is not counted, and the line says so), due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say.",
+    "subscriptions": "Subscriptions (bills-folder.md, slice 6). read: what the server model answered for a subscription paper (entries of kind subscription, answer as the model said it, null for no answer) and what is kept after the checks of the reading: provider, what, billing, start, term, notice, renewal, cancel_by and cancel_url; a link is kept only when it is on the sender's domain. cases: one subscription from its bill case: name and what for, per month and per year, next charge, how to end it, the cancel-by day counted in code and whether a yearly contract gets the turn row. total: the line at the top of the section. turn: the 14-day cancel row, null before its day, for monthly ones, for a term already kept or once its day has passed. draft: the cancellation mail written from the contract."
   },
   "bills": [
     {
@@ -2809,25 +2810,78 @@
         "why": "A practice's bill and a lab's bill of one visit sit under one line, whatever the dots and the case of the name. Another day, another doctor and a bill with no visit stay apart.",
         "today": "2026-12-19",
         "cases": [
-          { "id": 1, "doctor": "Dr. med. Erika Muster", "treated": "2026-10-14" },
-          { "id": 2, "doctor": "" },
-          { "id": 3, "doctor": "DR MED ERIKA MUSTER", "treated": "2026-10-14" },
-          { "id": 4, "doctor": "Dr. med. Erika Muster", "treated": "2026-11-02" },
-          { "id": 5, "doctor": "Dr. Jörg Käfer", "treated": "2026-10-14" }
+          {
+            "id": 1,
+            "doctor": "Dr. med. Erika Muster",
+            "treated": "2026-10-14"
+          },
+          {
+            "id": 2,
+            "doctor": ""
+          },
+          {
+            "id": 3,
+            "doctor": "DR MED ERIKA MUSTER",
+            "treated": "2026-10-14"
+          },
+          {
+            "id": 4,
+            "doctor": "Dr. med. Erika Muster",
+            "treated": "2026-11-02"
+          },
+          {
+            "id": 5,
+            "doctor": "Dr. Jörg Käfer",
+            "treated": "2026-10-14"
+          }
         ],
         "expect": [
-          { "line": "Dr. med. Erika Muster, treatment 14 October", "ids": [1, 3] },
-          { "line": "Dr. med. Erika Muster, treatment 2 November", "ids": [4] },
-          { "line": "Dr. Jörg Käfer, treatment 14 October", "ids": [5] },
-          { "line": null, "ids": [2] }
+          {
+            "line": "Dr. med. Erika Muster, treatment 14 October",
+            "ids": [
+              1,
+              3
+            ]
+          },
+          {
+            "line": "Dr. med. Erika Muster, treatment 2 November",
+            "ids": [
+              4
+            ]
+          },
+          {
+            "line": "Dr. Jörg Käfer, treatment 14 October",
+            "ids": [
+              5
+            ]
+          },
+          {
+            "line": null,
+            "ids": [
+              2
+            ]
+          }
         ]
       },
       {
         "id": "last-year",
         "why": "The year is said when it is not this year.",
         "today": "2026-12-19",
-        "cases": [{ "id": 7, "doctor": "Dr. Muster", "treated": "2025-12-30" }],
-        "expect": [{ "line": "Dr. Muster, treatment 30 December 2025", "ids": [7] }]
+        "cases": [
+          {
+            "id": 7,
+            "doctor": "Dr. Muster",
+            "treated": "2025-12-30"
+          }
+        ],
+        "expect": [
+          {
+            "line": "Dr. Muster, treatment 30 December 2025",
+            "ids": [
+              7
+            ]
+          }
+        ]
       }
     ],
     "creditor": [
@@ -2835,31 +2889,56 @@
         "id": "billing-service",
         "why": "The decision model says the debt is owed to a line on top of the paper.",
         "payee": "Abrechnungsstelle Nord GmbH",
-        "top": ["Praxis Dr. med. Erika Muster, Beispielweg 1", "Rechnung vom 03.11.2026", "Behandlung am 14.10.2026"],
-        "odds": { "paid_to": 0.1, "line_1": 0.85, "line_2": 0.03, "line_3": 0.02 },
+        "top": [
+          "Praxis Dr. med. Erika Muster, Beispielweg 1",
+          "Rechnung vom 03.11.2026",
+          "Behandlung am 14.10.2026"
+        ],
+        "odds": {
+          "paid_to": 0.1,
+          "line_1": 0.85,
+          "line_2": 0.03,
+          "line_3": 0.02
+        },
         "expect": "Praxis Dr. med. Erika Muster"
       },
       {
         "id": "owed-to-the-name-beside-the-account",
         "why": "The bill is the creditor's own.",
         "payee": "Praxis Dr. Muster",
-        "top": ["Rechnung vom 03.11.2026", "Behandlung am 14.10.2026"],
-        "odds": { "paid_to": 0.9, "line_1": 0.05, "line_2": 0.05 },
+        "top": [
+          "Rechnung vom 03.11.2026",
+          "Behandlung am 14.10.2026"
+        ],
+        "odds": {
+          "paid_to": 0.9,
+          "line_1": 0.05,
+          "line_2": 0.05
+        },
         "expect": ""
       },
       {
         "id": "not-sure",
         "why": "Below 0.6 the name beside the account stands.",
         "payee": "Abrechnungsstelle Nord GmbH",
-        "top": ["Praxis Dr. Muster", "Rechnung vom 03.11.2026"],
-        "odds": { "paid_to": 0.3, "line_1": 0.5, "line_2": 0.2 },
+        "top": [
+          "Praxis Dr. Muster",
+          "Rechnung vom 03.11.2026"
+        ],
+        "odds": {
+          "paid_to": 0.3,
+          "line_1": 0.5,
+          "line_2": 0.2
+        },
         "expect": ""
       },
       {
         "id": "no-answer",
         "why": "Without the decision model the name beside the account stands.",
         "payee": "Abrechnungsstelle Nord GmbH",
-        "top": ["Praxis Dr. Muster"],
+        "top": [
+          "Praxis Dr. Muster"
+        ],
         "odds": null,
         "expect": ""
       },
@@ -2876,28 +2955,56 @@
         "id": "one-appointment",
         "why": "Your health has one appointment on the treatment day.",
         "treated": "2026-10-14",
-        "appointments": [{ "id": 31, "value": "2026-10-14T09:30" }, { "id": 32, "value": "2026-11-02" }],
+        "appointments": [
+          {
+            "id": 31,
+            "value": "2026-10-14T09:30"
+          },
+          {
+            "id": 32,
+            "value": "2026-11-02"
+          }
+        ],
         "expect": 31
       },
       {
         "id": "two-on-the-day",
         "why": "Two appointments on one day: no guess.",
         "treated": "2026-10-14",
-        "appointments": [{ "id": 31, "value": "2026-10-14T09:30" }, { "id": 33, "value": "2026-10-14T15:00" }],
+        "appointments": [
+          {
+            "id": 31,
+            "value": "2026-10-14T09:30"
+          },
+          {
+            "id": 33,
+            "value": "2026-10-14T15:00"
+          }
+        ],
         "expect": null
       },
       {
         "id": "none",
         "why": "No appointment on that day.",
         "treated": "2026-10-14",
-        "appointments": [{ "id": 32, "value": "2026-11-02" }],
+        "appointments": [
+          {
+            "id": 32,
+            "value": "2026-11-02"
+          }
+        ],
         "expect": null
       },
       {
         "id": "no-day",
         "why": "A bill with no treatment day links to nothing.",
         "treated": "",
-        "appointments": [{ "id": 32, "value": "2026-11-02" }],
+        "appointments": [
+          {
+            "id": 32,
+            "value": "2026-11-02"
+          }
+        ],
         "expect": null
       }
     ]
@@ -4419,6 +4526,747 @@
         "id": "no-answer",
         "odds": null,
         "expect": null
+      }
+    ]
+  },
+  "subscriptions": {
+    "how": "The rules for subscriptions. All names, amounts and days are invented.",
+    "read": [
+      {
+        "id": "streaming-yearly",
+        "why": "A yearly streaming contract links its own cancel page. Every field stands in its sentence.",
+        "text": [
+          "StreamBox",
+          "Abo Bestätigung",
+          "Tarif: Streaming",
+          "Abrechnung: monatlich 12,99 EUR",
+          "Beginn: 01.03.2026",
+          "Mindestlaufzeit: 12 Monate",
+          "Kündigungsfrist: 1 Monat",
+          "Verlängerung: 12 Monate",
+          "Kündigung unter https://streambox.example/cancel"
+        ],
+        "sender": "service@streambox.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "provider",
+              "value": "StreamBox",
+              "words": "The provider",
+              "quote": "StreamBox"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "what",
+              "value": "streaming",
+              "words": "What it is for",
+              "quote": "Tarif: Streaming"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "billing",
+              "value": "month",
+              "words": "Billing period",
+              "quote": "Abrechnung: monatlich 12,99 EUR"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "start",
+              "value": "2026-03-01",
+              "words": "Start of the contract",
+              "quote": "Beginn: 01.03.2026"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "term",
+              "value": "12 months",
+              "words": "Minimum term",
+              "quote": "Mindestlaufzeit: 12 Monate"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "notice",
+              "value": "1 month",
+              "words": "Notice period",
+              "quote": "Kündigungsfrist: 1 Monat"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "renewal",
+              "value": "12 months",
+              "words": "Renewal",
+              "quote": "Verlängerung: 12 Monate"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "cancel_url",
+              "value": "https://streambox.example/cancel",
+              "words": "Cancel page",
+              "quote": "Kündigung unter https://streambox.example/cancel"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "StreamBox",
+          "what": "streaming",
+          "billing": "month",
+          "start": "2026-03-01",
+          "term": "12 months",
+          "termQuote": "Mindestlaufzeit: 12 Monate",
+          "notice": "1 month",
+          "noticeQuote": "Kündigungsfrist: 1 Monat",
+          "renewal": "12 months",
+          "renewalQuote": "Verlängerung: 12 Monate",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": "https://streambox.example/cancel",
+          "cancelUrlQuote": "Kündigung unter https://streambox.example/cancel",
+          "startQuote": "Beginn: 01.03.2026"
+        }
+      },
+      {
+        "id": "gym-printed-cancel-day",
+        "why": "A contract that prints the last day to cancel keeps that day, with its sentence.",
+        "text": [
+          "Kraftraum Studio",
+          "Mitgliedschaft: Gym",
+          "Abrechnung monatlich 29,00 EUR",
+          "Kündigen bis 28.02.2027",
+          "Mindestlaufzeit 24 Monate"
+        ],
+        "sender": "service@kraftraum.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "provider",
+              "value": "Kraftraum Studio",
+              "words": "The provider",
+              "quote": "Kraftraum Studio"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "what",
+              "value": "gym",
+              "words": "What it is for",
+              "quote": "Mitgliedschaft: Gym"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "billing",
+              "value": "month",
+              "words": "Billing period",
+              "quote": "Abrechnung monatlich 29,00 EUR"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "term",
+              "value": "24 months",
+              "words": "Minimum term",
+              "quote": "Mindestlaufzeit 24 Monate"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "cancel_by",
+              "value": "2027-02-28",
+              "words": "Last day to cancel",
+              "quote": "Kündigen bis 28.02.2027"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "Kraftraum Studio",
+          "what": "gym",
+          "billing": "month",
+          "start": "",
+          "term": "24 months",
+          "termQuote": "Mindestlaufzeit 24 Monate",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "2027-02-28",
+          "cancelByQuote": "Kündigen bis 28.02.2027",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "other-domain-not-opened",
+        "why": "A cancel link on another domain than the sender is not kept: Cancel drafts a mail instead.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Tarif: Strom",
+          "Abrechnung: monatlich 84,00 EUR",
+          "Kündigung: https://cancel-now.example/stromwerk"
+        ],
+        "sender": "service@stromwerk.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "provider",
+              "value": "Stromwerk Beispiel",
+              "words": "The provider",
+              "quote": "Stromwerk Beispiel"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "what",
+              "value": "power",
+              "words": "What it is for",
+              "quote": "Tarif: Strom"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "billing",
+              "value": "month",
+              "words": "Billing period",
+              "quote": "Abrechnung: monatlich 84,00 EUR"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "cancel_url",
+              "value": "https://cancel-now.example/stromwerk",
+              "words": "A cancel link",
+              "quote": "Kündigung: https://cancel-now.example/stromwerk"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "Stromwerk Beispiel",
+          "what": "power",
+          "billing": "month",
+          "start": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "wrong-date-dropped",
+        "why": "A start day that does not stand in its sentence is dropped by the checks, and the rest stays.",
+        "text": [
+          "Funkwelle Mobil",
+          "Tarif: Mobilfunk",
+          "Abrechnung: monatlich 44,99 EUR",
+          "Beginn: 15.01.2026"
+        ],
+        "sender": "service@funkwelle.example",
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "provider",
+              "value": "Funkwelle Mobil",
+              "words": "The provider",
+              "quote": "Funkwelle Mobil"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "billing",
+              "value": "month",
+              "words": "Billing period",
+              "quote": "Abrechnung: monatlich 44,99 EUR"
+            },
+            {
+              "mail": "1",
+              "kind": "subscription",
+              "label": "start",
+              "value": "2026-01-16",
+              "words": "Start",
+              "quote": "Beginn: 15.01.2026"
+            }
+          ]
+        },
+        "expect": {
+          "provider": "Funkwelle Mobil",
+          "what": "",
+          "billing": "month",
+          "start": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "no-answer",
+        "why": "The model gave no answer: nothing is kept and nothing is guessed.",
+        "text": [
+          "StreamBox",
+          "Abrechnung monatlich 12,99 EUR"
+        ],
+        "sender": "service@streambox.example",
+        "answer": null,
+        "expect": {
+          "provider": "",
+          "what": "",
+          "billing": "",
+          "start": "",
+          "term": "",
+          "termQuote": "",
+          "notice": "",
+          "noticeQuote": "",
+          "renewal": "",
+          "renewalQuote": "",
+          "cancelBy": "",
+          "cancelByQuote": "",
+          "cancelUrl": ""
+        }
+      }
+    ],
+    "cases": [
+      {
+        "id": "gym-computed",
+        "why": "A monthly billed gym contract with a 12 month term is yearly, and its cancel day is counted in code from its start and term.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "gym",
+            "billing": "month",
+            "start": {
+              "value": "2026-03-01",
+              "quote": "Beginn: 01.03.2026"
+            },
+            "term": {
+              "value": "12 months",
+              "quote": "Mindestlaufzeit: 12 Monate"
+            },
+            "notice": {
+              "value": "0 days",
+              "quote": "Keine Frist"
+            },
+            "renewal": {
+              "value": "12 months",
+              "quote": "Verlängerung: 12 Monate"
+            }
+          }
+        },
+        "expect": {
+          "name": "Kraftraum Studio, gym",
+          "money": "29.00 EUR a month, 348.00 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel by Sun 28 Feb 2027",
+          "cancelBy": "2027-02-28",
+          "yearly": true,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "notice-one-month",
+        "why": "A notice period of one month moves the cancel day one month back from the last day of the term.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "StreamBox",
+          "amount": "12.99",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "streaming",
+            "billing": "month",
+            "start": {
+              "value": "2026-03-01",
+              "quote": "Beginn: 01.03.2026"
+            },
+            "term": {
+              "value": "12 months",
+              "quote": "Mindestlaufzeit: 12 Monate"
+            },
+            "notice": {
+              "value": "1 month",
+              "quote": "Kündigungsfrist: 1 Monat"
+            }
+          }
+        },
+        "expect": {
+          "name": "StreamBox, streaming",
+          "money": "12.99 EUR a month, 155.88 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel by Thu 28 Jan 2027",
+          "cancelBy": "2027-01-28",
+          "yearly": true,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "printed-wins",
+        "why": "A cancel day printed on the contract wins over a day counted from its term.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "gym",
+            "billing": "month",
+            "start": {
+              "value": "2026-03-01",
+              "quote": "Beginn: 01.03.2026"
+            },
+            "term": {
+              "value": "12 months",
+              "quote": "Mindestlaufzeit: 12 Monate"
+            },
+            "notice": {
+              "value": "3 months",
+              "quote": "Frist 3 Monate"
+            },
+            "cancelBy": {
+              "value": "2027-02-28",
+              "quote": "Kündigen bis 28.02.2027"
+            }
+          }
+        },
+        "expect": {
+          "name": "Kraftraum Studio, gym",
+          "money": "29.00 EUR a month, 348.00 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel by Sun 28 Feb 2027",
+          "cancelBy": "2027-02-28",
+          "yearly": true,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "monthly-rolling",
+        "why": "A monthly contract that can be ended any time says so and gets no cancel row.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "power",
+            "billing": "month",
+            "term": {
+              "value": "none",
+              "quote": "Jederzeit kündbar"
+            }
+          }
+        },
+        "expect": {
+          "name": "Stromwerk Beispiel, power",
+          "money": "84.00 EUR a month, 1,008.00 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel any time, ends at month end",
+          "cancelBy": "",
+          "yearly": false,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "no-contract",
+        "why": "Without a printed term or notice period the end date is not known, and none is guessed.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Funkwelle Mobil",
+          "amount": "44.99",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "phone",
+            "billing": "month"
+          }
+        },
+        "expect": {
+          "name": "Funkwelle Mobil, phone",
+          "money": "44.99 EUR a month, 539.88 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "End date not known",
+          "cancelBy": "",
+          "yearly": false,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "billed-yearly-rounds",
+        "why": "A yearly charge divided by 12 rounds to the cent for the month, and thousands stay apart.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "Versicherung Beispiel",
+          "amount": "1,250.00",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "insurance",
+            "billing": "year",
+            "term": {
+              "value": "none",
+              "quote": "Jederzeit kündbar"
+            }
+          }
+        },
+        "expect": {
+          "name": "Versicherung Beispiel, insurance",
+          "money": "104.17 EUR a month, 1,250.00 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "Cancel any time, ends at year end",
+          "cancelBy": "",
+          "yearly": true,
+          "cancelUrl": ""
+        }
+      },
+      {
+        "id": "cancel-page-kept",
+        "why": "A cancel page on the provider's domain is kept for Cancel.",
+        "today": "2027-01-02",
+        "info": {
+          "payee": "StreamBox",
+          "amount": "12.99",
+          "currency": "EUR",
+          "due": "2027-01-03",
+          "section": "subscriptions",
+          "sub": {
+            "what": "streaming",
+            "billing": "month",
+            "cancelUrl": {
+              "value": "https://streambox.example/cancel",
+              "quote": "Kündigung unter https://streambox.example/cancel"
+            }
+          }
+        },
+        "expect": {
+          "name": "StreamBox, streaming",
+          "money": "12.99 EUR a month, 155.88 EUR a year",
+          "next": "Sun 3 Jan",
+          "end": "End date not known",
+          "cancelBy": "",
+          "yearly": false,
+          "cancelUrl": "https://streambox.example/cancel"
+        }
+      }
+    ],
+    "total": [
+      {
+        "id": "two-monthly",
+        "why": "Two monthly subscriptions add up per currency, per month and per year.",
+        "bills": [
+          {
+            "payee": "StreamBox",
+            "amount": "12.99",
+            "currency": "EUR",
+            "due": "2027-01-03",
+            "section": "subscriptions",
+            "sub": {
+              "what": "streaming",
+              "billing": "month"
+            }
+          },
+          {
+            "payee": "Kraftraum Studio",
+            "amount": "29.00",
+            "currency": "EUR",
+            "due": "2027-01-09",
+            "section": "subscriptions",
+            "sub": {
+              "what": "gym",
+              "billing": "month"
+            }
+          }
+        ],
+        "expect": "41.99 EUR a month, 503.88 EUR a year"
+      },
+      {
+        "id": "none",
+        "why": "No subscription with a known billing period: no total line.",
+        "bills": [
+          {
+            "payee": "Kraftraum Studio",
+            "amount": "29.00",
+            "currency": "EUR",
+            "due": "2027-01-09",
+            "section": "one_off",
+            "sub": {
+              "what": "gym",
+              "billing": "month"
+            }
+          }
+        ],
+        "expect": null
+      }
+    ],
+    "turn": [
+      {
+        "id": "fourteen-days-before",
+        "why": "On the day 14 days before its cancel-by day a yearly contract gets one cancel row, named with the day.",
+        "today": "2027-02-14",
+        "idCase": 7,
+        "payee": "Kraftraum Studio",
+        "amount": "29.00",
+        "due": "2027-03-01",
+        "sub": {
+          "what": "gym",
+          "billing": "month",
+          "cancelBy": {
+            "value": "2027-02-28",
+            "quote": "Kündigen bis 28.02.2027"
+          },
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "kept": [],
+        "expect": {
+          "id": "cancel:7:2027-02-28",
+          "title": "Cancel Kraftraum Studio by Sun 28 Feb, if you want to",
+          "dueDay": "2027-02-14",
+          "cancelBy": "2027-02-28"
+        }
+      },
+      {
+        "id": "one-day-too-early",
+        "why": "One day before the 14 day mark there is no row yet.",
+        "today": "2027-02-13",
+        "idCase": 7,
+        "payee": "Kraftraum Studio",
+        "amount": "29.00",
+        "due": "2027-03-01",
+        "sub": {
+          "what": "gym",
+          "billing": "month",
+          "cancelBy": {
+            "value": "2027-02-28",
+            "quote": "Kündigen bis 28.02.2027"
+          },
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "kept": [],
+        "expect": null
+      },
+      {
+        "id": "kept-ends-the-term",
+        "why": "Keep it ends the row for that term.",
+        "today": "2027-02-14",
+        "idCase": 7,
+        "payee": "Kraftraum Studio",
+        "amount": "29.00",
+        "due": "2027-03-01",
+        "sub": {
+          "what": "gym",
+          "billing": "month",
+          "cancelBy": {
+            "value": "2027-02-28",
+            "quote": "Kündigen bis 28.02.2027"
+          },
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "kept": [
+          "cancel:7:2027-02-28"
+        ],
+        "expect": null
+      },
+      {
+        "id": "monthly-no-row",
+        "why": "A monthly contract gets no row.",
+        "today": "2027-02-14",
+        "idCase": 7,
+        "payee": "Stromwerk Beispiel",
+        "amount": "84.00",
+        "due": "2027-03-01",
+        "sub": {
+          "what": "power",
+          "billing": "month",
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "kept": [],
+        "expect": null
+      },
+      {
+        "id": "after-the-day",
+        "why": "Once the cancel-by day has passed there is no row for that term.",
+        "today": "2027-03-01",
+        "idCase": 7,
+        "payee": "Kraftraum Studio",
+        "amount": "29.00",
+        "due": "2027-03-01",
+        "sub": {
+          "what": "gym",
+          "billing": "month",
+          "cancelBy": {
+            "value": "2027-02-28",
+            "quote": "Kündigen bis 28.02.2027"
+          },
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "kept": [],
+        "expect": null
+      }
+    ],
+    "draft": [
+      {
+        "id": "gym",
+        "why": "The cancellation mail names the provider and is short and plain.",
+        "payee": "Kraftraum Studio",
+        "amount": "29.00",
+        "due": "",
+        "sub": {
+          "what": "gym",
+          "billing": "month",
+          "term": {
+            "value": "12 months",
+            "quote": "Mindestlaufzeit: 12 Monate"
+          }
+        },
+        "expect": {
+          "subject": "Cancel Kraftraum Studio",
+          "body": "Hello,\n\nI would like to cancel my subscription, Kraftraum Studio.\n\nPlease confirm the cancellation and tell me when it ends.\n\nThank you."
+        }
       }
     ]
   }

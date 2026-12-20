@@ -253,6 +253,16 @@ class ActionRulesTest {
         assertEquals("Tomorrow", ActionRules.displayWhen(row(ActionGroup.TOMORROW, "Tomorrow"), grouped = false))
     }
 
+    @Test fun `fromLabel shows folder name without Folder prefix`() {
+        val item = ActionInput("s1", ActionKind.SUBSCRIPTION_CANCEL, "Cancel", "Folder", "Your bills", 1L)
+        assertEquals("Your bills", ActionRules.fromLabel(item))
+    }
+
+    @Test fun `subscription cancel row names the draft action and Keep it`() {
+        assertEquals("Write to cancel", ActionRules.defaultButton(ActionKind.SUBSCRIPTION_CANCEL))
+        assertEquals("Keep it", ActionRules.secondButton(ActionKind.SUBSCRIPTION_CANCEL))
+    }
+
     @Test fun `chat nudge visibility and spoken label follow rules`() {
         assertTrue(ActionRules.showChatNudge(emptyChat = true, temporary = false, count = 3, typing = false, draft = ""))
         assertFalse(ActionRules.showChatNudge(emptyChat = true, temporary = true, count = 3, typing = false, draft = ""))

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.caboose.browser.Browser
 import app.caboose.data.AppLock
 import app.caboose.folders.*
 import kotlinx.coroutines.launch
@@ -43,13 +44,15 @@ internal fun RecipePage(
     onAsk: () -> Unit, onAdd: () -> Unit, onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
     papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit,
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {},
+    startCase: Long? = null, startCancel: Boolean = false,
 ): Boolean {
     val ctx = LocalContext.current
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
     val zone = remember { ZoneId.systemDefault() }
     val cases = remember(state, today) { BillCases.of(state, zone, today) }
     val parts = remember(recipe, cases, today) { RecipeParts.of(recipe, cases, today) } ?: return false
-    var opened by rememberSaveable(f.id) { mutableStateOf<Long?>(null) }
+    var opened by rememberSaveable(f.id) { mutableStateOf<Long?>(startCase) }
+    LaunchedEffect(startCase) { if (startCase != null) opened = startCase }
     // The sections whose Show all was tapped, as "|key|".
     var all by rememberSaveable(f.id) { mutableStateOf("") }
     var month by rememberSaveable(f.id) { mutableStateOf(false) }
@@ -77,6 +80,18 @@ internal fun RecipePage(
                 }
                 if (shown.size < p.cases.size) OutlineButton("Show all (${p.cases.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.cases.size} bills of ${BillSections.heading(p.section)}") { all += key }
             }
+            is RecipeParts.Subs -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val key = "|subs|"
+                val shown = if (key in all) p.subs else p.subs.take(p.show)
+                Part(BillSections.heading(BillSections.SUBSCRIPTIONS)) {
+                    if (p.total.isNotEmpty()) {
+                        Text(p.total, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp), style = T.body, color = C.text)
+                        Rule()
+                    }
+                    shown.forEachIndexed { i, s -> if (i > 0) Rule(); SubRow(s, { opened = s.id }, onAddBill) }
+                }
+                if (shown.size < p.subs.size) OutlineButton("Show all (${p.subs.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.subs.size} subscriptions") { all += key }
+            }
             RecipeParts.Empty -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("No bills yet", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
                 Text("Scan a bill or add a photo or PDF of one.", style = T.body, color = C.text)
@@ -92,7 +107,7 @@ internal fun RecipePage(
     cases.firstOrNull { it.id == opened }?.let { c ->
         val step = state.bills.firstOrNull { it.first.id == c.id }?.first
         val paper = step?.let { e -> state.mails.firstOrNull { it.id == e.sourceId && it.isPaper } }
-        CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, onPaper = onOpenPaper, onPay = {
+        CasePage(f, c, step, paper, state, today, closed, health, onOpenFolder, startCancel = startCancel && opened == c.id, onAddContract = onAddBill, onPaper = onOpenPaper, onPay = {
             val file = paper?.let { p -> files.firstOrNull { it.id == p.file && p.file != 0L } }?.let { FolderFiles.file(ctx, it) }
             onPay(file?.takeIf { it.isFile }, paper?.text.orEmpty())
         }) { opened = null }
@@ -100,27 +115,47 @@ internal fun RecipePage(
     return true
 }
 
+/** A subscription row: name and what for, per month and per year, next charge and how to end it. */
+@Composable
+private fun SubRow(s: BillSubs.Sub, onOpen: () -> Unit, onAddContract: () -> Unit) {
+    val spoken = buildString {
+        append(s.displayName).append(". ")
+        if (s.money.isNotEmpty()) append(s.money).append(". ")
+        if (s.next.isNotEmpty()) append("Next charge ").append(s.next).append(". ")
+        append(s.end).append(".")
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the subscription", role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = spoken }
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(s.displayName, style = T.bold, color = C.text)
+            if (s.money.isNotEmpty()) Text(s.money, style = T.body, color = C.text)
+            if (s.next.isNotEmpty()) Text("Next charge " + s.next.replace(' ', '\u00A0'), style = T.body, color = C.text2)
+            Text(s.end, style = T.body, color = C.text)
+        }
+        if (s.end == "End date not known") OutlineButton("Add ${s.name} contract", Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 12.dp)) { onAddContract() }
+    }
+}
+
 /** One case of Your bills, read as one sentence. At the largest text the amount goes under the name, and the state under the amount. */
 @Composable
 private fun BillRow(c: BillCase, hint: Boolean = true, onOpen: () -> Unit) {
     val big = bigText()
+    val showPayBy = c.payBy.isNotEmpty() && c.state != "Due today" && !c.state.startsWith("Due ")
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the bill", role = Role.Button, onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = c.spoken + (if (c.compare != null) " May be the same bill. Compare." else "") }
         .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (big || c.amount.isEmpty()) {
             Text(c.name, style = T.bold, color = C.text)
             if (c.amount.isNotEmpty()) Text(c.amount, style = T.bold, color = C.text)
-            CaseState(c)
-            if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
-            c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(c.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
                 Text(c.amount, style = T.bold, color = C.text)
             }
-            if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
-            CaseState(c)
-            c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
         }
+        CaseState(c)
+        if (showPayBy) PayBy(c.payBy, big)
+        c.compare?.takeIf { hint }?.let { Text("May be the same bill. Compare.", style = T.body, color = C.text2) }
     }
 }
 
@@ -151,8 +186,14 @@ private fun lampColor(l: app.caboose.folders.Lamp): Color? = when (l) {
 
 /** The page of one case: what is owed, to whom, from which paper, and Pay or Paid. Caboose's own page, so nothing here asks first. */
 @Composable
-private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMail?, state: FolderState, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
+private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMail?, state: FolderState, today: LocalDate, closed: Boolean, health: HealthLink?, onOpenFolder: (Long) -> Unit, startCancel: Boolean = false, onAddContract: () -> Unit = {}, onPaper: (Long) -> Unit, onPay: () -> Unit, onBack: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val snack = remember { SnackbarHostState() }; val scroll = rememberScrollState()
+    val sub = remember(c, today) { if (c.section == BillSections.SUBSCRIPTIONS) BillSubs.sub(c, today) else null }
+    var cancelSheet by rememberSaveable(c.id) { mutableStateOf(startCancel && c.section == BillSections.SUBSCRIPTIONS && c.info.sub.cancelUrl.value.isEmpty()) }
+    var cancelOpened by rememberSaveable(c.id) { mutableStateOf(false) }
+    LaunchedEffect(startCancel, sub?.cancelUrl) {
+        if (startCancel && sub != null && sub.cancelUrl.isNotEmpty() && !cancelOpened) { cancelOpened = true; Browser.openForUser(ctx, "", sub.cancelUrl) }
+    }
     fun paid() { FolderDesk.word(ctx, f.id) { w ->
         val done = FolderCare(w).done(f.id, c.id) ?: return@word
         // Back to the top, where the state now says paid, under the receipt.
@@ -199,6 +240,27 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                         if (c.how == BillSections.UNSURE) Text("Section not sure. Move it if it is wrong.", style = T.small, color = C.text2)
                     }
                 } }
+                if (sub != null) {
+                    Part("Subscription") { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (sub.what.isNotEmpty()) CaseLine("What for") { Text(sub.what.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.ENGLISH) else it.toString() }, style = T.body, color = C.text) }
+                        if (sub.money.isNotEmpty()) CaseLine("Amount") { Text(sub.money, style = T.body, color = C.text) }
+                        if (sub.next.isNotEmpty()) CaseLine("Next charge") { Text(sub.next.replace(' ', '\u00A0'), style = T.body, color = C.text) }
+                        CaseLine("How to end it") { Text(sub.end, style = T.body, color = C.text) }
+                        listOf("Term" to sub.sub.term, "Notice period" to sub.sub.notice, "Renewal" to sub.sub.renewal).forEach { (label, cl) ->
+                            if (cl.value.isNotEmpty()) CaseLine(label) {
+                                Text(cl.value, style = T.body, color = C.text)
+                                if (cl.quote.isNotEmpty()) Text(cl.quote, style = T.small, color = C.text2)
+                            }
+                        }
+                    } }
+                    if (!closed) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlineButton("Write to cancel", Modifier.fillMaxWidth(), spoken = "Write to cancel ${c.name}") {
+                            if (sub.cancelUrl.isNotEmpty()) Browser.openForUser(ctx, "", sub.cancelUrl) else cancelSheet = true
+                        }
+                        if (sub.end == "End date not known") OutlineButton("Add ${sub.name} contract", Modifier.fillMaxWidth()) { onAddContract() }
+                    }
+                    if (cancelSheet) CancelSubSheet(f.id, c.id, { cancelSheet = false }) { said -> cancelSheet = false; scope.launch { snack.showSnackbar(said) } }
+                }
                 c.compare?.let { cmp -> if (!closed) CompareView(cmp, today, ::join) }
                 if (!closed) {
                     OutlineButton(if (moving) "Keep it here" else "Move to another section", Modifier.fillMaxWidth()) { moving = !moving }

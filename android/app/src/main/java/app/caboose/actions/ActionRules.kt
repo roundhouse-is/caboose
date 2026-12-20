@@ -25,7 +25,8 @@ enum class ActionKind(val key: String) {
     ORDER_LATE("order_late"),
     ORDER_MISSING("order_missing"),
     CARRIER_ASKS("carrier_asks"),
-    WATCH_STILL("watch_still");
+    WATCH_STILL("watch_still"),
+    SUBSCRIPTION_CANCEL("subscription_cancel");
 
     companion object {
         fun of(key: String): ActionKind? = entries.firstOrNull { it.key == key }
@@ -62,6 +63,7 @@ sealed interface ActionTarget {
     data class OrderMissing(val orderId: Long) : ActionTarget
     data class CarrierAsks(val orderId: Long, val entryId: Long, val trackingUrl: String = "") : ActionTarget
     data class WatchStill(val groupId: Long, val watchId: Long) : ActionTarget
+    data class SubscriptionCancel(val folderId: Long, val entryId: Long, val cancelBy: String) : ActionTarget
     data object None : ActionTarget
 }
 
@@ -248,6 +250,7 @@ object ActionRules {
             item.kind == ActionKind.RUN -> "Timetable"
             kind == "Mail" && name.isNotEmpty() -> "Mail from $name"
             kind == "Letter" && name.isNotEmpty() -> "Letter from $name"
+            kind == "Folder" && name.isNotEmpty() -> name
             name.isNotEmpty() -> "$kind $name"
             else -> kind
         }
@@ -268,6 +271,7 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> "Write the mail"
         ActionKind.CARRIER_ASKS -> "Track"
         ActionKind.WATCH_STILL -> "Keep watching"
+        ActionKind.SUBSCRIPTION_CANCEL -> "Write to cancel"
     }
 
     fun menuFor(kind: ActionKind): List<String> = when (kind) {
@@ -287,11 +291,13 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> listOf("Done")
         ActionKind.CARRIER_ASKS -> listOf("Done")
         ActionKind.WATCH_STILL -> listOf("Stop watching")
+        ActionKind.SUBSCRIPTION_CANCEL -> listOf("Open the folder")
     }
 
     /** The second button beside the main one, for a parcel that came without a mail. */
     fun secondButton(kind: ActionKind): String? = when (kind) {
         ActionKind.ORDER_LATE, ActionKind.ORDER_MISSING -> "I have it"
+        ActionKind.SUBSCRIPTION_CANCEL -> "Keep it"
         else -> null
     }
 
@@ -304,6 +310,7 @@ object ActionRules {
         ActionKind.ORDER_MISSING -> "An order to ask about"
         ActionKind.CARRIER_ASKS -> "A parcel needs you"
         ActionKind.WATCH_STILL -> "A watch to look at"
+        ActionKind.SUBSCRIPTION_CANCEL -> "A subscription to cancel"
         else -> MorningNotice.LOCKED_TITLE
     }
 
