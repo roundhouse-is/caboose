@@ -187,7 +187,7 @@ Another answer [goes on when you leave](chat.md#leaving-while-an-answer-is-writt
 
 ## Without a gateway
 
-You can keep typing when the gateway cannot be reached. The line above the text box reads `OFFLINE. 2 queued.`, with **Retry now**. With large text and the keyboard open it is only a button **Offline**, which tries again. The app also checks by itself every 15 seconds and when the network changes. With a computer at home the line reads `Your computer is not answering.`, see [when the computer is asleep or off](own-computer.md#when-the-computer-is-asleep-or-off).
+You can keep typing when the gateway cannot be reached. The line above the text box reads `OFFLINE. 2 queued.`, with **Try again**. With large text and the keyboard open it is only a button **Offline**, which tries again. The app also checks by itself every 15 seconds and when the network changes. With a computer at home the line reads `Your computer is not answering.`, see [when the computer is asleep or off](own-computer.md#when-the-computer-is-asleep-or-off).
 
 | Rule | Behaviour |
 |---|---|

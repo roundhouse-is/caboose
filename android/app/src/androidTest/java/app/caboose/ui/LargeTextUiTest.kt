@@ -262,14 +262,14 @@ class LargeTextUiTest {
         }
     }
 
-    @Test fun theTopBarTitleStaysOnOneLineAtLargestText(): Unit {
+    @Test fun theTopBarTitleWrapsInsteadOfCuttingAtLargestText(): Unit {
         narrow(scale = 2f, width = 274.dp, height = 160.dp) {
             ScreenBar("Ferry to Example Island", calm = true, leading = { IconBtn(Ic.Back, "Back") {} })
         }
         val title = rule.onNodeWithText("Ferry to Example Island").fetchSemanticsNode()
         val layout = layoutOfNode(title, "Ferry to Example Island")
-        assertTrue("the bar title is one line, was ${layout.lineCount}", layout.lineCount == 1)
-        assertTrue("the bar title is cut with an ellipsis, not wrapped", layout.hasVisualOverflow || layout.lineCount == 1)
+        assertTrue("the bar title wraps to at most three lines, was ${layout.lineCount}", layout.lineCount in 1..3)
+        assertTrue("the bar title is whole", !layout.hasVisualOverflow)
     }
 
     @Test fun offlineLineStacksAboveTheYourTurnChipAtLargestText(): Unit = runBlocking {
@@ -454,7 +454,7 @@ class LargeTextUiTest {
         assertTrue("the state stays on one line", layout.lineCount == 1 && layout.getLineEnd(0) >= "3 need you".length)
     }
 
-    @Test fun chatBarTitleUsesOneLineBeforeEllipsisAtLargestText() {
+    @Test fun chatBarTitleUsesThreeLinesBeforeEllipsisAtLargestText() {
         narrow(width = 274.dp) {
             ScreenBar("Ferry to Example Island and the Long Crossing", calm = true, leading = { IconBtn(Ic.Back, "Back") {} }) {
                 IconBtn(Ic.ChatTemp, "Temporary chat") {}
@@ -464,7 +464,6 @@ class LargeTextUiTest {
         }
         val title = rule.onNodeWithText("Ferry to Example Island and the Long Crossing").fetchSemanticsNode()
         val layout = layoutOfNode(title, "Ferry to Example Island and the Long Crossing")
-        assertTrue("the title uses one line before the ellipsis: ${layout.lineCount}", layout.lineCount == 1)
-        assertTrue("the ellipsis cuts the rest", layout.hasVisualOverflow)
+        assertTrue("the title uses at most three lines before the ellipsis: ${layout.lineCount}", layout.lineCount in 1..3)
     }
 }

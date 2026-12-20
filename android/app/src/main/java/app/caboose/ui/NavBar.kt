@@ -50,7 +50,7 @@ private fun names(tabs: List<Dest>, slot: Float): Names {
     return remember(tabs, slot, density, big, label) {
         fun size(dp: Float) = with(density) { dp.dp.toSp() }
         fun fits(n: Names) = Adaptive.namesFit(tabs.map { d -> measurer.measure(if (n.capitals) d.label.uppercase() else d.label, n.style, softWrap = false, density = density).size.width / density.density }, slot)
-        val tries = if (big) emptyList() else listOf(1.sp, 0.sp).map { Names(label.copy(letterSpacing = it), capitals = true) }
+        val tries = if (big) emptyList() else listOf(1.sp, 0.sp).map { Names(label.copy(letterSpacing = it), capitals = false) }
         fun plain(dp: Float) = label.copy(fontSize = size(dp), lineHeight = size(dp * 1.2f), letterSpacing = 0.sp)
         val most = if (big) 18 else 14
         tries.firstOrNull(::fits) ?: (most downTo 12).map { Names(plain(it.toFloat()), capitals = false) }.firstOrNull(::fits) ?: Names(plain(most.toFloat()), capitals = false, only = true)

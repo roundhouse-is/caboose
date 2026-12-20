@@ -319,8 +319,8 @@ struct ChatsView: View {
         return HStack(spacing: 4) {
             Button { router.open(c) } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    ChatRowTitle(title: title, dot: writing ? Ink.amber : unseen ? Ink.red : nil, pulse: writing)
-                    let lineText = match?.isEmpty == false ? match! : (writing ? "Writing an answer" : unseen ? "An answer is ready" : detail(c))
+                    ChatRowTitle(title: title, dot: writing ? Ink.amber : unseen ? Ink.green : nil, pulse: writing)
+                    let lineText = match?.isEmpty == false ? match! : (writing ? "Writing an answer" : unseen ? "Answer ready" : detail(c))
                     Text(lineText).voice(.small, writing || unseen || match?.isEmpty == false ? Ink.soft : Ink.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     if let folderName {
                         Text(folderName).voice(.label, Ink.soft).lineLimit(2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)

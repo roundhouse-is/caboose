@@ -68,7 +68,7 @@ fun QueueBanner(link: Link, note: String, all: List<QueuedMessage>, chat: String
         }
     }) {
         b.open?.let { id -> TextAction("Open") { onOpen(id) } }
-        if (offline) TextAction("Retry now", onClick = onRetry)
+        if (offline) TextAction("Try again", C.amberText, onClick = onRetry)
     }
 }
 

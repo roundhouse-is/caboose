@@ -356,9 +356,10 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
 private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnswerMark()
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val answerModel = m.model?.ifBlank { null } ?: vm.prefs.value.chatModel
+        if (m.kind != "error" && answerModel.isNotBlank()) Text(answerModel, style = T.small, color = C.text3, modifier = Modifier.semantics { contentDescription = "Answered by $answerModel" })
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 m.kind == "error" -> Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.accent, CardShape).padding(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Stencil(Fault.title(m), C.accentText) }
@@ -592,7 +593,7 @@ fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, spok
     Row(modifier.fillMaxWidth().clip(PillShape).background(C.surface).border(2.dp, C.edge, PillShape).padding(horizontal = 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(Ic.Search), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.text3), modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(if (bigText()) "Search" else hint, style = T.body, color = C.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (value.isEmpty()) Text(hint, style = T.body, color = C.text3, maxLines = if (bigText()) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             BasicTextField(value, onChange, textStyle = T.body.copy(color = C.text), cursorBrush = SolidColor(C.accent), singleLine = true, modifier = Modifier.fillMaxWidth().semantics { contentDescription = spoken })
         }
         if (value.isNotEmpty()) IconBtn(Ic.Close, "Clear", C.text3) { onChange("") }
@@ -876,8 +877,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 if (caps.tts) MsgAction("Read answers aloud", note = if (s.speakReplies) "On" else "Off") { app.prefs.update { it.copy(speakReplies = !it.speakReplies) } } else null,
                 if (big) MsgAction("New chat", Ic.Plus) { vm.newChat() } else null,
                 if (big) MsgAction("New temporary chat", Ic.Plus) { vm.newTemporaryChat() } else null,
-                if (big && input.isBlank() && attach.isEmpty() && !busy && onTalk != null && caps.live && (convId != null || temporary)) MsgAction("Talk in this chat", Ic.Wave) { focus.clearFocus(); onTalk() } else null,
-            ), C.text, "More for this chat")
+            ), C.text, "More for this chat", visible = if (big) "Menu" else null)
             if (!big) {
                 IconBtnLong(Ic.Plus, "New chat", "New temporary chat", vm::newTemporaryChat, vm::newChat)
             }
@@ -898,7 +898,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             val sv = s.of(ModelJob.Chat); var choosing by remember { mutableStateOf(false) }
             // There are models to choose from, so the choice is one tap away.
             val here = Jobs.use(s, ModelJob.Chat, lists)?.model?.isEmpty() == true && lists[sv.id]?.unlisted == false
-            Notice(C.amberBg, C.amber, { Text(why, style = T.small, color = C.text) }) { if (here) TextAction("Choose") { choosing = true } else TextAction("Settings", onClick = onModels) }
+            Notice(C.amberBg, C.amber, { Text(why, style = T.small, color = C.text) }) { if (here) TextAction("Choose", C.amberText) { choosing = true } else TextAction("Settings", C.amberText, onClick = onModels) }
             if (choosing) JobPicker(app, ModelJob.Chat, sv, say = { if (it.isNotBlank()) vm.notice.tryEmit(it) }) { choosing = false }
         }
 
@@ -1158,7 +1158,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     if (dictates && transcribing) CircularProgressIndicator(Modifier.size(22.dp), color = C.accent, strokeWidth = 2.dp)
                     else Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(if (busy || dictates && recording) Ic.Stop else if (dictates) Ic.Mic else Ic.Send), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(if (dictates && !recording) C.text else C.onAccent), modifier = Modifier.size(if (dictates) 24.dp else 22.dp))
                 }
-                if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary) && !big) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
+                if (idle && onTalk != null && caps.live && !recording && !transcribing && (convId != null || temporary)) IconBtn(Ic.Wave, "Talk in this chat") { focus.clearFocus(); onTalk() }
             }
         }
         }
@@ -1169,7 +1169,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         { camBill = false; camera() },
         { pickFile.launch(arrayOf("text/*", *docMime.keys.toTypedArray(), "application/msword", "image/*", "application/json", "application/xml", "application/octet-stream")) },
         { scanning = true }.takeIf { !busy && bill == null },
-        menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") })
+        menu, { vm.pickMode(it); ComposerFocus.wanted.value = true }, onConnections = { onConnections("") },
+        onTalk = if (bigText() && !busy && input.isBlank() && attach.isEmpty() && onTalk != null && caps.live && (convId != null || temporary)) ({ focus.clearFocus(); onTalk() }) else null)
     if (scanning) ScanSheet({ scanning = false }, { camBill = true; camera() }, { pickBill.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { pickBillFile.launch(arrayOf("application/pdf", "image/*")) })
     if (askEar) EarSheet(s, { askEar = false }, { askEar = false; onPage(ADD_SERVER) }) {
         askEar = false

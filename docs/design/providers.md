@@ -257,12 +257,12 @@ No request moves to another server by itself. The person can choose another mode
 | When a message waits | The gateway is down | The server of the Chat job is down |
 | What goes out next | The oldest waiting message of the open chat | The same |
 | Limits | 5 waiting, old after 24 hours, only with the app open | The same, for all servers together |
-| **Retry now** | Checks the gateway | Checks that server |
+| **Try again** | Checks the gateway | Checks that server |
 | The Chat job moves to another server while messages wait | Not possible | They go to the new server |
 
 | Case | Text with several servers |
 |---|---|
-| Chat server down | "Studio is not answering. 1 queued." with **Retry now** |
+| Chat server down | "Studio is not answering. 1 queued." with **Try again** |
 | No network | "OFFLINE. 1 queued." as today |
 | Another job's server down | The button is dimmed: "Studio is not answering." The chat goes on |
 | Live, one of three missing | "Live needs Studio. It is not answering." |

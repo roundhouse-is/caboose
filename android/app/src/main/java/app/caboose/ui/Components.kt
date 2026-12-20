@@ -326,16 +326,16 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
     }
 }
 
-/** [calm]: words of a person, such as the name of a chat, in the letters of the text, on two lines at large text. [fit]: the title is set smaller before it is cut, for a few fixed words beside several buttons. Large text does so for every title, on two lines. */
+/** [calm]: words of a person, such as the name of a chat, in the letters of the text, on one line. [fit]: the title is set smaller before it is cut, for a few fixed words beside several buttons. Large text does so for every title, on one line. */
 @Composable fun ScreenBar(title: String, modifier: Modifier = Modifier, fit: Boolean = false, calm: Boolean = false, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Column(modifier.fillMaxWidth().background(C.bg).statusBarsPadding()) {
         // A bar with no buttons is as tall as one with, so the bars of two panes line up.
-        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = if (leading != null) 4.dp else 16.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(start = if (leading != null) 4.dp else 16.dp, end = if (bigText()) 16.dp else 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             leading?.invoke()
             BoxWithConstraints(Modifier.weight(1f).padding(start = if (leading != null) 4.dp else 0.dp, end = 12.dp)) {
                 val measurer = rememberTextMeasurer(); val big = bigText()
                 if (calm && fit) CappedFont { FitLabel(title, T.bold, C.text, Modifier.semantics { heading() }) }
-                else if (calm) CappedFont { Text(title, style = T.bold.copy(lineHeight = 20.sp), color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
+                else if (calm) CappedFont { Text(title, style = T.bold.copy(lineHeight = 20.sp), color = C.text, maxLines = if (big) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) }
                 else CappedFont {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     fun fits(size: Int) = measurer.measure(title.uppercase(), T.display(size), maxLines = 1, softWrap = false, density = density).let { !it.hasVisualOverflow && it.size.width <= constraints.maxWidth }

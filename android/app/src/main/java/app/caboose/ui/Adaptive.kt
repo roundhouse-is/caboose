@@ -211,7 +211,7 @@ fun NavRail(current: String, live: Boolean, timetableCount: Int = 0, timetableOv
                                 if (badge > 0) TabBadge(badge, Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp))
                             }
                         }
-                        FitLabel(if (bigText()) d.label else d.label.uppercase(), T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
+                        FitLabel(d.label, T.label.copy(letterSpacing = 0.sp), if (d == Dest.Live) C.accentText else if (on) C.text else C.text3)
                     }
                 }
             }

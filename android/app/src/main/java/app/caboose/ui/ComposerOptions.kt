@@ -74,7 +74,7 @@ fun LitSwitches(auto: Boolean, onAutoOff: () -> Unit, aloud: Boolean, onAloudOff
     FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (auto) LitSwitch("Auto on", C.amberBg, C.amber, "Auto mode", "On. Nothing asks first", onAutoOff)
         if (aloud) LitSwitch("Aloud on", C.greenBg, C.green, "Read answers aloud", "On", onAloudOff)
-        onRetry?.let { LitPill("Offline", C.amberBg, C.amber, Modifier.clickable(onClickLabel = "Retry now", role = Role.Button, onClick = it).semantics { liveRegion = LiveRegionMode.Polite }) }
+        onRetry?.let { LitPill("Offline", C.amberBg, C.amber, Modifier.clickable(onClickLabel = "Try again", role = Role.Button, onClick = it).semantics { liveRegion = LiveRegionMode.Polite }) }
     }
 }
 

@@ -77,3 +77,4 @@ Entries from December 2026.
 - [Settings with Tools folded in, on both phones](20-ux-shell-slice-17.md)
 - [Many folders on Chats, both phones](20-ux-shell-slice-19.md)
 - [A server that lists only model names picks the chat model](20-ux-shell-slice-12.md)
+- [Android keeps the words, not the bars, at the largest text](20-ux-shell-finding-4.md)

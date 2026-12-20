@@ -122,7 +122,7 @@ private fun Modifier.slim(height: androidx.compose.ui.unit.Dp) = layout { m, c -
 
 /** The rest of the actions on something, behind one button. */
 @Composable
-fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More actions", state: MutableState<Boolean> = remember { mutableStateOf(false) }, /** Not blank: the actions open in a sheet with this title, in page-sized rows, as on the iPhone. */ title: String = "") {
+fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More actions", state: MutableState<Boolean> = remember { mutableStateOf(false) }, /** Not blank: the actions open in a sheet with this title, in page-sized rows, as on the iPhone. */ title: String = "", visible: String? = null) {
     if (actions.isEmpty()) return
     var open by state
     var inside by remember(open) { mutableStateOf<MsgAction?>(null) }
@@ -132,7 +132,8 @@ fun MoreMenu(actions: List<MsgAction>, tint: Color, label: String = "More action
         return
     }
     Box {
-        IconBtn(Ic.More, label, tint) { open = true }
+        if (visible != null) OutlineButton(visible, spoken = label, onClick = { open = true })
+        else IconBtn(Ic.More, label, tint) { open = true }
         DropdownMenu(open, { open = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = BorderStroke(2.dp, C.edge)) {
             val group = inside
             if (group != null) DropdownMenuItem(text = { Text(group.label, style = T.body, color = C.text2) }, onClick = { inside = null }, leadingIcon = { MenuMark(Ic.Back) }, modifier = Modifier.semantics { onClick("Back", null) })

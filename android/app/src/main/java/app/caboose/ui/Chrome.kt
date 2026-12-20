@@ -4,6 +4,6 @@ package app.caboose.ui
 object Chrome {
     private val topLevel = setOf(ChatNav.CHATS, "live", "timetable")
 
-    /** At the largest text the bar steps aside inside a chat and on pushed pages, leaving the screen to the words. */
-    fun tabsVisible(route: String, big: Boolean): Boolean = !big || route in topLevel
+    /** The tab bar stays on the three top-level tabs only. Inside a chat and on pushed pages it is hidden. */
+    fun tabsVisible(route: String, big: Boolean): Boolean = route in topLevel
 }

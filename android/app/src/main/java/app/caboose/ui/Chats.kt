@@ -117,15 +117,18 @@ internal fun ChatRow(
                 .padding(start = if (marked) 14.dp else 0.dp, end = 0.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (writing) Lamp(C.amber, pulse = true)
-                        else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
-                        // Nothing cut: the bar of the chat may show only the start of it.
-                        Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (writing) Lamp(C.amber, pulse = true)
+                            else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.green).semantics { contentDescription = "Answer ready" })
+                            // Nothing cut: the bar of the chat may show only the start of it.
+                            Text(shownTitle, style = T.bold, color = C.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        MoreMenu(listOfNotNull(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), onTrack?.let { MsgAction("Keep track of this", note = "A folder for what this chat is about", run = it) }, MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: $shownTitle", menu)
                     }
                     val textLine = when {
                         match.isNotBlank() -> match
                         writing -> "Writing an answer"
-                        unseen -> "An answer is ready"
+                        unseen -> "Answer ready"
                         else -> listOf(whenLabel(c.updatedAt), subtitle).filter { it.isNotBlank() }.joinToString(" · ")
                     }
                     val strong = C.text
@@ -149,7 +152,6 @@ internal fun ChatRow(
                         Text(folderName, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = C.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                MoreMenu(listOfNotNull(MsgAction(if (c.pinned) "Unpin chat" else "Pin chat", run = onPin), onTrack?.let { MsgAction("Keep track of this", note = "A folder for what this chat is about", run = it) }, MsgAction("Delete chat", run = onDelete)), C.text3, "More for chat: $shownTitle", menu)
             }
         }
         Rule()
@@ -343,8 +345,15 @@ fun ChatsScreen(
     Box(Modifier.fillMaxSize().background(C.bg).then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
         Column(Modifier.fillMaxSize()) {
             if (!squeezed) ScreenBar("Chats", actions = {
-                OutlineButton("New chat", Modifier.padding(end = 4.dp), spoken = "New chat", onClick = onNewChat)
-                IconBtn(Ic.Gear, "Settings", onClick = onSettings)
+                if (bigText()) {
+                    MoreMenu(listOf(
+                        MsgAction("New chat", Ic.Plus, run = onNewChat),
+                        MsgAction("Settings", Ic.Gear, run = onSettings),
+                    ), C.text, "More for Chats", visible = "Menu")
+                } else {
+                    OutlineButton("New chat", Modifier.padding(end = 4.dp), spoken = "New chat", onClick = onNewChat)
+                    IconBtn(Ic.Gear, "Settings", onClick = onSettings)
+                }
             })
             Column(Modifier.padding(horizontal = 16.dp, vertical = if (squeezed) 4.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SearchField(q, "Search chats, files, memory", Modifier.focusRequester(find), spoken = "Search chats, folders, files and memory") { q = it }
@@ -508,13 +517,13 @@ fun RecentChatsSheet(
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (writing) Lamp(C.amber, pulse = true)
-                                    else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.accent).semantics { contentDescription = "Answer not seen" })
+                                    else if (unseen) Box(Modifier.size(9.dp).clip(CircleShape).background(C.green).semantics { contentDescription = "Answer ready" })
                                     Text(shownTitle, style = T.bold, color = C.text)
                                 }
                                 val line = when {
                                     open -> "Open now"
                                     writing -> "Writing an answer"
-                                    unseen -> "An answer is ready"
+                                    unseen -> "Answer ready"
                                     else -> whenLabel(c.updatedAt)
                                 }
                                 Text(line, style = T.small, color = C.text3)

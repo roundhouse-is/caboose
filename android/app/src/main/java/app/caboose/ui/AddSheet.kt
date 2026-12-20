@@ -26,7 +26,7 @@ class Todo(val mode: String, val icon: ImageVector, val label: String, val needs
 @Composable
 fun AddSheet(
     onClose: () -> Unit, canAttach: Boolean, photos: Boolean, onPhoto: () -> Unit, onCamera: () -> Unit, onFile: () -> Unit, /** A bill or a letter. Null where none can be read now. */ onBill: (() -> Unit)?,
-    todo: List<Todo>, onPick: (String) -> Unit, onConnections: () -> Unit = {},
+    todo: List<Todo>, onPick: (String) -> Unit, onConnections: () -> Unit = {}, onTalk: (() -> Unit)? = null,
 ) = ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
         if (canAttach) {
@@ -37,6 +37,7 @@ fun AddSheet(
         onBill?.let { AddRow(Ic.Bill, "Scan a bill or letter") { onClose(); it() } }
         todo.forEach { t -> AddRow(t.icon, t.label, t.needs) { onClose(); onPick(t.mode) } }
         if (canAttach || todo.isNotEmpty() || onBill != null) Apart()
+        onTalk?.let { AddRow(Ic.Wave, "Talk in this chat") { onClose(); it() } }
         AddRow(Ic.Plug, "Connections", "Search, memory, mail and services", trailing = Ic.Chevron) { onClose(); onConnections() }
     }
 }

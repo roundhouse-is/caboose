@@ -63,8 +63,8 @@ class ChatsUiTest {
                 }
             }
         }
-        rule.onNodeWithText("An answer is ready").assertExists()
-        rule.onNodeWithContentDescription("Answer not seen").assertExists()
+        rule.onNodeWithText("Answer ready").assertExists()
+        rule.onNodeWithContentDescription("Answer ready").assertExists()
         rule.onNodeWithText("Boiler repair").assertExists()
         rule.onNodeWithText("Temporary chat").assertExists()
         rule.onNodeWithText("Not saved. Gone when you open another chat", substring = true).assertExists()

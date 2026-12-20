@@ -330,7 +330,7 @@ Recommendation: queue sends. Do not disable the composer.
 | When it sends | When the app is in the foreground and the gateway answers. Never in the background, because a tool call could need a gate and nobody would be there. |
 | Time words | The time added at the tail is taken when the message actually sends, not when it was typed. A queued `in an hour` is resolved against the send time. The bubble keeps the time you typed it. |
 | Stale | A queued message older than 24 hours is shown as `Old. Send anyway?` and does not send on its own. |
-| Banner | A single slim banner above the composer, amber lamp: `OFFLINE. 2 queued.` with `Retry now`. It clears when reachable. |
+| Banner | A single slim banner above the composer, amber lamp: `OFFLINE. 2 queued.` with `Try again`. It clears when reachable. |
 | Reading | History, Library, Memory and the Timetable list stay usable offline. Tools that need the network show a lamp and `OFFLINE`. |
 | Failure after send | A send that fails mid-turn is the existing error card with `Try again`. It is not requeued by itself. |
 
@@ -339,7 +339,7 @@ Recommendation: queue sends. Do not disable the composer.
 | Place | Text |
 |---|---|
 | Banner | `OFFLINE. 2 queued.` |
-| Banner action | `Retry now` |
+| Banner action | `Try again` |
 | Empty composer hint | `Sends when you are online`, or `Sends when Studio answers` when one of several servers is away |
 | Disabled mode | `Needs the server.` |
 | Queued tag | `QUEUED` |
