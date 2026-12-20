@@ -93,3 +93,4 @@ Entries from December 2026.
 - [Tidy up all folders and the chat](20-tidy-up-all-folders-and-chat.md)
 - [Ideas from the Kagi Assistant review](21-kagi-ideas.md)
 - [Health round 2e: booking, I booked and the doctors tool](20-health-round-2e.md)
+- [Your shopping round 2, gifts, on both phones](20-shopping-gifts.md)

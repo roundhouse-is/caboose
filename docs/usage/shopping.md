@@ -1,14 +1,14 @@
 ---
 type: Guide
 title: Your shopping
-description: Orders, tracking, returns, watched prices and the one deal notice of the day.
+description: Orders, tracking, returns, watched prices, the one deal notice of the day, and gift lists with birthday and Christmas reminders.
 status: stable
 tags: [shopping, orders, watches, folders]
 ---
 
 # Your shopping
 
-**Your shopping** is one folder that holds your orders and the product pages you watch. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, watches product pages you pick for price drops, and gives at most one deal notice a day.
+**Your shopping** is one folder that holds your orders, the product pages you watch and your gift lists. It tracks what you bought from your mail, tells you when a parcel is due or a return window is closing, watches product pages you pick for price drops, reminds you of birthdays and Christmas two weeks ahead, and gives at most one deal notice a day.
 
 ## Start it
 
@@ -107,6 +107,18 @@ With a mailbox connected, price alert mails from comparison sites or shops are r
 
 A deal found today shows under **A deal came in today** on Your shopping and as a row **A deal** in Your turn. There is at most one notice a day for all watches, with "A deal from your watches" or "2 deals from your watches", and the body names the first product. Nothing is sent between 22:00 and 7:00: a deal found then waits until 7:00. On a locked phone the notice says "A deal from your watches" and "Unlock to see it", with no product. With notices off, deals wait in Your turn and in the folder.
 
+## Gifts
+
+Under an answer that names a birthday or Christmas from a calendar read, or after you ask for a gift idea, one quiet card offers birthdays and Christmas reminders with gift ideas. The decision model decides when the moment fits; when it gives no answer there is no card. **Turn it on** opens a sheet, **Which calendars hold the birthdays?**, with each calendar the phone shows; those with yearly all-day events start ticked, and the iPhone Birthdays calendar is ticked. **Done** keeps your choice. Contacts are never read. **No thanks** means the offer is never shown again.
+
+After reminders are on, each yearly all-day event in the chosen calendars becomes a row in Your turn 14 days ahead: **A gift: Mia's birthday, Sat 16 Jan**, with the event's title as written. Christmas has its own row, **Christmas gifts**, from 1 December. Each row offers **Gift ideas** and **No gift this year**; either ends the row for that year. The rows are counted and join the morning notice. On a locked phone they read **A gift to think about**.
+
+**Gift ideas** opens a new chat and sends "Gift ideas for Mia's birthday on Sat 16 Jan", with that occasion's gift list and the ideas given before at the tail of the first message, as an attachment is. The model may use web search and memory. It shows ideas with the `shop` tool's `ideas` action as a card under its answer: one row per idea with the idea, the price range the model gave with "from a web search", **Open** when there is a link, and **Keep**. Prices on this card are the model's, never a deal or a verdict. **Keep** adds the idea to that occasion's list, with **Undo** on the card. A chat with no birthday or Christmas keeps its ideas in a list named after the person you name.
+
+**Gift lists** is a part of Your shopping after **Watching**: one block per occasion, newest day first, with a row per idea showing its price and whether it is an idea, bought or given. A row's menu has **Watch its price**, which opens Add a watch with its link and remembers the watch, **Bought it**, **Given**, and **Take it out**. **Add an idea** adds one by hand, for an existing list or a new named list. Gift lists by hand work without calendar access and without a server. Settings has **Your shopping** under **More**, with the switch **Birthday and Christmas reminders** and **Calendars for birthdays**; turning reminders off ends the steps and keeps the lists.
+
+Without calendar access there is no offer from the calendar and no steps, while lists by hand still work. Without a server **Gift ideas** waits as every chat does. Without web search ideas have no price ranges.
+
 ## In Your turn
 
 | Row | When | Actions | Counted |
@@ -118,8 +130,9 @@ A deal found today shows under **A deal came in today** on Your shopping and as 
 | **Parcelway asks for customs**, **Pick up at the parcel shop by Wed 23 Dec**, **Sign for it** | A checked carrier mail asks the person to act, with or without a day | **Track**, **Done** | Yes, in the morning notice |
 | **A deal** | A deal that is not looked at and not later | **Look**, **Later** | Yes |
 | **Still want Tern NV2 2 TB?** | A watch group is 6 months old, or no deal for 3 months, and not answered for that span | **Keep watching**, **Stop watching** | No, no notice of its own |
+| **A gift: Mia's birthday, Sat 16 Jan** or **Christmas gifts** | 14 days before a yearly all-day event in the chosen calendars through the day, or from 1 December for Christmas, unless **No gift this year** | **Gift ideas**, **Done**, with **No gift this year** in the row menu | Yes, in the morning notice |
 
-On a locked phone the rows say "A parcel today", "A day to return something", "An order to ask about", "A parcel needs you", "A deal from your watches" and "A watch to look at", never the product or shop. Without a mailbox no **Ask Voltwerk about your order** row is offered, since no mail can move the step.
+On a locked phone the rows say "A parcel today", "A day to return something", "An order to ask about", "A parcel needs you", "A deal from your watches", "A watch to look at" and "A gift to think about", never the product or shop. Without a mailbox no **Ask Voltwerk about your order** row is offered, since no mail can move the step.
 
 ## What is never done
 
@@ -129,8 +142,8 @@ Caboose never buys, pays, bids or fills a basket. It never signs in for you and 
 
 Daily watch checks run as a `BGAppRefreshTask` (`is.roundhouse.caboose.shop`), scheduled for the next morning after each run. iOS decides the exact moment and may run it later or skip a window, so there is no fixed check time promised. Opening **Your shopping** also checks any active watch that was last checked more than 12 hours ago.
 
-The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens; see [Debug launch flags](../reference/debug-flags.md).
+The same round 1b features are on the iPhone with iPhone sheets and menus. A product name searches the web with the configured service or free chain, and a shared link in a chat shows the same **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool at the end of the list, level auto, and is not offered to a Timetable run. The six round 1b seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open the same screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_calendars` and `gift_settings` for the calendar sheet and Settings; see [Debug launch flags](../reference/debug-flags.md).
 
 ## On Android
 
-Watches from a shared link open from the share sheet, and a shared link in a chat shows the **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool with a fixed description, level auto, and never runs in a Timetable run. The board's **To look at** group holds **Still want this?**. Debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open their screens; see [Debug launch flags](../reference/debug-flags.md).
+Watches from a shared link open from the share sheet, and a shared link in a chat shows the **Watch its price** and **Check this listing** row above the composer. The shop tool is the app's own tool with a fixed description, level auto, and never runs in a Timetable run. The board's **To look at** group holds **Still want this?**. Debug seeds `share`, `shops`, `group`, `piece`, `alert` and `listing` open their screens, and the gift seeds `gift_offer`, `gift_turn`, `gift_ideas` and `gift_lists` open the gift states, with `gift_calendars` and `gift_settings` for the calendar sheet and Settings; see [Debug launch flags](../reference/debug-flags.md).
