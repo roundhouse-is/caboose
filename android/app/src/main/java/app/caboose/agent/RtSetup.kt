@@ -65,23 +65,35 @@ class RtSetup(private val ctx: Context, private val db: AppDb, private val agent
      * The `ask` tool: one turn of the chat model, as the loop would run it, with the chat's whole tool set and its approvals. [question] is
      * its last user message; it is not written to the chat, where the spoken turn is. Returns the answer, for the realtime model to say.
      */
-    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, emit: suspend (AgentEvent) -> Unit): String {
-        val history = db.dao().messagesOnce(chat) + app.caboose.data.Message(conversationId = chat, role = "user", content = question, createdAt = System.currentTimeMillis())
-        val full = StringBuilder()
-        agent.run(chat, history, null, useTools = true, action = Action.Live, inChat = inChat) { ev ->
-            when (ev) {
-                is AgentEvent.Text -> full.append(ev.delta)
-                is AgentEvent.Unsay -> ev.from(full)
-                is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text) }
-                else -> {}
-            }
-            emit(ev)
-        }
-        val answer = full.toString().trim()
-        return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else capResult(answer, plan.budget.toolResultChars)
-    }
+    suspend fun ask(plan: RtPlan, chat: String, question: String, inChat: Boolean, emit: suspend (AgentEvent) -> Unit): String =
+        ask(plan, chat, question, inChat, { db.dao().messagesOnce(chat) }, { id, history, useTools, action, ic, spoken, on ->
+            agent.run(id, history, null, useTools = useTools, action = action, inChat = ic, spoken = spoken, emit = on)
+        }, emit)
 
     companion object {
+        internal suspend fun ask(
+            plan: RtPlan,
+            chat: String,
+            question: String,
+            inChat: Boolean,
+            load: suspend () -> List<app.caboose.data.Message>,
+            run: suspend (chat: String, history: List<app.caboose.data.Message>, useTools: Boolean, action: Action, inChat: Boolean, spoken: Boolean, emit: suspend (AgentEvent) -> Unit) -> Unit,
+            emit: suspend (AgentEvent) -> Unit,
+        ): String {
+            val history = load() + app.caboose.data.Message(conversationId = chat, role = "user", content = question, createdAt = System.currentTimeMillis())
+            val full = StringBuilder()
+            run(chat, history, true, Action.Live, inChat, true) { ev ->
+                when (ev) {
+                    is AgentEvent.Text -> full.append(ev.delta)
+                    is AgentEvent.Unsay -> ev.from(full)
+                    is AgentEvent.Reworded -> { full.setLength(0); full.append(ev.text) }
+                    else -> {}
+                }
+                emit(ev)
+            }
+            val answer = full.toString().trim()
+            return if (answer.isEmpty()) "The chat model gave no answer in words. What it made is in the chat." else capResult(answer, plan.budget.toolResultChars)
+        }
         /**
          * What a session is opened with: the prompt, `ask` alone and as much of the history, newest first, as the window has room for
          * after them and one answer. Null when the prompt and `ask` leave no room.

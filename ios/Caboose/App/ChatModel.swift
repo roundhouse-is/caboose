@@ -328,7 +328,7 @@ import SwiftData
         begin(title, system: system)
         let before = Set(entries.map(\.id))
         put(question, part: "", photos: [], search: false, files: [])
-        start(.text, wishes: true)
+        start(.text, wishes: true, spoken: true)
         await wait()
         let added = entries.filter { !before.contains($0.id) }
         let answer = added.last { $0.role == .assistant && $0.kind == .text }, failed = added.contains { $0.kind == .fault }

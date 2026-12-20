@@ -80,11 +80,13 @@ import Testing
         c.resolve(.once)
         let turn = try #require(try await session.value)
 
-        // The chat model was sent the question with the chat's tools, and then what its tool said.
+        // The chat model was sent the question with the chat's tools and the spoken-reply tail, and then what its tool said.
         let chats = server.chats.map(\.body)
         #expect(chats.count == 2)
         let body = try #require(chats.first), first = try #require(JSON.parse(body))
         #expect(first["messages"]?.items?.last?["content"]?.text?.contains(question) == true)
+        #expect(first["messages"]?.items?.last?["content"]?.text?.contains(LiveText.tail) == true)
+        #expect(first["messages"]?.items?.first?["content"]?.text?.contains(LiveText.tail) == false)
         let tools = first["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
         #expect(tools.contains("memory_save") && !tools.contains(Realtime.ask))
         #expect(chats.last?.contains(#""role":"tool""#) == true && a.memories.all.map(\.text) == ["Likes tea"])

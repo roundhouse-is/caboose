@@ -188,4 +188,36 @@ class RtTalkTest {
     @Test fun aCutAnswerKeepsTheWholeWordsThatWereHeard() {
         for (case in each("cut")) assertEquals(case.s("text"), case.s("kept"), RtWire.kept(case.s("text"), case["played_ms"]!!.jsonPrimitive.long, case["received_ms"]!!.jsonPrimitive.long))
     }
+
+    @Test fun realtimeAskPassesSpokenTrueAndLiveAction() = kotlinx.coroutines.runBlocking {
+        val budget = app.caboose.agent.Budget.forCtx(32_768)
+        val plan = app.caboose.agent.RtPlan(RtSetup.config("You are Caboose.", emptyList(), budget, null)!!, budget, "You are Caboose.")
+        var gotUseTools = false
+        var gotAction: app.caboose.agent.Action? = null
+        var gotInChat = false
+        var gotSpoken: Boolean? = null
+        var gotLastContent = ""
+        val reply = RtSetup.ask(
+            plan = plan,
+            chat = "c1",
+            question = "What is on my list?",
+            inChat = true,
+            load = { emptyList() },
+            run = { _, history, useTools, action, inChat, spoken, emit ->
+                gotUseTools = useTools
+                gotAction = action
+                gotInChat = inChat
+                gotSpoken = spoken
+                gotLastContent = history.last().content
+                emit(app.caboose.agent.AgentEvent.Text("Milk."))
+            },
+            emit = {},
+        )
+        assertEquals("Milk.", reply)
+        assertEquals(true, gotUseTools)
+        assertEquals(app.caboose.agent.Action.Live, gotAction)
+        assertEquals(true, gotInChat)
+        assertEquals(true, gotSpoken)
+        assertEquals("What is on my list?", gotLastContent)
+    }
 }
