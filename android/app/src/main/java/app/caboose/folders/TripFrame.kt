@@ -31,7 +31,9 @@ data class TripData(val stops: List<TripStated> = emptyList(), val from: String 
     /** The person said Not sure yet to When?: the card asks no more. */
     val unsure: Boolean = false,
     /** The card came back once with the days a booking gave, and the person kept or changed them. */
-    val returned: Boolean = false) {
+    val returned: Boolean = false,
+    /** The span the mail search last covered, as [TripSearch.Window.key]: a frame that changes it is searched once over the new span. */
+    val searched: String = "") {
     val text: String get() = if (this == TripData()) "" else json.encodeToString(this)
     companion object {
         private val json = Json { ignoreUnknownKeys = true }

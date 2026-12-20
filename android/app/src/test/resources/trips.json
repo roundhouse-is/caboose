@@ -1,5 +1,5 @@
 {
- "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. steps: the steps of a new trip, from the place found in the line.",
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it.",
  "frames": [
   {
    "id": "one-rental",
@@ -1844,6 +1844,739 @@
    "id": "no-place-asks-where-to",
    "place": "",
    "expect": 3
+  }
+ ],
+ "search": [
+  {
+   "id": "three-stops",
+   "line": "Norland in winter",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23",
+     "mail": "2026-12-01",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-26",
+      "booking": "HB-4471"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-26T11:04",
+     "mail": "2026-12-03",
+     "leg": {
+      "type": "train",
+      "number": "R 41",
+      "from": {
+       "name": "Selvhaven"
+      },
+      "to": {
+       "name": "Kornmark"
+      },
+      "end": "2026-12-26T13:20",
+      "booking": "RT-0912"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-26",
+     "mail": "2026-12-04",
+     "leg": {
+      "type": "stay",
+      "name": "Pension Lind",
+      "from": {
+       "name": "Pension Lind",
+       "address": "Strandgata 3, 8803 Kornmark, Norland"
+      },
+      "end": "2026-12-28"
+     }
+    },
+    {
+     "id": 4,
+     "start": "2026-12-28",
+     "mail": "2026-12-05",
+     "leg": {
+      "type": "stay",
+      "name": "Tindvik Fjordhotell",
+      "from": {
+       "name": "Tindvik Fjordhotell",
+       "address": "Strandgata 4, 8804 Tindvik, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    }
+   ],
+   "expect": {
+    "from": "2025-12-23",
+    "until": "2027-01-29",
+    "words": [
+     "Selvhaven",
+     "Kornmark",
+     "Tindvik",
+     "HB-4471",
+     "RT-0912"
+    ],
+    "receipts": [
+     "2026-12-23",
+     "2026-12-31"
+    ],
+    "receiptsOn": "2026-12-30"
+   }
+  },
+  {
+   "id": "flight-and-stay",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "from": "2025-12-23",
+    "until": "2027-01-29",
+    "words": [
+     "Selvhaven",
+     "Selvhaven Airport",
+     "SLV",
+     "QX7K2M"
+    ],
+    "receipts": [
+     "2026-12-23",
+     "2026-12-31"
+    ],
+    "receiptsOn": "2026-12-30"
+   }
+  },
+  {
+   "id": "month-only",
+   "line": "Selvhaven in March 2027",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ]
+   },
+   "bookings": [],
+   "expect": {
+    "from": "2026-03-01",
+    "until": "2027-04-30",
+    "words": [
+     "Selvhaven"
+    ],
+    "receipts": null,
+    "receiptsOn": "2027-03-10"
+   }
+  },
+  {
+   "id": "not-sure-yet",
+   "line": "Selvhaven",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ],
+    "unsure": true
+   },
+   "bookings": [],
+   "expect": {
+    "from": "2025-12-19",
+    "until": "2026-12-19",
+    "words": [
+     "Selvhaven"
+    ],
+    "receipts": null,
+    "receiptsOn": "2026-12-19"
+   }
+  },
+  {
+   "id": "nothing-known",
+   "line": "Trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [],
+   "expect": {
+    "from": "",
+    "until": "",
+    "words": [],
+    "receipts": null,
+    "receiptsOn": "2026-12-19"
+   }
+  },
+  {
+   "id": "set-days-move-the-window",
+   "line": "Selvhaven",
+   "today": "2026-12-19",
+   "stated": {
+    "stops": [
+     {
+      "place": "Selvhaven",
+      "source": "line"
+     }
+    ],
+    "from": "2027-02-10",
+    "to": "2027-02-14"
+   },
+   "bookings": [],
+   "expect": {
+    "from": "2026-02-10",
+    "until": "2027-03-16",
+    "words": [
+     "Selvhaven"
+    ],
+    "receipts": [
+     "2027-02-10",
+     "2027-02-15"
+    ],
+    "receiptsOn": "2027-02-20"
+   }
+  },
+  {
+   "id": "may-booking-is-another-trip",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "Another trip to Selvhaven, 4 to 8 May 2027?",
+    "start": "Trip to Selvhaven, 4 to 8 May 2027"
+   },
+   "booked": {
+    "place": "Selvhaven",
+    "from": "2027-05-04",
+    "to": "2027-05-08"
+   }
+  },
+  {
+   "id": "an-earlier-trip",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "Another trip to Selvhaven, 28 Apr to 2 May?",
+    "start": "Trip to Selvhaven, 28 Apr to 2 May"
+   },
+   "booked": {
+    "place": "Selvhaven",
+    "from": "2026-04-28",
+    "to": "2026-05-02"
+   }
+  },
+  {
+   "id": "a-day-before-is-the-trip",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "",
+    "start": ""
+   },
+   "booked": {
+    "place": "Selvhaven",
+    "from": "2026-12-21",
+    "to": "2026-12-24"
+   }
+  },
+  {
+   "id": "three-days-after-is-the-trip",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "",
+    "start": ""
+   },
+   "booked": {
+    "place": "Selvhaven",
+    "from": "2027-01-02",
+    "to": "2027-01-03"
+   }
+  },
+  {
+   "id": "four-days-after-is-another",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "Another trip to Selvhaven, 3 to 5 Jan 2027?",
+    "start": "Trip to Selvhaven, 3 to 5 Jan 2027"
+   },
+   "booked": {
+    "place": "Selvhaven",
+    "from": "2027-01-03",
+    "to": "2027-01-05"
+   }
+  },
+  {
+   "id": "another-town",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "",
+    "start": ""
+   },
+   "booked": {
+    "place": "Kornmark",
+    "from": "2027-05-04",
+    "to": "2027-05-08"
+   }
+  },
+  {
+   "id": "a-town-written-differently",
+   "line": "Selvhaven trip",
+   "today": "2026-12-19",
+   "stated": {},
+   "bookings": [
+    {
+     "id": 1,
+     "start": "2026-12-23T08:10",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 210",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "to": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "end": "2026-12-23T10:05"
+     }
+    },
+    {
+     "id": 2,
+     "start": "2026-12-23",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "stay",
+      "name": "Hotel Brygga",
+      "from": {
+       "name": "Hotel Brygga",
+       "address": "Strandgata 1, 8801 Selvhaven, Norland"
+      },
+      "end": "2026-12-30"
+     }
+    },
+    {
+     "id": 3,
+     "start": "2026-12-30T17:45",
+     "mail": "2026-12-02",
+     "leg": {
+      "type": "flight",
+      "number": "NB 211",
+      "booking": "QX7K2M",
+      "from": {
+       "name": "Selvhaven Airport",
+       "code": "SLV"
+      },
+      "to": {
+       "name": "Havnby Airport",
+       "code": "HVB"
+      },
+      "end": "2026-12-30T19:40"
+     }
+    }
+   ],
+   "expect": {
+    "outside": "Another trip to selvhaven, 4 to 8 May?",
+    "start": "Trip to selvhaven, 4 to 8 May"
+   },
+   "booked": {
+    "place": "selvhaven",
+    "from": "2026-05-04",
+    "to": "2026-05-08"
+   }
   }
  ]
 }
