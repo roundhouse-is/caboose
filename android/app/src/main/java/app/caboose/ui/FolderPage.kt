@@ -131,8 +131,8 @@ fun FolderPage(id: Long, at: String = "", onAsk: (Folder) -> Unit = {}, onExplai
     val threads = remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
     if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { m ->
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
-        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.any { it.sourceId == x.id && Leg.of(it)?.data == true } }, { viewed.value = it.id }) { open = null }
-        else MailPage(m, open?.second.orEmpty(), entries.any { it.sourceId == m.id && Leg.of(it)?.data == true }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
+        if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id && Leg.of(it)?.data == true }.mapNotNull { BookingDiff.line(it.value, it.quote) } }, { viewed.value = it.id }) { open = null }
+        else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id && Leg.of(it)?.data == true }.mapNotNull { BookingDiff.line(it.value, it.quote) }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
         return
     }
     LaunchedEffect(newest) { if (newest > 0) dao.setSeen(id, newest) }
@@ -700,7 +700,7 @@ internal fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Int
 
 /** The copy of a mail, at [quote]. Its links are words here and lead nowhere. */
 @Composable
-private fun MailPage(m: FolderMail, quote: String, data: Boolean, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onTake: () -> Unit, onBack: () -> Unit) {
+private fun MailPage(m: FolderMail, quote: String, notes: List<String>, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onTake: () -> Unit, onBack: () -> Unit) {
     val scroll = rememberScrollState(); val mark = C.amberBg
     val at = remember(m.id, quote) { FolderCheck.find(m.text, quote) }
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; var top by remember { mutableFloatStateOf(0f) }
@@ -717,7 +717,7 @@ private fun MailPage(m: FolderMail, quote: String, data: Boolean, files: List<Fo
                 }
                 if (m.place == FolderMail.WAITS) Text(FolderWords.why(m), style = T.small, color = C.amberText)
             }
-            if (data) Text("This mail also holds its booking as data for apps. Where the two differ, the folder goes by that data.", style = T.small, color = C.text2)
+            BookingNotes(notes)
             val poor = m.isPaper && m.reader == app.caboose.scan.Reader.POOR
             if (poor) {
                 Text("The phone could not read this picture well, so its words are not shown. Nothing was made from it.", style = T.body, color = C.text)

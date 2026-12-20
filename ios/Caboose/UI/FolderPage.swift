@@ -994,6 +994,7 @@ struct FolderMailPage: View {
             }
             Text(FolderWords.day(m.at)).voice(.small, Ink.soft)
             if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
+            BookingNotes(notes: BookingDiff.notes(m, app.store.folder(place.folder)?.entries ?? [])).padding(.top, 4)
             if !cut.found { Text("The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(place.quote)\"").voice(.body, Ink.amberText).padding(.top, 8) }
         }
     }

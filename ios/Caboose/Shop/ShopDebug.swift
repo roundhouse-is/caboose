@@ -117,14 +117,14 @@ enum ShopDebug {
             app.store.context.insert(trip)
             app.store.number(trip)
             var m1 = FolderMail(id: trip.numbered(), box: 1, uid: 1, sender: "reply@rentacar.example", name: "Rentacar Example", subject: "Your booking 4400112233 is confirmed", at: booked,
-                text: "Your car is booked\n\nHello Alex Example,\n\nThank you for your booking. Your booking number is 4400112233.\n\nPick-up: Sunday, 27 December 2026, 10:00, Rentacar Example Townname Station, Station Road 1, 12345 Townname\nReturn: Sunday, 3 January 2027, 09:00, Rentacar Example Townname Station")
+                text: "Your car is booked\n\nHello Alex Example,\n\nThank you for your booking. Your booking number is 4400112233.\n\nPick-up: Sunday, 27 December 2026, 11:00, Rentacar Example Townname Station, Station Road 1, 12345 Townname\nReturn: Sunday, 3 January 2027, 09:00, Rentacar Example Townname Station")
             m1.place = .inside; m1.read = true; m1.filed = .now
             var m2 = FolderMail(id: trip.numbered(), box: 1, uid: 2, sender: "reply@rentacar.example", name: "Rentacar", subject: "Pick-up soon: booking 4400112233", at: soon,
                 text: "Hello Alex Example,\n\nYour pick-up for booking 4400112233 is in a few days.\n\nPick-up: Sunday, 27 December 2026, 10:00, Rentacar Example Townname Station\nReturn: Sunday, 3 January 2027, 09:00, Rentacar Example Townname Station")
             m2.place = .inside; m2.read = true; m2.filed = .now
             trip.mails = [m1, m2]
             let leg = Leg(type: Leg.car, name: "Rentacar Example", booking: "4400112233", data: true)
-            var car = FolderEntry(kind: .plan, words: "Car from Rentacar Example", value: "2026-12-27T10:00", quote: "", mail: m1.id, at: booked)
+            var car = FolderEntry(kind: .plan, words: "Car from Rentacar Example", value: "2026-12-27T10:00", quote: "Pick-up: Sunday, 27 December 2026, 11:00", mail: m1.id, at: booked)
             car.id = trip.numbered(); car.plan = leg.text
             trip.entries = [car]
             try? app.store.context.save()

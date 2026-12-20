@@ -45,7 +45,8 @@ class RelayMailUiTest {
         }
         dao.insertMails(mails)
         val booked = dao.mailsOnce(id).first { it.uid == 1L }
-        dao.insertEntries(Bookings.join(booked, emptyList()))
+        // The words of the first mail are read as 11:00 and the booking details say 10:00, so its page shows the note of BookingDiff.
+        dao.insertEntries(Bookings.join(booked, emptyList()).map { it.copy(quote = "Pick-up: Sunday, 27 December 2026, 11:00") })
     }
 
     @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null }
@@ -74,6 +75,7 @@ class RelayMailUiTest {
         page.onNodeWithText("Your booking number is 4400112233.", substring = true).assertExists()
         page.onAllNodesWithText("Manage this mask", substring = true).assertCountEquals(0)
         page.onAllNodesWithText("Begin Email", substring = true).assertCountEquals(0)
+        page.onNodeWithText("The text of the mail says 11:00. The trip uses 10:00, from the booking details sent with the mail.").assertExists()
         shot("relay-$tag-3-mail")
     }
 

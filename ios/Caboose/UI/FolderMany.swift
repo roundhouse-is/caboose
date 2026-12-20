@@ -220,6 +220,7 @@ struct FolderReading: View {
 struct ConversationPage: View {
     let folder: UUID, conversation: Conversation, target: Int, quote: String, papers: [FolderMail]
     @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var app
     @State private var opened: Set<Int> = []
     @State private var laid = false
     @State private var opening: FolderMail?
@@ -272,6 +273,7 @@ struct ConversationPage: View {
                 .accessibilityValue(open ? "open" : "closed").accessibilityHint(open ? "Closes this mail" : "Opens this mail")
             if open {
                 VStack(alignment: .leading, spacing: 10) {
+                    BookingNotes(notes: BookingDiff.notes(m, app.store.folder(folder)?.entries ?? []))
                     ForEach(mine) { paperButton($0.paper, $0.again) }
                     MailWords(text: m.text, earlier: earlier.map(\.text), quote: m.id == target ? quote : "")
                 }

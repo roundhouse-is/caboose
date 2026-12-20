@@ -321,7 +321,7 @@
       "smallPrint": []
     }
   ],
-  "about": "Shared cases of the mail view, read by both apps. previews: ManyWords.preview, the first paragraph of what a mail says itself, cut at a word. All names and places are invented.",
+  "about": "Shared cases of the mail view, read by both apps. previews: ManyWords.preview, the first paragraph of what a mail says itself, cut at a word. bookingDiff: BookingDiff.line, the note under a booking where the booking details and the words of the mail give another time. All names and places are invented.",
   "previews": {
     "cases": [
       {
@@ -358,6 +358,40 @@
         "name": "a mail with no words has no preview",
         "text": "\n\n",
         "preview": ""
+      }
+    ]
+  },
+  "bookingDiff": {
+    "cases": [
+      {
+        "name": "the words say another time",
+        "value": "2026-12-27T10:00",
+        "quote": "Pick-up: Sunday, 27 December 2026, 11:00",
+        "line": "The text of the mail says 11:00. The trip uses 10:00, from the booking details sent with the mail."
+      },
+      {
+        "name": "words and data agree",
+        "value": "2026-12-27T10:00",
+        "quote": "Pick-up: Sunday, 27 December 2026, 10:00",
+        "line": null
+      },
+      {
+        "name": "the words give no time",
+        "value": "2026-12-27T10:00",
+        "quote": "Pick-up on Sunday 27 December",
+        "line": null
+      },
+      {
+        "name": "the data gives only a day",
+        "value": "2026-12-27",
+        "quote": "Pick-up: Sunday, 27 December 2026, 11:00",
+        "line": null
+      },
+      {
+        "name": "a time with one digit for the hour",
+        "value": "2026-12-27T09:30",
+        "quote": "Return at 8:30 on Sunday",
+        "line": "The text of the mail says 08:30. The trip uses 09:30, from the booking details sent with the mail."
       }
     ]
   }
