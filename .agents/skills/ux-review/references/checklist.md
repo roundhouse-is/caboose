@@ -9,6 +9,7 @@ Accepted differences between the phones (see `SKILL.md`) are not findings.
 - The full label shows, with no ellipsis and no clipping.
 - No odd wrap: no text squeezed into a round pill, and no label broken one word per line while a wider layout is possible.
 - Buttons side by side that do not fit stack full width, the main action first.
+- A main or confirming button beside a dismissive one (Cancel, Not now, No, Back, Close, Later, Keep editing) puts the dismissive button on the left and the main one on the right; stacked full width at the largest text keeps the main action on top, and equal answers such as Same bill / Not the same or Belongs here / Not this keep their order.
 - Touch targets are at least 44 by 44 pt (48 dp on Android).
 - Buttons match their neighbours in style, size and spacing. One main action per area. A destructive or sending action looks like one and asks first.
 - A button's words say what happens ("Send", "Keep 3 orders"), not "OK" or "Submit".
