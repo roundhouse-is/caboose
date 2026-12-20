@@ -23,6 +23,11 @@ class ContrastTest {
     @Test fun textIsReadOnEveryGround() = assertEquals(emptyList<String>(), tooWeak(4.5) { onAll("text" to text, "text2" to text2, "text3" to text3, "accentText" to accentText, "amberText" to amberText) })
     @Test fun textIsReadOnAFill() = assertEquals(emptyList<String>(), tooWeak(4.5) { mapOf("onAccent on accentFill" to (onAccent to accentFill), "onInv on inv" to (onInv to inv), "bg on text" to (bg to text), "text3 on off" to (text3 to surface2)) })
     @Test fun marksAndEdgesAreSeenOnEveryGround() = assertEquals(emptyList<String>(), tooWeak(3.0) { onAll("accent" to accent, "amber" to amber, "green" to green, "edge" to edge) + mapOf("fill on bg" to (accentFill to bg), "fill on surface" to (accentFill to surface)) })
+    /** A card is told from the page by its line, which is only a hint beside the words in it. The dark line is no fainter than the light one. */
+    @Test fun theCardLineIsAsSeenInDarkAsInLight() {
+        fun hint(t: CabooseColors) = ratio(t.line, t.surface)
+        assertTrue("dark %.2f, light %.2f".format(hint(DarkC), hint(LightC)), hint(DarkC) >= hint(LightC))
+    }
     /** Live is always dark, on a ground of its own. */
     @Test fun liveIsReadToo() = DarkC.run {
         for (c in listOf(text, text2, text3, accentText, amberText)) assertTrue("$c", ratio(c, Coal950) >= 4.5)

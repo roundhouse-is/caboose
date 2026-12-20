@@ -42,4 +42,55 @@ class YourBillsTest {
         work.untell(id, listOf(done!!))
         assertTrue(case().open); assertEquals("Due Mon 21 Dec", case().state)
     }
+
+    /** Two bills of one payee and a third of another, as papers of Your bills. Gives the folder. */
+    private suspend fun two(w: FolderWork): Long {
+        val id = w.bills()
+        fun put(at: Long, payee: String, text: String) = runBlocking {
+            dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan", at, text))
+            val bill = app.caboose.bills.Bill(payee = payee, amount = "84.00", currency = "EUR", due = "2026-12-21", account = "DE89370400440532013000")
+            dao.insertEntries(FolderBill.merge(dao.mailsOnce(id).maxByOrNull { it.id }!!, emptyList(), bill).map { it.copy(at = at) })
+        }
+        put(now - 3_000, "Stromwerk Beispiel", "Stromwerk Beispiel\nVertragsnummer: V-48151\nAbschlag 84,00 EUR")
+        put(now - 2_000, "Malerbetrieb Lindner", "Malerbetrieb Lindner\nRechnung 84,00 EUR")
+        return id
+    }
+    private fun sections(id: Long) = runBlocking { dao.entriesOnce(id).mapNotNull(FolderBill::of).associate { it.payee to (it.section to it.how) } }
+
+    @Test fun `the decision model's answer is kept on each bill, and a missing answer keeps nothing`() = runBlocking {
+        val asked = mutableListOf<BillSections.Facts>()
+        val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone, section = { f -> asked += f; if (f.creditor.startsWith("Strom")) mapOf("subscriptions" to 0.9, "one_off" to 0.1) else mapOf("medical" to 0.4, "one_off" to 0.35) })
+        val id = two(w)
+        w.sectionBills(id)
+        assertEquals(mapOf("Stromwerk Beispiel" to ("subscriptions" to "model"), "Malerbetrieb Lindner" to ("one_off" to "unsure")), sections(id))
+        assertTrue("the first bill's paper gave contract number", asked.first().contract)
+        asked.clear(); w.sectionBills(id)
+        assertTrue("asked once for each bill", asked.isEmpty())
+    }
+
+    @Test fun `with no answer nothing is kept, and the page draws the section of the reading rules`() = runBlocking {
+        val id = two(work)
+        work.sectionBills(id)
+        assertEquals(setOf("" to ""), sections(id).values.toSet())
+        val cases = BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, LocalDate.parse("2026-12-19")).associate { it.name to (it.section to it.how) }
+        assertEquals(mapOf("Stromwerk Beispiel" to ("subscriptions" to "rule"), "Malerbetrieb Lindner" to ("one_off" to "rule")), cases)
+    }
+
+    @Test fun `a move of the person stands, undoes exactly, and later bills of that payee follow it`() = runBlocking {
+        val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone, section = { mapOf("one_off" to 0.9) })
+        val id = two(w)
+        w.sectionBills(id)
+        val step = dao.entriesOnce(id).first { FolderBill.of(it)?.payee == "Malerbetrieb Lindner" }
+        val old = w.moveBill(id, step.id, "taxes")!!
+        assertEquals("taxes" to "person", sections(id)["Malerbetrieb Lindner"])
+        w.undo(id, entries = listOf(old))
+        assertEquals("one_off" to "model", sections(id)["Malerbetrieb Lindner"])
+        assertEquals("a section that does not exist is no move", null, w.moveBill(id, step.id, "hobby"))
+        w.moveBill(id, step.id, "taxes")
+        // A newer paper of the same payee, in other letters, is not asked about.
+        dao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, "Scan", now, "Malerbetrieb  Lindner"))
+        dao.insertEntries(FolderBill.merge(dao.mailsOnce(id).maxByOrNull { it.id }!!, emptyList(), app.caboose.bills.Bill(payee = "MALERBETRIEB LINDNER", amount = "10.00", currency = "EUR", due = "2026-12-28", account = "DE89370400440532013000")).map { it.copy(at = now) })
+        w.sectionBills(id)
+        assertEquals("taxes" to "person", sections(id)["MALERBETRIEB LINDNER"])
+    }
 }

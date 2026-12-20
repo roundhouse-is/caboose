@@ -1,0 +1,61 @@
+package app.caboose.folders
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * The month line of Your bills (docs/design/bills-folder.md, slice 4): what is due and what was paid this month, per currency, each case once,
+ * and only amounts that were checked. A bill whose amount did not agree with its paper is not counted, and the line says so. No budget, no
+ * chart and no advice. The cases are under `totals` in bills.json, which both apps are held to. Pure.
+ */
+object BillTotals {
+    data class Money(val currency: String, val cents: Long)
+
+    /**
+     * [open] are the cases that are due by the end of the month, late ones from before it too, since they are still owed. [paid] are those the
+     * person marked paid in the month. [check] are the cases of both whose amount is not checked. [due] and [settled] add up the others.
+     */
+    data class Month(val name: String, val open: List<BillCase>, val paid: List<BillCase>, val check: List<BillCase>, val due: List<Money>, val settled: List<Money>)
+
+    fun month(cases: List<BillCase>, today: LocalDate): Month {
+        val here = YearMonth.from(today)
+        val open = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }
+        val paid = cases.filter { !it.open && it.paid != null && YearMonth.from(it.paid) == here }
+        fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null
+        fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
+        return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) }),
+            sum(open), sum(paid))
+    }
+
+    /** "December: 234.89 EUR due, 211.85 EUR paid. 1 bill still needs a check, so it is not in this total." Null when there is nothing to say. */
+    fun line(m: Month): String? = body(m)?.let { "${m.name}: $it" }
+
+    /** The line without the month, for the month page that already has the month as its title. */
+    fun body(m: Month): String? {
+        val currencies = (m.due.map { it.currency } + m.settled.map { it.currency }).distinct().sorted()
+        val sums = currencies.joinToString("; ") { c ->
+            listOfNotNull(m.due.firstOrNull { it.currency == c }?.let { "${text(it)} due" }, m.settled.firstOrNull { it.currency == c }?.let { "${text(it)} paid" }).joinToString(", ")
+        }
+        val n = m.check.size
+        val unchecked = if (n == 0) null else if (n == 1) "1 bill still needs a check, so it is not in this total." else "$n bills still need a check, so they are not in this total."
+        if (sums.isEmpty() && unchecked == null) return null
+        return listOfNotNull(if (sums.isEmpty()) unchecked else "$sums.", unchecked.takeIf { sums.isNotEmpty() }).joinToString(" ")
+    }
+
+    /** The amount of a bill in cents, from "1,250.00" or "84.00", or null when it is not a plain number. */
+    fun cents(amount: String): Long? {
+        val s = amount.replace(",", "")
+        if (!Regex("""\d+(\.\d{1,2})?""").matches(s)) return null
+        val units = s.substringBefore('.').toLongOrNull() ?: return null
+        val cents = s.substringAfter('.', "").padEnd(2, '0').toLong()
+        return units * 100 + cents
+    }
+
+    /** "1,250.00 EUR": thousands apart by a comma, two decimals, then the currency when there is one. */
+    fun text(m: Money): String {
+        val units = (m.cents / 100).toString().reversed().chunked(3).joinToString(",").reversed()
+        return listOf("$units.${(m.cents % 100).toString().padStart(2, '0')}", m.currency).filter(String::isNotEmpty).joinToString(" ")
+    }
+}

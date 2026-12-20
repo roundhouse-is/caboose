@@ -83,6 +83,8 @@ internal object ManyWords {
         val f = g.file; val name = g.first.subject
         val shown = name.isNotBlank() && title(g) != displayName(name)
         if (f == null) return if (shown) name else ""
+        // A picture's kind and size tell a person nothing, so a picture says only its name.
+        if (kind(g, f) == "Picture") return if (shown) name else ""
         return PaperLook.detail(name.takeIf { shown }, kind(g, f), pages, MailFiles.size(f.size))
     }
     /**
@@ -165,9 +167,13 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
     groups.indexOfFirst { it.latest.id == viewing }.takeIf { it >= 0 }?.let { PaperViewer(groups, it, acts) { viewing = null } }
     val size = PaperLook.size(androidx.compose.ui.platform.LocalConfiguration.current.fontScale)
+    // When every paper has the same thing to say about why it is not here, it is said once above the list.
+    val said = groups.map { PaperWords.missing(it.latest) }
+    val common = said.firstOrNull()?.takeIf { groups.size > 1 && said.all { w -> w == it } }
     Part("Papers") {
+        common?.let { Text(it, style = T.small, color = C.text2) }
         Some(groups, 3, whole = true) { g ->
-            val f = g.file; val gone = PaperWords.missing(g.latest)
+            val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current
             val ex = acts.explain?.takeIf { canExplain(ctx, g.words ?: g.latest, listOfNotNull(f)) }
             val menu = buildList {

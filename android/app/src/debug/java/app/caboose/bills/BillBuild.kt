@@ -57,15 +57,20 @@ object BillBuild {
     }
 
     /** One invented bill of `seed_bill=yours`. [paid] is the day the person said it was paid. */
-    data class Seeded(val payee: String, val amount: String, val due: LocalDate?, val paid: LocalDate? = null, val reference: String)
+    data class Seeded(val payee: String, val amount: String, val due: LocalDate?, val paid: LocalDate? = null, val reference: String,
+        /** The section the decision model chose, and how sure it was; [check] is an amount that did not agree with its paper. */
+        val section: String = "", val how: String = "model", val check: Boolean = false)
 
-    /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json. */
+    /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json, then three more for the other sections. */
     fun yours(today: LocalDate) = listOf(
-        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(11), reference = "2026-118804"),
-        Seeded("Stromwerk Beispiel", "84.00", today.plusDays(2), reference = "KD 40021-7"),
-        Seeded("Funkwelle Mobil", "44.99", today.minusDays(4), reference = "RE 99812"),
-        Seeded("Kraftraum Studio", "29.00", today.minusDays(18), today.minusDays(1), reference = "M-2211"),
-        Seeded("Malerbetrieb Lindner", "1,250.00", null, reference = "AN-0412"),
+        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(11), reference = "2026-118804", section = "medical"),
+        Seeded("Stromwerk Beispiel", "84.00", today.plusDays(2), reference = "KD 40021-7", section = "subscriptions"),
+        Seeded("Funkwelle Mobil", "44.99", today.minusDays(4), reference = "RE 99812", section = "subscriptions"),
+        Seeded("Kraftraum Studio", "29.00", today.minusDays(18), today.minusDays(1), reference = "M-2211", section = "subscriptions"),
+        Seeded("Malerbetrieb Lindner", "1,250.00", null, reference = "AN-0412", section = "one_off", how = "unsure"),
+        Seeded("Finanzamt Beispiel", "310.00", today.plusDays(25), reference = "ST-2026-04", section = "taxes"),
+        Seeded("Stadt Beispielstadt", "25.00", today.plusDays(6), reference = "VW-77120", section = "fines"),
+        Seeded("Labor Beispiel", "31.00", today.plusDays(9), reference = "L-5530", section = "medical", check = true),
     )
 
     /** The scanned paper of [s], some weeks before [today]. */
@@ -79,14 +84,15 @@ object BillBuild {
     fun entries(paper: FolderMail, s: Seeded, zone: ZoneId): List<FolderEntry> {
         val bill = Bill(payee = s.payee, account = IBAN_YOURS, amount = s.amount, currency = "EUR", reference = s.reference, due = s.due?.toString())
         val made = FolderBill.merge(paper, emptyList(), bill)
-        val step = made.first { it.kind == "step" }
+        val first = made.first { it.kind == "step" }
+        val step = if (s.section.isEmpty()) first else first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = s.how, check = s.check)))
         val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
             FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         } }
-        return made + listOfNotNull(done)
+        return made.map { if (it === first) step else it } + listOfNotNull(done)
     }
 
-    /** With `seed_bill=yours`: Your bills with five invented bills, one of each state. Gives its id. */
+    /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. */
     fun yoursFolder(ctx: Context, theme: String?): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()

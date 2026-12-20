@@ -416,7 +416,12 @@ The first built-in recipe, kind `bills`, started by a tap on step 1 of New folde
 | To pay next | Open cases with a day, soonest first, late ones too, three at most. A section below leaves them out, so each case stands once on the page |
 | Case page | Amount, pay-by day, state, paid to with the account and reference, each with **Copy**, the paper it came from. **Pay** opens the [bill card](bills.md) of that paper. **Paid** ends the step, with **Undo** |
 
-Until sections and totals are built, the cases stand under one heading, **Bills**. A bill scanned or shared in a chat goes into Your bills by itself once there is one, with **Undo** and **Not a bill** on its card; before that the card offers **Start Your bills**. The cases are under `cases` in `bills.json`, read by `BillCasesTest` and `BillCasesTests` on the iPhone. See [Your bills](../design/bills-folder.md).
+| Section | One heading each, in this order: Medical, Subscriptions and contracts, One-off bills, Fines and fees, Taxes. A section with nothing in it is absent. Each shows five cases before **Show all** |
+| Who picks it | `BillSections`: one `choice` question to the decision model for each new bill, sent plain facts read from the paper (the creditor, its first lines, whether it names a contract number, a period, a law or an authority, and its line items), never the picture. From 0.6 the top section stands. Below that the bill goes to One-off bills and its page says "Section not sure". With no answer nothing is kept, and the page draws the reading rules: a contract number or a period is a subscription, everything else a one-off bill. The pick is kept on the bill's step (`section`, `how`), so no migration |
+| Move to another section | On the case page, with **Undo**. Later bills of that payee, matched by their letters and digits, follow the move |
+| Month line | Under To pay next, per currency: open cases due this month or before it (a late one is still owed), and cases marked paid this month, each once. A bill whose amount did not agree with its paper is not counted and the line says so. **Tap** opens the month. No fees yet: they come with joined reminders |
+
+A bill scanned or shared in a chat goes into Your bills by itself once there is one, with **Undo** and **Not a bill** on its card; before that the card offers **Start Your bills**. The cases are under `cases`, `sections` and `totals` in `bills.json`, read by `BillCasesTest`, `BillSectionsTest` and `BillTotalsTest`, and `BillCasesTests`, `BillSectionsTests` and `BillTotalsTests` on the iPhone. See [Your bills](../design/bills-folder.md).
 
 ## Many mails
 

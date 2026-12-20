@@ -219,7 +219,7 @@ private fun Modifier.heardAs(text: String, spoken: String) = if (spoken == text)
 
 @Composable fun OutlineButton(text: String, modifier: Modifier = Modifier, color: Color = C.text, enabled: Boolean = true, spoken: String = text, onClick: () -> Unit) {
     Box(modifier.heightIn(min = 48.dp).clip(ButtonShape).border(2.dp, if (enabled) color else C.edge, ButtonShape)
-        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+        .focusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (bigText()) 24.dp else 20.dp, vertical = if (bigText()) 16.dp else 10.dp), contentAlignment = Alignment.Center) {
         Text(text, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = if (enabled) color else C.text3, textAlign = TextAlign.Center, modifier = Modifier.heardAs(text, spoken))
     }
 }

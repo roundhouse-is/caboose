@@ -14,9 +14,14 @@ import java.time.LocalDate
  * draws from the bill. See docs/design/bills-folder.md, slice 1. Pure.
  */
 object FolderBill {
-    /** What the bill said, kept on its step as JSON in [FolderEntry.plan]. [counted] when the day was counted from the date of the bill. */
+    /**
+     * What the bill said, kept on its step as JSON in [FolderEntry.plan]. [counted] when the day was counted from the date of the bill. [section]
+     * is the section of Your bills and [how] says how it came, see [BillSections]; both are blank until one is chosen. [check] when the amount did
+     * not agree with the paper, so that no total counts it.
+     */
     @Serializable
-    data class Info(val payee: String = "", val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val account: String = "", val reference: String = "")
+    data class Info(val payee: String = "", val amount: String = "", val currency: String = "", val due: String = "", val counted: Boolean = false, val account: String = "", val reference: String = "",
+        val section: String = "", val how: String = "", val check: Boolean = false)
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     const val DEFAULT_NAME = "New folder"
@@ -26,6 +31,9 @@ object FolderBill {
     /** The bill on [text], or null when it asks for nothing to be paid to an account. */
     fun read(text: String, today: LocalDate): Bill? =
         BillRead.read(listOf(text), emptyList(), today).takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }
+
+    /** [i] as it is kept on its step. */
+    fun write(i: Info): String = json.encodeToString(Info.serializer(), i)
 
     /** The bill of a step that this reading made, or null for any other entry. */
     fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY || e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()
@@ -38,7 +46,7 @@ object FolderBill {
         if (bill == null) return model
         val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val due = bill.due?.let(LocalDate::parse)
-        val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty())
+        val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = bill.marks.amount == Mark.compare)
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))

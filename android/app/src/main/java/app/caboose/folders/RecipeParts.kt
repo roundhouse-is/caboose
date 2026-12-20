@@ -8,15 +8,20 @@ object RecipeParts {
     sealed interface Part
     /** To pay next: open cases with a pay-by day, soonest first. */
     data class Due(val cases: List<BillCase>) : Part
-    /** The cases of one section in [BillCases.order], the first [show] before Show all. A case under To pay next is not here again. */
-    data class Bills(val cases: List<BillCase>, val show: Int) : Part
+    /** The month line under To pay next, and the month it opens. */
+    data class Totals(val month: BillTotals.Month) : Part
+    /**
+     * The cases of one section in [BillCases.order], the first [show] before Show all. A case under To pay next is not here again. [section] is
+     * the key of a [BillSections] section, or blank for one list of every case.
+     */
+    data class Bills(val cases: List<BillCase>, val show: Int, val section: String = "") : Part
     /** A folder whose bills would be drawn has none yet. */
     data object Empty : Part
     data object Papers : Part
     data object Mails : Part
 
     /** The parts of [r] for a folder with [cases], or null when nothing of it can be drawn. */
-    fun of(r: Recipe, cases: List<BillCase>): List<Part>? {
+    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate): List<Part>? {
         val bills = r.blocks.any { it.block == "due" || it.isBills }
         val shown = mutableSetOf<Long>()
         val parts = buildList {
@@ -24,6 +29,12 @@ object RecipeParts {
             for (b in r.blocks) when {
                 b.block == "due" -> BillCases.next(cases, b.show ?: 3).takeIf { it.isNotEmpty() }?.let { add(Due(it)); shown += it.map(BillCase::id) }
                 // Each case once on the page: what To pay next has, the section leaves out, and with nothing left there is no section.
+                b.block == "totals" -> BillTotals.month(cases, today).takeIf { BillTotals.line(it) != null }?.let { add(Totals(it)) }
+                b.isBills && b.by == "category" -> {
+                    // A section with nothing in it is not drawn.
+                    val rest = BillCases.order(cases).filter { it.id !in shown }
+                    for (s in BillSections.all) rest.filter { it.section == s.key }.takeIf { it.isNotEmpty() }?.let { add(Bills(it, b.show ?: 5, s.key)) }
+                }
                 b.isBills -> BillCases.order(cases).filter { it.id !in shown }.takeIf { it.isNotEmpty() }?.let { add(Bills(it, b.show ?: 5)) }
                 b.block == "papers" -> add(Papers)
                 b.block == "mails" -> add(Mails)
@@ -32,6 +43,6 @@ object RecipeParts {
         return parts.distinct().takeIf { it.isNotEmpty() }
     }
 
-    /** A section of bill rows. Their category headings come with bills slice 4; until then one heading holds them all. */
+    /** A section of bill rows: one for each category when it says `by` category, else one list. */
     private val Block.isBills get() = block == "section" && rows == "bill"
 }

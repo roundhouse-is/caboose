@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -41,9 +43,11 @@ internal fun RecipePage(
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
     val zone = remember { ZoneId.systemDefault() }
     val cases = remember(state, today) { BillCases.of(state, zone, today) }
-    val parts = remember(recipe, cases) { RecipeParts.of(recipe, cases) } ?: return false
+    val parts = remember(recipe, cases, today) { RecipeParts.of(recipe, cases, today) } ?: return false
     var opened by rememberSaveable(f.id) { mutableStateOf<Long?>(null) }
-    var all by rememberSaveable(f.id) { mutableStateOf(false) }
+    // The sections whose Show all was tapped, as "|key|".
+    var all by rememberSaveable(f.id) { mutableStateOf("") }
+    var month by rememberSaveable(f.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         // The same width side by side, as on the iPhone, and stacked when a label does not fit.
         if (closed) OutlineButton("Ask about this", Modifier.fillMaxWidth(), onClick = onAsk)
@@ -53,10 +57,13 @@ internal fun RecipePage(
         }
         for (p in parts) when (p) {
             is RecipeParts.Due -> Part("To pay next") { p.cases.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
+            is RecipeParts.Totals -> BillTotals.line(p.month)?.let { line -> Panel { Text(line, Modifier.clickable(onClickLabel = "open the month", role = Role.Button) { month = true }
+                .fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 14.dp), style = T.body, color = C.text) } }
             is RecipeParts.Bills -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val shown = if (all) p.cases else p.cases.take(p.show)
-                Part("Bills") { shown.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
-                if (shown.size < p.cases.size) OutlineButton("Show all (${p.cases.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.cases.size} bills") { all = true }
+                val key = "|${p.section}|"
+                val shown = if (key in all) p.cases else p.cases.take(p.show)
+                Part(if (p.section.isEmpty()) "Bills" else BillSections.heading(p.section)) { shown.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
+                if (shown.size < p.cases.size) OutlineButton("Show all (${p.cases.size})", Modifier.fillMaxWidth(), spoken = "Show all ${p.cases.size} bills of ${BillSections.heading(p.section)}") { all += key }
             }
             RecipeParts.Empty -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("No bills yet", style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
@@ -66,6 +73,9 @@ internal fun RecipePage(
             RecipeParts.Papers -> papers(RecipeParts.Empty !in parts)
             RecipeParts.Mails -> mails()
         }
+    }
+    if (month) parts.firstNotNullOfOrNull { it as? RecipeParts.Totals }?.let { t ->
+        MonthPage(t.month, onOpen = { opened = it; month = false }) { month = false }
     }
     cases.firstOrNull { it.id == opened }?.let { c ->
         val step = state.bills.firstOrNull { it.first.id == c.id }?.first
@@ -88,16 +98,26 @@ private fun BillRow(c: BillCase, onOpen: () -> Unit) {
             Text(c.name, style = T.bold, color = C.text)
             if (c.amount.isNotEmpty()) Text(c.amount, style = T.bold, color = C.text)
             CaseState(c)
-            if (c.payBy.isNotEmpty()) Text(c.payBy, style = T.body, color = C.text2)
+            if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(c.name, style = T.bold, color = C.text, modifier = Modifier.weight(1f))
                 Text(c.amount, style = T.bold, color = C.text)
             }
-            if (c.payBy.isNotEmpty()) Text(c.payBy, style = T.body, color = C.text2)
+            if (c.payBy.isNotEmpty()) PayBy(c.payBy, big)
             CaseState(c)
         }
     }
+}
+
+/** "Pay by Mon 28 Dec" with the date whole. At the largest text the label stands above the date, so a long date never splits. */
+@Composable
+private fun PayBy(payBy: String, big: Boolean) {
+    val label = "Pay by "
+    val date = payBy.removePrefix(label).replace(' ', '\u00A0')
+    if (!payBy.startsWith(label)) Text(payBy, style = T.body, color = C.text2)
+    else if (big) Column { Text("Pay by", style = T.small, color = C.text2); Text(date, style = T.body, color = C.text2) }
+    else Text(label + date, style = T.body, color = C.text2)
 }
 
 /** The state in words, with its lamp before them. A state without a lamp has no dot. */
@@ -125,21 +145,47 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
         scope.launch { scroll.animateScrollTo(0) }
         scope.launch { if (snack.offerUndo(ctx, "Marked paid")) FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done)) } }
     } }
+    var moving by rememberSaveable(c.id) { mutableStateOf(false) }
+    fun move(key: String) {
+        moving = false
+        FolderDesk.word(ctx, f.id) { w ->
+            val old = w.moveBill(f.id, c.id, key) ?: return@word
+            // Back to the top, where the section now says where it went, under the receipt.
+            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch { if (snack.offerUndo(ctx, "Moved to ${BillSections.heading(key)}")) FolderDesk.word(ctx, f.id) { it.undo(f.id, entries = listOf(old)) } }
+        }
+    }
     fun notPaid() { val done = step?.let { BillCases.paidBy(state, it) } ?: return; FolderDesk.word(ctx, f.id) { it.untell(f.id, listOf(done.id)) } }
     FullScreenDialog(C.bg, onBack) {
         Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Column(Modifier.fillMaxSize()) {
             ScreenBar(c.name, calm = true, leading = { IconBtn(Ic.Back, "Back to Your bills", onClick = onBack) })
-            // The receipt stands above the page, never over a button.
-            PassingMessage(snack, Modifier.fillMaxWidth().padding(horizontal = 8.dp))
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp)) {
+                // The receipt stands in the page under the name, so it covers nothing and is seen with the state it changed.
+                SnackbarHost(snack, Modifier.fillMaxWidth().padding(bottom = if (snack.currentSnackbarData != null) 8.dp else 0.dp)) { Snackbar(it, actionOnNewLine = bigText()) }
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (c.amount.isNotEmpty()) CaseLine("Amount now") { Text(c.amount, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
                     CaseLine("Pay by") {
-                        Text(c.due?.let { FolderBill.day(it, today) } ?: "No pay-by day", style = T.body, color = C.text)
+                        Text(c.due?.let { FolderBill.day(it, today).replace(' ', '\u00A0') } ?: "No pay-by day", style = T.body, color = C.text)
                         if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
                     }
                     CaseLine("State") { CaseState(c) }
+                    CaseLine("Section") {
+                        Text(BillSections.heading(c.section), style = T.body, color = C.text)
+                        if (c.how == BillSections.UNSURE) Text("Section not sure. Move it if it is wrong.", style = T.small, color = C.text2)
+                    }
                 } }
+                if (!closed) {
+                    OutlineButton(if (moving) "Keep it here" else "Move to another section", Modifier.fillMaxWidth()) { moving = !moving }
+                    if (moving) Part("Move to") {
+                        BillSections.all.filter { it.key != c.section }.forEachIndexed { i, s ->
+                            if (i > 0) Rule()
+                            Box(Modifier.opens("move the bill to ${s.heading}") { move(s.key) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(s.heading, style = T.body, color = C.text)
+                            }
+                        }
+                    }
+                }
                 val account = c.info.account.takeIf { it.isNotEmpty() }; val reference = c.info.reference.takeIf { it.isNotEmpty() }
                 if (account != null || reference != null) Part(if (c.open) "Pay to" else "Paid to") {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -165,6 +211,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                     } else OutlineButton("Not paid after all", Modifier.fillMaxWidth()) { notPaid() }
                 }
             }
+            }
         }
         }
     }
@@ -184,4 +231,20 @@ private fun Copyable(label: String, shown: String, copied: String, spoken: Strin
         CaseLine(label) { Text(shown, style = T.monoB.copy(fontSize = 16.sp, lineHeight = 23.sp), color = C.text) }
         OutlineButton("Copy", spoken = spoken) { copyText(ctx, copied) }
     }
+}
+
+/** The month of the line under To pay next: what is open, what was paid and what is not counted, each case a row that opens its page. */
+@Composable
+private fun MonthPage(m: BillTotals.Month, onOpen: (Long) -> Unit, onBack: () -> Unit) = FullScreenDialog(C.bg, onBack) {
+    Box(Modifier.fillMaxSize().background(C.bg).safeDrawingPadding()) { Column(Modifier.fillMaxSize()) {
+        ScreenBar(m.name, calm = true, leading = { IconBtn(Ic.Back, "Back to Your bills", onClick = onBack) })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(BillTotals.body(m).orEmpty(), style = T.body, color = C.text)
+            for ((title, cases) in listOf("To pay" to m.open, "Paid" to m.paid)) {
+                val counted = cases.filter { c -> m.check.none { it.id == c.id } }
+                if (counted.isNotEmpty()) Part(title) { counted.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { onOpen(c.id) } } }
+            }
+            if (m.check.isNotEmpty()) Part("Not counted: check the amount") { m.check.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { onOpen(c.id) } } }
+        }
+    } }
 }

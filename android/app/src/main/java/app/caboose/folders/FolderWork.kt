@@ -37,6 +37,8 @@ class FolderWork(
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
     /** Whether a candidate mail is a cost of this trip, by the decision model. Null when it has no answer. */
     internal val receipt: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
+    /** The chances that the decision model gives the sections of a bill, by key. Null when it has no answer: the reading rules decide then. */
+    internal val section: suspend (BillSections.Facts) -> Map<String, Double>? = { null },
     /** True for an order page inside Your shopping, which has its own reading. */
     internal val isOrder: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
@@ -781,8 +783,39 @@ class FolderWork(
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
         }
+        if (dao.one(id)?.kind == Folder.BILLS) sectionBills(id)
         if (dao.one(id)?.kind == Folder.HEALTH) healthRead(id)
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
+    }
+
+    /**
+     * Gives each bill of Your bills that has no section one, oldest first: that of an earlier bill of the same payee that the person moved,
+     * else what the decision model says of the facts on its paper. With no answer nothing is kept, and the page draws the reading rules'
+     * section until one comes.
+     */
+    internal suspend fun sectionBills(id: Long) {
+        for (first in dao.entriesOnce(id).filter { !it.gone && FolderBill.of(it)?.section?.isEmpty() == true }.sortedWith(compareBy({ it.at }, { it.id }))) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val info = FolderBill.of(first) ?: continue
+            val entries = dao.entriesOnce(id)
+            val earlier = entries.filter { !it.gone && it.id != first.id && (it.at < first.at || it.at == first.at && it.id < first.id) }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull(FolderBill::of)
+            val pick = BillSections.follow(info.payee, earlier)
+                ?: BillSections.pick(section(BillSections.facts(info.payee, dao.mailsOnce(id).firstOrNull { it.id == first.sourceId }?.text.orEmpty()))) ?: continue
+            writing.withLock {
+                // Not when the person moved it while the model was asked.
+                val now = dao.entriesOnce(id).firstOrNull { it.id == first.id }?.takeIf { !it.gone } ?: return@withLock
+                val kept = FolderBill.of(now)?.takeIf { it.section.isEmpty() } ?: return@withLock
+                dao.updateEntries(listOf(now.copy(plan = FolderBill.write(kept.copy(section = pick.section, how = pick.how)))))
+            }
+        }
+    }
+
+    /** The person moves the bill of step [entry] to [section]. Gives the step as it was, for Undo, or null when there is no such bill. Later bills of that payee follow it. */
+    suspend fun moveBill(id: Long, entry: Long, section: String): FolderEntry? = writing.withLock {
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry && !it.gone } ?: return@withLock null
+        val info = FolderBill.of(old)?.takeIf { s -> BillSections.all.any { it.key == section } } ?: return@withLock null
+        dao.updateEntries(listOf(old.copy(plan = FolderBill.write(info.copy(section = section, how = BillSections.PERSON)))))
+        old
     }
 
     /** Reads the words of papers and mails of a health folder once for medicines and diagnoses. */

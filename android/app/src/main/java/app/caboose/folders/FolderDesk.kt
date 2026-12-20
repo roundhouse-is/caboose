@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** What the app does for a folder right now. [fault] is why it stopped before the end, and [mail] says that a mailbox is the reason. */
 data class FolderBusy(val done: Int = 0, val of: Int = 0, val fault: String = "", val looking: Boolean = false, val mail: Boolean = false, /** What is done with the papers now. */ val papers: String = "") { val running get() = fault.isEmpty() }
@@ -86,6 +88,7 @@ object FolderDesk {
         where = { places(ctx, it) },
         travel = { line -> (Decide.of(Prefs.get(ctx).value).score(TripKind.ASK, buildJsonObject { put("line", line) }, WAIT_MS, "background") as? Scored.Of)?.p() },
         receipt = { q, st -> when (val s = Decide.of(Prefs.get(ctx).value).score(q, st, WAIT_MS, "background")) { is Scored.Of -> s.p()?.let { it >= FolderRead.RECEIPT_ENOUGH }; else -> null } },
+        section = { f -> (Decide.of(Prefs.get(ctx).value).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
         isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
         isCheckedCarrier = { fid, sender, text ->
             val db = AppDb.get(ctx)

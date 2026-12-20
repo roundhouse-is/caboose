@@ -12,7 +12,9 @@
     "answers": "What a model said about a page, and what of it counts: only words that are on the page.",
     "new fields": "scheme: nz (New Zealand account), au (BPAY) or upi (a UPI code). biller, particulars, code: fields of those bills; null elsewhere.",
     "folders": "A folder that holds a bill: what the reading of each paper gives the folder (bills-folder.md, slice 1). papers: the words of each paper, line by line, and whether the person put it in. mails: how many mails the folder has. model: entries the folder's model reading gave for paper 1. expect.entries: what is kept for paper 1, kind, label, who, words, value, due and quote. name: the folder's new name, null to keep it. line: the sentence the app draws for the folder, as its card in a chat carries it, null when the model may write it. mailLine: whether the mail status line shows. key: the numbers on top. page: the sentence on top of the folder page, empty while the bill's step is open, since the Your turn card under it says the same; null where a model's sentence stands.",
-    "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first."
+    "cases": "Your bills, one case per bill: each bill as its step keeps it (payee, amount, currency, pay-by day, counted from the date of the bill) and the day the person said it was paid. rows: what each row shows in the order of the section, with its lamp and what a screen reader says. next: To pay next, at most three, soonest first.",
+    "sections": "Which section of Your bills a case is in (bills-folder.md, slice 4). order: the five sections, their headings and the sentence the decision model gets for each. facts: the plain facts read from a paper: top (the first three lines that are not the payee), contract (a contract number), period (a month, an advance payment or a range of days), authority (a law or an authority) and lines (line items, up to eight); rule: the section without a decision model. pick: the section from the chances of the decision model, null when it gave none. follow: a later bill of a payee that the person moved goes where it went, the earlier bills oldest first.",
+    "totals": "The month line of Your bills: due (open cases whose pay-by day is in the month or before it, so late ones count), paid (marked paid in the month), per currency, checked amounts only. open, paid, check: the ids of the cases of the month page, in the order of a section. check: a bill whose amount did not agree with its paper, not counted. line is null when there is nothing to say."
   },
   "bills": [
     {
@@ -2026,6 +2028,548 @@
         1,
         2
       ]
+    }
+  ],
+  "sections": {
+    "order": [
+      {
+        "key": "medical",
+        "heading": "Medical",
+        "means": "Treatment, medicine, therapy, care, a lab or a hospital, also billed through a billing service."
+      },
+      {
+        "key": "subscriptions",
+        "heading": "Subscriptions and contracts",
+        "means": "Charged again and again by an agreement: streaming, phone, power, gym, insurance, rent."
+      },
+      {
+        "key": "one_off",
+        "heading": "One-off bills",
+        "means": "Bought or done once: a repair, a craftsman, a delivery."
+      },
+      {
+        "key": "fines",
+        "heading": "Fines and fees",
+        "means": "A penalty or an official fee: parking, speeding, a late fee of an authority."
+      },
+      {
+        "key": "taxes",
+        "heading": "Taxes",
+        "means": "Tax, tax prepayments, a municipal levy."
+      }
+    ],
+    "facts": [
+      {
+        "id": "power-advance",
+        "payee": "Stromwerk Beispiel",
+        "text": [
+          "Stromwerk Beispiel",
+          "Rechnung Abschlag Dezember",
+          "Vertragsnummer: V-48151",
+          "Abschlag 84,00 EUR"
+        ],
+        "expect": {
+          "top": [
+            "Rechnung Abschlag Dezember",
+            "Vertragsnummer: V-48151",
+            "Abschlag 84,00 EUR"
+          ],
+          "contract": true,
+          "period": true,
+          "authority": false,
+          "lines": [
+            "Abschlag 84,00 EUR"
+          ]
+        },
+        "rule": "subscriptions"
+      },
+      {
+        "id": "parking-fine",
+        "payee": "Stadt Beispielstadt",
+        "text": [
+          "Stadt Beispielstadt",
+          "Verwarnung wegen Parkens",
+          "Verwarngeld 25,00 EUR",
+          "Rechtsgrundlage § 24 StVG"
+        ],
+        "expect": {
+          "top": [
+            "Verwarnung wegen Parkens",
+            "Verwarngeld 25,00 EUR",
+            "Rechtsgrundlage § 24 StVG"
+          ],
+          "contract": false,
+          "period": false,
+          "authority": true,
+          "lines": [
+            "Verwarngeld 25,00 EUR"
+          ]
+        },
+        "rule": "one_off"
+      },
+      {
+        "id": "craftsman",
+        "payee": "Malerbetrieb Lindner",
+        "text": [
+          "Malerbetrieb Lindner",
+          "Rechnung Nr. 2026-117",
+          "Malerarbeiten Wohnzimmer 1.050,00 EUR",
+          "Umsatzsteuer 200,00 EUR",
+          "Summe 1.250,00 EUR"
+        ],
+        "expect": {
+          "top": [
+            "Rechnung Nr. 2026-117",
+            "Malerarbeiten Wohnzimmer 1.050,00 EUR",
+            "Umsatzsteuer 200,00 EUR"
+          ],
+          "contract": false,
+          "period": false,
+          "authority": false,
+          "lines": [
+            "Malerarbeiten Wohnzimmer 1.050,00 EUR",
+            "Umsatzsteuer 200,00 EUR",
+            "Summe 1.250,00 EUR"
+          ]
+        },
+        "rule": "one_off"
+      },
+      {
+        "id": "contract-word-without-a-number",
+        "payee": "Kraftraum Studio",
+        "text": [
+          "Kraftraum Studio",
+          "Vertragsbedingungen gelten laut Anhang",
+          "Beitrag 29,00 EUR"
+        ],
+        "expect": {
+          "top": [
+            "Vertragsbedingungen gelten laut Anhang",
+            "Beitrag 29,00 EUR"
+          ],
+          "contract": false,
+          "period": false,
+          "authority": false,
+          "lines": [
+            "Beitrag 29,00 EUR"
+          ]
+        },
+        "rule": "one_off"
+      },
+      {
+        "id": "range-of-days",
+        "payee": "Funkwelle Mobil",
+        "text": [
+          "Funkwelle Mobil",
+          "Rechnung 01.12.2026 bis 31.12.2026",
+          "Mobilfunk 44,99 EUR"
+        ],
+        "expect": {
+          "top": [
+            "Rechnung 01.12.2026 bis 31.12.2026",
+            "Mobilfunk 44,99 EUR"
+          ],
+          "contract": false,
+          "period": true,
+          "authority": false,
+          "lines": [
+            "Mobilfunk 44,99 EUR"
+          ]
+        },
+        "rule": "subscriptions"
+      }
+    ],
+    "pick": [
+      {
+        "id": "one-off-sure",
+        "odds": {
+          "medical": 0.05,
+          "subscriptions": 0.08,
+          "one_off": 0.8,
+          "fines": 0.04,
+          "taxes": 0.03
+        },
+        "expect": {
+          "section": "one_off",
+          "how": "model"
+        }
+      },
+      {
+        "id": "medical-sure",
+        "odds": {
+          "medical": 0.7,
+          "subscriptions": 0.1,
+          "one_off": 0.1,
+          "fines": 0.05,
+          "taxes": 0.05
+        },
+        "expect": {
+          "section": "medical",
+          "how": "model"
+        }
+      },
+      {
+        "id": "exactly-enough",
+        "odds": {
+          "medical": 0.1,
+          "subscriptions": 0.1,
+          "one_off": 0.1,
+          "fines": 0.6,
+          "taxes": 0.1
+        },
+        "expect": {
+          "section": "fines",
+          "how": "model"
+        }
+      },
+      {
+        "id": "just-below",
+        "odds": {
+          "medical": 0.1,
+          "subscriptions": 0.1,
+          "one_off": 0.1,
+          "fines": 0.1,
+          "taxes": 0.59
+        },
+        "expect": {
+          "section": "one_off",
+          "how": "unsure"
+        }
+      },
+      {
+        "id": "torn",
+        "odds": {
+          "medical": 0.4,
+          "subscriptions": 0.35,
+          "one_off": 0.1,
+          "fines": 0.1,
+          "taxes": 0.05
+        },
+        "expect": {
+          "section": "one_off",
+          "how": "unsure"
+        }
+      },
+      {
+        "id": "no-answer",
+        "odds": null,
+        "expect": null
+      },
+      {
+        "id": "only-unknown-options",
+        "odds": {
+          "hobby": 0.9
+        },
+        "expect": null
+      }
+    ],
+    "follow": [
+      {
+        "id": "spelled-another-way",
+        "payee": "Praxis Dr. Muster",
+        "earlier": [
+          {
+            "payee": "Praxis Dr Muster",
+            "section": "taxes",
+            "how": "person"
+          }
+        ],
+        "expect": {
+          "section": "taxes",
+          "how": "person"
+        }
+      },
+      {
+        "id": "newest-move-wins",
+        "payee": "Stromwerk Beispiel",
+        "earlier": [
+          {
+            "payee": "Stromwerk Beispiel",
+            "section": "taxes",
+            "how": "person"
+          },
+          {
+            "payee": "Stromwerk Beispiel",
+            "section": "subscriptions",
+            "how": "person"
+          },
+          {
+            "payee": "Stromwerk Beispiel",
+            "section": "one_off",
+            "how": "model"
+          }
+        ],
+        "expect": {
+          "section": "subscriptions",
+          "how": "person"
+        }
+      },
+      {
+        "id": "a-model-pick-is-no-move",
+        "payee": "Stromwerk Beispiel",
+        "earlier": [
+          {
+            "payee": "Stromwerk Beispiel",
+            "section": "one_off",
+            "how": "model"
+          }
+        ],
+        "expect": null
+      },
+      {
+        "id": "another-payee",
+        "payee": "Funkwelle Mobil",
+        "earlier": [
+          {
+            "payee": "Stromwerk Beispiel",
+            "section": "taxes",
+            "how": "person"
+          }
+        ],
+        "expect": null
+      },
+      {
+        "id": "no-payee",
+        "payee": "",
+        "earlier": [
+          {
+            "payee": "",
+            "section": "taxes",
+            "how": "person"
+          }
+        ],
+        "expect": null
+      }
+    ]
+  },
+  "totals": [
+    {
+      "id": "a-month",
+      "why": "Open cases due this month or before it, so a late one from November counts. One due next month, one without a day and one paid last month do not. A case with a doubtful amount is not counted and the line says so. Per currency.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Abrechnungsstelle Nord GmbH",
+          "amount": "189.90",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-12-21",
+          "counted": false
+        },
+        {
+          "id": 3,
+          "payee": "Funkwelle Mobil",
+          "amount": "44.99",
+          "currency": "EUR",
+          "due": "2026-12-15",
+          "counted": false
+        },
+        {
+          "id": 4,
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2026-12-01",
+          "counted": false,
+          "paid": "2026-12-18"
+        },
+        {
+          "id": 5,
+          "payee": "Malerbetrieb Lindner",
+          "amount": "1,250.00",
+          "currency": "EUR",
+          "due": "",
+          "counted": false
+        },
+        {
+          "id": 6,
+          "payee": "Finanzamt Beispiel",
+          "amount": "310.00",
+          "currency": "EUR",
+          "due": "2027-01-08",
+          "counted": false
+        },
+        {
+          "id": 7,
+          "payee": "Stadtkasse Beispiel",
+          "amount": "25.00",
+          "currency": "EUR",
+          "due": "2026-11-28",
+          "counted": false
+        },
+        {
+          "id": 8,
+          "payee": "Versicherung Beispiel",
+          "amount": "96.10",
+          "currency": "EUR",
+          "due": "2026-11-10",
+          "counted": false,
+          "paid": "2026-11-20"
+        },
+        {
+          "id": 9,
+          "payee": "Zeitung Beispiel",
+          "amount": "12.00",
+          "currency": "USD",
+          "due": "2026-12-24",
+          "counted": false
+        },
+        {
+          "id": 10,
+          "payee": "Praxis Dr. Muster",
+          "amount": "50.00",
+          "currency": "EUR",
+          "due": "2026-12-22",
+          "counted": false,
+          "check": true
+        }
+      ],
+      "line": "December: 343.89 EUR due, 29.00 EUR paid; 12.00 USD due. 1 bill still needs a check, so it is not in this total.",
+      "open": [
+        7,
+        3,
+        2,
+        10,
+        9,
+        1
+      ],
+      "paid": [
+        4
+      ],
+      "check": [
+        10
+      ]
+    },
+    {
+      "id": "thousands",
+      "why": "Thousands are apart by a comma, and nothing paid leaves the paid part out.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Malerbetrieb Lindner",
+          "amount": "1,250.00",
+          "currency": "EUR",
+          "due": "2026-12-31",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.5",
+          "currency": "EUR",
+          "due": "2026-12-21",
+          "counted": false
+        }
+      ],
+      "line": "December: 1,334.50 EUR due.",
+      "open": [
+        2,
+        1
+      ],
+      "paid": [],
+      "check": []
+    },
+    {
+      "id": "only-paid",
+      "why": "Only what was paid, in the month of the day it was marked paid.",
+      "today": "2027-01-10",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Kraftraum Studio",
+          "amount": "29.00",
+          "currency": "EUR",
+          "due": "2026-12-30",
+          "counted": false,
+          "paid": "2027-01-05"
+        },
+        {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "2026-12-21",
+          "counted": false,
+          "paid": "2026-12-22"
+        }
+      ],
+      "line": "January: 29.00 EUR paid.",
+      "open": [],
+      "paid": [
+        1
+      ],
+      "check": []
+    },
+    {
+      "id": "only-doubtful",
+      "why": "With nothing counted the line only says what is left out.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Praxis Dr. Muster",
+          "amount": "50.00",
+          "currency": "EUR",
+          "due": "2026-12-22",
+          "counted": false,
+          "check": true
+        },
+        {
+          "id": 2,
+          "payee": "Labor Beispiel",
+          "amount": "31.00",
+          "currency": "EUR",
+          "due": "2026-12-23",
+          "counted": false,
+          "check": true
+        }
+      ],
+      "line": "December: 2 bills still need a check, so they are not in this total.",
+      "open": [
+        1,
+        2
+      ],
+      "paid": [],
+      "check": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "nothing-this-month",
+      "why": "No line when the month holds nothing.",
+      "today": "2026-12-19",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Finanzamt Beispiel",
+          "amount": "310.00",
+          "currency": "EUR",
+          "due": "2027-01-08",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "Malerbetrieb Lindner",
+          "amount": "1,250.00",
+          "currency": "EUR",
+          "due": "",
+          "counted": false
+        }
+      ],
+      "line": null,
+      "open": [],
+      "paid": [],
+      "check": []
     }
   ]
 }
