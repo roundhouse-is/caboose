@@ -27,7 +27,7 @@ object ShopFind {
     )
     class Card(val orders: List<Candidate>, val mails: Int)
     /** [keeping] is how many orders are being kept from [card] right now, [kept] the short result once they are. */
-    data class Found(val line: String = "", val card: Card? = null, val fault: String = "", val keeping: Int = 0, val kept: String = "")
+    data class Found(val line: String = "", val card: Card? = null, val fault: String = "", val keeping: Int = 0, val kept: String = "", val made: List<Long> = emptyList())
     val state = MutableStateFlow<Map<Long, Found>>(emptyMap())
 
     fun no(ctx: Context, id: Long) {
@@ -98,7 +98,7 @@ object ShopFind {
             val shopping = ShopOrders.ensureShopping(ctx)
             val made = picked.map { c -> ShopOrders.create(ctx, shopping, c.shop, c.shopDomain, c.number, c.mails, itemName = c.item, wait = false) }
             ShopDesk.dao(ctx).setFindAsked(shoppingId, ShopPage.ASK_YES)
-            state.value = state.value + (shoppingId to Found(kept = keptLine(made.size)))
+            state.value = state.value + (shoppingId to Found(kept = keptLine(made.size), made = made))
             return made
         } catch (e: Exception) {
             state.value = state.value + (shoppingId to Found(card = card))

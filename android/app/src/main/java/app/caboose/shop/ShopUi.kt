@@ -101,7 +101,20 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     DisposableEffect(id) { onDispose { ShopFind.seen(id) } }
     if (finding != null) {
         val card = finding.card
-        if (finding.kept.isNotEmpty()) Panel { Text(finding.kept, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told).padding(14.dp)) }
+        if (finding.kept.isNotEmpty()) Panel {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(finding.kept, style = T.body, color = C.text, modifier = Modifier.fillMaxWidth().then(Told))
+                val undo = { scope.launch { ShopOrders.removeForUndo(ctx, finding.made); ShopFind.state.value = ShopFind.state.value - id }; Unit }
+                val done = { ShopFind.state.value = ShopFind.state.value - id }
+                if (bigText()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Done", Modifier.fillMaxWidth()) { done() }
+                    OutlineButton("Undo", Modifier.fillMaxWidth()) { undo() }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    OutlineButton("Undo") { undo() }
+                    PrimaryButton("Done") { done() }
+                }
+            }
+        }
         else if (card != null) ShopFindCard(card, finding.keeping, onKeep = { chosen ->
             shopFindKeep(ctx, id, card, chosen, onSnack)
         }, onNotNow = { ShopFind.state.value = ShopFind.state.value - id })
