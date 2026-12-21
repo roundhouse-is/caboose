@@ -233,7 +233,8 @@ final class FolderUITests: ScreenTest {
         find("More for the conversation").tap(); tap("Not this")
         seen("Taken out of this folder"); shot("undo"); tap("Undo")
         // Pulled down, the page looks again.
-        let header = app.scrollViews.firstMatch.staticTexts["Laptop repair"].firstMatch
+        // The page is a List, which XCUITest sees as a collection view, not a scroll view.
+        let header = app.collectionViews.firstMatch.staticTexts["Laptop repair"].firstMatch
         for _ in 0..<8 where !(header.exists && header.isHittable && header.frame.minY >= 90) {
             let from = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.35))
             from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.75)))
