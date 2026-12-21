@@ -51,6 +51,8 @@ data class ToolStep(
     val weather: app.caboose.weather.WeatherCard? = null,
     /** What a page offers to set up, for its card. */
     val setup: app.caboose.skills.SetupOffer? = null,
+    /** What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not. */
+    val said: String = "",
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */

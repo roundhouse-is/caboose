@@ -35,8 +35,8 @@ fun callMessage(text: String, calls: List<ToolCall>, thought: String = ""): Json
 fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put("role", "tool"); put("tool_call_id", id); put("content", shown) }
 
 @Serializable data class KeptCall(val id: String, val name: String, val args: String, val result: String)
-/** One round: what the model wrote before its calls, the calls, and what it was shown for each. */
-@Serializable data class KeptRound(val text: String = "", val calls: List<KeptCall>, val thought: String = "") {
+/** One round: what the model wrote before its calls, the calls, and what it was shown for each. [aside]: those words went to the step list, so the thread does not have them. */
+@Serializable data class KeptRound(val text: String = "", val calls: List<KeptCall>, val thought: String = "", val aside: Boolean = false) {
     fun wire(): List<JsonObject> = listOf(callMessage(text, calls.map { ToolCall(it.id, it.name, it.args) }, thought)) + calls.map { resultMessage(it.id, it.result) }
 }
 
@@ -50,7 +50,7 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
         if (apart) {
             // The breaks are not in the rounds, so only the signs count.
             var i = 0
-            for (c in (listOf(lead) + rounds.map { it.text }).flatMap { it.toList() }) {
+            for (c in (listOf(lead) + rounds.filter { !it.aside }.map { it.text }).flatMap { it.toList() }) {
                 if (c.isWhitespace()) continue
                 while (i < content.length && content[i].isWhitespace()) i++
                 if (i == content.length || content[i] != c) return content
@@ -72,7 +72,7 @@ fun resultMessage(id: String, shown: String): JsonObject = buildJsonObject { put
     fun last(tokens: Int): KeptTurn {
         var room = tokens
         val keep = rounds.takeLastWhile { r -> (room - size(r)).let { left -> (left >= 0).also { if (it) room = left } } }
-        return KeptTurn(lead + rounds.dropLast(keep.size).joinToString("") { it.text }, keep, apart, thought)
+        return KeptTurn(lead + rounds.dropLast(keep.size).filter { !it.aside }.joinToString("") { it.text }, keep, apart, thought)
     }
 
     companion object {

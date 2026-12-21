@@ -29,8 +29,9 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             if (last == null && c.why == Why.Shown || last != null && c.body in last) return@mapNotNull null
             "\n\n[" + when { last != null -> "This folder of the user has changed since its card above."; c.why == Why.Chat -> "The user is asking about this folder of theirs."; else -> "The message may be about this folder of the user." } + " ${c.head}]\n${c.body}"
         }.forEach(::append)
-        if (active != null) append(if (exchange) "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is $active.]"
-            else "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is $active.]")
+        // No id: the folder tool takes this folder by itself, and an id the model has is an id it may write into the answer.
+        if (active != null) append(if (exchange) "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it.]"
+            else "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it.]")
     }
 
     companion object {
@@ -49,7 +50,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             return Card(w, why,
                 FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + " If the answer is in here, give it from this alone and name where it comes from. " +
                     TERMS_RULE + " " +
-                    (if (tool) "For anything else about it call ${FolderTool.NAME} with the name ${w.id}." else "If it is not, say so."),
+                    (if (!tool) "If it is not, say so." else if (why == Why.Chat) "For anything else about it call ${FolderTool.NAME} with no name." else "For anything else about it call ${FolderTool.NAME} with the name ${w.id}."),
                 // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
                 KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx) - tail.length) + tail))
         }

@@ -43,8 +43,8 @@ class KeptLog(private val dao: TurnLogDao, private val chat: String, private val
 
     fun tail(sent: String) { tail = sent }
     /** The newest round of this turn, with the [results] so far. Called after each, so that an answer that is cut off keeps what it had. */
-    fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = ""): TurnLog? {
-        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) }, thought)
+    fun round(text: String, calls: List<ToolCall>, results: List<String>, thought: String = "", aside: Boolean = false): TurnLog? {
+        val r = KeptRound(text, calls.mapIndexed { i, c -> KeptCall(c.id, c.name, KeepRules.args(c.name, c.args), results.getOrNull(i)?.let { KeepRules.result(c.name, it) } ?: NOT_RUN) }, thought, aside)
         rounds = (if (results.size > 1) rounds.dropLast(1) else rounds) + r
         return own
     }

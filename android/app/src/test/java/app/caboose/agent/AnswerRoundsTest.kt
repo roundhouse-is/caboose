@@ -26,4 +26,10 @@ class AnswerRoundsTest {
             assertEquals(c.s("rest"), KeptTurn(c.s("lead"), rounds, apart = true).rest(c.s("answer")))
         }
     }
+
+    @Test fun wordsThatWentToTheStepsAreNotLookedForInTheAnswer() {
+        val rounds = listOf(KeptRound("Let me look.", listOf(KeptCall("a", "web_fetch", "{}", "x")), aside = true))
+        assertEquals("Let me look at the price.", KeptTurn("", rounds, apart = true).rest("Let me look at the price."))
+        assertEquals("a dropped round leaves no lead", "", KeptTurn("", rounds, apart = true).last(0).lead)
+    }
 }

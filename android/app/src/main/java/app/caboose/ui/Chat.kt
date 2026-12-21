@@ -153,6 +153,7 @@ import app.caboose.surfaces.Links
 import app.caboose.surfaces.Place
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import app.caboose.agent.IdWords
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -307,6 +308,7 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
     if (steps.all { it.status == "waiting" }) return
     var open by remember { mutableStateOf(startOpen) }
     val panel = LocalPanel.current
+    val names = rememberIdNames("", steps)
     val total = steps.sumOf { it.ms }
     val failed = steps.count { it.status == "failed" || it.readPage?.failed == true }
     val lamp = when { steps.any { it.status == "running" || it.status == "waiting" } -> C.amber; failed == steps.size -> C.accent; steps.all { it.status == "denied" } -> C.text3; else -> C.green }
@@ -331,13 +333,15 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                     Text(read ?: ToolNames.full(s.name), style = T.small.copy(fontWeight = FontWeight.SemiBold), color = C.text, modifier = Modifier.weight(1f, fill = false))
                                     Text(when { failedRead != null -> "failed"; s.status == "waiting" -> "needs approval"; s.status == "running" -> "running"; s.status == "denied" -> "skipped"; s.status == "failed" -> "failed"; else -> took(s.ms) ?: "done" }, style = T.small, color = C.text3)
                                 }
+                                // What the model wrote before this call: the model at work, quiet and under the step it led to.
+                                if (s.said.isNotBlank()) Text(remember(s.said, names) { IdWords.plain(s.said, names) }, style = T.small, color = C.text2, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 chats.forEach { (title, to) -> ChatLink(title, to) }
                                 if (failedRead != null) {
                                     Text(failedRead.host, style = T.mono.copy(fontSize = 13.sp), color = C.text2, maxLines = if (bigText()) 2 else 1, overflow = TextOverflow.Ellipsis)
                                     Text(failedRead.reason.ifBlank { "Could not read this page." }, style = T.small.copy(fontSize = 13.sp), color = C.text2)
                                 } else {
                                     // While a step waits, the card under it says what it would do.
-                                    val args = remember(s.args) { ToolNames.args(s.args) }
+                                    val args = remember(s.args, names) { IdWords.plain(ToolNames.args(s.args), names, values = true) }
                                     if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     // While a step runs this is its progress, which is one line to be read whole.
                                     val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
@@ -418,13 +422,15 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     SetUpCard(steps, onSkills)
+                    val names = rememberIdNames(m.content, steps)
                     if (hasAnswer) {
+                        val shown = remember(m.content, names) { IdWords.plain(m.content, names) }
                         val rowCtx = LocalContext.current
                         val listed by remember(rowCtx) { NotSuggestedStore.live(rowCtx) }.collectAsStateWithLifecycle()
-                        val places = remember(m.content, steps, listed) {
-                            AnswerPlaces(m.content, steps.flatMap { it.sources }.map { NotForMeChip.Source(it.title, it.url) }.distinctBy { it.url }, listed)
+                        val places = remember(shown, steps, listed) {
+                            AnswerPlaces(shown, steps.flatMap { it.sources }.map { NotForMeChip.Source(it.title, it.url) }.distinctBy { it.url }, listed)
                         }
-                        CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(m.content, vm::sharing, search, vm::askAbout) }
+                        CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(shown, vm::sharing, search, vm::askAbout) }
                     }
                     weather?.let { WeatherCardView(it, steps) }
                     SearchSourceLine(
@@ -933,7 +939,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     // Large text and the keyboard together leave one row above the text box, or nothing is left of the answer.
     val crowded = big && WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
-        if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose)
+        if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose, going = live != null && live?.gate == null)
         else if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
             PanelToggle()

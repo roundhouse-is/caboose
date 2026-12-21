@@ -525,13 +525,15 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             }
             if (sendTools != null) Learned.record(ctx, s.url, useModel, true)
             if (wrote != null && protocolFails > 0) Learned.recordProtocol(ctx, s.url, useModel, true)
+            // The model still sees what it wrote, see callMessage below; the person sees it under the step it came before. A card is a part of the answer, so the words with it stay.
+            val between = if (calls.all { it.name == UiShow.NAME }) "" else said.aside().let { (words, n) -> if (n > 0) emit(AgentEvent.Unsay(n)); words }
 
             val raw = calls; calls = calls.map(DocWrite::sent)
             msgs += if (protocol) ToolProtocol.callsMessage(wrote, calls, thought.toString()) else callMessage(text.toString(), calls, thought.toString())
             val results = mutableListOf<String>()
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
-                var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read")
+                var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read", said = if (i == 0) between else "")
                 steps += step; emit(AgentEvent.Steps(steps.toList()))
                 val result: String
                 var t0 = System.currentTimeMillis()
@@ -583,7 +585,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     }
                 }
                 if (!protocol) msgs += resultMessage(c.id, shown)
-                results += shown; log.round(text.toString(), calls, results, thought.toString())?.let { emit(AgentEvent.Kept(it)) }
+                results += shown; log.round(text.toString(), calls, results, thought.toString(), aside = between.isNotEmpty())?.let { emit(AgentEvent.Kept(it)) }
             }
             if (protocol) msgs += ToolProtocol.resultsMessage(calls.map { it.name }, results)
             if (sendTools != null) sendTools = kit.next() else if (protocol) kit.next()

@@ -98,7 +98,8 @@ class FolderChatTest {
     @Test fun theCardGoesOutOnceAndAgainAfterAChange() {
         fun tail(w: FolderWhole, why: FolderTail.Why, news: String = "", tool: Boolean = true) = FolderTail(listOf(FolderTail.card(w, why, news, 32_000, tool)))
         val w = whole(); val first = tail(w, FolderTail.Why.Chat).of(emptyList())
-        assertTrue(first, "The user is asking about this folder of theirs." in first && "call folder with the name f3" in first)
+        assertTrue(first, "The user is asking about this folder of theirs." in first && "call folder with no name" in first)
+        assertTrue("a folder the message only names is called by its id", "call folder with the name f3" in tail(w, FolderTail.Why.Named).of(emptyList()))
         assertEquals("the same bytes as they are kept", first, KeepRules.result("folder", first))
         assertEquals("nothing new", "", tail(w, FolderTail.Why.Named, "New mails are still being looked for, so the newest may be missing.").of(listOf("x", first, "y")))
         assertEquals("an earlier message had it and nothing changed", "", tail(w, FolderTail.Why.Shown).of(listOf(first)))
@@ -116,7 +117,7 @@ class FolderChatTest {
         val noted = FolderWhole(w.folder, w.mails, w.entries + said, c.zone)
         val work = "Working: A cheaper room, started 09:41"
         val t = FolderTail(listOf(FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true, work)), active = "f3", exchange = true).of(emptyList())
-        assertTrue(t, t.endsWith("\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is f3.]"))
+        assertTrue(t, t.endsWith("\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it.]"))
         assertTrue(t, "\n$work\nYou said: Travel by train" in t)
         assertTrue("an old chat keeps its line", "[The user is in a chat about this folder." in FolderTail(listOf(FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true)), active = "f3").of(emptyList()))
         for (ctx in listOf(8_192, 32_000)) assertTrue(FolderTail.card(noted, FolderTail.Why.Chat, "", ctx, true, work).body.length <= FolderTail.room(ctx))
@@ -137,8 +138,19 @@ class FolderChatTest {
         assertEquals(7L, FolderAsk.pick("Leipzig trip", listOf(trip)).single().folder.id)
         assertEquals(emptyMap<Long, Boolean>(), FolderAsk.meant("What is the latest update on my Proshop purchase of the RTX Pro 2000?", listOf(trip)))
         assertNull("no chat binding, no active folder", FolderTool.active("", listOf(trip)))
+        assertNull("unbound, a guessed name gets the list", FolderTool.meant("Lyon Trip", listOf(trip), null))
         assertEquals(7L, FolderTool.active(FolderTool.card(trip.folder), listOf(trip))?.folder?.id)
         assertEquals("a card alone is not an active folder", "", FolderTail(listOf(FolderTail.card(trip, FolderTail.Why.Shown, "", 32_000, true)), active = null).of(emptyList()))
+    }
+
+    @Test fun aQuestionAskedInAFolderNeedsNoNameForIt() {
+        fun w(id: Long, name: String) = FolderWhole(Folder(id = id, name = name, createdAt = id, state = Folder.KEPT), emptyList(), emptyList(), c.zone)
+        val trip = w(17, "Trip to Ostrelde in January"); val car = w(4, "Car service"); val all = listOf(trip, car)
+        for (name in listOf("", "Ostrelde Trip", "f99", "this trip", "folder")) assertEquals(name, 17L, FolderTool.meant(name, all, trip)?.folder?.id)
+        assertEquals("another folder by its whole name", 4L, FolderTool.meant("Car service", all, trip)?.folder?.id)
+        assertEquals("or its id", 4L, FolderTool.meant("f4", all, trip)?.folder?.id)
+        assertNull("unbound, nothing is guessed", FolderTool.meant("", all, null))
+        assertTrue("the fixed text says it once", FolderTool.def.schema.toString().contains("Leave it out when the user asks from a folder or a chat about one: that folder is used."))
     }
 
     @Test fun whatTheAppRemembersAboutChatsStaysOnThePhone() {

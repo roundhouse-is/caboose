@@ -153,6 +153,23 @@ class TurnLoopTest {
         assertEquals("The battery is fine.", t.text)
     }
 
+    @Test fun wordsBeforeMoreCallsGoUnderTheStepAndOnlyTheLastAreTheAnswer() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(delta { put("content", "I will now look at the phone.") }, call("call_1", "device_info", "{}"), finish = "tool_calls")
+                1 -> stream(delta { put("content", "Let me look once more.") }, call("call_2", "device_info", "{}"), finish = "tool_calls")
+                2 -> words("The battery is fine.")
+                else -> none(n)
+            }
+        }
+        val t = say("c1", "How is my battery?")
+        assertEquals("The battery is fine.", t.text)
+        assertEquals(listOf("I will now look at the phone.", "Let me look once more."), t.steps.map { it.said })
+        val sent = chats[2].messages().filter { it.str("role") == "assistant" }.map { it.str("content") }
+        assertEquals("the model still sees what it wrote", listOf("I will now look at the phone.", "Let me look once more."), sent)
+    }
+
     @Test fun aCallWrittenAsTextIsRecoveredThroughTheApproval() = runBlocking {
         mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "turn.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id
         serve("deepseek", DEEPSEEK, DECISION, perm = mapOf("email_search" to "ask"))

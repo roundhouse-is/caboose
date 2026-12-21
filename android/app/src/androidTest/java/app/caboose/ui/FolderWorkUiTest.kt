@@ -142,6 +142,23 @@ class FolderWorkUiTest {
         assertTrue("an open question has no closed line", !has("A message goes on with it."))
     }
 
+    @Test fun theAnswerIsTheLastWordsAndTheStepsKeepTheRest() {
+        open("steps")
+        wait("Added your train ticket")
+        assertTrue("the mail by its subject", has("from the mail \"Fwd: Your ticket to Kornmark\""))
+        assertTrue("no id on the screen", !has("1-i4471"))
+        assertTrue("words before a call are not the answer", !has("I will look in the folder first."))
+        assertTrue("done, so nothing keeps going", !has("Keeps going"))
+        page.onNodeWithText("4 steps", substring = true).performClick()
+        wait("I will look in the folder first.")
+        assertTrue("an empty argument is left out", has("action: read, search: ticket") && !has("words:"))
+        assertTrue("a folder by its name", has("I did not find a ticket in the folder. I will now search your mail."))
+        assertTrue("no id in the values either", !has("1-i4471"))
+        // The stand-in answer of "going" stays until the end of the test, so it comes last.
+        open("going")
+        wait("Keeps going if you close this.")
+    }
+
     @Test fun aClosedQuestionSaysSoQuietly() {
         open("closed")
         wait("Close this question")

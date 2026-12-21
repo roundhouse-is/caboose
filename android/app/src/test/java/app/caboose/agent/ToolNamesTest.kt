@@ -54,6 +54,13 @@ class ToolNamesTest {
         assertEquals("", ToolNames.args("{}")); assertEquals("cut off", ToolNames.args("cut off"))
     }
 
+    @Test fun onlyArgumentsWithAValueAreShown() {
+        assertEquals("id: 1-i12345", ToolNames.args("""{"id":"1-i12345","attachment":"","pages":" ","search":null}"""))
+        assertEquals("action: add, mail: 1-i12345", ToolNames.args("""{"action":"add","name":"","words":"","mail":"1-i12345","to":"","all":false,"ids":[],"more":{}}"""))
+        assertEquals("all: true, count: 0", ToolNames.args("""{"all":true,"count":0}"""))
+        assertEquals("Use a folder\nAction: read", ToolNames.ask("folder", Json.parseToJsonElement("""{"action":"read","name":"","all":false}""").jsonObject))
+    }
+
     @Test fun timesReadLikeTheRestOfTheApp() {
         assertEquals("Sat 19 Dec, 19:30", ToolNames.time("2026-12-19T19:30"))
         assertEquals("tomorrow", ToolNames.time("tomorrow")); assertEquals("", ToolNames.time(null))

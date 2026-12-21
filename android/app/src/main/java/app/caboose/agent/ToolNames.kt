@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -75,7 +76,7 @@ object ToolNames {
     private fun titles(v: JsonElement): String? = (v as? kotlinx.serialization.json.JsonArray)?.map { ((it as? JsonObject)?.get("title") as? JsonPrimitive)?.contentOrNull ?: return null }?.joinToString(", ")
 
     /** What a call that waits for a yes would do: its name on the first line, then one line for each value. */
-    fun ask(label: String, a: JsonObject): String = (listOf(full(label)) + a.entries.map { (k, v) -> arg(k, v).let { (name, text) -> "$name: ${short(text)}" }.replaceFirstChar { it.uppercase() } }).joinToString("\n")
+    fun ask(label: String, a: JsonObject): String = (listOf(full(label)) + given(a).map { (k, v) -> arg(k, v).let { (name, text) -> "$name: ${short(text)}" }.replaceFirstChar { it.uppercase() } }).joinToString("\n")
     private fun short(text: String): String = text.replace(Regex("\\s+"), " ").let { if (it.length > 200) it.take(200) + "…" else it }
 
     /** The same for a list of what a chat did: several steps in the browser are one thing, a card is part of the answer, and getting a tool is not yet doing anything. */
@@ -95,8 +96,18 @@ object ToolNames {
     fun time(iso: String?): String = iso?.let { runCatching { stamp.format(LocalDateTime.parse(it)) }.recoverCatching { _ -> day.format(LocalDate.parse(it)) }.getOrDefault(it) }.orEmpty()
     /** A call's arguments in words: "title: Dinner with Sam, start: Sat 19 Dec, 19:30". */
     fun args(json: String): String = runCatching {
-        Json.parseToJsonElement(json).jsonObject.entries.joinToString(", ") { (k, v) -> arg(k, v).let { (name, text) -> "$name: $text" } }
+        given(Json.parseToJsonElement(json).jsonObject).joinToString(", ") { (k, v) -> arg(k, v).let { (name, text) -> "$name: $text" } }
     }.getOrDefault(json).take(160)
+
+    /** The arguments that say something: an empty text, an empty list and a switch left off are what the call does without them. */
+    fun given(a: JsonObject): List<Map.Entry<String, JsonElement>> = a.entries.filter { (_, v) ->
+        when (v) {
+            is kotlinx.serialization.json.JsonNull -> false
+            is JsonPrimitive -> if (v.isString) v.content.isNotBlank() else v.booleanOrNull != false
+            is kotlinx.serialization.json.JsonArray -> v.isNotEmpty()
+            is JsonObject -> v.isNotEmpty()
+        }
+    }
 
     fun duration(seconds: Int): String = when {
         seconds >= 3600 && seconds % 3600 == 0 -> "${seconds / 3600} hour"

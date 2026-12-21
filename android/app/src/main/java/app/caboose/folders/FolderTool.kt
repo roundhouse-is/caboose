@@ -50,7 +50,7 @@ object FolderTool {
         put("type", "object")
         put("properties", buildJsonObject {
             put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", READ, NOTE, ADD, CHANGE, REMOVE, MOVE, TIDY, START, UNDO, DOCTOR))
-            put("name", p("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
+            put("name", p("The folder: its name, its id or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
             put("words", p("For note or change: the sentence of the user, copied sign by sign"))
             put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7"))
@@ -127,8 +127,22 @@ object FolderTool {
 
     /** The active folder of this chat, only from FolderChats when the person began the chat about it. */
     internal fun active(own: String, all: List<FolderWhole>): FolderWhole? = if (own.isEmpty()) null else all.firstOrNull { of(own, it.folder) }
-    private suspend fun activeInChat(all: List<FolderWhole>, env: ToolEnv): FolderWhole? =
-        if (env.chat.isEmpty()) null else active(FolderChats.of(env.ctx, env.chat), all)
+    /** A chat begun about a folder, or a question asked from its page, is bound to that folder. */
+    private suspend fun activeInChat(all: List<FolderWhole>, env: ToolEnv): FolderWhole? {
+        if (env.chat.isEmpty()) return null
+        active(FolderChats.of(env.ctx, env.chat), all)?.let { return it }
+        val asked = env.db.dao().conversation(env.chat)?.folder ?: 0
+        return all.firstOrNull { it.folder.id == asked && asked > 0 }
+    }
+
+    /**
+     * The folder a call means, before the lock has its say: a name that picks one folder picks it, and in a chat bound to a folder
+     * every other name means that folder, so the model never has to name it. Null when the model has to be shown the list.
+     */
+    internal fun meant(name: String, all: List<FolderWhole>, active: FolderWhole?): FolderWhole? {
+        val hit = FolderAsk.pick(name, all)
+        return hit.singleOrNull() ?: active?.takeIf { hit.isEmpty() || name.trim().lowercase() in deictic }
+    }
 
     private val deictic = setOf("this trip", "this folder", "here", "the trip", "the folder", "this", "it")
 
@@ -144,15 +158,8 @@ object FolderTool {
         fun allowed(w: FolderWhole, named: Boolean) = w.folder.kind != Folder.HEALTH || AppLock.toolAnswers(on, canLock, shut, begunOn(w), named)
         val visible = all.filter { allowed(it, named = true) }
         fun lockedReply() = null to HealthWords.LOCKED_TOOL
-        if ((key.isEmpty() || key.lowercase() in deictic) && active != null) {
-            if (!allowed(active, named = false)) return lockedReply()
-            return active to ""
-        }
-        val hit = FolderAsk.pick(name, all); hit.singleOrNull()?.let { if (!allowed(it, named = true)) return lockedReply(); return it to "" }
-        if (hit.isEmpty() && active != null && key.lowercase() in setOf("trip", "folder")) {
-            if (!allowed(active, named = false)) return lockedReply()
-            return active to ""
-        }
+        val hit = FolderAsk.pick(name, all)
+        meant(key, all, active)?.let { w -> if (!allowed(w, named = w === hit.singleOrNull())) return lockedReply(); return w to "" }
         val choose = hit.filter { it in visible }
         return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")
             else (if (key.isBlank()) "These are the user's folders:" else "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(visible) +

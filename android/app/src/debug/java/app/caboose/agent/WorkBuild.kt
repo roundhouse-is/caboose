@@ -7,6 +7,7 @@ import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
+import app.caboose.data.SavedSteps
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderReceipt
@@ -20,10 +21,11 @@ import kotlinx.coroutines.runBlocking
 
 /**
  * Debug builds only: invented folders with questions asked from their page, for the Work tests and screenshots (`seed_work`). Returns the
- * folder to open and where on it: "" for the page, "ask:<chat>" for the sheet of a question, "all" for Show all.
+ * folder to open and where on it: "" for the page, "ask:<chat>" for the sheet of a question, "all" for Show all. "going" and "steps" are
+ * a question that looks in the mail and adds a ticket, still being written and done, with what the model wrote between its calls.
  */
 object WorkBuild {
-    private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none")
+    private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none", "going", "steps")
 
     /** The answer that stands in for one still being written, see [stop]. */
     private var standIn: Turn? = null
@@ -106,6 +108,25 @@ object WorkBuild {
                     dao.insert(Message(conversationId = trains, role = "assistant", content = "The 11:42 has seats left in coach 3.", createdAt = now - 30 * min))
                 } else Prefs.get(ctx).update { it.copy(chatSeen = it.chatSeen + (trains to last)) }
                 f to "ask:$trains"
+            }
+            "going", "steps" -> {
+                val f = trip()
+                // The ticket is in the folder by now, so its mail id reads as its subject.
+                fdao.insertMails(listOf(app.caboose.folders.FolderMail(folderId = f, account = "1", box = "inbox", uid = 4471, sender = "tickets@rail-nord.example", senderName = "Rail Nord", subject = "Fwd: Your ticket to Kornmark", at = now - day, text = "Your ticket.", place = app.caboose.folders.FolderMail.IN)))
+                // Its own chat id for each mode, so a sheet that showed one opens the other afresh.
+                if (mode == "going") n = 50
+                val ask = asked(f, "Forwarded train ticket", "Check mail for a forwarded train ticket and add it", null, now - 2 * min, closed = false)
+                val steps = listOf(
+                    ToolStep("s1", FolderTool.NAME, """{"action":"read","name":"","search":"ticket","words":"","all":false}""", "done", ms = 400, said = "I will look in the folder first."),
+                    ToolStep("s2", "email.search", """{"query":"train ticket","from":"","limit":""}""", "done", ms = 1200, said = "I did not find a ticket in the folder (f$f). I will now search your mail."),
+                    ToolStep("s3", "email.read", """{"id":"1-i4471","attachment":"","pages":"","search":""}""", if (mode == "steps") "done" else "running", ms = 900, said = "I found it in mail 1-i4471. Let me read the whole message."),
+                ) + if (mode == "steps") listOf(ToolStep("s4", FolderTool.NAME, """{"action":"add","name":"","mail":"1-i4471","paper":"","to":"","all":false}""", "done", ms = 700, said = "I will add it to the folder (id f$f).")) else emptyList()
+                if (mode == "steps") dao.insert(Message(conversationId = ask, role = "assistant", content = "Added your train ticket from mail 1-i4471 to the folder: Rail Nord, Mon 11 Jan, 10:42 via Ostrelde, coach 3, seat 54.", createdAt = now - min, toolJson = SavedSteps.encode(steps)))
+                else standIn = Turn(chat = ask).also { t ->
+                    t.live.value = LiveTurn(steps = steps, working = "Reading the mail")
+                    Turns.start(t) { awaitCancellation() }
+                }
+                f to "ask:$ask"
             }
             else -> 0L to ""
         }

@@ -209,15 +209,18 @@ internal fun ExchangeSheet(vm: ChatVm, app: AppVm, sheet: ChatSheet) {
     }
 }
 
-/** The top of the sheet: the question's name and Close. */
+/** The top of the sheet: the question's name and Close. While an answer is [going], one quiet line says that closing does not stop it. */
 @Composable
-internal fun SheetBar(title: String, onClose: () -> Unit) = Column {
+internal fun SheetBar(title: String, onClose: () -> Unit, going: Boolean = false) = Column {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text, maxLines = upTo(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
         TextAction("Close", C.text, "Close this question", onClose)
     }
+    if (going) Text(KEEPS_GOING, style = T.small, color = C.text2, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
     Rule()
 }
+
+internal const val KEEPS_GOING = "Keeps going if you close this."
 
 /** A new question before its first message. */
 @Composable

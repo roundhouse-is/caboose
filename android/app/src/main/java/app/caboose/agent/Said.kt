@@ -1,8 +1,9 @@
 package app.caboose.agent
 
 /**
- * The words of one answer, across its rounds. The model writes something, calls a tool and goes on, and it does not see that both
- * stand in one answer. So a paragraph break goes between them. Only what is shown and stored has it: [KeptRound.text] stays as it came.
+ * The words of one answer, across its rounds. Words followed by more calls are taken back with [aside] and go to the step list, so
+ * mostly the last round is the answer. Where a round is added to what stands, a paragraph break goes between them. Only what is shown
+ * and stored has it: [KeptRound.text] stays as it came.
  */
 class Said {
     /** All words so far, as they are shown. */
@@ -34,4 +35,7 @@ class Said {
 
     /** The words of this round were thinking. Returns how many characters to take back. */
     fun unsay(): Int = out.also { text.setLength(text.length - out); any = anyBefore; ends = endsBefore; out = 0; begun = false }
+
+    /** More calls follow the words of this round, so they are the model at work and leave the answer. Returns them, and how many characters to take back. */
+    fun aside(): Pair<String, Int> = text.substring(text.length - out).trim() to unsay()
 }

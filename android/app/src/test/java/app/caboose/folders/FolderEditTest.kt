@@ -152,7 +152,7 @@ class FolderEditTest {
         val work = testWork(dao, fakeBox(listOf(mailSpec("summit"))), readReplyFor(listOf(mailSpec("summit"))))
         val tripWhole = work.whole(tripId)!!
         val tail = FolderTail(listOf(FolderTail.card(tripWhole, FolderTail.Why.Chat, "", 32_768, true)), active = "f$tripId").of(emptyList())
-        assertTrue("tail names active folder", "[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is f$tripId.]" in tail)
+        assertTrue("tail names active folder", "[The user is in a chat about this folder. This trip, this folder and here mean it.]" in tail)
 
         val rendered = ToolRegistry.render(planTools(allTools, Budget.forCtx(32_768), hits), Tier.Full)
         val (calls, action) = replayToolCalls(prompt, rendered, tail)
