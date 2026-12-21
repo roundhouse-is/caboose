@@ -15,6 +15,39 @@ import kotlinx.coroutines.runBlocking
 
 /** Debug builds only: seeds read-card and private-browser-task states for screenshots (`seed_browser_private`). */
 object BrowserPrivateBuild {
+    const val TRAIN_TITLE = "Train to Lower Wenvale"
+    const val TRAIN_ASK = "When is the next train from Ashcombe to Lower Wenvale, and will it be dry when I get there?"
+    const val TRAIN_ANSWER = "The next train leaves Ashcombe at **14:52** from platform 2 and reaches Lower Wenvale at **15:31**. " +
+        "Light showers are likely until about 15:00, then it should stay dry through the afternoon."
+
+    /** A search with Brave and two pages read for the answer. Invented sites. */
+    fun trainSteps(): List<ToolStep> {
+        val timetable = "https://railnorth.example/line-4/ashcombe-lower-wenvale"
+        val forecast = "https://valeweather.example/lower-wenvale/hourly"
+        val sources = listOf(
+            SearchSource("Line 4 timetable: Ashcombe to Lower Wenvale", timetable, "2026-12-19", "Brave"),
+            SearchSource("Lower Wenvale hourly forecast", forecast, "2026-12-21", "Brave"),
+            SearchSource("Ashcombe station: platforms and step-free access", "https://railnorth.example/stations/ashcombe", "2026-12-02", "Brave"),
+            SearchSource("Wenvale valley weather this week", "https://dalesforecast.example/wenvale", "2026-12-20", "Brave"),
+            SearchSource("Line 4 engineering works", "https://railnorth.example/line-4/works", "2026-12-18", "Brave"),
+            SearchSource("Lower Wenvale visitor guide", "https://wenvale-guide.example/visit", "2026-11-14", "Brave"),
+        )
+        fun read(id: String, url: String, title: String, words: Int) = ToolStep(
+            id = id,
+            name = "web.fetch",
+            args = """{"url":"$url"}""",
+            status = "done",
+            result = title,
+            ms = 610L,
+            readPage = ReadPageCard(url = url, host = ReadPageCard.hostOf(url), title = title, words = words),
+        )
+        return listOf(
+            ToolStep(id = "seed-search", name = "web.search", args = """{"query":"next train Ashcombe to Lower Wenvale"}""", status = "done", result = "6 results", ms = 420L, sources = sources),
+            read("seed-read-timetable", timetable, "Line 4 timetable: Ashcombe to Lower Wenvale", 1240),
+            read("seed-read-forecast", forecast, "Lower Wenvale hourly forecast", 860),
+        )
+    }
+
     fun apply(ctx: Context, mode: String, theme: String?, chat: ChatVm) {
         val now = System.currentTimeMillis()
         var seeded = ""
@@ -33,32 +66,15 @@ object BrowserPrivateBuild {
             seeded = id
             if (mode == "read") {
                 Browser.debugSetTask(null)
-                dao.upsert(Conversation(id, "Line 4 fares", now - 60_000L, now))
-                dao.insert(Message(conversationId = id, role = "user", content = "Check the Line 4 fares on example.org", createdAt = now - 50_000L))
-                val card = ReadPageCard(
-                    url = "https://example.org/line-4/fares",
-                    host = "example.org",
-                    title = "Departures and fares, Line 4",
-                    words = 2310,
-                    excerpt = "Day pass is 9.50. Evening pass is 6.00.\nTrains run every 15 minutes from Harbour Gate.",
-                    privateTask = false,
-                )
-                val step = ToolStep(
-                    id = "seed-read-card",
-                    name = "browser.open",
-                    args = """{"url":"https://example.org/line-4/fares"}""",
-                    status = "done",
-                    result = QuietRead.READ + "Departures and fares, Line 4",
-                    ms = 420L,
-                    readPage = card,
-                )
+                dao.upsert(Conversation(id, TRAIN_TITLE, now - 60_000L, now))
+                dao.insert(Message(conversationId = id, role = "user", content = TRAIN_ASK, createdAt = now - 50_000L))
                 dao.insert(
                     Message(
                         conversationId = id,
                         role = "assistant",
-                        content = "Day pass is 9.50, and an evening pass is 6.00.",
+                        content = TRAIN_ANSWER,
                         createdAt = now - 40_000L,
-                        toolJson = SavedSteps.encode(listOf(step)),
+                        toolJson = SavedSteps.encode(trainSteps()),
                     ),
                 )
             } else if (mode == "recovered") {

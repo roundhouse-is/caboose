@@ -419,6 +419,8 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     weather?.let { WeatherCardView(it, steps) }
                     SearchSourceLine(
                         steps,
+                        chat = rowChat,
+                        temporary = rowTemp,
                         onRetryNow = {
                             app.prefs.update { it.copy(searchRests = emptyMap(), searchLast = emptyMap()) }
                             SearchHub.fault(null)
@@ -1117,8 +1119,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
                                 liveWeather?.let { WeatherCardView(it, lt.steps, live = true) }
                                 val liveHasAnswer = lt.text.isNotBlank()
+                                // A page being read shows in the steps; it joins the source line with the answer.
                                 val liveReadUrls = remember(lt.steps, liveHasAnswer) { ReadPageCard.shownUrls(lt.steps, hasAnswer = liveHasAnswer, finished = false) }
-                                ReadCards(lt.steps, convId, temporary, hasAnswer = liveHasAnswer, finished = false)
                                 PageButtons(lt.steps, lt.text, skip = liveReadUrls)
                                 lt.docs.forEach { d -> DocumentCard(d.name, DocWords.line(d), busy = d.busy) { vm.papers.open(d) } }
                                 WorkingLine(lt.line)

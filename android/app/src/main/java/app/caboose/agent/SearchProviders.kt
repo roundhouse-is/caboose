@@ -149,19 +149,44 @@ object SearchLine {
         2 -> "${names[0]} and ${names[1]}"
         else -> names.dropLast(1).joinToString(", ") + " and " + names.last()
     }
-    fun text(sources: List<SearchSource>, note: String = ""): String {
+    /**
+     * The one source line under an answer. [reads] are the hosts of the pages read for it, in read order; [readNote] says
+     * when another reader read them. Reads alone name the site, or two; three or more are counted.
+     */
+    fun text(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = ""): String {
+        val searched = searchPart(sources, note)
+        if (reads.isEmpty()) return searched ?: readNote.trim()
+        val through = through(readNote)
+        if (searched != null) return if (searched.endsWith('.')) "$searched Read ${pages(reads.size)}$through." else "$searched · read ${pages(reads.size)}$through"
+        val hosts = reads.map { it.removePrefix("www.") }.distinct()
+        return when {
+            reads.size == 1 -> "Read ${hosts[0]}$through"
+            reads.size == 2 -> "Read 2 pages: ${hosts.joinToString(", ")}$through"
+            else -> "Read ${pages(reads.size)}$through"
+        }
+    }
+    fun spoken(sources: List<SearchSource>, note: String = "", reads: List<String> = emptyList(), readNote: String = ""): String {
+        if (note.isNotBlank() && reads.isEmpty()) return note
+        if (sources.isEmpty() && note.isBlank() && reads.isEmpty()) return readNote.trim()
+        return text(sources, note, reads, readNote).replace(" · ", ", ").removeSuffix(".") + ", opens the sources"
+    }
+    private fun searchPart(sources: List<SearchSource>, note: String): String? {
         if (note.isNotBlank()) return note
+        if (sources.isEmpty()) return null
         val names = services(sources)
         if (names.isEmpty()) return "Searched the web"
         val n = sources.size
         return "Searched with ${joined(names)} · $n ${if (n == 1) "result" else "results"}"
     }
-    fun spoken(sources: List<SearchSource>, note: String = ""): String {
-        if (note.isNotBlank()) return note
-        val names = services(sources)
-        if (names.isEmpty()) return "Searched the web"
-        val n = sources.size
-        return "Searched with ${joined(names)}, $n ${if (n == 1) "result" else "results"}, opens the sources"
+    private fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"
+    /** "Read through Kagi · about 0.4 cents" joins the line as " through Kagi · about 0.4 cents". */
+    private fun through(readNote: String): String {
+        val n = readNote.trim()
+        return when {
+            n.isEmpty() -> ""
+            n.startsWith("Read through ") -> " " + n.removePrefix("Read ")
+            else -> " · $n"
+        }
     }
 }
 

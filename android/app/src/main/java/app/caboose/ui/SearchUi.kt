@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.agent.*
+import app.caboose.browser.ReadPageCard
+import app.caboose.browser.SourceRow
 import app.caboose.connections.SearchStatusKind
 import app.caboose.net.KagiBuild
 import app.caboose.net.KagiSignIn
@@ -85,58 +87,93 @@ private fun joinLabels(names: List<String>): String = when (names.size) {
 
 private fun hostOf(url: String): String = Uri.parse(url).host?.removePrefix("www.").orEmpty().ifBlank { url.take(40) }
 
-/** The source line under an answer, and the sources it opens. */
+/** A result's day as the iPhone shows it, "2 Dec 2026". */
+private fun dayOf(iso: String): String = if (iso.isBlank()) "no date" else
+    runCatching { java.time.LocalDate.parse(iso.take(10)).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)) }.getOrDefault(iso)
+
+/** Search results and pages kept apart by address, whatever the case or a closing slash. */
+private fun sameAddress(url: String): String = url.substringBefore('#').trimEnd('/').lowercase()
+
+/**
+ * The one source line under an answer: what was searched and the pages read for it. It opens the pages read first, then
+ * the results that were not read. A search that was turned away keeps its card above.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SearchSourceLine(steps: List<ToolStep>, onRetryNow: (() -> Unit)? = null, onSettings: (() -> Unit)? = null) {
+internal fun SearchSourceLine(
+    steps: List<ToolStep>,
+    chat: String? = null,
+    temporary: Boolean = false,
+    onRetryNow: (() -> Unit)? = null,
+    onSettings: (() -> Unit)? = null,
+) {
     val searches = remember(steps) { steps.filter { it.name == "web_search" || it.name == "web.search" } }
-    val read = remember(steps) { steps.firstOrNull { it.readNote.isNotBlank() }?.readNote.orEmpty() }
-    if (searches.isEmpty()) {
-        if (read.isBlank()) return
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(read, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
-        }
-        return
-    }
-    val sources = remember(searches) { searches.flatMap { it.sources } }
-    val note = searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
+    val readNote = remember(steps) { steps.firstOrNull { it.readNote.isNotBlank() }?.readNote.orEmpty() }
+    val reads = remember(steps) { ReadPageCard.sources(steps) }
+    val found = remember(searches) { searches.flatMap { it.sources } }
     val problem = searches.firstNotNullOfOrNull { it.searchProblem }
-    if (problem != null && sources.isEmpty()) {
-        val edge = if (problem.action == "Paste key" || problem.action == "Open Brave") C.accent else C.amber
-        Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, edge, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(edge); Stencil(problem.title, C.text) }
-            Text(problem.words, style = T.small, color = C.text)
-            if (problem.action.isNotBlank()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (problem.action) {
-                        "Paste key", "Open Brave" -> onSettings?.let { TextAction(problem.action, C.accentText) { it() } }
-                        else -> onRetryNow?.let { TextAction(problem.action, C.accentText) { it() } }
+    val turnedAway = problem != null && found.isEmpty()
+    val note = if (turnedAway) "" else searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
+    val hosts = remember(reads) { reads.map { it.host } }
+    val readAddresses = remember(reads) { reads.map { sameAddress(it.url) }.toSet() }
+    val alsoFound = remember(found, readAddresses) { found.filterNot { sameAddress(it.url) in readAddresses } }
+    val shown = if (turnedAway) emptyList() else found
+    val hasLine = shown.isNotEmpty() || note.isNotBlank() || reads.isNotEmpty()
+    // A read through another reader with nothing to open still says who read it.
+    val noteOnly = !hasLine && searches.isEmpty() && readNote.isNotBlank()
+    if (!turnedAway && !hasLine && !noteOnly) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (turnedAway) {
+            val edge = if (problem!!.action == "Paste key" || problem.action == "Open Brave") C.accent else C.amber
+            Column(Modifier.fillMaxWidth().clip(CardShape).background(C.amberBg).border(2.dp, edge, CardShape).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(edge); Stencil(problem.title, C.text) }
+                Text(problem.words, style = T.small, color = C.text)
+                if (problem.action.isNotBlank()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (problem.action) {
+                            "Paste key", "Open Brave" -> onSettings?.let { TextAction(problem.action, C.accentText) { it() } }
+                            else -> onRetryNow?.let { TextAction(problem.action, C.accentText) { it() } }
+                        }
                     }
                 }
             }
         }
-        return
-    }
-    if (sources.isEmpty() && note.isBlank()) return
-    var open by remember { mutableStateOf(false) }
-    // Several searches of one answer are summed up in one line.
-    val line = SearchLine.text(sources, note)
-    val spoken = SearchLine.spoken(sources, note)
-    Column(Modifier.fillMaxWidth()) {
-        FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
-            .semantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-            Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
-            Text(if (open) "hide sources" else "show sources", style = T.small, color = C.text3)
-        }
-        if (open) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                sources.forEach { src ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                        Text(src.title.ifBlank { hostOf(src.url) }, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.accentText)
-                        Text("${hostOf(src.url)} · ${src.date.ifBlank { "no date" }}", style = T.small, color = C.text3)
-                    }
+        if (!hasLine) {
+            if (noteOnly) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(readNote, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
                 }
-                if (sources.any { it.service == SearchKind.Brave.label }) Text("Powered by Brave", style = T.small, color = C.text3)
+            }
+            return@Column
+        }
+        var open by remember { mutableStateOf(false) }
+        // Several searches of one answer are summed up in one line.
+        val line = SearchLine.text(shown, note, hosts, readNote)
+        val spoken = SearchLine.spoken(shown, note, hosts, readNote)
+        Column(Modifier.fillMaxWidth()) {
+            FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
+                .semantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(line, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                Text(if (open) "hide sources" else "show sources", style = T.small, color = C.text3)
+            }
+            if (open) {
+                Box(Modifier.padding(top = 6.dp)) { Rule(thick = true) }
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (reads.isNotEmpty()) {
+                        Stencil("READ FOR THIS ANSWER", C.text3)
+                        reads.forEach { r ->
+                            val host = r.host.removePrefix("www.")
+                            SourceRow(r.url, r.title.ifBlank { host }, host + if (r.privateTask) " · private" else "", r.privateTask, chat, temporary)
+                            Rule()
+                        }
+                        if (alsoFound.isNotEmpty()) Stencil("ALSO FOUND", C.text3, Modifier.padding(top = 8.dp))
+                    }
+                    alsoFound.forEach { src ->
+                        SourceRow(src.url, src.title.ifBlank { hostOf(src.url) }, "${hostOf(src.url)} · ${dayOf(src.date)}", false, chat, temporary)
+                        Rule()
+                    }
+                    if (shown.any { it.service == SearchKind.Brave.label }) Text("Powered by Brave", style = T.small, color = C.text3)
+                }
             }
         }
     }

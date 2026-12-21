@@ -43,7 +43,7 @@ object WebPages {
     }
 
     /** A page drawn by its scripts, or one that lets only browsers in. */
-    private const val BROWSER = "If you have browser_open, it can read this page."
+    internal const val BROWSER = "If you have browser_open, it can read this page."
     internal val shut = setOf(401, 403, 429, 503)
 
     /** Characters of one result. */

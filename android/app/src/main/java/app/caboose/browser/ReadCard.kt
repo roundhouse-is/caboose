@@ -1,6 +1,9 @@
 package app.caboose.browser
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +16,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,11 +29,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +44,7 @@ import app.caboose.agent.ToolStep
 import app.caboose.agent.Web
 import app.caboose.ui.ButtonPair
 import app.caboose.ui.C
+import app.caboose.ui.CardShape
 import app.caboose.ui.Lamp
 import app.caboose.ui.OutlineButton
 import app.caboose.ui.Panel
@@ -57,8 +62,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import java.text.NumberFormat
-import java.util.Locale
 
 /** Metadata for a one-shot page read card shown in the chat thread instead of the full browser panel. */
 @Serializable
@@ -105,13 +108,34 @@ data class ReadPageCard(
             return if (joined.length <= EXCERPT_CHARS) joined else joined.take(EXCERPT_CHARS).trimEnd() + "..."
         }
 
-        fun failureLine(status: Int, detail: String = ""): String = when {
-            status == 401 || status == 403 -> "Could not read this page. It needs a sign-in."
-            status == 404 || status == 410 -> "Could not read this page. The address was not found."
-            status == 429 || status == 503 -> "Could not read this page. The site turned the phone away."
-            detail.contains("sign in", ignoreCase = true) || detail.contains("sign-in", ignoreCase = true) ->
-                "Could not read this page. It needs a sign-in."
-            else -> "Could not read this page."
+        /** Lines of the agent itself, not of the read: they say nothing about the page. */
+        private val agentLines = setOf("Bad arguments.", "Tool is not available.", "It did not work.")
+        private val answered = Regex("The page (?:answered |could not be opened \\()(\\d{3})")
+
+        /** The reason a read failed, in words. The code's own message is shown when no status says more. */
+        fun failureLine(status: Int, detail: String = ""): String {
+            val code = if (status > 0) status else answered.find(detail)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val said = ownWords(detail)
+            return when {
+                code == 401 || code == 403 -> "Could not read this page. It needs a sign-in."
+                code == 404 || code == 410 -> "Could not read this page. The address was not found."
+                code == 429 || code == 503 -> "Could not read this page. The site turned the phone away."
+                code in 500..599 -> "Could not read this page. The site had a fault."
+                detail.contains("sign in", ignoreCase = true) || detail.contains("sign-in", ignoreCase = true) ->
+                    "Could not read this page. It needs a sign-in."
+                said.isNotEmpty() -> "Could not read this page. $said"
+                else -> "Could not read this page."
+            }
+        }
+
+        /** One plain sentence of the app's own message, without the error mark or the hint meant for the model. */
+        private fun ownWords(detail: String): String {
+            val line = detail.trim().removePrefix("Error:").trim().substringBefore(app.caboose.agent.WebPages.BROWSER).trim()
+            if (line.isEmpty() || answered.containsMatchIn(line) || line.length > 140 || '\n' in line) return ""
+            // A sentence of the app's own, not a bare code or word.
+            if (!line.first().isUpperCase() || ' ' !in line || line.any { it == '{' || it == '<' }) return ""
+            if (line.startsWith("HTTP ", ignoreCase = true) || line in agentLines) return ""
+            return if (line.endsWith('.')) line else "$line."
         }
 
         fun done(page: Web.Page, readBy: String = "", privateTask: Boolean = false): ReadPageCard = ReadPageCard(
@@ -185,76 +209,49 @@ data class ReadPageCard(
             return card?.takeIf { it.host.isNotBlank() }
         }
 
-        /** Cards to show under an answer or live turn; empty when the full browser took over. */
-        fun fromSteps(
-            steps: List<ToolStep>,
-            browserActive: Boolean = false,
-            hasAnswer: Boolean = false,
-            finished: Boolean = true,
-        ): List<ReadCardItem> {
-            val usedBrowser = steps.any {
-                it.status == "done" && (
-                    isBrowserDriveTool(it.name) ||
-                        (isOpenTool(it.name) && it.readPage == null && !it.result.startsWith(QuietRead.READ))
-                    )
+        private fun usedBrowser(steps: List<ToolStep>): Boolean = steps.any {
+            it.status == "done" && (
+                isBrowserDriveTool(it.name) ||
+                    (isOpenTool(it.name) && it.readPage == null && !it.result.startsWith(QuietRead.READ))
+                )
+        }
+
+        /** The last outcome of each address read in the turn, in the order they were read; empty when the full browser took over. */
+        private fun outcomes(steps: List<ToolStep>): List<ReadPageCard> {
+            if (usedBrowser(steps)) return emptyList()
+            val byUrl = LinkedHashMap<String, ReadPageCard>()
+            fun put(card: ReadPageCard) {
+                byUrl.remove(card.url)
+                byUrl[card.url] = card
             }
-            if (usedBrowser) return emptyList()
-            val byUrl = LinkedHashMap<String, ReadCardItem>()
             for (step in steps) {
                 if (!isReadTool(step.name)) continue
                 when (step.status) {
-                    "running", "waiting" -> {
-                        if (isOpenTool(step.name) && browserActive) continue
-                        val (url, priv) = parseArgs(step) ?: continue
-                        val host = hostOf(url).ifBlank { continue }
-                        byUrl.remove(url)
-                        byUrl[url] = ReadCardItem.Reading(url, host, priv)
-                    }
                     "done" -> {
                         val card = step.readPage ?: if (isOpenTool(step.name) && step.result.startsWith(QuietRead.READ)) legacyReadCard(step) else null
-                        if (card != null && card.host.isNotBlank()) {
-                            byUrl.remove(card.url)
-                            byUrl[card.url] = ReadCardItem.Ready(card)
-                        }
+                        if (card != null && card.host.isNotBlank()) put(card)
                     }
-                    "failed" -> {
-                        val card = failedCard(step)
-                        if (card != null) {
-                            byUrl.remove(card.url)
-                            byUrl[card.url] = ReadCardItem.Ready(card)
-                        }
-                    }
+                    "failed" -> failedCard(step)?.let(::put)
                 }
             }
-            val quietFailures = !finished || (hasAnswer && hasRecovery(steps))
-            val items = if (quietFailures) {
-                byUrl.values.filterNot { (it as? ReadCardItem.Ready)?.card?.failed == true }
-            } else {
-                byUrl.values.toList()
-            }
-            return items.take(3)
+            return byUrl.values.toList()
         }
 
-        fun shownUrls(
-            steps: List<ToolStep>,
-            browserActive: Boolean = false,
-            hasAnswer: Boolean = false,
-            finished: Boolean = true,
-        ): Set<String> =
-            fromSteps(steps, browserActive, hasAnswer, finished).mapNotNull { (it as? ReadCardItem.Ready)?.card?.url }.toSet()
-    }
-}
+        /** Pages read for the answer, in read order. They join the source line under the answer, never a card. */
+        fun sources(steps: List<ToolStep>): List<ReadPageCard> = outcomes(steps).filterNot { it.failed }
 
-sealed interface ReadCardItem {
-    val url: String
-    val host: String
-    val privateTask: Boolean
+        /**
+         * Cards under an answer: only a failed read the person is left with. While the turn runs, or once an answer
+         * came after another read or search worked, the failure stays quiet in the step list.
+         */
+        fun fromSteps(steps: List<ToolStep>, hasAnswer: Boolean = false, finished: Boolean = true): List<ReadPageCard> {
+            if (!finished || (hasAnswer && hasRecovery(steps))) return emptyList()
+            return outcomes(steps).filter { it.failed }.take(3)
+        }
 
-    data class Reading(override val url: String, override val host: String, override val privateTask: Boolean) : ReadCardItem
-    data class Ready(val card: ReadPageCard) : ReadCardItem {
-        override val url: String get() = card.url
-        override val host: String get() = card.host
-        override val privateTask: Boolean get() = card.privateTask
+        /** Addresses already offered by the source line or a card, so the answer's page buttons skip them. */
+        fun shownUrls(steps: List<ToolStep>, hasAnswer: Boolean = false, finished: Boolean = true): Set<String> =
+            (sources(steps) + fromSteps(steps, hasAnswer, finished)).map { it.url }.toSet()
     }
 }
 
@@ -271,7 +268,7 @@ object ReadCardActions {
         runCatching { BrowserUrl.check(card.url).toString() }.getOrNull()
 }
 
-/** Compact one-shot read cards shown in the chat thread for quiet reads when the full browser panel was not opened. */
+/** The card of a failed read the person is left with, with its reason. A page that was read joins the source line instead. */
 @Composable
 fun ReadCards(
     steps: List<ToolStep>,
@@ -281,17 +278,59 @@ fun ReadCards(
     hasAnswer: Boolean = false,
     finished: Boolean = true,
 ) {
-    val modes by remember { Browser.modes }.collectAsState(emptyList())
-    val browserActive = !chat.isNullOrBlank() && modes.any { it.first.chat == chat }
-    val items = remember(steps, browserActive, hasAnswer, finished) { ReadPageCard.fromSteps(steps, browserActive, hasAnswer, finished) }
-    if (items.isEmpty()) return
+    val cards = remember(steps, hasAnswer, finished) { ReadPageCard.fromSteps(steps, hasAnswer, finished) }
+    if (cards.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items.forEach { item ->
-            when (item) {
-                is ReadCardItem.Reading -> ReadingCard(item)
-                is ReadCardItem.Ready -> ReadyReadCard(item.card, chat, temporary)
-            }
+        cards.forEach { FailedReadCard(it, chat, temporary) }
+    }
+}
+
+/**
+ * One row of the sources under an answer: a page read for it or a search result. Tap opens it in Caboose's browser with the
+ * person driving; hold gives Open in browser and Copy link, which a screen reader gets as actions. An address that cannot
+ * be opened is plain text.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SourceRow(url: String, title: String, line: String, privateTask: Boolean, chat: String?, temporary: Boolean) {
+    val ctx = LocalContext.current
+    val clip = LocalClipboardManager.current
+    val big = bigText()
+    val decision = remember(url) { ReadCardActions.openDecision(url) }
+    val copyTarget = remember(url) { runCatching { BrowserUrl.check(url).toString() }.getOrNull() }
+    var menu by remember { mutableStateOf(false) }
+    var confirmUrl by remember { mutableStateOf<String?>(null) }
+    fun open() {
+        when (decision) {
+            ReadCardActions.OpenDecision.Direct -> Browser.openForUser(ctx, chat.orEmpty(), url, privateTask || temporary)
+            ReadCardActions.OpenDecision.Confirm -> confirmUrl = url
+            ReadCardActions.OpenDecision.Invalid -> {}
         }
+    }
+    fun copy() { copyTarget?.let { clip.setText(AnnotatedString(it)) } }
+    val words: @Composable () -> Unit = {
+        Text(title, style = T.small.copy(fontWeight = FontWeight.Bold), color = C.accentText, maxLines = if (big) 3 else 2, overflow = TextOverflow.Ellipsis)
+        Text(line, style = T.small, color = C.text3)
+    }
+    if (decision == ReadCardActions.OpenDecision.Invalid) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) { words() }
+        return
+    }
+    Box {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(CardShape)
+                .combinedClickable(role = Role.Button, onLongClickLabel = "Open in browser or copy the link", onLongClick = { menu = true }, onClick = ::open)
+                .semantics { if (copyTarget != null) customActions = listOf(CustomAccessibilityAction("Copy link") { copy(); true }) }
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.Center,
+        ) { words() }
+        DropdownMenu(menu, { menu = false }, shape = CardShape, containerColor = C.surface, tonalElevation = 0.dp, shadowElevation = 0.dp, border = BorderStroke(2.dp, C.edge)) {
+            DropdownMenuItem(text = { Text("Open in browser", style = T.body, color = C.text) }, onClick = { menu = false; open() })
+            if (copyTarget != null) DropdownMenuItem(text = { Text("Copy link", style = T.body, color = C.text) }, onClick = { menu = false; copy() })
+        }
+    }
+    confirmUrl?.let { target ->
+        OpenReadDialog(ReadPageCard(url, ReadPageCard.hostOf(url), privateTask = privateTask), target, chat, temporary) { confirmUrl = null }
     }
 }
 
@@ -352,7 +391,7 @@ private fun StepLinkAction(text: String, spoken: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun OpenReadDialog(card: ReadPageCard, target: String, chat: String?, temporary: Boolean, onDismiss: () -> Unit) {
+internal fun OpenReadDialog(card: ReadPageCard, target: String, chat: String?, temporary: Boolean, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -370,25 +409,7 @@ private fun OpenReadDialog(card: ReadPageCard, target: String, chat: String?, te
 }
 
 @Composable
-private fun ReadingCard(item: ReadCardItem.Reading) {
-    val big = bigText()
-    Panel(border = C.amber) {
-        Column(
-            Modifier.padding(14.dp).semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = "Reading ${item.host}" + if (item.privateTask) ", private" else ""
-            },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            ReadHeader(lamp = C.amber, pulse = true, tag = "READING", privateTask = item.privateTask, big = big)
-            Text(item.host, style = T.mono, color = C.text2, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
-            Text("Reading the page.", style = T.small, color = C.text2)
-        }
-    }
-}
-
-@Composable
-private fun ReadyReadCard(card: ReadPageCard, chat: String?, temporary: Boolean) {
+private fun FailedReadCard(card: ReadPageCard, chat: String?, temporary: Boolean) {
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
     val big = bigText()
@@ -400,38 +421,23 @@ private fun ReadyReadCard(card: ReadPageCard, chat: String?, temporary: Boolean)
             copied = false
         }
     }
-    val lamp = if (card.failed) C.accent else C.green
-    val tag = if (card.failed) "FAILED" else "DONE"
-    val border = if (card.failed) C.accent else C.line
-    val wordLine = remember(card.words, card.readBy) {
-        val count = if (card.words > 0) "Read ${NumberFormat.getIntegerInstance(Locale.US).format(card.words)} word${if (card.words == 1) "" else "s"}." else ""
-        listOf(count, card.readBy.takeIf { it.isNotBlank() }?.let { "$it." }.orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
-    }
-    Panel(border = border) {
+    Panel(border = C.accent) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
                 Modifier.clearAndSetSemantics {
                     contentDescription = buildString {
-                        append("Read a page, ")
-                        append(tag.lowercase())
+                        append("Read a page, failed")
                         if (card.privateTask) append(", private")
-                        if (card.title.isNotBlank()) append(". ${card.title}")
                         append(". ${card.host}")
                     }
                 },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                ReadHeader(lamp = lamp, pulse = false, tag = tag, privateTask = card.privateTask, big = big)
-                if (card.title.isNotBlank()) Text(card.title, style = T.bold, color = C.text, maxLines = if (big) 3 else 2, overflow = TextOverflow.Ellipsis)
+                ReadHeader(lamp = C.accent, tag = "FAILED", privateTask = card.privateTask, big = big)
                 Text(card.host, style = T.mono, color = C.text2, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
             Rule()
-            if (card.failed) {
-                Text(card.reason.ifBlank { "Could not read this page." }, style = T.small, color = C.text)
-            } else {
-                if (wordLine.isNotBlank()) Text(wordLine, style = T.small, color = C.text2)
-                if (card.excerpt.isNotBlank()) Text(card.excerpt, style = T.small, color = C.text, maxLines = if (big) 5 else 3, overflow = TextOverflow.Ellipsis)
-            }
+            Text(card.reason.ifBlank { "Could not read this page." }, style = T.small, color = C.text)
             Rule()
             val openDecision = remember(card.url) { ReadCardActions.openDecision(card.url) }
             val copyTarget = remember(card) { ReadCardActions.copyUrl(card) }
@@ -466,11 +472,11 @@ private fun ReadyReadCard(card: ReadPageCard, chat: String?, temporary: Boolean)
 }
 
 @Composable
-private fun ReadHeader(lamp: androidx.compose.ui.graphics.Color, pulse: Boolean, tag: String, privateTask: Boolean, big: Boolean) {
+private fun ReadHeader(lamp: androidx.compose.ui.graphics.Color, tag: String, privateTask: Boolean, big: Boolean) {
     if (big) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Lamp(lamp, pulse = pulse)
+                Lamp(lamp)
                 Stencil("READ A PAGE", color = C.text)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -480,7 +486,7 @@ private fun ReadHeader(lamp: androidx.compose.ui.graphics.Color, pulse: Boolean,
         }
     } else {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lamp(lamp, pulse = pulse)
+            Lamp(lamp)
             Stencil("READ A PAGE", color = C.text)
             if (privateTask) Stencil("PRIVATE", color = C.text2)
             Spacer(Modifier.weight(1f))

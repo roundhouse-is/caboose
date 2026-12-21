@@ -5,6 +5,7 @@ import app.caboose.MockWebServer
 import app.caboose.agent.Builtins
 import app.caboose.agent.Caps
 import app.caboose.agent.KeepRules
+import app.caboose.agent.SearchLine
 import app.caboose.agent.SearchProblem
 import app.caboose.agent.SearchSource
 import app.caboose.agent.ToolStep
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -268,23 +270,25 @@ class BrowserPrivateAndReadCardTest {
         assertTrue(card.words > 0)
         assertTrue(card.excerpt.lines().size <= 3)
 
-        val items = ReadPageCard.fromSteps(listOf(ToolStep("1", "browser.open", """{"url":"${at("/line-4/fares")}"}""", "done", QuietRead.READ + "...", readPage = card)))
-        val ready = items.single() as ReadCardItem.Ready
-        assertEquals(card, ready.card)
+        val steps = listOf(ToolStep("1", "browser.open", """{"url":"${at("/line-4/fares")}"}""", "done", QuietRead.READ + "...", readPage = card))
+        // A page that was read joins the source line, never a card.
+        assertEquals(listOf(card), ReadPageCard.sources(steps))
+        assertTrue(ReadPageCard.fromSteps(steps, hasAnswer = true).isEmpty())
     }
 
     @Test
-    fun readCardShowsReadingFailedAndHidesOnceBrowserIsUsed() {
+    fun onlyAFailedReadGetsACardAndNothingOnceBrowserIsUsed() {
         val url = "https://example.org/line-4/fares"
-        val reading = ReadPageCard.fromSteps(listOf(ToolStep("1", "browser.open", """{"url":"$url","private":true}""", "running")))
-        assertTrue(reading.single() is ReadCardItem.Reading)
-        assertTrue((reading.single() as ReadCardItem.Reading).privateTask)
+        // A page being read shows in the steps only.
+        val reading = listOf(ToolStep("1", "browser.open", """{"url":"$url","private":true}""", "running"))
+        assertTrue(ReadPageCard.fromSteps(reading, finished = false).isEmpty())
+        assertTrue(ReadPageCard.sources(reading).isEmpty())
 
         val failedCard = ReadPageCard.failed(url, status = 403, privateTask = true)
         assertTrue(failedCard.failed)
         assertEquals("Could not read this page. It needs a sign-in.", failedCard.reason)
         val failedItems = ReadPageCard.fromSteps(listOf(ToolStep("1", "web.fetch", """{"url":"$url"}""", "failed", readPage = failedCard)))
-        assertEquals("Could not read this page. It needs a sign-in.", (failedItems.single() as ReadCardItem.Ready).card.reason)
+        assertEquals("Could not read this page. It needs a sign-in.", failedItems.single().reason)
 
         val doneCard = ReadPageCard.done(Web.Page(url, "Fares", "Day pass 9.50.", emptyList(), false))
         val afterBrowser = ReadPageCard.fromSteps(
@@ -294,6 +298,7 @@ class BrowserPrivateAndReadCardTest {
             ),
         )
         assertTrue(afterBrowser.isEmpty())
+        assertTrue(ReadPageCard.sources(listOf(ToolStep("1", "browser.open", """{"url":"$url"}""", "done", QuietRead.READ + "...", readPage = doneCard), ToolStep("2", "browser.read", "{}", "done", "Page"))).isEmpty())
     }
 
     @Test
@@ -385,16 +390,14 @@ class BrowserPrivateAndReadCardTest {
                     readPage = card,
                 )
             }
-            val got = ReadPageCard.fromSteps(steps, hasAnswer = hasAnswer, finished = finished)
-                .map { item ->
-                    val ready = item as ReadCardItem.Ready
-                    ready.card.url to ready.card.failed
-                }
+            val got = ReadPageCard.fromSteps(steps, hasAnswer = hasAnswer, finished = finished).map { it.url to it.failed }
             val want = c.getValue("expected").jsonArray.map { el ->
                 val o = el.jsonObject
                 o.getValue("url").jsonPrimitive.content to o.getValue("failed").jsonPrimitive.boolean
             }
             assertEquals("cards mismatch for $id", want, got)
+            val wantReads = c.getValue("reads").jsonArray.map { it.jsonPrimitive.content }
+            assertEquals("source line reads mismatch for $id", wantReads, ReadPageCard.sources(steps).map { it.url })
 
             val wantFailed = c["failedSteps"]?.jsonArray
             if (wantFailed != null) {
@@ -424,5 +427,34 @@ class BrowserPrivateAndReadCardTest {
         )
         assertTrue(ReadPageCard.fromSteps(snakeSteps, hasAnswer = true, finished = true).isEmpty())
         assertEquals("noodle-zone.example", ReadPageCard.failedCard(snakeSteps[1])?.host)
+    }
+
+    @Test
+    fun sourceLineWordsFollowSharedVectors() {
+        val root = Json.parseToJsonElement(javaClass.getResource("/read-cards.json")!!.readText()).jsonObject
+        val lines = root.getValue("lines").jsonArray.map { it.jsonObject }
+        assertTrue(lines.size >= 10)
+        for (c in lines) {
+            val id = c.getValue("id").jsonPrimitive.content
+            val services = c["services"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+            val results = c["results"]?.jsonPrimitive?.intOrNull ?: 0
+            val sources = (0 until results).map { i -> SearchSource("Result $i", "https://found.example/$i", "2026-12-0${i % 9 + 1}", services[i % services.size]) }
+            val note = c["note"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val reads = c.getValue("reads").jsonArray.map { it.jsonPrimitive.content }
+            val readNote = c["readNote"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            assertEquals("text for $id", c.getValue("text").jsonPrimitive.content, SearchLine.text(sources, note, reads, readNote))
+            assertEquals("spoken for $id", c.getValue("spoken").jsonPrimitive.content, SearchLine.spoken(sources, note, reads, readNote))
+        }
+    }
+
+    @Test
+    fun aFailedReadSaysWhyFollowingSharedVectors() {
+        val root = Json.parseToJsonElement(javaClass.getResource("/read-cards.json")!!.readText()).jsonObject
+        for (el in root.getValue("reasons").jsonArray) {
+            val o = el.jsonObject
+            val status = o.getValue("status").jsonPrimitive.int
+            val detail = o.getValue("detail").jsonPrimitive.content
+            assertEquals("reason for $status '$detail'", o.getValue("reason").jsonPrimitive.content, ReadPageCard.failureLine(status, detail))
+        }
     }
 }
