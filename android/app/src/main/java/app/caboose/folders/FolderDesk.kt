@@ -210,7 +210,11 @@ object FolderDesk {
     /** Updates the one status line for Your bills from its turned-on mailboxes and cursors. Never shows an email address. */
     suspend fun syncBillsReadStatus(ctx: Context, id: Long) {
         val appCtx = ctx.applicationContext
-        val f = dao(appCtx).one(id)?.takeIf { it.kind == Folder.BILLS && it.state == Folder.KEPT } ?: run {
+        val f = dao(appCtx).one(id) ?: run {
+            FolderReadStatus.clear(id); return
+        }
+        if (f.kind != Folder.BILLS) return
+        if (f.state != Folder.KEPT) {
             FolderReadStatus.clear(id); return
         }
         val mails = dao(appCtx).mailsOnce(id)
@@ -380,7 +384,7 @@ object FolderDesk {
                     if (lost != null) throw lost
                     w.read(id) { done, of -> said(FolderBusy(done, of)) }
                     FolderFiling.soon(app)
-                    syncBillsReadStatus(app, id)
+                    if (dao(app).one(id)?.kind == Folder.BILLS) syncBillsReadStatus(app, id)
                     said(if (fault.isEmpty()) null else FolderBusy(fault = fault, mail = true))
                 }
                 catch (e: CancellationException) { said(null); throw e }

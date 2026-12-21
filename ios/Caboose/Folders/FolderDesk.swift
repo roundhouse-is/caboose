@@ -211,7 +211,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
 
     /// Updates the one status line for Your bills from its turned-on mailboxes and cursors. Never shows an email address.
     @MainActor func syncBillsReadStatus(_ id: UUID) {
-        guard let f = app.store.folder(id), f.isBills, f.state == .kept else {
+        guard let f = app.store.folder(id) else {
+            FolderReadStatus.shared.clear(id); return
+        }
+        guard f.isBills else { return }
+        guard f.state == .kept else {
             FolderReadStatus.shared.clear(id); return
         }
         let boxes = f.boxIds
@@ -430,7 +434,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
             if let away { throw away }
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
-            syncBillsReadStatus(id)
+            if app.store.folder(id)?.isBills == true { syncBillsReadStatus(id) }
         } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }
         stay.end(done: left == nil)
         busy[id] = left

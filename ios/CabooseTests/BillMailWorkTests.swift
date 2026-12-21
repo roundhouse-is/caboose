@@ -194,4 +194,27 @@ import Testing
         #expect(res.serverError)
         #expect(res.matches.isEmpty)
     }
+
+    @Test func syncBillsReadStatusLeavesNonBillsStatusAlone() throws {
+        defer { FolderReadStatus.shared.clear() }
+        let store = try Store.temporary()
+        let app = AppModel(store: store)
+        let shopping = Folder(name: "Your shopping", at: now)
+        store.context.insert(shopping)
+        let bills = Folder(name: "Your bills", at: now)
+        bills.kindName = Folder.bills
+        bills.state = .closed
+        store.context.insert(bills)
+        try store.context.save()
+
+        let expected = ReadStatus(state: .someFailing, cause: .slow, name: "Gmail", time: "18:40", others: "Posteo is read.")
+        FolderReadStatus.shared.set(shopping.id, expected)
+        FolderReadStatus.shared.set(bills.id, ReadStatus(state: .allWell, time: "18:42"))
+
+        app.folders.syncBillsReadStatus(shopping.id)
+        #expect(FolderReadStatus.shared.one(shopping.id) == expected)
+
+        app.folders.syncBillsReadStatus(bills.id)
+        #expect(FolderReadStatus.shared.one(bills.id) == nil)
+    }
 }

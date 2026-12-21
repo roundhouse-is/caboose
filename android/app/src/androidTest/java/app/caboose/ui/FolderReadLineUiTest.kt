@@ -15,9 +15,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.ReadCause
 import app.caboose.folders.ReadState
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -64,5 +70,27 @@ class FolderReadLineUiTest {
         val root = rule.onRoot().fetchSemanticsNode()
         assertTrue("the button stands under the words", button.boundsInRoot.top >= line.boundsInRoot.bottom - 1f)
         assertTrue("the button takes the width", button.boundsInRoot.width >= root.boundsInRoot.width * 0.7f)
+    }
+
+    @Test fun syncBillsReadStatusLeavesNonBillsStatusAlone() = runBlocking {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = FolderDesk.dao(ctx)
+        dao.clear()
+        try {
+            val now = System.currentTimeMillis()
+            val shopping = dao.insert(Folder(name = "Your shopping", state = Folder.KEPT, createdAt = now, checkedAt = now))
+            val bills = dao.insert(Folder(name = "Your bills", kind = Folder.BILLS, state = Folder.CLOSED, createdAt = now, checkedAt = now))
+            val expected = ReadStatus(ReadState.SOME_FAILING, ReadCause.SLOW, name = "Gmail", time = "18:40", others = "Posteo is read.")
+            FolderReadStatus.set(shopping, expected)
+            FolderReadStatus.set(bills, ReadStatus(ReadState.ALL_WELL, time = "18:42"))
+
+            FolderDesk.syncBillsReadStatus(ctx, shopping)
+            assertEquals(expected, FolderReadStatus.one(shopping))
+
+            FolderDesk.syncBillsReadStatus(ctx, bills)
+            assertNull(FolderReadStatus.one(bills))
+        } finally {
+            dao.clear()
+        }
     }
 }
