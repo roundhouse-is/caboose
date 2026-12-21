@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caboose proposal: trip numbers grouped by booking</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ea;--fg:#141412;--mute:#57574e;--line:#dedacb;--acc:#b82914;--card:#fffbf2}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--fg:#f6f3ea;--mute:#d6d3c4;--line:#36362f;--acc:#ff6a54;--card:#1c1c19}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:28px;line-height:1.15;margin:0 0 6px}h2{font-size:21px;margin:34px 0 8px;border-top:2px solid var(--fg);padding-top:12px}
+p,li{max-width:72ch}.mute{color:var(--mute)}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:15px}th,td{border-top:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:700}
+.rec{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 16px}
+figure{margin:14px 0;overflow-x:auto}figure img{max-width:none;height:560px;display:block;border-radius:8px}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+code{font-family:ui-monospace,monospace;font-size:.92em}
+</style></head><body><main>
+<h1>Trip numbers, grouped by booking, the needed ones first</h1>
+<p class="mute">Caboose design proposal, both phones. Not built, not published. Mon 21 Dec 2026. Kornmark, Velmora, Railco, Kestrel Cars, Pension Lind, the travellers and every number here are invented.</p>
+
+<h2>The problem</h2>
+<p>The owner, 21 Dec 2026: "Booking number here is ambiguous as it seems to combine train and rental without any group label or chips." And: "we should prioritise what are relevant numbers and what are not. Less relevant ones can be behind a more option." Today a trip folder's <b>Numbers and people</b> is one flat card, a row per entry: label, value, "Tap to copy" and a menu. Three rows say "Booking number" with no word of which booking. "Driver ID 1404 2271 / 1404 2271" and "Car rental company Kestrel Cars / Kestrel Cars" repeat the value in the label (the label falls back to the model's <code>words</code>, <code>FolderWords.label</code>). A coach and a seat show as two order numbers, a company and an amount show as numbers, and every row says "Tap to copy". Frame 0 below redraws it.</p>
+
+<div class="rec"><b>Recommendation.</b> On a trip page the part becomes <b>Numbers</b>: one group per booking, headed by what it is and when, with its source. Each group shows only the one to three numbers that matter now (the booking reference before the trip; seats, booking and the line to call on its day); the rest wait behind one <b>N more</b> row per group, which names what it holds. Each number is a tap to copy chip, as in answers, and the "Tap to copy" line goes. Phones are call rows. A company is the group's heading, an amount is not here, a seat is something to look for and is not a chip. Groups that are over fold into one last row. The booking rows in the days keep their booking chip; driver IDs, tickets and phones live in Numbers only.</div>
+
+<h2>Mockups</h2>
+<figure><img src="android-normal-light.png" alt="Android, normal text, light: today, before the trip folded, More opened, copied, travel day, held sheet"><figcaption>Android, normal text, light. Frame 0 is today.</figcaption></figure>
+<figure><img src="android-normal-dark.png" alt="Same, dark"><figcaption>Android, normal text, dark.</figcaption></figure>
+<figure><img src="iphone-normal-light.png" alt="The booking in the days, during the trip, iPhone folded, opened, copied, travel day, light"><figcaption>The booking in the days, a group that is over, and iPhone, normal text, light.</figcaption></figure>
+<figure><img src="iphone-normal-dark.png" alt="Same, dark"><figcaption>Same, dark.</figcaption></figure>
+<figure><img src="large-light.png" alt="Largest text, both phones, light"><figcaption>Largest text, both phones, light.</figcaption></figure>
+<figure><img src="large-dark.png" alt="Largest text, both phones, dark"><figcaption>Largest text, both phones, dark.</figcaption></figure>
+
+<h2>Decided on this page</h2>
+<table>
+<tr><th>Part</th><th>Decided</th></tr>
+<tr><td>Name and place</td><td>On a trip page the part is called <b>Numbers</b> and stays where it is: after the days, before Timeline. Other folders keep <b>Numbers and people</b> with one unnamed group, and get the row changes below.</td></tr>
+<tr><td>Group heading</td><td>The booking's own title, <code>Leg.title</code>: "Train IC 2417 to Kornmark", "Rental car, Kestrel Cars" (the rental lane's words), "Pension Lind". Under it one line: its days, then "from" the company the booking names (the rental lane's "Whose mail" rule). On its day: "Today 07:12". A menu on the heading holds Open the mail and Edit for the booking.</td></tr>
+<tr><td>Which group a number joins</td><td>In code: a number whose value is a booking's <code>Leg.booking</code> joins it. Else a number from a mail or paper with one booking joins that booking. A mail with several bookings: the reading gives the number's booking (see question 1). What joins none sits last under <b>Not tied to a booking</b>, each with its source.</td></tr>
+<tr><td>Row</td><td>Label left, value right; at the largest text label over value. The label is the plain kind: Booking, Ticket, Seats, Driver ID, Order, Case, Account, Branch, If delayed. A label is never the value again: when the words hold the value, the kind word is used.</td></tr>
+<tr><td>Copy</td><td>The value is a chip, the look of <a href="../../docs/design/tap-to-copy.md">Tap to copy</a>. A tap anywhere on the row copies; the chip turns green for 1.5 s; Android 13 and later shows its own note, iPhone "Copied 1210 5583" over the text box. A hold opens the tap to copy sheet (Copy, Search the web, Select text), then under a rule the folder's rows (Open the mail, Edit, Take it out). The per row menu dots and the "Tap to copy" line go.</td></tr>
+<tr><td>Phones</td><td>A call row: the number as plain bold, <b>Call</b> on the right, a tap on the row dials. The label says whose line: Branch, Hotel, If delayed, from the mail's words.</td></tr>
+<tr><td>Seats and coach</td><td>Read into the booking's riders (<code>Rider.seat</code>, the coach with it), shown as one row "Coach 27, seats 64 and 65" with the names in small print. Plain bold, no chip: it is to look for, not to type.</td></tr>
+<tr><td>Not a number</td><td>A company is the heading, never a row. An amount is money, never a number (the numbers lane drops it at reading). A "person" entry of a trip that is the booking's company is not drawn.</td></tr>
+<tr><td>Doubtful</td><td>A number marked Compare or New stays a plain value with "Check it" and its reason, no chip, as today; a tap opens its mail. The numbers lane's once per paper line stands above the part.</td></tr>
+<tr><td>Over</td><td>A booking whose last day is past folds into one last row, "1 booking that is over". Opened, its groups read as before.</td></tr>
+<tr><td>In the days</td><td>The booking row keeps "Booking" with its chip (today it is small text plus a Copy booking number menu row, which goes). Nothing else from Numbers is repeated there.</td></tr>
+</table>
+
+<h2>Which numbers show, and who decides</h2>
+<p>Each group shows at most three rows; the rest are behind <b>N more</b>, which names the kinds it holds ("2 more driver ID, branch phone"). One tap opens them in place; <b>Fewer</b> folds them. The choice is a fixed table on the number's kind, the booking's kind and the day, in code. No word list reads labels: the kind comes from the reading's <code>label</code>, which the numbers lane already limits to a closed set.</p>
+<table>
+<tr><th>Booking</th><th>Before its day</th><th>On its day</th><th>Behind More</th></tr>
+<tr><td>Train, bus, boat, flight</td><td>Booking</td><td>Seats, Booking, If delayed (its phone)</td><td>Ticket, other phones, the rest</td></tr>
+<tr><td>Rental car</td><td>Booking</td><td>Booking, Branch phone (pick up and return days)</td><td>Driver ID, the rest</td></tr>
+<tr><td>Stay</td><td>Booking</td><td>Booking, Hotel phone (arrival day)</td><td>The rest</td></tr>
+<tr><td>Not tied to a booking</td><td colspan="3">All shown; there are few, and each needs a look.</td></tr>
+</table>
+<p>The reading's <code>other</code> label is the one place code knows nothing. There the decision model gets one question per number, once at reading, with the booking and the number's sentence: "Will the traveller need this number to show, type or call on the day of this booking?" At 0.6 or more it is shown on the day; else it is behind More. With no answer it is behind More: nothing is lost, it is one tap away.</p>
+
+<h2>Words</h2>
+<p>Part: <b>Numbers</b>. Rows: Booking, Ticket, Seats, Driver ID, Branch, Hotel, If delayed, Order, Case, Account. Group lines: "Fri 8 Jan · from Railco", "Today 07:12 · from Railco". More: "2 more driver ID, branch phone", <b>Fewer</b>. Last group: <b>Not tied to a booking</b>. Over: "1 booking that is over". Copy note (iPhone, Android 12 and earlier): "Copied 1210 5583". Screen readers: "Booking, rental car Kestrel Cars, 1210 5583, copies"; the row's actions "Copy 1210 5583" and "More for 1210 5583".</p>
+
+<h2>What goes</h2>
+<ul><li>"Tap to copy" and "Tap to call" under every row, on both phones.</li><li>The menu dots on every number row (the hold sheet and the screen reader actions carry them; one menu per group heading).</li><li>Labels that repeat the value; company and amount rows.</li><li>The <b>Copy booking number</b> menu row on a booking in the days (its chip copies).</li></ul>
+
+<h2>Fits the two lanes in flight</h2>
+<p><b>fix/numbers-from-terms</b> decides which numbers are kept and their closed label set, drops amounts, and adds the once per paper line. This design draws what it keeps and needs nothing more from it. <b>feat/trip-rental-branch</b> keeps a rental as a <code>plan</code> of type <code>car</code> with company and branch; the group heading uses its company and its "from" rule, and the branch phone (<code>Spot.phone</code>) is the Branch call row. Build after both land.</p>
+
+<h2>Open questions</h2>
+<ol>
+<li><b>A mail with several bookings.</b> Recommended: the reading gives each number the booking number or line it belongs to (<code>for</code>), checked in code against that mail's bookings; without a match it goes under Not tied to a booking. Alternative: one decision model choice per number over the mail's bookings.</li>
+<li><b>Name of the part on a trip.</b> Recommended: <b>Numbers</b>, since phones are rows too and the heading names the booking. Alternative: <b>Bookings</b>.</li>
+<li><b>Other folders.</b> Recommended: they take the row changes now (chip, kind labels, no company or amount rows, More after three) as one unnamed group; grouping by matter waits for a folder that has several.</li>
+</ol>
+
+<h2>Build, one slice</h2>
+<p>From <code>origin/main</code> after both lanes land, one worker per phone. Shared cases first, seen failing: <code>trip-numbers.json</code> with the invented trip of this page (which group each number joins, the label of each row, what shows before the day, on the day and after, the <code>other</code> question's answers and its no answer case). Then on both phones: a pure <code>TripNumbers</code> (groups, labels, shown and more, by day) beside <code>FolderTrip</code>; the <b>Numbers</b> part drawn from it in <code>FolderPage.kt</code> and <code>FolderPage.swift</code>; the row as a chip with the tap to copy sheet (reusing the chat chip and sheet); the <code>for</code> field in the reading and the one decision model question at reading. Shots of every frame here on both phones, light and dark, normal and largest; the UX review; <code>docs/design/trip-folder.md</code>, <code>docs/usage/folders.md</code> and <code>docs/architecture/folders.md</code> updated.</p>
+</main></body></html>

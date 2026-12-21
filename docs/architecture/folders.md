@@ -270,6 +270,17 @@ Each part says where it comes from ("From the rental's mail of 2 Dec", "From the
 
 `PlanCheck` wants the start day and time, the number, the name and the places in the mail, each read like a [date of any entry](#entries-are-the-truth). In a table the day may stand above the line. The phone reads a PDF page from the boxes of its text, or asks where each line stands, so the cells of one table row stay on one line. A leg starts at the departure (ab, dep, departs) of its first stop and ends at the arrival (an, arr, arrives) of its last; a time from another row is never paired with a station. When a row cannot tell departure from arrival, the time is left out and the booking waits as **Compare**. A booking that fails is marked **Compare** and is not on the trip. A terminal, gate, address, seat or booking number that does not stand there is left out, and the rest stays. An offer is not a booking.
 
+### Numbers by booking
+
+The reading gives a number in a mail with more than one booking a `for`: the booking number, or the flight or train number, of the booking it belongs to, copied from the mail. It is kept in the `plan` of the number entry as `NumberFor` JSON (`{"for": "...", "day": true}`), the same on both phones. `TripNumbers.of` joins each number of a trip to a booking, the first rule that fits:
+
+1. The value is the booking number of a booking.
+2. Its mail holds one booking only.
+3. `for` names a booking number or the flight or train number of a booking of its mail (`TripNumbers.joins`).
+4. Else it goes under **Not tied to a booking**.
+
+A person who is the booking's company or the sender of its mail, and an amount, is no row. The rows shown by the day are a fixed table in code ([Numbers by booking](../design/trip-folder.md#numbers-by-booking)); at most three show (`TripNumbers.MOST`), and the rest are named in one **N more** row. A number of the label `other` tied to a booking is the only one the decision model is asked about, once at reading (`TripNumbers.asked`, question `TripNumbers.NEED`, the booking, the number and its sentence as data): at 0.6 or more `day` is set and it shows on the first day of its booking; without an answer it waits behind **N more**. Outside a trip `TripNumbers.plain` makes the same rows as one group. The cases are `trip-numbers.json`, read by `TripNumbersTest` and `TripNumbersTests`.
+
 ### Times
 
 Times are kept as the place shows them. The zone comes from the data when it has one, else from `Zones`: a table of airports, and of countries with one zone. A hotel takes the zone of the town in its address when the trip lands there. All else is "local time". For the order of such times the zone of the last known place is used, and nowhere else. An offset in the data that does not agree with the airport makes the start doubtful when the words do not settle it. A time that does not exist on the day the clocks change is doubtful too.

@@ -54,7 +54,7 @@ The page is written in your language, whatever language the mails are in: the on
 | **No news since** | Nothing came in the time there is for an answer. See [A mail that asks for news](#a-mail-that-asks-for-news) |
 | **Since you last looked** | What new mails brought, with what it replaced struck through. Each row says where it came from and when, as in "Mail of 16 December"; the day it is about stands below. A step struck through is the same step told before, in other words. Told in the same words, nothing is struck through |
 | **Mail checked** | When all your mailboxes were last searched for this folder. **Look now** does it at once |
-| **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already. Tap one to copy it, or to call |
+| **Numbers and people** | Phone numbers, names and the numbers that are not in **Where it stands** already, each with its kind, such as **Case** or **Parcel**. Tap one to copy it, or to call; touch and hold it for more. Three show, and a row such as "2 more assessor, parcel" opens the rest. A company and an amount are not listed here |
 | **Timeline** | What happened, the newest first. Tap an entry to see its mail at that sentence. Something that changed shows what holds now |
 | **Papers** | The PDF files, pictures and passes of this matter, each once, see [Papers](#papers) |
 | **Add** | At the top of an open folder, and on each day of a trip: add a mail, a photo or file, an event or appointment, a place, an expense or a note |
@@ -155,10 +155,11 @@ Say "Keep track of my Lisbon trip". When the mails hold at least two bookings wi
 | **Less time between two parts** | A change left you less time for the next flight or train. Both times are there, and you judge |
 | **Expenses** | Typed or read from receipts, with per-currency and per-day totals and **Share for an expense claim**, see [Expenses](#expenses) |
 | **Papers** | The tickets and passes from the mails, see [Papers](#papers) |
+| **Numbers** | The numbers of each booking under its title, such as "Rental car, Kestrel Cars": the booking number before the trip; on its day the seats, the booking number and the phone to call. The rest of a booking waits behind a row such as "2 more driver ID, branch phone". Numbers of a mail that belong to none of its bookings are under **Not tied to a booking**, and bookings that are over fold into one last row |
 
 Times are those of the place, such as "Lisbon time". When neither the mail nor the place says which, it says "local time", and nothing is converted. A time that changed stands beside the old one, which is struck through. A cancelled part stays, marked as cancelled. On a rail or flight table, the departure of the first stop is the start and the arrival of the last stop is the end; if a row does not make that clear, the time is left out and the booking waits as **Compare**.
 
-Below a booking are its tickets, **Map**, **Open the mail** (or **Open the paper**) and **Call**. The menu beside it has:
+Below a booking are its booking number, which a tap copies, its tickets, **Map**, **Open the mail** (or **Open the paper**) and **Call**. A tap on a number in **Numbers** copies it, or calls a phone; touch and hold it to search the web, select the text, open its mail, edit it or take it out. The menu beside it has:
 
 - **Open its mail** (or **Open its paper**)
 - **Add to your calendar**, which shows what goes in and asks once. The menu at the top does it for the whole trip

@@ -25,6 +25,33 @@ The owner, 20 Dec 2026, on the review page:
 
 Every person, town, firm, number and date on this page and in the mock is invented. The mock is a single page with the three concepts, light and dark and the largest text. It is kept with the review, not in the tree, until the owner has read it.
 
+## Numbers by booking
+
+The owner, 21 Dec 2026, on the proposal page (mockups in `design/trip-numbers/`), took the recommended answers:
+
+| Point | Decision |
+|---|---|
+| A mail with several bookings | The reading gives each number the booking it belongs to (`for`: the booking number, or the flight or train number), checked in code against the bookings of that mail. A number with no match goes under **Not tied to a booking** |
+| The name | On a trip the part is **Numbers** |
+| Other folders | They take the row changes now: the chip, the kind labels, no company or amount rows, and **N more** after three rows, as one group without a heading |
+
+On a trip page **Numbers** has one group per booking, headed by the booking's title ("Train IC 2417 to Kornmark", "Rental car, Kestrel Cars", "Pension Lind") and one line: its days and "from" the company, or "Today 07:12" on its day. The heading's menu has **Open the mail** and **Edit**. A group shows at most three rows; the rest wait behind one row "2 more driver ID, branch phone", which opens to **Fewer**. Groups whose last day has passed, or that were cancelled, fold into one last row "1 booking that is over". **Not tied to a booking** comes last.
+
+Which rows show is a fixed table in code, by the day of the booking:
+
+| When | Shown |
+|---|---|
+| Before its day | The booking number |
+| On its day, a flight or train | Seats, the booking number, the first phone |
+| On the day a rental car is picked up or given back | The booking number, the branch phone |
+| On the day of arrival at a stay | The booking number, the hotel phone |
+| Any day | A number marked **Compare** |
+| On its first day | A number of the kind **Other** that the decision model says the traveller needs that day |
+
+A number of the kind **Other** is the one place the code knows nothing. The reading asks the decision model once per such number tied to a booking: "Will the traveller need this number to show, type or call on the day of this booking?" At 0.6 or more it is shown on the day; below that, or with no answer, it waits behind **N more**. No word list decides it.
+
+Each number is a chip, as in an answer: a tap copies it, or calls a phone; a hold opens the tap to copy sheet with the folder's rows (**Open the mail**, **Edit**, **Take it out**) under a rule. Seats are one row "Coach 27, seats 64 and 65" with the names in small print, to look for and not to copy. A company is the group's heading, so it is no row; an amount is no number here. A phone that is the booking's own is labelled **Branch** for a car and **Hotel** for a stay. In the days the booking row keeps its booking number as a chip; the other numbers live in **Numbers** only.
+
 ## What happened on the phone
 
 The person made a folder with the line "Selvhaven Trip December 2026" for the mails of a rental car.
