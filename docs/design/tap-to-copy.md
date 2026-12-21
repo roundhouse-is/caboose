@@ -69,7 +69,7 @@ Copies the exact text of the chip, with a light haptic tick, and the chip turns 
 | Phone | Words |
 |---|---|
 | Android 13 and later | The system shows its own clipboard note, so the app adds nothing |
-| Android 12 and earlier | The app says "Copied", as it does for every copy |
+| Android 12 and earlier | The app says "Copied IC 2417" in a short note of the system |
 | iPhone | A small note above the text box, "Copied IC 2417", one line, cut at its end when long, for 1.5 seconds |
 
 Screen readers hear "Copied IC 2417".
@@ -95,19 +95,23 @@ The sheet has the exact text on top in mono, a line naming the kind when the pho
 
 The detector is the phone's own: `TextClassifier` on Android, `NSDataDetector` on iPhone. It runs on the few words of the held chip only, never over the whole answer, and only chooses the extra rows. When it finds nothing, or names no kind, or no app can do it, the sheet has the common rows. Nothing is shown on a guess.
 
+On iPhone the Ask row takes the words of the screen it is on, so in a document it reads Change this. Where an answer stands outside a chat or a document, such as on a card, a tap still copies, turns the chip green and is announced, but there is no note and no sheet; a hold there gives the text selection of the system.
+
 A flight number gets no row of its own: both detectors know flight numbers, but only Android offers a way to track one. Search the web finds its status on both phones.
 
 ### Android's own actions, compared
 
-For each kind the row the app builds is set against the action `TextClassifier` offers for the same words. Android's own action is used only where it is clearly richer.
+For each kind the row the app builds was set against the actions `TextClassifier` offers for the same words, measured on an Android 15 emulator. Android's own action is used only where it is clearly richer.
 
-| Kind | The app's row | Android's own action | Used |
+| Kind | Android's own actions | The app's row | Used |
 |---|---|---|---|
-| Phone number | Dial with the number | Call, the same dial intent | The app's |
-| Address | Open the map at the address | Map, the same geo intent | The app's |
-| Email address | A new mail to it | Email, the same mailto intent | The app's |
-| Date or time | A new event | Schedule, a new event with the time already parsed | Android's, under the words Add to calendar |
-| Flight number | Search the web | Track flight, where the phone offers one | Search the web |
+| Phone number | Call, Add to contacts, Message | Dial with the number, the same intent as Call | The app's Call |
+| Email address | Email, Add to contacts | A new mail to it, the same intent as Email | The app's Write an email |
+| Address | None: the invented addresses, and a well known one, were not named an address | Open the map at the address | The app's Open in Maps, where the phone names an address |
+| Date | View in the calendar, Schedule an event with the time it read | No public call hands over the time it read | Android's Schedule, under the words Add to calendar |
+| Flight number | Track flight | None | Search the web, the same on both phones |
+
+Android hands the intents of its actions over in the extras of the result. Where they are missing, a date gets no calendar row.
 
 ## Screen readers
 

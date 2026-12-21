@@ -56,6 +56,7 @@ Read on 13 December 2026 from the log and the usage pages. What is not there yet
 | Long pasted text as a card | The same | Built |
 | What tools found stays in the chat for the next question, with a new paragraph after a tool | The same | Built |
 | What was said in past chats is found by words, by meaning and by time, with the way to the chat | The same | Built |
+| [Tap to copy](tap-to-copy.md): exact strings in an answer are chips that a tap copies, a hold opens a sheet with rows from the phone's detector | The same, with a note over the text box after a copy and rows from `NSDataDetector`. Add to calendar opens the event editor of iOS, which needs no calendar access | Built |
 | A long web page in parts, with its headings and a search in it | The same. A page that its scripts draw is [loaded unseen](../architecture/browser-lane.md#on-iphone) and read too | Built |
 | The browser that the agent uses with the user's sign-ins | [The same](../usage/browser.md) in WKWebView, with its own cookie jar kept out of backups, Settings Private tasks, signed-in site list with Sign out and Clear all sign-ins, private tasks with no saved sign-ins kept after, the read card in chat, and several tasks side by side with their own pages, a switcher and Stop all | Built |
 | Summary of a long chat, a window that is learned from a refusal | The same [rules](../architecture/context-engine.md#on-iphone) | Built |
