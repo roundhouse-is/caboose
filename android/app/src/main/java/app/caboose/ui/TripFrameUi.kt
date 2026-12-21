@@ -95,7 +95,7 @@ internal fun nbsp(s: String): String = s.replace(Regex("(\\d) (Jan|Feb|Mar|Apr|M
 private fun bookingSource(s: String) = s.contains(" mail of ") || s == "You added this"
 
 /** "Arrive Wed 23 Dec", or [unset] while the day is not set. */
-private fun dayWords(word: String, unset: String, iso: String): String = app.caboose.folders.FolderCheck.date(iso)?.let { "$word ${TripFrame.short(it)}" } ?: unset
+internal fun dayWords(word: String, unset: String, iso: String): String = app.caboose.folders.FolderCheck.date(iso)?.let { "$word ${TripFrame.short(it)}" } ?: unset
 
 /** Change the trip: the stops with their days, the days of the trip and who travels. What the person sets here stays. */
 @OptIn(ExperimentalMaterial3Api::class)

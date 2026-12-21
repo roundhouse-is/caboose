@@ -61,6 +61,19 @@ class HealthVectorsTest {
         assertEquals(date(expect, "early"), o.early)
     }
 
+    @Test fun iOrderedMakesItCollectFromThatDay() {
+        val c = doc.o("orders").o("ordered")
+        val got = HealthOrders.ordered(HealthOrders.parseInfo(c.o("before").toString()), LocalDate.parse(c.s("on")))
+        assertEquals(HealthOrders.parseInfo(c.o("after").toString()), got)
+    }
+
+    @Test fun shortLinesMatchTheSharedCases() {
+        val l = doc.o("lines")
+        for (c in l.a("explain_title")) assertEquals(c.s("expect"), HealthWords.explainTitle(c.s("paper")))
+        for (c in l.a("call")) assertEquals(c.s("expect"), HealthWords.call(c.s("number")))
+        for (c in l.a("page_fail")) assertEquals(c.s("expect"), HealthWords.pageFailLine(c.s("day")))
+    }
+
     @Test fun orderWordsMatchTheSharedCases() {
         for (c in doc.o("words").a("cases")) {
             val m = c.o("medicine")

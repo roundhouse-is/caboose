@@ -389,6 +389,8 @@ object OrderCalendar {
 object OrderTrack {
     private val stopped = setOf("delivered", "received", "failed", "cancelled", "return_sent", "refunded")
     fun offered(step: String, received: Boolean): Boolean = !received && step !in stopped
+    /** I have it: on an order not yet marked received, delivered or not, and never on a receipt. */
+    fun haveIt(receivedAt: Long, receipt: Boolean): Boolean = receivedAt == 0L && !receipt
 }
 
 /** What an order or receipt timeline keeps: only lines that the facts above do not already show. */

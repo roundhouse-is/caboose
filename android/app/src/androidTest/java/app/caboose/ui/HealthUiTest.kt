@@ -87,18 +87,6 @@ class HealthUiTest {
         page.onNodeWithText(HealthWords.OPEN_START).assertExists()
     }
 
-    @Test fun theStartCardEndsWithTheLockLineForThePhoneState() {
-        assertNull("a phone with a screen lock and the switch off says nothing", AppLock.startLine(hasScreenLock = true, on = false))
-        assertEquals(HealthWords.START_LOCK_ON, AppLock.startLine(hasScreenLock = true, on = true))
-        assertEquals(HealthWords.START_NO_LOCK, AppLock.startLine(hasScreenLock = false, on = true))
-        show("light", 1f) { NewFolderHost() }
-        page.runOnIdle { FolderDesk.start.value = FolderStart(healthCard = true) }
-        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.START_TEXT).fetchSemanticsNodes().isNotEmpty() }
-        if (AppLock.hasScreenLock(ctx)) page.onNodeWithText(HealthWords.START_LOCK_ON).assertExists()
-        else page.onNodeWithText(HealthWords.START_NO_LOCK).assertExists()
-        page.onAllNodesWithText("Lock this folder?").assertCountEquals(0)
-    }
-
     @Test fun oldPerFolderLockFileIsGoneAtTheStart() {
         ctx.getSharedPreferences("folder_lock", android.content.Context.MODE_PRIVATE).edit().putBoolean("locked:1", true).commit()
         assertTrue(ctx.getSharedPreferences("folder_lock", android.content.Context.MODE_PRIVATE).getBoolean("locked:1", false))
@@ -225,26 +213,6 @@ class HealthUiTest {
         page.onNodeWithText(HealthWords.WHOM_TO_CALL).performScrollTo().assertExists()
         page.onNodeWithText(HealthWords.EXPLAIN_NOTE, substring = true).assertExists()
         page.onNodeWithText(HealthWords.OPEN_THE_REPORT).assertExists()
-    }
-
-    @Test fun aLockedHealthFolderSaysLockedInTheLibrary() {
-        seedHealth()
-        AppLock.forgetOpen()
-        show("light", 1f) { FolderShelf() }
-        if (AppLock.applies(ctx)) {
-            page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
-            page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
-        } else {
-            page.waitUntil(5_000) { page.onAllNodesWithContentDescription("${HealthWords.TITLE}. ", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).assertCountEquals(0)
-        }
-        page.runOnIdle { AppLock.unlock(ctx) }
-        page.waitForIdle()
-        page.waitUntil(5_000) {
-            page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isEmpty() &&
-                page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        page.onAllNodesWithContentDescription(HealthWords.TITLE, substring = true)[0].assertExists()
     }
 
     @Test fun aLockedHealthFolderShowsNoContent() {

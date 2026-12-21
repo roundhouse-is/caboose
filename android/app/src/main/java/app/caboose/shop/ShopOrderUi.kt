@@ -169,7 +169,7 @@ internal fun ShopOrderTop(
                     if (link.url.isNotEmpty()) add(Triple(t, link.url, i))
                 }
             }
-            if (buttons.isNotEmpty() || (p.receivedAt == 0L && !isReceipt)) {
+            if (buttons.isNotEmpty() || OrderTrack.haveIt(p.receivedAt, isReceipt)) {
                 val stack = bigText()
                 @Composable fun buttonItem(t: FolderEntry?, url: String?, index: Int) {
                     val label = when {
@@ -184,10 +184,10 @@ internal fun ShopOrderTop(
                 }
                 if (stack) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
-                    if (p.receivedAt == 0L && !isReceipt) buttonItem(null, null, 0)
+                    if (OrderTrack.haveIt(p.receivedAt, isReceipt)) buttonItem(null, null, 0)
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     buttons.forEach { (t, url, i) -> buttonItem(t, url, i) }
-                    if (p.receivedAt == 0L && !isReceipt) buttonItem(null, null, 0)
+                    if (OrderTrack.haveIt(p.receivedAt, isReceipt)) buttonItem(null, null, 0)
                 }
             }
         }

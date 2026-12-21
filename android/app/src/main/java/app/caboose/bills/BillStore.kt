@@ -60,6 +60,16 @@ object BillMemory {
     /** A payee is kept by its account, or by its BPAY biller code. */
     fun account(b: Bill): String? = b.account ?: b.biller?.let { "BPAY $it" }
 
+    /**
+     * Whether a bill card asks to keep its payee: a bill to pay with a payee and an account, not kept yet, in a chat that is kept,
+     * asked once per card. [kept] is null until it is known. While the bill is kept in Your bills, a second question would read as if it still waited.
+     */
+    fun asksKeep(n: BillNote, temporary: Boolean, kept: Boolean?): Boolean {
+        val b = n.bill
+        return b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && account(b) != null && kept == false &&
+            (n.keptIn == 0L || n.keepDone)
+    }
+
     private fun row(seen: List<BillRow>, b: Bill) = seen.firstOrNull { it.account == account(b) && it.amount == b.amount.orEmpty() && it.reference == b.reference.orEmpty() && it.due == b.due.orEmpty() }
 
     /** The day the same bill was marked as paid. A bill with the same amount and reference for another month has another date to pay by. */

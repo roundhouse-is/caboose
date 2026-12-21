@@ -19,13 +19,6 @@ class TripFrameSheetUiTest {
     private val data = TripData(listOf(TripStated("Selvhaven", "2026-12-23", "2026-12-26", TripStated.MINE)))
     private val frame = TripFrame.of(data, emptyList(), "Selvhaven trip December 2026", emptyList(), today)
 
-    @Test fun theDaysSayThemselves() {
-        rule.setContent { CabooseTheme("light") { TripFrameSheet(frame, data, today, onClose = {}, onSave = {}) } }
-        rule.onNodeWithText("Arrive Wed 23 Dec").assertExists()
-        rule.onNodeWithText("Leave Sat 26 Dec").assertExists()
-        rule.onNodeWithText("Set arrival").assertExists()
-    }
-
     @Test fun removeAsksFirstAndKeepItKeeps() {
         var saved: TripData? = null
         rule.setContent { CabooseTheme("light") { TripFrameSheet(frame, data, today, onClose = {}, onSave = { saved = it }) } }

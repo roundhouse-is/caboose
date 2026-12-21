@@ -71,6 +71,19 @@ object OrderGroup {
 /**
  * The card of found orders. Every row has a tick the person can change; the count line counts the rows shown. Shared cases are in `shopping.json`, `findCard`.
  */
+/** The question on Your shopping whether to look for orders in the mail, before any were found. */
+object FindAsk {
+    /** [one] names the only working mailbox, null when there are several. */
+    fun title(one: String?, hasOrders: Boolean): String = when {
+        one != null -> "Find your orders in $one?"
+        hasOrders -> "Find your other orders in your mail?"
+        else -> "Find your orders in your mail?"
+    }
+
+    /** Find them needs a mailbox: the only one, or one of several that works and that the person turned on. All start off. */
+    fun ready(one: Boolean, working: List<String>, chosen: Set<String>): Boolean = one || working.any { it in chosen }
+}
+
 object FindCard {
     data class Row(val id: String, val doubt: Boolean)
 

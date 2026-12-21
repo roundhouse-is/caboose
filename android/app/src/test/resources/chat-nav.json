@@ -1,0 +1,62 @@
+{
+  "about": "The back stack of the Chat tab. Each case starts on the chat list, or on the stack in from, and each step does one thing and gives the stack after it. A folder is folder:<id>; a step without stack is not checked. leaves: back on the list leaves the app. iphone: the iPhone has the same rule, on its one navigation stack under the chat list.",
+  "cases": [
+    {"name": "a new chat goes over the list and back returns to it", "iphone": true, "steps": [
+      {"do": "startChat", "stack": ["chats", "chat"]},
+      {"do": "back", "stack": ["chats"]},
+      {"do": "back", "leaves": true}
+    ]},
+    {"name": "a folder opened from a folder goes back to it, then to the list", "iphone": true, "steps": [
+      {"do": "openFolder:1", "stack": ["chats", "folder:1"]},
+      {"do": "openFolder:2", "stack": ["chats", "folder:1", "folder:2"]},
+      {"do": "back", "stack": ["chats", "folder:1"]},
+      {"do": "back", "stack": ["chats"]}
+    ]},
+    {"name": "the same folder twice stays one entry", "iphone": true, "steps": [
+      {"do": "openFolder:1", "stack": ["chats", "folder:1"]},
+      {"do": "openFolder:1", "stack": ["chats", "folder:1"]}
+    ]},
+    {"name": "a chat from Library goes back to Library", "from": ["library"], "steps": [
+      {"do": "goChat", "stack": ["chats", "library", "chat"]},
+      {"do": "back", "stack": ["chats", "library"]}
+    ]},
+    {"name": "a chat from Timetable goes back to Timetable", "from": ["timetable"], "steps": [
+      {"do": "goChat", "stack": ["chats", "timetable", "chat"]},
+      {"do": "back", "stack": ["chats", "timetable"]}
+    ]},
+    {"name": "a chat from a folder goes back to the folder", "iphone": true, "from": ["folder:1"], "steps": [
+      {"do": "goChat", "stack": ["chats", "folder:1", "chat"]},
+      {"do": "back", "stack": ["chats", "folder:1"]}
+    ]},
+    {"name": "a notice over Library builds the list under the chat", "from": ["library"], "steps": [
+      {"do": "noticeChat", "stack": ["chats", "chat"]}
+    ]},
+    {"name": "a notice over Tools builds the list under the chat", "from": ["tools"], "steps": [
+      {"do": "noticeChat", "stack": ["chats", "chat"]}
+    ]},
+    {"name": "a notice over a folder builds the list under the chat", "from": ["folder:1"], "steps": [
+      {"do": "noticeChat", "stack": ["chats", "chat"]}
+    ]},
+    {"name": "a notice over a chat opened by a folder builds the list under it", "from": ["folder:1", "chat"], "steps": [
+      {"do": "noticeChat", "stack": ["chats", "chat"]}
+    ]},
+    {"name": "Chat in a chat goes to the list", "steps": [
+      {"do": "startChat", "stack": ["chats", "chat"]},
+      {"do": "goChat", "stack": ["chats", "chat"]},
+      {"do": "toChatTab", "stack": ["chats"]}
+    ]},
+    {"name": "the Chat tab keeps the open chat across tabs, and a second tap goes to the list", "steps": [
+      {"do": "startChat", "stack": ["chats", "chat"]},
+      {"do": "toTab:library", "stack": ["chats", "chat", "library"]},
+      {"do": "toChatTab", "stack": ["chats", "chat"]},
+      {"do": "toChatTab", "stack": ["chats"]},
+      {"do": "toTab:tools", "stack": ["chats", "tools"]},
+      {"do": "toChatTab", "stack": ["chats"]}
+    ]},
+    {"name": "a talk from the tab lands on the list", "steps": [
+      {"do": "startChat", "stack": ["chats", "chat"]},
+      {"do": "toTab:live"},
+      {"do": "toChatList", "stack": ["chats"]}
+    ]}
+  ]
+}

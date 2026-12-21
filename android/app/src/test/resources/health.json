@@ -255,6 +255,12 @@
         }
       }
     ],
+    "ordered": {
+      "how": "I ordered on a day makes the medicine stage collect, notes the day, and clears the earliest Order by of the round.",
+      "before": {"name": "Ramipril", "strength": "5 mg", "per_day": 1, "pack": 28, "began": "2026-11-24", "needs": 5, "stage": "order", "earliest": "2026-12-11"},
+      "on": "2026-12-14",
+      "after": {"name": "Ramipril", "strength": "5 mg", "per_day": 1, "pack": 28, "began": "2026-11-24", "needs": 5, "stage": "collect", "ordered": "2026-12-14"}
+    },
     "collected": {
       "how": "Collected on a day starts the next pack from that day, clears the pill count and goes back to stage order.",
       "before": {
@@ -3375,6 +3381,12 @@
         "expect": "French. Within 10 km."
       }
     ]
+  },
+  "lines": {
+    "how": "Short lines of the health screens that both apps build from one value.",
+    "explain_title": [{"paper": "Arztbrief", "expect": "Explain: Arztbrief"}],
+    "call": [{"number": "112", "expect": "Call 112"}, {"number": "116117", "expect": "Call 116117"}],
+    "page_fail": [{"day": "Tue 15 Dec", "expect": "Could not read the practice page since Tue 15 Dec"}]
   },
   "dates": {
     "how": "Concise folder dates in the app language.",

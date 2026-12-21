@@ -74,12 +74,10 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         }
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val title = if (one != null) "Find your orders in ${one.named(linked)}?"
-                    else if (orders.isNotEmpty()) "Find your other orders in your mail?" else "Find your orders in your mail?"
-                Text(title, style = T.bold, color = C.text)
+                Text(FindAsk.title(one?.named(linked), orders.isNotEmpty()), style = T.bold, color = C.text)
                 Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.", style = T.small, color = C.text2)
                 if (one == null) MailboxRows(linked, chosen, onChange = { boxId, on -> turnOn(boxId, on) })
-                val ready = one != null || linked.any { it.trouble == null && it.id in shown }
+                val ready = FindAsk.ready(one != null, linked.filter { it.trouble == null }.map { it.id }, shown)
                 ButtonPair {
                     OutlineButton("No") { ShopFind.no(ctx, id) }
                     PrimaryButton("Find them", enabled = ready) {

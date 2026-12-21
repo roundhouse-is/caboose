@@ -4481,6 +4481,20 @@
    }
   ]
  },
+ "findAsk": {
+  "about": "The question on Your shopping whether to look for orders in the mail. one: the name of the only working mailbox, null with several. title: what it asks. working: the mailboxes that work, chosen: those turned on; ready: whether Find them can be tapped. Several mailboxes all start off.",
+  "titles": [
+   {"one": "Posteo", "orders": false, "title": "Find your orders in Posteo?"},
+   {"one": null, "orders": false, "title": "Find your orders in your mail?"},
+   {"one": null, "orders": true, "title": "Find your other orders in your mail?"}
+  ],
+  "ready": [
+   {"one": true, "working": ["a"], "chosen": [], "ready": true},
+   {"one": false, "working": ["a", "b"], "chosen": [], "ready": false},
+   {"one": false, "working": ["a", "b"], "chosen": ["a"], "ready": true},
+   {"one": false, "working": ["b"], "chosen": ["a"], "ready": false}
+  ]
+ },
  "findCard": {
   "about": "The card of found orders (FindCard). Every row has a tick the person can change: sure rows start ticked, rows under Not sure these are orders start unticked, and the keep button keeps only the ticked rows. The count line counts the rows shown.",
   "cases": [

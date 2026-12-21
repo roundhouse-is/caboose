@@ -199,11 +199,6 @@ class FolderMoveUiTest {
         page.waitUntil(5_000) { runBlocking { dao.one(car)!!.state == Folder.KEPT && dao.mailsOnce(trip).count { it.place == FolderMail.IN && !it.isPaper } == 1 } }
         shot("put-$name-4-undone")
     }
-    @Test fun putTwoTogether() {
-        takeShots = false
-        joinTour("light", 1f, "light-normal")
-        page.waitUntil(5_000) { runBlocking { dao.one(car)!!.state == Folder.KEPT && dao.mailsOnce(trip).count { it.place == FolderMail.IN && !it.isPaper } == 1 } }
-    }
     @Test fun putLightNormal() = joinTour("light", 1f, "light-normal")
     @Test fun putDarkNormal() = joinTour("dark", 1f, "dark-normal")
     @Test fun putLightLargest() = joinTour("light", 2f, "light-largest")
@@ -324,13 +319,6 @@ class FolderMoveUiTest {
         }
     }
 
-    @Test fun pickThreeIntoANewFolder() {
-        takeShots = false
-        pickTour("light", 1f, "light-normal", mutate = true)
-        page.waitUntil(5_000) { runBlocking { dao.allOnce().any { it.name == "Dryer claim" && dao.mailsOnce(it.id).count { m -> m.place == FolderMail.IN && !m.isPaper } == 3 } } }
-        page.onNodeWithText("Undo").performClick()
-        page.waitUntil(5_000) { runBlocking { dao.allOnce().none { it.name == "Dryer claim" } && dao.mailsOnce(trip).count { it.place == FolderMail.IN && !it.isPaper } == 4 } }
-    }
     @Test fun pickThreeIntoANewFolderLargest() {
         pickTour("light", 2f, "light-largest", mutate = false)
     }

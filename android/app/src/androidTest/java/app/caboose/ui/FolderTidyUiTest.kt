@@ -156,42 +156,11 @@ class FolderTidyUiTest {
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.IN } } }
     }
 
-    @Test fun untickedIsNotAskedAgain() {
-        show("light", 1f)
-        openTidy()
-        page.onAllNodesWithContentDescription("Ticked")[0].performClick()
-        page.onNodeWithText("Make 1 change").assertExists()
-        page.onNodeWithText("Make 1 change").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("1 change made.").fetchSemanticsNodes().isNotEmpty() }
-        page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } && dao.mailsOnce(trip).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN && it.byPerson } } }
-        page.onNodeWithText("Done").performClick()
-        openTidyExpectNothing()
-    }
     private fun openTidyExpectNothing() {
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Tidy up this folder").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("This folder looks right. Nothing to change.").fetchSemanticsNodes().isNotEmpty() }
-    }
-
-    @Test fun hiddenWithoutADecisionModel() {
-        models(false)
-        show("light", 1f)
-        // Manual moves still work.
-        page.onNodeWithContentDescription("More for the conversation Service due for CA-8841").performScrollTo().performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Move to another folder").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Move to another folder").performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Move to").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Move to").assertExists()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Car service").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Car service").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("Moved to Car service").fetchSemanticsNodes().isNotEmpty() }
-        // Tidy up is hidden when the server lists no decision model.
-        page.onNodeWithContentDescription("More for this folder").performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Move some to another folder").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Tidy up this folder").assertDoesNotExist()
-        page.onNodeWithText("Move some to another folder").assertExists()
-        page.onNodeWithText("Put together with another folder").assertExists()
     }
 
     private fun tour(theme: String, scale: Float, tag: String) {
@@ -282,12 +251,6 @@ class FolderTidyUiTest {
         page.onNodeWithText("Make 2 changes").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { runBlocking { dao.mailsOnce(car).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } } }
-    }
-    @Test fun hiddenOnTheShelfWithoutADecisionModel() {
-        models(false)
-        showShelf("light", 1f)
-        page.onNodeWithText("Tidy up").assertDoesNotExist()
-        page.onNodeWithText("Tidy up all folders").assertDoesNotExist()
     }
     private fun allTour(theme: String, scale: Float, tag: String) {
         showShelf(theme, scale)

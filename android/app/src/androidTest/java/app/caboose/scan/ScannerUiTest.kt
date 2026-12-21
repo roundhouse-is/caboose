@@ -150,64 +150,6 @@ class ScannerUiTest {
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun settingOffMakesZeroScannerCallsAndFallsBack() {
-        prefs.update { it.copy(googleScanner = false) }
-        var delivered = 0
-        var fellBack = 0
-        page.setContent {
-            CabooseTheme("light") {
-                val scan = rememberPaperScanner(onDelivered = { delivered++ }, onFallback = { fellBack++ })
-                OutlineButton("Scan now") { scan(ScanPlan.requestForChat(4)) }
-            }
-        }
-        page.onNodeWithText("Scan now").performClick()
-        page.waitForIdle()
-        assertEquals(0, fake.readyCalls.get())
-        assertEquals(0, fake.warmUpCalls.get())
-        assertEquals(0, fake.startCalls.get())
-        assertEquals(0, delivered)
-        assertEquals(1, fellBack)
-    }
-
-    @Test fun missingPlayServicesAndModuleFallBackWithoutCrashing() {
-        fake.ready = false
-        var fellBack = 0
-        page.setContent {
-            CabooseTheme("light") {
-                val scan = rememberPaperScanner(onDelivered = {}, onFallback = { fellBack++ })
-                OutlineButton("Scan now") { scan(ScanPlan.requestForPaper(FolderPapers.PER_MAIL)) }
-            }
-        }
-        page.onNodeWithText("Scan now").performClick()
-        page.waitForIdle()
-        assertEquals(0, fake.warmUpCalls.get())
-        assertEquals(1, fellBack)
-
-        fake.ready = true
-        fake.available = false
-        page.onNodeWithText("Scan now").performClick()
-        page.waitForIdle()
-        assertEquals(2, fellBack)
-    }
-
-    @Test fun cancelledScanDoesNotFallBack() {
-        fake.direct = ScanOutcome.Cancelled to null
-        var fellBack = 0
-        var delivered = 0
-        page.setContent {
-            CabooseTheme("light") {
-                val scan = rememberPaperScanner(onDelivered = { delivered++ }, onFallback = { fellBack++ })
-                OutlineButton("Scan now") { scan(ScanPlan.requestForChat(3)) }
-            }
-        }
-        page.onNodeWithText("Scan now").performClick()
-        page.waitForIdle()
-        assertEquals(1, fake.startCalls.get())
-        assertEquals(ScanRequest(pageLimit = 3, wantPdf = false), fake.lastRequest)
-        assertEquals(0, delivered)
-        assertEquals(0, fellBack)
-    }
-
     @Test fun folderAddSheetPassesPdfStraightInFromFakeScanner() {
         fake.direct = ScanOutcome.Delivered to ScanResult(listOf(Uri.fromFile(sampleJpg)), Uri.fromFile(samplePdf))
         var addedMsg by mutableStateOf("")
@@ -233,45 +175,6 @@ class ScannerUiTest {
         val stored = runBlocking { FolderDesk.dao(ctx).mailsOnce(folderId).filter { it.isPaper } }
         assertEquals(1, stored.size)
         assertEquals(FolderMail.CAMERA, stored[0].paper)
-    }
-
-    @Test fun addPaperSendsPdfRequestAndSavesResult() {
-        fake.direct = ScanOutcome.Delivered to ScanResult(listOf(Uri.fromFile(sampleJpg)), Uri.fromFile(samplePdf))
-        var said by mutableStateOf("")
-        page.setContent {
-            CabooseTheme("light") {
-                PapersPart(
-                    id = folderId,
-                    groups = emptyList(),
-                    missing = 0,
-                    acts = PaperActs(open = true, view = {}, words = {}, out = {}),
-                    say = { said = it },
-                )
-            }
-        }
-        page.onNodeWithText("Add a paper").performClick()
-        page.onNodeWithText("Camera").performClick()
-        page.waitUntil(5_000) {
-            runBlocking { FolderDesk.dao(ctx).mailsOnce(folderId).any { it.isPaper } } || said.isNotEmpty()
-        }
-        assertEquals("", said)
-        assertEquals(ScanRequest(pageLimit = FolderPapers.PER_MAIL, wantPdf = true), fake.lastRequest)
-    }
-
-    @Test fun shopReceiptSheetRequestsPdfAndInvokesScanner() {
-        fake.direct = ScanOutcome.Cancelled to null
-        var fault by mutableStateOf("")
-        page.setContent {
-            CabooseTheme("light") {
-                ShopReceiptSheet(shoppingId = shopId, onClose = {}, onAdded = {}, onFault = { fault = it })
-            }
-        }
-        page.onNodeWithText("A receipt").performClick()
-        page.onNodeWithText("Camera").performClick()
-        page.waitForIdle()
-        assertEquals("", fault)
-        assertEquals(ScanRequest(pageLimit = FolderPapers.PER_MAIL, wantPdf = true), fake.lastRequest)
-        assertEquals(1, fake.startCalls.get())
     }
 
     @Test fun settingsSectionTogglesAndAboutShowsNotice() {

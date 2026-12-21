@@ -178,21 +178,4 @@ class EarStatesUiTest {
         waitNoText("Start talking")
     }
 
-    @Test fun belowTheMemoryLimitNothingIsOfferedAndTheWordsSayWhatToDo() {
-        val url = server.url("/").toString().trimEnd('/')
-        seed(url)
-        launch(url, "ear_fit" to "memory", "system_ear_none" to "true")
-        openNewChat()
-        waitText("What are we working on?")
-        assertTrue("the microphone is hidden when nothing can hear", rule.onAllNodesWithContentDescription("Dictate").fetchSemanticsNodes().isEmpty())
-        backToChats()
-        assertTrue("Live is hidden when nothing can hear", tab("Live").fetchSemanticsNodes().isEmpty())
-        rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
-        waitText("SETTINGS")
-        waitText("Voice")
-        texts("Voice").onFirst().performClick()
-        waitText("Who listens")
-        texts("Who listens").onFirst().performScrollTo()
-        waitText("This phone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen.")
-    }
 }

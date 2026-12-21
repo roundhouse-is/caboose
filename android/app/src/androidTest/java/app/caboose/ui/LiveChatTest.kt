@@ -254,5 +254,4 @@ class LiveChatTest {
 
     @Test fun aChatCompletionsModelAnswersLiveAndThePhoneSpeaks() = runLive("chat-a", "/v1/chat/completions")
 
-    @Test fun aResponsesOnlyModelAnswersLiveAndThePhoneSpeaks() = runLive("codex-r", "/v1/responses")
 }

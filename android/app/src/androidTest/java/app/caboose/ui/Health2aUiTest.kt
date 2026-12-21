@@ -62,23 +62,6 @@ class Health2aUiTest {
         id
     }
 
-    @Test fun collectMedicineOffersCollectedAndSaysPickUpBy() {
-        Locale.setDefault(Locale.GERMANY)
-        seedHealth()
-        val now = System.currentTimeMillis(); val today = LocalDate.now()
-        runBlocking {
-            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "medicine", value = "Metformin", words = "500 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = today.minusDays(5).toString(), needs = "5", stage = "collect", ordered = today.toString())))))
-        }
-        show(scale = 2f) { FolderPage(id) {} }
-        page.waitUntil(8_000) { page.onAllNodesWithText("Pick up by", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText(HealthWords.COLLECTED).performScrollTo().assertExists().performClick()
-        page.waitUntil(10_000) { runBlocking { HealthOrders.parseInfo(dao.entriesOnce(id).single { it.kind == "medicine" }).stage == "order" } }
-        page.waitForIdle()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Order by", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(runBlocking { dao.entriesOnce(id).single { it.kind == "medicine" }.id > 0 })
-    }
-
     @Test fun medicineEditorTitlesTheMedicineAndSaveChanges() {
         seedHealth()
         val now = System.currentTimeMillis()
@@ -142,18 +125,6 @@ class Health2aUiTest {
         assertEquals(today.plusDays(7).toString(), step.due)
     }
 
-    @Test fun practicePartShowsAmberFailureAndRobotsRefusal() {
-        seedHealth()
-        val now = System.currentTimeMillis()
-        runBlocking {
-            dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "person", label = "practice", value = "Praxis Beispiel", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                plan = HealthOrders.encodePractice(PracticeInfo(phone = "0221 5550100", page = "https://praxis-beispiel.example/", fault = HealthPage.ANSWERED, faultSince = java.time.LocalDate.parse("2026-12-15").atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())))))
-        }
-        show(scale = 1f) { FolderPage(id) {} }
-        page.waitUntil(5_000) { page.onAllNodesWithText("Could not read the practice page since Tue 15 Dec").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Change the page").assertExists()
-    }
-
     @Test fun practicePartShowsRobotsRefusalAndHidesNotices() {
         seedHealth()
         val now = System.currentTimeMillis()
@@ -171,22 +142,6 @@ class Health2aUiTest {
         page.waitUntil(8_000) { page.onAllNodesWithText(HealthWords.ROBOTS_REFUSED).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText(HealthWords.ROBOTS_REFUSED).assertExists()
         page.onAllNodesWithText("Flu jabs: ask at the desk").assertCountEquals(0)
-    }
-
-    @Test fun medicineRowShowsTheClosureThatMovedItsOrderDay() {
-        seedHealth()
-        val now = System.currentTimeMillis()
-        runBlocking {
-            dao.insertEntries(listOf(
-                FolderEntry(folderId = id, kind = "medicine", value = "Ramipril", words = "5 mg", quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeInfo(MedicineInfo(per_day = "1", pack = "28", began = "2026-11-28", needs = "1", stage = "order"))),
-                FolderEntry(folderId = id, kind = "notice", label = "closed", value = "Closed 24 Dec to 2 Jan", words = "q", quote = "q", source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE,
-                    plan = HealthOrders.encodeNotice(NoticeInfo("closed", "2026-12-24", "2027-01-02", "", "2026-12-14"))),
-            ))
-        }
-        show(scale = 2f) { FolderPage(id) {} }
-        page.waitUntil(5_000) { page.onAllNodesWithText("the practice is closed 24 Dec to 2 Jan", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Order by Wed 23 Dec, the practice is closed 24 Dec to 2 Jan", substring = true).assertExists()
     }
 
     @Test fun practiceSheetShowsSeededSearchRowsPreviewAndUsePage() {

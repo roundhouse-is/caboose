@@ -77,6 +77,7 @@ class WhoHearsTest {
         val gb = 1_000_000_000L
         assertNull(EarFit.why(listOf("arm64-v8a", "armeabi-v7a"), 8 * gb, lowRam = false)); assertEquals(EarFit.CHIP, EarFit.why(listOf("armeabi-v7a"), 8 * gb, false)); assertEquals(EarFit.CHIP, EarFit.why(listOf("x86_64"), 8 * gb, false))
         assertEquals(EarFit.MEMORY, EarFit.why(listOf("arm64-v8a"), 4 * gb, false)); assertEquals(EarFit.MEMORY, EarFit.why(listOf("arm64-v8a"), 8 * gb, true))
+        assertEquals("the words say what to do", "This phone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen.", EarFit.MEMORY)
     }
     @Test fun aLongRecordingIsCutWhereItIsQuiet() {
         val rate = 16_000

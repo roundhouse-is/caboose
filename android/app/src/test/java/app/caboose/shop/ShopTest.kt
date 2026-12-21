@@ -90,6 +90,12 @@ class ShopTest {
         }
     }
 
+    @Test fun theFindQuestionNamesTheOnlyMailboxAndNeedsOneOn() {
+        val find = doc.getValue("findAsk").jsonObject
+        for (c in find.getValue("titles").jsonArray.map { it.jsonObject }) assertEquals(c.toString(), c.s("title"), FindAsk.title(c.text("one"), c.b("orders")))
+        for (c in find.getValue("ready").jsonArray.map { it.jsonObject }) assertEquals(c.toString(), c.b("ready"), FindAsk.ready(c.b("one"), c.strs("working"), c.strs("chosen").toSet()))
+    }
+
     @Test fun theFoundOrdersCardCountsItsRowsAndTicksOnlyTheSureOnes() {
         for (c in doc.cases("findCard")) {
             val rows = c.arr("rows").map { it.jsonObject }.map { FindCard.Row(it.s("id"), it.b("doubt")) }
@@ -209,6 +215,12 @@ class ShopTest {
         assertFalse(OrderTrack.offered("received", false))
         assertFalse(OrderTrack.offered("packed", true))
         for (end in listOf("failed", "cancelled", "return_sent", "refunded")) assertFalse(end, OrderTrack.offered(end, false))
+    }
+
+    @Test fun iHaveItStaysOnADeliveredOrderUntilItIsMarked() {
+        assertTrue("delivered, not marked", OrderTrack.haveIt(0L, receipt = false))
+        assertFalse("marked received", OrderTrack.haveIt(1_700_000_000_000L, receipt = false))
+        assertFalse("a receipt", OrderTrack.haveIt(0L, receipt = true))
     }
 
     @Test fun orderTimelineKeepsOnlyNewLinesWithPlainLabels() {

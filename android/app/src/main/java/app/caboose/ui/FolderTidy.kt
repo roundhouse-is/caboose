@@ -36,11 +36,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Whether Tidy up is shown: nothing is hidden before the model list is known, and hidden when no decision model is listed. */
-internal fun tidyAvailable(ctx: android.content.Context): Boolean {
-    val s = Prefs.get(ctx).value
-    val list = Catalog.lists.value[s.of(ModelJob.Decisions).id] ?: return true
-    return list.forJob(ModelJob.Decisions).isNotEmpty()
-}
+internal fun tidyAvailable(ctx: android.content.Context): Boolean =
+    tidyAvailable(Catalog.lists.value[Prefs.get(ctx).value.of(ModelJob.Decisions).id])
+
+internal fun tidyAvailable(list: app.caboose.agent.SavedList?): Boolean = list == null || list.forJob(ModelJob.Decisions).isNotEmpty()
 
 /** Tidy up all folders, while it reads and after, so that the run outlives the page. */
 internal sealed interface TidyAllState {

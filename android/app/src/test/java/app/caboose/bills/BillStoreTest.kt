@@ -51,6 +51,16 @@ class BillStoreTest {
         assertEquals(listOf(Payee("Musterstrom GmbH", de, 1, 1)), BillMemory.payees(seen))
     }
 
+    @Test fun `the keep question is asked once, for a new payee, in a kept chat`() {
+        val n = BillNote(bill)
+        assertTrue(BillMemory.asksKeep(n, temporary = false, kept = false))
+        assertFalse("Not now or Keep: not asked again on the same card", BillMemory.asksKeep(n.copy(keepAsked = true), temporary = false, kept = false))
+        assertFalse("a kept payee", BillMemory.asksKeep(n, temporary = false, kept = true))
+        assertFalse("not before it is known", BillMemory.asksKeep(n, temporary = false, kept = null))
+        assertFalse("a temporary chat keeps nothing", BillMemory.asksKeep(n, temporary = true, kept = false))
+        assertFalse("no payee", BillMemory.asksKeep(BillNote(bill.copy(payee = null)), temporary = false, kept = false))
+    }
+
     @Test fun `the keep question names the payee`() = assertEquals("Keep Musterstrom and this account for next time?", BillSay.keep("Musterstrom"))
 
     @Test fun `another account than last time is told, one that was seen before is not`() {

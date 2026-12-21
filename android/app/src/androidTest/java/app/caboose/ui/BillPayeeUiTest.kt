@@ -105,39 +105,6 @@ class BillPayeeUiTest {
         page.waitUntil(5_000) { page.onAllNodesWithText(question).fetchSemanticsNodes().isEmpty() }
     }
 
-    @Test fun notNowKeepsNothingAndDoesNotAskAgainOnTheSameCard() {
-        val m = put(BillNote(bill()))
-        val host = show(m)
-        waitFor(question)
-        page.onNodeWithText("Not now").performClick()
-        page.waitUntil(5_000) { runBlocking { BillNote.of(db.dao().message(m.id)!!)!!.keepAsked } }
-        assertTrue("Not now keeps no payee", runBlocking { dao.allOnce().isEmpty() })
-        val updated = runBlocking { db.dao().message(m.id)!! }
-        page.runOnIdle { host.state.value = updated }
-        page.waitUntil(5_000) { page.onAllNodesWithText(question).fetchSemanticsNodes().isEmpty() }
-        // Paying it later still keeps nothing and does not store the payee.
-        val desk = host.desk
-        desk.paid(m)
-        page.waitUntil(5_000) { runBlocking { BillNote.of(db.dao().message(m.id)!!)!!.paidOn != null } }
-        assertTrue("paying after Not now keeps no payee", runBlocking { dao.allOnce().isEmpty() })
-    }
-
-    @Test fun aChangedAccountWarnsOnlyAgainstAKeptPayee() {
-        val first = put(BillNote(bill()))
-        val host = show(first)
-        waitFor(question)
-        page.onAllNodesWithText("New account.", substring = true).assertCountEquals(0)
-        page.onNodeWithText("Keep").performClick()
-        page.waitUntil(5_000) { runBlocking { dao.allOnce().isNotEmpty() } }
-        val seen = runBlocking { dao.allOnce() }
-        val changed = BillNote(bill(other), before = BillMemory.changed(seen, payee, other))
-        assertEquals(de, changed.before)
-        val m2 = put(changed)
-        page.runOnIdle { host.state.value = m2 }
-        page.waitUntil(5_000) { page.onAllNodesWithText("New account.", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText(BillSay.changed(de)).assertExists()
-    }
-
     @Test fun aKeptPayeeCanBeRemovedInLibrary() {
         runBlocking { dao.insert(row(payee, de, now)); dao.insert(row("Stadtwerke", other, now - 1_000)) }
         val vm = ChatVm(app, SavedStateHandle())

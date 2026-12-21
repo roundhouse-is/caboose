@@ -87,8 +87,7 @@ fun BillCardRow(m: Message, desk: BillDesk, prefs: Prefs, temporary: Boolean) {
     val destination = BillMemory.account(b)
     val copyOnly = b.scheme == Bill.NZ || b.scheme == Bill.AU
     val kept by produceState<Boolean?>(null, b.payee, destination, m.content) { value = if (temporary || b.payee == null || destination == null) true else desk.kept(b) }
-    // While the bill is kept in Your bills, a second question about keeping would read as if it still waited.
-    val asksKeep = b.kind == Bill.PAY && !temporary && !n.keepAsked && b.differs.isEmpty() && b.payee != null && destination != null && kept == false && (n.keptIn == 0L || n.keepDone)
+    val asksKeep = BillMemory.asksKeep(n, temporary, kept)
     val scope = rememberCoroutineScope(); val folders = openFolders().orEmpty(); var picking by remember(m.id) { mutableStateOf(false) }
     fun keepIn(f: app.caboose.folders.Folder) { scope.launch { desk.tell(desk.file(m, f) ?: "Kept in ${f.shown}") } }
     /** Keep in a folder, for the More menu: not in a temporary chat, and not again once Your bills has it. */
