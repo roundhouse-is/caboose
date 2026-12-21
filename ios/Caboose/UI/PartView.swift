@@ -2,10 +2,17 @@ import SwiftUI
 
 /// What a held part of a text opens. It stays the same object, so that the texts under it are not drawn again.
 @Observable final class PartPicker {
-    struct Held: Identifiable { let id = UUID(); let parts: Parts, part: Int }
+    /// `at` picks other words than the whole part, such as a held chip.
+    struct Held: Identifiable { let id = UUID(); let parts: Parts, part: Int; var at: NSRange? = nil }
     var held: Held?
+    /// The chip whose sheet is open.
+    var chip: ChipHeld?
+    let chips = ChipState()
     @ObservationIgnored fileprivate var ask: (String) -> Void = { _ in }
     @ObservationIgnored fileprivate var asked = ""
+    /// Sends a web search about the words, when the chat has a working one.
+    @ObservationIgnored fileprivate var search: ((String) -> Void)?
+    @ObservationIgnored fileprivate var then: (() -> Void)?
 }
 /// What can be done with a part, and who does it.
 struct PartUse: Equatable {
@@ -17,27 +24,66 @@ extension EnvironmentValues { var partUse: PartUse? { get { self[PartUseKey.self
 
 extension View {
     /// Parts of the texts in here can be held, unless `label` is nil, and `ask` gets the words that were picked, once nothing covers them.
-    func picksParts(_ label: String?, _ picker: PartPicker, _ ask: @escaping (String) -> Void) -> some View {
+    /// A chip that is held opens its own sheet; `search` is there when the chat has a working web search. A copied chip is said over the
+    /// bottom edge, which is just over the text box.
+    func picksParts(_ label: String?, _ picker: PartPicker, search: ((String) -> Void)? = nil, _ ask: @escaping (String) -> Void) -> some View {
         environment(\.partUse, label.map { PartUse(label: $0, picker: picker) })
             .onAppear { picker.ask = ask }
+            .onChange(of: search == nil, initial: true) { picker.search = search }
+            .overlay(alignment: .bottom) { CopiedNote(state: picker.chips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
             .background {
                 @Bindable var picker = picker
                 Color.clear.sheet(item: $picker.held, onDismiss: { if !picker.asked.isEmpty { ask(picker.asked); picker.asked = "" } }) { PartSheet(held: $0, label: label ?? "") { picker.asked = $0 } }
             }
+            .background {
+                @Bindable var picker = picker
+                Color.clear.sheet(item: $picker.chip, onDismiss: { picker.chips.held = nil; let next = picker.then; picker.then = nil; next?() }) { held in
+                    ChipSheet(held: held, ask: label, searches: picker.search != nil) { act in
+                        switch act {
+                        case .copy: picker.then = { picker.chips.copy(held.words) }
+                        case .open(let u): picker.then = { UIApplication.shared.open(u) }
+                        case .search: picker.then = { picker.search?(held.words) }
+                        case .ask: picker.then = { ask(held.words) }
+                        case .select: picker.then = { picker.held = .init(parts: held.parts, part: held.part, at: held.at) }
+                        }
+                    }
+                }
+            }
     }
-    /// This is part `i` of a text. Words are picked with the fingers, which VoiceOver has no way for, so there it is an action for the whole part.
-    func part(_ i: Int, of parts: @escaping () -> Parts) -> some View { modifier(Holds(i: i, parts: parts)) }
+    /// This is part `i` of a text, with `chips` in it. Words are picked with the fingers, which VoiceOver has no way for, so there it is an
+    /// action for the whole part, and two for each chip.
+    func part(_ i: Int, chips: [String] = [], of parts: @escaping () -> Parts) -> some View { modifier(Holds(i: i, chips: chips, parts: parts)) }
 }
 
 private struct Holds: ViewModifier {
-    let i: Int, parts: () -> Parts
+    let i: Int, chips: [String], parts: () -> Parts
     @Environment(\.partUse) private var use
+    @Environment(\.chipState) private var state
     @State private var held = 0
+    @State private var spots = ChipSpots()
     func body(content: Content) -> some View {
         if let use {
-            content.onLongPressGesture { held += 1; use.picker.held = .init(parts: parts(), part: i) }.sensoryFeedback(.impact, trigger: held)
+            content.environment(\.chipSpots, spots)
+                .gesture(HoldRecognizer { at in
+                    held += 1
+                    if let w = spots.chip(at: at) {
+                        use.picker.chips.held = w
+                        use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w))
+                    } else { use.picker.held = .init(parts: parts(), part: i) }
+                })
+                .coordinateSpace(.named(spots.space))
+                .sensoryFeedback(.impact, trigger: held)
                 .accessibilityAction(named: use.label) { use.picker.ask(parts().part(i)) }
-        } else { content.textSelection(.enabled) }
+                .accessibilityActions {
+                    ForEach(chips, id: \.self) { w in
+                        Button(Chips.copy(w)) { use.picker.chips.copy(w) }
+                        Button(Chips.more(w)) { use.picker.chips.held = w; use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w)) }
+                    }
+                }
+        } else {
+            content.textSelection(.enabled)
+                .accessibilityActions { ForEach(chips, id: \.self) { w in Button(Chips.copy(w)) { state?.copy(w) } } }
+        }
     }
 }
 
@@ -48,7 +94,7 @@ private struct PartSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Selectable(words: held.parts.words, at: held.parts.at[held.part], picked: $picked).grounded()
+            Selectable(words: held.parts.words, at: held.at ?? held.parts.at[held.part], picked: $picked).grounded()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     Button(label) { ask(picked); dismiss() }.buttonStyle(MainButton()).disabled(picked.isBlank).padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() }
                 }

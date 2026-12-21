@@ -227,6 +227,10 @@ struct MarkdownView: View {
     @State private var asks = false
     @Environment(Router.self) private var router: Router?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.partUse) private var use
+    @State private var own = ChipState()
+    /// Shared with the screen when its parts can be held, so a tap and a hold anywhere on it show on the chip.
+    private var chips: ChipState { use?.picker.chips ?? own }
 
     var body: some View {
         Group { if page == nil { VStack(alignment: .leading, spacing: 10) { rows } } else { LazyVStack(alignment: .leading, spacing: 10) { rows } } }
@@ -234,9 +238,11 @@ struct MarkdownView: View {
         .foregroundStyle(Ink.text)
         // A link is never followed on sight: the whole address comes first.
         .environment(\.openURL, OpenURLAction { u in
+            if let w = Chips.words(u) { chips.copy(w); return .handled }
             if u.absoluteString.hasPrefix(PastChats.scheme) { gone = router?.open(ref: String(u.absoluteString.dropFirst(PastChats.scheme.count))) != true } else { opening = u; asks = true }
             return .handled
         })
+        .environment(\.chipState, chips)
         .choices($gone, "That chat is not on this iPhone any more.")
         .background { Color.clear.opens($asks, opening) }
     }
@@ -263,7 +269,7 @@ struct MarkdownView: View {
             } else if i > 0, case .heading(2, let h) = all[i - 1].0, h.caseInsensitiveCompare("How this was checked") == .orderedSame, case .paragraph = all[i].0 {
                 EmptyView()
             } else {
-                row(all[i].0, box: all[i].1).part(i) { [text] in Parts.of(Markdown.blocks(text)) }
+                row(all[i].0, box: all[i].1).part(i, chips: Chips.of(all[i].0)) { [text] in Parts.of(Markdown.blocks(text)) }
             }
         }
     }
@@ -365,16 +371,8 @@ struct MarkdownView: View {
         }
     }
 
-    private func line(_ t: String, _ at: CGFloat? = nil, strong: Bool = false) -> some View {
-        let s = at ?? size
-        return Text(Markdown.spans(t).reduce(into: AttributedString()) { out, span in
-            var a = AttributedString(span.text)
-            a.font = span.code ? Face.mono(s * 0.9) : Face.text(s, span.bold || strong ? 700 : 400, slant: span.italic)
-            if span.code { a.backgroundColor = Ink.raised }
-            if let u = span.url.flatMap(URL.init(string:)) { a.link = u; a.foregroundColor = Ink.redText; a.underlineStyle = .single }
-            out += a
-        }).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-    }
+    /// Inline code is a chip, see docs/design/tap-to-copy.md.
+    private func line(_ t: String, _ at: CGFloat? = nil, strong: Bool = false) -> some View { ChipWords(spans: Markdown.spans(t), size: at ?? size, strong: strong) }
 }
 
 /// Something that may be wider than the screen. Where more of it is out of sight, the edge fades and an arrow points there. The bar of the

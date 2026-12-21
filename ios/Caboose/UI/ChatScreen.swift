@@ -313,6 +313,13 @@ struct ChatScreen: View {
         }
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively).defaultScrollAnchor(.center, for: .alignment)
     }
+    /// What a held chip sends, with the chip as the part, see docs/design/tap-to-copy.md.
+    static let searchFor = "Search the web for this"
+    /// Only a search that is there is offered on a held chip.
+    private var searches: Bool {
+        let cal = app.calendarOffer
+        return Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).contains { $0.name == Need.search.tool }
+    }
     private var ideas: [String] {
         let cal = app.calendarOffer
         let tools = Tools.offered(app.caps, app.settings.level, temporary: chat.temporary, calendar: cal.read, calendarWrite: cal.write, contacts: app.contactsOffer).map(\.name)
@@ -348,7 +355,9 @@ struct ChatScreen: View {
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
             }
             .scrollPosition($position)
-            .picksParts("Ask about this", parts) { chat.ask(about: $0) }
+            .picksParts("Ask about this", parts, search: searches ? { [chat] w in
+                if chat.busy { chat.ask(about: w); chat.mode = .search; chat.draft = Self.searchFor } else { chat.submit(Self.searchFor, part: Quote.clip(w), mode: .search) }
+            } : nil) { chat.ask(about: $0) }
             // The position knows no rows. It would hold on to one when those above it grow, and lose the margin and the end.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)

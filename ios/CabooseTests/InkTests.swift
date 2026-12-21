@@ -39,4 +39,14 @@ struct InkTests {
         // Lines that only divide have to be seen too when somebody asks for it.
         if more == .high { #expect(contrast(Ink.line, Ink.ground, look) >= 3 && contrast(Ink.line, Ink.surface, look) >= 3) }
     }
+    /// A chip at rest, copied and held: its words and its outline, see docs/design/tap-to-copy.md.
+    @Test(arguments: [UIUserInterfaceStyle.light, .dark], [UIAccessibilityContrast.normal, .high]) func chipsCanBeRead(_ style: UIUserInterfaceStyle, _ more: UIAccessibilityContrast) {
+        let look = UITraitCollection { $0.userInterfaceStyle = style; $0.accessibilityContrast = more }, least = more == .high ? 7.0 : 4.5
+        for (n, fill, edge) in [("rest", Ink.raised, Ink.edge), ("copied", Ink.greenFill, Ink.green), ("held", Ink.redFill, Ink.red)] {
+            #expect(contrast(Ink.text, fill, look) >= least, "\(n) words")
+            #expect(contrast(edge, fill, look) >= 3, "\(n) outline")
+        }
+        for (g, ground) in ["ground": Ink.ground, "surface": Ink.surface] { #expect(contrast(Ink.edge, ground, look) >= 3, "outline on \(g)") }
+        #expect(contrast(Ink.ground, Ink.text, look) >= least, "the copied note")
+    }
 }
