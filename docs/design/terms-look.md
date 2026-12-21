@@ -18,7 +18,7 @@ Both phones use solid theme surfaces from `design/tokens.css`, `14px` card corne
 
 | Part | What it shows | Android | iPhone |
 |---|---|---|---|
-| Header | Plain card title (**What your ticket allows** on trips, **What this commits you to** elsewhere) plus short agreement identifier | `Stencil` or `Section` inside `Panel` | `Stencil` inside solid `.card()` |
+| Header | Plain card title (**What your ticket allows** on tickets, **What to bring and the rules** on car hire, **What your booking allows** on stays, **What this commits you to** elsewhere) plus short agreement identifier | `Stencil` or `Section` inside `Panel` | `Stencil` inside solid `.card()` |
 | Deadline strip | Soonest actionable deadline with date and code-counted days left | Solid `surface2`, `amberBg` or `redBg` with `2px` border | Same solid fills and borders |
 | Adaptive key rows | Top 3 to 4 facts for that `agreement_kind`; empty facts omitted and pulled up; each row taps to the **Source sheet** | Full-width rows, `>= 48dp` tall, trailing chevron | Full-width rows, `>= 44pt` tall, trailing chevron |
 | Footer actions | **All terms (N)** (left, outline) and **Ask about this** (right, outline when another main button exists on the page, or main red fill when it is the screen's primary action) | Side by side; stacked full width with main action on top at largest text | Same order and stacking at AX sizes |

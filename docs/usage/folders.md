@@ -164,6 +164,8 @@ Below a booking are its tickets, **Map**, **Open the mail** (or **Open the paper
 - **Add to your calendar**, which shows what goes in and asks once. The menu at the top does it for the whole trip
 - **Edit**, to change its title, address, day or time, or take it out
 
+A rental car says where to pick it up: "Pick up the car at Kestrel Cars, 4 Harbour Road, 10:00", with the opening hours when the mail gives them, and **Directions** beside **Open the mail**. **Directions** opens your map app with the way to the branch. When the mail names only the town and your server can search the web, Caboose looks up the branch once on the company's own site or on the map, and says so: "Address found on kestrelcars.example on 21 December, not in the mail. Check before you go." Without an address there is no **Directions**, so it never sends you to the middle of a town. What to bring is in the card **What to bring and the rules**.
+
 The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
 
 The [reminders](#reminders) tell you of each booking the evening before, and when one was moved or cancelled.

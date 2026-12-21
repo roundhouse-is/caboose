@@ -261,6 +261,22 @@ The decision model gets the line only. The geocoder gets the place word only. Th
 - At the largest text the frame line wraps to as many lines as it needs, the day range shows as two lines (from, to), the setup buttons stack, and every button is 48 dp or 44 pt or more. Nothing is cut.
 - Solid surfaces, theme colours only. A free day and a missing night use words and a lamp, never colour alone.
 
+## A rental car
+
+The owner, 21 December 2026, on a real phone: a rental's mail named the company and the town, and the trip showed "Pick up: Car from Brightwater", "From Kestrel Infos's mail" and only **Open the mail**. Caboose should know the company, take the branch from the mail, look it up when the mail has none, and give directions to the branch, never to the town. Redrawn here with invented data.
+
+| Part | Rule |
+|---|---|
+| Reading | A rental is a `plan` of type `car`. The reading model gives the company in `at`, the pick-up branch in `from` with `address` and `hours` (its opening hours), the return branch in `to` with `to_address`, the pick-up and return times and the booking number. Each is kept only when it stands in the mail, as for every booking. No word list reads the mail |
+| What to bring | Read by the [terms reader](terms.md) as `bring` and shown once, in the terms card, not on the booking |
+| Words | The row and **Next** say "Pick up the car at Kestrel Cars, 4 Harbour Road, 10:00" and "Return the car to Kestrel Cars, 4 Harbour Road by 18:00": the company and the street of the branch, else the branch's name or town as the mail gives it. Under it "Opening hours: Mon-Sat 08:00-18:00" when known. A return branch of its own is named on the return |
+| Whose mail | "From Kestrel Cars' mail of 21 December": the company the booking names, not the team name that signs the mail |
+| Actions | Two: **Open the mail** on the left and **Directions** on the right, the main one on **Next**. **Directions** opens the map app with the way to the branch's address, or to the place the lookup found for it. With no address it is not shown: never directions to a town. **Call the branch** is in the row's menu when the mail gives a phone |
+| The lookup | When a rental names its company and town but no branch address, and the server's chats can search the web, the app looks once per booking, in code (`RentalBranch`), with no model loop: it searches "company town country", the country from the phone's place lookup; reads at most two hits on the company's own site, told by the domain of its mail; asks the model to copy the branch's name, address and hours from that page; keeps the address only when the page gives it word for word and names the town; resolves it with the phone's place lookup. Else it takes a listing of the phone's map whose name holds the company's. Else nothing, and it does not look again for that booking. A later mail with an address takes its place |
+| Marked as found | A found address always carries "Address found on kestrelcars.example on 21 December, not in the mail. Check before you go." or "found on the map". It is never shown as if the mail said it |
+| Terms card | Named for the kind: "What your ticket allows" for a flight, train, bus, boat or event, "What to bring and the rules" for a rental, "What your booking allows" for a stay, "What this commits you to" elsewhere |
+| Shared cases | `rental.json`: a branch in the mail, a return branch of its own, the town only, the town with a found branch; the lookup on the company's own page, a made-up address with a map listing, and nothing that holds; owned domains; the terms titles |
+
 ## Boarding passes and travel tickets
 
 A traveller who adds a boarding pass or ticket to a trip folder needs the code fast on travel day, without opening a file list or zooming a PDF.
