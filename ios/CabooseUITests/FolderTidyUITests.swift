@@ -160,7 +160,6 @@ final class FolderTidyUITests: ScreenTest {
 
     private func openTidyAll() {
         seen("Tidy up all folders")
-        seen("Looks again at every open folder")
         tap("Tidy up all folders")
         seen("2 suggestions. Nothing changes until you say so.")
         seen("MOVE")
@@ -172,7 +171,15 @@ final class FolderTidyUITests: ScreenTest {
     func testTidyAllFromTheFoldersPage() {
         launch()
         backToShelf()
-        openTidyAll()
+        tap("All folders")
+        seen("Tidy up all folders")
+        seen("Looks again at every open folder")
+        tap("Tidy up all folders")
+        seen("2 suggestions. Nothing changes until you say so.")
+        seen("MOVE")
+        seen("TAKE OUT")
+        seen("Its booking number CA-8841 is the one in Car service")
+        seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
         tap("Not now")
         seen("2 changes to look at")
         tap("Tidy up all folders")
@@ -209,10 +216,9 @@ final class FolderTidyUITests: ScreenTest {
                 scrollToBottom()
                 let all = button("All folders")
                 XCTAssert(all.exists && all.frame.maxY < app.frame.height - 160, "the last shelf row is cut by the bar")
-                scrollUntilAboveBar(app.staticTexts["Tidy up all folders"].firstMatch, up: false)
+                scrollUntilAboveBar(button("Tidy up all folders"), up: false)
             }
             seen("Tidy up all folders")
-            seen("Looks again at every open folder")
             if largest {
                 scrollUntilAboveBar(app.staticTexts["Car service"].firstMatch, up: true)
                 seen("Their turn,")
@@ -220,7 +226,7 @@ final class FolderTidyUITests: ScreenTest {
             } else { seen("Their turn, by Monday 21 December") }
             shot("all-\(tag)-1-shelf")
             if largest {
-                scrollUntilAboveBar(app.staticTexts["Tidy up all folders"].firstMatch, up: false)
+                scrollUntilAboveBar(button("Tidy up all folders"), up: false)
             }
             tap("Tidy up all folders")
             seen("2 suggestions. Nothing changes until you say so.")
@@ -241,7 +247,7 @@ final class FolderTidyUITests: ScreenTest {
             tap("Make 2 changes")
             seen("2 changes made.")
             tap("Done")
-            seen("Looks again at every open folder")
+            seen("Tidy up all folders")
             seen("2 changes made.")
             if largest {
                 scrollUntilAboveBar(app.staticTexts["Last mail 5 Dec"].firstMatch, up: true)

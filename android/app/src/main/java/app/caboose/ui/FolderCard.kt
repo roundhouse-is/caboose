@@ -466,6 +466,7 @@ internal fun FolderSearchRow(f: Folder) {
 }
 
 /** The folders, on Chats or on the Folders page. The rule decides the rows and their order. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: SnackbarHostState? = null) {
     val ctx = LocalContext.current
@@ -542,12 +543,26 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val shelfBody: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (home) {
-            HeadingAction(Modifier.padding(top = 8.dp), heading = { Section("Folders") }, action = if (l.isNotEmpty()) ({ TextAction("New folder", C.text, "New folder") { newFolder() } }) else null)
+            HeadingAction(
+                Modifier.padding(top = 8.dp),
+                heading = { Section("Folders") },
+                action = if (l.isNotEmpty()) ({
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (tidyAvailable(ctx) && TidyAllRun.state is TidyAllState.Idle) {
+                            TextAction("Tidy up", C.text, "Tidy up all folders") {
+                                TidyAllRun.start(ctx)
+                                tidyOpen = true
+                            }
+                        }
+                        TextAction("New folder", C.text, "New folder") { newFolder() }
+                    }
+                }) else null,
+            )
             if (l.isEmpty()) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("A folder keeps one matter, such as a repair or a trip.", style = T.body, color = C.text)
                 OutlineButton("New folder") { newFolder() }
             } }
-            if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidyOpen = true }
+            if (l.isNotEmpty() && tidyAvailable(ctx) && TidyAllRun.state !is TidyAllState.Idle) TidyAllRow { tidyOpen = true }
             homeRows.forEach { item -> byId[item.id.toLongOrNull()]?.let { f -> drawRow(f) } }
             if ((homeRule?.allFolders ?: 0) > 0) {
                 val more = homeRule!!.moreNeed
@@ -571,6 +586,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 }
             }
         } else {
+            if (l.isNotEmpty() && tidyAvailable(ctx)) TidyAllRow { tidyOpen = true }
             rule.orEmpty().forEach { g -> key(g.key) {
                 Section(g.title, modifier = Modifier.padding(top = if (g.key == "needs") 4.dp else 12.dp, bottom = 4.dp))
                 val rows = if (g.key == "closed" && !whole && g.rows.size > 3) g.rows.take(3) else g.rows

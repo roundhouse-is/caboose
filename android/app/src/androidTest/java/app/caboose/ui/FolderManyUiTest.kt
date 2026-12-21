@@ -297,6 +297,7 @@ class FolderManyUiTest {
             val row = page.onNodeWithText("Boiler service quote").fetchSemanticsNode().boundsInRoot
             val root = page.onRoot().fetchSemanticsNode().boundsInRoot
             assertTrue("the first chat is in the window at scale $scale", row.top < root.bottom && row.bottom > root.top)
+            shot("thirty-folders-${scale.toInt()}x")
         }
     }
 

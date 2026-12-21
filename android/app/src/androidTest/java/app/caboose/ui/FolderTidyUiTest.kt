@@ -258,17 +258,20 @@ class FolderTidyUiTest {
     // ---- tidy up all folders, from the Folders shelf
 
     private fun openTidyAll() {
-        page.onNodeWithText("Tidy up all folders").assertExists()
-        page.onNodeWithText("Looks again at every open folder").assertExists()
-        page.onNodeWithText("Tidy up all folders").performClick()
+        page.onNodeWithContentDescription("Tidy up all folders").assertExists()
+        page.onNodeWithText("Tidy up").assertExists()
+        page.onNodeWithContentDescription("Tidy up all folders").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
         page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
         page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
     }
     @Test fun tidyAllFromTheFoldersPage() {
-        showShelf("light", 1f)
-        openTidyAll()
+        page.setContent { CabooseTheme("light") { FoldersPage {} } }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up all folders").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Looks again at every open folder").assertExists()
+        page.onNodeWithText("Tidy up all folders").performClick()
+        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Not now").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("2 changes to look at").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Tidy up all folders").performClick()
@@ -280,11 +283,13 @@ class FolderTidyUiTest {
     @Test fun hiddenOnTheShelfWithoutADecisionModel() {
         models(false)
         showShelf("light", 1f)
+        page.onNodeWithText("Tidy up").assertDoesNotExist()
         page.onNodeWithText("Tidy up all folders").assertDoesNotExist()
     }
     private fun allTour(theme: String, scale: Float, tag: String) {
         showShelf(theme, scale)
-        page.onNodeWithText("Tidy up all folders").assertExists()
+        page.onNodeWithContentDescription("Tidy up all folders").assertExists()
+        page.onNodeWithText("Tidy up").assertExists()
         if (scale > 1.3f) {
             page.onNodeWithText("Their turn,", useUnmergedTree = true).assertExists()
             page.onNodeWithText("by Mon 21 Dec", useUnmergedTree = true).assertExists()
@@ -305,7 +310,7 @@ class FolderTidyUiTest {
         page.onNodeWithText("Make 2 changes").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Done").performClick()
-        page.waitUntil(5_000) { page.onAllNodesWithText("Looks again at every open folder").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up").fetchSemanticsNodes().isNotEmpty() }
         page.waitUntil(5_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         shot("tidy-all-$tag-4-shelf-done")
     }

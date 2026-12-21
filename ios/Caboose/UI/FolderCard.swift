@@ -516,7 +516,7 @@ struct FolderShelf: View {
                         }
                         .plainRow()
                     }
-                    if !folders.isEmpty, tidyAvailable(app) { tidyAllRow }
+                    if !folders.isEmpty, tidyAvailable(app), !tidyIdle { tidyAllRow }
                     ForEach(shownOrder(rule.rows)) { item in
                         if let f = byId[item.id] { row(f, item) }
                     }
@@ -535,6 +535,9 @@ struct FolderShelf: View {
                 .onAppear { if held == nil { held = rule.rows.map(\.id) } }
                 .onDisappear { held = nil }
             } else {
+                if !folders.isEmpty, tidyAvailable(app) {
+                    Section { tidyAllRow }
+                }
                 let groups = FolderShelfRules.page(items, today: today.iso)
                 ForEach(groups, id: \.key) { g in
                     Section {
@@ -553,18 +556,31 @@ struct FolderShelf: View {
         }
     }
 
+    private var tidyIdle: Bool {
+        if case .idle = app.folders.tidyAll { return true }
+        return false
+    }
+
     private var homeHeader: some View {
         Group {
             if type.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     Stencil("Folders")
-                    if !folders.isEmpty { newFolder }
+                    if !folders.isEmpty {
+                        Wrap(gap: 16) {
+                            if tidyAvailable(app), tidyIdle { tidyAction }
+                            newFolder
+                        }
+                    }
                 }
             } else {
                 HStack(spacing: 12) {
                     Stencil("Folders")
                     Spacer(minLength: 8)
-                    if !folders.isEmpty { newFolder }
+                    if !folders.isEmpty {
+                        if tidyAvailable(app), tidyIdle { tidyAction }
+                        newFolder
+                    }
                 }
             }
         }
@@ -572,6 +588,17 @@ struct FolderShelf: View {
         .background(Ink.ground)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Ink.ground)
+    }
+
+    private var tidyAction: some View {
+        Button {
+            app.folders.startTidyAll()
+            tidy()
+        } label: {
+            Text("Tidy up").voice(.smallStrong, Ink.text).frame(minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tidy up all folders")
     }
 
     private var newFolder: some View {
