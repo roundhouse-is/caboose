@@ -20,7 +20,16 @@ import app.caboose.folders.FolderTool
 import app.caboose.mail.MailAccount
 import app.caboose.mail.MailHub
 import app.caboose.net.parseModels
+import androidx.arch.core.executor.ArchTaskExecutor
+import androidx.arch.core.executor.TaskExecutor
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
@@ -104,13 +113,13 @@ class TurnLoopTest {
     }
 
     /** One message of the user and the answer, kept as the chat screen keeps them. [on] sees each event as it comes. */
-    private suspend fun say(chat: String, words: String, on: (AgentEvent) -> Unit = {}): Turn {
+    private suspend fun say(chat: String, words: String, phone: android.content.Context = ctx, on: (AgentEvent) -> Unit = {}): Turn {
         val dao = db.dao(); val now = System.currentTimeMillis()
         if (dao.conversation(chat) == null) dao.upsert(Conversation(chat, "Turn loop", now, now))
         dao.insert(Message(conversationId = chat, role = "user", content = words, createdAt = now))
         val events = Collections.synchronizedList(mutableListOf<AgentEvent>())
         val text = StringBuilder()
-        Agent(ctx, db).run(chat, dao.messagesOnce(chat), null, useTools = true) { e ->
+        Agent(phone, db).run(chat, dao.messagesOnce(chat), null, useTools = true) { e ->
             events += e
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
@@ -195,6 +204,69 @@ class TurnLoopTest {
         assertEquals("Nothing else.", second.text)
         assertEquals(3, chats.size)
         assertEquals(thought, chats[2].messages().first { it.str("role") == "assistant" }.str("reasoning_content"))
+    }
+
+    /** After its tools the model ends with blanks only: the app asks once more for an answer, and the person gets words. */
+    @Test fun blanksAfterAStepAreNoAnswer() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(call("call_1", "device_info", "{}"), finish = "tool_calls")
+                1 -> words("\n\n")
+                2 -> words("The battery is at 80 percent.")
+                else -> none(n)
+            }
+        }
+        val t = say("blank-end", "How is my battery?")
+        assertEquals(3, chats.size)
+        assertTrue(chats[2].toString(), Closing.ASK in chats[2].toString())
+        assertEquals("The battery is at 80 percent.", t.text.trim())
+    }
+
+    /** Android asks for the calendar in the middle of a turn and the person says no: the call fails like any other and the model answers from what it has. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun aCalendarRefusedMidTurnStillGetsAnAnswer() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(call("call_1", "device_info", "{}"), finish = "tool_calls")
+                // The first call only brings the tool into the block, see ToolKit.
+                1 -> stream(call("call_2", "calendar_read", """{"from":"tomorrow"}"""), finish = "tool_calls")
+                2 -> stream(call("call_3", "calendar_read", """{"from":"tomorrow"}"""), finish = "tool_calls")
+                3 -> words("The battery is fine. I could not look at your calendar.")
+                else -> none(n)
+            }
+        }
+        // The question shows over the app, and the person taps no on it.
+        var asked = 0
+        val phone = object : android.content.ContextWrapper(ctx) {
+            override fun startActivity(intent: android.content.Intent) {
+                if (intent.component?.className == app.caboose.calendar.CalendarAccessActivity::class.java.name) { asked++; app.caboose.calendar.CalendarAccess.waiting?.complete(false) }
+            }
+        }
+        // The app is on the screen. The test runs off the main thread of Robolectric, which the Timeout rule holds, so the lifecycle is moved
+        // as if from there and the question is asked where the turn runs.
+        val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        val was = process.currentState
+        fun onScreen(s: Lifecycle.State) {
+            ArchTaskExecutor.getInstance().setDelegate(object : TaskExecutor() {
+                override fun executeOnDiskIO(r: Runnable) = r.run()
+                override fun postToMainThread(r: Runnable) = r.run()
+                override fun isMainThread() = true
+            })
+            try { process.currentState = s } finally { ArchTaskExecutor.getInstance().setDelegate(null) }
+        }
+        onScreen(Lifecycle.State.STARTED)
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val t = try { say("c7", "When is dinner tomorrow, and how is my battery?", phone) } finally { Dispatchers.resetMain(); onScreen(maxOf(was, Lifecycle.State.CREATED)) }
+        assertEquals("Android was asked once", 1, asked)
+        val cal = t.steps.last()
+        assertEquals("calendar.read", cal.name); assertEquals("failed", cal.status)
+        assertEquals(app.caboose.calendar.CalendarAccess.MISSING, cal.result)
+        assertEquals(4, chats.size)
+        assertTrue(chats[3].messages().last().str("content").contains(app.caboose.calendar.CalendarAccess.MISSING))
+        assertEquals("The battery is fine. I could not look at your calendar.", t.text)
+        assertNotNull(t.finished)
     }
 
     /** A lone Leipzig trip folder is not read for an order question and the chat is not attached to it. */

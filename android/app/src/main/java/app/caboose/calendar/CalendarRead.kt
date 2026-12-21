@@ -53,7 +53,8 @@ object CalendarRead {
         val words = arg("words")
         // Before the question, so that a bad call does not bring it up.
         val w = window(arg("from"), arg("to"), words.isNotEmpty(), now)
-        val remoteExists = CalendarHub.hasReadable(env.ctx)
+        // Calendars of accounts only: hasReadable also counts a phone calendar that was never asked for, and then nobody would be asked.
+        val remoteExists = CalendarHub.enabled(env.ctx).isNotEmpty() || CalendarHub.protonLinks(env.ctx).isNotEmpty()
         if (!CalendarAccess.has(env.ctx) && !remoteExists) {
             if (!CalendarAccess.ensure(env.ctx, env.attended)) throw RhException(CalendarAccess.MISSING)
         }
