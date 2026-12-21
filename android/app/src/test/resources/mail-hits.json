@@ -1,0 +1,70 @@
+{
+  "_note": "Mail search hits: the text around the words searched for. Read by MailHitsTest on Android and MailTests on the iPhone.",
+  "cases": [
+    {
+      "name": "short text stays whole",
+      "text": "Pick-up Thu 8 Jan 2026 at North Airport.",
+      "words": [
+        "car rental"
+      ],
+      "most": 120,
+      "want": "Pick-up Thu 8 Jan 2026 at North Airport."
+    },
+    {
+      "name": "blanks fold to one line",
+      "text": "Your  car\n\nrental\tis booked.",
+      "words": [
+        ""
+      ],
+      "most": 120,
+      "want": "Your car rental is booked."
+    },
+    {
+      "name": "phrase deep in the text",
+      "text": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Your car rental with Northwind Cars at North Airport is confirmed. Pick-up Thu 8 Jan 2026 10:00, return Mon 12 Jan 2026. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. ",
+      "words": [
+        "car rental",
+        ""
+      ],
+      "most": 160,
+      "want": "… your booking online at any time. Your car rental with Northwind Cars at North Airport is confirmed. Pick-up Thu 8 Jan 2026 10:00, return Mon 12 Jan 2026. …"
+    },
+    {
+      "name": "no match starts at the top",
+      "text": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. ",
+      "words": [
+        "ferry"
+      ],
+      "most": 100,
+      "want": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello …"
+    },
+    {
+      "name": "one word when the phrase is not there",
+      "text": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Rental agreement RA-4471 for Thu 8 Jan 2026. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. ",
+      "words": [
+        "rental agency"
+      ],
+      "most": 120,
+      "want": "… booking online at any time. Rental agreement RA-4471 for Thu 8 Jan 2026. Hello Sam, thank you for choosing Example …"
+    },
+    {
+      "name": "match near the end",
+      "text": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Booking ref ZQ-81.",
+      "words": [
+        "ZQ-81"
+      ],
+      "most": 100,
+      "want": "… thank you for choosing Example Trips. Manage your booking online at any time. Booking ref ZQ-81."
+    },
+    {
+      "name": "subject words when text is empty",
+      "text": "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. Your hotel stay in Lakeview starts Fri 9 Jan 2026. Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. ",
+      "words": [
+        "",
+        "hotel stay"
+      ],
+      "most": 120,
+      "want": "… online at any time. Your hotel stay in Lakeview starts Fri 9 Jan 2026. Hello Sam, thank you for choosing Example …"
+    }
+  ]
+}

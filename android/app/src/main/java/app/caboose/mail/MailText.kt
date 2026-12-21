@@ -41,6 +41,27 @@ object MailText {
     /** A tag of ours inside mail text would close the fence early. */
     fun escape(s: String): String = fence.replace(s, "&lt;$1email_data")
 
+    /**
+     * The piece of [text] that a mail app shows under a hit: one line of at most [most] signs around the first place where [words] stand,
+     * a whole phrase before any one word of it, and from the start when none is there. A cut end is marked with an ellipsis, within [most].
+     * The same on both phones, see `mail-hits.json`.
+     */
+    fun around(text: String, words: List<String>, most: Int): String {
+        val flat = clean(text).replace(Regex("\\s+"), " ").trim()
+        if (flat.length <= most) return flat
+        val phrases = words.map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }
+        fun first(l: List<String>) = l.map { flat.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull()
+        val at = first(phrases) ?: first(phrases.flatMap { it.split(' ') }.filter { it.length >= 3 }) ?: 0
+        var start = maxOf(0, minOf(at - most / 4, flat.length - most))
+        if (start > 0) flat.indexOf(' ', start).takeIf { it in start until at }?.let { start = it + 1 }
+        val head = if (start > 0) "… " else ""
+        var end = start + most - head.length
+        if (end >= flat.length) return head + flat.substring(start)
+        end -= 2
+        flat.lastIndexOf(' ', end).takeIf { it > at && it > start }?.let { end = it }
+        return head + flat.substring(start, end).trimEnd() + " …"
+    }
+
     /** One line, no breaks, bounded. Header text is mail text too. */
     fun header(s: String): String = escape(clean(s).replace('\n', ' ').replace(Regex("\\s+"), " ")).take(HEADER_MAX)
 

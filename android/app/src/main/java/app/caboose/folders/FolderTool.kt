@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Budget
+import app.caboose.agent.StepText
 import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
@@ -66,8 +67,8 @@ object FolderTool {
         "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
-            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
-            "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
+            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
+            "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
             "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " +
             BACKGROUND,
         schema, "read", "auto", MailTools.GROUP
@@ -131,7 +132,7 @@ object FolderTool {
 
     /** The folder that is meant, or what the model gets to find it out. */
     private suspend fun choose(name: String, all: List<FolderWhole>, env: ToolEnv): Pair<FolderWhole?, String> {
-        if (all.isEmpty()) return null to "The user has no folder yet. To keep track of a matter, call this with action start."
+        if (all.isEmpty()) return null to "No folders yet."
         val key = name.trim()
         val active = activeInChat(all, env)
         val on = Prefs.get(env.ctx).value.lockOn
@@ -151,8 +152,9 @@ object FolderTool {
             return active to ""
         }
         val choose = hit.filter { it in visible }
-        return null to if (choose.isNotEmpty()) "${choose.size} folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(choose)
-            else (if (key.isBlank()) "These are the user's folders." else "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(visible)
+        return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")
+            else (if (key.isBlank()) "These are the user's folders:" else "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(visible) +
+                StepText.forModel("If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.")
     }
 
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
@@ -164,8 +166,8 @@ object FolderTool {
         if (env.chat.isEmpty() || shown(env, w.folder)) env.show(AgentEvent.Offer(card(w.folder), late = true))
         val room = (if (env.chars > 0) env.chars else Budget.forCtx(env.window).toolResultChars)
         val head = FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + "\n"
-        val foot = "\nAnswer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
-            (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap."
+        val foot = StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that" +
+            (if (search.isEmpty()) ", or call this again with words to search for in its mails" else "") + ". The folder is ${at(env)} and opens with a tap.")
         val left = room - head.length - foot.length
         val found = if (search.isEmpty()) "" else FolderAsk.found(w, search.split(',', ';', ' '), left / 2)
         val page = FolderAsk.page(w, left - found.length - 1)
@@ -189,7 +191,7 @@ object FolderTool {
     private suspend fun checkOpen(f: Folder, env: ToolEnv): String? {
         if (f.state != Folder.CLOSED) return null
         env.show(AgentEvent.Offer(card(f)))
-        return "Nothing changed: the folder ${MailText.header(f.shown)} is closed. It is ${at(env)}, and Open again on its page lets it take things in. Tell the user that."
+        return "Nothing changed: the folder ${MailText.header(f.shown)} is closed. It is ${at(env)}, and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
     }
 
     private suspend fun note(name: String, words: String, env: ToolEnv): String {
@@ -203,7 +205,7 @@ object FolderTool {
         val title = MailText.header(f.shown)
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
-        return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title. If they said it in an earlier message, call this again and copy that sentence into words."
+        return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title." + StepText.forModel("If they said it in an earlier message, call this again and copy that sentence into words.")
     }
 
     /** Shows what was [told] on a card with Undo, and gives the model its words. Null when nothing was. */
@@ -452,7 +454,7 @@ object FolderTool {
         val contextLine = "Changing entry: ${target.words}" + FolderState.shown(target).let { if (it.isBlank()) "" else " ($it)" }
         val parsed = work.tellPreview(f.id, said, contextLine)
         val updated = applyChange(target, said.text, parsed, work.zone)
-            ?: return "Nothing was changed: the user's message gives no new value for ${MailText.header(target.words)}. Ask the user what changed."
+            ?: return "Nothing was changed: the user's message gives no new value for ${MailText.header(target.words)}." + StepText.forModel("Ask the user what changed.")
         val old = work.correct(f.id, updated)
         val receipt = FolderReceipt(
             folder = f.id, createdAt = f.createdAt, action = CHANGE,
@@ -473,7 +475,7 @@ object FolderTool {
             val mails = hit.state.inside + hit.state.papers
             val id = mailRef.trim().lowercase().removePrefix("m").toLongOrNull()
             val matches = if (id != null) mails.filter { it.id == id } else mails.filter { mailRef.trim().lowercase() in it.subject.lowercase() }
-            if (matches.size > 1) return "Several mails fit. Ask the user which one:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" }
+            if (matches.size > 1) return "Several mails fit:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" } + StepText.forModel("Ask the user which one.")
             val m = matches.singleOrNull() ?: return "No mail in $title matches \"$mailRef\"."
             val old = work.decide(f.id, m.id, false)
             val receipt = FolderReceipt(folder = f.id, createdAt = f.createdAt, action = REMOVE, mails = listOf(m.id), oldMails = old, mailTitle = m.subject, call = env.call)
@@ -506,7 +508,7 @@ object FolderTool {
         }
         return when {
             hits.size == 1 -> hits[0] to ""
-            hits.size > 1 -> null to "${hits.size} entries fit. Ask the user which one is meant, and call again with its id:\n" + hits.joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" }
+            hits.size > 1 -> null to "${hits.size} entries fit:\n" + hits.joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" } + StepText.forModel("Ask the user which one is meant, and call again with its id.")
             else -> null to "No entry matches \"$raw\". Current entries:\n" + live.take(15).joinToString("\n") { "e${it.id}: ${MailText.header(it.words)} (${FolderState.shown(it)})" }
         }
     }
@@ -582,7 +584,7 @@ object FolderTool {
             val mails = hit.state.inside + hit.state.waiting + hit.state.papers
             val id = mailArg.trim().lowercase().removePrefix("m").toLongOrNull()
             val matches = if (id != null) mails.filter { it.id == id } else mails.filter { mailArg.trim().lowercase() in it.subject.lowercase() }
-            if (matches.size > 1) return "Several mails fit. Ask the user which one:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" }
+            if (matches.size > 1) return "Several mails fit:\n" + matches.joinToString("\n") { "m${it.id}: ${MailText.header(it.subject)}" } + StepText.forModel("Ask the user which one.")
             val m = matches.singleOrNull() ?: return "No mail in ${from.shown} matches \"$mailArg\"."
             mailId = m.id
         } else {
@@ -598,7 +600,7 @@ object FolderTool {
             else -> {
                 val hits = FolderAsk.pick(dest, work.all())
                 if (hits.isEmpty()) return "No folder named \"$dest\"."
-                if (hits.size > 1) return "Several folders fit. Ask the user which one is meant:\n" + FolderAsk.names(hits)
+                if (hits.size > 1) return "Several folders fit:\n" + FolderAsk.names(hits) + StepText.forModel("Ask the user which one is meant.")
                 val target = hits.single().folder
                 if (target.id == from.id) return "It is already in ${from.shown}."
                 chatMove(work, from, mailId, entryId, target)
@@ -779,7 +781,7 @@ object FolderTool {
         // Without a mailbox the name is all there is to find the folder by that the user may mean.
         val found = try { withContext(Dispatchers.IO) { work.find(name, search.split(',', ';'), chat, env.progress) } }
             catch (e: MailToolException) { work.named(name) ?: throw RhException(e.message.orEmpty()) } catch (e: MailException) { work.named(name) ?: throw RhException(e.message.orEmpty()) }
-        val id = found ?: work.named(name) ?: return "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
+        val id = found ?: work.named(name) ?: return "No mail about this was found, and no folder was made." + StepText.forModel("Ask the user for the sender or a number, or try other words.")
         val w = work.whole(id) ?: throw RhException("The folder is no longer there."); val f = w.folder
         // Models start a folder now and then when the person only tells what happened in one. What they said must not get lost.
         if (f.state == Folder.KEPT) chat.lastOrNull { it.mine }?.let { work.tell(f.id, it) }?.let { noted(f, it, env) }?.let { return it }

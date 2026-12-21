@@ -24,7 +24,7 @@ object StepText {
     fun mail(label: String, result: String): String {
         val parts = MailText.fences(result)
         val lines = KeepRules.tool(label) in messages
-        if (parts.size == 1 && !lines) return result
+        if (parts.size == 1 && !lines) return personal(result)
         var n = 0
         return buildString {
             for ((before, f) in parts) when {
@@ -40,7 +40,18 @@ object StepText {
     /** What a step says, in place of the notice for the model, when a mail in it asks the assistant to act. */
     const val WARNS = "A mail here tells the assistant what to do. Caboose treated it as text only."
 
-    private fun unnoted(s: String) = s.replace(MailText.ACTS_SOME + "\n", WARNS + "\n").replace(MailText.ACTS_ONE + "\n", WARNS + "\n")
+    private fun unnoted(s: String) = s.replace(MailText.ACTS_SOME + "\n", WARNS + "\n").replace(MailText.ACTS_ONE + "\n", WARNS + "\n").let(::personal)
+
+    /**
+     * A line of a result that starts with this tells the model what to do next, such as asking the user which folder is meant. A step on the
+     * screen leaves the line out, so a person reads what happened and never an instruction to the model. Mail text inside a fence keeps its lines.
+     */
+    const val FOR_MODEL = "For the assistant: "
+
+    /** [s] as a line of a result for the model only. */
+    fun forModel(s: String) = "\n$FOR_MODEL$s"
+
+    private fun personal(s: String) = if (FOR_MODEL !in s) s else s.split('\n').filterNot { it.startsWith(FOR_MODEL) }.joinToString("\n")
 
     /** [shown] split into whether it starts with [WARNS], and the rest. */
     fun warned(shown: String): Pair<Boolean, String> = if (shown.startsWith(WARNS)) true to shown.removePrefix(WARNS).trimStart() else false to shown

@@ -218,7 +218,10 @@ class TurnLoopTest {
             val first = say("order-folder", "What's the latest update on my Proshop purchase of the RTX Pro 2000?")
             assertEquals("folder", first.steps.single().name)
             val listed = chats[1].messages().last().str("content")
-            assertTrue(listed, listed.startsWith("These are the user's folders.") && "Leipzig trip" in listed)
+            assertTrue(listed, listed.startsWith("These are the user's folders:") && "Leipzig trip" in listed)
+            assertTrue("the model is told what to do next", "${StepText.FOR_MODEL}If one of these is clearly meant" in listed)
+            val step = first.steps.single().result
+            assertTrue(step, "Leipzig trip" in step && "call this again" !in step && StepText.FOR_MODEL !in step)
             assertFalse(listed, "Your room in Leipzig is booked." in listed || "email_data id=\"f$id\"" in listed)
             assertTrue("no folder card in the turn", first.events.none { it is AgentEvent.Offer && FolderTool.folder(it.card) == id })
             assertFalse("no folder card in the chat", db.dao().messagesOnce("order-folder").any { it.kind == FolderTool.KIND })

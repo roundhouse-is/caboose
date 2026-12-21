@@ -44,7 +44,7 @@ object MailTools {
     fun recipients(a: JsonObject): List<String> = a["to"]?.jsonPrimitive?.contentOrNull.orEmpty().split(',', ';').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
     val all: List<ToolDef> = listOf(
-        ToolDef("email_search", "email.search", "Search the user's mailbox without asking. Returns up to 10 messages, newest first: id, sender, subject, date and a short snippet. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + UNTRUSTED,
+        ToolDef("email_search", "email.search", "Search the user's mailbox without asking. Returns up to 10 messages, newest first: id, sender, subject, sent date and the text around the words searched for. A hit's own words answer most questions; read a message only for what they leave out. For a span of time, like the last 3 months, set after. For more than 10, search again with before set to the date of the oldest one found." + UNTRUSTED,
             schema(emptyList(), "from" to s("Sender contains"), "to" to s("Recipient contains"), "subject" to s("Subject words"), "text" to s("Words anywhere in the message"),
                 "after" to s("From this date, like 2026-12-01"), "before" to s("Before this date"), "unread" to ("boolean" to "Only unread"), "has_attachment" to ("boolean" to "Only with an attachment"),
                 "all" to ("boolean" to "Search all mail, not only the inbox"), "limit" to ("number" to "How many, at most 10"), "account" to s(WHICH)),

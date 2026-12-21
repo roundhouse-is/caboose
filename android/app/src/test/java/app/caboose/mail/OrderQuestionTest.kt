@@ -38,7 +38,7 @@ class OrderQuestionTest {
         assertEquals(system, ContextEngine.head(Tier.Full))
         assertEquals(tools, ToolRegistry.render(MailTools.all, Tier.Full))
         val folder = app.caboose.folders.FolderTool.def.description
-        assertTrue("folder does not catch a general question", "If no folder clearly matches the matter, do not use this tool; search mail directly." in folder)
+        assertTrue("folder does not catch a general question", "When none came with it, do not call this to look for one: search mail directly." in folder)
     }
 
     @Test(timeout = 20_000) fun aStandInModelReadsMailDirectlyInsteadOfAsking() = MockWebServer().use { s ->

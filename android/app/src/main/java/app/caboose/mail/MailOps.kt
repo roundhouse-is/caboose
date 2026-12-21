@@ -98,7 +98,7 @@ class MailOps(
         hits.forEach { MailTaint.note(it.second.parsed.text) }
         val note = if (hits.any { MailText.suspicious(it.second.header.subject, it.second.parsed.text) }) MailText.ACTS_SOME + "\n" else ""
         return gaps + note + "Found ${hits.size}. Newest first.$where\n" + hits.joinToString("\n") { (l, f) ->
-            val v = view(MsgId(l.id, folder, f.header.uid), f, f.parsed.text.replace(Regex("\\s+"), " ").take(SNIPPET))
+            val v = view(MsgId(l.id, folder, f.header.uid), f, MailText.around(f.parsed.text, listOf(a.str("text"), a.str("subject")), SNIPPET))
             MailText.wrap(v, v.body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = mapOf("unread" to f.header.unread.toString()), account = tag(l, boxes))
         }
     }
@@ -289,7 +289,8 @@ class MailOps(
     }
 
     companion object {
-        const val SNIPPET = 160
+        /** What a hit shows of its text, around the words searched for: about two lines of a mail app's list. */
+        const val SNIPPET = 300
         const val MAX_RULES = 10
     }
 }
