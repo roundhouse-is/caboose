@@ -44,8 +44,9 @@ import Testing
         }
         #expect(!names(speak: false, phone: false).contains(ReadOut.name) && !names(speak: false, phone: false).contains(Clip.name))
         #expect(names(speak: false, phone: true).contains(ReadOut.name) && !names(speak: false, phone: true).contains(Clip.name), "the phone makes no clips")
-        #expect(names(speak: true, phone: false).suffix(6) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
-        #expect(Tools.all.suffix(6).map(\.name) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name], "the tools before them keep their place")
+        // Tools added later go after these, so they keep their order and the block before them its bytes.
+        #expect(Array(names(speak: true, phone: false).drop { $0 != Clip.name }.prefix(6)) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
+        #expect(Array(Tools.all.map(\.name).drop { $0 != Clip.name }.prefix(6)) == [Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name], "the tools before them keep their place")
         let without = names(speak: false, phone: false), with = names(speak: true, phone: true)
         #expect(with.filter { $0 != Clip.name && $0 != ReadOut.name } == without)
         #expect(Tools.named(ReadOut.name)?.label == "Read out a page or file" && Tools.named(ReadOut.name)?.description == ReadOut.description)

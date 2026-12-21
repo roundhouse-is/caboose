@@ -111,9 +111,8 @@ struct ContactsTests {
         #expect(StepText.shown(ContactsRead.name, raw) == shown)
     }
 
-    @MainActor @Test func toolRegistryAndContractsIncludeContactsRead() {
-        let def = Tools.all.last!
-        #expect(def.name == ContactsRead.name)
+    @MainActor @Test func toolRegistryAndContractsIncludeContactsRead() throws {
+        let def = try #require(Tools.all.first { $0.name == ContactsRead.name })
         #expect(def.label == "Read contacts")
         #expect(def.usual == .auto)
         #expect(def.description.contains("calendar_read"))

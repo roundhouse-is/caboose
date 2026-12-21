@@ -69,10 +69,13 @@ struct LongChatTests {
 
     @Test func aLongChatGoesOnWithASummary() async throws {
         let s = try StandIn(), (_, c) = try small(s)
+        // The summary is answered by its intent, so it may come at any turn: when it comes depends on the size of the tool block.
+        let q = Answers()
+        s.on("/v1/chat/completions") { r in r.headers["x-roundhouse-intent"] == "background" ? .words("They count parts.") : q.next() }
         var asked = 0
         while summaries(s).isEmpty, asked < 12 {
             asked += 1
-            s.add(.words(long(asked))); if asked > 2 { s.add(.words("They count parts.")) }
+            q.add(.words(long(asked)))
             c.submit("Question \(asked)"); await c.wait(); await c.tidying?.value
         }
         let chat = try #require(c.chat), words = try #require(summaries(s).first?.body)
@@ -83,7 +86,7 @@ struct LongChatTests {
         #expect(first.role == .user && first.order > 0)
 
         let before = turns(s).count, sums = summaries(s).count
-        s.add(.words("Yes."), .words("Again."))
+        q.add(.words("Yes.")); q.add(.words("Again."))
         c.submit("Still there?"); await c.wait(); await c.tidying?.value
         c.submit("And now?"); await c.wait()
         let new = turns(s)[before...].map(messages)
@@ -93,7 +96,7 @@ struct LongChatTests {
         #expect(Array(new[1].prefix(new[0].count)) == new[0], "the front is stable again")
         // A chat that was closed and opened again sends the same.
         let again = ChatModel(c.app, chat: chat)
-        s.add(.words("Fine.")); again.submit("Last one"); await again.wait()
+        q.add(.words("Fine.")); again.submit("Last one"); await again.wait()
         let last = messages(try #require(turns(s).last))
         #expect(again.resumes == first.id && Array(last.prefix(new[1].count)) == new[1])
     }
@@ -130,4 +133,12 @@ struct LongChatTests {
         l.models.append(ServerModel(id: "fast")); #expect(l.helper == nil, "a model that only has the name")
         l.models.append(ServerModel(id: "background", alias: true)); #expect(l.helper == "background")
     }
+}
+
+/// Answers of a test, one for each request, for a path that the test answers itself.
+nonisolated private final class Answers: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [StandIn.Reply] = []
+    func add(_ r: StandIn.Reply) { lock.withLock { all.append(r) } }
+    func next() -> StandIn.Reply { lock.withLock { all.isEmpty ? .words("Nothing more to say.") : all.removeFirst() } }
 }

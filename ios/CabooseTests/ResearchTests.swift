@@ -325,7 +325,7 @@ struct ResearchDeskTests {
         #expect(s.chats.count == 2, "only the plan was asked for")
     }
     @Test func aChatThatIsNotKeptHasNoResearch() {
-        #expect(!Tools.offered(Caps(tools: true), { $0.usual }, temporary: true).contains { $0.name == Research.name } && Tools.all.suffix(12).map(\.name) == [Delegate.name, Research.name, CodeRun.name, "bill_read", MailTools.folder, LetterTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
+        #expect(!Tools.offered(Caps(tools: true), { $0.usual }, temporary: true).contains { $0.name == Research.name } && Array(Tools.all.map(\.name).drop { $0 != Delegate.name }.prefix(12)) == [Delegate.name, Research.name, CodeRun.name, "bill_read", MailTools.folder, LetterTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
         #expect(RunTools.hold(Tools.all, nil).allSatisfy { $0.name != Research.name }, "nobody could start its plan")
     }
 }

@@ -115,7 +115,8 @@ struct LookTests {
         #expect(b[1].contains(#"{"role":"assistant","content":"First answer."}"#))
         #expect(b[1].contains("Now: "), "the message with the clock goes out again as it was")
         #expect(Set(s.chats.compactMap { $0.headers["x-roundhouse-session"] }).count == 1)
-        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: 33))
+        // The count of tools is whatever the request carried, so a new tool does not change this test.
+        #expect(a.last == LastTurn(model: "auto", usage: Usage(prompt: 1200, cached: 900, completion: 40), tools: JSON.parse(b[2])?["tools"]?.items?.count ?? -1))
     }
 
     @Test func notNowStopsTheToolAndTheModelIsTold() async throws {
