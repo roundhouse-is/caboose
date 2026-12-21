@@ -47,7 +47,7 @@ Read on 21 December 2026, before anything was built.
 | A proxy is recommended so that users' addresses are not revealed | Terms | Said plainly on the privacy page: MET sees the phone's network address, as every site the app reads does |
 | Data under CC BY 4.0 and NLOD 2.0; credit MET Norway as the source, for example "Data from MET Norway"; a link is welcome; do not suggest endorsement or look made by Yr, NRK or MET | [Licence](https://api.met.no/doc/License) | The card ends with "Data from MET Norway". A tap opens the step details with the link to api.met.no. The words are the app's own and say nothing of MET beyond the source |
 | Use `compact` unless more is needed | How to | `complete`, for the feels-like value, gusts and the chance of rain, which `compact` lacks |
-| 203 means a product being retired, 429 means too many requests | How to | Both are a failure of the step, so the model takes the web route; nothing retries by itself |
+| 203 means a product being retired, 429 means too many requests | How to | A 203 answer is used, since its data is valid. A 429, like any other error, fails the step, so the model takes the web route; nothing retries by itself |
 
 Five real requests were made by hand on 21 December to see the format, with an identifying agent: a `compact` and a `complete` answer for a town in Bavaria, a `complete` one for a town in Norway, one 304 with `If-Modified-Since`, and one for an icon legend that does not exist there. The legend of the symbol codes is MET's own, from its weathericons repository. Outside the Nordic area `complete` has no chance of rain and no gusts; in Norway it has both.
 

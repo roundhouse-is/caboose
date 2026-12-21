@@ -9,7 +9,7 @@ class ToolGroup(val name: String, vararg tools: String) { val tools = tools.toSe
  */
 object ToolGroups {
     val builtin = listOf(
-        ToolGroup("Search and read the web", "web_search", "web_fetch", "open_url"),
+        ToolGroup("Search and read the web", "web_search", "web_fetch", "open_url", app.caboose.weather.WeatherTool.NAME),
         ToolGroup("Use web pages", "browser_open", "browser_read", "browser_click", "browser_type"),
         ToolGroup("Read files and calculate", "document_read", "code_run"),
         ToolGroup("Memory and past chats", "memory_save", "memory_search", "chats_search"),

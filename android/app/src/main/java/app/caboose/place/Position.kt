@@ -109,6 +109,19 @@ object Position {
             .takeIf { it.line.isNotBlank() || it.area.isNotBlank() }
     }
 
+    /** A town for the weather: its name and region, as the phone's geocoder writes them. Null: no lookup. Empty: no such place. */
+    @Suppress("DEPRECATION")
+    suspend fun towns(ctx: Context, name: String): List<Town>? = lookup(ctx, { it.getFromLocationName(name, 1) }, { g, l -> g.getFromLocationName(name, 1, l) })
+        ?.filter { it.hasLatitude() && it.hasLongitude() }?.map { a -> Town(Spot(a.latitude, a.longitude), town(a) ?: PlaceText.flat(name, 60), region(a)) }
+
+    /** The town of a position, for the head of the weather card. Null when the phone cannot tell. */
+    @Suppress("DEPRECATION")
+    suspend fun town(ctx: Context, s: Spot): Town? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })
+        ?.firstOrNull()?.let { a -> town(a)?.let { Town(s, it, region(a)) } }
+
+    private fun town(a: Address) = listOf(a.locality, a.subAdminArea, a.featureName.takeIf { a.locality == null && a.featureName?.any { it.isLetter() } == true }).firstOrNull { !it.isNullOrBlank() }?.let { PlaceText.flat(it, 60) }
+    private fun region(a: Address) = PlaceText.flat((a.adminArea ?: a.countryName).orEmpty(), 60)
+
     /** Null: no lookup. Empty: it knows no such place. */
     @Suppress("DEPRECATION")
     private suspend fun named(ctx: Context, name: String): List<Target>? = lookup(ctx, { it.getFromLocationName(name, 5) }, { g, l -> g.getFromLocationName(name, 5, l) })

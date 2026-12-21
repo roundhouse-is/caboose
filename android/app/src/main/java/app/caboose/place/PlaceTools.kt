@@ -28,7 +28,7 @@ object PlaceTools {
     val needScreen = setOf(READ, FOLLOW)
 
     val all: List<ToolDef> = listOf(
-        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, weather where they are, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
+        ToolDef(READ, "location.read", "Where the user is now, from the phone's GPS, and how far a place is from there. Use it for here, near me, how far, where they parked. Not when the message names the town or area it is about: take that one. Call it each time: a remembered or earlier place is not where they are now. Distances are in a straight line. " +
             "In a web search or a page address write the town or area, never the coordinates, unless the user asks for something that needs them. To remember a spot, save the address, the coordinates and the time.",
             obj("to" to "A place, an address or coordinates like 47.3769, 8.5417, to get the distance and direction to it. Leave out to only get where the user is",
                 "from" to "Measure from this place instead of from the user", required = emptyList()),
@@ -69,7 +69,7 @@ object PlaceTools {
      * Whether the message is about a place that it names. Models read the position for "the weather tomorrow in Vienna" as well, and then
      * Android asks the person for it. Asked only before that question, and only a clear no counts: without a decision model it is as before.
      */
-    private suspend fun elsewhere(env: ToolEnv): Boolean {
+    internal suspend fun elsewhere(env: ToolEnv): Boolean {
         if (Need.Position.met(env.ctx) || env.chat.isEmpty()) return false
         val l = withContext(Dispatchers.IO) { env.db.dao().messagesOnce(env.chat) }
         // An answer after it means that this call is about something said since, as in Live.

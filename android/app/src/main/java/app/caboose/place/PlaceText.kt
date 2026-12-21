@@ -18,6 +18,9 @@ data class Place(val line: String, val area: String)
 /** A place somebody asked about: where it is and what the address lookup calls it. */
 data class Target(val spot: Spot, val name: String)
 
+/** A town the geocoder knows, with its region: a state, province or country. */
+data class Town(val spot: Spot, val name: String, val region: String)
+
 /** The sums and the words of a position. Models are poor at both, so they are done here. */
 object PlaceText {
     /** Android blurs an approximate position to about this. */

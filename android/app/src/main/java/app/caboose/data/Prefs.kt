@@ -161,6 +161,8 @@ data class Settings(
     val searchOff: Set<String> = emptySet(),
     /** When the person's own service fails, the free ones answer. */
     val searchFreeFallback: Boolean = true,
+    /** The address the weather tool asks, MET Norway when empty. One setting with no screen yet, so a service of one's own can come later. */
+    val weatherUrl: String = "",
     /** Services that rest after a refusal or fault, by id, kept across restarts. */
     val searchRests: Map<String, SearchRest> = emptyMap(),
     /** When each service last answered, by id. */
@@ -359,6 +361,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
         searchLogins = SearchLogin.read(open("searchLogins")),
         searchOff = sp.getString("searchOff", "").orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
         searchFreeFallback = sp.getBoolean("searchFreeFallback", true),
+        weatherUrl = sp.getString("weatherUrl", "").orEmpty(),
         searchRests = runCatching { Json.decodeFromString<Map<String, SearchRest>>(sp.getString("searchRests", "").orEmpty()) }.getOrDefault(emptyMap()),
         searchLast = runCatching { Json.decodeFromString<Map<String, Long>>(sp.getString("searchLast", "").orEmpty()) }.getOrDefault(emptyMap()),
         bank = sp.getString("bank", null)?.let { runCatching { Json.decodeFromString<app.caboose.bills.BankPick>(it) }.getOrNull() } ?: app.caboose.bills.BankPick(),
@@ -415,7 +418,7 @@ class Prefs(private val sp: SharedPreferences, private val box: SecretBox = Vaul
             .putString("memHideDay", n.memHideDay)
             .putString("memSpace", n.memSpace).putString("memSpaceName", n.memSpaceName).putString("memSpaceGone", n.memSpaceGone)
             .putString("searchBy", n.searchBy).putString("searchLogins", box.seal(SearchLogin.write(n.searchLogins)))
-            .putString("searchOff", n.searchOff.joinToString(",")).putBoolean("searchFreeFallback", n.searchFreeFallback)
+            .putString("searchOff", n.searchOff.joinToString(",")).putBoolean("searchFreeFallback", n.searchFreeFallback).putString("weatherUrl", n.weatherUrl)
             .putString("searchRests", Json.encodeToString(n.searchRests)).putString("searchLast", Json.encodeToString(n.searchLast))
             .apply()
         follow(n)

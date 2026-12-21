@@ -45,6 +45,8 @@ data class ToolStep(
     val searchProblem: app.caboose.agent.SearchProblem? = null,
     /** Summary for the one-shot read card when the full browser panel was not used. */
     val readPage: app.caboose.browser.ReadPageCard? = null,
+    /** The numbers of a forecast, for the weather card. */
+    val weather: app.caboose.weather.WeatherCard? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -296,7 +298,7 @@ object Builtins {
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
         app.caboose.shop.ShopTool.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */

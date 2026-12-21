@@ -514,7 +514,7 @@ object Web {
                 if (!isHtml && !sub.startsWith("text/") && !sub.contains("json") && !sub.contains("xml")) throw RhException("That is not a text page ($sub).")
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
-                val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", (if (sub.contains("json")) Forecast.read(raw) else null) ?: raw.trim(), emptyList())
+                val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
                 Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures)
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }

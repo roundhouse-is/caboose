@@ -109,9 +109,10 @@ class PlaceTextTest {
     }
 
     @Test fun theToolsAreFoundAndTheirTextIsShortEnough() {
-        for (q in listOf("where am I", "what is the weather here", "how far is it to Bern", "remember where I parked", "cafes near me")) assertTrue(q, PlaceTools.READ in ruleHits(Builtins.all, q))
+        for (q in listOf("where am I", "how far is it to Bern", "remember where I parked", "cafes near me")) assertTrue(q, PlaceTools.READ in ruleHits(Builtins.all, q))
         for (q in listOf("how do I get to the station", "directions to Bern")) assertTrue(q, PlaceTools.MAPS in ruleHits(Builtins.all, q))
         assertFalse(PlaceTools.READ in ruleHits(Builtins.all, "what is the capital of France"))
+        assertEquals(listOf("weather"), ruleHits(Builtins.all, "what is the weather here"))
         val read = Builtins.all.first { it.name == PlaceTools.READ }
         assertEquals("Where the user is now, from the phone's GPS, and how far a place is from there", read.description.substringBefore(". "))
         assertTrue(ToolRegistry.render(PlaceTools.all, Tier.Full).toString().length < 2_400)

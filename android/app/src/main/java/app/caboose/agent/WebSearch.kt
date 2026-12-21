@@ -35,13 +35,11 @@ object WebSearch {
     /** When the engine answered some of the searches of one report. */
     const val SOME_WIKIPEDIA = "The web search did not answer a part of the searches, so those used only Wikipedia."
     /**
-     * For the model: without it, it searches again, starts helpers, or sends the user to a site that it could have read itself. The weather
-     * has an address of its own here, because sites with a forecast draw it with scripts or bury it under addresses nobody can guess.
+     * For the model: without it, it searches again, starts helpers, or sends the user to a site that it could have read itself.
      */
     const val STILL_READS = "Do not search again, and start no helpers and no research: they use the same search. What still works is web_fetch with the address of a page, so do not answer yet and do not ask which site. " +
-        "Weather of a town you know the coordinates of: https://api.open-meteo.com/v1/forecast?latitude=48.21&longitude=16.37&timezone=auto&forecast_days=10&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max. " +
         "Sport and other facts: the Wikipedia page of the season or the subject. Anything else: the front page of a fitting site, then the links you get there, because an address below it that you only guess mostly does not exist. If a page does not show the answer, open another site of its kind. " +
-        "When you have the whole answer, end it with a short source in the language of the answer, like Source: Open-Meteo or Quelle: Open-Meteo, and do not mention the search: the user sees that above the answer. Only when something is missing because of the search, say so in one short sentence."
+        "When you have the whole answer, end it with a short source in the language of the answer, like Source: Wikipedia or Quelle: Wikipedia, and do not mention the search: the user sees that above the answer. Only when something is missing because of the search, say so in one short sentence."
     private const val MAX = 6
     internal const val AGENT = "Caboose/${app.caboose.BuildConfig.VERSION_NAME} (Android app; https://caboose.roundhouse.is/)"
     private val http by lazy { Http.client.newBuilder().connectTimeout(4, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS).build() }

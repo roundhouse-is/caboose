@@ -19,7 +19,8 @@ import kotlinx.serialization.json.put
 enum class Wish(val tool: String, val at: Double, val question: String) {
     Picture("image_generate", 0.6, "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."),
     Report("research", 0.5, "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."),
-    Search("web_search", 0.5, "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores, opening hours or the weather? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."),
+    Search("web_search", 0.5, "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores or opening hours? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."),
+    Weather(app.caboose.weather.WeatherTool.NAME, 0.5, "Does the person ask about the weather: a forecast, the temperature, rain, snow or wind, now or on coming days? What a photo or a picture shows does not count."),
 }
 
 /** What the decision model said about a message: the [wish] that a tool has to answer, and whether a [document] is asked for, which is only said to the person. */
@@ -99,7 +100,7 @@ object Wishes {
         "^\\W*(bitte |kannst du |könntest du )*(recherchiere?)\\b", "^\\W*(fais|lance)\\b.{0,20}\\brecherches? (approfondies?|complètes?|sur)", "^\\W*(investiga|investígame)(?!\\p{L})", "^\\W*(pesquisa|pesquise) a fundo", "^\\W*(faz|faça)(?!\\p{L}).{0,12}\\bpesquisa (completa|profunda|detalhada)", "araştırma yap\\W*$", "(गहरा|गहन) शोध (करो|कीजिए|करें)", "^\\W*(fai|fammi)\\b.{0,12}\\bricerca\\b",
         "^\\W*(doe|maak)\\b.{0,12}\\bonderzoek\\b", "^\\W*(gör|gjør|lav)(?!\\p{L}).{0,20}(research|efterforskning|undersökning|undersøkelse|undersøgelse)", "^\\W*(zbadaj|przygotuj raport)(?!\\p{L})", "^\\W*(исследуй|проведи исследование|досліди)", "(詳しく|徹底的に)(調査|調べ)", "(深入|全面)(研究|调查|調查|调研)", "(자세히|심층) ?(조사|연구)",
     )
-    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
+    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search, Wish.Weather to emptyList()).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
 }
 
 /**
@@ -141,7 +142,7 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
 
         /** The call that the model left out. */
         suspend fun call(w: Wish, s: Settings, texts: List<String>, session: String) = ToolCall("${w.tool}-${System.nanoTime().toString(36)}", w.tool, buildJsonObject {
-            when (w) { Wish.Picture -> put("prompt", texts.last()); Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK)); Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session)) }
+            when (w) { Wish.Picture -> put("prompt", texts.last()); Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK)); Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session)); Wish.Weather -> {} }
         }.toString())
     }
 }
