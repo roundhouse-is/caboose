@@ -42,7 +42,13 @@ sequenceDiagram
 | 403, a redirect not followed, or 5xx | an error; nothing is remembered |
 | Only versions newer than the app knows | "This service speaks a newer kind of MCP than Caboose knows." |
 
-The choice is kept per server address while the app runs, so a client made again for a search does not ask again. A modern server that later answers `UnsupportedProtocolVersion` is asked `server/discover` once more and the request is sent again.
+The choice is kept per server address while the app runs, so a client made again for a search does not ask again. A saved server also keeps it in its entry (`speaks` in `mcp_servers` on Android, in `connections.json` on iPhone), so after a restart the first request goes out in that version with no `server/discover`.
+
+| Later | Then |
+|---|---|
+| A modern server answers `UnsupportedProtocolVersion` | `server/discover` once more, and the request again |
+| A version from the saved entry fails, other than with a 401 | `server/discover` once more, and the request again |
+| `skills()` or `probe()` on a modern server known only from its entry | `server/discover` once, for its capabilities |
 
 ## Modern requests
 
@@ -67,13 +73,14 @@ Loading a skill into a chat, approval and the frontmatter check belong to the sk
 
 ## Setting up from a link
 
-`probe()` on either client is the one look the set-up uses. It lists the tools and calls none.
+`probe()` on either client is the one look the set-up uses. It lists the tools and calls none. The sign-in check (`OAuthEngine.probe`, `OAuth.probe`) uses it too, so a server that speaks only 2026-07-28 and refuses an old `initialize` is not taken as wanting a sign-in.
 
 | Field | Meaning |
 |---|---|
 | `version` | `2026-07-28` or `2025-03-26`; null when the server wanted a sign-in before it said |
 | `signIn` | The server answered 401 |
 | `skills` | The server declared the skills extension |
+| `challenge` | The `WWW-Authenticate` of the 401, which says where the sign-in is |
 
 ## Tests
 

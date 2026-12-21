@@ -18,7 +18,7 @@ sequenceDiagram
     participant M as MCP server
     participant S as Authorization server
     participant B as Custom Tab
-    A->>M: POST initialize (no token)
+    A->>M: server/discover, then tools/list (no token)
     M-->>A: 401 + WWW-Authenticate (resource_metadata)
     A->>M: GET protected-resource metadata (RFC 9728)
     A->>S: GET authorization-server metadata (RFC 8414)
@@ -33,6 +33,7 @@ sequenceDiagram
 
 | Step | Rule |
 |---|---|
+| Version | The first look is `McpClient.probe()`, in the version the server speaks, see [MCP client and protocol versions](mcp-client.md). A tool list means no sign-in. |
 | Challenge | Reads `resource_metadata` and `scope` from a Bearer `WWW-Authenticate` header. Without one, tries `/.well-known/oauth-protected-resource` with the server path inserted, then at the root. |
 | Resource check | The metadata `resource` must equal the server URL, or the sign-in is refused. |
 | Authorization server | First `authorization_servers` entry. Tries RFC 8414 with the path inserted (with and without a trailing slash), then OpenID Connect discovery. The `issuer` in the answer must match the address it was fetched for. |
