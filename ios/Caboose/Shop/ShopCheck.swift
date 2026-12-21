@@ -202,7 +202,6 @@ final class ShopCheck {
         var stated30 = -1
         var pieces = 0
         var unit = ""
-        var piecesKnown = false
         if let offer = byCode {
             if offer.gone { setFault(watch, "gone", at: now); return false }
             if offer.listCents >= 0 {
@@ -210,7 +209,7 @@ final class ShopCheck {
                 let result: PageRead.Result? = if let read, let raw = await read(text) { Self.accepted(text, raw) } else { nil }
                 guard let result else { setFault(watch, "server", at: now); return false }
                 stated30 = result.stated30Cents
-                pieces = result.pieces; unit = result.unit; piecesKnown = pieces > 0
+                pieces = result.pieces; unit = result.unit
             }
             var list = watch.prices
             let nextId = (list.map(\.id).max() ?? 0) + 1
