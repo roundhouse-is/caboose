@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -167,7 +168,6 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
     val menu = buildList {
         if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
         if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) add(MsgAction("Open the chat") { acts.openChat.invoke(s.entry.sourceId) })
-        if (l.booking.isNotEmpty()) add(MsgAction("Copy booking number", note = l.booking) { copyText(ctx, l.booking) })
         if (car && !l.cancelled) l.branch(r.ends).phone.takeIf { it.isNotEmpty() }?.let { add(MsgAction("Call the branch", note = it) { dial(ctx, it) }) }
         if (onCalendar != null) add(MsgAction("Add to your calendar", note = "It asks before anything is added") { onCalendar() })
         if (acts.open) add(MsgAction("Edit", note = "Correct it or take it out") { acts.fix(s.entry) })
@@ -199,7 +199,8 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                 }
                 if (l.from.address.isNotEmpty() && !l.moves && !car) Text(if (r.ends) l.last.address.ifEmpty { l.from.address } else l.from.address, style = T.body, color = C.text)
                 val who = l.people.map { p -> listOf(p.name, if (p.seat.isEmpty()) "" else "seat\u00a0${p.seat}").filter { it.isNotEmpty() }.joinToString(", ") }
-                if (!r.ends) listOf(if (l.booking.isEmpty()) "" else "Booking ${l.booking}", who.joinToString("; ")).filter { it.isNotEmpty() }.forEach { Text(it, style = T.small, color = C.text2) }
+                if (!r.ends && l.booking.isNotEmpty()) BookingChips(s.entry.id, l.booking)
+                if (!r.ends && who.isNotEmpty()) Text(who.joinToString("; "), style = T.small, color = C.text2)
                 val fromText = t.from(s)
                 if (showFrom && fromText.isNotEmpty()) Text(fromText, style = T.small, color = C.text2)
                 if (s.entry.mine && !s.entry.said && !s.entry.added) Text("You wrote this", style = T.small, color = C.text2)
@@ -224,6 +225,22 @@ private fun street(s: String) = s.replace(Regex("(?<=\\b\\d{1,5}[a-zA-Z]?) "), "
 private fun directions(ctx: android.content.Context, to: String) {
     fun view(u: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))
     if (!ShareFiles.start(ctx, view(MapLinks.directions(to, "drive")), false) && !ShareFiles.start(ctx, view(MapLinks.geo(to)), false)) copyText(ctx, to)
+}
+
+/** "Booking" with its numbers as chips: a tap copies one, a hold opens its sheet. The rest of the booking's numbers are in Numbers. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun BookingChips(id: Long, booking: String) {
+    val chips = LocalChips.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text("Booking", style = T.small, color = C.text2)
+        booking.split(", ").filter { it.isNotBlank() }.forEach { b ->
+            val key = "day:$id:$b"
+            if (chips == null) Text(b, style = T.small, color = C.text2)
+            else CopyChip(b, key, chips, Modifier.combinedClickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "copy", onLongClickLabel = Chips.more(b), onLongClick = { chips.hold(b, key) }) { chips.copy(b, key) }
+                .semantics { contentDescription = "Booking $b" })
+        }
+    }
 }
 
 private fun more(p: Spot, type: String) = listOf(if (p.terminal.isEmpty()) "" else "terminal ${p.terminal}", if (p.gate.isEmpty()) "" else (if (type == Leg.FLIGHT) "gate ${p.gate}" else "platform ${p.gate}")).filter { it.isNotEmpty() }.joinToString(", ")

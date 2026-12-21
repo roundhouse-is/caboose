@@ -102,6 +102,7 @@ object FolderDesk {
             section = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillSections.QUESTION, BillSections.options)) }, BillSections.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
             creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
+            needed = { st -> (Decide.of(prefs()).score(TripNumbers.NEED, st, WAIT_MS, "background") as? Scored.Of)?.p() },
             billMail = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
             generic = { st -> (Decide.of(prefs()).score(FolderRead.GENERIC, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.GENERIC_ENOUGH } },
             personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },

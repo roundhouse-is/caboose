@@ -97,6 +97,8 @@ class FolderWork(
     internal val generic: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
     /** Whether a number is about the person's own matter, by the decision model, see [FolderRead.PERSONAL]. Null when it has no answer. */
     internal val personal: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
+    /** How sure the decision model is that a number of the kind other is needed on the day of its booking, see [TripNumbers.NEED]. Null when it has no answer. */
+    internal val needed: suspend (kotlinx.serialization.json.JsonObject) -> Double? = { null },
     /** Whether a mail belongs to a folder, by the decision model. Null when it has no answer. */
     internal val belongs: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** Whether two folders or two groups are one matter, by the decision model. Null when it has no answer. */
@@ -1135,7 +1137,7 @@ class FolderWork(
                 val got = answer() ?: run { mark(FolderMail.READING, ""); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
-                if (got == null) lost += batch.map { it.mail.id } else FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()

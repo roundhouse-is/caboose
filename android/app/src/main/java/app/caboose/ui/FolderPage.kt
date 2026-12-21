@@ -146,6 +146,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     /** The mail that is open, with the sentence to show in it. */
     var open by rememberSaveable { mutableStateOf<Pair<Long, String>?>(null) }
     var fixing by rememberSaveable { mutableStateOf<Long?>(null) }
+    val chips = rememberChips()
+    /** What a held number is, and the rows of the folder for it, under the rows of its chip. */
+    var heldNumber by remember { mutableStateOf<Pair<String, List<MsgAction>>?>(null) }
     var replying by rememberSaveable { mutableStateOf<Long?>(null) }
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
     var moved by remember { mutableStateOf<FolderMoveReceipt?>(null) }
@@ -609,7 +612,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
-            if (trip != null && clock != null) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
+            if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
             if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()
             val old = !closed && f.checkedAt > 0L && System.currentTimeMillis() - f.checkedAt > 86_400_000L
@@ -651,7 +654,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     OutlineButton("Open the paper", Modifier.fillMaxWidth(), spoken = "Open ${p.subject}") { open = p.id to l.first().quote }
                 }
             }
-            if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
+            FolderNumbers(state, trip, today, more, does, chips, { e -> away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { k, rows -> heldNumber = k to rows }
             // The bookings of a trip have their days above.
             // A folder drawn as a bill has the open step in its Your turn card, so the timeline does not say it again.
             val drawn = if (trip != null) state.timeline.filter { it.kind != Leg.KIND || !it.sure }
@@ -722,6 +725,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         renaming = false
         scope.launch { if (snack.offerUndo(ctx, said)) FolderDesk.restoreGiven(ctx, id, old) }
     }
+    chips.held?.let { h -> ChipSheet(h, chips, heldNumber?.first.orEmpty(), heldNumber?.second.orEmpty()) { chips.held = null; heldNumber = null } }
     if (!healthLocked) entries.firstOrNull { it.id == fixing }?.let { e ->
         FixSheet(e, state.mail(e), { fixing = null }, { fixing = null; away("Taken out") { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } }) { new ->
             fixing = null
@@ -1051,6 +1055,26 @@ private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
     if (does.open && !dayless) OutlineButton("This is right", Modifier.padding(top = 4.dp), spoken = "This is right: ${e.words} ${FolderState.shown(e)}") { does.sure(e) }
 }
 
+/** The numbers part: by booking on a trip, as one group elsewhere. Its own function, as FolderPage would be too large for the JVM. */
+@Composable
+private fun FolderNumbers(state: FolderState, trip: FolderTrip?, today: java.time.LocalDate, more: List<FolderEntry>, does: RowActs, chips: ChipState, takeOut: (FolderEntry) -> Unit, onHold: (String, List<MsgAction>) -> Unit) {
+    val acts = NumberActs(rows = { r ->
+        val e = r.entry; val own = e.kind == "number" || e.kind == "person"
+        listOfNotNull(MsgAction(if (does.paper(e)) "Open the paper" else "Open the mail") { does.show(e) }.takeIf { e.source == FolderEntry.MAIL },
+            MsgAction("Edit") { does.fix(e) }.takeIf { does.open },
+            MsgAction("Take it out", danger = true) { takeOut(e) }.takeIf { does.open && own })
+    }, heading = { s ->
+        listOfNotNull(MsgAction(if (does.paper(s.entry)) "Open the paper" else "Open the mail") { does.show(s.entry) }.takeIf { s.entry.source == FolderEntry.MAIL && !s.entry.said },
+            MsgAction("Edit", note = "Correct it or take it out") { does.fix(s.entry) }.takeIf { does.open })
+    }, show = does.show, doubt = { e -> Doubt(state, e, does) })
+    val hold = { r: NumberLine, g: NumberGroup -> onHold(r.kind(g), acts.rows(r)) }
+    if (trip != null) {
+        val numbers = remember(state, trip, today) { TripNumbers.of(state, trip, today) }
+        val all = numbers.groups + listOfNotNull(numbers.loose)
+        if (all.isNotEmpty() || numbers.over.isNotEmpty()) NumbersPart(TripNumbers.PART, all, numbers.over, chips, acts, hold)
+    } else if (more.isNotEmpty()) NumbersPart("Numbers and people", listOf(TripNumbers.plain(state, more)), emptyList(), chips, acts, hold)
+}
+
 @Composable
 private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
     val ctx = LocalContext.current
@@ -1059,7 +1083,6 @@ private fun NumberRow(state: FolderState, e: FolderEntry, does: RowActs) {
         Column(row.opens(if (!e.sure) (if (does.paper(e)) "open its paper" else "open its mail") else if (call) "call" else "copy") { if (!e.sure) does.show(e) else if (call) dial(ctx, e.value) else copyText(ctx, e.value) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(FolderWords.label(e), style = T.small, color = C.text2)
             Text(e.value, style = T.bold, color = C.text)
-            if (e.sure) Text(if (call) "Tap to call" else "Tap to copy", style = T.small, color = C.text3)
             Doubt(state, e, does)
         }
     }

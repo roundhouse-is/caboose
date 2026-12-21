@@ -193,10 +193,13 @@ internal fun Words(text: AnnotatedString, style: TextStyle, color: Color, modifi
     }
 }
 
-/** The sheet of a held chip: its exact text, then what can be done with it, see [Chips.rows]. */
+/**
+ * The sheet of a held chip: its exact text, then what can be done with it, see [Chips.rows]. [kind] names what it is above the text, and
+ * [more] are the rows of the place it stands in, such as those of a folder, under a rule.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ChipSheet(held: ChipState.Held, state: ChipState, onClose: () -> Unit) {
+internal fun ChipSheet(held: ChipState.Held, state: ChipState, kind: String = "", more: List<MsgAction> = emptyList(), onClose: () -> Unit) {
     val ctx = LocalContext.current
     val ask = LocalAskPart.current; val search = LocalWebSearch.current
     val text = held.text
@@ -210,6 +213,7 @@ internal fun ChipSheet(held: ChipState.Held, state: ChipState, onClose: () -> Un
     LaunchedEffect(text, places) { source = places?.let { p -> runCatching { app.caboose.notforme.NotForMeChip.find(ctx, text, p.answer, p.sources) }.getOrNull() } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            if (kind.isNotEmpty()) Stencil(kind, C.text2, Modifier.padding(start = 6.dp, bottom = 4.dp))
             BasicTextField(words, readOnly = true, textStyle = T.mono.copy(fontSize = 20.sp, lineHeight = 28.sp, color = C.text), cursorBrush = SolidColor(C.accent),
                 lineLimits = TextFieldLineLimits.MultiLine(), modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).focusRequester(focus).semantics { heading() })
             found?.kind?.let { Text(it.label, style = T.small, color = C.text2, modifier = Modifier.padding(start = 6.dp, top = 2.dp)) }
@@ -241,6 +245,12 @@ internal fun ChipSheet(held: ChipState.Held, state: ChipState, onClose: () -> Un
                         Text(app.caboose.notforme.NotForMe.NOT_FOR_ME, style = T.body, color = C.text)
                         Text(app.caboose.notforme.NotForMe.sheetLine(place.name), style = T.small, color = C.text2)
                     }
+                }
+            }
+            more.forEachIndexed { i, a ->
+                Rule(thick = i == 0, color = if (i == 0) C.edge else C.line)
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { onClose(); a.run() }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.label, style = T.body, color = if (a.danger) C.accentText else C.text, modifier = Modifier.weight(1f).padding(start = 34.dp))
                 }
             }
         }
