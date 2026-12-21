@@ -164,7 +164,7 @@ extension FolderTests {
         #expect(again.words == FolderTool.there(f) && again.slips == [FolderSlip(f.id)], "the name leads to it")
         a.store.context.delete(f)
         let none = try await run(a, #"{"action":"read"}"#).words
-        #expect(a.folders.tools.isEmpty && none == "The user has no folder yet. To keep track of a matter, call this with action start.")
+        #expect(a.folders.tools.isEmpty && none == "No folders yet.")
     }
     /// The call can say what it wants: what is noted stands in a message of the person.
     @Test func aNoteIsTakenFromTheMessageAndNotFromTheCall() async throws {

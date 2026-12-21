@@ -25,6 +25,8 @@ struct MailDesk {
     /// Seconds that several mailboxes have for an answer, when a caller sets a whole budget. A folder pass has none: each step has its own bound.
     var most: Double? = nil
 
+    /// What a hit shows of its text, around the words searched for: about two lines of a mail app's list.
+    static let snippet = 300
     private static let signIn = "needs a new password, see Settings, Services"
     private static let signInAgain = "needs you to sign in again, see Settings, Connections"
     private enum Use { case read, send
@@ -126,7 +128,7 @@ struct MailDesk {
         if hits.isEmpty { return "\(gaps)No messages found.\(place)" }
         hits.forEach { found.note($0.1.parsed.text, now: now()) }
         let acts = hits.contains { MailText.suspicious($0.1.subject, $0.1.parsed.text) } ? MailText.actsSome + "\n" : ""
-        return "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: String(MailText.line(m.parsed.text).prefix(160)), unread: m.unread) }.joined(separator: "\n")
+        return "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n")
     }
 
     /// With `attachment` it is the words of that file, in as many characters as there is `room` for.

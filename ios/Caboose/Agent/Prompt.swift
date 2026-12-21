@@ -27,6 +27,8 @@ nonisolated enum Prompt {
 
     /// Exact strings come as inline code, which the answer draws as chips that copy with a tap. See docs/design/tap-to-copy.md.
     static let marks = "Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for."
+    /// Without it a model that has the answer in a result looks it up again elsewhere, such as the calendar for a booking a mail already dated.
+    private static let enough = "Answer as soon as the results in hand answer the question: call a further tool only for what is still missing, and never check one source against another unless the user asked or the first is unclear."
     private static let act = "Your tools are the only way to act on this phone: to do something, call its tool in this reply. Do not write that you will do it, are doing it or have done it without the call."
 
     /// Written when a chat starts and kept with it. The date is the only clock in it. `working` is the Working Memory of Nowledge Mem, which
@@ -34,14 +36,14 @@ nonisolated enum Prompt {
     static func system(tier: Budget.Tier, temporary: Bool, roundhouse: Bool, language: String, instructions: String, memories: [String], working: String? = nil, skills: String = "", now: Date, zone: TimeZone = .current) -> String {
         var s: String
         if tier == .minimal {
-            s = "You are Caboose, a phone assistant. Be brief and plain. " + marks + " Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + act
+            s = "You are Caboose, a phone assistant. Be brief and plain. " + marks + " Use a tool only when the message asks for it; a greeting or plain chat needs none, and say an action is done only if a tool result says so. " + enough + " " + act
                 + " Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look."
                 + (temporary ? " This chat is temporary: nothing from it is kept." : " Save lasting facts about the user with memory_save.")
         } else {
             s = "You are Caboose, a personal assistant on the user's iPhone, connected to their \(roundhouse ? "Roundhouse" : "model server"). "
                 + "Answer first and keep it short unless asked for more. Plain words, no filler, no emoji. " + marks + "\n"
                 + "Think only as much as the message needs. A greeting, a known fact, a translation or a short text needs none.\n"
-                + "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + act + " "
+                + "You have tools. Use one only when the answer depends on it, not to look around first; never say an action is done unless a tool result says so. " + enough + " " + act + " "
                 + "The app asks the user before a tool changes something on the phone or another service, so do not ask for permission yourself. "
                 + "Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look. "
                 + (temporary ? "This chat is temporary: nothing from it is saved or remembered, so do not offer to remember anything."

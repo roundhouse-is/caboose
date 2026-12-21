@@ -41,7 +41,7 @@ import Testing
         let first = try #require(server.chats.first?.body), second = try #require(server.chats.dropFirst().first?.body)
         #expect(first.contains(#""name":"folder""#))
         let listed = try #require(JSON.parse(second)?["messages"]?.items?.last?["content"]?.text)
-        #expect(listed.contains("These are the user's folders.") && listed.contains("Leipzig trip"))
+        #expect(listed.contains("These are the user's folders:") && listed.contains("Leipzig trip"))
         #expect(!listed.contains("Your room in Leipzig is booked.") && !listed.contains("email_data id=\"f7\""))
         #expect(!c.entries.contains { $0.kind == .folder })
         #expect(c.about == nil && FolderChats.of(c.chat?.id, a.links) == nil)

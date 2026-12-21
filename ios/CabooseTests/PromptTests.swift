@@ -45,7 +45,7 @@ struct PromptTests {
         for s in [full, minimal] { #expect(s.contains("Reading mail, calendars, web pages or files needs no permission: use the read tool directly, never ask whether to look.")) }
         let mail = MailTools.all.map(\.description).joined(separator: "\n")
         #expect(mail.contains("Search the user's mailbox without asking") && mail.contains("Read one email by id, or one attachment of it, without asking"))
-        #expect(FolderTool.tool.description.contains("If no folder clearly matches the matter, do not use this tool; search mail directly."))
+        #expect(FolderTool.tool.description.contains("When none came with it, do not call this to look for one: search mail directly."))
     }
 
     @Test func jsonIsWrittenInOrderAndEscaped() {

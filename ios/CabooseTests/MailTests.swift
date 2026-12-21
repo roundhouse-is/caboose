@@ -403,6 +403,41 @@ nonisolated private final class FakeMail: MailBackend, @unchecked Sendable {
         let once = StepText.shown(MailTools.search, out)
         #expect(StepText.shown(MailTools.search, once) == once)
     }
+    // MARK: What a hit gives the model
+
+    @Test func theTextAroundTheWordsIsCutAsOnAndroid() throws {
+        let cases = try #require(vectors("mail-hits")["cases"]?.items)
+        #expect(cases.count == 7)
+        for c in cases {
+            let most = try #require(c["most"]?.count), got = MailText.around(c["text"]?.text ?? "", words: (c["words"]?.items ?? []).map { $0.text ?? "" }, most: most)
+            #expect(got == c["want"]?.text, "\(c["name"]?.text ?? "")")
+            #expect((got as NSString).length <= most)
+        }
+    }
+    @Test func aHitCarriesTheSenderTheWholeSubjectTheDayAndTheWordsAroundTheMatch() async throws {
+        let filler = String(repeating: "Hello Sam, thank you for choosing Example Trips. Manage your booking online at any time. ", count: 4)
+        let subject = "Thanks! Your car rental with Northwind Cars at North Airport is confirmed, booking NW-20417"
+        let hit = Mail(uid: 4, from: "bookings@trips.example", name: "Example Trips", to: "me@example.test", subject: subject, date: now.addingTimeInterval(-40 * 86_400), id: "<4@x>", unread: false,
+                       parsed: Parsed(text: filler + "Your car rental with Northwind Cars at North Airport is confirmed. Pick-up Thu 8 Jan 2026 10:00, return Mon 12 Jan 2026. " + filler))
+        let other = Mail(uid: 3, from: "news@air.example", name: "Example Air", to: "me@example.test", subject: "Thanks for booking with Example Air", date: now.addingTimeInterval(-50 * 86_400), id: "<3@x>", unread: false, parsed: Parsed(text: filler + filler))
+        let out = try await desk([(box(1, "me@example.test"), FakeMail([hit, other]))]).search(args(#"{"text":"car rental","all":true}"#))
+        #expect(out.contains("from: Example Trips <bookings@trips.example>"))
+        #expect(out.contains("subject: \(subject)\n"), "the whole subject")
+        #expect(out.contains("date: 2026-12-06T08:00:00Z"), "the sent day")
+        #expect(out.contains("Pick-up Thu 8 Jan 2026 10:00"), "the words around the match, with the day of the pick-up")
+        #expect(out.contains("---\nHello Sam, thank you"), "a hit with no match starts at the top")
+        let bodies = out.components(separatedBy: "---\n").dropFirst().map { $0.components(separatedBy: "\n</email_data>")[0] }
+        #expect(bodies.count == 2 && bodies.allSatisfy { ($0 as NSString).length <= MailDesk.snippet })
+    }
+    @Test func theSearchToolSaysOnceThatAHitAnswersMostQuestions() {
+        #expect(MailTools.all.first { $0.name == MailTools.search }?.description.contains("A hit's own words answer most questions; read a message only for what they leave out.") == true)
+    }
+    @Test func aStepShowsWhatHappenedAndLeavesOutWhatIsForTheModel() {
+        let result = "2 folders fit:\nf1: Lisbon trip\nf2: Lisbon flat" + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")
+        #expect(result.contains(StepText.modelMark))
+        #expect(StepText.shown(MailTools.folder, StepText.mail(MailTools.folder, result)) == "2 folders fit:\nf1: Lisbon trip\nf2: Lisbon flat")
+        #expect(StepText.shown(MailTools.folder, "No folders yet.") == "No folders yet.")
+    }
     @Test func aReadStepShowsTheSenderAndTheSubject() async throws {
         #expect(StepText.shown(MailTools.read, try await three().read(args(#"{"id":"1-i3"}"#))) == "Ann Lee: Lunch on Friday")
     }

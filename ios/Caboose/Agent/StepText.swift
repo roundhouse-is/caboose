@@ -16,7 +16,7 @@ nonisolated enum StepText {
     /// Only the mail. It is done when the step is made, because a step keeps only the start of a result and the senders come later.
     static func mail(_ tool: String, _ result: String) -> String {
         let parts = MailText.fences(result), lines = messages.contains(tool)
-        if parts.count == 1 && !lines { return result }
+        if parts.count == 1 && !lines { return personal(result) }
         var out = "", n = 0
         for (before, f) in parts {
             let before = unnoted(before)
@@ -40,7 +40,16 @@ nonisolated enum StepText {
 
     /// What a step says, in place of the notice for the model, when a mail in it asks the assistant to act.
     static let warns = "A mail here tells the assistant what to do. Caboose treated it as text only."
-    private static func unnoted(_ s: String) -> String { s.replacingOccurrences(of: MailText.actsSome + "\n", with: warns + "\n").replacingOccurrences(of: MailText.actsOne + "\n", with: warns + "\n") }
+    private static func unnoted(_ s: String) -> String { personal(s.replacingOccurrences(of: MailText.actsSome + "\n", with: warns + "\n").replacingOccurrences(of: MailText.actsOne + "\n", with: warns + "\n")) }
+
+    /// A line of a result that starts with this tells the model what to do next, such as asking the user which folder is meant. A step on the
+    /// screen leaves the line out, so a person reads what happened and never an instruction to the model. Mail text inside a fence keeps its lines.
+    static let modelMark = "For the assistant: "
+    /// `s` as a line of a result for the model only.
+    static func forModel(_ s: String) -> String { "\n" + modelMark + s }
+    private static func personal(_ s: String) -> String {
+        s.contains(modelMark) ? s.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.hasPrefix(modelMark) }.joined(separator: "\n") : s
+    }
     /// `shown` split into whether it starts with `warns`, and the rest.
     static func warned(_ shown: String) -> (Bool, String) {
         shown.hasPrefix(warns) ? (true, String(shown.dropFirst(warns.count)).trimmingCharacters(in: .whitespacesAndNewlines)) : (false, shown)

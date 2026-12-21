@@ -29,6 +29,29 @@ nonisolated enum MailText {
         return String(out)
     }
     static func line(_ s: String) -> String { blanks.replacing(s) { _ in " " }.trimmingCharacters(in: .whitespaces) }
+    /// The piece of `text` that a mail app shows under a hit: one line of at most `most` signs around the first place where `words` stand,
+    /// a whole phrase before any one word of it, and from the start when none is there. A cut end is marked with an ellipsis, within `most`.
+    /// Counted in UTF-16 like the Android app, see `mail-hits.json`.
+    static func around(_ text: String, words: [String], most: Int) -> String {
+        let flat = line(clean(text)) as NSString
+        if flat.length <= most { return flat as String }
+        let phrases = words.map { line($0) }.filter { !$0.isEmpty }
+        func first(_ l: [String]) -> Int? { l.map { flat.range(of: $0, options: .caseInsensitive).location }.filter { $0 != NSNotFound }.min() }
+        let at = first(phrases) ?? first(phrases.flatMap { $0.split(separator: " ").map(String.init) }.filter { ($0 as NSString).length >= 3 }) ?? 0
+        var start = max(0, min(at - most / 4, flat.length - most))
+        if start > 0 {
+            let space = flat.range(of: " ", range: NSRange(location: start, length: flat.length - start)).location
+            if space != NSNotFound, space < at { start = space + 1 }
+        }
+        let head = start > 0 ? "… " : ""
+        var end = start + most - (head as NSString).length
+        if end >= flat.length { return head + flat.substring(from: start) }
+        end -= 2
+        let space = flat.range(of: " ", options: .backwards, range: NSRange(location: 0, length: end + 1)).location
+        if space != NSNotFound, space > at, space > start { end = space }
+        let kept = flat.substring(with: NSRange(location: start, length: end - start))
+        return head + String(kept.reversed().drop { $0 == " " }.reversed()) + " …"
+    }
     /// A marker of ours inside a mail would close the fence early.
     static func escape(_ s: String) -> String { fence.replacing(s) { "&lt;\($0[1])email_data" } }
     /// The text of a header is the text of a stranger too.

@@ -33,8 +33,8 @@ enum FolderTool {
         description: "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
-            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
-            "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
+            "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
+            "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
             "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " + background,
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
@@ -86,21 +86,22 @@ enum FolderTool {
 
     /// The folder that is meant, or what the model gets to find it out.
     private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat) -> (hit: FolderWhole?, ask: String) {
-        if all.isEmpty { return (nil, "The user has no folder yet. To keep track of a matter, call this with action start.") }
+        if all.isEmpty { return (nil, "No folders yet.") }
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let active = activeInChat(all, c)
         if (key.isEmpty || deictic.contains(key.lowercased())), let active { return (active, "") }
         let hit = FolderAsk.pick(name, all)
         if hit.count == 1 { return (hit[0], "") }
         if hit.isEmpty, let active, ["trip", "folder"].contains(key.lowercased()) { return (active, "") }
-        if !hit.isEmpty { return (nil, "\(hit.count) folders fit. Ask the user which one is meant, and then call this again with its id.\n" + FolderAsk.names(hit)) }
-        return (nil, (key.isBlank ? "These are the user's folders." : "No folder has exactly this name.") + " If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.\n" + FolderAsk.names(all))
+        if !hit.isEmpty { return (nil, "\(hit.count) folders fit:\n" + FolderAsk.names(hit) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")) }
+        return (nil, (key.isBlank ? "These are the user's folders:" : "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(all)
+            + StepText.forModel("If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it."))
     }
     static let gone = ToolFault("The folder is no longer there.")
 
     private static func closedReply(_ f: Folder, _ c: Chat, verb: String = "changed") -> String {
         c.show(FolderSlip(f.id))
-        return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in. Tell the user that."
+        return "Nothing was \(verb): the folder \(MailText.header(f.shown)) is closed. It is \(c.at), and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
     }
 
     private static func isBlockedLocked(_ f: Folder, _ c: Chat) -> Bool {
@@ -118,8 +119,8 @@ enum FolderTool {
         let w = FolderWhole(f), card = FolderSlip(id)
         if !c.shown().contains(where: { $0.folder == id }) { c.show(card) }
         let head = FolderAsk.about(w, news: news, checked: FolderWords.checked(f.checked)) + "\n"
-        let foot = "\nAnswer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
-            + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap."
+        let foot = StepText.forModel("Answer from this alone, in one or two sentences. Name where it comes from: the sender and the day of the mail, or that the user said it. Say so when an entry is not confirmed, not checked or undecided. If the answer is not in here, say that"
+            + (search.isEmpty ? ", or call this again with words to search for in its mails" : "") + ". The folder is \(c.at) and opens with a tap.")
         let left = c.room - head.count - foot.count
         let found = search.isEmpty ? "" : FolderAsk.found(w, search.split { ",; ".contains($0) }.map(String.init), room: left / 2)
         let page = FolderAsk.page(w, room: left - found.count - 1)
@@ -136,7 +137,7 @@ enum FolderTool {
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
         guard let told = try await desk.work.tell(f.id, said) else { throw gone }
-        return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown)). If they said it in an earlier message, call this again and copy that sentence into words."
+        return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown))." + StepText.forModel("If they said it in an earlier message, call this again and copy that sentence into words.")
     }
 
     /// Shows what was told on a card with Undo, and gives the model its words. Nil when nothing was.
@@ -381,7 +382,7 @@ enum FolderTool {
         let contextLine = "Changing entry: \(target.words)" + (shown.isBlank ? "" : " (\(shown))")
         let parsed = try await desk.work.tellPreview(f.id, said, open: contextLine)
         guard let updated = applyChange(target: target, saidText: said.text, parsed: parsed, zone: desk.work.zone) else {
-            return "Nothing was changed: the user's message gives no new value for \(MailText.header(target.words)). Ask the user what changed."
+            return "Nothing was changed: the user's message gives no new value for \(MailText.header(target.words))." + StepText.forModel("Ask the user what changed.")
         }
         let old = desk.work.correct(f, updated)
         let receipt = FolderReceipt(folder: f.id, action: changeAction, entries: [target.id], oldEntries: old, call: c.call)
@@ -402,7 +403,7 @@ enum FolderTool {
             let trimmed = mailRef.trimmingCharacters(in: .whitespacesAndNewlines)
             let mid = trimmed.lowercased().hasPrefix("m") ? Int(trimmed.dropFirst()) : Int(trimmed)
             let matches = mid.map { id in mails.filter { $0.id == id } } ?? mails.filter { $0.subject.localizedStandardContains(trimmed) }
-            if matches.count > 1 { return "Several mails fit. Ask the user which one:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") }
+            if matches.count > 1 { return "Several mails fit:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") + StepText.forModel("Ask the user which one.") }
             guard let m = matches.first else { return "No mail in \(title) matches \"\(mailRef)\"." }
             let old = desk.work.decide(f, m.id, belongs: false)
             let receipt = FolderReceipt(folder: f.id, action: removeAction, mails: [m.id], oldMails: old, mailTitle: m.subject, call: c.call)
@@ -440,7 +441,7 @@ enum FolderTool {
             return tokens.contains { hay.contains($0) }
         }
         if hits.count == 1 { return (hits[0], "") }
-        if hits.count > 1 { return (nil, "\(hits.count) entries fit. Ask the user which one is meant, and call again with its id:\n" + hits.map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n")) }
+        if hits.count > 1 { return (nil, "\(hits.count) entries fit:\n" + hits.map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n") + StepText.forModel("Ask the user which one is meant, and call again with its id.")) }
         return (nil, "No entry matches \"\(raw)\". Current entries:\n" + live.prefix(15).map { "e\($0.id): \(MailText.header($0.words)) (\(FolderState.shown($0)))" }.joined(separator: "\n"))
     }
 
@@ -651,7 +652,7 @@ enum FolderTool {
             let trimmed = mailArg.trimmingCharacters(in: .whitespacesAndNewlines)
             let mid = trimmed.lowercased().hasPrefix("m") ? Int(trimmed.dropFirst()) : Int(trimmed)
             let matches = mid.map { id in mails.filter { $0.id == id } } ?? mails.filter { $0.subject.localizedStandardContains(trimmed) }
-            if matches.count > 1 { return "Several mails fit. Ask the user which one:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") }
+            if matches.count > 1 { return "Several mails fit:\n" + matches.map { "m\($0.id): \(MailText.header($0.subject))" }.joined(separator: "\n") + StepText.forModel("Ask the user which one.") }
             guard let m = matches.first else { return "No mail in \(MailText.header(f.shown)) matches \"\(mailArg)\"." }
             mailId = m.id
         } else {
@@ -669,7 +670,7 @@ enum FolderTool {
         } else {
             let hits = FolderAsk.pick(dest, desk.work.all)
             if hits.isEmpty { return "No folder named \"\(dest)\"." }
-            if hits.count > 1 { return "Several folders fit. Ask the user which one is meant:\n" + FolderAsk.names(hits) }
+            if hits.count > 1 { return "Several folders fit:\n" + FolderAsk.names(hits) + StepText.forModel("Ask the user which one is meant.") }
             let to = hits[0].folder
             if to.id == f.id { return "It is already in \(f.shown)." }
             result = chatMove(work: desk.work, from: f, mailId: mailId, entryId: entryId, to: to)
@@ -710,7 +711,7 @@ enum FolderTool {
         return f.state == .offer ? offered(f.inside, said: !f.entries.isEmpty, voice: c.voice) : there(f, c.at)
     }
 
-    static let none = "No mail about this was found, and no folder was made. Ask the user for the sender or a number, or try other words."
+    static let none = "No mail about this was found, and no folder was made." + StepText.forModel("Ask the user for the sender or a number, or try other words.")
     static func offered(_ n: Int, said: Bool, voice: Bool = false) -> String {
         "A card with \(n == 0 && said ? "what the user said, and no mail," : n == 1 ? "1 mail" : "\(n) mails") is \(voice ? "in the chat, where the user picks the mails. That cannot be done by voice" : "on the screen"). Nothing is kept yet: the user looks at it and taps Keep this folder. Say no more than that in one short sentence."
     }
