@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -42,7 +44,8 @@ private fun day(t: Long) = SimpleDateFormat("d MMM", Locale.ENGLISH).format(Date
 
 /** The Skills screen: a list, a detail view, the draft and import review, and the improvement diff. One route, so other screens only open it. */
 @Composable
-fun SkillsScreen(onBack: () -> Unit) {
+/** [onSettings] shows a row to the on and off switches; the chat does not offer it. */
+fun SkillsScreen(onBack: () -> Unit, onSettings: (() -> Unit)? = null) {
     val vm: SkillsVm = viewModel()
     val test: SkillTestVm = viewModel()
     val screen by vm.screen.collectAsStateWithLifecycle()
@@ -56,7 +59,7 @@ fun SkillsScreen(onBack: () -> Unit) {
     BackHandler(screen != SkillScreen.List) { (screen as? SkillScreen.Test)?.let { vm.go(it.back) } ?: vm.home() }
     Column(Modifier.fillMaxSize().background(C.bg)) {
         when (val s = screen) {
-            SkillScreen.List -> SkillList(vm, onBack)
+            SkillScreen.List -> SkillList(vm, onBack, onSettings)
             is SkillScreen.Detail -> SkillDetail(vm, s.id, s.improve)
             is SkillScreen.Mem -> MemSkillDetail(vm, s.name)
             is SkillScreen.Test -> SkillTestScreen(test, s, vm::go)
@@ -73,7 +76,7 @@ fun SkillsScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
+private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit, onSettings: (() -> Unit)?) {
     val items by vm.items.collectAsStateWithLifecycle()
     val mem by vm.memItems.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -136,6 +139,10 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit) {
         }
         // A shadowed Mem skill sits under the local one, or here when the search hides that one.
         shownMem.filter { m -> !m.shadowed || shown.none { it.row.name == m.row.name } }.forEach { m -> MemRow(m) { vm.openMem(m.row.name) } }
+        if (onSettings != null) Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onSettings), verticalAlignment = Alignment.CenterVertically) {
+            Text("Skill settings", style = T.body, color = C.text, modifier = Modifier.weight(1f))
+            Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))
+        }
     }
 }
 

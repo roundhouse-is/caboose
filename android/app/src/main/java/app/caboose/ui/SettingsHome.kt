@@ -56,7 +56,7 @@ private fun startPage(start: String): String = when (start) {
     "Lock" -> "section:${HealthWords.LOCK_SECTION}"
     "Scanning", ScanWords.SECTION -> "section:${ScanWords.SECTION}"
     "Suggestions" -> "section:Suggestions"
-    "Skills" -> "section:Skills"
+    "Skills" -> "skills"
     "Your instructions" -> "section:Your instructions"
     "Voice" -> "section:Voice"
     "Look" -> "section:Look"
@@ -122,7 +122,7 @@ private fun MoreSettingsPage(result: SettingsResult, scannerOn: Boolean, onOpen:
             "calls" -> CallLane.open(ctx)
             "screenControl" -> ScreenLane.open(ctx)
             else -> onOpen(when (id) {
-                "skills" -> "section:Skills"
+                "skills" -> "skills"
                 "suggestions" -> "section:Suggestions"
                 "shopping" -> "section:Your shopping"
                 "browser" -> "section:Browser"
@@ -236,6 +236,7 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
             page == "may-do" -> ToolsScreen(app, win, onSettings = { onBack() }, onServer = onServer, onBack = { pop() }, part = "may-do")
             page == "server" -> ServerSettingsPage(app, { pop() }, onServer)
             page == "more" -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { MoreSettingsPage(result, s.googleScanner) { p -> push(p) } }
+            page == "skills" -> SkillsScreen(onBack = { pop() }, onSettings = { push("section:Skills") })
             page.startsWith("section:") -> LegacySection(page.removePrefix("section:"), app, { pop() }, onServer)
             else -> Column(Modifier.fillMaxWidth().padding(16.dp)) { Text("Unknown page", style = T.body, color = C.text2) }
         }
@@ -258,11 +259,12 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                             page == "may-do" -> "What Caboose may do"
                             page == "server" -> "Server"
                             page == "more" -> "More settings"
+                            page == "skills" -> "Skills"
                             page.startsWith("section:") -> page.removePrefix("section:")
                             else -> "Settings"
                         }
                         if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) })
-                        else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+                        else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
                         Box(Modifier.weight(1f)) { content() }
                     }
                 }
@@ -276,11 +278,12 @@ fun SettingsHomePanes(win: Win, app: AppVm, start: String, onBack: () -> Unit, o
                 page == "may-do" -> "What Caboose may do"
                 page == "server" -> "Server"
                 page == "more" -> "More settings"
+                page == "skills" -> "Skills"
                 page.startsWith("section:") -> page.removePrefix("section:")
                 else -> "Settings"
             }
             if (page.isEmpty()) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
-            else if (page != "connections" && page != "may-do" && page != "server" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
+            else if (page != "connections" && page != "may-do" && page != "server" && page != "skills" && !page.startsWith("section:")) ScreenBar(title, calm = true, leading = { IconBtn(Ic.Back, "Back", onClick = { pop() }) })
             Box(Modifier.weight(1f)) { content() }
         }
     }

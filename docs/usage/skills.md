@@ -8,7 +8,7 @@ tags: [skills, agent]
 
 # Skills
 
-A skill is a saved procedure the assistant loads when a request fits. Skills are at the top of the Tools tab. Design: [Skills](../design/skills.md). Contract: [Skills architecture](../architecture/skills.md).
+A skill is a saved procedure the assistant loads when a request fits. Skills are in **Settings**, under **More**, then **Skills**. On Android the switches (use skills, offer to save, suggest improvements) are under **Skill settings** at the end of the list. Design: [Skills](../design/skills.md). Contract: [Skills architecture](../architecture/skills.md).
 
 ## Make one
 
@@ -49,7 +49,7 @@ The button is missing when the skill is off, and on home screens that take no ic
 
 Every way ends in the same review: the old and new lines, with Keep or Drop for each change. Nothing changes until **Approve**, and **Restore** under Versions brings back an older version.
 
-A suggestion from use is prepared when at least 30 percent of the counted uses failed, were stopped or were marked **Not quite**. It shows as a line and a tag on the Skills screen and on the Skills row in Tools, never as a notification or in a chat. Only numbers, your own notes on **Not quite** and the skill itself are sent to the model. **Not now** drops it, and the count starts again.
+A suggestion from use is prepared when at least 30 percent of the counted uses failed, were stopped or were marked **Not quite**. It shows as a line and a tag on the Skills screen and on its row in Settings, never as a notification or in a chat. Only numbers, your own notes on **Not quite** and the skill itself are sent to the model. **Not now** drops it, and the count starts again.
 
 ## Skills from Nowledge Mem
 
@@ -61,7 +61,7 @@ For each use: the version, tokens, steps, how it ended, your vote and your note.
 
 ## On iPhone
 
-Skills are in Settings under Tools. They are the same files, so a skill that you share from one phone opens on the other, and a backup carries them with their versions.
+Skills are in Settings, under More. They are the same files, so a skill that you share from one phone opens on the other, and a backup carries them with their versions.
 
 | Thing | On iPhone |
 |---|---|

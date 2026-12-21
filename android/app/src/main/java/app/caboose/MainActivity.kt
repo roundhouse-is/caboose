@@ -627,7 +627,7 @@ class MainActivity : ComponentActivity() {
                         composable("settings/may-do") { SettingsPanes(win, app, start = "What Caboose may do", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("settings/more") { SettingsPanes(win, app, start = "More", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("folders") { Constrained(win) { FoldersPage { if (!nav.popBackStack()) goChatsList(false); Unit } } }
-                        composable("skills") { Constrained(win) { SkillsScreen { nav.popBackStack() } } }
+                        composable("skills") { Constrained(win) { SkillsScreen(onBack = { nav.popBackStack() }) } }
                         composable("settings") { SettingsPanes(win, app, start = settingsAt, onBack = { nav.popBackStack() }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }, onConnections = { goConnections("") }); LaunchedEffect(Unit) { settingsAt = "" } }
                         composable(SERVER_ROUTE) { e ->
                             val id = e.arguments?.getString("id").orEmpty()

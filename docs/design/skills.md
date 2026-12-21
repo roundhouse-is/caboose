@@ -26,7 +26,7 @@ A skill is a procedure the user wants done the same way again: "do my weekly rep
 
 | Surface | Change |
 |---|---|
-| Tools tab | New row at the top, "Skills", with a count and a lamp for suggestions waiting. Opens the Skills screen. |
+| Settings, More | Row "Skills", with a count and a lamp for suggestions waiting. Opens the Skills screen. |
 | Skills screen (new) | List, search, pinned first. Header actions: Add, Import. |
 | Skill detail (new) | Trigger, steps, files, tools it needs, versions, usage, and the actions Test, Edit, Improve, Export, Off, Delete. |
 | Draft review (new) | One screen for a new skill and for a proposed change. |
@@ -37,7 +37,7 @@ A skill is a procedure the user wants done the same way again: "do my weekly rep
 | Settings | New section "Skills": on or off, suggest improvements after N uses, forget the record of uses. Placed after "Nowledge Mem". |
 | Library, Files | Not used. Skills are not files and are not searched with them. |
 
-Skills sit under Tools because a skill extends what the agent can do, and because Tools already holds the permission model a skill must respect.
+Skills sit in Settings because they are set up and kept there, like the other things Caboose keeps for the person. A skill cannot change what Caboose may do; permissions stay in What Caboose may do. On Android the Skills screen ends with a "Skill settings" row for the switches.
 
 ## 3. Flows
 
@@ -280,15 +280,15 @@ An arch glyph, then:
 > No skills yet.
 > A skill is a procedure Caboose can use again. Finish a task, then say "make this a skill".
 
-Buttons: "Import a skill" (secondary) and "How to ask" (opens three example phrases). The Tools row reads "Skills, none yet".
+Buttons: "Import a skill" (secondary) and "How to ask" (opens three example phrases). The Settings row reads "Skills, none yet".
 
 ## 9. Hide and disable rules
 
 | Case | Rule |
 |---|---|
-| No tool-capable model on the server | `Caps.skills` is false. The Tools row, the Skills screen, Save as skill, the offer line, the chip, the Settings section and the `skill` tool are absent. Nothing is greyed. The library on the phone is kept and returns when a tool model appears. Settings shows one line under Models: "Skills need a model that can use tools." |
+| No tool-capable model on the server | `Caps.skills` is false. The Settings row, the Skills screen, Save as skill, the offer line, the chip, the Settings section and the `skill` tool are absent. Nothing is greyed. The library on the phone is kept and returns when a tool model appears. Settings shows one line under Models: "Skills need a model that can use tools." |
 | Model list not loaded | Nothing is hidden. |
-| Skills switched off in Settings | Same as above, except the Tools row stays so the switch can be found: "Skills, off". |
+| Skills switched off in Settings | Same as above, except the Settings row stays so the switch can be found: "Skills, off". |
 | Offline | The library, review, edit, import, export and version history work. Test run, Improve and suggestions need a connection and say "No connection." Loading a skill in a chat needs no network, except a Mem skill. |
 | Mem off or unreachable | Mem skills leave the list and the index. |
 | A skill off | It is not in new indexes and not named in hints. `load` says it is off. |
@@ -330,7 +330,7 @@ Lamp colours are the existing ones. Colour is never the only signal.
 
 | Where | Copy |
 |---|---|
-| Tools row | Skills |
+| Settings row | Skills |
 | Empty title | No skills yet. |
 | Empty body | A skill is a procedure Caboose can use again. Finish a task, then say "make this a skill". |
 | Offer line | This took {n} steps. Save it as a skill? Or: You asked for this before. Save how it was done as a skill? |

@@ -80,7 +80,7 @@ private fun openPhoneAppSettings(ctx: Context) {
 }
 
 @Composable
-fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, onSkills: () -> Unit = {}, searchDetail: String = "", searchSpike: Boolean = false, onBack: (() -> Unit)? = null, part: String = "connections") {
+fun ToolsScreen(app: AppVm, win: Win, onSettings: (String) -> Unit, onServer: (String) -> Unit = { onSettings("Models") }, searchDetail: String = "", searchSpike: Boolean = false, onBack: (() -> Unit)? = null, part: String = "connections") {
     val ctx = LocalContext.current
     val activity = ctx as? Activity
     val dao = remember { AppDb.get(ctx).dao() }
