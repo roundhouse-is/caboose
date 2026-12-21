@@ -344,7 +344,8 @@ struct ChatScreen: View {
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
                 }
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 16)
+                // Leaves room for the floating way to the end only while it stands over the thread.
+                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
             }
             .scrollPosition($position)
             .picksParts("Ask about this", parts) { chat.ask(about: $0) }
@@ -508,16 +509,6 @@ private struct Composer: View {
                     chat.submit("Check this listing: \(link)")
                 })
             }
-            if let toEnd {
-                HStack {
-                    Spacer()
-                    Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly)
-                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
-                        .frame(width: 44, height: 44).background(Ink.surface, in: .circle)
-                        .overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }
-                        .padding(.trailing, 16).accessibilityLabel("To the newest message")
-                }
-            }
             VStack(alignment: .leading, spacing: 0) {
                 FolderStrip(chat: chat)
                 if !alone { PartRow(part: $chat.part) }
@@ -548,6 +539,13 @@ private struct Composer: View {
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
         .padding(.top, type.isAccessibilitySize ? 12 : 8).background(Ink.ground)
+        .overlay(alignment: .topTrailing) {
+            if let toEnd {
+                Button("Go to the end", systemImage: "arrow.down", action: toEnd).labelStyle(.iconOnly).font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.text)
+                    .frame(width: 44, height: 44).background(Ink.surface, in: .circle).overlay { Circle().strokeBorder(Ink.edge, lineWidth: 2) }.padding(.trailing, 14)
+                    .offset(y: -52)
+            }
+        }
         .sheet(isPresented: Binding(get: { watchLink != nil }, set: { if !$0 { watchLink = nil } })) {
             if let l = watchLink { AddWatchSheet(initialLink: l) { d in _ = app.shop.addWatch(from: d) } }
         }
