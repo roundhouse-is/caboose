@@ -452,6 +452,9 @@ class MainActivity : ComponentActivity() {
                             val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { FolderDesk.dao(this@MainActivity).one(oid) }
                             if (f != null) { chat.returnDraft(f); goChat() }
                         }
+                    }
+                    // Its own effect: a collect never returns, so one placed after another collect is never reached.
+                    LaunchedEffect(Unit) {
                         GiftDesk.startIdea.filterNotNull().collect { target ->
                             GiftDesk.startIdea.value = null
                             chat.giftIdeas(target); goChat()
@@ -542,12 +545,13 @@ class MainActivity : ComponentActivity() {
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)
-                        when {
+                        // Under a Compose UI test the effect resumes where the seed's IO work ended; navigation needs the main thread.
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { when {
                             dest.startsWith("folder:") -> { val id = dest.substringAfter(':').toLongOrNull() ?: 0L; if (id > 0) ChatNav.openFolder(nav, id) }
                             dest == "timetable" -> goDest(Dest.Timetable)
                             dest.startsWith("settings:") -> goSettings(dest.substringAfter(':'))
                             dest == "chat" || dest == "start" -> goChat()
-                        }
+                        } }
                     } }
                     screenRouteSeed?.let { mode -> LaunchedEffect(mode, screenRouteTheme) {
                         ScreenRouteBuild.apply(this@MainActivity, mode, screenRouteTheme, chat)
