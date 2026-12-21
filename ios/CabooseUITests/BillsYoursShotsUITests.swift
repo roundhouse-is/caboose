@@ -32,11 +32,11 @@ final class BillsYoursShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ env: [String: String]) {
+    private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size == "large" ? "largest" : size)
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         // Each launch has only its own seed.
         for k in ["CABOOSE_SEED_BILL", "CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_SERVER_URL"] { app.launchEnvironment[k] = nil }
         for (k, v) in env { app.launchEnvironment[k] = v }
@@ -102,8 +102,8 @@ final class BillsYoursShotsUITests: ScreenTest {
     }
     /// The page from its top, then from each heading that the page can bring to the top. Where the page ends first, the end is shot once, and
     /// only when it shows more than the shot before.
-    private func pages(_ name: String, _ tag: String, _ headings: [String]) {
-        shot("iphone-\(name)-\(tag)")
+    private func pages(_ name: String, _ size: String, _ headings: [String]) {
+        lightAndDark { shot("iphone-\(name)-\($0)-\(size)") }
         var n = 2
         for h in headings {
             let e = app.staticTexts[h].firstMatch
@@ -112,7 +112,7 @@ final class BillsYoursShotsUITests: ScreenTest {
             guard e.exists else { continue }
             let top = toTop(e)
             if !top, let before, abs(before - e.frame.minY) < 120 { break }
-            shot("iphone-\(name)-\(n)-\(tag)"); n += 1
+            lightAndDark { shot("iphone-\(name)-\(n)-\($0)-\(size)") }; n += 1
             if !top { break }
         }
     }
@@ -120,14 +120,13 @@ final class BillsYoursShotsUITests: ScreenTest {
         for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasSuffix("-\(tag).png") { try? FileManager.default.removeItem(at: f) }
     }
 
-    private func run(theme: String, size: String) throws {
-        let tag = "\(theme)-\(size)"
-        clear(tag)
+    private func run(size: String) throws {
+        for look in ["light", "dark"] { clear("\(look)-\(size)") }
         // The page, seeded with one bill of each state.
-        launch(theme, size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url])
+        launch(size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience), "the page is drawn by its recipe")
         XCTAssertFalse(label("Your turn").exists, "Your bills has no Your turn on top")
-        pages("yours", tag, ["To pay next", "Bills", "Papers"])
+        pages("yours", size, ["To pay next", "Bills", "Papers"])
         // The case of the bill due soon, then Paid.
         // Back to the top, where the case is: at the largest text the page is long, and a row far above is not there to be found.
         let next = app.staticTexts["To pay next"].firstMatch
@@ -137,29 +136,29 @@ final class BillsYoursShotsUITests: ScreenTest {
         soon.tap()
         let paid = app.buttons["Paid, mark it paid"]
         XCTAssertTrue(paid.waitForExistence(timeout: patience) || label("Amount now").exists, "the case page opens")
-        pages("case-open", tag, ["Pay to", "Steps"])
+        pages("case-open", size, ["Pay to", "Steps"])
         bring(paid)
         paid.tap()
         XCTAssertTrue(app.buttons["Not paid after all"].waitForExistence(timeout: patience), "Paid marks the bill paid")
         XCTAssertTrue(label("Marked paid").exists, "the receipt says so")
         // The name of the bill on top, with the receipt under it.
         for _ in 0..<4 { app.swipeDown() }
-        shot("iphone-case-paid-\(tag)")
+        lightAndDark { shot("iphone-case-paid-\($0)-\(size)") }
         // New folder, step 1, with the row of Your bills, before Your bills is started.
-        launch(theme, size, ["CABOOSE_SEED_HEALTH": "start"])
+        launch(size, ["CABOOSE_SEED_HEALTH": "start"])
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Your bills. Bills and what is left to pay")).firstMatch
         XCTAssertTrue(app.staticTexts["Step 1 of 3"].waitForExistence(timeout: patience), "New folder is open")
         bring(row)
-        shot("iphone-newfolder-\(tag)")
+        lightAndDark { shot("iphone-newfolder-\($0)-\(size)") }
         // A folder made from a scanned bill, and the same with a mail that names another account.
         for seed in ["folder", "changed"] {
-            launch(theme, size, ["CABOOSE_SEED_BILL": seed, "CABOOSE_SERVER_URL": server.url])
+            launch(size, ["CABOOSE_SEED_BILL": seed, "CABOOSE_SERVER_URL": server.url])
             XCTAssertTrue(app.staticTexts["Where it stands"].waitForExistence(timeout: patience), "the folder of the bill is open")
-            pages("bill-\(seed)", tag, ["Numbers and people", "Timeline", "Papers"])
+            pages("bill-\(seed)", size, ["Numbers and people", "Timeline", "Papers"])
         }
         // A scanned bill goes into Your bills by itself: the invented test bill of Android's seed_bill=kept.
         let epc = "BCD\n002\n1\nSCT\n\nMuster Praxis GmbH\nDE89370400440532013000\nEUR1.00\n\n\nTEST 4711"
-        launch(theme, size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url,
+        launch(size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url,
                              "CABOOSE_CAMERA": try page(["Muster Praxis GmbH", "Rechnungsbetrag   1,00 EUR", "Verwendungszweck: TEST 4711"], code: epc)])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience), "Your bills is there")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -172,13 +171,11 @@ final class BillsYoursShotsUITests: ScreenTest {
         let head = label("Bill. ")
         for _ in 0..<8 where !(head.exists && head.isHittable) { app.swipeDown() }
         toTop(head)
-        shot("iphone-card-\(tag)")
+        lightAndDark { shot("iphone-card-\($0)-\(size)") }
         toTop(kept)
-        shot("iphone-card-2-\(tag)")
+        lightAndDark { shot("iphone-card-2-\($0)-\(size)") }
     }
 
-    func testLightNormal() throws { try run(theme: "light", size: "normal") }
-    func testDarkNormal() throws { try run(theme: "dark", size: "normal") }
-    func testLightLarge() throws { try run(theme: "light", size: "large") }
-    func testDarkLarge() throws { try run(theme: "dark", size: "large") }
+    func testNormal() throws { try run(size: "normal") }
+    func testLarge() throws { try run(size: "large") }
 }

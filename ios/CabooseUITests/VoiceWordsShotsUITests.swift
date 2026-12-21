@@ -17,11 +17,11 @@ final class VoiceWordsShotsUITests: ScreenTest {
 
     private static let models = #"{"object":"list","data":[{"id":"qwen-2.5-7b","object":"model","modality":"text"},{"id":"llama-3.1-8b","object":"model","modality":"text"}]}"#
 
-    private func openSetupFound(_ theme: String, _ size: String) {
+    private func openSetupFound(_ size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light"]
         server.models(Self.models)
         app.launch()
         getStarted()
@@ -42,8 +42,8 @@ final class VoiceWordsShotsUITests: ScreenTest {
         }
     }
 
-    private func tour(_ theme: String, _ size: String) {
-        openSetupFound(theme, size)
+    private func tour(_ size: String) {
+        openSetupFound(size)
         let picker = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Pick a model")).firstMatch
         let help = app.buttons["Where do I find these?"].firstMatch
         let cont = app.buttons["Continue"].firstMatch
@@ -56,21 +56,19 @@ final class VoiceWordsShotsUITests: ScreenTest {
         XCTAssertLessThanOrEqual(picker.frame.maxY, cont.frame.minY - 16, "Pick a model picker clipped behind Continue")
         XCTAssertGreaterThanOrEqual(picker.frame.minY, 100, "Pick a model picker clipped at top")
         XCTAssertLessThanOrEqual(help.frame.maxY, cont.frame.minY - 16, "Where do I find these? link clipped behind Continue")
-        shot("setup-found-\(theme)-\(size)")
+        lightAndDark { shot("setup-found-\($0)-\(size)") }
     }
 
-    func testLightNormal() { tour("light", "normal") }
-    func testDarkNormal() { tour("dark", "normal") }
-    func testLightLargest() { tour("light", "largest") }
-    func testDarkLargest() { tour("dark", "largest") }
+    func testNormal() { tour("normal") }
+    func testLargest() { tour("largest") }
 
     func testHelpLinkGrowsAtLargestText() {
-        openSetupFound("light", "normal")
+        openSetupFound("normal")
         let normalHelp = app.buttons["Where do I find these?"].firstMatch
         XCTAssertTrue(normalHelp.exists, "Where do I find these? link missing at normal text")
         let normalHeight = normalHelp.frame.height
 
-        openSetupFound("light", "largest")
+        openSetupFound("largest")
         let largestHelp = app.buttons["Where do I find these?"].firstMatch
         let cont = app.buttons["Continue"].firstMatch
         scrollToShow(largestHelp, above: cont)

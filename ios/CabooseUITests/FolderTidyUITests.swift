@@ -17,17 +17,22 @@ final class FolderTidyUITests: ScreenTest {
         let a = XCTAttachment(screenshot: image); a.name = "ios-\(name)"; a.lifetime = .keepAlways; add(a)
     }
 
-    private func launch(theme: String = "light", largest: Bool = false, shots: Bool = false, decision: Bool = true, seed: String? = "tidy", offline: Bool = false) {
+    private func both(_ name: (String) -> String) {
+        guard shots else { return }
+        lightAndDark { shot(name($0)) }
+    }
+
+    private func launch(largest: Bool = false, shots: Bool = false, decision: Bool = true, seed: String? = "tidy", offline: Bool = false) {
         self.shots = shots
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", largest ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(largest ? "largest" : "normal")
         if decision { server.models(decisionModels) }
         if offline { server.on("/v1/systemone") { _ in .json(500, "{}") } }
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
         if let seed { app.launchEnvironment["CABOOSE_SEED_TIDY"] = seed } else { app.launchEnvironment.removeValue(forKey: "CABOOSE_SEED_TIDY") }
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
         app.launch()
         if app.buttons["Allow"].waitForExistence(timeout: 3) { app.buttons["Allow"].tap() }
@@ -39,12 +44,12 @@ final class FolderTidyUITests: ScreenTest {
         tap("More for this folder")
         seen("Tidy up this folder")
         if let tag {
-            shot("tidy-\(tag)-0-entry")
+            both { "tidy-\($0)-\(tag)-0-entry" }
             if tag.hasSuffix("largest") {
                 let scroll = app.scrollViews.firstMatch
                 for _ in 0..<4 { scroll.swipeUp(velocity: .slow) }
                 seen("Delete folder")
-                shot("tidy-\(tag)-0-entry-end")
+                both { "tidy-\($0)-\(tag)-0-entry-end" }
                 for _ in 0..<4 { scroll.swipeDown(velocity: .slow) }
             }
         }
@@ -56,11 +61,11 @@ final class FolderTidyUITests: ScreenTest {
 
     private func openTidy(_ tag: String) {
         openTidyMenu(tag: tag)
-        shot("tidy-\(tag)-1-list")
+        both { "tidy-\($0)-\(tag)-1-list" }
         if tag.hasSuffix("largest") {
             app.swipeUp(velocity: .slow)
             seen("TAKE OUT")
-            shot("tidy-\(tag)-1-list-end")
+            both { "tidy-\($0)-\(tag)-1-list-end" }
             app.swipeDown(velocity: .slow)
         }
     }
@@ -81,7 +86,7 @@ final class FolderTidyUITests: ScreenTest {
 
     func testTidyOneFolderAndUndoAX5() {
         launch(largest: true)
-        openTidy("light-largest")
+        openTidy("largest")
         tap("Make 2 changes")
         seen("2 changes made.")
     }
@@ -102,26 +107,27 @@ final class FolderTidyUITests: ScreenTest {
         seen("Car service")
     }
 
-    func testTidyShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true)
-            openTidy(tag)
-            app.buttons["Ticked"].firstMatch.tap()
-            seen("Make 1 change")
-            shot("tidy-\(tag)-1-list-partial")
-            app.buttons["Not ticked"].firstMatch.tap()
-            seen("Make 2 changes")
-            tap("Make 2 changes")
-            seen("2 changes made.")
-            shot("tidy-\(tag)-2-done")
-            tap("Undo")
-            seen("2 suggestions. Nothing changes until you say so.")
-            shot("tidy-\(tag)-4-undone")
-        }
+    private func tidyShots(_ tag: String) {
+        launch(largest: tag == "largest", shots: true)
+        openTidy(tag)
+        app.buttons["Ticked"].firstMatch.tap()
+        seen("Make 1 change")
+        both { "tidy-\($0)-\(tag)-1-list-partial" }
+        app.buttons["Not ticked"].firstMatch.tap()
+        seen("Make 2 changes")
+        tap("Make 2 changes")
+        seen("2 changes made.")
+        both { "tidy-\($0)-\(tag)-2-done" }
+        tap("Undo")
+        seen("2 suggestions. Nothing changes until you say so.")
+        both { "tidy-\($0)-\(tag)-4-undone" }
     }
 
-    private func zeroShots(theme: String, largest: Bool, tag: String) {
-        launch(theme: theme, largest: largest, shots: true)
+    func testTidyShotsNormal() { tidyShots("normal") }
+    func testTidyShotsLargest() { tidyShots("largest") }
+
+    private func zeroShots(_ tag: String) {
+        launch(largest: tag == "largest", shots: true)
         openTidyMenu()
         app.buttons["Ticked"].firstMatch.tap()
         seen("Make 1 change")
@@ -131,28 +137,22 @@ final class FolderTidyUITests: ScreenTest {
         tap("More for this folder")
         tap("Tidy up this folder")
         seen("This folder looks right. Nothing to change.")
-        shot("tidy-\(tag)-3-zero")
+        both { "tidy-\($0)-\(tag)-3-zero" }
     }
 
-    func testZeroShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            zeroShots(theme: theme, largest: largest, tag: tag)
-        }
-    }
+    func testZeroShotsNormal() { zeroShots("normal") }
+    func testZeroShotsLargest() { zeroShots("largest") }
 
-    private func offlineShots(theme: String, largest: Bool, tag: String) {
-        launch(theme: theme, largest: largest, shots: true, offline: true)
+    private func offlineShots(_ tag: String) {
+        launch(largest: tag == "largest", shots: true, offline: true)
         tap("More for this folder")
         tap("Tidy up this folder")
         seen("Your server cannot be reached. Moving by hand works.")
-        shot("tidy-\(tag)-3-offline")
+        both { "tidy-\($0)-\(tag)-3-offline" }
     }
 
-    func testOfflineShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            offlineShots(theme: theme, largest: largest, tag: tag)
-        }
-    }
+    func testOfflineShotsNormal() { offlineShots("normal") }
+    func testOfflineShotsLargest() { offlineShots("largest") }
 
     private func backToShelf() {
         if app.buttons["Chats"].waitForExistence(timeout: 5) { app.buttons["Chats"].tap() }
@@ -207,106 +207,112 @@ final class FolderTidyUITests: ScreenTest {
         }
     }
 
-    func testTidyAllShots() {
+    private func tidyAllShots(_ tag: String) {
         slice = "slice6"
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true)
-            backToShelf()
-            if largest {
-                scrollToBottom()
-                let all = button("All folders")
-                XCTAssert(all.exists && all.frame.maxY < app.frame.height - 160, "the last shelf row is cut by the bar")
-                scrollUntilAboveBar(button("Tidy up all folders"), up: false)
-            }
-            seen("Tidy up all folders")
-            if largest {
-                scrollUntilAboveBar(app.staticTexts["Car service"].firstMatch, up: true)
-                seen("Their turn,")
-                seen("by Mon 21 Dec")
-            } else { seen("Their turn, by Monday 21 December") }
-            shot("all-\(tag)-1-shelf")
-            if largest {
-                scrollUntilAboveBar(button("Tidy up all folders"), up: false)
-            }
-            tap("Tidy up all folders")
-            seen("2 suggestions. Nothing changes until you say so.")
-            shot("all-\(tag)-2-list")
-            if largest {
-                app.swipeUp(velocity: .slow)
-                seen("TAKE OUT")
-                shot("all-\(tag)-2-list-end")
-            }
-            tap("Not now")
-            seen("2 changes to look at")
-            if largest {
-                scrollUntilAboveBar(app.staticTexts["Tidy up all folders"].firstMatch, up: false)
-            }
-            shot("all-\(tag)-3-shelf-ready")
-            tap("Tidy up all folders")
-            seen("2 suggestions. Nothing changes until you say so.")
-            tap("Make 2 changes")
-            seen("2 changes made.")
-            tap("Done")
-            seen("Tidy up all folders")
-            seen("2 changes made.")
-            if largest {
-                scrollUntilAboveBar(app.staticTexts["Last mail 5 Dec"].firstMatch, up: true)
-            }
-            shot("all-\(tag)-4-shelf-done")
+        let largest = tag == "largest"
+        launch(largest: largest, shots: true)
+        backToShelf()
+        if largest {
+            scrollToBottom()
+            let all = button("All folders")
+            XCTAssert(all.exists && all.frame.maxY < app.frame.height - 160, "the last shelf row is cut by the bar")
+            scrollUntilAboveBar(button("Tidy up all folders"), up: false)
         }
+        seen("Tidy up all folders")
+        if largest {
+            scrollUntilAboveBar(app.staticTexts["Car service"].firstMatch, up: true)
+            seen("Their turn,")
+            seen("by Mon 21 Dec")
+        } else { seen("Their turn, by Monday 21 December") }
+        both { "all-\($0)-\(tag)-1-shelf" }
+        if largest {
+            scrollUntilAboveBar(button("Tidy up all folders"), up: false)
+        }
+        tap("Tidy up all folders")
+        seen("2 suggestions. Nothing changes until you say so.")
+        both { "all-\($0)-\(tag)-2-list" }
+        if largest {
+            app.swipeUp(velocity: .slow)
+            seen("TAKE OUT")
+            both { "all-\($0)-\(tag)-2-list-end" }
+        }
+        tap("Not now")
+        seen("2 changes to look at")
+        if largest {
+            scrollUntilAboveBar(app.staticTexts["Tidy up all folders"].firstMatch, up: false)
+        }
+        both { "all-\($0)-\(tag)-3-shelf-ready" }
+        tap("Tidy up all folders")
+        seen("2 suggestions. Nothing changes until you say so.")
+        tap("Make 2 changes")
+        seen("2 changes made.")
+        tap("Done")
+        seen("Tidy up all folders")
+        seen("2 changes made.")
+        if largest {
+            scrollUntilAboveBar(app.staticTexts["Last mail 5 Dec"].firstMatch, up: true)
+        }
+        both { "all-\($0)-\(tag)-4-shelf-done" }
     }
 
-    func testEmptyShelfShots() {
+    func testTidyAllShotsNormal() { tidyAllShots("normal") }
+    func testTidyAllShotsLargest() { tidyAllShots("largest") }
+
+    private func emptyShelfShots(_ tag: String) {
         slice = "slice6"
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true, decision: false, seed: "empty")
-            let note = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "A folder keeps one matter")).firstMatch
-            let new = app.buttons["New folder"].firstMatch
-            for _ in 0..<10 { app.swipeUp(velocity: .slow) }
-            XCTAssert(new.exists && new.isHittable && new.frame.maxY < app.frame.height - 170, "the New folder row is cut by the bar")
-            seen("A folder keeps one matter")
-            shot("all-\(tag)-5-empty-shelf")
-        }
+        launch(largest: tag == "largest", shots: true, decision: false, seed: "empty")
+        let note = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "A folder keeps one matter")).firstMatch
+        let new = app.buttons["New folder"].firstMatch
+        for _ in 0..<10 { app.swipeUp(velocity: .slow) }
+        XCTAssert(new.exists && new.isHittable && new.frame.maxY < app.frame.height - 170, "the New folder row is cut by the bar")
+        seen("A folder keeps one matter")
+        both { "all-\($0)-\(tag)-5-empty-shelf" }
     }
 
-    func testReceiptsShots() {
+    func testEmptyShelfShotsNormal() { emptyShelfShots("normal") }
+    func testEmptyShelfShotsLargest() { emptyShelfShots("largest") }
+
+    private func receiptsShots(_ tag: String) {
         slice = "slice4"
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true, seed: "receipts")
-            let card = app.staticTexts["Receipt found from your trip days"].firstMatch
-            let notThis = app.buttons["Not this"].firstMatch
-            for _ in 0..<12 where !(notThis.exists && notThis.isHittable && notThis.frame.maxY < app.frame.height - 60) { app.swipeUp(velocity: .slow) }
-            seen("Receipt found from your trip days")
-            seen("Taxis Lyon, 18.40 EUR")
-            seen("Not this")
-            if !largest {
-                XCTAssert(notThis.waitForExistence(timeout: patience), "Not this is on the receipt card")
-                let add = app.buttons.matching(identifier: "Add").allElementsBoundByIndex.filter { abs($0.frame.midY - notThis.frame.midY) < 20 }
-                XCTAssertEqual(add.count, 1, "expected one Add beside Not this")
-                XCTAssertGreaterThanOrEqual(add[0].frame.minX, notThis.frame.maxX, "Add sits right of Not this")
-            }
-            shot("receipts-\(tag)-1-offered")
-            tap("Not this")
-            XCTAssert(card.waitForNonExistence(timeout: patience))
-            shot("receipts-\(tag)-2-none")
+        let largest = tag == "largest"
+        launch(largest: largest, shots: true, seed: "receipts")
+        let card = app.staticTexts["Receipt found from your trip days"].firstMatch
+        let notThis = app.buttons["Not this"].firstMatch
+        for _ in 0..<12 where !(notThis.exists && notThis.isHittable && notThis.frame.maxY < app.frame.height - 60) { app.swipeUp(velocity: .slow) }
+        seen("Receipt found from your trip days")
+        seen("Taxis Lyon, 18.40 EUR")
+        seen("Not this")
+        if !largest {
+            XCTAssert(notThis.waitForExistence(timeout: patience), "Not this is on the receipt card")
+            let add = app.buttons.matching(identifier: "Add").allElementsBoundByIndex.filter { abs($0.frame.midY - notThis.frame.midY) < 20 }
+            XCTAssertEqual(add.count, 1, "expected one Add beside Not this")
+            XCTAssertGreaterThanOrEqual(add[0].frame.minX, notThis.frame.maxX, "Add sits right of Not this")
         }
+        both { "receipts-\($0)-\(tag)-1-offered" }
+        tap("Not this")
+        XCTAssert(card.waitForNonExistence(timeout: patience))
+        both { "receipts-\($0)-\(tag)-2-none" }
     }
 
-    func testChatShots() {
+    func testReceiptsShotsNormal() { receiptsShots("normal") }
+    func testReceiptsShotsLargest() { receiptsShots("largest") }
+
+    private func chatShots(_ tag: String) {
         slice = "slice6"
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true, seed: "chat")
-            let tidyText = app.staticTexts["Tidy up: 2 changes to look at"].firstMatch
-            for _ in 0..<8 where !(tidyText.exists && tidyText.isHittable) { app.swipeDown(velocity: .slow) }
-            seen("Tidy up: 2 changes to look at")
-            shot("chat-\(tag)-1-tidy-card")
-            let movedText = app.staticTexts["Moved to Car service"].firstMatch
-            for _ in 0..<8 where !(movedText.exists && movedText.isHittable) { app.swipeUp(velocity: .slow) }
-            seen("Moved to Car service")
-            shot("chat-\(tag)-2-move-receipt")
-            tap("Undo")
-            seen("Moved back")
-            shot("chat-\(tag)-3-move-undone")
-        }
+        launch(largest: tag == "largest", shots: true, seed: "chat")
+        let tidyText = app.staticTexts["Tidy up: 2 changes to look at"].firstMatch
+        for _ in 0..<8 where !(tidyText.exists && tidyText.isHittable) { app.swipeDown(velocity: .slow) }
+        seen("Tidy up: 2 changes to look at")
+        both { "chat-\($0)-\(tag)-1-tidy-card" }
+        let movedText = app.staticTexts["Moved to Car service"].firstMatch
+        for _ in 0..<8 where !(movedText.exists && movedText.isHittable) { app.swipeUp(velocity: .slow) }
+        seen("Moved to Car service")
+        both { "chat-\($0)-\(tag)-2-move-receipt" }
+        tap("Undo")
+        seen("Moved back")
+        both { "chat-\($0)-\(tag)-3-move-undone" }
     }
+
+    func testChatShotsNormal() { chatShots("normal") }
+    func testChatShotsLargest() { chatShots("largest") }
 }

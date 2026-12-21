@@ -23,20 +23,20 @@ final class HealthLockShotsUITests: ScreenTest {
         XCTAssert(e.exists, "\(text) is not on the screen")
     }
 
-    private func launch(_ seed: String, lock: String, theme: String, size: String) {
+    private func launch(_ seed: String, lock: String, size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": "DE",
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": "DE",
             "CABOOSE_LOCK": lock,
         ]
         app.launch()
     }
 
-    private func settingsLock(_ state: String, theme: String, size: String, name: String) {
-        launch("locked", lock: state, theme: theme, size: size)
+    private func settingsLock(_ state: String, size: String, name: String) {
+        launch("locked", lock: state, size: size)
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: patience), "Settings is not on the screen")
         settings.tap()
@@ -64,7 +64,7 @@ final class HealthLockShotsUITests: ScreenTest {
         } else {
             seen("Ask for the screen lock")
         }
-        shot(name)
+        lightAndDark { shot("\(name)-\($0)-\(size)") }
     }
 
     private func drag(_ amount: CGFloat) {
@@ -73,62 +73,62 @@ final class HealthLockShotsUITests: ScreenTest {
         from.press(forDuration: 0.05, thenDragTo: to)
     }
 
-    private func run(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
-
-        launch("locked-page", lock: "on", theme: theme, size: size)
+    private func run(size: String) {
+        launch("locked-page", lock: "on", size: size)
         seen("Your health is locked")
         seen("Unlock")
-        shot("locked-page-\(tag)")
+        lightAndDark { shot("locked-page-\($0)-\(size)") }
 
-        launch("locked-chat", lock: "on", theme: theme, size: size)
+        launch("locked-chat", lock: "on", size: size)
         seen("This chat is locked with Your health.")
-        shot("locked-chat-\(tag)")
+        lightAndDark { shot("locked-chat-\($0)-\(size)") }
 
-        launch("locked-explain-list", lock: "on", theme: theme, size: size)
+        launch("locked-explain-list", lock: "on", size: size)
         reach("Explain: locked report")
-        shot("chats-list-locked-\(tag)")
+        lightAndDark { shot("chats-list-locked-\($0)-\(size)") }
 
-        launch("locked", lock: "on", theme: theme, size: size)
+        launch("locked", lock: "on", size: size)
         // Its order row stands in Your turn, so Chats leaves the folder to All folders.
         reach("All folders")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All folders")).firstMatch.tap()
         reach("Your health, locked")
-        shot("shelf-locked-\(tag)")
+        lightAndDark { shot("shelf-locked-\($0)-\(size)") }
 
-        launch("card", lock: "on", theme: theme, size: size)
+        launch("card", lock: "on", size: size)
         reach("Your health asks for your screen lock. Change it in Settings, Lock.")
-        shot("start-lock-on-\(tag)")
+        lightAndDark { shot("start-lock-on-\($0)-\(size)") }
 
-        launch("card", lock: "off", theme: theme, size: size)
+        launch("card", lock: "off", size: size)
         reach("Your health")
         seen("Start")
-        shot("start-lock-off-\(tag)")
+        lightAndDark { shot("start-lock-off-\($0)-\(size)") }
 
-        launch("card", lock: "none", theme: theme, size: size)
+        launch("card", lock: "none", size: size)
         reach("Set a screen lock on this phone to lock your health.")
         reach("Open settings")
-        shot("start-no-lock-\(tag)")
+        lightAndDark { shot("start-no-lock-\($0)-\(size)") }
 
-        settingsLock("on", theme: theme, size: size, name: "settings-lock-on-\(tag)")
-        settingsLock("off", theme: theme, size: size, name: "settings-lock-off-\(tag)")
-        settingsLock("none", theme: theme, size: size, name: "settings-no-lock-\(tag)")
+        settingsLock("on", size: size, name: "settings-lock-on")
+        settingsLock("off", size: size, name: "settings-lock-off")
+        settingsLock("none", size: size, name: "settings-no-lock")
 
-        launch("locked-page", lock: "on", theme: theme, size: size)
+        launch("locked-page", lock: "on", size: size)
         seen("Your health is locked")
-        XCUIDevice.shared.press(.home)
-        let cover = app.otherElements["lock-cover"]
-        XCTAssertTrue(cover.waitForExistence(timeout: patience), "The cover is not over the window")
-        let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let start = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
-        let end = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
-        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.6)
-        shot("cover-\(tag)")
-        app.activate()
+        // The app is in the background for this picture, so each look is set while it is in front.
+        for look in ["light", "dark"] {
+            switchLook(look)
+            XCUIDevice.shared.press(.home)
+            let cover = app.otherElements["lock-cover"]
+            XCTAssertTrue(cover.waitForExistence(timeout: patience), "The cover is not over the window")
+            let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let start = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.995))
+            let end = spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.6)
+            shot("cover-\(look)-\(size)")
+            app.activate()
+        }
     }
 
-    func testLightNormal() { run(theme: "light", size: "normal") }
-    func testDarkNormal() { run(theme: "dark", size: "normal") }
-    func testLightLargest() { run(theme: "light", size: "largest") }
-    func testDarkLargest() { run(theme: "dark", size: "largest") }
+    func testNormal() { run(size: "normal") }
+    func testLargest() { run(size: "largest") }
 }

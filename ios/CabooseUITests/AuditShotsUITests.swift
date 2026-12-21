@@ -19,17 +19,14 @@ final class AuditShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: shotsFolder.appending(path: "\(name).png"))
     }
 
-    private func relaunch(theme: String, size: String, env: [String: String]) {
+    private func relaunch(size: String, env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = [
-            "-UIPreferredContentSizeCategoryName",
-            size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL",
-        ]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         var next: [String: String] = [
             "CABOOSE_FRESH": "1",
             "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_THEME": theme,
+            "CABOOSE_SEED_THEME": "light",
         ]
         for (k, v) in env { next[k] = v }
         app.launchEnvironment = next
@@ -106,19 +103,19 @@ final class AuditShotsUITests: ScreenTest {
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 
-    private func captureCorner(theme: String, size: String) throws {
+    private func captureCorner(size: String) throws {
         // 1. Onboarding first screen and server choices.
-        relaunch(theme: theme, size: size, env: [:])
+        relaunch(size: size, env: [:])
         seen("Get started")
-        shot("onboarding", theme: theme, size: size)
+        lightAndDark { shot("onboarding", theme: $0, size: size) }
         getStarted()
         seen("Do you have an AI server?")
-        shot("onboarding-choose", theme: theme, size: size)
+        lightAndDark { shot("onboarding-choose", theme: $0, size: size) }
 
         // 2. New chat, composer plus sheet, temporary chat, Settings top level, and Tools.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SERVER_URL": server.url])
+        relaunch(size: size, env: ["CABOOSE_SERVER_URL": server.url])
         seen("What are we working on?")
-        shot("chat-new", theme: theme, size: size)
+        lightAndDark { shot("chat-new", theme: $0, size: size) }
 
         tapFirst(app.buttons["Add to your message"], until: element(containing: "Your message"))
         seen("Connections")
@@ -132,7 +129,7 @@ final class AuditShotsUITests: ScreenTest {
         } else {
             XCTFail("The action sheet is not on the screen")
         }
-        shot("chat-plus", theme: theme, size: size)
+        lightAndDark { shot("chat-plus", theme: $0, size: size) }
 
         let closeSheet = app.buttons["Close"].firstMatch
         XCTAssert(closeSheet.waitForExistence(timeout: patience))
@@ -145,7 +142,7 @@ final class AuditShotsUITests: ScreenTest {
         XCTAssert(tempToggle.waitForExistence(timeout: patience))
         tempToggle.tap()
         seen("Nothing is saved")
-        shot("chat-temporary", theme: theme, size: size)
+        lightAndDark { shot("chat-temporary", theme: $0, size: size) }
 
         back()
         let settingsBtn = app.buttons["Settings"].firstMatch
@@ -154,14 +151,14 @@ final class AuditShotsUITests: ScreenTest {
         seen("Server")
         seen("Connections")
         seen("What Caboose may do")
-        shot("settings", theme: theme, size: size)
+        lightAndDark { shot("settings", theme: $0, size: size) }
 
         tap("What Caboose may do")
         seen("Auto mode")
-        shot("tools", theme: theme, size: size)
+        lightAndDark { shot("tools", theme: $0, size: size) }
 
         // 3. Chats list with temporary dashed row, marked row, unseen dot, and folder label.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_NAV": "chats"])
+        relaunch(size: size, env: ["CABOOSE_SEED_NAV": "chats"])
         let tempRow = app.buttons["temporary-chat-row"]
         let quoteRow = button("Boiler service quote")
         XCTAssert(tempRow.waitForExistence(timeout: patience) || quoteRow.waitForExistence(timeout: patience))
@@ -182,22 +179,22 @@ final class AuditShotsUITests: ScreenTest {
         let list = app.collectionViews.firstMatch
         XCTAssert(list.waitForExistence(timeout: patience))
         XCTAssertLessThanOrEqual(list.frame.maxY, searchField.frame.minY + 1, "The chats list must end above the search box")
-        shot("chats", theme: theme, size: size)
+        lightAndDark { shot("chats", theme: $0, size: size) }
 
         // 4. Your turn preview, Memory, Timetable, Folder page, and Bills/Letter chat.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
+        relaunch(size: size, env: ["CABOOSE_SEED_ACTIONS": "demo", "CABOOSE_SEED_SCREEN": "chats"])
         seen("Your turn")
-        shot("chats-yourturn", theme: theme, size: size)
+        lightAndDark { shot("chats-yourturn", theme: $0, size: size) }
 
         scrollTap("Memory")
         seen("Remembered")
-        shot("memory", theme: theme, size: size)
+        lightAndDark { shot("memory", theme: $0, size: size) }
         back()
 
         scrollTap("Timetable")
         allowSystemIfAsked()
         seen("Morning mail digest")
-        shot("timetable", theme: theme, size: size)
+        lightAndDark { shot("timetable", theme: $0, size: size) }
         back()
 
         // Its step is in Your turn, so the home shelf leaves the folder out and All folders leads to it.
@@ -208,7 +205,7 @@ final class AuditShotsUITests: ScreenTest {
         scrollTo(folderBtn, name: "Flat on Elm Street")
         folderBtn.tap()
         seen("E-sign the flat contract")
-        shot("folder", theme: theme, size: size)
+        lightAndDark { shot("folder", theme: $0, size: size) }
         back()
         back()
 
@@ -216,77 +213,77 @@ final class AuditShotsUITests: ScreenTest {
         scrollTo(billsChat, name: "Oakridge & Streamly")
         billsChat.tap()
         seen("Elm Power")
-        shot("chat-bills", theme: theme, size: size)
+        lightAndDark { shot("chat-bills", theme: $0, size: size) }
 
         // 5. Timetable runs and Run detail.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_CALENDARS": "demo"])
+        relaunch(size: size, env: ["CABOOSE_SEED_CALENDARS": "demo"])
         XCTAssert(app.buttons["Settings"].firstMatch.waitForExistence(timeout: patience))
         scrollTap("Timetable")
         allowSystemIfAsked()
         seen("Runs")
         let runBtn = button(containing: "What is on today?")
         scrollTo(runBtn, name: "What is on today?")
-        shot("timetable-runs", theme: theme, size: size)
+        lightAndDark { shot("timetable-runs", theme: $0, size: size) }
         runBtn.tap()
         seen("What is on today?")
         scrollTo(element(containing: "Standup"), name: "Standup")
-        shot("run-detail", theme: theme, size: size)
+        lightAndDark { shot("run-detail", theme: $0, size: size) }
 
         // 6. Research report, research chat, and populated Files (Library).
-        relaunch(theme: theme, size: size, env: ["CABOOSE_RESEARCH_SEED": "report"])
+        relaunch(size: size, env: ["CABOOSE_RESEARCH_SEED": "report"])
         seen("Free euro checking accounts")
         let closeDoc = app.buttons["Close"].firstMatch
         XCTAssert(closeDoc.waitForExistence(timeout: patience))
-        shot("report", theme: theme, size: size)
+        lightAndDark { shot("report", theme: $0, size: size) }
         closeDoc.tap()
         XCTAssert(closeDoc.waitForNonExistence(timeout: patience))
         seen("Free euro checking accounts")
-        shot("chat-research", theme: theme, size: size)
+        lightAndDark { shot("chat-research", theme: $0, size: size) }
         back()
         scrollTap("Files")
         seen("Documents")
         seen("Free euro checking accounts")
-        shot("files", theme: theme, size: size)
+        lightAndDark { shot("files", theme: $0, size: size) }
 
         // 7. Chat with answer and web search tool card.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEARCH_SEED": "source"])
+        relaunch(size: size, env: ["CABOOSE_SEARCH_SEED": "source"])
         seen("On Sundays the ferry leaves")
-        shot("chat-tools", theme: theme, size: size)
+        lightAndDark { shot("chat-tools", theme: $0, size: size) }
 
         // 8. Chat with delegated parts tool card.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_PARTS": "done"])
+        relaunch(size: size, env: ["CABOOSE_SEED_PARTS": "done"])
         seen("Yes, it works.")
-        shot("chat-parts", theme: theme, size: size)
+        lightAndDark { shot("chat-parts", theme: $0, size: size) }
 
         // 9. Chat with order answer and tracking links.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_ORDER": "order"])
+        relaunch(size: size, env: ["CABOOSE_SEED_ORDER": "order"])
         seen("2048")
-        shot("chat-order", theme: theme, size: size)
+        lightAndDark { shot("chat-order", theme: $0, size: size) }
 
         // 10. Approval card.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_SELFHELP": "change"])
+        relaunch(size: size, env: ["CABOOSE_SEED_SELFHELP": "change"])
         seen("Allow once")
-        shot("approval", theme: theme, size: size)
+        lightAndDark { shot("approval", theme: $0, size: size) }
 
         // 11. Settings Connections and Web search.
         // The seed opens Settings on its Connections page.
-        relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
+        relaunch(size: size, env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
         let alexRow = button(containing: "alex@example.com")
         scrollTo(alexRow, name: "alex@example.com")
-        shot("settings-connections", theme: theme, size: size)
+        lightAndDark { shot("settings-connections", theme: $0, size: size) }
 
         let searchRow = button(containing: "Kagi")
         scrollTo(searchRow, name: "Kagi")
         searchRow.tap()
         seen("Web search")
         seen("Kagi")
-        shot("search", theme: theme, size: size)
+        lightAndDark { shot("search", theme: $0, size: size) }
 
         // 12. Live.
-        let wav = URL.temporaryDirectory.appending(path: "audit-live-\(theme)-\(size).wav")
+        let wav = URL.temporaryDirectory.appending(path: "audit-live-\(size).wav")
         try Data(count: 100).write(to: wav)
         server.add(.words("The next train leaves at 14:05 from platform 3."))
-        relaunch(theme: theme, size: size, env: [
+        relaunch(size: size, env: [
             "CABOOSE_SERVER_URL": server.url,
             "CABOOSE_MIC_WAV": wav.path(),
             "CABOOSE_SEED_NAV": "live",
@@ -294,11 +291,9 @@ final class AuditShotsUITests: ScreenTest {
         XCTAssert(app.buttons["End Live"].waitForExistence(timeout: patience))
         allowMicIfAsked()
         seen("The next train leaves at 14:05 from platform 3.")
-        shot("live", theme: theme, size: size)
+        lightAndDark { shot("live", theme: $0, size: size) }
     }
 
-    func testLightNormal() throws { try captureCorner(theme: "light", size: "normal") }
-    func testDarkNormal() throws { try captureCorner(theme: "dark", size: "normal") }
-    func testLightLargest() throws { try captureCorner(theme: "light", size: "largest") }
-    func testDarkLargest() throws { try captureCorner(theme: "dark", size: "largest") }
+    func testNormal() throws { try captureCorner(size: "normal") }
+    func testLargest() throws { try captureCorner(size: "largest") }
 }

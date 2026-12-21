@@ -27,11 +27,11 @@ final class BillsSubsShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ env: [String: String]) {
+    private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size == "large" ? "largest" : "normal")
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         for k in ["CABOOSE_SEED_BILL", "CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_SERVER_URL", "CABOOSE_SEED_SCREEN", "CABOOSE_SEED_ACTIONS"] { app.launchEnvironment[k] = nil }
         for (k, v) in env { app.launchEnvironment[k] = v }
         app.launch()
@@ -73,39 +73,39 @@ final class BillsSubsShotsUITests: ScreenTest {
         for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasSuffix("-\(tag).png") { try? FileManager.default.removeItem(at: f) }
     }
 
-    private func run(theme: String, size: String) throws {
-        let tag = "\(theme)-\(size == "large" ? "largest" : size)"
-        clear(tag)
+    private func run(size: String) throws {
+        let tag = size == "large" ? "largest" : size
+        for look in ["light", "dark"] { clear("\(look)-\(tag)") }
         // The subscription section, a case, the cancellation mail and the Add the contract sheet, in one launch.
-        launch(theme, size, ["CABOOSE_SEED_BILL": "subscriptions", "CABOOSE_SERVER_URL": server.url])
+        launch(size, ["CABOOSE_SEED_BILL": "subscriptions", "CABOOSE_SERVER_URL": server.url])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience), "the page is drawn by its recipe")
-        shot("iphone-subs-top-\(tag)")
+        lightAndDark { shot("iphone-subs-top-\($0)-\(tag)") }
         let heading = app.staticTexts["Subscriptions and contracts"].firstMatch
         for _ in 0..<12 where !heading.exists { app.swipeUp() }
         XCTAssertTrue(heading.exists, "the subscriptions section is on the page")
         toTop(heading)
-        shot("iphone-subs-\(tag)")
+        lightAndDark { shot("iphone-subs-\($0)-\(tag)") }
 
         // A subscription case with its contract.
         let stream = label("StreamBox, streaming.")
         bring(stream)
         stream.tap()
         XCTAssertTrue(app.buttons["Write to cancel StreamBox"].waitForExistence(timeout: patience), "the subscription case opens")
-        shot("iphone-case-\(tag)")
+        lightAndDark { shot("iphone-case-\($0)-\(tag)") }
         if size == "large" {
             let term = label("Term")
             toTop(term)
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Mindestlaufzeit: 12 Monate")).firstMatch.exists, "the term quote is visible")
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Kündigungsfrist: 1 Monat")).firstMatch.exists, "the notice quote is visible")
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Verlängerung: 12 Monate")).firstMatch.exists, "the renewal quote is visible")
-            shot("iphone-case-contract-\(tag)")
+            lightAndDark { shot("iphone-case-contract-\($0)-\(tag)") }
             bring(app.buttons["Write to cancel StreamBox"])
-            shot("iphone-case-cancel-\(tag)")
+            lightAndDark { shot("iphone-case-cancel-\($0)-\(tag)") }
         } else {
             toTop(app.staticTexts["Subscription"].firstMatch)
-            shot("iphone-case-contract-\(tag)")
+            lightAndDark { shot("iphone-case-contract-\($0)-\(tag)") }
             bring(app.buttons["Write to cancel StreamBox"])
-            shot("iphone-case-cancel-\(tag)")
+            lightAndDark { shot("iphone-case-cancel-\($0)-\(tag)") }
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(label("Kraftraum Studio, gym.").waitForExistence(timeout: patience), "the folder is back")
@@ -119,10 +119,10 @@ final class BillsSubsShotsUITests: ScreenTest {
         bring(app.buttons["Write to cancel Kraftraum Studio"])
         app.buttons["Write to cancel Kraftraum Studio"].tap()
         XCTAssertTrue(app.buttons["Send it"].waitForExistence(timeout: patience), "the cancellation mail sheet opens")
-        shot("iphone-cancel-\(tag)")
+        lightAndDark { shot("iphone-cancel-\($0)-\(tag)") }
         let copyBtn = app.buttons["Copy"].firstMatch
         bring(copyBtn)
-        shot("iphone-cancel-actions-\(tag)")
+        lightAndDark { shot("iphone-cancel-actions-\($0)-\(tag)") }
         let close = app.buttons["Close"].firstMatch
         if close.waitForExistence(timeout: 2) { close.tap() }
         XCTAssertFalse(app.buttons["Send it"].waitForExistence(timeout: 2), "the cancellation sheet closes")
@@ -131,17 +131,17 @@ final class BillsSubsShotsUITests: ScreenTest {
         // The Add contract sheet.
         let add = app.buttons["Add Funkwelle Mobil contract"]
         bring(add)
-        shot("iphone-subs-contract-\(tag)")
+        lightAndDark { shot("iphone-subs-contract-\($0)-\(tag)") }
         bring(add)
         add.tap()
         XCTAssertTrue(app.staticTexts["Add a photo or file"].waitForExistence(timeout: patience), "the add paper sheet opens")
-        shot("iphone-add-contract-\(tag)")
+        lightAndDark { shot("iphone-add-contract-\($0)-\(tag)") }
 
         // Your turn with the 14-day cancel row, and Keep it.
-        launch(theme, size, ["CABOOSE_SEED_BILL": "subscriptions_turn", "CABOOSE_SERVER_URL": server.url])
+        launch(size, ["CABOOSE_SEED_BILL": "subscriptions_turn", "CABOOSE_SERVER_URL": server.url])
         let row = label("Cancel Kraftraum Studio by")
         XCTAssertTrue(row.waitForExistence(timeout: patience), "the cancel row is in Your turn")
-        shot("iphone-turn-\(tag)")
+        lightAndDark { shot("iphone-turn-\($0)-\(tag)") }
         let keep = app.buttons["Keep it"].firstMatch
         let write = app.buttons["Write to cancel"].firstMatch
         XCTAssertTrue(keep.waitForExistence(timeout: patience), "Keep it is on the cancel row")
@@ -156,11 +156,9 @@ final class BillsSubsShotsUITests: ScreenTest {
         keep.tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: patience), "the Undo bar shows after Keep it")
         XCTAssertFalse(row.exists, "Keep it ends the row")
-        shot("iphone-turn-kept-\(tag)")
+        lightAndDark { shot("iphone-turn-kept-\($0)-\(tag)") }
     }
 
-    func testLightNormal() throws { try run(theme: "light", size: "normal") }
-    func testLightLargest() throws { try run(theme: "light", size: "large") }
-    func testDarkNormal() throws { try run(theme: "dark", size: "normal") }
-    func testDarkLargest() throws { try run(theme: "dark", size: "large") }
+    func testNormal() throws { try run(size: "normal") }
+    func testLargest() throws { try run(size: "large") }
 }

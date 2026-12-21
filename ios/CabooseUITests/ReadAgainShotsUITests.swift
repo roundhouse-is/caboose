@@ -12,31 +12,29 @@ final class ReadAgainShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: url.appending(path: "\(name).png"))
     }
 
-    private func launch(_ env: [String: String], dark: Bool, largest: Bool) {
+    private func launch(_ env: [String: String], _ size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = dark ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", largest ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_THEME": dark ? "dark" : "light"].merging(env) { $1 }
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_SEED_THEME": "light"].merging(env) { $1 }
         app.launch()
     }
 
-    func testShots() {
-        for dark in [false, true] {
-            for largest in [false, true] {
-                let tag = "\(dark ? "dark" : "light")-\(largest ? "largest" : "normal")"
-                launch(["CABOOSE_SEED_PAGES": "library"], dark: dark, largest: largest)
-                let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Lease.pdf")).firstMatch
-                XCTAssertTrue(chip.waitForExistence(timeout: patience))
-                chip.tap()
-                XCTAssertTrue(app.buttons["Read it again"].waitForExistence(timeout: patience))
-                shot("library-file-read-it-again-\(tag)")
-                launch(["CABOOSE_SEED_SHOP": "paper_poor"], dark: dark, largest: largest)
-                XCTAssertTrue(app.buttons["Take it again"].waitForExistence(timeout: patience))
-                shot("paper-poor-take-it-again-\(tag)")
-                launch(["CABOOSE_SEED_SHOP": "paper_server"], dark: dark, largest: largest)
-                XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Read by your server")).firstMatch.waitForExistence(timeout: patience))
-                shot("paper-replaced-\(tag)")
-            }
-        }
+    private func shots(_ size: String) {
+        launch(["CABOOSE_SEED_PAGES": "library"], size)
+        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Lease.pdf")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: patience))
+        chip.tap()
+        XCTAssertTrue(app.buttons["Read it again"].waitForExistence(timeout: patience))
+        lightAndDark { shot("library-file-read-it-again-\($0)-\(size)") }
+        launch(["CABOOSE_SEED_SHOP": "paper_poor"], size)
+        XCTAssertTrue(app.buttons["Take it again"].waitForExistence(timeout: patience))
+        lightAndDark { shot("paper-poor-take-it-again-\($0)-\(size)") }
+        launch(["CABOOSE_SEED_SHOP": "paper_server"], size)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Read by your server")).firstMatch.waitForExistence(timeout: patience))
+        lightAndDark { shot("paper-replaced-\($0)-\(size)") }
     }
+
+    func testNormal() { shots("normal") }
+    func testLargest() { shots("largest") }
 }

@@ -52,15 +52,15 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         }
     }
 
-    private func corner(theme: String, size: String) {
+    private func corner(size: String) {
         let talks = RealtimeStandIn(serves: ["lfm3-audio-2b", "talk-2b"])
-        let wav = URL.temporaryDirectory.appending(path: "live-pick-\(theme)-\(size).wav")
+        let wav = URL.temporaryDirectory.appending(path: "live-pick-\(size).wav")
         try? Data(count: 100).write(to: wav)
         server.models(statedModels); server.realtime = talks
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_MIC_WAV"] = wav.path()
-        if size == "largest" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        app.launchArguments += textSize(size)
         open()
 
         openServerModels()
@@ -70,7 +70,7 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         XCTAssert(liveRow.waitForExistence(timeout: patience), "Live voice row missing")
         XCTAssert(liveRow.label.contains("Chosen by Caboose"), "default should be Chosen by Caboose, got: \(liveRow.label)")
         if ttsRow.exists { XCTAssertGreaterThan(liveRow.frame.minY, ttsRow.frame.minY, "Live voice must appear after Text to speech") }
-        shot("ios-models-\(theme)-\(size)")
+        lightAndDark { shot("ios-models-\($0)-\(size)") }
 
         liveRow.tap()
         seen("Chosen by Caboose")
@@ -80,7 +80,7 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Realtime Fake'")).firstMatch.exists, "non-realtime model must not appear")
         XCTAssertFalse(app.buttons["Add a server for this"].exists, "single-server picker must not show Add a server for this")
         XCTAssertFalse(app.buttons["Another server"].exists, "single-server picker must not show Another server")
-        shot("ios-picker-\(theme)-\(size)")
+        lightAndDark { shot("ios-picker-\($0)-\(size)") }
 
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Talk 2B'")).firstMatch.tap()
         let updatedRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live voice' AND label CONTAINS 'Talk 2B'")).firstMatch
@@ -107,12 +107,12 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         XCTAssert(modelBtn.waitForExistence(timeout: patience), "tappable Model line missing")
         XCTAssert(modelBtn.label.contains("Listed by your server"), "sheet should use picker wording, got: \(modelBtn.label)")
         XCTAssertFalse(modelBtn.label.contains("Listed by your server."), "sheet should match picker wording without period, got: \(modelBtn.label)")
-        shot("ios-live-sheet-\(theme)-\(size)")
+        lightAndDark { shot("ios-live-sheet-\($0)-\(size)") }
 
         modelBtn.tap()
         seen("LFM3 Audio 2B")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Realtime Fake'")).firstMatch.exists, "non-realtime model must not appear in sheet picker")
-        shot("ios-sheet-picker-\(theme)-\(size)")
+        lightAndDark { shot("ios-sheet-picker-\($0)-\(size)") }
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'LFM3 Audio 2B'")).firstMatch.tap()
         let updatedLine = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: LFM3 Audio 2B'")).firstMatch
         XCTAssert(updatedLine.waitForExistence(timeout: patience), "sheet Model line did not update")
@@ -123,11 +123,11 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         app.terminate()
     }
 
-    private func probedPicker(theme: String) {
+    private func probedPicker() {
         let talks = RealtimeStandIn(serves: ["talk-2b"])
         server.models(unstatedModels); server.realtime = talks
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         open()
         let probed = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in
             server!.requests.contains { $0.path.hasPrefix("/v1/realtime?model=talk-2b") }
@@ -140,14 +140,11 @@ final class LiveVoicePickShotsUITests: ScreenTest {
         liveRow.tap()
         seen("Checked by Caboose")
         seen("Talk 2B")
-        shot("ios-picker-probed-\(theme)-normal")
+        lightAndDark { shot("ios-picker-probed-\($0)-normal") }
         app.terminate()
     }
 
-    func testLightNormal() { corner(theme: "light", size: "normal") }
-    func testDarkNormal() { corner(theme: "dark", size: "normal") }
-    func testLightLargest() { corner(theme: "light", size: "largest") }
-    func testDarkLargest() { corner(theme: "dark", size: "largest") }
-    func testProbedPickerLight() { probedPicker(theme: "light") }
-    func testProbedPickerDark() { probedPicker(theme: "dark") }
+    func testNormal() { corner(size: "normal") }
+    func testLargest() { corner(size: "largest") }
+    func testProbedPicker() { probedPicker() }
 }

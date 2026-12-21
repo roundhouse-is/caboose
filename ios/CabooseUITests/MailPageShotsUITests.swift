@@ -12,12 +12,12 @@ final class MailPageShotsUITests: ScreenTest {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shotsFolder.appending(path: "\(name).png"))
     }
 
-    private func tour(_ seed: String, theme: String, large: Bool) {
-        let size = large ? "largest" : "normal"
+    private func tour(_ seed: String, _ size: String) {
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_SHOP"] = seed
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchArguments = textSize(size)
         app.launch()
         let row = app.staticTexts[seed == "mailcar" ? "Your booking 4400112233 is confirmed" : "Your stay at Hotel Example is booked"].firstMatch
         seen(seed == "mailcar" ? "Car to Exampletown" : "Stay in Sampletown")
@@ -26,15 +26,14 @@ final class MailPageShotsUITests: ScreenTest {
         row.tap()
         XCTAssert(app.navigationBars["Mail"].waitForExistence(timeout: patience))
         XCTAssert(app.staticTexts["What this mail adds"].waitForExistence(timeout: patience))
-        let name = "iphone-\(seed)-\(theme)-\(size)"
-        shot("\(name)-1-top")
+        lightAndDark { shot("iphone-\(seed)-\($0)-\(size)-1-top") }
         let fold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Small print and links, '")).firstMatch
         for _ in 0..<12 where !fold.isHittable { app.swipeUp() }
-        shot("\(name)-2-closed")
+        lightAndDark { shot("iphone-\(seed)-\($0)-\(size)-2-closed") }
         fold.tap()
         XCTAssert(app.buttons["Hide small print"].waitForExistence(timeout: patience))
         app.swipeUp()
-        shot("\(name)-3-open")
+        lightAndDark { shot("iphone-\(seed)-\($0)-\(size)-3-open") }
         let whole = app.buttons["Show the whole mail"]
         for _ in 0..<14 where !whole.isHittable { app.swipeUp() }
         app.swipeUp()
@@ -43,16 +42,12 @@ final class MailPageShotsUITests: ScreenTest {
         let back = app.buttons["Hide the whole mail"]
         if !back.waitForExistence(timeout: 5) { whole.tap() }
         XCTAssert(back.waitForExistence(timeout: patience))
-        shot("\(name)-4-whole")
+        lightAndDark { shot("iphone-\(seed)-\($0)-\(size)-4-whole") }
         app.terminate()
     }
 
-    func testCarLightNormal() { tour("mailcar", theme: "light", large: false) }
-    func testCarDarkNormal() { tour("mailcar", theme: "dark", large: false) }
-    func testCarLightLargest() { tour("mailcar", theme: "light", large: true) }
-    func testCarDarkLargest() { tour("mailcar", theme: "dark", large: true) }
-    func testHotelLightNormal() { tour("mailhotel", theme: "light", large: false) }
-    func testHotelDarkNormal() { tour("mailhotel", theme: "dark", large: false) }
-    func testHotelLightLargest() { tour("mailhotel", theme: "light", large: true) }
-    func testHotelDarkLargest() { tour("mailhotel", theme: "dark", large: true) }
+    func testCarNormal() { tour("mailcar", "normal") }
+    func testCarLargest() { tour("mailcar", "largest") }
+    func testHotelNormal() { tour("mailhotel", "normal") }
+    func testHotelLargest() { tour("mailhotel", "largest") }
 }

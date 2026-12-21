@@ -25,11 +25,11 @@ final class BillsSectionsShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ env: [String: String]) {
+    private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size == "large" ? "largest" : "normal")
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         // Each launch has only its own seed.
         for k in ["CABOOSE_SEED_BILL", "CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_SERVER_URL"] { app.launchEnvironment[k] = nil }
         for (k, v) in env { app.launchEnvironment[k] = v }
@@ -70,7 +70,7 @@ final class BillsSectionsShotsUITests: ScreenTest {
     /// The page from its top, then from each heading that the page can bring to the top. Where the page ends first, the end is shot once, and
     /// only when it shows more than the shot before.
     private func pages(_ name: String, _ tag: String, _ headings: [String]) {
-        shot("iphone-\(name)-\(tag)")
+        lightAndDark { shot("iphone-\(name)-\($0)-\(tag)") }
         var n = 2
         for h in headings {
             let e = app.staticTexts[h].firstMatch
@@ -79,7 +79,7 @@ final class BillsSectionsShotsUITests: ScreenTest {
             guard e.exists else { continue }
             let top = toTop(e)
             if !top, let before, abs(before - e.frame.minY) < 120 { break }
-            shot("iphone-\(name)-\(n)-\(tag)"); n += 1
+            lightAndDark { shot("iphone-\(name)-\(n)-\($0)-\(tag)") }; n += 1
             if !top { break }
         }
     }
@@ -88,10 +88,10 @@ final class BillsSectionsShotsUITests: ScreenTest {
     }
 
 
-    private func run(theme: String, size: String) throws {
-        let tag = "\(theme)-\(size)"
-        clear(tag)
-        launch(theme, size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url])
+    private func run(size: String) throws {
+        let tag = size
+        for look in ["light", "dark"] { clear("\(look)-\(tag)") }
+        launch(size, ["CABOOSE_SEED_BILL": "yours", "CABOOSE_SERVER_URL": server.url])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience), "the page is drawn by its recipe")
         pages("yours", tag, ["To pay next", "Medical", "Fines and fees", "Taxes"])
         // The month, from its line under To pay next.
@@ -101,7 +101,7 @@ final class BillsSectionsShotsUITests: ScreenTest {
         bring(line)
         line.tap()
         XCTAssertTrue(app.staticTexts["Not counted: check the amount"].waitForExistence(timeout: patience), "the month opens")
-        shot("iphone-month-\(tag)")
+        lightAndDark { shot("iphone-month-\($0)-\(tag)") }
         app.buttons["Done"].tap()
         // The case that the model was not sure of, and the choice of another section.
         let maler = label("Malerbetrieb Lindner. ")
@@ -119,15 +119,13 @@ final class BillsSectionsShotsUITests: ScreenTest {
         for _ in 0..<14 { app.swipeDown() }
         for _ in 0..<12 where !fines.isHittable { app.swipeUp() }
         XCTAssertTrue(fines.isHittable, "the row is on the screen")
-        shot("iphone-move-\(tag)")
+        lightAndDark { shot("iphone-move-\($0)-\(tag)") }
         fines.tap()
         XCTAssertTrue(label("Moved to Fines and fees").waitForExistence(timeout: patience), "the receipt says where it went")
         for _ in 0..<4 { app.swipeDown() }
-        shot("iphone-moved-\(tag)")
+        lightAndDark { shot("iphone-moved-\($0)-\(tag)") }
     }
 
-    func testLightNormal() throws { try run(theme: "light", size: "normal") }
-    func testDarkNormal() throws { try run(theme: "dark", size: "normal") }
-    func testLightLarge() throws { try run(theme: "light", size: "large") }
-    func testDarkLarge() throws { try run(theme: "dark", size: "large") }
+    func testNormal() throws { try run(size: "normal") }
+    func testLarge() throws { try run(size: "large") }
 }

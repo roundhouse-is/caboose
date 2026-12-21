@@ -14,24 +14,25 @@ final class BoardingPassShotsUITests: ScreenTest {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    private func launch(_ seed: String, theme: String, large: Bool) {
+    private func launch(_ seed: String, large: Bool) {
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = seed
         app.launchEnvironment["CABOOSE_SEED_TODAY"] = "2026-12-22"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
     }
 
-    private func runOneAndFull(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
-        launch("tripboarding1", theme: theme, large: large)
+    private func runOneAndFull(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        launch("tripboarding1", large: large)
         XCTAssert(label("Boarding pass").waitForExistence(timeout: patience), "Boarding pass card did not appear")
         XCTAssert(label("Flight NV 210 to Selvhaven").waitForExistence(timeout: patience), "Flight title missing")
         let fullBtn = app.buttons["Show full screen"]
         XCTAssert(fullBtn.waitForExistence(timeout: patience), "Show full screen button missing")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
         XCTAssert(code.waitForExistence(timeout: patience), "Scanned code image did not load")
-        shot("one-\(tag)")
+        lightAndDark { shot("one-\(tag($0))") }
 
         // Scroll slightly if needed at AX5 so the button is hittable.
         for _ in 0..<5 where !fullBtn.isHittable { app.swipeUp() }
@@ -42,16 +43,16 @@ final class BoardingPassShotsUITests: ScreenTest {
         XCTAssert(closeBtn.waitForExistence(timeout: patience), "Full screen close button missing")
         XCTAssert(label("Open paper").waitForExistence(timeout: patience), "Open paper button missing")
         XCTAssert(code.waitForExistence(timeout: patience), "Full screen code image missing")
-        shot("full-\(tag)")
+        lightAndDark { shot("full-\(tag($0))") }
     }
 
-    private func runTwo(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
-        launch("tripboarding2", theme: theme, large: large)
+    private func runTwo(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        launch("tripboarding2", large: large)
         XCTAssert(label("1 of 2").waitForExistence(timeout: patience), "Two-pass counter 1 of 2 missing")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
         XCTAssert(code.waitForExistence(timeout: patience), "First pass code missing")
-        shot("two-\(tag)")
+        lightAndDark { shot("two-\(tag($0))") }
 
         let nextBtn = app.buttons["Next pass"]
         XCTAssert(nextBtn.waitForExistence(timeout: patience), "Next pass button missing")
@@ -60,15 +61,11 @@ final class BoardingPassShotsUITests: ScreenTest {
         XCTAssert(label("Train R 41 to Kornmark").waitForExistence(timeout: patience), "Second pass train title missing")
         XCTAssert(label("Mia Berg, seat 42").waitForExistence(timeout: patience), "Second pass person missing")
         XCTAssert(code.waitForExistence(timeout: patience), "Second pass code missing")
-        shot("two-p2-\(tag)")
+        lightAndDark { shot("two-p2-\(tag($0))") }
     }
 
-    func testOneAndFullLightNormal() { runOneAndFull(theme: "light", large: false) }
-    func testOneAndFullDarkNormal() { runOneAndFull(theme: "dark", large: false) }
-    func testOneAndFullLightLargest() { runOneAndFull(theme: "light", large: true) }
-    func testOneAndFullDarkLargest() { runOneAndFull(theme: "dark", large: true) }
-    func testTwoLightNormal() { runTwo(theme: "light", large: false) }
-    func testTwoDarkNormal() { runTwo(theme: "dark", large: false) }
-    func testTwoLightLargest() { runTwo(theme: "light", large: true) }
-    func testTwoDarkLargest() { runTwo(theme: "dark", large: true) }
+    func testOneAndFullNormal() { runOneAndFull(large: false) }
+    func testOneAndFullLargest() { runOneAndFull(large: true) }
+    func testTwoNormal() { runTwo(large: false) }
+    func testTwoLargest() { runTwo(large: true) }
 }

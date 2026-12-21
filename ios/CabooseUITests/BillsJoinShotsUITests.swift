@@ -25,11 +25,11 @@ final class BillsJoinShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ env: [String: String]) {
+    private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size == "large" ? "largest" : "normal")
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         // Each launch has only its own seed.
         for k in ["CABOOSE_SEED_BILL", "CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA", "CABOOSE_SERVER_URL"] { app.launchEnvironment[k] = nil }
         for (k, v) in env { app.launchEnvironment[k] = v }
@@ -83,7 +83,7 @@ final class BillsJoinShotsUITests: ScreenTest {
     /// The page from its top, then from each heading that the page can bring to the top. Where the page ends first, the end is shot once, and
     /// only when it shows more than the shot before.
     private func pages(_ name: String, _ tag: String, _ headings: [String]) {
-        shot("ios-\(name)-\(tag)")
+        lightAndDark { shot("ios-\(name)-\($0)-\(tag)") }
         var n = 2
         for h in headings {
             let e = app.staticTexts[h].firstMatch
@@ -92,7 +92,7 @@ final class BillsJoinShotsUITests: ScreenTest {
             guard e.exists else { continue }
             let top = toTop(e)
             if !top, let before, abs(before - e.frame.minY) < 120 { break }
-            shot("ios-\(name)-\(n)-\(tag)"); n += 1
+            lightAndDark { shot("ios-\(name)-\(n)-\($0)-\(tag)") }; n += 1
             if !top { break }
         }
     }
@@ -100,14 +100,14 @@ final class BillsJoinShotsUITests: ScreenTest {
         for f in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where f.lastPathComponent.hasSuffix("-\(tag).png") { try? FileManager.default.removeItem(at: f) }
     }
 
-    private func run(theme: String, size: String) throws {
-        let tag = "\(theme)-\(size == "large" ? "largest" : size)"
-        clear(tag)
-        launch(theme, size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
+    private func run(size: String) throws {
+        let tag = size == "large" ? "largest" : size
+        for look in ["light", "dark"] { clear("\(look)-\(tag)") }
+        launch(size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience), "the page is drawn by its recipe")
         pages("yours", tag, ["Bills", "Medical", "Subscriptions and contracts", "One-off bills"])
         for (name, prefix, headings) in [("case-reminder", "Praxis Dr. Muster. Reminder 1", ["Steps"]), ("case-sum", "Stromwerk Beispiel. Reminder 1", ["Steps"]), ("compare", "Malerbetrieb Lindner. Reminder 1", ["Is this the same bill?", "Steps"]), ("case-collector", "Kraftraum Studio. With Inkasso", ["Steps"]), ("case-final", "Funkwelle Mobil. Final notice", ["Steps"])] {
-            launch(theme, size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
+            launch(size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
             XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
             let row = label(prefix)
             whole(row)
@@ -115,30 +115,26 @@ final class BillsJoinShotsUITests: ScreenTest {
             XCTAssertTrue(app.buttons["Paid, mark it paid"].waitForExistence(timeout: patience) || label("Amount now").exists, "the case page opens")
             pages(name, tag, headings)
             // The decision of Compare, and Pay with Paid, each brought into view.
-            if name == "compare" { for _ in 0..<4 { app.swipeDown() }; bring(app.buttons["These papers are the same bill"]); shot("ios-compare-decision-\(tag)") }
-            if name == "case-reminder" { for _ in 0..<4 { app.swipeDown() }; bring(app.buttons["Paid, mark it paid"]); shot("ios-case-reminder-pay-\(tag)") }
+            if name == "compare" { for _ in 0..<4 { app.swipeDown() }; bring(app.buttons["These papers are the same bill"]); lightAndDark { shot("ios-compare-decision-\($0)-\(tag)") } }
+            if name == "case-reminder" { for _ in 0..<4 { app.swipeDown() }; bring(app.buttons["Paid, mark it paid"]); lightAndDark { shot("ios-case-reminder-pay-\($0)-\(tag)") } }
         }
     }
 
     /// The month page while a Compare is open: that case is not counted and the page says why.
-    private func month(theme: String, size: String) throws {
-        let tag = "\(theme)-\(size == "large" ? "largest" : size)"
-        launch(theme, size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
+    private func month(size: String) throws {
+        let tag = size == "large" ? "largest" : size
+        launch(size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
         let line = app.buttons.matching(NSPredicate(format: "label CONTAINS 'waiting for your answer'")).firstMatch
         bring(line)
         line.tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: patience), "the month opens")
-        shot("ios-month-\(tag)")
-        for i in 2...3 where app.buttons["Done"].exists { app.swipeUp(); shot("ios-month-\(i)-\(tag)") }
+        lightAndDark { shot("ios-month-\($0)-\(tag)") }
+        for i in 2...3 where app.buttons["Done"].exists { app.swipeUp(); lightAndDark { shot("ios-month-\(i)-\($0)-\(tag)") } }
     }
 
-    func testMonthLightNormal() throws { try month(theme: "light", size: "normal") }
-    func testMonthLightLargest() throws { try month(theme: "light", size: "large") }
-    func testMonthDarkNormal() throws { try month(theme: "dark", size: "normal") }
-    func testMonthDarkLargest() throws { try month(theme: "dark", size: "large") }
-    func testLightNormal() throws { try run(theme: "light", size: "normal") }
-    func testLightLargest() throws { try run(theme: "light", size: "large") }
-    func testDarkNormal() throws { try run(theme: "dark", size: "normal") }
-    func testDarkLargest() throws { try run(theme: "dark", size: "large") }
+    func testMonthNormal() throws { try month(size: "normal") }
+    func testMonthLargest() throws { try month(size: "large") }
+    func testNormal() throws { try run(size: "normal") }
+    func testLargest() throws { try run(size: "large") }
 }

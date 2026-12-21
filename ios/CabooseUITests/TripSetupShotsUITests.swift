@@ -7,28 +7,28 @@ final class TripSetupShotsUITests: ScreenTest {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "trip-setup-ios-\(name)"; a.lifetime = .keepAlways; add(a)
     }
     private var calendarSwitch: XCUIElement { app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Read your calendar")).firstMatch }
-    private func size(_ large: Bool) { app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"] }
 
-    private func run(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+    private func run(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_PLACES"] = "Selvhaven"
-        size(large)
+        app.launchArguments += textSize(large ? "largest" : "normal")
 
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripwhere"
         app.launch()
         seen("Where to?")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "a keyboard covers step 3")
-        shot("where-\(tag)")
+        lightAndDark { shot("where-\(tag($0))") }
         // A place typed: the last button shows, and names what it does (no mailbox is on, so it makes the folder).
         let place = app.textFields["Where are you going?"].firstMatch
         place.tap(); place.typeText("Selvhaven\n")
         seen("Make the folder")
-        shot("where-typed-\(tag)")
+        lightAndDark { shot("where-typed-\(tag($0))") }
         tap("Make the folder")
-        shot("working-\(tag)")
+        lightAndDark { shot("working-\(tag($0))") }
         _ = app.staticTexts["Selvhaven"].firstMatch.waitForExistence(timeout: 20)
-        shot("done-\(tag)")
+        lightAndDark { shot("done-\(tag($0))") }
         app.terminate()
 
         // Step 2 of a trip with a place, as the tap on A trip to Selvhaven leaves it.
@@ -38,39 +38,37 @@ final class TripSetupShotsUITests: ScreenTest {
         seen("Read your calendar for the trip's days")
         // At the largest text the switch is below the first screen.
         if large { scrollTo(calendarSwitch) }
-        shot("calendar-\(tag)")
+        lightAndDark { shot("calendar-\(tag($0))") }
         // On: iOS asks for the calendar on that tap, the first time.
         calendarSwitch.tap()
         // The app explains first, then iOS asks.
         let ask = app.alerts.buttons["Allow"].firstMatch
         if ask.waitForExistence(timeout: 5) { ask.tap() }
         if question("Allow Full Access").waitForExistence(timeout: 5) { allow("Allow Full Access") }
-        shot("calendar-on-\(tag)")
+        lightAndDark { shot("calendar-on-\(tag($0))") }
         app.terminate()
 
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripwhen"
         app.launch()
         seen("Pick the days")
-        shot("when-\(tag)")
+        lightAndDark { shot("when-\(tag($0))") }
         tap("Pick the days")
         seen("Last day")
-        shot("days-\(tag)")
+        lightAndDark { shot("days-\(tag($0))") }
         app.terminate()
 
         app.launch()
         seen("Pick the days")
         tap("Not sure yet")
-        shot("unsure-\(tag)")
+        lightAndDark { shot("unsure-\(tag($0))") }
         app.terminate()
 
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripknown"
         app.launch()
         seen("The days are now known")
-        shot("known-\(tag)")
+        lightAndDark { shot("known-\(tag($0))") }
     }
 
-    func testLightNormal() { run(theme: "light", large: false) }
-    func testDarkNormal() { run(theme: "dark", large: false) }
-    func testLightLargest() { run(theme: "light", large: true) }
-    func testDarkLargest() { run(theme: "dark", large: true) }
+    func testNormal() { run(large: false) }
+    func testLargest() { run(large: true) }
 }

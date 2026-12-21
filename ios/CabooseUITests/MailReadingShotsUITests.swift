@@ -20,23 +20,23 @@ final class MailReadingShotsUITests: ScreenTest {
         return url
     }
 
-    private func capture(theme: String, large: Bool) {
-        let size = large ? "largest" : "normal"
+    private func capture(_ size: String) {
+        XCUIDevice.shared.appearance = .light
         for state in states {
             app.launchEnvironment["CABOOSE_FRESH"] = "1"
             app.launchEnvironment["CABOOSE_SEED_SHOP"] = state.seed
-            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+            app.launchArguments = textSize(size)
             app.launch()
             seen(state.shown)
-            let data = XCUIScreen.main.screenshot().pngRepresentation
-            try? data.write(to: shotsFolder.appending(path: "\(state.seed)-\(theme)-\(size).png"))
+            lightAndDark { look in
+                let data = XCUIScreen.main.screenshot().pngRepresentation
+                try? data.write(to: shotsFolder.appending(path: "\(state.seed)-\(look)-\(size).png"))
+            }
             app.terminate()
         }
     }
 
-    func testLightNormal() { capture(theme: "light", large: false) }
-    func testDarkNormal() { capture(theme: "dark", large: false) }
-    func testLightLargest() { capture(theme: "light", large: true) }
-    func testDarkLargest() { capture(theme: "dark", large: true) }
+    func testNormal() { capture("normal") }
+    func testLargest() { capture("largest") }
 }

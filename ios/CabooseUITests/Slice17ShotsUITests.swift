@@ -15,12 +15,12 @@ final class Slice17ShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String) {
+    private func launch(_ size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         server.models(#"{"object":"list","data":[{"id":"small-9b","object":"model","modality":"text","supported_parameters":["tools"]},{"id":"speaks","object":"model","modality":"speech"}]}"#)
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_SHELL": "settings17", "CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "none"]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": "settings17", "CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "none"]
         app.launch()
     }
 
@@ -29,36 +29,34 @@ final class Slice17ShotsUITests: ScreenTest {
         if b.exists && b.isHittable { b.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
     }
 
-    private func tour(_ theme: String, _ size: String) {
-        launch(theme, size)
+    private func tour(_ size: String) {
+        launch(size)
         openSettings()
         seen("Server"); seen("Connections"); seen("What Caboose may do")
-        shot("settings-\(theme)-\(size)")
+        lightAndDark { shot("settings-\($0)-\(size)") }
         tap("Connections")
         XCTAssert(app.navigationBars["Connections"].waitForExistence(timeout: patience))
         seen("Built in")
         RunLoop.current.run(until: .now + 0.4)
-        shot("connections-\(theme)-\(size)")
+        lightAndDark { shot("connections-\($0)-\(size)") }
         for _ in 0..<5 { app.swipeUp() }
-        shot("connections-end-\(theme)-\(size)")
+        lightAndDark { shot("connections-end-\($0)-\(size)") }
         back()
         tap("What Caboose may do")
         seen("Auto mode")
-        shot("may-do-\(theme)-\(size)")
+        lightAndDark { shot("may-do-\($0)-\(size)") }
         back()
         tap("More")
         seen("Skills")
-        shot("more-\(theme)-\(size)")
+        lightAndDark { shot("more-\($0)-\(size)") }
         back()
         tap("Server")
         seen("Models")
-        shot("server-\(theme)-\(size)")
+        lightAndDark { shot("server-\($0)-\(size)") }
         for _ in 0..<5 { app.swipeUp() }
-        shot("server-end-\(theme)-\(size)")
+        lightAndDark { shot("server-end-\($0)-\(size)") }
     }
 
-    func testLightNormal() { tour("light", "normal") }
-    func testDarkNormal() { tour("dark", "normal") }
-    func testLightLargest() { tour("light", "largest") }
-    func testDarkLargest() { tour("dark", "largest") }
+    func testNormal() { tour("normal") }
+    func testLargest() { tour("largest") }
 }

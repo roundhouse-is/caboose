@@ -15,13 +15,13 @@ final class Health2dShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ seed: String, theme: String, size: String) {
+    private func launch(_ seed: String, size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": "DE",
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": "DE",
             "CABOOSE_LOCK": "off",
         ]
         app.launch()
@@ -109,111 +109,109 @@ final class Health2dShotsUITests: ScreenTest {
     private func contains(_ text: String) -> NSPredicate { NSPredicate(format: "label CONTAINS[c] %@", text) }
     private func equals(_ text: String) -> NSPredicate { NSPredicate(format: "label == %@", text) }
 
-    private func runAppearance(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
-
-        launch("people", theme: theme, size: size)
+    private func runAppearance(size: String) {
+        launch("people", size: size)
         let gp = reach(contains("Dr Lena Beispiel"))
         XCTAssertTrue(gp.waitForExistence(timeout: patience))
-        shot("ios-people-\(tag)")
+        lightAndDark { shot("ios-people-\($0)-\(size)") }
         let away = size == "largest"
             ? placeNearTop(app.descendants(matching: .any).matching(contains("Away 4 to 15 Jan, the practice's page says")).firstMatch, minY: 110, maxY: 260)
             : reach(contains("Away 4 to 15 Jan, the practice's page says"))
         XCTAssertTrue(away.waitForExistence(timeout: patience))
-        shot("ios-people-away-\(tag)")
+        lightAndDark { shot("ios-people-away-\($0)-\(size)") }
 
-        launch("people-empty", theme: theme, size: size)
+        launch("people-empty", size: size)
         let find = reach(contains("Find a doctor"))
         XCTAssertTrue(find.waitForExistence(timeout: patience))
-        shot("ios-people-empty-\(tag)")
+        lightAndDark { shot("ios-people-empty-\($0)-\(size)") }
 
-        launch("person-add", theme: theme, size: size)
+        launch("person-add", size: size)
         XCTAssertTrue(app.staticTexts["Add a person"].waitForExistence(timeout: patience) || app.navigationBars["Add a person"].waitForExistence(timeout: 2))
-        shot("ios-person-add-\(tag)")
+        lightAndDark { shot("ios-person-add-\($0)-\(size)") }
         if size == "largest" {
             app.swipeUp()
             let save = reachElement(app.buttons["Save"])
             XCTAssertTrue(save.waitForExistence(timeout: 2))
-            shot("ios-person-add-\(tag)-end")
+            lightAndDark { shot("ios-person-add-\($0)-\(size)-end") }
         }
 
-        launch("role", theme: theme, size: size)
+        launch("role", size: size)
         XCTAssertTrue(app.buttons["Your GP"].waitForExistence(timeout: patience) || app.staticTexts["Set role"].waitForExistence(timeout: 2))
-        shot("ios-role-\(tag)")
+        lightAndDark { shot("ios-role-\($0)-\(size)") }
         if size == "largest" {
             let none = reachElement(app.buttons["No role"])
             XCTAssertTrue(none.waitForExistence(timeout: 2))
-            shot("ios-role-\(tag)-end")
+            lightAndDark { shot("ios-role-\($0)-\(size)-end") }
         }
 
-        launch("find-start", theme: theme, size: size)
+        launch("find-start", size: size)
         XCTAssertTrue(app.staticTexts["What kind of doctor?"].waitForExistence(timeout: patience))
-        shot("ios-find-start-\(tag)")
+        lightAndDark { shot("ios-find-start-\($0)-\(size)") }
         if size == "largest" {
             let go = reachElement(app.buttons["Find doctors"])
             XCTAssertTrue(go.waitForExistence(timeout: 2))
-            shot("ios-find-start-\(tag)-end")
+            lightAndDark { shot("ios-find-start-\($0)-\(size)-end") }
         }
 
-        launch("find-referral", theme: theme, size: size)
+        launch("find-referral", size: size)
         XCTAssertTrue(app.staticTexts["What kind of doctor?"].waitForExistence(timeout: patience))
-        shot("ios-find-referral-\(tag)")
+        lightAndDark { shot("ios-find-referral-\($0)-\(size)") }
         if size == "largest" {
             let go = reachElement(app.buttons["Find doctors"])
             XCTAssertTrue(go.waitForExistence(timeout: 2))
-            shot("ios-find-referral-\(tag)-end")
+            lightAndDark { shot("ios-find-referral-\($0)-\(size)-end") }
         }
 
-        launch("find-running", theme: theme, size: size)
+        launch("find-running", size: size)
         let run = reach(contains("Reading hautsite.example"))
         XCTAssertTrue(run.waitForExistence(timeout: patience))
-        shot("ios-find-running-\(tag)")
+        lightAndDark { shot("ios-find-running-\($0)-\(size)") }
 
-        launch("cards", theme: theme, size: size)
+        launch("cards", size: size)
         let heading = reach(contains("3 doctors found"))
         XCTAssertTrue(heading.waitForExistence(timeout: patience))
-        shot("ios-cards-sort-\(tag)")
+        lightAndDark { shot("ios-cards-sort-\($0)-\(size)") }
         let lena = reach(contains("Dr Lena Haut, Dermatologin"))
         XCTAssertTrue(lena.waitForExistence(timeout: patience))
-        shot("ios-cards-\(tag)")
+        lightAndDark { shot("ios-cards-\($0)-\(size)") }
         if size == "largest" {
             let keep = reachElement(app.buttons.matching(contains("Keep Dr Lena Haut")).firstMatch)
             XCTAssertTrue(keep.waitForExistence(timeout: 2))
-            shot("ios-cards-\(tag)-end")
+            lightAndDark { shot("ios-cards-\($0)-\(size)-end") }
         }
         let max = reach(contains("Musterweg 2, 12345 Musterstadt"))
         XCTAssertTrue(max.waitForExistence(timeout: patience))
-        shot("ios-cards-unknown-\(tag)")
+        lightAndDark { shot("ios-cards-unknown-\($0)-\(size)") }
         if size == "largest" {
             let noRev = reachElement(app.staticTexts.matching(contains("Identity unclear")).firstMatch)
             XCTAssertTrue(noRev.waitForExistence(timeout: 2))
             let keepMax = reachElement(app.buttons.matching(contains("Keep Dr Max Muster")).firstMatch)
             XCTAssertTrue(keepMax.waitForExistence(timeout: 2))
-            shot("ios-cards-unknown-\(tag)-end")
+            lightAndDark { shot("ios-cards-unknown-\($0)-\(size)-end") }
         }
         let erika = placeNearTop(app.staticTexts.matching(contains("Dr Erika Muster, Dermatologin")).firstMatch, minY: 105, maxY: 230)
         XCTAssertTrue(erika.waitForExistence(timeout: patience))
-        shot("ios-cards-closed-\(tag)")
+        lightAndDark { shot("ios-cards-closed-\($0)-\(size)") }
         if size == "largest" {
             let otherFlag = placeNearTop(app.staticTexts.matching(contains("Not for your insurance")).firstMatch, minY: 160, maxY: 320)
             XCTAssertTrue(otherFlag.waitForExistence(timeout: patience))
-            shot("ios-cards-closed-\(tag)-end")
+            lightAndDark { shot("ios-cards-closed-\($0)-\(size)-end") }
         }
 
-        launch("no-results", theme: theme, size: size)
+        launch("no-results", size: size)
         let none = reach(contains("No dermatologists found"))
         XCTAssertTrue(none.waitForExistence(timeout: patience))
-        shot("ios-no-results-\(tag)")
+        lightAndDark { shot("ios-no-results-\($0)-\(size)") }
         if size == "largest" {
             let any = placeNearTop(app.buttons["Try any insurance"], minY: 110, maxY: 260)
             XCTAssertTrue(any.waitForExistence(timeout: patience))
-            shot("ios-no-results-\(tag)-end")
+            lightAndDark { shot("ios-no-results-\($0)-\(size)-end") }
         }
 
-        launch("referral-paper", theme: theme, size: size)
+        launch("referral-paper", size: size)
         let title = reach(contains("Arztbrief Praxis Beispiel"))
         XCTAssertTrue(title.waitForExistence(timeout: patience))
-        shot("ios-referral-paper-\(tag)")
+        lightAndDark { shot("ios-referral-paper-\($0)-\(size)") }
         var found = false
         for _ in 0..<16 {
             let all = app.buttons.matching(contains("Find a dermatologist")).allElementsBoundByIndex
@@ -221,11 +219,9 @@ final class Health2dShotsUITests: ScreenTest {
             app.swipeUp()
         }
         XCTAssertTrue(found)
-        shot("ios-referral-paper-\(tag)-find")
+        lightAndDark { shot("ios-referral-paper-\($0)-\(size)-find") }
     }
 
-    func test2dLightNormal() { runAppearance(theme: "light", size: "normal") }
-    func test2dDarkNormal() { runAppearance(theme: "dark", size: "normal") }
-    func test2dLightLargest() { runAppearance(theme: "light", size: "largest") }
-    func test2dDarkLargest() { runAppearance(theme: "dark", size: "largest") }
+    func test2dNormal() { runAppearance(size: "normal") }
+    func test2dLargest() { runAppearance(size: "largest") }
 }

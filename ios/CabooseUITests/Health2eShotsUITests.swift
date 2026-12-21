@@ -15,13 +15,13 @@ final class Health2eShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+    private func launch(_ seed: String, size: String, region: String = "DE") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": region,
             "CABOOSE_LOCK": "off",
         ]
         app.launch()
@@ -129,133 +129,129 @@ final class Health2eShotsUITests: ScreenTest {
         return e
     }
 
-    private func runAppearance(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
-
+    private func runAppearance(size: String) {
         for (region, name) in [("DE", "de"), ("GB", "gb")] {
-            launch("book", theme: theme, size: size, region: region)
+            launch("book", size: size, region: region)
             let title = app.descendants(matching: .any).matching(contains("Book with Dr Lena Beispiel")).firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: patience))
             XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: patience))
-            shot("ios-book-\(name)-\(tag)")
+            lightAndDark { shot("ios-book-\(name)-\($0)-\(size)") }
             if size == "largest" {
                 if name == "de" {
                     let phone = placeNearTop(app.descendants(matching: .any).matching(contains("By phone")).firstMatch, minY: 100, maxY: 220)
                     XCTAssertTrue(phone.waitForExistence(timeout: patience))
-                    shot("ios-book-\(name)-\(tag)-mid")
+                    lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-mid") }
                     let web = placeNearTop(app.descendants(matching: .any).matching(contains("Web form")).firstMatch, minY: 100, maxY: 220)
                     XCTAssertTrue(web.waitForExistence(timeout: patience))
-                    shot("ios-book-\(name)-\(tag)-mid2")
+                    lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-mid2") }
                 }
                 toBottom()
                 XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: patience))
-                shot("ios-book-\(name)-\(tag)-end")
+                lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-end") }
             } else if name == "de" {
                 let phone = placeNearTop(app.descendants(matching: .any).matching(contains("By phone")).firstMatch, minY: 110, maxY: 230)
                 XCTAssertTrue(phone.waitForExistence(timeout: patience))
-                shot("ios-book-\(name)-\(tag)-mid")
+                lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-mid") }
                 toBottom()
                 XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: patience))
-                shot("ios-book-\(name)-\(tag)-end")
+                lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-end") }
             } else {
                 let mail = placeNearTop(app.descendants(matching: .any).matching(contains("By mail")).firstMatch, minY: 110, maxY: 230)
                 XCTAssertTrue(mail.waitForExistence(timeout: patience))
-                shot("ios-book-\(name)-\(tag)-end")
+                lightAndDark { shot("ios-book-\(name)-\($0)-\(size)-end") }
             }
         }
 
-        launch("book-when", theme: theme, size: size, region: "DE")
+        launch("book-when", size: size, region: "DE")
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: patience))
-        shot("ios-book-when-\(tag)")
+        lightAndDark { shot("ios-book-when-\($0)-\(size)") }
 
-        launch("book-when-time", theme: theme, size: size, region: "DE")
+        launch("book-when-time", size: size, region: "DE")
         let toggle = app.switches.firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: patience))
         if size == "largest" {
             _ = placeNearTop(toggle, minY: 300, maxY: 460)
         }
-        shot("ios-book-when-time-\(tag)")
+        lightAndDark { shot("ios-book-when-time-\($0)-\(size)") }
 
-        launch("book-mail", theme: theme, size: size, region: "DE")
+        launch("book-mail", size: size, region: "DE")
         let mailDraft = app.descendants(matching: .any).matching(contains("Mail draft")).firstMatch
         XCTAssertTrue(mailDraft.waitForExistence(timeout: patience))
-        shot("ios-book-mail-\(tag)")
+        lightAndDark { shot("ios-book-mail-\($0)-\(size)") }
         if size == "largest" {
             toBottom()
             XCTAssertTrue(app.buttons["Not now"].waitForExistence(timeout: patience))
-            shot("ios-book-mail-\(tag)-end")
+            lightAndDark { shot("ios-book-mail-\($0)-\(size)-end") }
         }
 
-        launch("book-reason", theme: theme, size: size, region: "DE")
+        launch("book-reason", size: size, region: "DE")
         let reason = app.descendants(matching: .any).matching(contains("Remove the reason from the referral")).firstMatch
         XCTAssertTrue(reason.waitForExistence(timeout: patience))
-        shot("ios-book-reason-\(tag)")
+        lightAndDark { shot("ios-book-reason-\($0)-\(size)") }
         if size == "largest" {
             drag(up: true, amount: 0.45)
             let grund = app.descendants(matching: .any).matching(contains("Grund:")).firstMatch
             XCTAssertTrue(grund.waitForExistence(timeout: patience))
-            shot("ios-book-reason-\(tag)-mid")
+            lightAndDark { shot("ios-book-reason-\($0)-\(size)-mid") }
             toBottom()
             XCTAssertTrue(app.buttons["Remove the reason from the referral"].waitForExistence(timeout: patience))
-            shot("ios-book-reason-\(tag)-end")
+            lightAndDark { shot("ios-book-reason-\($0)-\(size)-end") }
         }
 
-        launch("booked", theme: theme, size: size)
+        launch("booked", size: size)
         waitForScroll()
         let reminder = app.descendants(matching: .any).matching(contains("Appointment with Dr Lena Beispiel")).firstMatch
         XCTAssertTrue(reminder.waitForExistence(timeout: patience))
-        shot("ios-booked-\(tag)")
+        lightAndDark { shot("ios-booked-\($0)-\(size)") }
         let timeline = placeNearTop(app.descendants(matching: .any).matching(contains("Timeline")).firstMatch, minY: 100, maxY: 190)
         XCTAssertTrue(timeline.waitForExistence(timeout: patience))
-        shot("ios-booked-\(tag)-timeline")
+        lightAndDark { shot("ios-booked-\($0)-\(size)-timeline") }
         let person = placeNearTop(app.descendants(matching: .any).matching(contains("Dermatologin, Hautpraxis")).firstMatch, minY: 100, maxY: 240)
         XCTAssertTrue(person.waitForExistence(timeout: patience))
-        shot("ios-booked-\(tag)-people")
+        lightAndDark { shot("ios-booked-\($0)-\(size)-people") }
 
-        launch("doctor-chat", theme: theme, size: size)
+        launch("doctor-chat", size: size)
         waitForScroll()
         let anyCard = app.descendants(matching: .any).matching(contains("Dr Erika Muster")).firstMatch
         XCTAssertTrue(anyCard.waitForExistence(timeout: patience))
         scrollToTop("Find an English-speaking dermatologist near me")
         let heading = app.descendants(matching: .any).matching(contains("3 doctors found")).firstMatch
         XCTAssertTrue(heading.waitForExistence(timeout: patience))
-        shot("ios-doctor-chat-\(tag)")
+        lightAndDark { shot("ios-doctor-chat-\($0)-\(size)") }
 
         let erika = placeNearTop(app.descendants(matching: .any).matching(contains("Dr Erika Muster, Dermatologin")).firstMatch, minY: 110, maxY: 220)
         XCTAssertTrue(erika.waitForExistence(timeout: patience))
-        shot("ios-doctor-chat-\(tag)-cards")
+        lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-cards") }
 
         let open = placeNearTop(app.descendants(matching: .any).matching(contains("Closed 21 Dec to 3 Jan")).firstMatch, minY: 160, maxY: 280)
         XCTAssertTrue(open.waitForExistence(timeout: patience))
-        shot("ios-doctor-chat-\(tag)-open")
+        lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-open") }
 
         let flags = placeNearTop(app.descendants(matching: .any).matching(contains("Not for your insurance")).firstMatch, minY: 150, maxY: 280)
         XCTAssertTrue(flags.waitForExistence(timeout: patience))
-        shot("ios-doctor-chat-\(tag)-flags")
+        lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-flags") }
 
         let keep = placeNearBottom(app.buttons.matching(contains("Keep Dr Erika Muster")).firstMatch)
         XCTAssertTrue(keep.waitForExistence(timeout: patience))
-        shot("ios-doctor-chat-\(tag)-end")
+        lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-end") }
 
-        launch("doctor-running", theme: theme, size: size)
+        launch("doctor-running", size: size)
         let running = reach(contains("Reading hautsite"))
         XCTAssertTrue(running.waitForExistence(timeout: patience))
-        shot("ios-doctor-running-\(tag)")
+        lightAndDark { shot("ios-doctor-running-\($0)-\(size)") }
 
-        launch("doctor-nothing", theme: theme, size: size)
+        launch("doctor-nothing", size: size)
         let none = reach(contains("No dermatologists found"))
         XCTAssertTrue(none.waitForExistence(timeout: patience))
-        shot("ios-doctor-nothing-\(tag)")
+        lightAndDark { shot("ios-doctor-nothing-\($0)-\(size)") }
 
-        launch("doctor-plan", theme: theme, size: size)
+        launch("doctor-plan", size: size)
         let start = app.buttons["Start"]
         XCTAssertTrue(start.waitForExistence(timeout: patience))
-        shot("ios-doctor-plan-\(tag)")
+        lightAndDark { shot("ios-doctor-plan-\($0)-\(size)") }
     }
 
-    func test2eLightNormal() { runAppearance(theme: "light", size: "normal") }
-    func test2eDarkNormal() { runAppearance(theme: "dark", size: "normal") }
-    func test2eLightLargest() { runAppearance(theme: "light", size: "largest") }
-    func test2eDarkLargest() { runAppearance(theme: "dark", size: "largest") }
+    func test2eNormal() { runAppearance(size: "normal") }
+    func test2eLargest() { runAppearance(size: "largest") }
 }

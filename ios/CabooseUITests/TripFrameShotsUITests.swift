@@ -7,39 +7,37 @@ final class TripFrameShotsUITests: ScreenTest {
     }
     private func label(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
 
-    private func run(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
+    private func run(_ size: String) {
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "trip"
         app.launchEnvironment["CABOOSE_SEED_TRIP_SEEN"] = "new"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(size)
         app.launch()
         let frame = label("Trip to Selvhaven, Kornmark, Tindvik")
         XCTAssert(frame.waitForExistence(timeout: patience), "The frame did not show")
         XCTAssert(label("Kornmark added, from Pension Lind's mail of 4\u{00A0}Dec").waitForExistence(timeout: patience), "No receipt for the new stop")
-        shot("page-\(tag)")
+        lightAndDark { shot("page-\($0)-\(size)") }
         let change = app.buttons["Change the trip"].firstMatch
         for _ in 0..<8 where !change.isHittable { app.swipeUp() }
-        shot("page-end-\(tag)")
+        lightAndDark { shot("page-end-\($0)-\(size)") }
         tapFirst(change, until: app.staticTexts["Change the trip"].firstMatch)
-        shot("sheet-\(tag)")
+        lightAndDark { shot("sheet-\($0)-\(size)") }
         let who = app.textFields["Who travels"].firstMatch
         for _ in 0..<12 where !(who.exists && who.isHittable) { app.swipeUp() }
         XCTAssert(who.exists, "Who travels is not in the sheet")
-        shot("sheet-end-\(tag)")
+        lightAndDark { shot("sheet-end-\($0)-\(size)") }
         // Remove asks first.
         let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove Kornmark")).firstMatch
         scrollTo(remove, up: false)
         remove.tap()
         XCTAssert(app.alerts["Remove Kornmark?"].waitForExistence(timeout: patience), "No question before a stop goes")
-        shot("remove-\(tag)")
+        lightAndDark { shot("remove-\($0)-\(size)") }
         app.alerts.buttons["Keep it"].tap()
     }
 
-    func testLightNormal() { run(theme: "light", large: false) }
-    func testDarkNormal() { run(theme: "dark", large: false) }
-    func testLightLargest() { run(theme: "light", large: true) }
-    func testDarkLargest() { run(theme: "dark", large: true) }
+    func testNormal() { run("normal") }
+    func testLargest() { run("largest") }
 }
 
 extension ScreenTest {

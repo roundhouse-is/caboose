@@ -24,54 +24,52 @@ final class Health2aShotsUITests: ScreenTest {
         XCTAssert(e.exists, "\(text) is not on the screen")
     }
 
-    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+    private func launch(_ seed: String, size: String, region: String = "DE") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": region,
         ]
         app.launch()
     }
 
-    private func run(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
+    private func run(size: String) {
+        func tag(_ look: String) -> String { "\(look)-\(size)" }
 
-        launch("practice", theme: theme, size: size)
+        launch("practice", size: size)
         reach("The practice")
         reach("Flu jabs: ask at the desk")
-        shot("practice-part-\(tag)")
+        lightAndDark { shot("practice-part-\(tag($0))") }
 
-        launch("practice-find", theme: theme, size: size)
+        launch("practice-find", size: size)
         XCTAssertTrue(app.staticTexts["Praxis am Beispielplatz"].waitForExistence(timeout: patience))
-        shot("practice-find-results-\(tag)")
+        lightAndDark { shot("practice-find-results-\(tag($0))") }
         let one = app.buttons["This one Praxis Beispiel"].firstMatch
         if one.waitForExistence(timeout: patience) { one.tap() }
         seen("Use this page")
-        shot("practice-find-page-\(tag)")
+        lightAndDark { shot("practice-find-page-\(tag($0))") }
 
-        launch("practice-card", theme: theme, size: size)
+        launch("practice-card", size: size)
         seen("How it takes repeat orders")
-        shot("practice-card-\(tag)")
+        lightAndDark { shot("practice-card-\(tag($0))") }
 
-        launch("order", theme: theme, size: size)
+        launch("order", size: size)
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: patience))
-        shot("order-sheet-\(tag)")
+        lightAndDark { shot("order-sheet-\(tag($0))") }
 
-        launch("medicine", theme: theme, size: size)
+        launch("medicine", size: size)
         XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: patience))
-        shot("medicine-editor-\(tag)")
+        lightAndDark { shot("medicine-editor-\(tag($0))") }
         for _ in 0..<6 { app.swipeUp() }
-        shot("medicine-editor-end-\(tag)")
+        lightAndDark { shot("medicine-editor-end-\(tag($0))") }
 
-        launch("page", theme: theme, size: size, region: "DE")
+        launch("page", size: size, region: "DE")
         reach("Pick up by")
-        shot("medicine-collect-\(tag)")
+        lightAndDark { shot("medicine-collect-\(tag($0))") }
     }
 
-    func testLightNormal() { run(theme: "light", size: "normal") }
-    func testDarkNormal() { run(theme: "dark", size: "normal") }
-    func testLightLargest() { run(theme: "light", size: "largest") }
-    func testDarkLargest() { run(theme: "dark", size: "largest") }
+    func testNormal() { run(size: "normal") }
+    func testLargest() { run(size: "largest") }
 }

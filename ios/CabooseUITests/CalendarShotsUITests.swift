@@ -25,11 +25,13 @@ final class CalendarShotsUITests: ScreenTest {
         if b.exists { b.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
     }
 
-    private func run(theme: String, large: Bool, tag: String) {
+    private func run(large: Bool) {
+        func tag(_ look: String) -> String { large ? "\(look)-large" : look }
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SEED_CALENDARS"] = "demo"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: patience), "Chats did not open")
@@ -40,7 +42,7 @@ final class CalendarShotsUITests: ScreenTest {
         reach("alex@example.com")
         tap("alex@example.com")
         reach("Work")
-        shot("account-\(tag)")
+        lightAndDark { shot("account-\(tag($0))") }
         back()
         back()
 
@@ -50,11 +52,11 @@ final class CalendarShotsUITests: ScreenTest {
         tap("Look at this phone")
         tap("Calendars")
         reach("From mail accounts and links")
-        shot("list-\(tag)")
+        lightAndDark { shot("list-\(tag($0))") }
 
         // 4. The Proton calendar added by its link, labelled beside the calendars it shares a name with.
         reach("Proton calendar · read only, by its link")
-        shot("proton-\(tag)")
+        lightAndDark { shot("proton-\(tag($0))") }
         back()
         back()
         tap("Done")
@@ -69,12 +71,10 @@ final class CalendarShotsUITests: ScreenTest {
         reach("in Work")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "{id:")).firstMatch.exists, "event id shown")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "[Work]")).firstMatch.exists, "bracket tag shown")
-        shot("timetable-\(tag)")
+        lightAndDark { shot("timetable-\(tag($0))") }
         app.terminate()
     }
 
-    func testLightNormal() { run(theme: "light", large: false, tag: "light") }
-    func testDarkNormal() { run(theme: "dark", large: false, tag: "dark") }
-    func testLightLargest() { run(theme: "light", large: true, tag: "light-large") }
-    func testDarkLargest() { run(theme: "dark", large: true, tag: "dark-large") }
+    func testNormal() { run(large: false) }
+    func testLargest() { run(large: true) }
 }

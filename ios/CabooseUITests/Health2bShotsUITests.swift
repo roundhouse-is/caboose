@@ -15,13 +15,13 @@ final class Health2bShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+    private func launch(_ seed: String, size: String, region: String = "DE") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": region,
         ]
         app.launch()
     }
@@ -37,34 +37,33 @@ final class Health2bShotsUITests: ScreenTest {
         XCTAssertTrue(btn.isHittable, "\(buttonLabel) not hittable after scrolling")
     }
 
-    private func run2b1(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
+    private func run2b1(size: String) {
 
-        launch("order-form", theme: theme, size: size)
+        launch("order-form", size: size)
         XCTAssertTrue(app.buttons["Open the form"].waitForExistence(timeout: patience))
-        shot("ios-order-form-\(tag)")
-        if theme == "light" && size == "largest" {
+        lightAndDark { shot("ios-order-form-\($0)-\(size)") }
+        if size == "largest" {
+            switchLook("light")
             scrollSheetToEnd("I ordered")
             shot("ios-order-form-light-largest-end")
         }
 
-        launch("order-mail", theme: theme, size: size)
+        launch("order-mail", size: size)
         XCTAssertTrue(app.buttons["Write to the practice"].waitForExistence(timeout: patience))
-        shot("ios-order-mail-\(tag)")
-        if theme == "light" && size == "largest" {
+        lightAndDark { shot("ios-order-mail-\($0)-\(size)") }
+        if size == "largest" {
+            switchLook("light")
             scrollSheetToEnd("I ordered")
             shot("ios-order-mail-light-largest-end")
         }
 
-        launch("order-mail-draft", theme: theme, size: size)
+        launch("order-mail-draft", size: size)
         XCTAssertTrue(app.staticTexts["Send this mail?"].waitForExistence(timeout: patience))
-        shot("ios-order-mail-draft-\(tag)")
+        lightAndDark { shot("ios-order-mail-draft-\($0)-\(size)") }
     }
 
-    func test2b1LightNormal() { run2b1(theme: "light", size: "normal") }
-    func test2b1DarkNormal() { run2b1(theme: "dark", size: "normal") }
-    func test2b1LightLargest() { run2b1(theme: "light", size: "largest") }
-    func test2b1DarkLargest() { run2b1(theme: "dark", size: "largest") }
+    func test2b1Normal() { run2b1(size: "normal") }
+    func test2b1Largest() { run2b1(size: "largest") }
 }
 
 /// Pictures of round 2b.2 redeem screens, light and dark, normal and largest text.
@@ -82,13 +81,13 @@ final class Health2b2ShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+    private func launch(_ seed: String, size: String, region: String = "DE") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": region,
         ]
         app.launch()
     }
@@ -108,32 +107,29 @@ final class Health2b2ShotsUITests: ScreenTest {
         return false
     }
 
-    private func run2b2(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
+    private func run2b2(size: String) {
 
-        launch("redeem-ask", theme: theme, size: size)
+        launch("redeem-ask", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
         let askEl = app.staticTexts["How do you redeem a prescription?"]
         XCTAssertTrue(scrollTo(askEl))
-        shot("ios-redeem-ask-\(tag)")
+        lightAndDark { shot("ios-redeem-ask-\($0)-\(size)") }
 
-        launch("redeem", theme: theme, size: size)
+        launch("redeem", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
         let openEl = app.buttons["Open the E-Rezept app"]
         XCTAssertTrue(scrollTo(openEl))
-        shot("ios-redeem-app-\(tag)")
+        lightAndDark { shot("ios-redeem-app-\($0)-\(size)") }
 
-        launch("redeem-card", theme: theme, size: size)
+        launch("redeem-card", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
         let cardEl = app.staticTexts["Take your card to the pharmacy."]
         XCTAssertTrue(scrollTo(cardEl))
-        shot("ios-redeem-card-\(tag)")
+        lightAndDark { shot("ios-redeem-card-\($0)-\(size)") }
     }
 
-    func test2b2LightNormal() { run2b2(theme: "light", size: "normal") }
-    func test2b2DarkNormal() { run2b2(theme: "dark", size: "normal") }
-    func test2b2LightLargest() { run2b2(theme: "light", size: "largest") }
-    func test2b2DarkLargest() { run2b2(theme: "dark", size: "largest") }
+    func test2b2Normal() { run2b2(size: "normal") }
+    func test2b2Largest() { run2b2(size: "largest") }
 }
 
 /// Pictures of round 2b.3 covered-code paper line, light and dark, normal and largest text.
@@ -151,13 +147,13 @@ final class Health2b3ShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ seed: String, theme: String, size: String, region: String = "DE") {
+    private func launch(_ seed: String, size: String, region: String = "DE") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15",
-            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_REGION": region,
+            "CABOOSE_SEED_HEALTH": seed, "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_REGION": region,
         ]
         app.launch()
     }
@@ -177,17 +173,14 @@ final class Health2b3ShotsUITests: ScreenTest {
         return false
     }
 
-    private func run2b3(theme: String, size: String) {
-        let tag = "\(theme)-\(size)"
-        launch("covered", theme: theme, size: size)
+    private func run2b3(size: String) {
+        launch("covered", size: size)
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: patience))
         let coveredLine = app.staticTexts["Barcodes are hidden before upload."]
         XCTAssertTrue(scrollTo(coveredLine))
-        shot("ios-covered-\(tag)")
+        lightAndDark { shot("ios-covered-\($0)-\(size)") }
     }
 
-    func test2b3LightNormal() { run2b3(theme: "light", size: "normal") }
-    func test2b3DarkNormal() { run2b3(theme: "dark", size: "normal") }
-    func test2b3LightLargest() { run2b3(theme: "light", size: "largest") }
-    func test2b3DarkLargest() { run2b3(theme: "dark", size: "largest") }
+    func test2b3Normal() { run2b3(size: "normal") }
+    func test2b3Largest() { run2b3(size: "largest") }
 }

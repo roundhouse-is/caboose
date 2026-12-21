@@ -15,12 +15,12 @@ final class Slice18ShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ seed: String = "home18") {
+    private func launch(_ size: String, _ seed: String = "home18") {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         server.models(#"{"object":"list","data":[{"id":"small-9b","object":"model","modality":"text","supported_parameters":["tools"]},{"id":"speaks","object":"model","modality":"speech"}]}"#)
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_SHELL": seed, "CABOOSE_SERVER_URL": server.url]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": seed, "CABOOSE_SERVER_URL": server.url]
         app.launch()
     }
 
@@ -29,18 +29,18 @@ final class Slice18ShotsUITests: ScreenTest {
         if b.exists && b.isHittable { b.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
     }
 
-    private func tour(_ theme: String, _ size: String) {
-        launch(theme, size)
+    private func tour(_ size: String) {
+        launch(size)
         XCTAssert(app.staticTexts["chats-title"].waitForExistence(timeout: patience))
-        shot("chats-\(theme)-\(size)")
+        lightAndDark { shot("chats-\($0)-\(size)") }
         tap("Files")
         seen("Boiler service report")
-        shot("files-\(theme)-\(size)")
+        lightAndDark { shot("files-\($0)-\(size)") }
         back()
         tap("Memory")
         seen("Remembered")
         seen("The boiler service is each autumn")
-        shot("memory-\(theme)-\(size)")
+        lightAndDark { shot("memory-\($0)-\(size)") }
         back()
         let field = app.searchFields["Search chats, files, memory"].firstMatch
         XCTAssert(field.waitForExistence(timeout: patience))
@@ -52,57 +52,53 @@ final class Slice18ShotsUITests: ScreenTest {
             let key = app.keyboards.buttons["Search"]
             if key.exists { key.tap() }
         }
-        shot("search-\(theme)-\(size)")
+        lightAndDark { shot("search-\($0)-\(size)") }
         if size == "largest" {
             let memory = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Memory · 1'")).firstMatch
             for _ in 0..<8 where !memory.exists { app.swipeUp() }
             XCTAssert(memory.exists)
-            shot("search-more-\(theme)-\(size)")
+            lightAndDark { shot("search-more-\($0)-\(size)") }
         }
     }
 
-    private func empty(_ theme: String, _ size: String) {
-        launch(theme, size, "home18empty")
+    private func empty(_ size: String) {
+        launch(size, "home18empty")
         XCTAssert(app.staticTexts["chats-title"].waitForExistence(timeout: patience))
         tap("Files")
         seen("Nothing")
-        shot("files-empty-\(theme)-\(size)")
+        lightAndDark { shot("files-empty-\($0)-\(size)") }
         back()
         tap("Memory")
         seen("Nothing remembered yet")
-        shot("memory-empty-\(theme)-\(size)")
+        lightAndDark { shot("memory-empty-\($0)-\(size)") }
         back()
         let field = app.searchFields["Search chats, files, memory"].firstMatch
         XCTAssert(field.waitForExistence(timeout: patience))
         write("zzqx", into: field)
         seen("Nothing found")
-        shot("search-none-\(theme)-\(size)")
+        lightAndDark { shot("search-none-\($0)-\(size)") }
     }
 
-    private func many(_ theme: String, _ size: String) {
-        launch(theme, size, "home18many")
+    private func many(_ size: String) {
+        launch(size, "home18many")
         XCTAssert(app.staticTexts["chats-title"].waitForExistence(timeout: patience))
         tap("Files")
         seen("Lease for the flat")
-        shot("files-many-\(theme)-\(size)")
+        lightAndDark { shot("files-many-\($0)-\(size)") }
         back()
         tap("Memory")
         let shoe = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Shoe size is 43'")).firstMatch
         for _ in 0..<6 where !shoe.exists { app.swipeUp() }
         XCTAssert(shoe.exists)
         for _ in 0..<6 { app.swipeDown() }
-        shot("memory-many-\(theme)-\(size)")
+        lightAndDark { shot("memory-many-\($0)-\(size)") }
     }
 
-    func testEmptyLightNormal() { empty("light", "normal") }
-    func testEmptyDarkNormal() { empty("dark", "normal") }
-    func testEmptyLightLargest() { empty("light", "largest") }
-    func testEmptyDarkLargest() { empty("dark", "largest") }
-    func testManyLightNormal() { many("light", "normal") }
-    func testManyDarkLargest() { many("dark", "largest") }
+    func testEmptyNormal() { empty("normal") }
+    func testEmptyLargest() { empty("largest") }
+    func testManyNormal() { many("normal") }
+    func testManyLargest() { many("largest") }
 
-    func testLightNormal() { tour("light", "normal") }
-    func testDarkNormal() { tour("dark", "normal") }
-    func testLightLargest() { tour("light", "largest") }
-    func testDarkLargest() { tour("dark", "largest") }
+    func testNormal() { tour("normal") }
+    func testLargest() { tour("largest") }
 }

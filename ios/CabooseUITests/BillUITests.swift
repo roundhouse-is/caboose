@@ -84,11 +84,10 @@ final class BillUITests: ScreenTest {
         XCTAssert(server.chats.isEmpty, "nothing was sent")
     }
     func testKeepQuestionAndKeptPayees() throws {
-        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
-        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")
         if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom", "Rechnungsbetrag   84,30 €"], code: musterstrom)
         open()
         turnOn("Scan a bill or letter"); tap("Take a photo")
@@ -97,7 +96,7 @@ final class BillUITests: ScreenTest {
         bring("Keep")
         let q = app.staticTexts["Keep Musterstrom and this account for next time?"].firstMatch
         if q.exists, q.frame.minY < 155 { drag(false, 0.10, slow: true) }
-        shot("bill-card-question-\(tag)")
+        lightAndDark { shot("bill-card-question-\($0)-\(size)") }
         bring("Keep")
         button("Keep").tap()
         if !q.waitForNonExistence(timeout: 3) { button("Keep").tap() }
@@ -109,22 +108,21 @@ final class BillUITests: ScreenTest {
         memory.tap()
         reveal("Kept payees")
         reveal("Musterstrom")
-        shot("bill-kept-payees-\(tag)")
+        lightAndDark { shot("bill-kept-payees-\($0)-\(size)") }
     }
     /// The card of a bill with no link, with the line that says what to do in the bank app, for shots.
     func testCardWithTheBankAppLineForShots() throws {
-        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
-        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")
         if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_CAMERA"] = try page(["Musterstrom", "Rechnungsbetrag   84,30 €"], code: musterstrom)
         open()
         turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Pay Musterstrom")
         seen("Your bank app opens empty.")
         reveal("Your bank app opens empty.")
-        shot("bill-card-code-line-\(tag)")
+        lightAndDark { shot("bill-card-code-line-\($0)-\(size)") }
     }
     func testCopyingParticularsPutsExactlyThatValueOnTheClipboard() throws {
         let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
@@ -146,11 +144,10 @@ final class BillUITests: ScreenTest {
         XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: patience), .completed, "\(box.value ?? "nothing")")
     }
     func testCountryCardsForShots() throws {
-        let tag = ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal"
-        let theme = tag.hasPrefix("dark") ? "dark" : "light"
+        let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")
         if let size = ProcessInfo.processInfo.environment["CABOOSE_TEXT_SIZE"] { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
         let au = ["Example Energy Australia", "BPAY", "Biller code: 75556", "Ref: 123456789012", "Amount due: AUD 245.00", "Due date: 28.12.2026", "Payee: Example Energy Australia"]
         let upi = "upi://pay?pa=merchant%40pspbank&pn=MyNameHere&tr=15330175804633937&tn=Test%20deposit%2015330175804633937%20DH0490&am=5000&cu=INR&mc=621"
@@ -165,13 +162,13 @@ final class BillUITests: ScreenTest {
             if match.waitForExistence(timeout: 8) { bring("They match"); match.tap() }
             let ready = name == "upi" ? button("Open in my bank app") : button("Copy details")
             XCTAssert(ready.waitForExistence(timeout: patience))
-            if !tag.hasSuffix("largest") {
+            if size != "largest" {
                 let notNow = button("Not now")
                 if notNow.waitForExistence(timeout: 3) { notNow.tap() }
             }
             for _ in 0..<5 { app.swipeDown() }
             seen(name == "upi" ? "Pay MyNameHere" : name == "nz" ? "Pay Example Power Limited" : "Pay Example Energy Australia")
-            shot("bill-\(name)-\(tag)")
+            lightAndDark { shot("bill-\(name)-\($0)-\(size)") }
         }
     }
 

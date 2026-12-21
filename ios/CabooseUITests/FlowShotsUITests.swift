@@ -3,7 +3,6 @@ import XCTest
 /// Walks the main flows end to end and saves a screenshot per step, for UX reviews. Invented data only.
 /// Steps that do not come are skipped, so one missing screen does not hide the rest of a flow.
 final class FlowShotsUITests: ScreenTest {
-    private var theme = "light"
     private var size = "normal"
 
     private var shotsFolder: URL {
@@ -14,20 +13,19 @@ final class FlowShotsUITests: ScreenTest {
     }
 
     private func shot(_ step: String) {
-        let name = "\(step)-\(theme)-\(size)"
-        let image = XCUIScreen.main.screenshot()
-        let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
-        try? image.pngRepresentation.write(to: shotsFolder.appending(path: "\(name).png"))
+        lightAndDark { look in
+            let name = "\(step)-\(look)-\(size)"
+            let image = XCUIScreen.main.screenshot()
+            let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
+            try? image.pngRepresentation.write(to: shotsFolder.appending(path: "\(name).png"))
+        }
     }
 
     private func launch(_ env: [String: String]) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = [
-            "-UIPreferredContentSizeCategoryName",
-            size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL",
-        ]
-        var next = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        var next = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light"]
         for (k, v) in env { next[k] = v }
         app.launchEnvironment = next
         app.launch()
@@ -152,12 +150,12 @@ final class FlowShotsUITests: ScreenTest {
         }
     }
 
-    private func run(_ t: String, _ s: String, _ body: () -> Void) { theme = t; size = s; body() }
+    private func run(_ s: String, _ body: () -> Void) { size = s; body() }
 
-    func testFirstRunLightNormal() { run("light", "normal", firstRun) }
-    func testFirstRunDarkLargest() { run("dark", "largest", firstRun) }
-    func testHealthLightNormal() { run("light", "normal", health) }
-    func testHealthDarkLargest() { run("dark", "largest", health) }
-    func testFolderAndTurnLightNormal() { run("light", "normal", folderAndTurn) }
-    func testFolderAndTurnDarkLargest() { run("dark", "largest", folderAndTurn) }
+    func testFirstRunNormal() { run("normal", firstRun) }
+    func testFirstRunLargest() { run("largest", firstRun) }
+    func testHealthNormal() { run("normal", health) }
+    func testHealthLargest() { run("largest", health) }
+    func testFolderAndTurnNormal() { run("normal", folderAndTurn) }
+    func testFolderAndTurnLargest() { run("largest", folderAndTurn) }
 }

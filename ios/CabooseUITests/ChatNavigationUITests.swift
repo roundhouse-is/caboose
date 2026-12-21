@@ -153,18 +153,17 @@ final class ChatNavigationUITests: ScreenTest {
         return search.exists && search.frame.minY > 0 ? search.frame.minY : app.frame.maxY - 100
     }
 
-    private func captureFourCorners(theme: String, size: String) throws {
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        let category = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
+    private func captureFourCorners(size: String) throws {
+        XCUIDevice.shared.appearance = .light
 
         // 1. Chats from the top of the list (CHATS, dashed temporary row, and marked row in normal size).
         app.terminate()
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", category]
+        app.launchArguments = textSize(size)
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment.removeValue(forKey: "CABOOSE_SERVER_URL")
         app.launchEnvironment.removeValue(forKey: "CABOOSE_MIC_WAV")
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "chats"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launch()
 
         let tempRow = app.buttons["temporary-chat-row"]
@@ -184,7 +183,7 @@ final class ChatNavigationUITests: ScreenTest {
         if size == "normal" {
             XCTAssertTrue(quote.exists && quote.frame.maxY <= viewportBottom)
         }
-        shot("chats-\(theme)-\(size)")
+        lightAndDark { shot("chats-\($0)-\(size)") }
 
         // 2. Chats rows: TODAY header with marked row, unseen dot, and folder label together.
         let letter = button("Tax letter")
@@ -205,26 +204,26 @@ final class ChatNavigationUITests: ScreenTest {
         XCTAssertTrue(quote.isSelected)
         XCTAssertTrue(letter.exists && letter.frame.maxY <= viewportBottom)
         XCTAssertTrue(about.exists && about.frame.maxY <= viewportBottom)
-        shot("chats-rows-\(theme)-\(size)")
+        lightAndDark { shot("chats-rows-\($0)-\(size)") }
 
         // 3. Live, then edge-swipe back to Chats with the saved talk's row marked.
-        let wav = URL.temporaryDirectory.appending(path: "nav-shot-\(theme)-\(size).wav")
+        let wav = URL.temporaryDirectory.appending(path: "nav-shot-\(size).wav")
         try Data(count: 100).write(to: wav)
         server.add(.words("The next train leaves at 14:05 from platform 3."))
 
         app.terminate()
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", category]
+        app.launchArguments = textSize(size)
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
         app.launchEnvironment["CABOOSE_MIC_WAV"] = wav.path()
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "live"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launch()
 
         XCTAssert(app.buttons["End Live"].waitForExistence(timeout: patience))
         allowMicIfAsked()
         seen("The next train leaves at 14:05 from platform 3.")
-        shot("live-\(theme)-\(size)")
+        lightAndDark { shot("live-\($0)-\(size)") }
 
         edgeSwipeBack()
         XCTAssert(app.buttons["End Live"].waitForNonExistence(timeout: patience))
@@ -242,11 +241,9 @@ final class ChatNavigationUITests: ScreenTest {
         XCTAssert(savedTalk.waitForExistence(timeout: patience))
         XCTAssertTrue(savedTalk.isSelected)
         XCTAssertTrue(savedTalk.frame.minY >= viewportTop && savedTalk.frame.maxY <= viewportBottom)
-        shot("live-back-\(theme)-\(size)")
+        lightAndDark { shot("live-back-\($0)-\(size)") }
     }
 
-    func testScreenshotsLightNormal() throws { try captureFourCorners(theme: "light", size: "normal") }
-    func testScreenshotsDarkNormal() throws { try captureFourCorners(theme: "dark", size: "normal") }
-    func testScreenshotsLightLargest() throws { try captureFourCorners(theme: "light", size: "largest") }
-    func testScreenshotsDarkLargest() throws { try captureFourCorners(theme: "dark", size: "largest") }
+    func testScreenshotsNormal() throws { try captureFourCorners(size: "normal") }
+    func testScreenshotsLargest() throws { try captureFourCorners(size: "largest") }
 }

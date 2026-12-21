@@ -8,46 +8,42 @@ final class EarShotsUITests: ScreenTest {
         let words = "How long is the platform?"
         server.models(chatOnly)
         server.on("/m/words.txt") { _ in StandIn.Reply(type: "text/plain", pieces: [Data(words.utf8)]) }
-        for theme in ["light", "dark"] {
-            for size in ["normal", "largest"] {
-                XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-                let tag = "\(theme)-\(size)"
-                try offer(theme, size, tag)
-                try failed(theme, size, tag)
-                try unfit(theme, size, tag)
-            }
-        }
         XCUIDevice.shared.appearance = .light
+        for size in ["normal", "largest"] {
+            try offer(size)
+            try failed(size)
+            try unfit(size)
+        }
     }
 
-    private func launch(_ theme: String, _ size: String, _ env: [String: String]) {
+    private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
-        var all = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme, "CABOOSE_CHAT_MODEL": "codex-r", "CABOOSE_EAR_GB": "8"]
+        app.launchArguments = textSize(size)
+        var all = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light", "CABOOSE_CHAT_MODEL": "codex-r", "CABOOSE_EAR_GB": "8"]
         for (k, v) in env { all[k] = v }
         app.launchEnvironment = all
         app.launch()
         seen("What are we working on?")
     }
 
-    private func offer(_ theme: String, _ size: String, _ tag: String) throws {
-        launch(theme, size, ["CABOOSE_SERVER_URL": server.url])
+    private func offer(_ size: String) throws {
+        launch(size, ["CABOOSE_SERVER_URL": server.url])
         XCTAssert(app.buttons["Live"].exists, "Live is not offered")
         tapFirst(app.buttons["Live"], until: button("Download"))
         seen("How should Caboose listen?"); seen("127.0.0.1 cannot listen.")
         reveal(button("Download"))
-        shot("ios-ear-offer-\(tag)")
+        lightAndDark { shot("ios-ear-offer-\($0)-\(size)") }
     }
 
-    private func failed(_ theme: String, _ size: String, _ tag: String) throws {
-        launch(theme, size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_URL": "\(server.url)/m/", "CABOOSE_EAR_START_FAIL": "1"])
+    private func failed(_ size: String) throws {
+        launch(size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_URL": "\(server.url)/m/", "CABOOSE_EAR_START_FAIL": "1"])
         tapFirst(app.buttons["Live"], until: button("Download"))
         tap("Download")
         let note = element(containing: "This iPhone could not listen. Delete the download and download it again.")
         XCTAssert(note.waitForExistence(timeout: patience))
         XCTAssert(button("Delete download").waitForExistence(timeout: patience))
         reveal(note)
-        shot("ios-ear-failed-\(tag)")
+        lightAndDark { shot("ios-ear-failed-\($0)-\(size)") }
     }
 
     private func element(containing text: String) -> XCUIElement {
@@ -61,16 +57,16 @@ final class EarShotsUITests: ScreenTest {
         }
     }
 
-    private func unfit(_ theme: String, _ size: String, _ tag: String) throws {
+    private func unfit(_ size: String) throws {
         // A server that speaks, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
         server.models(String(chatOnly.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#)
         defer { server.models(chatOnly) }
-        launch(theme, size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_GB": "4", "CABOOSE_SYSTEM_EAR_NONE": "1"])
+        launch(size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_GB": "4", "CABOOSE_SYSTEM_EAR_NONE": "1"])
         XCTAssertFalse(app.buttons["Live"].exists, "Live is shown when nothing can hear")
         openSettings(); tap("Voice"); tap("Who listens")
         seen("This iPhone has too little memory to listen by itself. That needs 6 GB. Use a server that can listen.")
         XCTAssertFalse(button("Download").exists || button("Start it").exists, "a download that can only fail")
-        shot("ios-ear-unfit-\(tag)")
+        lightAndDark { shot("ios-ear-unfit-\($0)-\(size)") }
     }
 
     private func shot(_ name: String) {

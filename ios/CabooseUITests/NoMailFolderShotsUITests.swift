@@ -17,12 +17,13 @@ final class NoMailFolderShotsUITests: ScreenTest {
         }
     }
 
-    private func run(seed: String, state: String, theme: String, large: Bool) {
+    private func run(seed: String, state: String, large: Bool) {
         let size = large ? "largest" : "normal"
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_NAV"] = seed
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchArguments += textSize(size)
         app.launch()
         seen("Bergen trip")
         let noMailYet = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "No mail yet")).firstMatch
@@ -37,42 +38,38 @@ final class NoMailFolderShotsUITests: ScreenTest {
             XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Mail checked")).firstMatch.exists)
             XCTAssertFalse(app.buttons["Look now"].exists)
             XCTAssertFalse(app.buttons["Try again"].exists)
-            shot("\(state)-\(theme)-\(size)-top")
+            lightAndDark { shot("\(state)-\($0)-\(size)-top") }
             if large {
                 let stands = app.staticTexts["1 paper."].firstMatch
                 swipeUntil { stands.exists && orderChip.exists && bookingChip.exists && stands.frame.maxY <= winH - 60 && orderChip.frame.minY >= 120 && bookingChip.frame.maxY <= winH - 60 }
-                shot("\(state)-\(theme)-\(size)-mid")
+                lightAndDark { shot("\(state)-\($0)-\(size)-mid") }
             }
             XCTAssertTrue(bookingChip.exists && orderChip.exists, "both key number chips should show")
             XCTAssertFalse(bookingChip.frame.intersects(orderChip.frame), "chips must not touch: \(bookingChip.frame) vs \(orderChip.frame)")
             let connect = app.buttons["Connect mail"].firstMatch
             swipeUntil { connect.exists && connect.isHittable }
             XCTAssertTrue(connect.exists, "Connect mail should be reachable")
-            shot("\(state)-\(theme)-\(size)-bottom")
+            lightAndDark { shot("\(state)-\($0)-\(size)-bottom") }
         } else {
             let warn = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your mailbox could not be reached. New mails may be missing here.")).firstMatch
             XCTAssertTrue(warn.waitForExistence(timeout: patience), "failing mailbox warning should show")
-            shot("\(state)-\(theme)-\(size)-top")
+            lightAndDark { shot("\(state)-\($0)-\(size)-top") }
             if large {
                 let stands = app.staticTexts["1 paper."].firstMatch
                 swipeUntil { stands.exists && orderChip.exists && bookingChip.exists && stands.frame.maxY <= winH - 60 && orderChip.frame.minY >= 120 && bookingChip.frame.maxY <= winH - 60 }
-                shot("\(state)-\(theme)-\(size)-mid")
+                lightAndDark { shot("\(state)-\($0)-\(size)-mid") }
             }
             XCTAssertTrue(bookingChip.exists && orderChip.exists, "both key number chips should show")
             XCTAssertFalse(bookingChip.frame.intersects(orderChip.frame), "chips must not touch: \(bookingChip.frame) vs \(orderChip.frame)")
             let look = app.buttons["Look for new mails now"].firstMatch
             swipeUntil { look.exists && look.isHittable }
             XCTAssertTrue(look.exists, "Look now should be reachable")
-            shot("\(state)-\(theme)-\(size)-bottom")
+            lightAndDark { shot("\(state)-\($0)-\(size)-bottom") }
         }
     }
 
-    func testNoMailLightNormal() { run(seed: "tripnomail", state: "nomail", theme: "light", large: false) }
-    func testNoMailDarkNormal() { run(seed: "tripnomail", state: "nomail", theme: "dark", large: false) }
-    func testNoMailLightLargest() { run(seed: "tripnomail", state: "nomail", theme: "light", large: true) }
-    func testNoMailDarkLargest() { run(seed: "tripnomail", state: "nomail", theme: "dark", large: true) }
-    func testFailMailLightNormal() { run(seed: "tripfailmail", state: "failmail", theme: "light", large: false) }
-    func testFailMailDarkNormal() { run(seed: "tripfailmail", state: "failmail", theme: "dark", large: false) }
-    func testFailMailLightLargest() { run(seed: "tripfailmail", state: "failmail", theme: "light", large: true) }
-    func testFailMailDarkLargest() { run(seed: "tripfailmail", state: "failmail", theme: "dark", large: true) }
+    func testNoMailNormal() { run(seed: "tripnomail", state: "nomail", large: false) }
+    func testNoMailLargest() { run(seed: "tripnomail", state: "nomail", large: true) }
+    func testFailMailNormal() { run(seed: "tripfailmail", state: "failmail", large: false) }
+    func testFailMailLargest() { run(seed: "tripfailmail", state: "failmail", large: true) }
 }

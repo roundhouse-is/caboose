@@ -17,6 +17,11 @@ final class FolderMoveUITests: ScreenTest {
         let a = XCTAttachment(screenshot: image); a.name = "ios-\(name)"; a.lifetime = .keepAlways; add(a)
     }
 
+    private func both(_ name: (String) -> String) {
+        guard shots else { return }
+        lightAndDark { shot(name($0)) }
+    }
+
     private func swipeSheetUp() {
         let scroll = app.scrollViews.firstMatch
         XCTAssert(scroll.waitForExistence(timeout: patience), "no sheet to scroll")
@@ -27,16 +32,16 @@ final class FolderMoveUITests: ScreenTest {
         }
     }
 
-    private func launch(theme: String = "light", largest: Bool = false, shots: Bool = false, seed: String = "move") {
+    private func launch(largest: Bool = false, shots: Bool = false, seed: String = "move") {
         self.shots = shots
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", largest ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(largest ? "largest" : "normal")
         server.models(decisionModels)
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
         app.launchEnvironment["CABOOSE_SEED_TIDY"] = seed
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
         app.launch()
         seen(seed == "move" ? "Car papers" : "Washing machine")
@@ -61,56 +66,58 @@ final class FolderMoveUITests: ScreenTest {
         more.tap()
         seen("Move to another folder")
         seen("Select")
-        shot("\(tag)-1-menu")
+        both { "\($0)-\(tag)-1-menu" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Select")
-            shot("\(tag)-1-menu-end")
+            both { "\($0)-\(tag)-1-menu-end" }
         }
         tap("Move to another folder")
         seen("Move to")
         seen("Car service")
-        shot("\(tag)-2-sheet")
+        both { "\($0)-\(tag)-2-sheet" }
         let closedRow = button("Closed folders")
         if !closedRow.isHittable { swipeSheetUp() }
         XCTAssert(closedRow.waitForExistence(timeout: patience))
         closedRow.tap()
         seen("Old taxi papers")
-        shot("\(tag)-2-sheet-end")
+        both { "\($0)-\(tag)-2-sheet-end" }
     }
 
     func testMoveAMailAndUndo() {
         launch()
-        openSheet("light-normal")
+        openSheet("normal")
         tap("Car service")
         seen("Moved to Car service")
-        shot("light-normal-3-moved")
+        both { "\($0)-normal-3-moved" }
         tap("Undo")
         XCTAssert(app.staticTexts["Moved to Car service"].waitForNonExistence(timeout: patience))
         for _ in 0..<10 where !moreButton().exists { app.swipeDown(velocity: .slow) }
         XCTAssert(moreButton().exists, "the mail is not back in the trip")
-        shot("light-normal-4-undone")
+        both { "\($0)-normal-4-undone" }
     }
 
-    func testMoveShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            launch(theme: theme, largest: largest, shots: true)
-            openSheet(tag)
-            tap("Car service")
-            seen("Moved to Car service")
-            XCTAssertFalse(app.buttons["More for the conversation Service due for CA-8841"].exists, "the moved mail is still in the folder")
-            XCTAssertFalse(app.staticTexts["No mail yet."].exists, "empty folder without a mailbox should not say No mail yet.")
-            shot("\(tag)-3-moved")
-            if largest {
-                let rem = app.staticTexts["Reminders"].firstMatch
-                for _ in 0..<10 where !(rem.exists && rem.isHittable) { app.swipeUp(velocity: .slow) }
-                shot("\(tag)-3-moved-end")
-            }
-            tap("Undo")
-            XCTAssert(app.staticTexts["Moved to Car service"].waitForNonExistence(timeout: patience))
-            shot("\(tag)-4-undone")
+    private func moveShots(_ tag: String) {
+        let largest = tag == "largest"
+        launch(largest: largest, shots: true)
+        openSheet(tag)
+        tap("Car service")
+        seen("Moved to Car service")
+        XCTAssertFalse(app.buttons["More for the conversation Service due for CA-8841"].exists, "the moved mail is still in the folder")
+        XCTAssertFalse(app.staticTexts["No mail yet."].exists, "empty folder without a mailbox should not say No mail yet.")
+        both { "\($0)-\(tag)-3-moved" }
+        if largest {
+            let rem = app.staticTexts["Reminders"].firstMatch
+            for _ in 0..<10 where !(rem.exists && rem.isHittable) { app.swipeUp(velocity: .slow) }
+            both { "\($0)-\(tag)-3-moved-end" }
         }
+        tap("Undo")
+        XCTAssert(app.staticTexts["Moved to Car service"].waitForNonExistence(timeout: patience))
+        both { "\($0)-\(tag)-4-undone" }
     }
+
+    func testMoveShotsNormal() { moveShots("normal") }
+    func testMoveShotsLargest() { moveShots("largest") }
 
     private func pickRow(_ name: String) {
         let b = button(name)
@@ -133,14 +140,14 @@ final class FolderMoveUITests: ScreenTest {
     }
 
     private func pickThree(_ tag: String, shots: Bool = false) {
-        launch(theme: tag.contains("dark") ? "dark" : "light", largest: tag.contains("largest"), shots: shots, seed: "pick")
+        launch(largest: tag.contains("largest"), shots: shots, seed: "pick")
         tap("More for this folder")
         seen("Move some to another folder")
-        shot("pick-\(tag)-0-entry")
+        both { "pick-\($0)-\(tag)-0-entry" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Delete folder")
-            shot("pick-\(tag)-0-entry-end")
+            both { "pick-\($0)-\(tag)-0-entry-end" }
         }
         let moveSome = button("Move some to another folder")
         for _ in 0..<6 where !moveSome.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
@@ -153,13 +160,13 @@ final class FolderMoveUITests: ScreenTest {
             let move = app.buttons["Move"].firstMatch
             XCTAssertGreaterThanOrEqual(move.frame.minX, cancel.frame.maxX, "Move sits right of Cancel")
         }
-        shot("pick-\(tag)-0-pick")
+        both { "pick-\($0)-\(tag)-0-pick" }
         pickRow("Order 30-118, washer")
         seen("1 picked")
-        shot("pick-\(tag)-0-one")
+        both { "pick-\($0)-\(tag)-0-one" }
         pickRow("Delivery slot for 30-118")
         seen("2 picked")
-        shot("pick-\(tag)-0-two")
+        both { "pick-\($0)-\(tag)-0-two" }
         pickRow("Order 30-207, dryer")
         seen("3 picked")
         if !tag.hasSuffix("largest") {
@@ -167,7 +174,7 @@ final class FolderMoveUITests: ScreenTest {
             let move = app.buttons["Move"].firstMatch
             XCTAssertGreaterThanOrEqual(move.frame.minX, notThese.frame.maxX, "Move sits right of Not these")
         }
-        shot("pick-\(tag)-1-picked")
+        both { "pick-\($0)-\(tag)-1-picked" }
         tap("Move")
         seen("Move to")
         tap("A new folder")
@@ -177,50 +184,47 @@ final class FolderMoveUITests: ScreenTest {
         let done = app.keyboards.buttons["done"].firstMatch
         if done.waitForExistence(timeout: 2) { done.tap() }
         else if app.keyboards.buttons["Done"].firstMatch.exists { app.keyboards.buttons["Done"].firstMatch.tap() }
-        shot("pick-\(tag)-2-name")
+        both { "pick-\($0)-\(tag)-2-name" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Pick another folder")
-            shot("pick-\(tag)-2-name-end")
+            both { "pick-\($0)-\(tag)-2-name-end" }
         }
         let create = app.buttons["Create folder"].firstMatch
         if !create.isHittable { swipeSheetUp() }
         create.tap()
         seen("Moved 3 mails to Order 30-207, dryer")
-        shot("pick-\(tag)-3-moved")
+        both { "pick-\($0)-\(tag)-3-moved" }
         if shots {
             tap("Undo")
             XCTAssert(app.staticTexts["Moved 3 mails to Order 30-207, dryer"].waitForNonExistence(timeout: patience))
-            shot("pick-\(tag)-4-undone")
+            both { "pick-\($0)-\(tag)-4-undone" }
         }
     }
 
     func testPickThreeIntoANewFolder() {
-        pickThree("light-normal")
+        pickThree("normal")
         tap("Open")
         XCTAssert(app.navigationBars["Order 30-207, dryer"].waitForExistence(timeout: patience), "the new folder did not open under its name")
     }
 
     func testPickThreeIntoANewFolderAX5() {
-        pickThree("light-largest")
+        pickThree("largest")
     }
 
-    func testPickShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            pickThree(tag, shots: true)
-        }
-    }
+    func testPickShotsNormal() { pickThree("normal", shots: true) }
+    func testPickShotsLargest() { pickThree("largest", shots: true) }
 
     private func putTogether(_ tag: String, shots: Bool = false) {
-        launch(theme: tag.contains("dark") ? "dark" : "light", largest: tag.contains("largest"), shots: shots, seed: "join")
+        launch(largest: tag.contains("largest"), shots: shots, seed: "join")
         tap("More for this folder")
         seen("Put together with another folder")
         seen("Combine both into one folder")
-        shot("put-\(tag)-0-entry")
+        both { "put-\($0)-\(tag)-0-entry" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Delete folder")
-            shot("put-\(tag)-0-entry-end")
+            both { "put-\($0)-\(tag)-0-entry-end" }
         }
         let putEntry = button("Put together with another folder")
         for _ in 0..<6 where !putEntry.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
@@ -230,11 +234,11 @@ final class FolderMoveUITests: ScreenTest {
         seen("New washing machine")
         seen("Dryer claim")
         seen("No mail yet")
-        shot("put-\(tag)-1-pick")
+        both { "put-\($0)-\(tag)-1-pick" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Dryer claim")
-            shot("put-\(tag)-1-pick-end")
+            both { "put-\($0)-\(tag)-1-pick-end" }
         }
         let newWash = button("New washing machine")
         for _ in 0..<6 where !newWash.isHittable { app.scrollViews.firstMatch.swipeUp(velocity: .slow) }
@@ -242,31 +246,31 @@ final class FolderMoveUITests: ScreenTest {
         seen("become one folder")
         seen("Name")
         seen("Pick another folder")
-        shot("put-\(tag)-2-confirm")
+        both { "put-\($0)-\(tag)-2-confirm" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Steps, dates")
-            shot("put-\(tag)-2-confirm-end")
+            both { "put-\($0)-\(tag)-2-confirm-end" }
         }
         let confirm = app.buttons["Put together"].firstMatch
         if !confirm.isHittable { swipeSheetUp() }
         confirm.tap()
         seen("Put together as Washing machine")
-        shot("put-\(tag)-3-made")
+        both { "put-\($0)-\(tag)-3-made" }
         if tag.hasSuffix("largest") {
             let rv = app.staticTexts["Repair visit booked"].firstMatch
             for _ in 0..<10 where !(rv.exists && rv.isHittable) { app.swipeUp(velocity: .slow) }
-            shot("put-\(tag)-3-made-end")
+            both { "put-\($0)-\(tag)-3-made-end" }
         }
         if shots {
             tap("Undo")
             XCTAssert(app.staticTexts["Put together as Washing machine"].waitForNonExistence(timeout: patience))
-            shot("put-\(tag)-4-undone")
+            both { "put-\($0)-\(tag)-4-undone" }
         }
     }
 
     func testPutTwoTogether() {
-        putTogether("light-normal")
+        putTogether("normal")
         tap("Undo")
         XCTAssert(app.staticTexts["Put together as Washing machine"].waitForNonExistence(timeout: patience))
         tap("More for this folder")
@@ -274,14 +278,11 @@ final class FolderMoveUITests: ScreenTest {
         seen("New washing machine")
     }
 
-    func testPutShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            putTogether(tag, shots: true)
-        }
-    }
+    func testPutShotsNormal() { putTogether("normal", shots: true) }
+    func testPutShotsLargest() { putTogether("largest", shots: true) }
 
     private func putError(_ tag: String, shots: Bool = false) {
-        launch(theme: tag.contains("dark") ? "dark" : "light", largest: tag.contains("largest"), shots: shots, seed: "join")
+        launch(largest: tag.contains("largest"), shots: shots, seed: "join")
         tap("More for this folder")
         tap("Put together with another folder")
         seen("New washing machine")
@@ -301,17 +302,14 @@ final class FolderMoveUITests: ScreenTest {
         if done.waitForExistence(timeout: 2) { done.tap() }
         else if app.keyboards.buttons["done"].firstMatch.exists { app.keyboards.buttons["done"].firstMatch.tap() }
         seen("Pick another folder")
-        shot("put-\(tag)-2-confirm-error")
+        both { "put-\($0)-\(tag)-2-confirm-error" }
         if tag.hasSuffix("largest") {
             swipeSheetUp()
             seen("Steps, dates")
-            shot("put-\(tag)-2-confirm-error-end")
+            both { "put-\($0)-\(tag)-2-confirm-error-end" }
         }
     }
 
-    func testPutErrorShots() {
-        for (theme, largest, tag) in [("light", false, "light-normal"), ("dark", false, "dark-normal"), ("light", true, "light-largest"), ("dark", true, "dark-largest")] {
-            putError(tag, shots: true)
-        }
-    }
+    func testPutErrorShotsNormal() { putError("normal", shots: true) }
+    func testPutErrorShotsLargest() { putError("largest", shots: true) }
 }

@@ -9,14 +9,14 @@ final class ModelCheckShotsUITests: ScreenTest {
         return f
     }
 
-    private func capture(_ mode: String, _ theme: String, _ size: String, expect line: String) {
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+    private func capture(_ mode: String, _ size: String, expect line: String) {
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         app.launchEnvironment = [
             "CABOOSE_FRESH": "1",
             "CABOOSE_UNDO_SECONDS": "15",
             "CABOOSE_SEED_PROBE": mode,
-            "CABOOSE_SEED_THEME": theme,
+            "CABOOSE_SEED_THEME": "light",
         ]
         app.launch()
         let serverNav = app.navigationBars["Server"]
@@ -38,24 +38,20 @@ final class ModelCheckShotsUITests: ScreenTest {
         }
         seen("Check this model")
         seen(line)
-        let image = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: image)
-        attachment.name = "ios-\(mode)-\(theme)-\(size)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        try? image.pngRepresentation.write(to: folder.appending(path: "ios-\(mode)-\(theme)-\(size).png"))
+        lightAndDark { look in
+            let image = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: image)
+            attachment.name = "ios-\(mode)-\(look)-\(size)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            try? image.pngRepresentation.write(to: folder.appending(path: "ios-\(mode)-\(look)-\(size).png"))
+        }
     }
 
-    func testYesLightNormal() { capture("yes", "light", "normal", expect: "Answers in JSON: yes") }
-    func testYesDarkNormal() { capture("yes", "dark", "normal", expect: "Answers in JSON: yes") }
-    func testYesLightLargest() { capture("yes", "light", "largest", expect: "Answers in JSON: yes") }
-    func testYesDarkLargest() { capture("yes", "dark", "largest", expect: "Answers in JSON: yes") }
-    func testNoLightNormal() { capture("no", "light", "normal", expect: "Answers in JSON: no") }
-    func testNoDarkNormal() { capture("no", "dark", "normal", expect: "Answers in JSON: no") }
-    func testNoLightLargest() { capture("no", "light", "largest", expect: "Answers in JSON: no") }
-    func testNoDarkLargest() { capture("no", "dark", "largest", expect: "Answers in JSON: no") }
-    func testUnknownLightNormal() { capture("unknown", "light", "normal", expect: "Answers in JSON: could not tell, it ran out of room") }
-    func testUnknownDarkNormal() { capture("unknown", "dark", "normal", expect: "Answers in JSON: could not tell, it ran out of room") }
-    func testUnknownLightLargest() { capture("unknown", "light", "largest", expect: "Answers in JSON: could not tell, it ran out of room") }
-    func testUnknownDarkLargest() { capture("unknown", "dark", "largest", expect: "Answers in JSON: could not tell, it ran out of room") }
+    func testYesNormal() { capture("yes", "normal", expect: "Answers in JSON: yes") }
+    func testYesLargest() { capture("yes", "largest", expect: "Answers in JSON: yes") }
+    func testNoNormal() { capture("no", "normal", expect: "Answers in JSON: no") }
+    func testNoLargest() { capture("no", "largest", expect: "Answers in JSON: no") }
+    func testUnknownNormal() { capture("unknown", "normal", expect: "Answers in JSON: could not tell, it ran out of room") }
+    func testUnknownLargest() { capture("unknown", "largest", expect: "Answers in JSON: could not tell, it ran out of room") }
 }

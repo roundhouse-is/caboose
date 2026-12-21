@@ -480,6 +480,7 @@ struct CabooseApp: App {
         let router = Router(app)
         router.takeWishes()
         #if DEBUG
+        DebugLook.hear(app)
         Debug.seed(app, router: router)
         if Debug.connSeed != nil {
             Debug.seedConnections(app: app, router: router)

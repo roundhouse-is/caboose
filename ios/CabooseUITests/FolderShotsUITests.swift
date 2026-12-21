@@ -15,12 +15,12 @@ final class FolderShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String) {
+    private func launch(_ size: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
         server.models(#"{"object":"list","data":[{"id":"small-9b","object":"model","modality":"text","supported_parameters":["tools"]},{"id":"speaks","object":"model","modality":"speech"}]}"#)
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_SHELL": "folders19", "CABOOSE_SERVER_URL": server.url]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": "folders19", "CABOOSE_SERVER_URL": server.url]
         app.launch()
     }
 
@@ -34,24 +34,22 @@ final class FolderShotsUITests: ScreenTest {
         XCTAssert(el.exists, "\(text) did not come on the screen")
     }
 
-    private func tour(_ theme: String, _ size: String) {
-        launch(theme, size)
+    private func tour(_ size: String) {
+        launch(size)
         XCTAssert(app.staticTexts["chats-title"].waitForExistence(timeout: patience))
         if question("Allow").waitForExistence(timeout: 2) { allow("Allow") }
         let all = button("All folders")
         for _ in 0..<12 where !(all.exists && all.isHittable) { app.swipeUp() }
         XCTAssert(all.waitForExistence(timeout: patience))
         if question("Allow").exists { allow("Allow") }
-        shot("ios-chats-\(theme)-\(size)")
+        lightAndDark { shot("ios-chats-\($0)-\(size)") }
         tap("All folders")
         seen("Needs you")
-        shot("ios-folders-needs-\(theme)-\(size)")
+        lightAndDark { shot("ios-folders-needs-\($0)-\(size)") }
         scrollTo("Closed · 4")
-        shot("ios-folders-closed-\(theme)-\(size)")
+        lightAndDark { shot("ios-folders-closed-\($0)-\(size)") }
     }
 
-    func testLightNormal() { tour("light", "normal") }
-    func testDarkNormal() { tour("dark", "normal") }
-    func testLightLargest() { tour("light", "largest") }
-    func testDarkLargest() { tour("dark", "largest") }
+    func testNormal() { tour("normal") }
+    func testLargest() { tour("largest") }
 }

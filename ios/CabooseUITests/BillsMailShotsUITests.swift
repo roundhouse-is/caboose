@@ -24,12 +24,12 @@ final class BillsMailShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ size: String, _ mode: String) {
+    private func launch(_ size: String, _ mode: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size == "large" ? "largest" : size)
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_BILL"] = mode
         app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
         for k in ["CABOOSE_SEED_HEALTH", "CABOOSE_CAMERA"] { app.launchEnvironment[k] = nil }
@@ -50,14 +50,14 @@ final class BillsMailShotsUITests: ScreenTest {
         XCTAssert(e.exists && e.isHittable, "\(e) is not on the screen")
     }
 
-    private func run(theme: String, size: String) {
-        let tag = "\(theme)-\(size == "large" ? "largest" : size)"
+    private func run(size: String) {
+        let tag = size == "large" ? "largest" : size
 
         // mail-list (+ scrolled MAILS section)
-        launch(theme, size, "mail")
+        launch(size, "mail")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mail checked today'")).firstMatch.waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-mail-list-\(tag)")
+        lightAndDark { shot("ios-mail-list-\($0)-\(tag)") }
         let mailsHead = label("Mails")
         let paymentRem = label("Payment reminder 2026-118804")
         for _ in 0..<14 where !(paymentRem.exists && paymentRem.isHittable && paymentRem.frame.maxY < app.frame.height - 60) { app.swipeUp() }
@@ -66,61 +66,61 @@ final class BillsMailShotsUITests: ScreenTest {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Zahlungserinnerung Invoice")).firstMatch.exists, "squashed mail body should not show")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Thank you for your payment")).firstMatch.exists, "squashed receipt body should not show")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Reminder, 189.90")).firstMatch.exists, "model-read mail line should show")
-        shot("ios-mail-list-mails-\(tag)")
+        lightAndDark { shot("ios-mail-list-mails-\($0)-\(tag)") }
 
         // mail-slow
-        launch(theme, size, "mail-slow")
+        launch(size, "mail-slow")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Gmail is slow'")).firstMatch.waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-mail-slow-\(tag)")
+        lightAndDark { shot("ios-mail-slow-\($0)-\(tag)") }
 
         // where-to-look (both on, then Posteo turned off)
-        launch(theme, size, "mail-where")
+        launch(size, "mail-where")
         XCTAssertTrue(app.staticTexts["Where to look"].waitForExistence(timeout: patience))
-        shot("ios-where-to-look-\(tag)")
+        lightAndDark { shot("ios-where-to-look-\($0)-\(tag)") }
         let posteo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Posteo,'")).firstMatch
         if !posteo.isHittable { bring(posteo) }
         posteo.tap()
         XCTAssertTrue(app.staticTexts["Off"].waitForExistence(timeout: patience) || app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'switch, off'")).firstMatch.waitForExistence(timeout: patience))
-        shot("ios-where-to-look-\(tag)-off")
+        lightAndDark { shot("ios-where-to-look-\($0)-\(tag)-off") }
 
         // statement (2 matches, reading, empty, error)
-        launch(theme, size, "statement")
+        launch(size, "statement")
         XCTAssertTrue(app.staticTexts["From your statement"].waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-statement-\(tag)")
+        lightAndDark { shot("ios-statement-\($0)-\(tag)") }
         if size == "large" {
             let cancelBtn = app.buttons["Cancel"]
             bring(cancelBtn)
-            shot("ios-statement-buttons-\(tag)")
+            lightAndDark { shot("ios-statement-buttons-\($0)-\(tag)") }
         }
 
-        launch(theme, size, "statement-reading")
+        launch(size, "statement-reading")
         XCTAssertTrue(app.staticTexts["Reading your statement"].waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-statement-reading-\(tag)")
+        lightAndDark { shot("ios-statement-reading-\($0)-\(tag)") }
 
-        launch(theme, size, "statement-empty")
+        launch(size, "statement-empty")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'No open bills matched'")).firstMatch.waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-statement-empty-\(tag)")
+        lightAndDark { shot("ios-statement-empty-\($0)-\(tag)") }
 
-        launch(theme, size, "statement-error")
+        launch(size, "statement-error")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Your server did not answer'")).firstMatch.waitForExistence(timeout: patience))
         assertNoEmailSource()
-        shot("ios-statement-error-\(tag)")
+        lightAndDark { shot("ios-statement-error-\($0)-\(tag)") }
 
         // case-paid-mail
-        launch(theme, size, "mail")
+        launch(size, "mail")
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
         let strom = label("Stromwerk Beispiel")
         bring(strom); strom.tap()
         XCTAssertTrue(app.staticTexts["Payment confirmation"].waitForExistence(timeout: patience) || label("Amount paid").exists)
         assertNoEmailSource()
-        shot("ios-case-paid-mail-\(tag)")
+        lightAndDark { shot("ios-case-paid-mail-\($0)-\(tag)") }
 
         // case-paid-statement
-        launch(theme, size, "mail")
+        launch(size, "mail")
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
         let funk = label("Funkwelle Mobil")
         bring(funk); funk.tap()
@@ -128,10 +128,10 @@ final class BillsMailShotsUITests: ScreenTest {
         assertNoEmailSource()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Not in the papers yet'")).firstMatch.exists, "How to end it should say Not in the papers yet")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'End date not known'")).firstMatch.exists, "End date not known should not appear on subscription card")
-        shot("ios-case-paid-statement-\(tag)")
+        lightAndDark { shot("ios-case-paid-statement-\($0)-\(tag)") }
 
         // case-again + paid-write + confirm
-        launch(theme, size, "mail")
+        launch(size, "mail")
         XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
         let muster = label("Praxis Dr. Muster")
         bring(muster); muster.tap()
@@ -139,29 +139,27 @@ final class BillsMailShotsUITests: ScreenTest {
         XCTAssertTrue(writeBtn.waitForExistence(timeout: patience))
         bring(writeBtn)
         assertNoEmailSource()
-        shot("ios-case-again-\(tag)")
+        lightAndDark { shot("ios-case-again-\($0)-\(tag)") }
         writeBtn.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Write to Praxis Dr. Muster'")).firstMatch.waitForExistence(timeout: patience))
-        shot("ios-paid-write-\(tag)")
+        lightAndDark { shot("ios-paid-write-\($0)-\(tag)") }
         let sendMailBtn = app.buttons["Send mail"]
         bring(sendMailBtn)
         sendMailBtn.tap()
         XCTAssertTrue(app.staticTexts["Send this mail?"].waitForExistence(timeout: patience))
-        shot("ios-paid-write-confirm-\(tag)")
+        lightAndDark { shot("ios-paid-write-confirm-\($0)-\(tag)") }
 
         // start-mail (+ scrolled stacked buttons at largest)
-        launch(theme, size, "start-mail")
+        launch(size, "start-mail")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Start without mail' OR label CONTAINS 'Look in'")).firstMatch.waitForExistence(timeout: patience))
-        shot("ios-start-mail-\(tag)")
+        lightAndDark { shot("ios-start-mail-\($0)-\(tag)") }
         if size == "large" {
             let backBtn = app.buttons["Back"]
             bring(backBtn)
-            shot("ios-start-mail-buttons-\(tag)")
+            lightAndDark { shot("ios-start-mail-buttons-\($0)-\(tag)") }
         }
     }
 
-    func testLightNormal() { run(theme: "light", size: "normal") }
-    func testDarkNormal() { run(theme: "dark", size: "normal") }
-    func testLightLargest() { run(theme: "light", size: "large") }
-    func testDarkLargest() { run(theme: "dark", size: "large") }
+    func testNormal() { run(size: "normal") }
+    func testLargest() { run(size: "large") }
 }

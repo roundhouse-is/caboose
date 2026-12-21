@@ -183,32 +183,30 @@ final class FolderReplyUITests: ScreenTest {
         XCTAssertEqual(mail.sent.count, 1, "the reply went out")
     }
 
-    /// The same folder with Send off in all four appearances, for the fallback.
-    func testNoSendFallbackInFourAppearances() throws {
-        let variants = [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "normal", "UICTContentSizeCategoryL"), ("light", "largest", "UICTContentSizeCategoryAccessibilityXXXL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")]
-        for v in variants {
-            app.terminate()
-            XCUIDevice.shared.appearance = v.0 == "dark" ? .dark : .light
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", v.2]
-            app.launchEnvironment["CABOOSE_FRESH"] = "1"
-            app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
-            try start(sends: false)
-            let tag = "\(v.0)-\(v.1)"
-            seen("2 open steps. Your turn: Let them know about onboarding or hardware, by \(FolderReplyUITests.longDay(1)).")
-            seen("Let them know about onboarding or hardware")
-            shot("reply-folder-\(tag)")
-            toChats()
-            tapFirst(button("Timetable"), until: button("Reply"))
-            seen("E-sign the employment contract")
-            shot("reply-timetable-\(tag)")
-            back()
-            openNewJob()
-            openReply()
-            shot("reply-options-\(tag)")
-            tap("Join in Hamburg"); tap("Write")
-            seen("Change the choice")
-            seen("Sending is off for this mailbox. Turn it on in Connections.")
-            shot("reply-nosend-\(tag)")
-        }
+    /// The same folder with Send off, for the fallback, in light and dark at one text size.
+    private func noSendFallback(_ size: String) throws {
+        app.terminate()
+        XCUIDevice.shared.appearance = .light
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
+        try start(sends: false)
+        seen("2 open steps. Your turn: Let them know about onboarding or hardware, by \(FolderReplyUITests.longDay(1)).")
+        seen("Let them know about onboarding or hardware")
+        lightAndDark { shot("reply-folder-\($0)-\(size)") }
+        toChats()
+        tapFirst(button("Timetable"), until: button("Reply"))
+        seen("E-sign the employment contract")
+        lightAndDark { shot("reply-timetable-\($0)-\(size)") }
+        back()
+        openNewJob()
+        openReply()
+        lightAndDark { shot("reply-options-\($0)-\(size)") }
+        tap("Join in Hamburg"); tap("Write")
+        seen("Change the choice")
+        seen("Sending is off for this mailbox. Turn it on in Connections.")
+        lightAndDark { shot("reply-nosend-\($0)-\(size)") }
     }
+    func testNoSendFallbackNormal() throws { try noSendFallback("normal") }
+    func testNoSendFallbackLargest() throws { try noSendFallback("largest") }
 }

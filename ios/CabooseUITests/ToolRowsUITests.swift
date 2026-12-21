@@ -17,12 +17,12 @@ final class ToolRowsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
-    private func launch(_ theme: String, _ category: String) {
+    private func launch(_ category: String) {
         app.terminate()
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        XCUIDevice.shared.appearance = .light
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", category]
         server.models(#"{"object":"list","data":[{"id":"small-9b","object":"model","modality":"text","supported_parameters":["tools"]},{"id":"speaks","object":"model","modality":"speech"}]}"#)
-        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": theme, "CABOOSE_SEED_SHELL": "settings17", "CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "none"]
+        app.launchEnvironment = ["CABOOSE_FRESH": "1", "CABOOSE_UNDO_SECONDS": "15", "CABOOSE_SEED_THEME": "light", "CABOOSE_SEED_SHELL": "settings17", "CABOOSE_SERVER_URL": server.url, "CABOOSE_LOCK": "none"]
         app.launch()
     }
 
@@ -212,7 +212,7 @@ final class ToolRowsUITests: ScreenTest {
     }
 
     func testDefaultSizeSettingStaysRightOfName() async throws {
-        launch("light", "UICTContentSizeCategoryL")
+        launch("UICTContentSizeCategoryL")
         openSettings()
         tap("What Caboose may do")
         seen("Auto mode")
@@ -244,7 +244,7 @@ final class ToolRowsUITests: ScreenTest {
     }
 
     func testLargestSizeSettingAlignsRight() async throws {
-        launch("light", "UICTContentSizeCategoryAccessibilityXXXL")
+        launch("UICTContentSizeCategoryAccessibilityXXXL")
         openSettings()
         tap("What Caboose may do")
         seen("Auto mode")
@@ -256,46 +256,42 @@ final class ToolRowsUITests: ScreenTest {
         try await assertSettingBelowAndRight(rowPrefix: "Search past chats", nameToken: "Search", settingToken: "Acts without asking")
     }
 
-    private func capture(_ theme: String, _ tag: String, _ category: String) {
-        launch(theme, category)
+    private func capture(_ tag: String, _ category: String) {
+        launch(category)
         openSettings()
         tap("What Caboose may do")
         seen("Auto mode")
-        shot("ios-may-do-\(theme)-\(tag)")
+        lightAndDark { shot("ios-may-do-\($0)-\(tag)") }
 
         _ = reveal("Make an audio clip")
-        shot("ios-may-do-end-\(theme)-\(tag)")
+        lightAndDark { shot("ios-may-do-end-\($0)-\(tag)") }
 
         tap("Memory and past chats")
         XCTAssert(app.navigationBars["Memory and past chats"].waitForExistence(timeout: patience))
         _ = reveal("Search past chats")
-        shot("ios-memory-\(theme)-\(tag)")
+        lightAndDark { shot("ios-memory-\($0)-\(tag)") }
         back()
 
         tap("Cards, documents and parts")
         XCTAssert(app.navigationBars["Cards, documents and parts"].waitForExistence(timeout: patience))
         _ = reveal("Write a document")
-        shot("ios-cards-\(theme)-\(tag)")
+        lightAndDark { shot("ios-cards-\($0)-\(tag)") }
         back()
 
         tap("Research a question")
         XCTAssert(app.navigationBars["Research a question"].waitForExistence(timeout: patience))
         _ = reveal("Research a question")
-        shot("ios-research-\(theme)-\(tag)")
+        lightAndDark { shot("ios-research-\($0)-\(tag)") }
         back()
 
         tap("Make an audio clip")
         XCTAssert(app.navigationBars["Make an audio clip"].waitForExistence(timeout: patience))
         _ = reveal("Make an audio clip")
-        shot("ios-clip-\(theme)-\(tag)")
+        lightAndDark { shot("ios-clip-\($0)-\(tag)") }
     }
 
-    func testShotsLightDefault() { capture("light", "default", "UICTContentSizeCategoryL") }
-    func testShotsDarkDefault() { capture("dark", "default", "UICTContentSizeCategoryL") }
-    func testShotsLightXXL() { capture("light", "xxl", "UICTContentSizeCategoryXXL") }
-    func testShotsDarkXXL() { capture("dark", "xxl", "UICTContentSizeCategoryXXL") }
-    func testShotsLightXXXL() { capture("light", "xxxl", "UICTContentSizeCategoryXXXL") }
-    func testShotsDarkXXXL() { capture("dark", "xxxl", "UICTContentSizeCategoryXXXL") }
-    func testShotsLightLargest() { capture("light", "largest", "UICTContentSizeCategoryAccessibilityXXXL") }
-    func testShotsDarkLargest() { capture("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL") }
+    func testShotsDefault() { capture("default", "UICTContentSizeCategoryL") }
+    func testShotsXXL() { capture("xxl", "UICTContentSizeCategoryXXL") }
+    func testShotsXXXL() { capture("xxxl", "UICTContentSizeCategoryXXXL") }
+    func testShotsLargest() { capture("largest", "UICTContentSizeCategoryAccessibilityXXXL") }
 }

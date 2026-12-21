@@ -12,26 +12,24 @@ final class MailShotsUITests: ScreenTest {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: shotsFolder.appending(path: "\(name).png"))
     }
 
-    private func tour(theme: String, large: Bool) {
-        let size = large ? "largest" : "normal"
+    private func tour(_ size: String) {
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_SHOP"] = "relay"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments = textSize(size)
         app.launch()
         seen("Townname Trip December 2026")
-        shot("relay-\(theme)-\(size)-1-folder")
+        lightAndDark { shot("relay-\($0)-\(size)-1-folder") }
         let mail = app.staticTexts["Your booking 4400112233 is confirmed"].firstMatch
         for _ in 0..<12 where !mail.isHittable { app.swipeUp() }
         XCTAssertTrue(mail.isHittable)
-        shot("relay-\(theme)-\(size)-2-mails")
+        lightAndDark { shot("relay-\($0)-\(size)-2-mails") }
         mail.tap()
         seen("Thank you for your booking")
-        shot("relay-\(theme)-\(size)-3-mail")
+        lightAndDark { shot("relay-\($0)-\(size)-3-mail") }
         app.terminate()
     }
 
-    func testRelayLightNormal() { tour(theme: "light", large: false) }
-    func testRelayDarkNormal() { tour(theme: "dark", large: false) }
-    func testRelayLightLargest() { tour(theme: "light", large: true) }
-    func testRelayDarkLargest() { tour(theme: "dark", large: true) }
+    func testRelayNormal() { tour("normal") }
+    func testRelayLargest() { tour("largest") }
 }

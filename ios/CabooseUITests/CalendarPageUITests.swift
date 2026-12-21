@@ -28,11 +28,13 @@ final class CalendarPageUITests: ScreenTest {
         if b.exists { b.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
     }
 
-    private func run(theme: String, large: Bool, tag: String) {
+    private func run(large: Bool) {
+        func tag(_ look: String) -> String { large ? "\(look)-large" : look }
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SEED_CALENDARS"] = "multi"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: patience), "Chats did not open")
@@ -47,7 +49,7 @@ final class CalendarPageUITests: ScreenTest {
         XCTAssert(app.navigationBars["About Caboose"].waitForExistence(timeout: patience), "About Caboose did not open")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Calendars")).firstMatch.exists, "Calendars appeared on About Caboose")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "@")).firstMatch.exists, "Email appeared on About Caboose")
-        shot("about-caboose-\(tag)")
+        lightAndDark { shot("about-caboose-\(tag($0))") }
         back()
 
         // Look at this phone holds calendar_read and leads to Calendars without email addresses.
@@ -68,12 +70,10 @@ final class CalendarPageUITests: ScreenTest {
         XCTAssertEqual(workCount, 2, "Expected two Work calendars told apart by mailbox label")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "@")).firstMatch.exists, "Email address appeared on Calendars")
         XCTAssertFalse(app.switches.matching(NSPredicate(format: "label CONTAINS %@", "@")).firstMatch.exists, "Email address appeared in switch label")
-        shot("calendar-group-\(tag)")
+        lightAndDark { shot("calendar-group-\(tag($0))") }
         app.terminate()
     }
 
-    func testLightNormal() { run(theme: "light", large: false, tag: "light") }
-    func testDarkNormal() { run(theme: "dark", large: false, tag: "dark") }
-    func testLightLargest() { run(theme: "light", large: true, tag: "light-large") }
-    func testDarkLargest() { run(theme: "dark", large: true, tag: "dark-large") }
+    func testNormal() { run(large: false) }
+    func testLargest() { run(large: true) }
 }

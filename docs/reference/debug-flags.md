@@ -219,6 +219,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_SEED_RUN_TIMES`, `CABOOSE_SEED_THEME` | With `demo`, an invented timing record of timetable runs, mail looks and price checks over the last weeks, and opens **Background runs** under About; with `empty`, none. `CABOOSE_SEED_THEME=light` or `dark` sets the look |
 | `CABOOSE_SERVER_URL`, `CABOOSE_SERVER_KEY` | Connect to this server and skip setup. Only used when no server is set up |
 | `CABOOSE_SERVICES` | Use a stand-in for the [known services](../architecture/service-sign-in.md) at this address: `/auth` for the sign-in page, `/openrouter`, `/mammouth` and so on for each service, and for a ChatGPT plan `/chatgpt-auth` in place of OpenAI's sign-in host and `/chatgpt` in place of its API |
+| `is.roundhouse.caboose.debug.look.light`, `.dark` | Not a variable: Darwin notices that a UI test posts to switch the look in place, so a shot test takes light and dark in one launch. The app answers with `is.roundhouse.caboose.debug.look.done` once the look is set |
 | `CABOOSE_TEST_HOST` | Start as the app that holds the unit tests: no setting is read, no work is started and notices stay in memory. The test action of the `Caboose` scheme sets it |
 
 Debug builds log the same realtime line per answer to the unified log, subsystem `is.roundhouse.caboose`, category `realtime`, numbers only, and Kagi spike step and HTTP lines under subsystem `is.roundhouse.caboose`, category `kagi` (no tokens or queries). Console on a Mac shows them for an iPhone on its cable.

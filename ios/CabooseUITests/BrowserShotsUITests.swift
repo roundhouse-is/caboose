@@ -60,20 +60,19 @@ final class BrowserShotsUITests: ScreenTest {
         }
     }
 
-    private func launchTasks(theme: String, size: String) {
+    private func launchTasks(size: String) {
         app.terminate()
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchArguments = textSize(size)
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "tasks"
         app.launchEnvironment["CABOOSE_BROWSER_URL"] = "\(server.url)/browser/read"
         app.launchEnvironment["CABOOSE_BROWSER_URL2"] = "\(server.url)/browser/buy"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launch()
     }
 
-    private func run(theme: String, size: String) {
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        let type = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
+    private func run(size: String) {
+        XCUIDevice.shared.appearance = .light
         pages()
         let all: [(String, String, String)] = [
             ("read", "read", "Harbour timetable"),
@@ -83,51 +82,49 @@ final class BrowserShotsUITests: ScreenTest {
         ]
         for (tag, path, ready) in all {
             app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
+            app.launchArguments = textSize(size)
             app.launchEnvironment["CABOOSE_FRESH"] = "1"
             app.launchEnvironment["CABOOSE_SEED_BROWSER"] = tag
             app.launchEnvironment["CABOOSE_BROWSER_URL"] = "\(server.url)/browser/\(path)"
-            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
             app.launch()
             seen(ready)
             if tag != "signin" { _ = app.buttons["Stop Caboose"].waitForExistence(timeout: patience) }
-            shot("browser-\(size)-\(theme)-\(tag)")
+            lightAndDark { shot("browser-\(size)-\($0)-\(tag)") }
         }
         let cards: [(String, String)] = [("readcard", "Departures and fares, Line 4"), ("private", "No saved sign-ins. Nothing is kept after."), ("sites", "fares.example")]
         for (tag, ready) in cards {
             app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
+            app.launchArguments = textSize(size)
             app.launchEnvironment["CABOOSE_FRESH"] = "1"
             app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL")
             app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL2")
             app.launchEnvironment["CABOOSE_SEED_BROWSER"] = tag
-            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+            app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
             app.launch()
             seen(ready)
             if tag == "sites" { seen("Clear all sign-ins") }
-            shot("browser-\(size)-\(theme)-\(tag)")
+            lightAndDark { shot("browser-\(size)-\($0)-\(tag)") }
         }
         // Two tasks in two chats, one reading and one waiting on a buy approval, then the switcher list.
-        launchTasks(theme: theme, size: size)
+        launchTasks(size: size)
         seen("Harbour timetable")
         seen("1 more browser task")
-        shot("browser-\(size)-\(theme)-tasks")
+        lightAndDark { shot("browser-\(size)-\($0)-tasks") }
         tap("Open")
         seen("Step 2.")
         seen("Browser tasks")
-        shot("browser-\(size)-\(theme)-panel-tasks")
+        lightAndDark { shot("browser-\(size)-\($0)-panel-tasks") }
         tap("Browser tasks")
         seen("Browser tasks")
         seen("Day pass checkout")
         seen("Buy this on 127.0.0.1?")
         seen("Stop all")
-        shot("browser-\(size)-\(theme)-switcher")
+        lightAndDark { shot("browser-\(size)-\($0)-switcher") }
     }
 
-    func testLightNormal() { run(theme: "light", size: "normal") }
-    func testDarkNormal() { run(theme: "dark", size: "normal") }
-    func testLightLargest() { run(theme: "light", size: "largest") }
-    func testDarkLargest() { run(theme: "dark", size: "largest") }
+    func testNormal() { run(size: "normal") }
+    func testLargest() { run(size: "largest") }
 
     /// At the largest text the approval card scrolls, so Allow once can be reached and tapped.
     func testAllowOnceAtLargestText() {
@@ -163,7 +160,7 @@ final class BrowserShotsUITests: ScreenTest {
     /// The panel switches to another task, and Stop all ends every task.
     func testSwitcherSwitchesAndStopsAll() {
         pages()
-        launchTasks(theme: "light", size: "normal")
+        launchTasks(size: "normal")
         seen("Harbour timetable")
         seen("1 more browser task")
         tap("Open")
@@ -182,61 +179,55 @@ final class BrowserShotsUITests: ScreenTest {
         XCTAssertFalse(app.buttons["Stop Caboose"].exists)
     }
 
-    /// Shots of the recovered menu failure (closed and expanded steps) and the no-answer failure card across themes and text sizes.
-    func testQuietFailures() {
-        for (theme, size) in [("light", "normal"), ("dark", "normal"), ("light", "largest"), ("dark", "largest")] {
-            XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-            let type = size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"
+    /// Shots of the recovered menu failure (closed and expanded steps) and the no-answer failure card at each text size, light and dark.
+    func testQuietFailuresNormal() { quietFailures(size: "normal") }
+    func testQuietFailuresLargest() { quietFailures(size: "largest") }
 
-            app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
-            app.launchEnvironment["CABOOSE_FRESH"] = "1"
-            app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "recovered"
-            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-            app.launch()
-            seen("Searched with Kagi, 6 results")
-            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read a page, failed")).firstMatch.exists)
-            sleep(1)
-            shot("ios-menu-\(theme)-\(size)")
-            let trail = app.buttons["2 steps, 1 failed"]
-            for _ in 0..<8 where !(trail.exists && trail.isHittable) { app.swipeDown() }
-            XCTAssertTrue(trail.exists && trail.isHittable, "2 steps, 1 failed not reachable")
-            trail.tap()
-            seen("noodle-zone.example")
-            seen("Could not read this page. The address was not found.")
-            seen("Open in browser")
-            seen("Copy link")
-            sleep(1)
-            shot("ios-menu-open-\(theme)-\(size)")
-            if size == "largest" {
-                let copyBtn = app.buttons["Copy link"]
-                for _ in 0..<8 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
-                XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable in expanded step")
-                sleep(1)
-                shot("ios-menu-open-actions-\(theme)-\(size)")
-            }
+    private func quietFailures(size: String) {
+        XCUIDevice.shared.appearance = .light
+        app.terminate()
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "recovered"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launch()
+        seen("Searched with Kagi, 6 results")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read a page, failed")).firstMatch.exists)
+        lightAndDark { shot("ios-menu-\($0)-\(size)") }
+        let trail = app.buttons["2 steps, 1 failed"]
+        for _ in 0..<8 where !(trail.exists && trail.isHittable) { app.swipeDown() }
+        XCTAssertTrue(trail.exists && trail.isHittable, "2 steps, 1 failed not reachable")
+        trail.tap()
+        seen("noodle-zone.example")
+        seen("Could not read this page. The address was not found.")
+        seen("Open in browser")
+        seen("Copy link")
+        lightAndDark { shot("ios-menu-open-\($0)-\(size)") }
+        if size == "largest" {
+            let copyBtn = app.buttons["Copy link"]
+            for _ in 0..<8 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
+            XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable in expanded step")
+            lightAndDark { shot("ios-menu-open-actions-\($0)-\(size)") }
+        }
 
-            app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
-            app.launchEnvironment["CABOOSE_FRESH"] = "1"
-            app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "noanswer"
-            app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-            app.launch()
-            seen("Read a page, failed")
-            seen("noodle-zone.example")
-            seen("Could not read this page. The address was not found.")
-            seen("Open in browser")
-            seen("Copy link")
-            sleep(1)
-            shot("ios-noanswer-\(theme)-\(size)")
-            if size == "largest" {
-                app.swipeUp()
-                let copyBtn = app.buttons["Copy link"]
-                for _ in 0..<4 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
-                XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable on failure card")
-                sleep(1)
-                shot("ios-noanswer-buttons-\(theme)-\(size)")
-            }
+        app.terminate()
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "noanswer"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launch()
+        seen("Read a page, failed")
+        seen("noodle-zone.example")
+        seen("Could not read this page. The address was not found.")
+        seen("Open in browser")
+        seen("Copy link")
+        lightAndDark { shot("ios-noanswer-\($0)-\(size)") }
+        if size == "largest" {
+            app.swipeUp()
+            let copyBtn = app.buttons["Copy link"]
+            for _ in 0..<4 where !(copyBtn.exists && copyBtn.isHittable) { app.swipeUp() }
+            XCTAssertTrue(copyBtn.exists && copyBtn.isHittable, "Copy link not reachable on failure card")
+            lightAndDark { shot("ios-noanswer-buttons-\($0)-\(size)") }
         }
     }
 

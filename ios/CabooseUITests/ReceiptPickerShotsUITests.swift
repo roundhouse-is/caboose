@@ -6,11 +6,12 @@ final class ReceiptPickerShotsUITests: ScreenTest {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "receipt-picker-ios-\(name)"; a.lifetime = .keepAlways; add(a)
     }
 
-    private func run(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
+    private func run(large: Bool) {
+        let size = large ? "largest" : "normal"
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripreceipts"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(size)
         app.launch()
         tap("Pick")
         XCTAssert(app.staticTexts["Tick the receipts that belong to this trip."].waitForExistence(timeout: patience), "picker sheet did not open")
@@ -41,13 +42,13 @@ final class ReceiptPickerShotsUITests: ScreenTest {
                 XCTAssertLessThan(tops[i], tops[i + 1], "\(expectedOrder[i]) must come before \(expectedOrder[i + 1])")
             }
         }
-        shot("sheet-\(tag)")
+        lightAndDark { shot("sheet-\($0)-\(size)") }
         let add = app.buttons["Add selected"].firstMatch
         let height = app.windows.firstMatch.frame.height
         for _ in 0..<12 where !(add.exists && add.isHittable && add.frame.maxY < height - 12) { app.swipeUp() }
         XCTAssert(add.exists && add.isHittable, "Add selected missing")
         XCTAssert(app.staticTexts["5 receipts, 126.64 EUR"].exists, "running total missing")
-        shot("sheet-\(tag)-end")
+        lightAndDark { shot("sheet-\($0)-\(size)-end") }
         let row = taxiRow()
         for _ in 0..<16 where !(row.exists && row.isHittable && row.frame.minY > 120) { app.swipeDown() }
         XCTAssert(row.exists && row.isHittable, "first row missing after scroll")
@@ -56,12 +57,12 @@ final class ReceiptPickerShotsUITests: ScreenTest {
         XCTAssert(app.staticTexts["Place"].exists, "place missing")
         XCTAssert(app.staticTexts["Your ride receipt"].exists, "subject missing on details")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Taxis Lisboa Place:")).firstMatch.exists, "squashed snippet should be gone")
-        shot("details-\(tag)")
+        lightAndDark { shot("details-\($0)-\(size)") }
         let open = app.buttons["Open the mail"].firstMatch
         let choiceLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Counts for this trip")).firstMatch
         for _ in 0..<12 where !(open.exists && open.isHittable && open.frame.maxY < height - 12) { app.swipeUp() }
         XCTAssert(open.exists && open.isHittable, "Open the mail missing")
-        shot("details-\(tag)-end")
+        lightAndDark { shot("details-\($0)-\(size)-end") }
         for _ in 0..<8 where !(choiceLabel.exists && choiceLabel.frame.maxY < height - 12) {
             app.swipeUp()
             RunLoop.current.run(until: .now + 0.3)
@@ -69,17 +70,15 @@ final class ReceiptPickerShotsUITests: ScreenTest {
         XCTAssert(choiceLabel.exists && choiceLabel.frame.maxY < height - 12, "choice missing")
         app.swipeUp()
         RunLoop.current.run(until: .now + 1)
-        shot("details-\(tag)-choice")
+        lightAndDark { shot("details-\($0)-\(size)-choice") }
         for _ in 0..<12 where !(open.exists && open.isHittable) { app.swipeDown() }
         XCTAssert(open.exists && open.isHittable, "Open the mail missing after scroll")
         open.tap()
         XCTAssert(app.buttons["Back to the receipt"].waitForExistence(timeout: patience), "mail did not open")
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Thank you.")).firstMatch.waitForExistence(timeout: patience), "mail text missing")
-        shot("mail-\(tag)")
+        lightAndDark { shot("mail-\($0)-\(size)") }
     }
 
-    func testLightNormal() { run(theme: "light", large: false) }
-    func testDarkNormal() { run(theme: "dark", large: false) }
-    func testLightLargest() { run(theme: "light", large: true) }
-    func testDarkLargest() { run(theme: "dark", large: true) }
+    func testNormal() { run(large: false) }
+    func testLargest() { run(large: true) }
 }

@@ -8,10 +8,11 @@ final class TripSearchShotsUITests: ScreenTest {
     }
     private var startButton: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start a folder for it")).firstMatch }
 
-    private func run(theme: String, large: Bool) {
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+    private func run(_ size: String) {
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "tripother"
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchArguments += textSize(size)
         app.launch()
         // The page is long and its rows come as they are scrolled to; at the largest text the row is taller than the usual margins allow.
         for _ in 0..<30 where !(startButton.exists && startButton.isHittable) {
@@ -19,14 +20,12 @@ final class TripSearchShotsUITests: ScreenTest {
         }
         XCTAssertTrue(startButton.isHittable, "Start a folder for it is not reachable")
         XCTAssertTrue(app.staticTexts["Another trip to Selvhaven, 4 to 8 May 2027?"].firstMatch.exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Another trip to Selvhaven")).firstMatch.exists)
-        shot("\(theme)-\(large ? "largest" : "normal")")
+        lightAndDark { shot("\($0)-\(size)") }
         startButton.tap()
         let line = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "Trip to Selvhaven, 4 to 8 May 2027", "Trip to Selvhaven, 4 to 8 May 2027")).firstMatch
         XCTAssert(line.waitForExistence(timeout: patience), "step 1 does not hold the line")
     }
 
-    func testLightNormal() { run(theme: "light", large: false) }
-    func testDarkNormal() { run(theme: "dark", large: false) }
-    func testLightLargest() { run(theme: "light", large: true) }
-    func testDarkLargest() { run(theme: "dark", large: true) }
+    func testNormal() { run("normal") }
+    func testLargest() { run("largest") }
 }

@@ -19,15 +19,15 @@ final class RealtimeProbeShotsUITests: ScreenTest {
         if app.buttons["Allow"].waitForExistence(timeout: 3) { app.buttons["Allow"].tap() }
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
     }
-    private func corner(theme: String, size: String) {
+    private func corner(_ size: String) {
         let talks = RealtimeStandIn(serves: ["talk-2b"])
-        let wav = URL.temporaryDirectory.appending(path: "rt-probe-\(theme)-\(size).wav")
+        let wav = URL.temporaryDirectory.appending(path: "rt-probe-\(size).wav")
         try? Data(count: 100).write(to: wav)
         server.models(models); server.realtime = talks
-        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
+        XCUIDevice.shared.appearance = .light
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
         app.launchEnvironment["CABOOSE_MIC_WAV"] = wav.path()
-        if size == "largest" { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+        if size == "largest" { app.launchArguments += textSize(size) }
         open()
         let probed = XCTNSPredicateExpectation(predicate: NSPredicate { [server] _, _ in
             server!.requests.contains { $0.path.hasPrefix("/v1/realtime?model=talk-2b") }
@@ -39,15 +39,13 @@ final class RealtimeProbeShotsUITests: ScreenTest {
         XCTAssert(chip.waitForExistence(timeout: patience), "the probed realtime model is not offered")
         let opened = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in talks.sessions.count >= 1 }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: patience), .completed, "the session was not opened")
-        shot("ios-live-probed-\(theme)-\(size)")
+        lightAndDark { shot("ios-live-probed-\($0)-\(size)") }
         chip.tap()
         seen("How Live talks")
         seen("Checked by Caboose")
-        shot("ios-info-probed-\(theme)-\(size)")
+        lightAndDark { shot("ios-info-probed-\($0)-\(size)") }
         app.terminate()
     }
-    func testLightNormal() { corner(theme: "light", size: "normal") }
-    func testDarkNormal() { corner(theme: "dark", size: "normal") }
-    func testLightLargest() { corner(theme: "light", size: "largest") }
-    func testDarkLargest() { corner(theme: "dark", size: "largest") }
+    func testNormal() { corner("normal") }
+    func testLargest() { corner("largest") }
 }

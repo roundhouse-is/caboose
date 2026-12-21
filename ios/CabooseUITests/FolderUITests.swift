@@ -487,7 +487,7 @@ final class FolderUITests: ScreenTest {
         reach("Reminders"); shot("switch-again")
     }
 
-    /// Four appearances of the follow-up row and the opened draft, for the review pictures.
+    /// The follow-up row and the opened draft, for the review pictures.
     private var followupShots: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let folder = docs.appending(path: "followup-iphone-shots", directoryHint: .isDirectory)
@@ -509,10 +509,12 @@ final class FolderUITests: ScreenTest {
         let t = button("Timetable")
         for _ in 0..<6 where !t.exists || !t.isHittable { app.swipeUp(velocity: .slow) }
     }
-    func testFollowUpRowAndDraftInFourAppearances() throws {
-        let variants = [("light", "normal", "UICTContentSizeCategoryL"), ("dark", "normal", "UICTContentSizeCategoryL"), ("light", "largest", "UICTContentSizeCategoryAccessibilityXXXL"), ("dark", "largest", "UICTContentSizeCategoryAccessibilityXXXL")]
+    func testFollowUpRowAndDraftNormal() throws { try followUp("normal") }
+    func testFollowUpRowAndDraftLargest() throws { try followUp("largest") }
+
+    private func followUp(_ size: String) throws {
         // Connect once at the normal text size, keep the folder, and write its draft.
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = textSize("normal")
         XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
         try start(true, silent(), sends: true)
@@ -525,37 +527,33 @@ final class FolderUITests: ScreenTest {
         seen("Send it")
         tap("Close")
         seen("Check the mail")
-        for (i, v) in variants.enumerated() {
-            let tag = "\(v.0)-\(v.1)"
-            if !(i == 0 && v.0 == "light" && v.1 == "normal") {
-                app.terminate()
-                XCUIDevice.shared.appearance = v.0 == "dark" ? .dark : .light
-                app.launchArguments = ["-UIPreferredContentSizeCategoryName", v.2]
-                app.launchEnvironment["CABOOSE_FRESH"] = nil
-                app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
-                app.launch()
-                XCTAssert(app.wait(for: .runningForeground, timeout: patience))
-            }
-            // The row on the Timetable.
-            toChats()
-            tapFirst(button("Timetable"), until: app.buttons["Check the mail"])
-            seen("Ask Kestrel Laptops for news")
-            seen("No news since")
-            saveShot("ios-timetable-\(tag)")
-            // The folder, and its draft as the one ask.
-            find("Check the mail").tap()
-            seen("Ask Kestrel Laptops for news")
-            find("Check the mail").tap()
-            seen("It answers the mail of")
-            seen("Send it")
-            XCTAssert(app.staticTexts["From"].exists || app.staticTexts["FROM"].exists)
-            saveShot("ios-draft-\(tag)")
-            for _ in 0..<6 where !app.buttons["Send it"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
-            saveShot("ios-draft-\(tag)-send")
-            XCTAssertFalse(app.staticTexts["Send this email?"].exists)
-            tap("Close")
-            seen("Check the mail")
+        if size == "largest" {
+            app.terminate()
+            app.launchArguments = textSize(size)
+            app.launchEnvironment["CABOOSE_FRESH"] = nil
+            app.launchEnvironment["CABOOSE_UNDO_SECONDS"] = "15"
+            app.launch()
+            XCTAssert(app.wait(for: .runningForeground, timeout: patience))
         }
+        // The row on the Timetable.
+        toChats()
+        tapFirst(button("Timetable"), until: app.buttons["Check the mail"])
+        seen("Ask Kestrel Laptops for news")
+        seen("No news since")
+        lightAndDark { saveShot("ios-timetable-\($0)-\(size)") }
+        // The folder, and its draft as the one ask.
+        find("Check the mail").tap()
+        seen("Ask Kestrel Laptops for news")
+        find("Check the mail").tap()
+        seen("It answers the mail of")
+        seen("Send it")
+        XCTAssert(app.staticTexts["From"].exists || app.staticTexts["FROM"].exists)
+        lightAndDark { saveShot("ios-draft-\($0)-\(size)") }
+        for _ in 0..<6 where !app.buttons["Send it"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+        lightAndDark { saveShot("ios-draft-\($0)-\(size)-send") }
+        XCTAssertFalse(app.staticTexts["Send this email?"].exists)
+        tap("Close")
+        seen("Check the mail")
     }
 
     // MARK: The person's language

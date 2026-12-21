@@ -8,23 +8,24 @@ final class TermsShotsUITests: ScreenTest {
     private func label(_ text: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
     private func starts(_ text: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch }
 
-    private func folder(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
+    private func folder(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "terms"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
         let title = label("What your ticket allows")
         XCTAssert(title.waitForExistence(timeout: patience), "The terms card did not show")
         if large { scrollTo(title) }
-        shot("flight-summary-\(tag)")
+        lightAndDark { shot("flight-summary-\(tag($0))") }
         let all = starts("All terms (")
         if large {
             scrollTo(all)
-            shot("flight-summary-\(tag)-end")
+            lightAndDark { shot("flight-summary-\(tag($0))-end") }
         }
         tapFirst(all, until: label("Key terms"))
-        shot("all-terms-\(tag)")
+        lightAndDark { shot("all-terms-\(tag($0))") }
         if large {
             let asks = app.buttons.matching(NSPredicate(format: "label == %@", "Ask about this"))
             var reached = false
@@ -45,36 +46,33 @@ final class TermsShotsUITests: ScreenTest {
         XCTAssert(bag.waitForExistence(timeout: patience), "No Checked bag row")
         if large { scrollTo(bag, up: false) }
         tapFirst(bag, until: label("In the paper"))
-        shot("source-sheet-\(tag)")
+        lightAndDark { shot("source-sheet-\(tag($0))") }
         if large {
             let close = app.buttons["Close"].firstMatch
             scrollTo(close, up: true)
-            shot("source-sheet-\(tag)-end")
+            lightAndDark { shot("source-sheet-\(tag($0))-end") }
         }
     }
 
-    private func chat(theme: String, large: Bool) {
-        let tag = "\(theme)-\(large ? "largest" : "normal")"
+    private func chat(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        XCUIDevice.shared.appearance = .light
         app.launchEnvironment["CABOOSE_SEED_NAV"] = "termschat"
-        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", large ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL"]
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchArguments += textSize(large ? "largest" : "normal")
         app.launch()
         XCTAssert(label("I did not find any rule").waitForExistence(timeout: patience), "The chat answer did not show")
-        shot("chat-answer-\(tag)")
+        lightAndDark { shot("chat-answer-\(tag($0))") }
         if large {
             for _ in 0..<6 { app.swipeDown() }
-            shot("chat-answer-\(tag)-top")
+            lightAndDark { shot("chat-answer-\(tag($0))-top") }
             for _ in 0..<3 { app.swipeUp() }
-            shot("chat-answer-\(tag)-quote")
+            lightAndDark { shot("chat-answer-\(tag($0))-quote") }
         }
     }
 
-    func testLightNormal() { folder(theme: "light", large: false) }
-    func testDarkNormal() { folder(theme: "dark", large: false) }
-    func testLightLargest() { folder(theme: "light", large: true) }
-    func testDarkLargest() { folder(theme: "dark", large: true) }
-    func testChatLightNormal() { chat(theme: "light", large: false) }
-    func testChatDarkNormal() { chat(theme: "dark", large: false) }
-    func testChatLightLargest() { chat(theme: "light", large: true) }
-    func testChatDarkLargest() { chat(theme: "dark", large: true) }
+    func testNormal() { folder(large: false) }
+    func testLargest() { folder(large: true) }
+    func testChatNormal() { chat(large: false) }
+    func testChatLargest() { chat(large: true) }
 }
