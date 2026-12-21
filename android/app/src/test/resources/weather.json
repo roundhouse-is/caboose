@@ -1,0 +1,633 @@
+{
+ "about": "Shared by both phones. MET Locationforecast 2.0 answers (invented) and the words, card and spoken sentence each phone makes of them. See docs/design/weather.md.",
+ "symbols": [
+  {
+   "code": "clearsky",
+   "words": "clear sky"
+  },
+  {
+   "code": "cloudy",
+   "words": "cloudy"
+  },
+  {
+   "code": "fair",
+   "words": "fair"
+  },
+  {
+   "code": "fog",
+   "words": "fog"
+  },
+  {
+   "code": "heavyrain",
+   "words": "heavy rain"
+  },
+  {
+   "code": "heavyrainandthunder",
+   "words": "heavy rain and thunder"
+  },
+  {
+   "code": "heavyrainshowers",
+   "words": "heavy rain showers"
+  },
+  {
+   "code": "heavyrainshowersandthunder",
+   "words": "heavy rain showers and thunder"
+  },
+  {
+   "code": "heavysleet",
+   "words": "heavy sleet"
+  },
+  {
+   "code": "heavysleetandthunder",
+   "words": "heavy sleet and thunder"
+  },
+  {
+   "code": "heavysleetshowers",
+   "words": "heavy sleet showers"
+  },
+  {
+   "code": "heavysleetshowersandthunder",
+   "words": "heavy sleet showers and thunder"
+  },
+  {
+   "code": "heavysnow",
+   "words": "heavy snow"
+  },
+  {
+   "code": "heavysnowandthunder",
+   "words": "heavy snow and thunder"
+  },
+  {
+   "code": "heavysnowshowers",
+   "words": "heavy snow showers"
+  },
+  {
+   "code": "heavysnowshowersandthunder",
+   "words": "heavy snow showers and thunder"
+  },
+  {
+   "code": "lightrain",
+   "words": "light rain"
+  },
+  {
+   "code": "lightrainandthunder",
+   "words": "light rain and thunder"
+  },
+  {
+   "code": "lightrainshowers",
+   "words": "light rain showers"
+  },
+  {
+   "code": "lightrainshowersandthunder",
+   "words": "light rain showers and thunder"
+  },
+  {
+   "code": "lightsleet",
+   "words": "light sleet"
+  },
+  {
+   "code": "lightsleetandthunder",
+   "words": "light sleet and thunder"
+  },
+  {
+   "code": "lightsleetshowers",
+   "words": "light sleet showers"
+  },
+  {
+   "code": "lightsleetshowersandthunder",
+   "words": "light sleet showers and thunder"
+  },
+  {
+   "code": "lightsnow",
+   "words": "light snow"
+  },
+  {
+   "code": "lightsnowandthunder",
+   "words": "light snow and thunder"
+  },
+  {
+   "code": "lightsnowshowers",
+   "words": "light snow showers"
+  },
+  {
+   "code": "lightsnowshowersandthunder",
+   "words": "light snow showers and thunder"
+  },
+  {
+   "code": "lightssleetshowersandthunder",
+   "words": "light sleet showers and thunder"
+  },
+  {
+   "code": "lightssnowshowersandthunder",
+   "words": "light snow showers and thunder"
+  },
+  {
+   "code": "partlycloudy",
+   "words": "partly cloudy"
+  },
+  {
+   "code": "rain",
+   "words": "rain"
+  },
+  {
+   "code": "rainandthunder",
+   "words": "rain and thunder"
+  },
+  {
+   "code": "rainshowers",
+   "words": "rain showers"
+  },
+  {
+   "code": "rainshowersandthunder",
+   "words": "rain showers and thunder"
+  },
+  {
+   "code": "sleet",
+   "words": "sleet"
+  },
+  {
+   "code": "sleetandthunder",
+   "words": "sleet and thunder"
+  },
+  {
+   "code": "sleetshowers",
+   "words": "sleet showers"
+  },
+  {
+   "code": "sleetshowersandthunder",
+   "words": "sleet showers and thunder"
+  },
+  {
+   "code": "snow",
+   "words": "snow"
+  },
+  {
+   "code": "snowandthunder",
+   "words": "snow and thunder"
+  },
+  {
+   "code": "snowshowers",
+   "words": "snow showers"
+  },
+  {
+   "code": "snowshowersandthunder",
+   "words": "snow showers and thunder"
+  },
+  {
+   "code": "lightrain_day",
+   "words": "light rain"
+  },
+  {
+   "code": "clearsky_polartwilight",
+   "words": "clear sky"
+  },
+  {
+   "code": "partlycloudy_night",
+   "words": "partly cloudy"
+  },
+  {
+   "code": "nosuchsky",
+   "words": null
+  },
+  {
+   "code": "",
+   "words": null
+  }
+ ],
+ "rounding": [
+  {
+   "lat": 59.91273,
+   "lon": 10.74609,
+   "query": "lat=59.91&lon=10.75"
+  },
+  {
+   "lat": -33.86882,
+   "lon": 151.20929,
+   "query": "lat=-33.87&lon=151.21"
+  },
+  {
+   "lat": 47.0,
+   "lon": -122.004,
+   "query": "lat=47.00&lon=-122.00"
+  },
+  {
+   "lat": -0.004,
+   "lon": 0.0049,
+   "query": "lat=0.00&lon=0.00"
+  },
+  {
+   "lat": 12.345678,
+   "lon": -7.891,
+   "query": "lat=12.35&lon=-7.89"
+  }
+ ],
+ "numbers": [
+  {
+   "c": 4.4,
+   "metric": 4,
+   "us": 40
+  },
+  {
+   "c": -0.5,
+   "metric": 0,
+   "us": 31
+  },
+  {
+   "c": 2.5,
+   "metric": 3,
+   "us": 37
+  },
+  {
+   "c": -3.6,
+   "metric": -4,
+   "us": 26
+  }
+ ],
+ "cases": [
+  {
+   "name": "a named Nordic place, with chances, gusts and feels like",
+   "file": "weather/met-ostrelde.json",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": false,
+   "zone": "Europe/Oslo",
+   "now": "2026-12-21T09:02:00Z",
+   "units": "metric",
+   "text": "Weather for Ostrelde, Nordmark, from MET Norway. Local time Monday 21 December 2026, 10:02 (UTC+01:00).\nNow: 4 °C, feels like 1 °C, light rain, wind 14 km/h, gusts 25 km/h.\nToday: high 6 °C, low 1 °C, rain chance 70%.\nNext hours: 11:00 5 °C light rain 60%; 12:00 5 °C light rain 40%; 13:00 6 °C cloudy 20%; 14:00 6 °C cloudy 10%; 15:00 5 °C cloudy 10%; 16:00 5 °C cloudy 5%.\nTuesday 22 December (tomorrow): cloudy, 6 °C / -1 °C, rain chance 20%, wind 14 km/h.\nWednesday 23 December: light rain, 2 °C / -1 °C, rain chance 20%, wind 14 km/h.\nThursday 24 December: cloudy, 3 °C / -2 °C, rain chance 60%, wind 26 km/h.\nFriday 25 December: snow showers, 1 °C / -4 °C, rain chance 0%, wind 8 km/h.\nSaturday 26 December: fair, 2 °C / -5 °C, rain chance 10%, wind 11 km/h.\nSunday 27 December: partly cloudy, 3 °C / -2 °C, rain chance 80%, wind 30 km/h.\nThe person sees these numbers on a card under your answer. Answer in one or two sentences.",
+   "card": {
+    "head": "Weather · Ostrelde",
+    "asOf": "As of 10:02",
+    "temp": "4°",
+    "sky": "Light rain",
+    "feels": "Feels like 1°",
+    "today": "High 6° · Low 1°",
+    "rainLabel": "Rain",
+    "rain": "70% chance",
+    "wind": "14 km/h, gusts 25",
+    "hoursLabel": "Next hours · rain chance",
+    "hours": [
+     {
+      "time": "11:00",
+      "temp": "5°",
+      "rain": "60%"
+     },
+     {
+      "time": "12:00",
+      "temp": "5°",
+      "rain": "40%"
+     },
+     {
+      "time": "13:00",
+      "temp": "6°",
+      "rain": "20%"
+     },
+     {
+      "time": "14:00",
+      "temp": "6°",
+      "rain": "10%"
+     },
+     {
+      "time": "15:00",
+      "temp": "5°",
+      "rain": "10%"
+     },
+     {
+      "time": "16:00",
+      "temp": "5°",
+      "rain": "5%"
+     }
+    ],
+    "days": [
+     {
+      "day": "Tue 22",
+      "sky": "Cloudy",
+      "temps": "6° / -1°",
+      "more": "Rain 20% · wind 14 km/h"
+     },
+     {
+      "day": "Wed 23",
+      "sky": "Light rain",
+      "temps": "2° / -1°",
+      "more": "Rain 20% · wind 14 km/h"
+     },
+     {
+      "day": "Thu 24",
+      "sky": "Cloudy",
+      "temps": "3° / -2°",
+      "more": "Rain 60% · wind 26 km/h"
+     },
+     {
+      "day": "Fri 25",
+      "sky": "Snow showers",
+      "temps": "1° / -4°",
+      "more": "Snow 0% · wind 8 km/h"
+     },
+     {
+      "day": "Sat 26",
+      "sky": "Fair",
+      "temps": "2° / -5°",
+      "more": "Rain 10% · wind 11 km/h"
+     },
+     {
+      "day": "Sun 27",
+      "sky": "Partly cloudy",
+      "temps": "3° / -2°",
+      "more": "Rain 80% · wind 30 km/h"
+     }
+    ],
+    "more": "Next hours and 6 days",
+    "credit": "Data from MET Norway"
+   },
+   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 14 kilometres per hour, gusts 25."
+  },
+  {
+   "name": "outside the Nordic area in US units, late evening, so today is one hour",
+   "file": "weather/met-lakemont.json",
+   "place": "Lakemont",
+   "region": "Illinois",
+   "near": false,
+   "zone": "America/Chicago",
+   "now": "2026-12-22T05:30:00Z",
+   "units": "us",
+   "text": "Weather for Lakemont, Illinois, from MET Norway. Local time Monday 21 December 2026, 23:30 (UTC-06:00).\nNow: 54 °F, rain, wind 10 mph.\nToday: high 54 °F, low 54 °F, rain 0.07 in.\nNext hours: 00:00 53 °F rain 0.05 in; 01:00 52 °F light rain 0.02 in; 02:00 50 °F cloudy 0 in; 03:00 49 °F cloudy 0 in; 04:00 49 °F cloudy 0 in; 05:00 48 °F fair 0 in.\nTuesday 22 December (tomorrow): cloudy, 63 °F / 47 °F, rain 0.09 in, wind 9 mph.\nWednesday 23 December: cloudy, 61 °F / 47 °F, rain 0.08 in, wind 14 mph.\nThursday 24 December: rain, 60 °F / 48 °F, rain 0.31 in, wind 14 mph.\nFriday 25 December: cloudy, 65 °F / 50 °F, rain 0.31 in, wind 14 mph.\nSaturday 26 December: fair, 62 °F / 43 °F, rain 0.31 in, wind 14 mph.\nSunday 27 December: heavy rain showers and thunder, 49 °F / 34 °F, rain 0.31 in, wind 14 mph.\nThe person sees these numbers on a card under your answer. Answer in one or two sentences.",
+   "card": {
+    "head": "Weather · Lakemont",
+    "asOf": "As of 23:30",
+    "temp": "54°",
+    "sky": "Rain",
+    "feels": "",
+    "today": "High 54° · Low 54°",
+    "rainLabel": "Rain",
+    "rain": "0.07 in",
+    "wind": "10 mph",
+    "hoursLabel": "Next hours · rain",
+    "hours": [
+     {
+      "time": "00:00",
+      "temp": "53°",
+      "rain": "0.05 in"
+     },
+     {
+      "time": "01:00",
+      "temp": "52°",
+      "rain": "0.02 in"
+     },
+     {
+      "time": "02:00",
+      "temp": "50°",
+      "rain": "0 in"
+     },
+     {
+      "time": "03:00",
+      "temp": "49°",
+      "rain": "0 in"
+     },
+     {
+      "time": "04:00",
+      "temp": "49°",
+      "rain": "0 in"
+     },
+     {
+      "time": "05:00",
+      "temp": "48°",
+      "rain": "0 in"
+     }
+    ],
+    "days": [
+     {
+      "day": "Tue 22",
+      "sky": "Cloudy",
+      "temps": "63° / 47°",
+      "more": "Rain 0.09 in · wind 9 mph"
+     },
+     {
+      "day": "Wed 23",
+      "sky": "Cloudy",
+      "temps": "61° / 47°",
+      "more": "Rain 0.08 in · wind 14 mph"
+     },
+     {
+      "day": "Thu 24",
+      "sky": "Rain",
+      "temps": "60° / 48°",
+      "more": "Rain 0.31 in · wind 14 mph"
+     },
+     {
+      "day": "Fri 25",
+      "sky": "Cloudy",
+      "temps": "65° / 50°",
+      "more": "Rain 0.31 in · wind 14 mph"
+     },
+     {
+      "day": "Sat 26",
+      "sky": "Fair",
+      "temps": "62° / 43°",
+      "more": "Rain 0.31 in · wind 14 mph"
+     },
+     {
+      "day": "Sun 27",
+      "sky": "Heavy rain showers and thunder",
+      "temps": "49° / 34°",
+      "more": "Rain 0.31 in · wind 14 mph"
+     }
+    ],
+    "more": "Next hours and 6 days",
+    "credit": "Data from MET Norway"
+   },
+   "spoken": "Weather for Lakemont, as of 23:30. 54 degrees, rain. Today high 54, low 54, 0.07 inches of rain. Wind 10 miles per hour."
+  },
+  {
+   "name": "where you are without a name, British units, snow, seen the next day",
+   "file": "weather/met-snow.json",
+   "place": "",
+   "region": "",
+   "near": true,
+   "zone": "Europe/London",
+   "now": "2026-12-21T06:40:00Z",
+   "seen": "2026-12-22T08:00:00Z",
+   "units": "uk",
+   "text": "Weather where the user is, from MET Norway. Local time Monday 21 December 2026, 06:40 (UTC+00:00).\nNow: -1 °C, feels like -6 °C, light snow, wind 20 mph, gusts 34 mph.\nToday: high 1 °C, low -2 °C, rain chance 90%.\nNext hours: 07:00 -1 °C light snow 90%; 08:00 -2 °C light snow 90%; 09:00 -2 °C light snow 90%; 10:00 -2 °C light snow 90%; 11:00 -2 °C snow showers 60%; 12:00 -1 °C snow showers 60%.\nTuesday 22 December (tomorrow): heavy snow, 1 °C / -2 °C, rain chance 10%, wind 13 mph.\nWednesday 23 December: light snow showers and thunder, 1 °C / -3 °C, rain chance 50%, wind 13 mph.\nThursday 24 December: fog, 1 °C / -3 °C, rain chance 50%, wind 13 mph.\nFriday 25 December: sleet, 1 °C / -3 °C, rain chance 50%, wind 13 mph.\nSaturday 26 December: light snow showers and thunder, 1 °C / -3 °C, rain chance 50%, wind 13 mph.\nSunday 27 December: fog, 1 °C / -3 °C, rain chance 50%, wind 13 mph.\nThe person sees these numbers on a card under your answer. Answer in one or two sentences.",
+   "card": {
+    "head": "Weather · where you are",
+    "asOf": "As of Mon 21 Dec, 06:40",
+    "temp": "-1°",
+    "sky": "Light snow",
+    "feels": "Feels like -6°",
+    "today": "High 1° · Low -2°",
+    "rainLabel": "Snow",
+    "rain": "90% chance",
+    "wind": "20 mph, gusts 34",
+    "hoursLabel": "Next hours · rain chance",
+    "hours": [
+     {
+      "time": "07:00",
+      "temp": "-1°",
+      "rain": "90%"
+     },
+     {
+      "time": "08:00",
+      "temp": "-2°",
+      "rain": "90%"
+     },
+     {
+      "time": "09:00",
+      "temp": "-2°",
+      "rain": "90%"
+     },
+     {
+      "time": "10:00",
+      "temp": "-2°",
+      "rain": "90%"
+     },
+     {
+      "time": "11:00",
+      "temp": "-2°",
+      "rain": "60%"
+     },
+     {
+      "time": "12:00",
+      "temp": "-1°",
+      "rain": "60%"
+     }
+    ],
+    "days": [
+     {
+      "day": "Tue 22",
+      "sky": "Heavy snow",
+      "temps": "1° / -2°",
+      "more": "Snow 10% · wind 13 mph"
+     },
+     {
+      "day": "Wed 23",
+      "sky": "Light snow showers and thunder",
+      "temps": "1° / -3°",
+      "more": "Snow 50% · wind 13 mph"
+     },
+     {
+      "day": "Thu 24",
+      "sky": "Fog",
+      "temps": "1° / -3°",
+      "more": "Rain 50% · wind 13 mph"
+     },
+     {
+      "day": "Fri 25",
+      "sky": "Sleet",
+      "temps": "1° / -3°",
+      "more": "Rain 50% · wind 13 mph"
+     },
+     {
+      "day": "Sat 26",
+      "sky": "Light snow showers and thunder",
+      "temps": "1° / -3°",
+      "more": "Snow 50% · wind 13 mph"
+     },
+     {
+      "day": "Sun 27",
+      "sky": "Fog",
+      "temps": "1° / -3°",
+      "more": "Rain 50% · wind 13 mph"
+     }
+    ],
+    "more": "Next hours and 6 days",
+    "credit": "Data from MET Norway"
+   },
+   "spoken": "Weather where you are, as of Monday 21 December, 06:40. -1 degrees, light snow, feels like -6. Today high 1, low -2, 90 percent chance of snow. Wind 20 miles per hour, gusts 34."
+  },
+  {
+   "name": "the position with its name",
+   "file": "weather/met-ostrelde.json",
+   "place": "Ostrelde",
+   "region": "Nordmark",
+   "near": true,
+   "zone": "Europe/Oslo",
+   "now": "2026-12-21T09:02:00Z",
+   "units": "uk",
+   "text": "Weather for Ostrelde, Nordmark, where the user is, from MET Norway. Local time Monday 21 December 2026, 10:02 (UTC+01:00).\nNow: 4 °C, feels like 1 °C, light rain, wind 9 mph, gusts 16 mph.\nToday: high 6 °C, low 1 °C, rain chance 70%.\nNext hours: 11:00 5 °C light rain 60%; 12:00 5 °C light rain 40%; 13:00 6 °C cloudy 20%; 14:00 6 °C cloudy 10%; 15:00 5 °C cloudy 10%; 16:00 5 °C cloudy 5%.\nTuesday 22 December (tomorrow): cloudy, 6 °C / -1 °C, rain chance 20%, wind 9 mph.\nWednesday 23 December: light rain, 2 °C / -1 °C, rain chance 20%, wind 9 mph.\nThursday 24 December: cloudy, 3 °C / -2 °C, rain chance 60%, wind 16 mph.\nFriday 25 December: snow showers, 1 °C / -4 °C, rain chance 0%, wind 5 mph.\nSaturday 26 December: fair, 2 °C / -5 °C, rain chance 10%, wind 7 mph.\nSunday 27 December: partly cloudy, 3 °C / -2 °C, rain chance 80%, wind 19 mph.\nThe person sees these numbers on a card under your answer. Answer in one or two sentences.",
+   "card": {
+    "head": "Weather · Ostrelde",
+    "asOf": "As of 10:02",
+    "temp": "4°",
+    "sky": "Light rain",
+    "feels": "Feels like 1°",
+    "today": "High 6° · Low 1°",
+    "rainLabel": "Rain",
+    "rain": "70% chance",
+    "wind": "9 mph, gusts 16",
+    "hoursLabel": "Next hours · rain chance",
+    "hours": [
+     {
+      "time": "11:00",
+      "temp": "5°",
+      "rain": "60%"
+     },
+     {
+      "time": "12:00",
+      "temp": "5°",
+      "rain": "40%"
+     },
+     {
+      "time": "13:00",
+      "temp": "6°",
+      "rain": "20%"
+     },
+     {
+      "time": "14:00",
+      "temp": "6°",
+      "rain": "10%"
+     },
+     {
+      "time": "15:00",
+      "temp": "5°",
+      "rain": "10%"
+     },
+     {
+      "time": "16:00",
+      "temp": "5°",
+      "rain": "5%"
+     }
+    ],
+    "days": [
+     {
+      "day": "Tue 22",
+      "sky": "Cloudy",
+      "temps": "6° / -1°",
+      "more": "Rain 20% · wind 9 mph"
+     },
+     {
+      "day": "Wed 23",
+      "sky": "Light rain",
+      "temps": "2° / -1°",
+      "more": "Rain 20% · wind 9 mph"
+     },
+     {
+      "day": "Thu 24",
+      "sky": "Cloudy",
+      "temps": "3° / -2°",
+      "more": "Rain 60% · wind 16 mph"
+     },
+     {
+      "day": "Fri 25",
+      "sky": "Snow showers",
+      "temps": "1° / -4°",
+      "more": "Snow 0% · wind 5 mph"
+     },
+     {
+      "day": "Sat 26",
+      "sky": "Fair",
+      "temps": "2° / -5°",
+      "more": "Rain 10% · wind 7 mph"
+     },
+     {
+      "day": "Sun 27",
+      "sky": "Partly cloudy",
+      "temps": "3° / -2°",
+      "more": "Rain 80% · wind 19 mph"
+     }
+    ],
+    "more": "Next hours and 6 days",
+    "credit": "Data from MET Norway"
+   },
+   "spoken": "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 9 miles per hour, gusts 16."
+  }
+ ]
+}
