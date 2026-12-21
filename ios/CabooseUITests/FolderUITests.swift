@@ -280,7 +280,7 @@ final class FolderUITests: ScreenTest {
         seen("The screen is late.")
         shot("page-largest")
         back(); back()
-        reach("Folders")
+        top(); reach("Folders")
         shot("chats-largest")
         if button("All folders").exists { tap("All folders") }
         tap("Laptop repair")
@@ -336,7 +336,7 @@ final class FolderUITests: ScreenTest {
         seen("Renamed to Laptop repair."); seen("Laptop repair")
         shot("rename-\(tag)-page")
         tap("Undo"); seen("Employment contract")
-        back(); back(); reach("Folders")
+        back(); back(); top(); reach("Folders")
         if button("All folders").exists { tap("All folders") }
         // A long press on the row opens the same menu.
         let row = button("Employment contract")
@@ -583,7 +583,7 @@ final class FolderUITests: ScreenTest {
         XCTAssert(server.chats.filter { $0.body.contains("You read mails for a folder") || $0.body.contains("You tell a person where") }.allSatisfy { $0.body.contains(line) }, "every folder request names the person's language")
         top(); shot("language-\(tag)-folder")
         reach("Pick up the laptop"); shot("language-\(tag)-turn")
-        back(); back(); reach("Folders")
+        back(); back(); top(); reach("Folders")
         openSettings()
         tap("Your instructions")
         reach("Language"); shot("language-\(tag)-settings")
