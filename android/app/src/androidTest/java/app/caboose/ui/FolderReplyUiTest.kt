@@ -153,7 +153,7 @@ class FolderReplyUiTest {
         page.onNodeWithContentDescription("Reply: Let them know about onboarding or hardware").performScrollTo()
         page.waitForIdle()
         val title = page.onAllNodesWithText("Let them know about onboarding or hardware", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
-        val meta = page.onAllNodesWithText("Folder New job", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val meta = page.onAllNodesWithText("New job", substring = true, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         val button = page.onNodeWithContentDescription("Reply: Let them know about onboarding or hardware").fetchSemanticsNode().boundsInRoot
         val menu = page.onNodeWithContentDescription("More for Let them know about onboarding or hardware").fetchSemanticsNode().boundsInRoot
         assertTrue("the button stands under the from-line", button.top >= meta.bottom - 1f)
