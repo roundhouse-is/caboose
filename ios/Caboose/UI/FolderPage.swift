@@ -65,6 +65,12 @@ struct FolderPage: View {
     @State private var row: FolderItem?
     @State private var asks = false
     @State private var fixing: FolderEntry?
+    /// The chips of Numbers and of the bookings in the days, which was copied and which is held.
+    @State private var numberChips = ChipState()
+    @State private var numberHeld: NumberHeld?
+    /// What `numberHeld`'s sheet does once it is gone.
+    @State private var numberThen: (() -> Void)?
+    @State private var numberPick: PartPicker.Held?
     @State private var replying: FolderEntry?
     @State private var sharing = false
     @State private var renaming = false
@@ -208,6 +214,21 @@ struct FolderPage: View {
         .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
         .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
         .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
+        .environment(\.chipState, numberChips)
+        .environment(\.numberHold) { numberHeld = $0 }
+        .overlay(alignment: .bottom) { CopiedNote(state: numberChips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
+        .sheet(item: $numberHeld, onDismiss: { numberChips.held = nil; let next = numberThen; numberThen = nil; next?() }) { h in
+            ChipSheet(held: ChipHeld(words: h.words, parts: Parts.of(lines: [h.words]), part: 0, found: Chips.detect(h.words)), ask: nil, searches: false, kind: h.kind, more: h.rows) { act in
+                switch act {
+                case .copy: numberThen = { numberChips.copy(h.words) }
+                case .open(let u): numberThen = { UIApplication.shared.open(u) }
+                case .select: numberThen = { numberPick = .init(parts: Parts.of(lines: [h.words]), part: 0) }
+                case .run(let f): numberThen = f
+                case .search, .ask, .notForMe: break
+                }
+            }
+        }
+        .sheet(item: $numberPick) { PartSheet(held: $0, label: "") { _ in } }
         .background { Color.clear.choices($stopAsks, stop.map { $0.leg.title($0.entry.words) } ?? "") { stop.map(choices) ?? [] } }
         .sheet(item: $adding) { TripCalendar(stops: $0.stops) }
         .fullScreenCover(item: $openPass) { target in
@@ -842,7 +863,6 @@ struct FolderPage: View {
     private func choices(_ s: Stop) -> [Choice] {
         let acts = tripActs(folder?.state == .kept)
         var l: [Choice] = s.entry.said || s.entry.added ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
-        if !s.leg.booking.isEmpty { l.append(Choice(label: "Copy booking number", detail: s.leg.booking, icon: "doc.on.doc") { UIPasteboard.general.string = s.leg.booking }) }
         // A rental shows no Call beside Directions, so the branch's phone is here. The menu does not know the row, so the pick-up branch comes first.
         if s.leg.type == Leg.car, !s.leg.cancelled, let phone = [s.leg.branch().phone, s.leg.branch(true).phone].first(where: { !$0.isEmpty }),
            let u = URL(string: "tel:" + phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
@@ -880,6 +900,17 @@ struct FolderPage: View {
                 + [Choice(label: label, detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { if fromMail, let m = state.mail(e) { startMove(mails: [m]) } else { startMove(entries: [e]) } }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([e].compactMap { state.mail($0) }) }]
                 + (open ? [Choice(label: "Not right", detail: "Correct it or take it out", icon: "pencil") { fixing = e }] : [])
         }
+    }
+    /// The rows of the folder for a held number: Open the mail, Edit, Take it out.
+    private func numberActs(_ open: Bool) -> NumberActs {
+        NumberActs(rows: { r in
+            let e = r.entry, own = e.kind == .number || e.kind == .person
+            var l: [Choice] = []
+            if !e.said, !e.added, !e.posted, e.mail > 0 { l.append(Choice(label: state.mail(e)?.isPaper == true ? "Open the paper" : "Open the mail") { read(e) }) }
+            if open { l.append(Choice(label: "Edit") { fixing = e }) }
+            if open, own { l.append(Choice(label: "Take it out", red: true) { takeOut(e, "Taken out") }) }
+            return l
+        }, heading: { stop = $0; stopAsks = true }, folder: acts(open), state: state)
     }
     private func acts(_ open: Bool) -> FolderActs {
         FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { desk.word(folder) { $0.confirm(folder, e.id) } } }
@@ -1267,7 +1298,10 @@ struct FolderPage: View {
             }
             .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
-        if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
+        if let t = trip(f) {
+            let n = TripNumbers.of(state, t, today: tripToday), all = n.groups + (n.loose.map { [$0] } ?? [])
+            if !all.isEmpty || !n.over.isEmpty { part(TripNumbers.part) { NumbersRows(groups: all, over: n.over, chips: numberChips, acts: numberActs(open)) } }
+        } else if !more.isEmpty { part("Numbers and people") { NumbersRows(groups: [TripNumbers.plain(state, more)], over: [], chips: numberChips, acts: numberActs(open)) } }
         // The bookings of a trip have their days above.
         // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
         let carded = state.bills.isEmpty ? [] : Set(state.stepCards.map(\.id))

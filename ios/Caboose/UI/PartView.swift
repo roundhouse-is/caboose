@@ -50,6 +50,7 @@ extension View {
                         case .ask: picker.then = { ask(held.words) }
                         case .select: picker.then = { picker.held = .init(parts: held.parts, part: held.part, at: held.at) }
                         case .notForMe(let said, let undo): picker.then = { picker.notForMe = (said, undo) }
+                        case .run(let f): picker.then = f
                         }
                     }
                 }
@@ -94,7 +95,7 @@ private struct Holds: ViewModifier {
 }
 
 /// The whole text with the held part picked. The handles of the system change it, also across paragraphs, and its menu copies.
-private struct PartSheet: View {
+struct PartSheet: View {
     let held: PartPicker.Held, label: String, ask: (String) -> Void
     @State private var picked = ""
     @Environment(\.dismiss) private var dismiss
@@ -102,7 +103,8 @@ private struct PartSheet: View {
         NavigationStack {
             Selectable(words: held.parts.words, at: held.at ?? held.parts.at[held.part], picked: $picked).grounded()
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Button(label) { ask(picked); dismiss() }.buttonStyle(MainButton()).disabled(picked.isBlank).padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() }
+                    // Without a question to ask, the words are only to pick and copy.
+                    if !label.isEmpty { Button(label) { ask(picked); dismiss() }.buttonStyle(MainButton()).disabled(picked.isBlank).padding(.horizontal, 16).padding(.vertical, 10).background(Ink.ground).overlay(alignment: .top) { Rule() } }
                 }
                 .navigationTitle("Pick the words").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }

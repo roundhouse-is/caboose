@@ -45,7 +45,7 @@ struct FolderNumberRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(FolderWords.label(entry)).voice(.small, Ink.soft)
                         Text(entry.value).voice(.strong)
-                        if entry.sure { Text(copied ? "Copied" : calls ? "Tap to call" : "Tap to copy").voice(.small, Ink.faint) }
+                        if entry.sure, copied { Text("Copied").voice(.small, Ink.soft) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
                 }
@@ -104,7 +104,7 @@ struct FolderTimeRow: View {
 }
 
 /// What the person said about an entry, or what is wrong with a doubtful one, what to do about it, and the word that it is right.
-private struct FolderDoubt: View {
+struct FolderDoubt: View {
     let state: FolderState, entry: FolderEntry, acts: FolderActs
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {

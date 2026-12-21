@@ -767,7 +767,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "triprental", "terms", "termschat", "tripnumbers"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1286,6 +1286,55 @@ enum Debug {
                                  quote: "Train ICE 512 on 2 December 2026 at 09:00 from Hamburg Hbf to Munich Hbf.", mail: paper.id, at: paperAt)
             te.plan = train.text
             f.mails = [hm, paper]; f.entries = [se, te]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
+        // The Kornmark trip of the Numbers design: a train out and back of one mail, a rental car, a stay, and their numbers. With
+        // CABOOSE_SEED_TODAY the page is seen before the trip or on its day.
+        if navSeed == "tripbybooking" {
+            for old in app.store.everyFolder where old.name == "Kornmark trip" { ctx.delete(old) }
+            let f = Folder(name: "Kornmark trip", at: .now)
+            f.given = "Winter trip to Kornmark"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Kornmark", source: TripStated.line)], seen: ["Kornmark"])
+            ctx.insert(f); app.store.number(f)
+            let sent = When.date("2026-12-05T09:00:00Z") ?? .now
+            func mail(_ uid: Int, _ sender: String, _ name: String, _ text: String) -> FolderMail {
+                var m = FolderMail(id: f.numbered(), box: 1, uid: uid, messageId: "<seed-\(uid)@kornmark.example>", sender: sender, name: name, subject: "Your booking", at: sent, text: text)
+                m.place = .inside; m.read = true; m.readAt = sent
+                return m
+            }
+            let rail = mail(1, "tickets@railco.example", "Railco", "Train IC 2417 Velmora Central to Kornmark, booking 2308 4471 90. Train RE 3310 back, booking 2308 5512 07.")
+            let car = mail(2, "bookings@kestrel-cars.example", "", "Kestrel Cars booking 1210 5583. Driver ID 1404 2271. Branch 0555 3190 77.")
+            let stay = mail(3, "stay@pension-lind.example", "Pension Lind", "Pension Lind booking 8063 1142. Phone 0555 7781 20.")
+            func plan(_ m: FolderMail, _ start: String, _ leg: Leg) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, value: start, quote: start, mail: m.id, at: sent); e.plan = leg.text; return e
+            }
+            func number(_ m: FolderMail, _ label: String, _ words: String, _ value: String, _ n: NumberFor = NumberFor(), doubt: FolderEntry.Doubt? = nil) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .number, label: label, words: words, value: value, quote: value, mail: m.id, at: sent)
+                e.doubt = doubt; if !n.text.isEmpty { e.plan = n.text }
+                return e
+            }
+            var company = FolderEntry(id: f.numbered(), kind: .person, words: "Car rental company Kestrel Cars", value: "Kestrel Cars", quote: "Kestrel Cars", mail: car.id, at: sent); company.label = ""
+            f.mails = [rail, car, stay]
+            f.entries = [
+                plan(rail, "2027-01-08T07:12", Leg(type: Leg.train, number: "IC 2417", booking: "2308 4471 90", from: TripSpot(name: "Velmora Central", gate: "4"), to: TripSpot(name: "Kornmark"), end: "2027-01-08T10:40",
+                                                     people: [Rider(name: "Ada Brenn", seat: "27/64"), Rider(name: "Tomas Brenn", seat: "27/65")])),
+                plan(car, "2027-01-08T12:30", Leg(type: Leg.car, name: "Kestrel Cars", booking: "1210 5583", from: TripSpot(name: "Kornmark Harbour", address: "4 Harbour Road, Kornmark", phone: "0555 3190 77"), end: "2027-01-11T10:00")),
+                plan(stay, "2027-01-08T15:00", Leg(type: Leg.stay, name: "Pension Lind", from: TripSpot(name: "Pension Lind", address: "7 Linden Lane, Kornmark", phone: "0555 7781 20"), end: "2027-01-11T10:00")),
+                plan(rail, "2027-01-11T16:05", Leg(type: Leg.train, number: "RE 3310", booking: "2308 5512 07", from: TripSpot(name: "Kornmark"), to: TripSpot(name: "Velmora"), end: "2027-01-11T18:20",
+                                                     people: [Rider(name: "Ada Brenn", seat: "12/41"), Rider(name: "Tomas Brenn", seat: "12/42")])),
+                number(rail, "booking", "Booking number", "2308 4471 90"),
+                number(rail, "other", "Ticket number", "7Q4X 2281", NumberFor(booking: "IC 2417", day: false)),
+                number(rail, "phone", "If delayed", "0555 1100 40", NumberFor(booking: "2308 4471 90")),
+                number(rail, "other", "Ticket number", "9F2K 7TQ", doubt: .compare),
+                number(car, "booking", "Booking number", "1210 5583"),
+                number(car, "other", "Driver ID 1404 2271", "1404 2271", NumberFor(day: false)),
+                number(car, "phone", "Phone", "0555 3190 77"),
+                company,
+                number(stay, "booking", "Booking number", "8063 1142"),
+                number(stay, "phone", "Phone of the house", "0555 7781 20"),
+            ]
             try? ctx.save()
             router.path = [.folder(f.id)]
             return

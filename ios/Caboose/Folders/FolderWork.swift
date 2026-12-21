@@ -78,6 +78,8 @@ struct FolderWork {
     var follows: (_ cases: [BillJoin.Group], _ info: FolderBill.Info) async -> [String: Double]? = { _, _ in nil }
     /// The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Nil when the model gave none.
     var billMail: (_ facts: BillMail.MailFacts) async -> [String: Double]? = { _ in nil }
+    /// How sure the decision model is that a number of the kind other is needed on the day of its booking, see `TripNumbers.need`. Nil when it has no answer.
+    var needed: (_ state: JSON) async -> Double? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
@@ -1911,8 +1913,8 @@ struct FolderWork {
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got {
-                let turned = await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch,
-                                                  generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) })
+                let turned = await TripNumbers.asked(await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch,
+                                                  generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) }), needed)
                 for e in turned { found[e.mail, default: []].append(e) }
             } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }

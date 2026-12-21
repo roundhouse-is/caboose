@@ -173,8 +173,10 @@ struct ChipHeld: Identifiable {
 /// What a held chip offers. Each row does its work once the sheet is gone, as `done` is told.
 struct ChipSheet: View {
     let held: ChipHeld, ask: String?, searches: Bool
+    /// What it is, above its text, and the rows of the place it stands in, such as those of a folder, under a rule.
+    var kind = "", more: [Choice] = []
     let done: (ChipSheet.Act) -> Void
-    enum Act { case copy, open(URL), search, ask, select, notForMe(String, () -> Void) }
+    enum Act { case copy, open(URL), search, ask, select, notForMe(String, () -> Void), run(() -> Void) }
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @State private var source: (title: String, url: String)?
@@ -197,6 +199,7 @@ struct ChipSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Capsule().fill(Ink.edge).frame(width: 36, height: 5).frame(maxWidth: .infinity).padding(.top, 10).padding(.bottom, 14).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
+                    if !kind.isEmpty { Stencil(kind, Ink.soft) }
                     Text(held.words).font(Face.mono(head)).foregroundStyle(Ink.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader).accessibilitySortPriority(1)
                     if let k = held.found?.kind { Text(k.label).voice(.small, Ink.soft) }
@@ -214,6 +217,10 @@ struct ChipSheet: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("chip-notForMe")
+                }
+                ForEach(Array(more.enumerated()), id: \.offset) { i, c in
+                    if i == 0 { Rectangle().fill(Ink.edge).frame(height: 2).accessibilityHidden(true) } else { Rule() }
+                    Button { done(.run(c.act)); dismiss() } label: { ChoiceLine(choice: Choice(label: c.label, red: c.red)) }.buttonStyle(.plain)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }

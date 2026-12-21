@@ -205,7 +205,7 @@ private struct TripStopRow: View {
             }
             if !l.moves, !car { let a = row.ends && !l.last.address.isEmpty ? l.last.address : l.from.address; if !a.isEmpty { Text(a).voice(.body) } }
             if !row.ends {
-                if !l.booking.isEmpty { Text("Booking \(l.booking)").voice(.small, Ink.soft) }
+                if !l.booking.isEmpty { BookingChips(booking: l.booking) }
                 let who = l.people.map { p in [p.name, p.seat.isEmpty ? "" : "seat\u{00a0}\(p.seat)"].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: "; ")
                 if !who.isEmpty { Text(who).voice(.small, Ink.soft) }
             }
@@ -401,5 +401,26 @@ struct TripCalendar: View {
         let n = made.count
         out = await Phone.takeBack(made) ? n == 1 ? "The event is out of your calendar again." : "The \(n) events are out of your calendar again." : "Caboose may not change the calendar any more. Take them out there."
         made = []
+    }
+}
+
+/// "Booking" with its numbers as chips: a tap copies one, a hold opens its sheet. The rest of the booking's numbers are in Numbers.
+private struct BookingChips: View {
+    let booking: String
+    @Environment(\.chipState) private var chips
+    @Environment(\.numberHold) private var hold
+    var body: some View {
+        let all = booking.components(separatedBy: ", ").filter { !$0.isBlank }
+        Wrap(gap: 6) {
+            Text("Booking").voice(.small, Ink.soft)
+            ForEach(all, id: \.self) { b in
+                if let chips {
+                    NumberChip(words: b, chips: chips).onTapGesture { chips.copy(b) }
+                        .onLongPressGesture { chips.held = b; hold?(NumberHeld(words: b, kind: "Booking")) }
+                } else { Text(b).voice(.small, Ink.soft) }
+            }
+        }
+        .accessibilityElement(children: .combine).accessibilityLabel("Booking \(booking)")
+        .accessibilityActions { if let chips { ForEach(all, id: \.self) { b in Button(Chips.copy(b)) { chips.copy(b) } } } }
     }
 }
