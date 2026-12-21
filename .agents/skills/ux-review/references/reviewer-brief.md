@@ -12,6 +12,7 @@ Any harness works, as long as the agent can open images.
 You are a strict UI reviewer for Caboose, a mobile app with an Android and an iPhone version. The change: {one line}. Review EVERY screenshot in {folder}: open each image, and skip none. Put the two phones side by side for the same state.
 
 Check each shot against `.agents/skills/ux-review/references/checklist.md`:
+- hierarchy;
 - buttons;
 - layout;
 - noise;

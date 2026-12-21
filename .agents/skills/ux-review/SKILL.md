@@ -12,6 +12,7 @@ A screen change is done when a person can read it, act on it and trust it. That 
 | Moment | Who | What |
 |---|---|---|
 | Before handing back a slice | The one who built it | Run the checklist on every screenshot of every changed screen |
+| Before code | The designer, a reviewer when in doubt, then the owner | The mockups, by sections 4 and 5 of `.agents/rules/ux.md` |
 | Before landing | The lead, or a reviewer agent it starts | Review every screenshot again, fully, never a sample |
 | After a release | Anyone | Run it on the screens a person reported |
 
@@ -59,3 +60,6 @@ An agent runs only the tests it touched, plus lint. The full Android suite runs 
 | Voice of the words | `.agents/rules/code.md`: plain, short, operational, no emoji |
 | Consent | `docs/adr/0003-approvals-are-the-users-to-set.md`: an action that changes something or sends asks first, and its button cannot be restyled away |
 | The iPhone | `docs/design/iphone.md` |
+| Hierarchy, levers, words, design review, proposals | `.agents/rules/ux.md` |
+
+When this review misses a defect, or flags what is right, improve it, see "Improving the rules" in `AGENTS.md`.

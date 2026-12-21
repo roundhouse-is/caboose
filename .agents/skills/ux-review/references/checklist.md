@@ -37,9 +37,16 @@ Accepted differences between the phones (see `SKILL.md`) are not findings.
 
 - The two phones show the same parts, in the same order, with the same words for the same state. Each platform's own controls are fine (a sheet, a menu); different content is not.
 
+## Hierarchy
+
+- One main thing per screen and per card; the eye lands on it first.
+- Machinery (steps, reads, sources, costs) is never larger than the answer.
+- Each fact appears once: no repeated text between a summary and the card below it, a title and the heading, or a card and the step list.
+
 ## Words
 
-- No repeated text: a summary does not repeat the card below it, and a title does not repeat the heading.
+- A fault says what happened and what to do. A failure the app recovered from is not on a card.
+- A choice is named by what the person gets; exact names stay where the person picks by them.
 - Plain words, sentence case, no jargon, no typos, no emoji. Headings are styled like their neighbours, with no shouting caps where the rest are not.
 - Numbers, dates and amounts read the way a person says them ("Wed 30 Dec", "189.90 EUR").
 
@@ -49,8 +56,10 @@ Accepted differences between the phones (see `SKILL.md`) are not findings.
 - An action gives feedback at once: a working state ("Keeping 3 orders") where it happens, then the result, and Undo where the design gives one. A screen reader announces it.
 - Empty, error and offline states say what happened and what the person can do.
 - Nothing is offered that cannot work: a feature with no model or no service behind it is hidden.
+- A new setting, banner or question names what the app cannot know.
 
 ## Coverage
 
 - Every changed screen and state has shots on both phones, in light and dark, at normal and the largest text.
 - List any missing shot as a finding of its own.
+- The delivered screens match the agreed mockups, or the difference was shown to the owner.
