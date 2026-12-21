@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: a coordinator for folders</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ea;--ink:#141412;--soft:#57574e;--card:#fffbf2;--line:#dedacb;--red:#b82914;--amber:#805300;--green:#166e47}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--ink:#f6f3ea;--soft:#d6d3c4;--card:#1c1c19;--line:#36362f;--red:#ff6a54;--amber:#f5b21b;--green:#3dbe7f}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:#141412;color:#f6f3ea;padding:36px 20px 28px;border-bottom:4px solid #e23a22}
+header div,main{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0 0 14px;font-weight:850;letter-spacing:-.01em}
+header p{max-width:72ch;margin:0 0 10px;color:#d6d3c4}
+header b{color:#f6f3ea}
+main{padding:8px 20px 64px}
+nav{display:flex;gap:18px;overflow-x:auto;padding:14px 0;border-bottom:1px solid var(--line)}
+nav a{color:var(--ink);white-space:nowrap;font-weight:650;flex:none;min-height:44px;display:inline-flex;align-items:center}
+h2{font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:46px 0 8px}
+h3{font-size:20px;margin:26px 0 6px}
+p,li{max-width:78ch}
+.lead{color:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.verdict{border-left:6px solid #e23a22}
+.tag{display:inline-block;font-weight:750;font-size:14px;padding:1px 10px;border-radius:12px;border:1.5px solid currentColor;margin-left:6px;vertical-align:2px}
+.rec{color:var(--green)}.no{color:var(--soft)}.new{color:var(--amber)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-top:1px solid var(--line)}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+@media (max-width:720px){
+ table.stack thead{display:none}
+ table.stack tr{display:block;border-top:2px solid var(--line);padding:8px 0}
+ table.stack td{display:block;border:0;padding:4px 0}
+ table.stack td::before{content:attr(data-h);display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+}
+figure{margin:18px 0 26px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.shot{overflow-x:auto;border-radius:8px}
+.shot img{display:block;width:100%;min-width:900px;height:auto}
+figcaption{margin-top:10px;color:var(--soft);font-size:15px}
+figcaption b{color:var(--ink);display:block;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.pain{display:grid;grid-template-columns:2em minmax(0,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.pain>span{font-weight:850;font-size:22px;color:var(--red)}
+ol.q li{margin:0 0 12px}
+.small{font-size:14px;color:var(--soft)}
+a{color:var(--ink)}
+a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>A coordinator for Caboose folders</h1>
+<p>Claude's desktop app gives a project one ongoing coordinator conversation that splits work into threads and posts results back. This page shows what that becomes for Caboose folders on a phone.</p>
+<p><b>Recommended: questions fold into Work.</b> There is one <b>Message</b> box on the folder page. Each question opens a sheet whose model context is only the folder card and that exchange. When it closes it becomes one row in <b>Work</b>, and anything it decided is already a folder note. The page shows only what needs you, what runs, two recent lines and one summary line. To you it feels like one conversation. To the model it is a few hundred tokens of folder plus the current exchange.</p>
+<p class="small" style="color:#d6d3c4">Second draft, after the owner's choice of option 2 (a fresh short context per question). Design only, nothing is built. All names, towns, shops and amounts are invented. 21 December 2026.</p>
+</div></header>
+<main>
+<nav><a href="#concept">The concept</a><a href="#today">Folders today</a><a href="#map">Mapping</a><a href="#rec">Recommended</a><a href="#model">What the model gets</a><a href="#age">Ending and ageing</a><a href="#shots">Mockups</a><a href="#inside">Inside a question</a><a href="#patterns">Patterns taken</a><a href="#labels">Folder labels</a><a href="#alt">Alternative</a><a href="#change">What changes</a><a href="#decided">Decided</a><a href="#q">Questions</a></nav>
+
+<h2 id="concept">The concept in brief</h2>
+<div class="grid">
+<div class="card"><b>Coordinator chat</b><br>A project opens on one conversation: "No need to start a new chat each time. I'll split the work into threads, keep track of it, and flag anything important."</div>
+<div class="card"><b>Threads</b><br>Named pieces of work, linked under the coordinator's messages and listed by state ("Idle · 1"), each with a title, a one-line finding and a busy or unread mark.</div>
+<div class="card"><b>Context, instructions, memory</b><br>A Context tab for documents, with instructions and memory in the project settings. Results are posted back, and the coordinator asks what next.</div>
+</div>
+
+<h2 id="today">What Caboose folders do today</h2>
+<p class="lead">A folder keeps one matter from the mails and papers about it. The page shows where it stands and whose turn it is.</p>
+<div class="wrap"><table class="stack">
+<thead><tr><th>Folder</th><th>What it does</th><th>Work that runs for it</th></tr></thead>
+<tr><td data-h="Folder">Matter from mail (repair, claim, flat)</td><td data-h="What it does">Entries checked against their sentences, whose turn, reminders, the follow-up mail</td><td data-h="Runs">Mail look every 15 minutes, reminders, silence</td></tr>
+<tr><td data-h="Folder">A trip</td><td data-h="What it does">Bookings, stops and days, day cards, expenses, calendar</td><td data-h="Runs">The same, plus receipt search over the trip's days</td></tr>
+<tr><td data-h="Folder">Your bills</td><td data-h="What it does">Cases with pay-by days, joined reminders, subscriptions</td><td data-h="Runs">Bill mail triage, statements, due notices</td></tr>
+<tr><td data-h="Folder">Your health</td><td data-h="What it does">Medicines and order days, diagnoses, a lock</td><td data-h="Runs">Order reminders</td></tr>
+<tr><td data-h="Folder">Your shopping</td><td data-h="What it does">Orders, return days, price watches</td><td data-h="Runs">Daily watch checks, at most one deal notice a day</td></tr>
+<tr><td data-h="Folder">Any folder</td><td data-h="What it does">Ask about this, tidy up, share as PDF</td><td data-h="Runs">Tidy up all folders</td></tr>
+</table></div>
+<h3>What hurts on a phone</h3>
+<div class="pain"><span>1</span><div><b>A new chat for each question.</b> Ask about this opens a fresh chat every time, so a trip gathers five or six chats in Chats.</div></div>
+<div class="pain"><span>2</span><div><b>Running work is out of sight.</b> A research, a job in parts or a run about the trip shows only in its chat, on the Timetable or in a notice.</div></div>
+<div class="pain"><span>3</span><div><b>Results don't come back.</b> "The 10:42 is quickest" stays in a chat until you say "note that".</div></div>
+<div class="pain"><span>4</span><div><b>Repeating checks have no home.</b> A weekly road check doesn't end when the trip does.</div></div>
+<div class="pain"><span>5</span><div><b>Wishes are lost.</b> "Trains, not planes" has to be said again in every chat.</div></div>
+<div class="pain"><span>6</span><div><b>Context grows.</b> One long chat per folder would send ever more history to small and on-device models.</div></div>
+
+<h2 id="map">Mapping the parts</h2>
+<div class="wrap"><table class="stack">
+<thead><tr><th>Claude's part</th><th>In Caboose today</th><th>Verdict</th></tr></thead>
+<tr><td data-h="Claude">Coordinator conversation</td><td data-h="Caboose today">Where it stands, Your turn, You decide and notices summarize and flag. Ask about this chats talk</td><td data-h="Verdict"><span class="tag new">new</span> One box on the page. Each question is a short exchange that folds into Work</td></tr>
+<tr><td data-h="Claude">Thread</td><td data-h="Caboose today">Runs, a job in parts (ends with the answer), research, watches, reply drafts</td><td data-h="Verdict"><span class="tag new">new</span> A <b>job</b>: a run tied to the folder, one-off or repeating</td></tr>
+<tr><td data-h="Claude">States, unread</td><td data-h="Caboose today">Amber lamp and answer dot in Chats. ON, NEXT, FAILED on the board</td><td data-h="Verdict"><span class="tag rec">reuse</span> Needs you, Working, Recent, one summary line</td></tr>
+<tr><td data-h="Claude">One-line finding</td><td data-h="Caboose today">The first sentence of a run's notice</td><td data-h="Verdict"><span class="tag rec">reuse</span> Drawn by the app. No extra model summary</td></tr>
+<tr><td data-h="Claude">Result posted back</td><td data-h="Caboose today">Folder card, Since you last looked, note with Undo</td><td data-h="Verdict"><span class="tag rec">reuse</span> Decisions are notes made during the exchange. Results are Work rows</td></tr>
+<tr><td data-h="Claude">Context tab</td><td data-h="Caboose today">Papers, Mails, Add, Library files as papers</td><td data-h="Verdict"><span class="tag no">exists</span> A tab would duplicate them</td></tr>
+<tr><td data-h="Claude">Instructions, memory</td><td data-h="Caboose today">Global instructions and Memory. Entries you said (fix = mine)</td><td data-h="Verdict"><span class="tag no">exists</span> Folder notes are its memory, carried in the card. No settings screen</td></tr>
+<tr><td data-h="Claude">Thread search</td><td data-h="Caboose today">Chats search</td><td data-h="Verdict"><span class="tag rec">reuse</span> Show all starts with a search</td></tr>
+</table></div>
+
+<h2 id="rec">Recommended: questions fold into Work <span class="tag rec">recommended</span></h2>
+<div class="card verdict">
+<p><b>What you see.</b> Where it stands and Your turn stay first. Under them is <b>Work</b>:</p>
+<ul>
+<li><b>Needs you</b>: an exchange or job that waits for your OK, or that failed, with Try again.</li>
+<li><b>Working</b>: a job that runs, with a lamp and what it reads.</li>
+<li><b>Recent</b>: at most two lines from the last three days.</li>
+<li>One summary line, "9 earlier questions · Show all".</li>
+</ul>
+<p>A new folder has no Work part. The <b>Message</b> box sits at the foot.</p>
+<p><b>How you ask.</b> The box opens a sheet over the page, and follow-ups stay in it. When you decide something ("Take the 10:42 then"), Caboose notes it in the folder right away, with Undo.</p>
+<p><b>Jobs.</b> For longer reading, such as several sites or a comparison, Caboose starts a <b>job</b>, a run tied to the folder. A one-off job that only reads starts without an OK. A repeating one needs Add on the draft card, and it ends when the folder closes or the trip is over. Anything that sends waits at its gate under Needs you.</p>
+<p><b>Live, Chats, Timetable.</b> The mic starts Live as an exchange of the folder. Exchanges and job chats are not rows in Chats, and the box replaces Ask about this. Repeating jobs stay on the Timetable board with the folder label.</p>
+</div>
+
+<h3 id="model">What the model is sent for each question</h3>
+<div class="wrap"><table class="stack">
+<thead><tr><th>Part</th><th>What it is</th><th>Size</th></tr></thead>
+<tr><td data-h="Part">System prompt and tools</td><td data-h="What">Fixed, the same bytes for every exchange of every folder, so a server can reuse it</td><td data-h="Size">Unchanged</td></tr>
+<tr><td data-h="Part">This exchange</td><td data-h="What">Your question, the answers and follow-ups of this exchange only. Earlier exchanges are never sent</td><td data-h="Size">Usually a few hundred to two thousand tokens</td></tr>
+<tr><td data-h="Part">Folder card, at the tail</td><td data-h="What">Where it stands, whose turn, bookings, numbers, the last change, and now also your standing notes and a work line. Sent again only when it changed</td><td data-h="Size">At most 1,200 characters, about 330 tokens by the app's own estimate. 600 characters, about 170 tokens, on a server with a window of 8,192 or less</td></tr>
+<tr><td data-h="Part">Tail line</td><td data-h="What">"The user is asking from the page of this folder…"</td><td data-h="Size">About 40 tokens</td></tr>
+</table></div>
+<p class="small">Everything that changes goes at the tail of the newest message, so the prompt prefix stays byte-stable (Invariant 1).</p>
+
+<h3 id="age">When an exchange ends, and how work ages</h3>
+<div class="grid">
+<div class="card"><b>It ends when</b><br>You tap Close, or leave the folder page (opening a mail or paper from it doesn't count), or the sheet sits open for 30 minutes with nothing new from you. An answer still being written keeps going and stands under Working.</div>
+<div class="card"><b>It folds into</b><br>One Work row: the chat title the app already makes and the first sentence of the last answer, plus "Noted in the folder" when something was noted. Notes are only made during the exchange, with Undo. Nothing is guessed afterwards.</div>
+<div class="card"><b>It ages</b><br>Needs you and Working stay until they're done. Finished work stands in Recent for three days, at most two lines. After that it is counted in the summary line and listed in Show all and search. Nothing is deleted, and there is no archive button.</div>
+<div class="card"><b>Reopening</b><br>Tap a row to open its sheet. A new message continues that exchange: the same messages plus the current folder card. Exchanges are short by design, so no summary seed is needed. To start something new, close the sheet and use the box.</div>
+</div>
+
+<h2 id="shots">Mockups</h2>
+<h3>Normal text</h3>
+<figure><div class="shot"><picture><source srcset="rec-normal-dark.png" media="(prefers-color-scheme: dark)"><img src="rec-normal-light.png" alt="Six phone screens at normal text: the Android folder page with Work; a question open in a sheet with a Noted receipt and Undo; Show all with a search; the failed state with Try again; the iPhone page scrolled to Work with two recent lines and a summary line; the iPhone sheet."></picture></div>
+<figcaption><b>Folder page, a question, Show all, failed, iPhone</b>Follows your light or dark setting. Scroll sideways on a phone. Other theme: <a href="rec-normal-dark.png">dark</a> · <a href="rec-normal-light.png">light</a>.</figcaption></figure>
+<h3>Largest text</h3>
+<figure><div class="shot"><picture><source srcset="rec-large-dark.png" media="(prefers-color-scheme: dark)"><img src="rec-large-light.png" alt="Five phone screens at the largest text: folder page top, Work with Needs you and Working and one summary line, the sheet full screen, Show all, and the iPhone folder page top."></picture></div>
+<figcaption><b>The same at the largest text</b>Work shrinks to what needs you and what runs, and the summary stays first. Other theme: <a href="rec-large-dark.png">dark</a> · <a href="rec-large-light.png">light</a>.</figcaption></figure>
+
+<h3 id="inside">Inside a question and a job</h3>
+<div class="grid">
+<div class="card"><b>A job from a question</b><br>Under the answer, a line with the job's name and an amber lamp. If the sheet is still open when the job ends, the line becomes its result under a <b>New</b> line: a check, two or three sentences and <b>Open</b>. Nothing asks "what next". If the sheet is closed, the result goes to the Work row and the notice.</div>
+<div class="card"><b>Exactly what was kept</b><br>The receipt shows the folder's words. A new note is one line. A change shows <span style="color:var(--red)">− before</span>, struck through, and <span style="color:var(--green);font-weight:700">+ after</span>, with Undo. Three or more fold into "Noted 3 things ›".</div>
+<div class="card"><b>The job itself</b><br>The folder label (a tap goes back), <b>You asked</b>, the steps it did with ticks, then the result. At the largest text the steps fold to "3 steps done ›".</div>
+<div class="card"><b>Closed, and reopened</b><br>One quiet line: "Closed today, 09:51. A message goes on with it." The box still says Message, and there is no Reopen button. When you say a file is "just for the trip", it is kept as a paper with Undo and nothing is proposed.</div>
+</div>
+<figure><div class="shot"><picture><source srcset="detail-normal-dark.png" media="(prefers-color-scheme: dark)"><img src="detail-normal-light.png" alt="Four phone screens at normal text: a question sheet with a changed-note receipt showing the old arrival time struck through and the new one, then a New line and the job's result card; the job's own page with the request, three ticked steps and the result; a reopened question ending in a quiet closed line; the iPhone question sheet."></picture></div>
+<figcaption><b>Inside a question and a job, normal text</b>Other theme: <a href="detail-normal-dark.png">dark</a> · <a href="detail-normal-light.png">light</a>.</figcaption></figure>
+<figure><div class="shot"><picture><source srcset="detail-large-dark.png" media="(prefers-color-scheme: dark)"><img src="detail-large-light.png" alt="Four phone screens at the largest text: the job result under New, the job page with the steps folded to one line, the reopened question, and the iPhone job page."></picture></div>
+<figcaption><b>The same at the largest text</b>Other theme: <a href="detail-large-dark.png">dark</a> · <a href="detail-large-light.png">light</a>.</figcaption></figure>
+
+<h3 id="patterns">Patterns from Claude's coordinator: taken and left</h3>
+<div class="wrap"><table class="stack">
+<thead><tr><th>Pattern</th><th>Caboose</th><th>Why</th></tr></thead>
+<tr><td data-h="Pattern">Thread link with spinner, then check; a short result posted back, then "what next?"</td><td data-h="Caboose"><span class="tag rec">taken</span> The job line has a lamp, then becomes its result. No "what next"</td><td data-h="Why">Keeps work and answer together. "What next" is a model turn nobody asked for, and Needs you already says what waits</td></tr>
+<tr><td data-h="Pattern">Inside the thread: request, plan as a struck-through checklist, result</td><td data-h="Caboose"><span class="tag rec">taken</span> You asked, the existing step track with ticks, the result</td><td data-h="Why">The request explains the job. Struck-through text is hard to read at the largest size, and a plan would cost a model call</td></tr>
+<tr><td data-h="Pattern">A "New" divider</td><td data-h="Caboose"><span class="tag rec">taken</span> In a reopened question or job, and above a fresh result</td><td data-h="Why">It is cheap and shows where to start reading</td></tr>
+<tr><td data-h="Pattern">Collapsed "Updated memory" that opens to a red and green diff</td><td data-h="Caboose"><span class="tag rec">taken</span> The receipt itself: one line for a new note, − before and + after for a change, with Undo</td><td data-h="Why">You see exactly what the folder holds now. Collapsing one line would hide the fact that matters. The marks mean it is never colour alone</td></tr>
+<tr><td data-h="Pattern">"Resolved" event, a box saying it is resolved, and a Reopen button</td><td data-h="Caboose"><span class="tag rec">taken, lighter</span> One quiet closed line. No button, and the box hint is unchanged</td><td data-h="Why">Typing reopens it, so a button would be a second lever. The hint stays "Message" at every size</td></tr>
+<tr><td data-h="Pattern">List by state with counts and ages ("56m")</td><td data-h="Caboose"><span class="tag no">counts kept, ages left</span></td><td data-h="Why">Work already groups and counts. "56m" isn't plain words and reads badly at the largest text and to a screen reader</td></tr>
+<tr><td data-h="Pattern">After a correction, it stops proposing and keeps the file as background</td><td data-h="Caboose"><span class="tag rec">taken</span> One sentence in the folder tool's fixed text: keep it as a paper or note, with Undo, and propose nothing</td><td data-h="Why">It follows your word, and it can be undone</td></tr>
+</table></div>
+
+<h3 id="labels">Where a job names its folder</h3>
+<p class="lead">Decided: a job's chat has no row of its own in Chats. The folder label shows everywhere else: on its notice, its Timetable board row, a search result and the job chat's header, which taps back to the folder. On a locked phone a notice shows neither the folder nor the words, as today.</p>
+<figure><div class="shot"><picture><source srcset="labels-dark.png" media="(prefers-color-scheme: dark)"><img src="labels-light.png" alt="Four strips each showing the folder label Winter trip to Kornmark: on a notice, on a Timetable board row, on a search result and under a job chat's title."></picture></div>
+<figcaption><b>The folder label in four places</b>Other theme: <a href="labels-dark.png">dark</a> · <a href="labels-light.png">light</a>.</figcaption></figure>
+
+<h2 id="alt">The alternative: one running chat per folder <span class="tag no">not this</span></h2>
+<div class="grid" style="align-items:start">
+<div class="card"><p>This was the first draft. The box continues one chat that holds every question since the folder began. It is simple and reads like Claude's coordinator. But the whole history goes to the model with every question, which is slow and costly on small and on-device models, and the page and the chat drift into two truths.</p></div>
+<figure style="margin:0"><div class="shot"><img src="alternative.png" style="min-width:0;max-width:360px;margin:0 auto" alt="One phone screen: a single folder chat with questions from 14, 17 and 19 December and today, one under the other."></div></figure>
+</div>
+
+<h2 id="change">What changes for you</h2>
+<div class="wrap"><table class="stack">
+<thead><tr><th>Before</th><th>After</th></tr></thead>
+<tr><td data-h="Before">Ask about this opens a new chat each time, so 5 chats per trip in Chats</td><td data-h="After">One box on the folder. Each question folds into a Work row, and none becomes a Chats row</td></tr>
+<tr><td data-h="Before">A comparison runs inside one answer and ends with it</td><td data-h="After">A named job that keeps running and shows under Working</td></tr>
+<tr><td data-h="Before">The result is in a chat or a notice</td><td data-h="After">A Work row. What you decided is a note in the folder, with Undo</td></tr>
+<tr><td data-h="Before">A weekly check is a loose run on the Timetable</td><td data-h="After">A run labelled with the folder, which stops when the trip is over</td></tr>
+<tr><td data-h="Before">"Trains, not planes" is said in each chat</td><td data-h="After">Said once and kept as a note that every question carries</td></tr>
+<tr><td data-h="Before">The folder page could fill with chats</td><td data-h="After">At most about five Work rows. The rest is behind Show all and search</td></tr>
+</table></div>
+<p class="small">Order to build: (1) the box, the sheet, the fold, Work, and notes in the card; (2) <code>folder</code> on runs, repeating jobs and the labels; (3) one-off reading jobs; (4) Live from the box. Both phones, with the full shot set and the UX review at each step.</p>
+
+<h2 id="decided">Decided</h2>
+<ul>
+<li><b>A fresh short context per question</b> (option 2). This replaces one running chat per folder.</li>
+<li><b>A job's chat gets no row of its own in Chats.</b> It carries its folder label on its notice, its board row, search results and its header.</li>
+<li><b>One-off jobs that only read start without an OK.</b> Repeating jobs still need Add.</li>
+<li><b>The old Ask about this chats stay in Chats</b> as they are.</li>
+<li><b>Thirty minutes of quiet starts a fresh exchange</b> with the next message, so tomorrow's question doesn't carry yesterday's exchange.</li>
+</ul>
+
+<h2 id="q">Open questions</h2>
+<p>None. The design is decided; next it goes into the repo as a design doc with its build slices.</p>
+</main>
+</body>
+</html>

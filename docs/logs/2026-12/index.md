@@ -93,6 +93,7 @@ Entries from December 2026.
 - [Tidy up all folders and the chat](20-tidy-up-all-folders-and-chat.md)
 - [Ideas from the Kagi Assistant review](21-kagi-ideas.md)
 - [Paired desktop worker: hand-over of scheduled runs](21-desktop-hand-over.md)
+- [Questions fold into Work](21-folder-work.md)
 - [Health round 2e: booking, I booked and the doctors tool](20-health-round-2e.md)
 - [Your shopping round 2, gifts, on both phones](20-shopping-gifts.md)
 - [Tap to copy](21-tap-to-copy.md)
