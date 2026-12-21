@@ -32,8 +32,8 @@ class SkillAgentTest {
         val a = ToolRegistry.render(listOf(d), Tier.Full).toString()
         assertEquals(a, ToolRegistry.render(listOf(d), Tier.Full).toString())
         assertTrue(a.contains(SkillTool.DESCRIPTION))
-        // Registered before delegate and research, which stay last.
-        assertEquals(listOf("skill", "delegate", "research"), Builtins.all.dropLast(16).takeLast(3).map { it.name })
+        // Registered right before delegate and research.
+        assertTrue(Builtins.all.map { it.name }.windowed(3).contains(listOf("skill", "delegate", "research")))
     }
 
     @Test fun skillIsACoreToolInTheLargerTiers() {

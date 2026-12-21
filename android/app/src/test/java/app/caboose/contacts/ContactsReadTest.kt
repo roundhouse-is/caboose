@@ -143,8 +143,7 @@ class ContactsReadTest {
     }
 
     @Test fun toolRegistryAndContractsIncludeContactsRead() {
-        val def = Builtins.all.last()
-        assertEquals(ContactsRead.NAME, def.name)
+        val def = Builtins.all.first { it.name == ContactsRead.NAME }
         assertEquals(ContactsRead.LABEL, def.label)
         assertEquals("read", def.risk)
         assertEquals("auto", def.defaultPerm)
