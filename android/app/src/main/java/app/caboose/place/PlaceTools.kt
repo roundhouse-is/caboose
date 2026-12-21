@@ -69,8 +69,8 @@ object PlaceTools {
      * Whether the message is about a place that it names. Models read the position for "the weather tomorrow in Vienna" as well, and then
      * Android asks the person for it. Asked only before that question, and only a clear no counts: without a decision model it is as before.
      */
-    internal suspend fun elsewhere(env: ToolEnv): Boolean {
-        if (Need.Position.met(env.ctx) || env.chat.isEmpty()) return false
+    internal suspend fun elsewhere(env: ToolEnv, always: Boolean = false): Boolean {
+        if ((!always && Need.Position.met(env.ctx)) || env.chat.isEmpty()) return false
         val l = withContext(Dispatchers.IO) { env.db.dao().messagesOnce(env.chat) }
         // An answer after it means that this call is about something said since, as in Live.
         val m = l.indexOfLast { it.role == "user" }.takeIf { i -> i >= 0 && l.drop(i).none { it.role == "assistant" } } ?: return false

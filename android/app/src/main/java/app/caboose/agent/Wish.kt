@@ -143,7 +143,7 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
 
         /** The call that the model left out. */
         suspend fun call(w: Wish, s: Settings, texts: List<String>, session: String) = ToolCall("${w.tool}-${System.nanoTime().toString(36)}", w.tool, buildJsonObject {
-            when (w) { Wish.Picture -> put("prompt", texts.last()); Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK)); Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session)); Wish.Weather -> {} }
+            when (w) { Wish.Picture -> put("prompt", texts.last()); Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK)); Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session)); Wish.Weather -> SearchCheck.place(Rh(s), s, texts, session).takeIf { it.isNotEmpty() }?.let { put("place", it) } }
         }.toString())
     }
 }

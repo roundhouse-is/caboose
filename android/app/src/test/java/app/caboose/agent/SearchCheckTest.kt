@@ -28,6 +28,12 @@ class SearchCheckTest {
         assertEquals("no answer leaves the user's words", "and before?", SearchCheck.query(none, app.caboose.data.Settings(), listOf("who won", "and before?"), "c"))
         assertEquals("Tour de France 2024 winner", SearchCheck.tidy("\n- \"Tour de France 2024 winner\"\nThat should do.")); assertEquals("", SearchCheck.tidy(" \n"))
     }
+
+    @Test fun aNamedPlaceIsKeptAndHereIsNone() {
+        assertEquals("Ostrelde, Nordmark", SearchCheck.placeOf("Ostrelde, Nordmark."))
+        assertEquals("", SearchCheck.placeOf("here")); assertEquals("", SearchCheck.placeOf("Here.")); assertEquals("", SearchCheck.placeOf(""))
+    }
+
     @Test fun onlyAnswersToASearchMessageAreJudged() =
         assertEquals(setOf(4L), SearchCheck.missed(listOf(ask(null), answer(), ask("search"), answer(), ask("phone"), answer())))
 

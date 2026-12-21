@@ -20,6 +20,16 @@ object SearchCheck {
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         return tidy(said.orEmpty()).ifEmpty { last.take(MAX_QUERY) }
     }
+    /** The place a weather question names, as said, or empty for where the user is. Asked even of one message, since the place is in it. */
+    suspend fun place(rh: app.caboose.net.Rh, s: app.caboose.data.Settings, texts: List<String>, session: String): String {
+        val said = try { kotlinx.coroutines.withTimeoutOrNull(WAIT_MS) { rh.ask(Router.pick(Action.Background, s).model, PLACE, texts.takeLast(4).joinToString("\n") { "- " + it.take(400) }, "$session.place", "interactive", 30, Tally(2_000)) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        return placeOf(said.orEmpty())
+    }
+    internal fun placeOf(said: String): String = tidy(said).trimEnd('.').takeUnless { it.equals(HERE, ignoreCase = true) }.orEmpty().take(80)
+    private const val HERE = "here"
+    private const val PLACE = "These are a user's messages, oldest first. The last one asks about the weather. If it names the town, area or country it is about, reply with that place only, as written, with its country when the messages give it. If it is about where the user is, or names no place, reply with: here"
+
     internal fun tidy(s: String): String = s.lineSequence().map { it.trim().removePrefix("-").trim().trim('"', '`') }.firstOrNull { it.length >= 3 }.orEmpty().take(MAX_QUERY)
     private const val WRITE = "These are a user's messages, oldest first. Write one web search query that finds what the last one asks. Reply with the query only."
     /** The same for a report, which is given a question. */

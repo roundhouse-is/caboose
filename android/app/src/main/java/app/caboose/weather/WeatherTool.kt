@@ -152,7 +152,8 @@ object WeatherTool {
         override suspend fun named(words: String): Result<Town?> = Position.towns(env.ctx, words)?.let { Result.success(it.firstOrNull()) } ?: Result.failure(RhException("no lookup"))
         override suspend fun here(): Spot {
             // A call the app made by itself has no place, also when the message names one.
-            if (app.caboose.place.PlaceTools.elsewhere(env)) throw RhException("Position not read: the message names the place. Call weather again with place: that town or area.")
+            // Asked also with the position allowed: a town in the message wins over where the phone is.
+            if (app.caboose.place.PlaceTools.elsewhere(env, always = true)) throw RhException("Position not read: the message names the place. Call weather again with place: that town or area.")
             LocationAccess.ready(env.ctx, env.attended)
             Position.last(env.ctx, false)?.takeIf { it.ageMs <= FRESH_MS }?.let { return it.spot }
             env.progress("Finding your position")

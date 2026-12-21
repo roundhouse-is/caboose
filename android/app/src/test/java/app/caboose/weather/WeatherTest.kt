@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.time.Instant
@@ -59,6 +60,13 @@ class WeatherTest {
     @Test fun aScreenReaderHearsOneSentence() = cases.forEach { c ->
         val seen = Instant.parse(c["seen"]?.jsonPrimitive?.content ?: c.s("now"))
         assertEquals(c.s("name"), c.s("spoken"), WeatherWords.spoken(read(c), seen))
+    }
+
+    @Test fun aTwelveHourPhoneSeesTwelveHourTimes() {
+        val c = cases.first(); val seen = Instant.parse(c.s("now"))
+        val got = WeatherWords.card(read(c), seen, hour24 = false)
+        assertEquals("As of 10:02 AM", got.asOf); assertEquals("11 AM", got.hours.first().time)
+        assertTrue(WeatherWords.spoken(read(c), seen, hour24 = false).contains("as of 10:02 AM."))
     }
 
     @Test fun theCardSurvivesBeingSaved() = cases.forEach { c ->

@@ -18,6 +18,11 @@ object WeatherWords {
     private val dayShort = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
     private val asOfOld = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
     private val saidOld = DateTimeFormatter.ofPattern("EEEE d MMMM, HH:mm", Locale.ENGLISH)
+    /** The phone's 12-hour clock: a time on its own, an hour in the narrow row, and both after a day. */
+    private val hm12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+    private val hour12 = DateTimeFormatter.ofPattern("h a", Locale.ENGLISH)
+    private val asOfOld12 = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH)
+    private val saidOld12 = DateTimeFormatter.ofPattern("EEEE d MMMM, h:mm a", Locale.ENGLISH)
 
     private fun WeatherCard.z(): ZoneId = runCatching { ZoneId.of(zone) }.getOrDefault(ZoneId.systemDefault())
     private fun WeatherCard.local() = Instant.ofEpochMilli(at).atZone(z())
@@ -60,8 +65,9 @@ object WeatherWords {
     private fun kind(sky: String?) = if (Sky.snows(sky)) "Snow" else "Rain"
 
     /** The card as it reads at [seen]: a card of another day says which day. */
-    fun card(c: WeatherCard, seen: Instant): Lines {
+    fun card(c: WeatherCard, seen: Instant, hour24: Boolean = true): Lines {
         val now = c.local(); val u = c.units
+        val hm = if (hour24) hm else hm12; val hour = if (hour24) this.hm else hour12; val asOfOld = if (hour24) asOfOld else asOfOld12
         return Lines(
             head = "Weather · " + c.place.name.ifEmpty { "where you are" },
             asOf = "As of " + if (old(c, seen)) asOfOld.format(now) else hm.format(now),
@@ -73,7 +79,7 @@ object WeatherWords {
             rain = c.today.chance?.let { "$it% chance" } ?: u.rain(c.today.mm),
             wind = "${u.wind(c.now.wind)} ${u.speed}" + c.now.gust?.let { ", gusts ${u.wind(it)}" }.orEmpty(),
             hoursLabel = "Next hours · " + if (c.hours.all { it.chance != null }) "rain chance" else "rain",
-            hours = c.hours.map { h -> HourLine(hm.format(Instant.ofEpochMilli(h.at).atZone(c.z())), "${u.temp(h.temp)}°", c.hourRain(h)) },
+            hours = c.hours.map { h -> HourLine(hour.format(Instant.ofEpochMilli(h.at).atZone(c.z())), "${u.temp(h.temp)}°", c.hourRain(h)) },
             days = c.days.map { d ->
                 DayLine(dayShort.format(LocalDate.parse(d.date)), cap(Sky.words(d.sky).orEmpty()), "${u.temp(d.high)}° / ${u.temp(d.low)}°",
                     kind(d.sky) + " " + (d.chance?.let { "$it%" } ?: u.rain(d.mm)) + " · wind ${u.wind(d.wind)} ${u.speed}")
@@ -84,7 +90,8 @@ object WeatherWords {
     }
 
     /** The card for a screen reader, in one sentence. */
-    fun spoken(c: WeatherCard, seen: Instant): String {
+    fun spoken(c: WeatherCard, seen: Instant, hour24: Boolean = true): String {
+        val hm = if (hour24) hm else hm12; val saidOld = if (hour24) saidOld else saidOld12
         val u = c.units; val n = c.now; val k = kind(n.sky).lowercase()
         return buildString {
             append(if (c.place.name.isNotEmpty()) "Weather for ${c.place.name}" else "Weather where you are")

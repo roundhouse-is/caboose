@@ -61,8 +61,9 @@ private fun skyIcon(code: String?): ImageVector {
  */
 @Composable
 fun WeatherCardView(card: WeatherCard, steps: List<ToolStep> = emptyList(), live: Boolean = false, modifier: Modifier = Modifier) {
-    val l = remember(card) { WeatherWords.card(card, Instant.now()) }
-    val said = remember(card) { WeatherWords.spoken(card, Instant.now()) }
+    val hour24 = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+    val l = remember(card, hour24) { WeatherWords.card(card, Instant.now(), hour24) }
+    val said = remember(card, hour24) { WeatherWords.spoken(card, Instant.now(), hour24) }
     val big = bigText()
     var open by rememberSaveable(card.at) { mutableStateOf(false) }
     var details by rememberSaveable(card.at) { mutableStateOf(false) }
@@ -139,7 +140,7 @@ private fun ColumnScope.Hours(l: WeatherWords.Lines, big: Boolean) {
 private fun ColumnScope.Days(l: WeatherWords.Lines, big: Boolean) {
     if (l.days.isEmpty()) return
     Stencil("Coming days", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-    l.days.forEach { d ->
+    l.days.forEachIndexed { i, d ->
         if (big) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             Text(d.day, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text)
             if (d.sky.isNotEmpty()) Text(d.sky, style = T.body, color = C.text)
@@ -149,7 +150,8 @@ private fun ColumnScope.Days(l: WeatherWords.Lines, big: Boolean) {
             Column(Modifier.weight(1f)) { if (d.sky.isNotEmpty()) Text(d.sky, style = T.body, color = C.text); Text(d.more, style = T.small, color = C.text2) }
             Spacer(Modifier.width(8.dp)); Text(d.temps, style = T.body.copy(fontWeight = FontWeight.Bold), color = C.text)
         }
-        Rule()
+        // The foot draws its own line under the last day.
+        if (i < l.days.lastIndex) Rule()
     }
 }
 

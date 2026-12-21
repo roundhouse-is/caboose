@@ -146,6 +146,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 
 | Variable | Effect |
 |---|---|
+| `CABOOSE_WEATHER_SEED` | With `1`, the weather tool answers with the invented Ostrelde card and asks no one, for the Live card test and its picture |
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
 | `CABOOSE_LOCK`, `CABOOSE_LOCK_PROMPT` | With `on`, `off` or `none`, pretends the iPhone has a screen lock or none for lock screenshots and UI tests; `CABOOSE_LOCK_PROMPT=no` makes the prompt refuse. Debug builds only |
