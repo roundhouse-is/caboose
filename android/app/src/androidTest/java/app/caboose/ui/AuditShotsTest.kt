@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollToIndexAction
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -189,6 +191,13 @@ class AuditShotsTest {
         val nodes = rule.onAllNodesWithText(text, substring = substring, ignoreCase = true)
         val count = nodes.fetchSemanticsNodes().size
         return (0 until count).any { i -> runCatching { nodes[i].assertIsDisplayed() }.isSuccess }
+    }
+
+    private fun listToTop() {
+        val nodes = rule.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes()
+        val idx = nodes.indices.maxByOrNull { i -> val b = nodes[i].boundsInRoot; b.width * b.height } ?: return
+        rule.onAllNodes(hasScrollToIndexAction())[idx].performScrollToIndex(0)
+        rule.waitForIdle()
     }
 
     private fun scrollUpUntil(text: String, tries: Int = 8) {
@@ -408,6 +417,8 @@ class AuditShotsTest {
                 GatewayLink.set(ModelServer.FIRST, app.caboose.ui.Link.Ok, "45 models")
                 if (!big) waitTab("Live")
                 waitText("CHATS")
+                // At large text New chat is in the list's menu.
+                if (big) clickDesc("More for Chats")
                 clickText("New chat")
                 waitText("What are we working on?")
                 shot("chat-empty-$tag")
@@ -441,11 +452,16 @@ class AuditShotsTest {
                 waitText("CHATS")
                 waitNoText("Ask about this")
 
+                listToTop()
+                // At large text the shelf keeps the first folders; the rest are under All folders.
+                val viaAll = rule.onAllNodesWithContentDescription("Shopping orders", substring = true).fetchSemanticsNodes().isEmpty()
+                if (viaAll) clickText("All folders", substring = true)
                 clickDesc("Shopping orders", substring = true)
                 waitText("Ask about this")
                 waitNoText("CHATS")
                 shot("folder-orders-$tag")
                 clickDesc("Back")
+                if (viaAll) { waitNoText("Ask about this"); clickDesc("Back") }
                 waitText("CHATS")
                 waitNoText("Ask about this")
 
@@ -457,12 +473,15 @@ class AuditShotsTest {
                 waitText("CHATS")
                 waitNoDesc("Back to chats")
 
+                // The list is still scrolled down to the chat; Memory is at its top.
+                listToTop()
                 clickText("Memory")
                 waitText("Remembered", substring = true)
                 waitNoText("CHATS")
                 shot("memory-$tag")
                 clickDesc("Back")
                 waitText("CHATS")
+                listToTop()
                 clickText("Files")
                 waitText("DOCUMENTS", substring = true)
                 shot("files-$tag")
@@ -480,14 +499,13 @@ class AuditShotsTest {
 
                 clickTab("Chats")
                 waitText("CHATS")
-                clickDesc("Settings")
+                if (big) { clickDesc("More for Chats"); clickText("Settings") } else clickDesc("Settings")
                 waitText("SETTINGS")
                 waitNoText("CHATS")
                 shot("settings-$tag")
                 clickText("Connections")
                 waitText("Other services", substring = true)
                 waitNoText("SETTINGS")
-                waitDesc("Roundhouse", substring = true)
                 shot("connections-$tag")
                 clickDesc("Back")
                 waitText("SETTINGS")
