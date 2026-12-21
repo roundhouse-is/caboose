@@ -111,6 +111,23 @@ class FolderChatTest {
         assertEquals(600, FolderTail.room(8_192)); assertEquals(1_200, FolderTail.room(16_384)); assertEquals("", FolderTail.None.of(emptyList()))
     }
 
+    @Test fun aQuestionFromTheFolderPageCarriesTheNotesAndTheWorkInTheCardsRoom() {
+        val w = whole(); val said = FolderEntry(id = 99, folderId = 3, kind = "event", words = "Travel by train", quote = "Trains, not planes", source = FolderEntry.SAID, at = 50, fix = FolderEntry.MINE)
+        val noted = FolderWhole(w.folder, w.mails, w.entries + said, c.zone)
+        val work = "Working: A cheaper room, started 09:41"
+        val t = FolderTail(listOf(FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true, work)), active = "f3", exchange = true).of(emptyList())
+        assertTrue(t, t.endsWith("\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is f3.]"))
+        assertTrue(t, "\n$work\nYou said: Travel by train" in t)
+        assertTrue("an old chat keeps its line", "[The user is in a chat about this folder." in FolderTail(listOf(FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true)), active = "f3").of(emptyList()))
+        for (ctx in listOf(8_192, 32_000)) assertTrue(FolderTail.card(noted, FolderTail.Why.Chat, "", ctx, true, work).body.length <= FolderTail.room(ctx))
+        assertEquals("the card changes when the work does", false, FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true, work).body == FolderTail.card(noted, FolderTail.Why.Chat, "", 32_000, true).body)
+        assertEquals("a note that was taken out is not carried", emptyList<String>(), FolderTail.notes(FolderWhole(w.folder, w.mails, w.entries + said.copy(fix = FolderEntry.GONE), c.zone)))
+    }
+
+    @Test fun theFolderToolSaysOnceThatBackgroundIsKeptAndNothingProposed() {
+        assertTrue(FolderTool.def.description.endsWith(FolderTool.BACKGROUND))
+        assertFalse("fixed text names no folder", Regex("\\bf\\d+\\b").containsMatchIn(FolderTool.def.description))
+    }
 
     @Test fun onlyAWholeNameOrNumberPicksAFolderAndACardNeverAttachesIt() {
         val m = FolderMail(id = 1, account = "1", box = "all", uid = 1, sender = "hotel@leipzig.example", senderName = "Hotel", subject = "Leipzig stay", at = 1_000L, text = "Your room in Leipzig is booked.")

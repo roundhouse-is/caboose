@@ -68,7 +68,8 @@ object FolderTool {
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
             "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
-            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
+            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " +
+            BACKGROUND,
         schema, "read", "auto", MailTools.GROUP
     ) { a, env -> run(a, env) }
 
@@ -752,6 +753,8 @@ object FolderTool {
 
     /** Undo on the card [m]: what it noted is out again, and the next turn reads [UNTOLD] in place of what the call said. */
     fun untell(ctx: Context, m: Message) { val id = folder(m.content); FolderDesk.word(ctx, id) { it.untell(id, noted(m.content)) } }
+    /** One fixed sentence, so the front of the prompt stays the same: the person's word that something is only background is followed. */
+    const val BACKGROUND = "When the user says a file or a fact is only background for a folder, such as \"that's just for the trip\", keep it in that folder, a file with add and a fact with note, and propose nothing for it."
     const val UNTOLD = "The user took this back with Undo. It is not in the folder."
 
     private fun words(l: List<FolderEntry>) = l.joinToString("; ") { e -> listOf(MailText.header(e.words), if (e.kind == "step") FolderCheck.date(e.due)?.let { "by " + FolderState.on(it) }.orEmpty() else FolderState.shown(e)).filter { it.isNotBlank() }.joinToString(": ") }
