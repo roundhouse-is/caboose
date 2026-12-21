@@ -77,7 +77,7 @@ Work never grows with use: it is at most about five rows, whatever the folder's 
 | System prompt and tools | Fixed text, the same bytes for every exchange of every folder, so a server that keeps the prefix reads it once | Unchanged |
 | The exchange | The question, the answers, the tool results and the follow-ups of this exchange only. Earlier exchanges are never sent | Usually a few hundred to two thousand tokens |
 | The folder card | At the tail of the newest user message, as before (`FolderTail`), sent again only when it changed | At most 1,200 characters, about 330 tokens by the app's own estimate (characters × 10 / 36); 600 characters on a server whose window is 8,192 tokens or less |
-| The tail line | "The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is f12." | About 40 tokens |
+| The tail line | "The user is asking from the page of this folder. This trip, this folder and here mean it." No id: the `folder` tool takes this folder when a call names none | About 30 tokens |
 
 The card carries two more parts, both inside the same character limit:
 
@@ -118,6 +118,11 @@ When a folder is deleted, its exchanges show in **Chats**, since deleting a fold
 - **What was kept, exactly.** The receipt says what went into the folder in the folder's own words. A new note is one line: "Noted: Train back Mon 11 Jan, 10:42 via Ostrelde". A change shows before and after: "− Arrive Fri 8 Jan, 18:00" struck through in red, and "+ Arrive Fri 8 Jan, 21:30" in green. The − and + marks mean colour is never the only signal. Three or more in one answer fold into "Noted 3 things in the folder", which opens the lines. Each has **Undo**.
 - **New since you looked.** Reopening an exchange that got an answer while the person was away shows a **New** line above it, the same idea as **Since you last looked** on the page.
 - **A closed exchange.** Reopened, it ends with one quiet line: "Closed today, 09:51. A message goes on with it." The box still says "Message". Typing goes on with it, so there is no **Reopen** button.
+- **While it answers.** One quiet line under the bar says "Keeps going if you close this." It is there only while the answer is written and nothing waits for an OK, since closing then stops nothing: the row stands under **Working**.
+- **The answer and the steps.** The answer is what the model writes last. What it writes before a call ("I will now search your mail") is the model at work: it goes into the step list as a quiet line under the step it led to, and the answer does not show it. The model still sees those words in its own turn. Chats show it the same way, since they share the answer and the step list.
+- **Steps in plain words.** A step shows only the values the call gave, as "search: ticket". An empty value, an empty list and a switch left off are left out.
+- **Names, not ids.** Folder and mail ids are for the model. On the screen a folder is its name and a mail is its subject, also when the model wrote the id; an id in brackets after a name is dropped.
+- **The folder is known.** A question asked from a folder is bound to it in code: the `folder` tool takes that folder when a call names none, or a name that fits no folder. The tool's fixed text says so once, and the tail line gives no id.
 - **Reopening.** A tap on a row opens its sheet with the whole exchange. A new message continues that exchange: the same messages, replayed byte for byte, plus the current folder card at the tail. Exchanges are short by design, so no summary seed is needed; if one ever outgrows its room, the usual compaction applies to that exchange alone. To start something new, the person closes the sheet and types in the box on the page.
 
 ## Jobs, labels and Live

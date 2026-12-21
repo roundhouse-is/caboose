@@ -192,7 +192,7 @@ In a chat about a trip, "Add the summit email to this trip please, along with th
 
 Rejected: one action `edit` with many fields (small models mix fields up), and taking a time or an address from the call (a model's guess would become the person's word). An `entry` that is not an id is matched to the folder's entries by its words; two matches give the model both to ask about.
 
-**Which folder.** In a chat begun from a folder, or once the folder's card was sent, the tail of the newest message says "The user is in a chat about this folder. This trip, this folder and here mean it. Its id is f12." The tail is volatile, so the front of the prompt stays the same. Elsewhere `name` picks it as now, and two that fit are asked about.
+**Which folder.** In a chat begun from a folder, or once the folder's card was sent, the tail of the newest message says "The user is in a chat about this folder. This trip, this folder and here mean it." The folder tool uses that folder when `name` is left out, so the model needs no id for it. The tail is volatile, so the front of the prompt stays the same. Elsewhere `name` picks it as now, and two that fit are asked about.
 
 **The folder, not the calendar.** The fixed texts change once:
 

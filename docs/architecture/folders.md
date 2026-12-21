@@ -70,7 +70,7 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 - Codes are blanked before it is sent, so the message has the same bytes when it is replayed.
 - It is sent again only when the last card of the folder that the model still sees is another one. The time of the last search alone is no change.
 - A folder that is named or that the chat is about is looked at first when that is due, for eight seconds at most, or three in Live.
-- When a chat is opened for a folder (`about`), `FolderTail` appends one fixed tail line naming the folder (`The user is in a chat about this folder. This trip, this folder and here mean it. Its id is fN.`) to the newest user message only so the system prompt prefix stays byte-stable across turns.
+- When a chat is opened for a folder (`about`), `FolderTail` appends one fixed tail line naming the folder (`The user is in a chat about this folder. This trip, this folder and here mean it.`) to the newest user message only so the system prompt prefix stays byte-stable across turns. The line gives no id: the `folder` tool takes the folder of the chat when the call names none, or a name that fits no folder, so the model never has to name it.
 - A temporary chat, a scheduled run and a chat with the tool switched off never get one.
 
 ### In Live
