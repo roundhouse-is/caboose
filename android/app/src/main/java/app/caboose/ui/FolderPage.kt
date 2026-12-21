@@ -179,7 +179,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val activity = androidx.activity.compose.LocalActivity.current
     DisposableEffect(id) { onDispose { if (activity?.isChangingConfigurations != true) exchange?.closeExchange() } }
     // A link to a question of the folder, "ask:<chat>", opens its sheet once, and "all" opens Show all.
-    var linked by rememberSaveable(id) { mutableStateOf(false) }
+    var linked by rememberSaveable(id, at) { mutableStateOf(false) }
     LaunchedEffect(at, read?.createdAt) {
         if (linked || read == null || read!!.createdAt < 0) return@LaunchedEffect
         linked = true

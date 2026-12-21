@@ -96,7 +96,7 @@ An exchange ends when:
 - the person leaves the folder page (back, another tab, another folder). Opening a mail or a paper from the sheet or the page is not leaving;
 - the sheet stays open for 30 minutes with nothing new from the person. The next message then starts a new exchange.
 
-An answer still being written keeps going after the sheet closes. Its row stands under **Working** until it is done, then moves to **Recent** with a dot.
+An answer still being written keeps going after the sheet closes. Its row stands under **Working** until it is done, then moves to **Recent** with a dot. Its notice opens the exchange in its folder's sheet; once the folder is deleted, it opens as a chat.
 
 A finished exchange folds into:
 

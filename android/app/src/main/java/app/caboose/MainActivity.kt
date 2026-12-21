@@ -44,6 +44,7 @@ import app.caboose.browser.BrowserPrivateBuild
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import app.caboose.documents.DocWrite
+import app.caboose.folders.Exchanges
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.HealthWords
 import app.caboose.shop.ShopBuild
@@ -85,7 +86,9 @@ import app.caboose.surfaces.Place
 import app.caboose.widget.WidgetSync
 import app.caboose.work.Notif
 import app.caboose.work.Scheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -421,7 +424,10 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(Unit) {
                         Links.wanted.filterNotNull().collect { p ->
-                            when (p) { is Place.Chat -> { chat.openSaved(p.id); noticeChat(); Links.wanted.value = null }; is Place.Mail -> goConnectionsRoute()
+                            when (p) { is Place.Chat -> { Links.wanted.value = null
+                                // A question asked from a folder page opens in that page's sheet, as long as the folder is there.
+                                val sheet = withContext(Dispatchers.IO) { AppDb.get(this@MainActivity).dao().conversation(p.id)?.folder?.takeIf { it > 0 }?.let { f -> Exchanges.opens(p.id, f, FolderDesk.dao(this@MainActivity).one(f)?.state) } }
+                                if (sheet != null) ChatNav.openFolder(nav, sheet.first, sheet.second) else { chat.openSaved(p.id); noticeChat() } }; is Place.Mail -> goConnectionsRoute()
                                 is Place.Connections -> goConnectionsRoute()
                                 is Place.Skill -> { Links.wanted.value = null; goChat(); if (chat.startWith(p.id, p.name)) nav.navigate("skills") { launchSingleTop = true } }
                                 is Place.Folder -> { Links.wanted.value = null; ChatNav.openFolder(nav, p.id, p.at) }

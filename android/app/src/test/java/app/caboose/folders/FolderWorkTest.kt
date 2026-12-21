@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -80,5 +81,14 @@ class FolderWorkTest {
         for (el in doc.getValue("newLine").jsonArray) el.jsonObject.let { c ->
             assertEquals(c.toString(), c["expect"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.int, Exchanges.newAt(list(c, "roles").map { it == "assistant" }, c.getValue("seen").jsonPrimitive.int))
         }
+    }
+
+    /** A notice of a question opens it in its folder's sheet while the folder is there, and as a chat once it is gone. */
+    @Test fun aNoticeOpensAQuestionInItsFolder() {
+        assertEquals(3L to "ask:c1", Exchanges.opens("c1", 3, Folder.KEPT))
+        assertEquals(3L to "ask:c1", Exchanges.opens("c1", 3, Folder.CLOSED))
+        assertNull("a deleted folder", Exchanges.opens("c1", 3, Folder.REMOVED))
+        assertNull("a folder that is no longer there", Exchanges.opens("c1", 3, null))
+        assertNull("a chat of Chats", Exchanges.opens("c1", 0, Folder.KEPT))
     }
 }

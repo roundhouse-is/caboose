@@ -93,4 +93,8 @@ object Exchanges {
 
     /** Where the New line stands: above the first answer after the [seen] items that the person had seen. Null when nothing is new. */
     fun newAt(answers: List<Boolean>, seen: Int): Int? = answers.withIndex().firstOrNull { it.index >= seen && it.value }?.index
+
+    /** Where a notice of question [chat] goes: the page of its [folder] with the sheet open, or null to open it as a chat. [state] is the folder's, null when it is gone. */
+    fun opens(chat: String, folder: Long, state: String?): Pair<Long, String>? =
+        if (folder > 0 && state != null && state != Folder.REMOVED) folder to "ask:$chat" else null
 }
