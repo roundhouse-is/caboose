@@ -156,22 +156,22 @@ nonisolated struct CalendarRead {
 
     // MARK: EventKit
 
-    static var allowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+    static var allowed: Bool { CalendarAccess().allowed }
     /// Asks when iOS has not asked yet, after our own plain dialog first.
-    @concurrent static func ask() async -> Bool {
-        if allowed { return true }
-        if PermissionTiming.ownLineFirst(allowed: allowed), EKEventStore.authorizationStatus(for: .event) == .notDetermined {
-            let ok = await CalendarConsent.shared.confirm()
+    @concurrent static func ask(_ access: CalendarAccess = CalendarAccess()) async -> Bool {
+        if access.allowed { return true }
+        if PermissionTiming.ownLineFirst(allowed: access.allowed), access.status() == .notDetermined {
+            let ok = await access.consent()
             guard ok else { return false }
         }
-        return (try? await EKEventStore().requestFullAccessToEvents()) ?? false
+        return await access.request()
     }
 
     private struct PhoneRead: Sendable { let events: [Occurrence]; let any: Bool; let used: Bool }
 
     /// `off` holds the calendars the user switched off for Caboose. [desk] adds calendars through a mail account and Proton links.
     /// `askUser` is false inside a part of a job, which never asks: without permission it says so.
-    @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil, askUser: Bool = true) async throws -> String {
+    @concurrent static func run(_ from: String, _ to: String, _ words: String, off: Set<String>, desk: CalendarDesk? = nil, askUser: Bool = true, access: CalendarAccess = CalendarAccess()) async throws -> String {
         let read = CalendarRead()
         // Before the question, so that a bad call does not bring it up.
         let w = try read.window(from, to, searching: !words.isEmpty)
@@ -183,14 +183,14 @@ nonisolated struct CalendarRead {
                  any: desk.entries.count + desk.protonEntries.count > 0)
             }
         }
-        if !allowed && !remote.active {
-            guard askUser, await ask() else { throw ToolFault(missing, settings: true) }
+        if !access.allowed && !remote.active {
+            guard askUser, await ask(access) else { throw ToolFault(missing, settings: true) }
         }
         var all: [Occurrence] = []
         var missed: [String] = []
         var readAny = false
         var phoneAny = false
-        if allowed {
+        if access.allowed {
             let phone = try await bounded {
                 let store = EKEventStore(), cals = store.calendars(for: .event)
                 guard !cals.isEmpty else { return PhoneRead(events: [], any: false, used: false) }
@@ -208,7 +208,7 @@ nonisolated struct CalendarRead {
             if rem.missed.count < remote.total { readAny = true }
         }
         if !readAny {
-            if allowed && !phoneAny && !remote.any {
+            if access.allowed && !phoneAny && !remote.any {
                 throw ToolFault("There is no calendar to read: this iPhone has none.")
             }
             throw ToolFault("Not read. Every calendar is switched off for Caboose. Choose some in Settings of Caboose, under Tools, Calendars.")
@@ -283,6 +283,16 @@ nonisolated struct CalendarRead {
     }
 }
 
+
+/// Whether iOS lets Caboose read the calendar, and the questions that ask for it. A test puts its own here.
+nonisolated struct CalendarAccess: Sendable {
+    var status: @Sendable () -> EKAuthorizationStatus = { EKEventStore.authorizationStatus(for: .event) }
+    /// Our plain reason, before the question of iOS.
+    var consent: @Sendable () async -> Bool = { await CalendarConsent.shared.confirm() }
+    /// The question of iOS. False when the person said no, or iOS no longer asks.
+    var request: @Sendable () async -> Bool = { (try? await EKEventStore().requestFullAccessToEvents()) ?? false }
+    var allowed: Bool { status() == .fullAccess }
+}
 
 /// Our reason before the system question about the calendar. It is drawn over the whole app, whichever screen asked.
 @Observable @MainActor final class CalendarConsent {

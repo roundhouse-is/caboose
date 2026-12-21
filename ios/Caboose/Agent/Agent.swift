@@ -200,8 +200,8 @@ struct Agent {
                     continue
                 }
                 if !said.any && steps.isEmpty { throw ServerError(kind: .refused, message: Self.empty(finish)) }
-                // A picture, a card or a document answers on its own. Other steps with no words after them still need some.
-                answered = !text.isEmpty || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
+                // A picture, a card or a document answers on its own. Other steps with no words after them still need some: blanks are no words.
+                answered = !text.isBlank || steps.allSatisfy { ["image_generate", Cards.name, DocWrite.name].contains($0.tool) && $0.state == .done }
                 if !thought.isEmpty { emit(.thought(thought)) }
                 break
             }
@@ -289,7 +289,7 @@ struct Agent {
             if e.code == 400, !spec.isEmpty { return try await close(messages, [], steps, &said, emit) }
             say(Self.fallback(steps, e.message), &said, emit); return (nil, nil)
         }
-        if text.isEmpty { say(Self.fallback(steps, ""), &said, emit) }
+        if text.isBlank { say(Self.fallback(steps, ""), &said, emit) }
         return (finish, model)
     }
 

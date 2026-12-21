@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import Testing
 @testable import Caboose
@@ -23,6 +24,34 @@ private nonisolated final class Rule: ChatBackend, @unchecked Sendable {
             }
             c.yield(.done(finish: "stop", model: nil)); c.finish()
         }
+    }
+}
+
+/// A stand-in that gives each request the next of its answers.
+private nonisolated final class Script: ChatBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent: [ChatRequest] = []
+    private let answers: [[ChatEvent]]
+    init(_ answers: [[ChatEvent]]) { self.answers = answers }
+    var requests: [ChatRequest] { lock.withLock { sent } }
+
+    func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+        let n = lock.withLock { sent.append(r); return sent.count - 1 }
+        return AsyncThrowingStream { c in
+            guard n < answers.count else { c.finish(throwing: ServerError(kind: .refused, code: 500, message: "The test has no answer for request \(n).")); return }
+            answers[n].forEach { c.yield($0) }
+            c.finish()
+        }
+    }
+}
+
+/// What iOS says about the calendar: not asked yet, and no once the person answers its question.
+private nonisolated final class Refusing: @unchecked Sendable {
+    private let lock = NSLock()
+    private var now = EKAuthorizationStatus.notDetermined, questions = 0
+    var asked: Int { lock.withLock { questions } }
+    var access: CalendarAccess {
+        CalendarAccess(status: { self.lock.withLock { self.now } }, consent: { true }, request: { self.lock.withLock { self.questions += 1; self.now = .denied }; return false })
     }
 }
 
@@ -57,6 +86,51 @@ struct AgentLoopTests {
         let front = Prompt.replay([Turn(role: .user, text: "What is it?", kept: kept), Turn(role: .assistant, text: "It is A."), Turn(role: .user, text: "Sure?")]) { _ in nil }
         _ = try await turn(a, front)
         #expect(s.requests.count == 4 && s.requests.allSatisfy { !$0.tools.isEmpty })
+    }
+
+    /// iOS asks for the calendar in the middle of a turn and the person says no: the call fails like any other, and the model answers from
+    /// what the search before it found.
+    @Test func aCalendarRefusedMidTurnStillGetsAnAnswer() async throws {
+        let search = Tool(name: "mail_find", label: "Search mail", icon: "envelope", description: "Finds mail.", usual: .auto, parameters: []) { _, _ in "Mira: dinner on Friday at 19:00 at Linden Hall." }
+        let calendar = try #require(Tools.named(CalendarRead.name))
+        let s = Script([
+            [.calls([ToolCall(id: "c1", name: "mail_find", arguments: "{}")]), .done(finish: "tool_calls", model: nil)],
+            [.calls([ToolCall(id: "c2", name: CalendarRead.name, arguments: #"{"from":"friday"}"#)]), .done(finish: "tool_calls", model: nil)],
+            [.text("Dinner with Mira is on Friday at 19:00 at Linden Hall."), .done(finish: "stop", model: nil)],
+        ])
+        let phone = Refusing()
+        let a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [search, calendar],
+                      context: { _ in var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }); c.calendarAccess = phone.access; return c },
+                      level: { $0.usual }, autoMode: { false }, ask: { _ in .once })
+        var text = "", steps: [Step] = [], finished = false
+        try await a.run([Prompt.message(.user, "When is dinner with Mira?")]) { e in
+            switch e {
+            case .text(let t): text += t
+            case .steps(let l): steps = l
+            case .finished: finished = true
+            default: break
+            }
+        }
+        #expect(phone.asked == 1)
+        #expect(steps.map(\.state) == [.done, .failed] && steps.last?.settings == true)
+        #expect(s.requests.count == 3 && s.requests[2].messages.last?["content"]?.text?.contains("Calendar not read") == true)
+        #expect(text == "Dinner with Mira is on Friday at 19:00 at Linden Hall." && finished)
+    }
+
+    /// After a failed step the model ends its turn with blanks only: the app asks once more for an answer, and the person gets words.
+    @Test func blanksAfterAFailedStepAreNoAnswer() async throws {
+        let broken = Tool(name: "look", label: "Look", icon: "eye", description: "Looks it up.", usual: .auto, parameters: []) { _, _ in throw ToolFault("Calendar access is off.") }
+        let s = Script([
+            [.calls([ToolCall(id: "c1", name: "look", arguments: "{}")]), .done(finish: "tool_calls", model: nil)],
+            [.text("\n\n"), .done(finish: "stop", model: nil)],
+            [.text("The rental was with Northwind Cars."), .done(finish: "stop", model: nil)],
+        ])
+        let a = Agent(backend: s, model: "m", session: "s", budget: .of(window: 131_072), tools: [broken],
+                      context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) }, level: { $0.usual }, autoMode: { false }, ask: { _ in .once })
+        var text = ""
+        try await a.run([Prompt.message(.user, "Which rental agency?")]) { e in if case .text(let t) = e { text += t } }
+        #expect(s.requests.count == 3 && s.requests[2].toolChoice == "none")
+        #expect(text.trimmingCharacters(in: .whitespacesAndNewlines) == "The rental was with Northwind Cars.")
     }
 
     @Test func aModelThatAnswersOnlyWithoutToolsIsRecorded() async throws {
