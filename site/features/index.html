@@ -128,6 +128,7 @@
           <details><summary>Details<span class="vh">: Talk instead of typing</span></summary>
             <p><b>Leaves your phone.</b> The sound goes to the server that writes it down. Your phone can listen instead, after a download of 672 MB. Then only the words go to your server.</p>
             <p><b>Listening on the phone.</b> It knows 25 languages of Europe and needs 6 GB of memory.</p>
+            <p><b>Live voice.</b> When your server lists models that talk in real time, pick one under Settings, <b>Models</b>, <b>Live voice</b>, or leave it to Caboose.</p>
             <p><b>Screen off.</b> Live goes on until you end it.</p>
             <p class="on-i"><b>On iPhone.</b> It ends by itself after five minutes without a word while Caboose is not on the screen.</p>
             <p><b>Limit.</b> It waits until you stop speaking, then answers. It is not a phone call where both talk at once.</p>
@@ -324,20 +325,22 @@
         </li>
         <li class="feat a i">
           <h3>Your shopping</h3>
-          <p>Keep orders from mail and receipts beside the product pages you watch. Track parcels, catch the last day to return, and get at most one deal notice a day.</p>
+          <p>Keep orders from mail and receipts beside the product pages you watch. Track parcels, catch the last day to return, keep gift lists, and get at most one deal notice a day.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li></ul>
           <details><summary>Details<span class="vh">: Your shopping</span></summary>
             <p><b>Checks.</b> Warns on marketplace listings with payment-link or new-seller flags. Tracks price drops against your mark, its own daily record and the shop's stated 30-day lowest.</p>
-            <p><b>Leaves your phone.</b> Watched pages are fetched straight from your phone once a day, and visible page text goes to your server when structured price data is incomplete. Order mails go to your server when a mailbox is connected.</p>
+            <p><b>Gifts.</b> Pick the calendars that hold birthdays, and two weeks ahead <b>Your turn</b> offers <b>Gift ideas</b>; Christmas comes from 1 December. Lists by hand work without a calendar.</p>
+            <p><b>Leaves your phone.</b> Watched pages are fetched straight from your phone once a day, and visible page text goes to your server when structured price data is incomplete. Order mails go to your server when a mailbox is connected. <b>Gift ideas</b> sends the occasion and its gift list to your server.</p>
             <p><b>Limit.</b> Caboose never buys, bids or fills a basket. Sites that ask apps not to read them are skipped.</p>
           </details>
         </li>
         <li class="feat a i">
           <h3>Your health</h3>
-          <p>Keep medicines, diagnoses, letters and doctors in one folder locked behind your phone's screen lock. See the day to order a refill, search for a doctor, and ask Caboose to explain a report.</p>
+          <p>Keep medicines, diagnoses, letters and doctors in one folder locked behind your phone's screen lock. See the day to order a refill, find a doctor and book, and ask Caboose to explain a report.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li></ul>
           <details><summary>Details<span class="vh">: Your health</span></summary>
             <p><b>People and finding a doctor.</b> Keep doctors, roles and referrals under <b>People</b>. <b>Find a doctor</b> searches the web for a specialty, town and language, checks clinic pages politely and leaves one card per doctor to keep.</p>
+            <p><b>Booking.</b> <b>Book</b> on a doctor's card calls, opens the practice's booking page, or drafts a mail that asks before it goes out. In Germany, with public insurance and a referral code, tap <b>Copy code</b>, then <b>Book through 116117</b> to open that service. <b>I booked</b> saves the appointment.</p>
             <p><b>Privacy.</b> Stays locked with your screen lock after 5 minutes away, including chats that explain its reports. Your insurance stays on your phone and is not put in web searches.</p>
             <p><b>Leaves your phone.</b> Words from papers you add and text of clinic pages go to your server. Town and clinic addresses go to your phone's address service.</p>
             <p><b>Limit.</b> Not medical advice. Always check doses and urgency with your doctor or pharmacist.</p>
@@ -379,7 +382,8 @@
           <p>Say “Keep track of my Lisbon trip.” Flights, trains and hotels from your mail stand in order, with what comes next on top and any gap under <b>Not booked yet</b>.</p>
           <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Needs tools and a mailbox</li></ul>
           <details><summary>Details<span class="vh">: See a trip day by day</span></summary>
-            <p><b>On the way.</b> The page and its tickets open without a connection. In <b>Expenses</b>, tap <b>Pick</b> to check receipt mails from trip days before ticking which ones to add, sorted oldest first with a live total.</p>
+            <p><b>On the way.</b> The page and its tickets open without a connection. In <b>Expenses</b>, tap <b>Pick</b> to check receipt mails from trip days before ticking which ones to add, sorted oldest first with a live total. Your server's decision model picks them; without one, none is offered.</p>
+            <p><b>What your ticket allows.</b> Bags, changes and refunds, read from the booking papers. Tap a line for the quote it came from, open <b>All terms</b>, or <b>Ask about this</b>.</p>
             <p><b>Limit.</b> There is no live flight data, so check the board. It needs at least two bookings in your mail.</p>
             <p><b>Reminders.</b> The evening before a flight, a train or a stay. You also hear when a mail moves or cancels a booking.</p>
           </details>
@@ -405,6 +409,16 @@
             <p class="on-a"><b>On Android.</b> Scanning uses Google's scanner unless you turn it off under Settings, <b>More</b>, <b>Scanning</b>.</p>
             <p><b>In your Google Drive, on Android.</b> If your backups go there, the papers and mails can too, as files you can open on a computer. They are not locked like a backup. It is off until you say yes.</p>
             <p><b>Limit.</b> 25 MB for a file and 500 MB for a folder.</p>
+          </details>
+        </li>
+        <li class="feat a i">
+          <h3>Move and tidy up</h3>
+          <p>Move a mail, paper or entry to another folder, put two folders together, or tap <b>Tidy up this folder</b> for a list of changes to tick.</p>
+          <ul class="marks"><li>Android</li><li>iPhone</li><li class="needs">Tidy up needs a decision model</li></ul>
+          <details><summary>Details<span class="vh">: Move and tidy up</span></summary>
+            <p><b>Your OK.</b> Tidy up changes nothing until you tap <b>Make changes</b>, also in auto mode or from a chat. Every move has <b>Undo</b>.</p>
+            <p><b>Leaves your phone.</b> Moving by hand needs no server. Tidy up sends the sender, subject and first lines of folder mails to your server's decision model.</p>
+            <p><b>Limit.</b> Your shopping is left out, and a paper in Your health stays behind its lock.</p>
           </details>
         </li>
         <li class="feat a i">
@@ -446,6 +460,7 @@
           <details><summary>Details<span class="vh">: Read a page for you</span></summary>
             <p><b>Leaves your phone.</b> Your phone opens the page, so that website sees a visit. The text goes to your server. If a public page turns the phone away or has no words, its address goes to the free page readers of the search chain (Parallel, Firecrawl or Exa). Private addresses never leave.</p>
             <p><b>Limit.</b> A page behind a sign-in stays closed here. Caboose can open it in its browser.</p>
+            <p><b>When a page fails.</b> If the answer found what it needed elsewhere, the miss stays quiet in the steps, with <b>Open in browser</b> and <b>Copy link</b>.</p>
           </details>
         </li>
         <li class="feat a i">
@@ -974,6 +989,7 @@
         <div><dt>That hears</dt><dd>Live, and dictation on Android. Without it, the phone can listen after a download, if it has 6 GB of memory.</dd></div>
         <div><dt>That speaks</dt><dd>Answers read aloud, Live, and audio clips. Without it, the phone speaks with its own voice, but makes no clips.</dd></div>
         <div><dt>That compares meanings</dt><dd>A search that finds other words and other languages. Without it, search finds the words you type.</dd></div>
+        <div><dt>A decision model</dt><dd>Quick yes or no calls, such as whether a mail is a trip receipt. Without it, Tidy up is hidden and no receipts are offered.</dd></div>
       </dl>
       <p>One server can have all of it, or you give a job to another server. Some servers do not say what their models can do. Then you choose a model, or the first try tells.</p>
       <p class="more"><a href="/#need">Choose a server</a></p>
