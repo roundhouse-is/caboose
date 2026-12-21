@@ -104,9 +104,21 @@ The line at the bottom says "Moved to Car service" with **Undo** and **Open**. *
 
 ## Tidy up this folder
 
-**Tidy up this folder**, in a folder's menu, reads the folder against all open folders again. Rules run first, for what a number or a conversation already tells, and the decision model is asked for the rest. A row is proposed only when the answer is sure. The list shows every change ticked, grouped by folder, with a verb on top (**Move**, **Take out**, **Put together**, **Split** or **Close**), where it goes and one line why. Tapping a row opens the mail or the folder to look.
+**Tidy up this folder**, in a folder's menu, reads the folder against all open folders again. Rules run first, for what a number or a conversation already tells, and the decision model is asked for the rest. A row is proposed only when the answer is sure. The list is grouped by folder. Each row names the mail or folder, where it would go and one line why, and under it two answers: keep it as it is, or the suggested change. The change is chosen first.
 
-**Make N changes** applies the ticked rows as one change with **Undo**, which puts everything back. **Not now** keeps the list for the day. A row whose folder changed since the list was read is left, and the line says how many were left. An unticked row is remembered: a move or take-out decides that mail in this folder, a put-together pair is kept apart, a split is kept whole until a new number comes, and Close waits for the next mail or step.
+| Suggestion | Keep answer | Change answer |
+|---|---|---|
+| Move a mail to another folder | **Keep here** | **Move** |
+| Take a mail out of all folders | **Keep in this folder** | **Take out** |
+| Put two folders together | **Keep apart** | **Put together** |
+| Split a folder | **Keep whole** | **Split** |
+| Close a folder | **Keep open** | **Close** |
+
+Tapping the words of a row opens the mail or the folder to look.
+
+The main button always acts. **Make 2 changes** makes the chosen changes, **Make 1, keep 1** makes one and keeps the other, and **Keep as it is** keeps every row and closes the list. Changes are one step with **Undo**, which puts everything back, keeps included. **Not now** keeps the list for the day and decides nothing. A row whose folder changed since the list was read is left, and the line says how many were left.
+
+A kept row is remembered for that folder and mail, also across a backup and restore, and is never suggested again: a kept mail is decided by you as belonging in this folder, a put-together pair is kept apart, a split is kept whole until a new number comes, and Close waits for the next mail or step. Your server's check also sees the mails you kept in or took out of a folder, with the folder's known senders, so it learns what belongs there.
 
 Tidy up is hidden when your server lists no decision model. When the model list has not loaded yet it is shown. Without a server, existing manual moves still work. A lock on Your health keeps its papers behind it.
 

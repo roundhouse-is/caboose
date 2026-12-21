@@ -41,15 +41,15 @@ tags: [design, folder, mail, ux, accessibility]
 flowchart LR
     A[Folder menu or All folders: Tidy up] --> B[Caboose reads again: rules, then the decision model]
     B --> C[One list: moves, put together, split, close, each with a reason]
-    C -->|Make the ticked changes| D[Changes made, one Undo]
-    C -->|untick a row| E[Remembered: not proposed again]
+    C -->|Make the chosen changes| D[Changes made, one Undo]
+    C -->|Keep on a row| E[Remembered: not proposed again]
     D --> F[Folders learn: moved threads stay out, senders follow their mails]
 ```
 
 1. The person asks: **Tidy up this folder** in a folder's menu, **Tidy up all folders** on the Folders page, or "tidy up my folders" in a chat.
 2. Caboose reads again: the rules first, then the server's decision model for what the rules cannot say.
-3. One list, every change ticked, each with one line why. Unticking keeps it as it is.
-4. **Make 4 changes**. One line with **Undo**. Nothing changed before this tap.
+3. One list, each row with one line why and two answers: keep it as it is, or the change, which is chosen first.
+4. **Make 4 changes**, or **Make 3, keep 1**, or **Keep as it is**. One line with **Undo**. Nothing changed before this tap.
 
 ## 1. Moving by hand
 
@@ -125,7 +125,7 @@ The questions are fixed texts beside `FolderRead.SAME` and `OWNER`, each startin
 
 | Name | Question | State |
 |---|---|---|
-| BELONGS | "Is this mail about the matter of this folder?" | Folder name, its two sentences, numbers; mail subject, sender, first 600 characters |
+| BELONGS | "Is this mail about the matter of this folder? The mails in decided are ones the person kept in this folder (belongs true) or took out of it (belongs false)." | Folder name, its two sentences, numbers, known senders; mail subject, sender, whether the sender is known, first 600 characters; last, `decided`: up to 6 mails the person kept in and 6 taken out, newest first |
 | SAME_MATTER | "Are these two about the same matter, so that one page should hold both?" | Name, two sentences and numbers of each, or the subjects of each group |
 | RECEIPT | "Is this a receipt for something paid on this trip, at its places and on its days?" | The trip's places and days; the receipt's merchant, place, day, amount |
 
@@ -138,9 +138,9 @@ One page, **Tidy up**. While it reads: "Reading 4 of 12 folders" with a bar; it 
 | Part | What |
 |---|---|
 | Top | "6 changes. Nothing changes until you say so." |
-| Rows, grouped by folder | One per proposal, ticked. A verb on top (**Move**, **Take out**, **Put together**, **Split**, **Close**), the item and where it goes, then the reason in one line |
-| A row tapped | Opens the mail or the folder to look; back returns to the list |
-| Foot | **Make 6 changes**, the count following the ticks. **Not now** keeps the list for the day |
+| Rows, grouped by folder | One per proposal: the item and where it goes, the reason in one line, then two answers as chips, keep on the left and the change on the right, the change chosen first. They wrap under each other at the largest text |
+| A row's words tapped | Opens the mail or the folder to look; back returns to the list |
+| Foot | The main button always acts: **Make 6 changes**, **Make 5, keep 1**, or **Keep as it is** when every row is kept, which records the keeps and closes the list. **Not now** keeps the list for the day and decides nothing |
 | Nothing found | "Your folders look right. Nothing to change." |
 
 Reasons are written by the app from the fact that decided, never by the model:
@@ -158,14 +158,18 @@ Reasons are written by the app from the fact that decided, never by the model:
 
 After **Make 6 changes**: the line "6 changes made" with **Undo**, which takes back all of them. A row whose folder changed since it was read (a new mail came) is skipped and the line says so: "5 changes made. 1 was left: its folder changed."
 
-An unticked row is remembered, so the next Tidy up does not ask again:
+Each row has both answers, and the main button always records them, because a wrong suggestion needs an answer that holds: the owner, 21 December 2026, found a take-out he could only leave with **Not now**, so it would come back.
 
-| Unticked | Kept as |
+A kept row is remembered, so the next Tidy up does not ask again. It is stored where the folder already keeps the person's word, so a backup and restore carry it and no second store is needed:
+
+| Answer | Kept as |
 |---|---|
-| Move or take out | The mail is decided by the person, in this folder (`byPerson`) |
-| Put together | The pair is kept apart (`FolderTold.apart`) |
-| Split | The folder is kept whole until a new number comes |
-| Close | Not proposed until the next mail or step |
+| **Keep here**, **Keep in this folder** | The mail is decided by the person, in this folder (`byPerson`) |
+| **Keep apart** | The pair is kept apart (`FolderTold.apart`) |
+| **Keep whole** | The folder is kept whole until a new number comes |
+| **Keep open** | Not proposed until the next mail or step |
+
+The mails the person kept in or took out also go to BELONGS as `decided`, after the folder and the mail, so the check learns from them without a word list. They change only when the person decides, and the decision model's request is a single state, so nothing volatile enters a chat's prompt prefix.
 
 ### With no server, or no decision model
 
@@ -225,7 +229,8 @@ A model never makes the changes of a tidy itself: only **Make changes** does.
 | Folders page | **Tidy up all folders**, value "Looks again at every open folder" |
 | Reading | "Reading {n} of {m} folders" |
 | List top | "{n} changes. Nothing changes until you say so." |
-| List foot | **Make {n} changes**, **Not now** |
+| Row answers | **Keep here** or **Move**; **Keep in this folder** or **Take out**; **Keep apart** or **Put together**; **Keep whole** or **Split**; **Keep open** or **Close** |
+| List foot | **Make {n} changes**, **Make {n}, keep {k}**, **Keep as it is**; **Not now** |
 | Nothing | "Your folders look right. Nothing to change." |
 | Done | "{n} changes made" with **Undo** |
 | Moved | "Moved to {folder}" with **Undo** and **Open** |
@@ -248,9 +253,9 @@ A model never makes the changes of a tidy itself: only **Make changes** does.
 
 ## Screen reader and largest text
 
-Each proposal row reads as one group: "Move. Taxi receipt, 2 November. From Trip to Lyon to no folder. Dated 2 November, the trip was 12 to 16 December. Ticked. Checkbox." The list's groups are headings. **Make 6 changes** says its count. In pick mode each row says "picked" or "not picked".
+Each proposal row reads as one group: "Taxi receipt, 2 November. Out of all folders. Dated 2 November, the trip was 12 to 16 December. Keep in this folder. Take out, selected." The list's groups are headings. The main button says its counts in full: "Make 1 change, keep 1 as it is". In pick mode each row says "picked" or "not picked".
 
-At the largest text (Android font scale 2, iPhone AX5) the reason wraps under the item, the tick stays on the left at its size, and the foot's two buttons stand one under the other on a solid surface, never over the list. The sheet of folders scrolls; no name is cut. Amber text of reason lines uses `C.amberText` and `Ink.amberText`, light and dark, as measured by `ContrastTest` and `InkTests`.
+At the largest text (Android font scale 2, iPhone AX5) the reason wraps under the item, the two answers wrap one under the other, keep first, and the foot's two buttons stand one under the other on a solid surface, never over the list. The sheet of folders scrolls; no name is cut. Amber text of reason lines uses `C.amberText` and `Ink.amberText`, light and dark, as measured by `ContrastTest` and `InkTests`.
 
 ## Build
 

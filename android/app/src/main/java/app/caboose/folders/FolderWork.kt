@@ -44,6 +44,8 @@ class TidyReceipt(
     val made: Int,
     val skipped: Int,
     val summary: String = "",
+    /** Rows the person kept as they are. */
+    val kept: Int = 0,
 )
 
 /** What a move changed on both sides, enough to put either back exactly. */
@@ -2005,7 +2007,7 @@ class FolderWork(
         return out
     }
 
-    /** Makes the ticked proposals, and learns from the unticked ones. */
+    /** Makes the ticked proposals, and keeps the rest as the person said, so they are not proposed again. */
     suspend fun tidyMake(proposals: List<TidyProposal>, ticked: Set<String>): TidyReceipt {
         val oldFolders = dao.allOnce(); val oldMails = dao.allMails(); val oldEntries = dao.allEntries(); val oldFiles = dao.allFiles()
         suspend fun current(id: Long) = dao.one(id)?.let { TidyFolder(it, dao.mailsOnce(id), dao.entriesOnce(id)) }
@@ -2019,10 +2021,11 @@ class FolderWork(
             }
             if (nowMark != null && nowMark == p.mark) valid += p.key
         }
-        var made = 0; var skipped = 0
+        var made = 0; var skipped = 0; var kept = 0
         val applied = ArrayList<TidyVerb>()
         for (p in proposals) {
             if (p.key !in ticked) {
+                kept++
                 when (p.verb) {
                     TidyVerb.MOVE, TidyVerb.TAKE_OUT -> dao.mailsOnce(p.folderId).firstOrNull { it.id == p.mailId }?.let { m ->
                         dao.updateMails(listOf(m.copy(place = FolderMail.IN, byPerson = true, why = "")))
@@ -2057,7 +2060,7 @@ class FolderWork(
             }
             if (ok) { made++; applied += p.verb } else skipped++
         }
-        return TidyReceipt(oldFolders, oldMails, oldEntries, oldFiles, made, skipped, FolderTidy.doneSummary(applied))
+        return TidyReceipt(oldFolders, oldMails, oldEntries, oldFiles, made, skipped, FolderTidy.doneSummary(applied, kept), kept)
     }
 
     suspend fun undoMake(r: TidyReceipt) {

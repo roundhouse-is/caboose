@@ -1,6 +1,6 @@
 import XCTest
 
-/// Tidy up this folder: ticks, reasons, Make changes with one Undo; hidden when no decision model is listed.
+/// Tidy up this folder: each row's change or Keep, reasons, Make changes with one Undo; hidden when no decision model is listed.
 final class FolderTidyUITests: ScreenTest {
     private var shots = false
     private let decisionModels = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"decision-1","owned_by":"roundhouse-alias","modality":"decision","context_length":8192,"roundhouse":{"kind":"alias","caps":{"decision":true}}}]}"#
@@ -64,10 +64,18 @@ final class FolderTidyUITests: ScreenTest {
         both { "tidy-\($0)-\(tag)-1-list" }
         if tag.hasSuffix("largest") {
             app.swipeUp(velocity: .slow)
-            seen("TAKE OUT")
+            seen("Take out")
             both { "tidy-\($0)-\(tag)-1-list-end" }
             app.swipeDown(velocity: .slow)
         }
+    }
+
+    /// The Keep or the change of the row whose key starts with `kind`, such as "takeout:".
+    private func choice(_ keep: Bool, _ kind: String) -> XCUIElement {
+        let el = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "tidy-\(keep ? "keep" : "change")-\(kind)")).firstMatch
+        for _ in 0..<6 where !(el.exists && el.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssert(el.waitForExistence(timeout: patience), "the \(keep ? "Keep" : "change") of \(kind) is on the screen")
+        return el
     }
 
     func testTidyOneFolderAndUndo() {
@@ -110,10 +118,15 @@ final class FolderTidyUITests: ScreenTest {
     private func tidyShots(_ tag: String) {
         launch(largest: tag == "largest", shots: true)
         openTidy(tag)
-        app.buttons["Ticked"].firstMatch.tap()
-        seen("Make 1 change")
-        both { "tidy-\($0)-\(tag)-1-list-partial" }
-        app.buttons["Not ticked"].firstMatch.tap()
+        choice(true, "takeout:").tap()
+        seen("Make 1 change, keep 1")
+        XCTAssert(choice(true, "takeout:").isSelected, "Keep in this folder is chosen")
+        // Both answers of the row stand above the foot in the shot, at the largest text too.
+        let change = choice(false, "takeout:"), foot = button("Make 1 change")
+        for _ in 0..<4 where change.frame.maxY > foot.frame.minY - 8 { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(change.frame.maxY, foot.frame.minY, "Take out stands above the foot")
+        both { "tidy-\($0)-\(tag)-1-list-keep" }
+        choice(false, "takeout:").tap()
         seen("Make 2 changes")
         tap("Make 2 changes")
         seen("2 changes made.")
@@ -129,10 +142,10 @@ final class FolderTidyUITests: ScreenTest {
     private func zeroShots(_ tag: String) {
         launch(largest: tag == "largest", shots: true)
         openTidyMenu()
-        app.buttons["Ticked"].firstMatch.tap()
-        seen("Make 1 change")
-        tap("Make 1 change")
+        choice(true, "move:").tap()
+        tap("Make 1 change, keep 1")
         seen("1 change made.")
+        seen("1 taken out, 1 kept.")
         tap("Done")
         tap("More for this folder")
         tap("Tidy up this folder")
@@ -142,6 +155,18 @@ final class FolderTidyUITests: ScreenTest {
 
     func testZeroShotsNormal() { zeroShots("normal") }
     func testZeroShotsLargest() { zeroShots("largest") }
+
+    /// Keep on every row: the main button still acts, records each keep and closes, and the next Tidy up asks nothing.
+    func testKeepEverythingRecordsAndCloses() {
+        launch()
+        openTidyMenu()
+        choice(true, "move:").tap()
+        choice(true, "takeout:").tap()
+        tap("Keep as it is")
+        tap("More for this folder")
+        tap("Tidy up this folder")
+        seen("This folder looks right. Nothing to change.")
+    }
 
     private func offlineShots(_ tag: String) {
         launch(largest: tag == "largest", shots: true, offline: true)
@@ -162,8 +187,8 @@ final class FolderTidyUITests: ScreenTest {
         seen("Tidy up all folders")
         tap("Tidy up all folders")
         seen("2 suggestions. Nothing changes until you say so.")
-        seen("MOVE")
-        seen("TAKE OUT")
+        seen("Move")
+        seen("Take out")
         seen("Its booking number CA-8841 is the one in Car service")
         seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
     }
@@ -176,8 +201,8 @@ final class FolderTidyUITests: ScreenTest {
         seen("Looks again at every open folder")
         tap("Tidy up all folders")
         seen("2 suggestions. Nothing changes until you say so.")
-        seen("MOVE")
-        seen("TAKE OUT")
+        seen("Move")
+        seen("Take out")
         seen("Its booking number CA-8841 is the one in Car service")
         seen("Dated 2 November 2026; the trip is 12 to 16 March 2027")
         tap("Not now")
@@ -233,7 +258,7 @@ final class FolderTidyUITests: ScreenTest {
         both { "all-\($0)-\(tag)-2-list" }
         if largest {
             app.swipeUp(velocity: .slow)
-            seen("TAKE OUT")
+            seen("Take out")
             both { "all-\($0)-\(tag)-2-list-end" }
         }
         tap("Not now")

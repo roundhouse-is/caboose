@@ -40,6 +40,8 @@ struct TidyReceipt {
         }
     }
     let oldFolders: [FolderSnapshot], oldMails: [FolderMail], oldEntries: [FolderEntry], made: Int, skipped: Int, summary: String
+    /// Rows the person kept as they are.
+    var kept = 0
 }
 
 /// What a move changed on both sides, enough to put either back exactly.
@@ -971,10 +973,10 @@ struct FolderWork {
         return out
     }
 
-    /// Makes the ticked proposals, and learns from the unticked ones.
+    /// Makes the ticked proposals, and keeps the rest as the person said, so they are not proposed again.
     func tidyMake(_ proposals: [TidyProposal], ticked: Set<String>) async -> TidyReceipt {
         let oldFolders = store.everyFolder.map(TidyReceipt.FolderSnapshot.init), oldMails = oldFolders.flatMap(\.mails), oldEntries = oldFolders.flatMap(\.entries)
-        var made = 0, skipped = 0
+        var made = 0, skipped = 0, kept = 0
         var applied: [TidyVerb] = []
         func current(_ id: UUID) -> TidyFolder? { store.folder(id).map { TidyFolder(folder: $0, mails: $0.mails, entries: $0.entries) } }
         // A row whose folder changed since it was read is left, before any change of this run touches it.
@@ -990,6 +992,7 @@ struct FolderWork {
         }
         for p in proposals {
             if !ticked.contains(p.key) {
+                kept += 1
                 switch p.verb {
                 case .move, .takeOut:
                     if let f = store.folder(p.folderId), let i = f.mails.firstIndex(where: { $0.id == p.mailId }) {
@@ -1024,7 +1027,8 @@ struct FolderWork {
             }
             if ok { made += 1; applied.append(p.verb) } else { skipped += 1 }
         }
-        return TidyReceipt(oldFolders: oldFolders, oldMails: oldMails, oldEntries: oldEntries, made: made, skipped: skipped, summary: FolderTidy.doneSummary(applied))
+        if kept > 0 { save() }
+        return TidyReceipt(oldFolders: oldFolders, oldMails: oldMails, oldEntries: oldEntries, made: made, skipped: skipped, summary: FolderTidy.doneSummary(applied, kept: kept), kept: kept)
     }
     private func folderCode(_ id: UUID) -> Int { store.folder(id)?.code ?? 0 }
 

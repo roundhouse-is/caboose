@@ -1,27 +1,18 @@
 package app.caboose.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.agent.Catalog
 import app.caboose.data.ModelJob
@@ -87,11 +78,14 @@ internal object TidyAllRun {
     fun reset() { job?.cancel(); job = null; state = TidyAllState.Idle }
 }
 
+/** The two answers of a row: keep it as it is on the left, the proposed change on the right, chosen until the person says otherwise. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TidyTick(on: Boolean, onClick: () -> Unit) {
-    val label = if (on) "Ticked" else "Not ticked"
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Checkbox, onClick = onClick).semantics { contentDescription = label; stateDescription = label }.padding(13.dp), contentAlignment = Alignment.Center) {
-        CheckMark(on)
+private fun TidyChoice(p: TidyProposal, change: Boolean, onChange: (Boolean) -> Unit) {
+    val lines = if (bigText()) 2 else 1
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip(FolderTidy.keepWord(p.verb), on = !change, lines = lines) { onChange(false) }
+        Chip(p.verb.word, on = change, lines = lines) { onChange(true) }
     }
 }
 
@@ -101,7 +95,7 @@ private fun whereTo(p: TidyProposal): String = when (p.verb) {
     TidyVerb.PUT_TOGETHER, TidyVerb.SPLIT, TidyVerb.CLOSE -> p.toName
 }
 
-/** The Tidy up page: one list, all ticked, with reasons and one Undo after Make changes. */
+/** The Tidy up page: one list, each row set to its change or to keep, with reasons and one Undo after Make changes. */
 @Composable
 internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> Unit, onMade: ((TidyReceipt) -> Unit)? = null, onOpenFolder: (Long) -> Unit, onOpenMail: (Long, Long) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
@@ -213,16 +207,15 @@ internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> U
                     Panel {
                         rows.forEachIndexed { i, p ->
                             if (i > 0) Rule()
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { if (p.mailId != 0L) onOpenMail(p.folderId, p.mailId) else onOpenFolder(fid) }.padding(start = 4.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TidyTick(p.key in ticks) { ticks = if (p.key in ticks) ticks - p.key else ticks + p.key }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Stencil(p.verb.word.uppercase())
+                            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp)) {
+                                Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { if (p.mailId != 0L) onOpenMail(p.folderId, p.mailId) else onOpenFolder(fid) }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(p.title, style = T.bold, color = C.text)
                                     if (p.meta.isNotEmpty() && p.verb != TidyVerb.CLOSE && p.verb != TidyVerb.SPLIT) Text(p.meta, style = T.small, color = C.text2)
                                     val to = whereTo(p)
                                     if (to.isNotEmpty()) Text(to, style = T.body, color = C.text)
                                     Text(p.reason, style = T.small, color = C.amberText)
                                 }
+                                TidyChoice(p, p.key in ticks) { on -> ticks = if (on) ticks + p.key else ticks - p.key }
                             }
                         }
                     }
@@ -230,21 +223,23 @@ internal fun FolderTidyPage(focusId: Long, all: Boolean = false, onBack: () -> U
             }
             Column(Modifier.fillMaxWidth().background(C.bg)) {
                 Rule(thick = true)
+                val changes = proposals.count { it.key in ticks }; val keeps = proposals.size - changes
                 val make = {
                     val chosen = ticks
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { FolderDesk.work(ctx).tidyMake(proposals, chosen) }
-                        done = r
                         if (all) TidyAllRun.clearIfReady()
+                        // Only keeps: nothing changed that Undo could take back, so the page closes.
+                        if (r.made == 0 && r.skipped == 0) onBack() else done = r
                     }
                 }
-                val label = if (ticks.size == 1) "Make 1 change" else "Make ${ticks.size} changes"
+                val label = FolderTidy.makeLabel(changes, keeps); val spoken = FolderTidy.makeSpoken(changes, keeps)
                 if (large) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PrimaryButton(label, Modifier.fillMaxWidth(), enabled = ticks.isNotEmpty()) { make() }
+                    PrimaryButton(label, Modifier.fillMaxWidth(), spoken = spoken) { make() }
                     OutlineButton("Not now", Modifier.fillMaxWidth()) { onBack() }
                 } else Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton("Not now", Modifier.weight(1f)) { onBack() }
-                    PrimaryButton(label, Modifier.weight(1f), enabled = ticks.isNotEmpty()) { make() }
+                    PrimaryButton(label, Modifier.weight(1f), spoken = spoken) { make() }
                 }
             }
         }

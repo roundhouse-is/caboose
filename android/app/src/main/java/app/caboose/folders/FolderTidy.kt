@@ -71,17 +71,41 @@ object FolderTidy {
         return (t.days.map { it.day } + t.stops.flatMap { listOfNotNull(it.day, it.endDay) }).distinct().sorted()
     }
 
+    /** The most mails of each answer the person gave that the server's check sees as examples. */
+    private const val DECIDED = 6
+
+    /**
+     * What BELONGS reads. The folder comes first, then the mail, and last the mails the person kept in or took out of this folder, so the
+     * check learns from them. Those change only when the person decides, never from turn to turn.
+     */
     fun belongsState(f: TidyFolder, m: FolderMail, zone: ZoneId): JsonObject = buildJsonObject {
+        val senders = FolderKey.of(f.mails.filter { it.id != m.id }).senders.sorted()
         put("folder", buildJsonObject {
             put("name", f.folder.shown)
-            put("said", f.folder.said)
+            put("said", f.folder.said.trim())
             put("numbers", JsonArray(f.entries.filter { it.kind == "number" && !it.gone }.map { JsonPrimitive(it.value) }))
+            put("senders", JsonArray(senders.take(12).map { JsonPrimitive(it) }))
         })
         put("mail", buildJsonObject {
             put("subject", m.subject)
             put("sender", if (m.senderName.isBlank()) m.sender else "${m.senderName} <${m.sender}>")
+            put("known_sender", FolderFit.sender(m.sender) in senders)
             put("text", app.caboose.mail.MailText.clean(FolderRead.fresh(m.text)).take(600))
         })
+        put("decided", JsonArray(decided(f, m).map { d ->
+            buildJsonObject {
+                put("subject", d.subject)
+                put("sender", if (d.senderName.isBlank()) d.sender else "${d.senderName} <${d.sender}>")
+                put("belongs", d.place == FolderMail.IN)
+            }
+        }))
+    }
+
+    /** The mails of [f] that the person kept in or took out, newest of each first, without [m]. */
+    internal fun decided(f: TidyFolder, m: FolderMail): List<FolderMail> {
+        val mine = f.mails.filter { it.byPerson && it.id != m.id && !it.own && !it.isPaper && (it.place == FolderMail.IN || it.place == FolderMail.OUT) }
+            .sortedWith(compareByDescending<FolderMail> { it.at }.thenBy { it.id })
+        return mine.filter { it.place == FolderMail.IN }.take(DECIDED) + mine.filter { it.place == FolderMail.OUT }.take(DECIDED)
     }
 
     fun sameMatterState(a: TidyFolder, b: TidyFolder): JsonObject = buildJsonObject {
@@ -118,8 +142,30 @@ object FolderTidy {
         return base + left
     }
 
-    internal fun doneSummary(applied: List<TidyVerb>): String {
-        if (applied.isEmpty()) return ""
+    /** The word for leaving a proposal as it is, the other answer of its row. */
+    fun keepWord(v: TidyVerb): String = when (v) {
+        TidyVerb.MOVE -> "Keep here"
+        TidyVerb.TAKE_OUT -> "Keep in this folder"
+        TidyVerb.PUT_TOGETHER -> "Keep apart"
+        TidyVerb.SPLIT -> "Keep whole"
+        TidyVerb.CLOSE -> "Keep open"
+    }
+
+    /** The main button, which makes the [changes] and keeps the rest. */
+    fun makeLabel(changes: Int, keeps: Int): String = when {
+        changes == 0 -> "Keep as it is"
+        keeps == 0 -> if (changes == 1) "Make 1 change" else "Make $changes changes"
+        else -> "Make $changes, keep $keeps"
+    }
+
+    /** The same for a screen reader, with nothing left to guess. */
+    fun makeSpoken(changes: Int, keeps: Int): String = when {
+        changes == 0 || keeps == 0 -> makeLabel(changes, keeps)
+        else -> "${if (changes == 1) "Make 1 change" else "Make $changes changes"}, keep $keeps as ${if (keeps == 1) "it is" else "they are"}"
+    }
+
+    internal fun doneSummary(applied: List<TidyVerb>, kept: Int = 0): String {
+        if (applied.isEmpty() && kept == 0) return ""
         val labels = listOf(
             TidyVerb.MOVE to "moved",
             TidyVerb.TAKE_OUT to "taken out",
@@ -130,7 +176,7 @@ object FolderTidy {
         val parts = labels.mapNotNull { (verb, label) ->
             val count = applied.count { it == verb }
             if (count > 0) "$count $label" else null
-        }
+        } + listOfNotNull(if (kept > 0) "$kept kept" else null)
         return if (parts.isEmpty()) "" else parts.joinToString(", ") + "."
     }
 

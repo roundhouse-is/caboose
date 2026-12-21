@@ -35,7 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
-/** Tidy up this folder: ticks, reasons, Make changes with one Undo, and what an unticked row teaches. */
+/** Tidy up this folder: each row's change or Keep, reasons, Make changes with one Undo, and what a kept row teaches. */
 class FolderTidyUiTest {
     @get:Rule val page = createComposeRule()
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -149,7 +149,7 @@ class FolderTidyUiTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
         openTidy(tag)
-        page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
+        page.onNodeWithText("Move").assertExists(); page.onNodeWithText("Take out").assertExists()
         if (scale == 1f) {
             val notNow = page.onNodeWithText("Not now").fetchSemanticsNode().boundsInRoot
             val make = page.onNodeWithText("Make 2 changes").fetchSemanticsNode().boundsInRoot
@@ -157,13 +157,14 @@ class FolderTidyUiTest {
         }
         shot("tidy-$tag-1-list")
         if (tag.endsWith("largest")) {
-            page.onNodeWithText("TAKE OUT").performScrollTo().assertExists()
+            page.onNodeWithText("Take out").performScrollTo().assertExists()
             shot("tidy-$tag-1-list-end")
         }
-        page.onAllNodesWithContentDescription("Ticked")[0].performClick()
-        page.onNodeWithText("Make 1 change").assertExists()
-        shot("tidy-$tag-1-list-partial")
-        page.onAllNodesWithContentDescription("Not ticked")[0].performClick()
+        page.onNodeWithText("Keep in this folder").performScrollTo().performClick()
+        page.onNodeWithText("Make 1, keep 1").assertExists()
+        page.onNodeWithText("Keep in this folder").assertIsSelected()
+        shot("tidy-$tag-1-list-keep")
+        page.onNodeWithText("Take out").performScrollTo().performClick()
         page.onNodeWithText("Make 2 changes").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
         shot("tidy-$tag-2-done")
@@ -179,9 +180,10 @@ class FolderTidyUiTest {
     private fun zeroTour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
         openTidy()
-        page.onAllNodesWithContentDescription("Ticked")[0].performClick()
-        page.onNodeWithText("Make 1 change").performClick()
+        page.onNodeWithText("Keep here").performClick()
+        page.onNodeWithText("Make 1, keep 1").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("1 change made.").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("1 taken out, 1 kept.").assertExists()
         page.onNodeWithText("Done").performClick()
         openTidyExpectNothing()
         shot("tidy-$tag-3-zero")
@@ -190,6 +192,18 @@ class FolderTidyUiTest {
     @Test fun zeroDarkNormal() = zeroTour("dark", 1f, "dark-normal")
     @Test fun zeroLightLargest() = zeroTour("light", 2f, "light-largest")
     @Test fun zeroDarkLargest() = zeroTour("dark", 2f, "dark-largest")
+
+    /** Keep on every row: the main button still acts, records each keep and closes, and the next Tidy up asks nothing. */
+    @Test fun keepEverythingRecordsAndCloses() {
+        show("light", 1f)
+        openTidy()
+        page.onNodeWithText("Keep here").performClick()
+        page.onNodeWithText("Keep in this folder").performClick()
+        page.onNodeWithText("Keep as it is").assertIsEnabled().performClick()
+        page.waitUntil(10_000) { page.onAllNodesWithContentDescription("More for this folder").fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).filter { it.messageId in setOf("<garage@nordlicht.example>", "<taxi@taxis.example>") }.all { it.byPerson && it.place == FolderMail.IN } } }
+        openTidyExpectNothing()
+    }
 
     private fun offlineTour(theme: String, scale: Float, tag: String) {
         server.dispatcher = object : Dispatcher() {
@@ -223,7 +237,7 @@ class FolderTidyUiTest {
         page.onNodeWithText("Tidy up").assertExists()
         page.onNodeWithContentDescription("Tidy up all folders").performClick()
         page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
+        page.onNodeWithText("Move").assertExists(); page.onNodeWithText("Take out").assertExists()
         page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
         page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
     }
@@ -254,7 +268,7 @@ class FolderTidyUiTest {
         openTidyAll()
         shot("tidy-all-$tag-2-list")
         if (tag.endsWith("largest")) {
-            page.onNodeWithText("TAKE OUT").performScrollTo().assertExists()
+            page.onNodeWithText("Take out").performScrollTo().assertExists()
             shot("tidy-all-$tag-2-list-end")
         }
         page.onNodeWithText("Not now").performClick()

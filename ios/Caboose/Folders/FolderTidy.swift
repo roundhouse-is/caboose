@@ -79,21 +79,55 @@ enum FolderTidy {
         return base + left
     }
 
-    static func doneSummary(_ applied: [TidyVerb]) -> String {
-        guard !applied.isEmpty else { return "" }
+    /// The word for leaving a proposal as it is, the other answer of its row.
+    static func keepWord(_ v: TidyVerb) -> String {
+        switch v { case .move: "Keep here"; case .takeOut: "Keep in this folder"; case .putTogether: "Keep apart"; case .split: "Keep whole"; case .close: "Keep open" }
+    }
+
+    /// The main button, which makes the `changes` and keeps the rest.
+    static func makeLabel(changes: Int, keeps: Int) -> String {
+        if changes == 0 { return "Keep as it is" }
+        if keeps == 0 { return changes == 1 ? "Make 1 change" : "Make \(changes) changes" }
+        return "Make \(changes), keep \(keeps)"
+    }
+
+    /// The same for VoiceOver, with nothing left to guess.
+    static func makeSpoken(changes: Int, keeps: Int) -> String {
+        if changes == 0 || keeps == 0 { return makeLabel(changes: changes, keeps: keeps) }
+        return "\(changes == 1 ? "Make 1 change" : "Make \(changes) changes"), keep \(keeps) as \(keeps == 1 ? "it is" : "they are")"
+    }
+
+    static func doneSummary(_ applied: [TidyVerb], kept: Int = 0) -> String {
+        guard !applied.isEmpty || kept > 0 else { return "" }
         let labels: [(TidyVerb, String)] = [(.move, "moved"), (.takeOut, "taken out"), (.putTogether, "put together"), (.split, "split"), (.close, "closed")]
         let parts = labels.compactMap { verb, label -> String? in
             let count = applied.count { $0 == verb }
             return count > 0 ? "\(count) \(label)" : nil
-        }
+        } + (kept > 0 ? ["\(kept) kept"] : [])
         return parts.isEmpty ? "" : parts.joined(separator: ", ") + "."
     }
 
+    /// The most mails of each answer the person gave that the server's check sees as examples.
+    private static let decidedMost = 6
+
+    /// What BELONGS reads. The folder comes first, then the mail, and last the mails the person kept in or took out of this folder, so the
+    /// check learns from them. Those change only when the person decides, never from turn to turn.
     static func belongsState(_ f: TidyFolder, _ m: FolderMail) -> JSON {
-        .obj(
-            ("folder", .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said)), ("numbers", .array(f.entries.filter { $0.kind == .number && !$0.gone }.map { .string($0.value) })))),
-            ("mail", .obj(("subject", .string(m.subject)), ("sender", .string(m.name.isBlank ? m.sender : "\(m.name) <\(m.sender)>")), ("text", .string(String(MailText.clean(FolderRead.fresh(m.text)).prefix(600))))))
+        let senders = FolderKey(f.mails.filter { $0.id != m.id }).senders.sorted()
+        func who(_ x: FolderMail) -> String { x.name.isBlank ? x.sender : "\(x.name) <\(x.sender)>" }
+        return .obj(
+            ("folder", .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said.trimmingCharacters(in: .whitespacesAndNewlines))), ("numbers", .array(f.entries.filter { $0.kind == .number && !$0.gone }.map { .string($0.value) })),
+                            ("senders", .array(senders.prefix(12).map { .string($0) })))),
+            ("mail", .obj(("subject", .string(m.subject)), ("sender", .string(who(m))), ("known_sender", .bool(senders.contains(FolderFit.sender(m.sender)))), ("text", .string(String(MailText.clean(FolderRead.fresh(m.text)).prefix(600)))))),
+            ("decided", .array(decided(f, m).map { d in .obj(("subject", .string(d.subject)), ("sender", .string(who(d))), ("belongs", .bool(d.place == .inside))) }))
         )
+    }
+
+    /// The mails of `f` that the person kept in or took out, newest of each first, without `m`.
+    static func decided(_ f: TidyFolder, _ m: FolderMail) -> [FolderMail] {
+        let mine = f.mails.filter { $0.byPerson && $0.id != m.id && !$0.own && !$0.isPaper && ($0.place == .inside || $0.place == .out) }
+            .sorted { $0.at != $1.at ? $0.at > $1.at : $0.id < $1.id }
+        return Array(mine.filter { $0.place == .inside }.prefix(decidedMost)) + Array(mine.filter { $0.place == .out }.prefix(decidedMost))
     }
     static func sameMatterState(_ a: TidyFolder, _ b: TidyFolder) -> JSON {
         func one(_ f: TidyFolder) -> JSON { .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said)), ("numbers", .array(f.entries.filter { $0.kind == .number && !$0.gone }.map { .string($0.value) }))) }

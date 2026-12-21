@@ -125,4 +125,78 @@ import Testing
         #expect(FolderTidy.doneSummary([.move, .takeOut]) == "1 moved, 1 taken out.")
         #expect(FolderTidy.doneSummary([.move, .move, .close]) == "2 moved, 1 closed.")
     }
+
+    // MARK: Keep, the other answer of a row, remembered per folder and mail
+
+    private func workFolder(_ store: Store) throws -> Folder {
+        let at = Date(timeIntervalSince1970: 1_797_000_000)
+        let f = Folder(name: "Northwind contract", at: at); f.state = .kept; f.said = Folder.none
+        store.context.insert(f); store.number(f)
+        var hr = FolderMail(id: 20, box: 1, uid: 20, messageId: "<contract@northwind.example>", sender: "people@northwind-works.example", name: "People team", subject: "Your contract", at: at, text: "Your contract starts on 4 January.")
+        hr.place = .inside; hr.fits = .yes; hr.read = true; hr.readAt = at
+        var away = FolderMail(id: 21, box: 1, uid: 21, messageId: "<away@northwind.example>", sender: "lena.berg@northwind-works.example", name: "Lena Berg", subject: "Away until 4 January", at: at.addingTimeInterval(60), text: "I am out of the office until 4 January. For contract questions write to people@northwind-works.example.")
+        away.place = .inside; away.fits = .yes; away.read = true; away.readAt = away.at
+        f.mails = [hr, away]
+        try store.context.save()
+        return f
+    }
+    private func work(_ store: Store) -> FolderWork {
+        var b = Mailbox("mara@example.test", Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in NothingBox() })
+        return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8000) { _, _ in "{}" } }, now: { Date(timeIntervalSince1970: 1_797_100_000) }, zone: zone, language: "English")
+    }
+    private func propose(_ f: Folder) async -> [TidyProposal] {
+        // A backup numbers mails anew, so the away mail is known by its Message-ID.
+        var asks = TidyAsks(); asks.belongs = { _, m in m.messageId != "<away@northwind.example>" }
+        return await FolderTidy.propose(folders: [TidyFolder(folder: f, mails: f.mails, entries: f.entries)], focus: f.id, today: Day("2026-12-14")!, zone: zone, asks: asks)
+    }
+
+    @Test func keepingEveryRowChangesNothingAndRecordsEachKeep() async throws {
+        let store = try Store.temporary()
+        let f = try workFolder(store)
+        let list = await propose(f)
+        #expect(list.map(\.verb) == [.takeOut] && list.first?.mailId == 21, "\(list.map(\.key))")
+        let r = await work(store).tidyMake(list, ticked: [])
+        #expect(r.made == 0 && r.skipped == 0 && r.kept == 1, "made \(r.made) skipped \(r.skipped) kept \(r.kept)")
+        #expect(r.summary == "1 kept.")
+        #expect(f.mails.allSatisfy { $0.place == .inside })
+        #expect(f.mails.first { $0.id == 21 }?.byPerson == true)
+    }
+
+    @Test func aKeptTakeOutIsNeverProposedAgainAlsoAfterABackup() async throws {
+        let store = try Store.temporary()
+        let f = try workFolder(store)
+        _ = await work(store).tidyMake(await propose(f), ticked: [])
+        #expect(await propose(f).isEmpty, "kept: not proposed again")
+        let (copy, _, _) = FolderCopy.of([f], [:])
+        let back = try #require(try JSONDecoder().decode(FolderCopy.self, from: JSONEncoder().encode(copy)).all([:]).first)
+        #expect(back.mails.first { $0.messageId == "<away@northwind.example>" }?.byPerson == true, "the keep came back with the backup")
+        #expect(await propose(back).isEmpty, "not proposed again after a restore")
+    }
+
+    @Test func theCheckReadsTheFolderSendersAndThePersonsKeepsLast() async throws {
+        let store = try Store.temporary()
+        let f = try workFolder(store)
+        var parcel = FolderMail(id: 22, box: 1, uid: 22, messageId: "<parcel@parcel.example>", sender: "noreply@parcel.example", name: "", subject: "Parcel on its way", at: Date(timeIntervalSince1970: 1_797_000_030), text: "Your parcel.")
+        parcel.place = .out; parcel.byPerson = true
+        f.mails.append(parcel)
+        _ = await work(store).tidyMake(await propose(f), ticked: [])
+        let asked = FolderMail(id: 23, box: 1, uid: 23, messageId: "<signed@northwind.example>", sender: "lena.berg@northwind-works.example", name: "Lena Berg", subject: "Signed copy", at: Date(timeIntervalSince1970: 1_797_000_200), text: "Signed.")
+        let st = FolderTidy.belongsState(TidyFolder(folder: f, mails: f.mails, entries: f.entries), asked)
+        #expect(st.fields?.map(\.key) == ["folder", "mail", "decided"], "the folder first, the person's word last")
+        #expect(st["folder"]?["senders"]?.items?.compactMap(\.text) == ["northwind-works.example"])
+        #expect(st["mail"]?["known_sender"]?.flag == true)
+        let decided = (st["decided"]?.items ?? []).map { ($0["subject"]?.text ?? "", $0["belongs"]?.flag ?? false) }
+        #expect(decided.map(\.0) == ["Away until 4 January", "Parcel on its way"] && decided.map(\.1) == [true, false], "\(decided)")
+    }
+
+    @Test func theMainButtonSaysWhatItMakesAndKeeps() {
+        #expect(FolderTidy.makeLabel(changes: 2, keeps: 0) == "Make 2 changes")
+        #expect(FolderTidy.makeLabel(changes: 1, keeps: 0) == "Make 1 change")
+        #expect(FolderTidy.makeLabel(changes: 1, keeps: 1) == "Make 1, keep 1")
+        #expect(FolderTidy.makeLabel(changes: 0, keeps: 2) == "Keep as it is")
+        #expect(FolderTidy.makeSpoken(changes: 1, keeps: 2) == "Make 1 change, keep 2 as they are")
+        #expect([TidyVerb.move, .takeOut, .putTogether, .split, .close].map(FolderTidy.keepWord) == ["Keep here", "Keep in this folder", "Keep apart", "Keep whole", "Keep open"])
+        #expect(FolderTidy.doneSummary([.takeOut], kept: 1) == "1 taken out, 1 kept.")
+    }
 }

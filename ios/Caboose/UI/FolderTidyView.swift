@@ -6,20 +6,18 @@ import SwiftUI
     return list.decider != nil
 }
 
-private struct TidyTick: View {
-    let on: Bool
-    let act: () -> Void
+/// The two answers of a row: keep it as it is on the left, the proposed change on the right, chosen until the person says otherwise.
+private struct TidyChoice: View {
+    let p: TidyProposal
+    let change: Bool
+    let set: (Bool) -> Void
     var body: some View {
-        Button(action: act) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 5).fill(on ? Ink.text : Ink.ground).overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(on ? Ink.text : Ink.edge, lineWidth: 2) }
-                if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Ink.ground) }
-            }
-            .frame(width: 24, height: 24).frame(width: 48, height: 48).contentShape(.rect)
+        Wrap(gap: 8) {
+            Chip(text: FolderTidy.keepWord(p.verb), on: !change, tall: true) { set(false) }
+                .accessibilityIdentifier("tidy-keep-\(p.key)")
+            Chip(text: p.verb.word, on: change, tall: true) { set(true) }
+                .accessibilityIdentifier("tidy-change-\(p.key)")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(on ? "Ticked" : "Not ticked")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -31,7 +29,7 @@ private func whereTo(_ p: TidyProposal) -> String {
     }
 }
 
-/// The Tidy up page: one list, all ticked, with reasons and one Undo after Make changes.
+/// The Tidy up page: one list, each row set to its change or to keep, with reasons and one Undo after Make changes.
 struct FolderTidyView: View {
     let focusId: UUID
     var all = false
@@ -138,25 +136,27 @@ struct FolderTidyView: View {
                     }
                     VStack(spacing: 0) {
                         Rule(heavy: true)
+                        let changes = proposals.count { ticks.contains($0.key) }, keeps = proposals.count - changes
                         let make = {
                             let chosen = ticks
                             Task {
                                 let w = app.folders.work
                                 let r = await w.tidyMake(proposals, ticked: chosen)
-                                done = r
                                 if all { app.folders.clearTidyAllIfReady() }
+                                // Only keeps: nothing changed that Undo could take back, so the page closes.
+                                if r.made == 0 && r.skipped == 0 { onClose() } else { done = r }
                             }
                         }
-                        let label = ticks.count == 1 ? "Make 1 change" : "Make \(ticks.count) changes"
+                        let label = FolderTidy.makeLabel(changes: changes, keeps: keeps), spoken = FolderTidy.makeSpoken(changes: changes, keeps: keeps)
                         if type.isAccessibilitySize {
                             VStack(spacing: 6) {
-                                Button(action: make) { Text(label).lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(MainButton()).disabled(ticks.isEmpty)
+                                Button(action: make) { Text(label).lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(MainButton()).accessibilityLabel(spoken)
                                 Button("Not now", action: onClose).buttonStyle(OutlineButton())
                             }.padding(.horizontal, 16).padding(.vertical, 6)
                         } else {
                             Pair {
                                 Button("Not now", action: onClose).buttonStyle(OutlineButton())
-                                Button(action: make) { Text(label).lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(MainButton()).disabled(ticks.isEmpty)
+                                Button(action: make) { Text(label).lineLimit(1).minimumScaleFactor(0.8) }.buttonStyle(MainButton()).accessibilityLabel(spoken)
                             }.padding(.horizontal, 16).padding(.vertical, 10)
                         }
                     }.background(Ink.ground)
@@ -204,24 +204,22 @@ struct FolderTidyView: View {
     }
 
     private func row(_ p: TidyProposal) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            TidyTick(on: ticks.contains(p.key)) { if ticks.contains(p.key) { ticks.remove(p.key) } else { ticks.insert(p.key) } }
-                .accessibilityIdentifier("tidy-tick-\(p.key)")
+        VStack(alignment: .leading, spacing: 4) {
             Button {
                 if p.mailId != 0 { onOpenMail(p.folderId, p.mailId) } else { onOpenFolder(p.folderId) }
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Stencil(p.verb.word.uppercased())
                     Text(p.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
                     if !p.meta.isEmpty, p.verb != .close, p.verb != .split { Text(p.meta).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                     let to = whereTo(p)
                     if !to.isEmpty { Text(to).voice(.body).fixedSize(horizontal: false, vertical: true) }
                     Text(p.reason).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
                 }
-                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).contentShape(.rect)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.vertical, 6).contentShape(.rect)
             }.buttonStyle(.plain)
+            TidyChoice(p: p, change: ticks.contains(p.key)) { on in if on { ticks.insert(p.key) } else { ticks.remove(p.key) } }
         }
-        .padding(.leading, 8).padding(.trailing, 14).frame(minHeight: 56)
+        .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 10)
         .accessibilityElement(children: .contain)
     }
 }
