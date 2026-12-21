@@ -155,7 +155,8 @@ enum FolderTool {
         let namesShopping = !key.isEmpty && (key.caseInsensitiveCompare("Your shopping") == .orderedSame
             || shopping.map { key.caseInsensitiveCompare($0.shown) == .orderedSame || key.caseInsensitiveCompare($0.name) == .orderedSame } == true
             || FolderAsk.pick(key, all).contains { $0.folder.id == shopping?.id })
-        if !mailArg.isEmpty, paperArg.isEmpty, namesShopping || c.about == shopping?.id {
+        // A chat about no folder, with no Your shopping yet, is not about Your shopping.
+        if !mailArg.isEmpty, paperArg.isEmpty, namesShopping || shopping.map({ c.about == $0.id }) == true {
             return try await addOrders(mailArg, c, desk) ?? "None of these mails reads as an order. Nothing was added to Your shopping."
         }
         let (hit, ask) = choose(name, all, c)
