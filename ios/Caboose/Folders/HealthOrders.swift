@@ -26,6 +26,12 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
     var earliest = ""
     /// Optional override for how this medicine is ordered: phone, form, app, mail, or in_person.
     var way = ""
+    /// Who wrote the prescription it was read from, as printed.
+    var prescriber = ""
+    /// YYYY-MM-DD the paper it was read from was written.
+    var written = ""
+    /// Numbers whose two readings of a picture did not agree, by field (strength, per_day, pack): what was read. The field stays empty until the person fills it.
+    var unsure: [String: String] = [:]
 
     enum CodingKeys: String, CodingKey {
         case perDay = "per_day"
@@ -40,6 +46,9 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         case links
         case earliest
         case way
+        case prescriber
+        case written
+        case unsure
     }
 
     init() {}
@@ -63,6 +72,9 @@ nonisolated struct MedicineInfo: Codable, Equatable, Sendable {
         links = (try? c.decodeIfPresent([MedicineLink].self, forKey: .links)) ?? []
         earliest = (try? c.decodeIfPresent(String.self, forKey: .earliest)) ?? ""
         way = (try? c.decodeIfPresent(String.self, forKey: .way)) ?? ""
+        prescriber = (try? c.decodeIfPresent(String.self, forKey: .prescriber)) ?? ""
+        written = (try? c.decodeIfPresent(String.self, forKey: .written)) ?? ""
+        unsure = (try? c.decodeIfPresent([String: String].self, forKey: .unsure)) ?? [:]
     }
 }
 

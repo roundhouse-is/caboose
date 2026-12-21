@@ -203,6 +203,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | Variable | Effect |
 |---|---|
 | `CABOOSE_CAMERA` | Pictures on the Mac with `:` between them, which stand in for the camera that a simulator does not have. In a chat each is a page, and Live sees the first |
+| `CABOOSE_MED_READ` | A JSON file on the Mac, `{"page", "phone", "said"}`: **Add a medicine** in Your health reads its picture as if the server read `page`, the phone read `phone` and the model answered `said`. Nothing is sent anywhere. With `CABOOSE_CAMERA` for the picture |
 | `CABOOSE_EAR_GB` | A number of GB of memory for the hearing model to see, such as `4`, for the screens where it does not fit |
 | `CABOOSE_EAR_START_FAIL` | The stand-in speech model downloads and then fails to start |
 | `CABOOSE_EAR_URL` | Load `words.txt` from this address in place of the speech model. The iPhone then hears its words each time |

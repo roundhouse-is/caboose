@@ -279,6 +279,13 @@ extension FolderWork {
         return !said.text.isEmpty
     }
 
+    /// The words this phone reads in the picture of paper `paperId` by itself, the second reading of its numbers. Empty when it reads nothing well.
+    func phoneWords(_ id: UUID, _ paperId: Int) async -> String {
+        guard let f = kept(id), let p = f.mails.first(where: { $0.id == paperId }), let file = p.file else { return "" }
+        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: nil)
+        return said.by == .poor ? "" : said.text
+    }
+
     /// The way the server reads a picture, when it has a model that can and somebody is set up. Nil sends nothing anywhere.
     private func eye() async -> (@Sendable (Data) async -> String?)? { await see?() }
 

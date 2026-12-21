@@ -488,6 +488,45 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
     }
 
+    /// **Add a medicine** from a picture: reading, then the paper it became, or why it could not.
+    struct MedRead: Equatable { var reading = false, paper = 0, fault = "" }
+    var medRead: [UUID: MedRead] = [:]
+
+    /// Puts a picture or file into the health folder `id` as a paper, reads it at once, and reads it for medicines with the numbers read twice
+    /// when the server read a picture. Outlives the sheet: what is found waits in Check these when the sheet was closed.
+    func readMedicines(_ id: UUID, _ how: FolderPaper, _ data: [Data], name: String = "") {
+        medRead[id] = MedRead(reading: true)
+        Task { @MainActor in
+            let w = work
+            do {
+                let before = Set((app.store.folder(id)?.mails ?? []).map(\.id))
+                try await w.addPaper(id, how, data, name: name)
+                guard let p = app.store.folder(id)?.mails.first(where: { !before.contains($0.id) && $0.isPaper }) else { throw ToolFault(HealthWords.medNotKept) }
+                #if DEBUG
+                if let fake = Debug.medRead, let f = app.store.folder(id) {
+                    f.mails = f.mails.map { o in var o = o; if o.id == p.id { o.text = fake.page; o.reader = .server }; return o }
+                    f.entries += HealthPhoto.medicines(HealthCheck.check(fake.said, page: fake.page), mail: p.id, at: .now, phone: fake.phone, next: { f.numbered() })
+                    var told = f.told; told.health.append(p.id); f.told = told
+                    medRead[id] = MedRead(paper: p.id)
+                    return
+                }
+                #endif
+                _ = await w.readOnePaper(id, paperId: p.id)
+                var phone: [Int: String] = [:]
+                switch app.store.folder(id)?.mails.first(where: { $0.id == p.id })?.reader {
+                case .server: phone[p.id] = await w.phoneWords(id, p.id)
+                case .phone, .poor: phone[p.id] = ""
+                case nil: break
+                }
+                spoken(w)
+                try await w.readHealth(id, onlyIds: [p.id], phone: phone)
+                medRead[id] = MedRead(paper: p.id)
+            } catch {
+                medRead[id] = MedRead(fault: app.told(error, HealthWords.medNotRead))
+            }
+        }
+    }
+
     /// Resumes reading unread health papers (those not yet in `told.health`) when a health folder opens.
     func resumeUnreadHealthPapers(_ id: UUID) {
         if bring[id]?.active == true { return }

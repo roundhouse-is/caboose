@@ -1489,6 +1489,14 @@ enum Debug {
     static var runTimesSeed: String? { env["CABOOSE_SEED_RUN_TIMES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
+    /// With `CABOOSE_MED_READ` naming a JSON file `{"page", "phone", "said"}`: **Add a medicine** reads its picture as if the server read `page`, the
+    /// phone read `phone` and the model answered `said`. Nothing is sent anywhere.
+    static let medRead: (page: String, phone: String, said: String)? = env["CABOOSE_MED_READ"].flatMap { path in
+        guard let d = try? Data(contentsOf: URL(filePath: path)), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let page = o["page"] as? String, let phone = o["phone"] as? String, let said = o["said"] else { return nil }
+        let raw = (try? JSONSerialization.data(withJSONObject: said)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        return (page, phone, raw)
+    }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var partsSeed: String? { env["CABOOSE_SEED_PARTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var orderSeed: String? { env["CABOOSE_SEED_ORDER"].flatMap { $0.isEmpty ? nil : $0 } }

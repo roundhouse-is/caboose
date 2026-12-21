@@ -123,6 +123,12 @@ struct FolderPage: View {
     @State private var editingMedicine: MedicineSheetTarget?
     private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
     @State private var orderingMedicine: FolderEntry?
+    /// **Add a medicine**: its three ways, the camera, the files, and the review of what a picture held.
+    @State private var addingMedicine = false
+    @State private var medCamera = false
+    @State private var medCameraOff = false
+    @State private var medFiles = false
+    @State private var reviewingMedicine = false
     @State private var linkingMedicine: FolderEntry?
     @State private var editingPractice = false
     @State private var selectedDiagnosis: HealthRead.DiagnosisRow?
@@ -372,6 +378,24 @@ struct FolderPage: View {
     private func healthSheets<V: View>(_ content: V) -> some View {
         content
             .sheet(item: $editingMedicine) { medicineSheet($0) }
+            .choices($addingMedicine, HealthWords.addMedicine) { medicineWays }
+            .modifier(PageCamera(open: $medCamera, take: medicineShot, failed: { back = Back(said: "The camera did not work. Try again.", undo: nil) }, refused: $medCameraOff))
+            .fileImporter(isPresented: $medFiles, allowedContentTypes: [.pdf, .image], onCompletion: medicineFile)
+            .onChange(of: medCameraOff) { if medCameraOff { back = Back(said: HealthWords.medCameraOff, undo: nil) } }
+            .sheet(isPresented: $reviewingMedicine) {
+                if let folder {
+                    MedicineReviewSheet(folder: folder, onType: { editingMedicine = MedicineSheetTarget(entry: nil) }) { keep, leave in
+                        for (e, info) in keep {
+                            var e = e
+                            e.plan = HealthOrders.encode(info)
+                            _ = desk.word(folder) { $0.correct(folder, e) }
+                            desk.work.confirm(folder, e.id)
+                        }
+                        for e in leave { _ = desk.work.takeOut(folder, e.id) }
+                        back = Back(said: "Saved", undo: nil)
+                    }
+                }
+            }
             .sheet(item: $linkingMedicine) { linkSheet($0) }
             .sheet(item: $selectedDiagnosis) { diagnosisSheet($0) }
             .sheet(item: $orderingMedicine) { orderSheet($0) }
@@ -908,6 +932,32 @@ struct FolderPage: View {
         let old = desk.word(folder) { $0.takeOut(folder, e.id) }
         back = Back(said: said) { desk.word(folder) { $0.undo(folder, entries: old) } }
     }
+    /// Reading a picture is offered when the server has a model that reads pictures, or while its model list is not known, so nothing is hidden for that.
+    private var readsMedicinePictures: Bool {
+        let s = app.settings.of(.chat)
+        guard !s.url.isEmpty, !s.needsKey else { return false }
+        return app.list == nil || app.pageEye() != nil
+    }
+    private var medicineWays: [Choice] {
+        (PageCamera.there ? [Choice(label: HealthWords.medTakePhoto, detail: HealthWords.medTakePhotoNote, icon: "camera") { medCameraOff = false; medCamera = true }] : [])
+            + [Choice(label: HealthWords.medChoose, detail: HealthWords.medChooseNote, icon: "photo") { medFiles = true },
+               Choice(label: HealthWords.medType, detail: HealthWords.medTypeNote, icon: "keyboard") { editingMedicine = MedicineSheetTarget(entry: nil) }]
+    }
+    private func medicineShot(_ pages: Int, _ page: @escaping (Int) -> UIImage) {
+        readMedicines(.camera, (0..<pages).compactMap { page($0).jpegData(compressionQuality: 0.9) })
+    }
+    private func medicineFile(_ r: Result<URL, any Error>) {
+        guard case .success(let u) = r else { return }
+        let leave = u.startAccessingSecurityScopedResource()
+        defer { if leave { u.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: u) else { back = Back(said: "This file could not be opened.", undo: nil); return }
+        readMedicines(.shared, [d], name: u.lastPathComponent)
+    }
+    private func readMedicines(_ how: FolderPaper, _ data: [Data], name: String = "") {
+        guard let folder, !data.isEmpty else { return }
+        desk.readMedicines(folder.id, how, data, name: name)
+        reviewingMedicine = true
+    }
     private func saveMedicine(_ f: Folder, existing: FolderEntry?, name: String, strength: String, info: MedicineInfo) {
         if var e = existing {
             e.value = name
@@ -1105,7 +1155,7 @@ struct FolderPage: View {
                     open: open,
                     region: HealthRegion.current,
                     cardMedicine: f.isHealth && state.stepCards.isEmpty ? nearestMedicineTurn(f)?.entry.id : nil,
-                    onAdd: { editingMedicine = MedicineSheetTarget(entry: nil) },
+                    onAdd: { if readsMedicinePictures { addingMedicine = true } else { editingMedicine = MedicineSheetTarget(entry: nil) } },
                     onEdit: { editingMedicine = MedicineSheetTarget(entry: $0) },
                     onOrder: { orderingMedicine = $0 },
                     onOrdered: { markMedicineOrdered(f, $0) },

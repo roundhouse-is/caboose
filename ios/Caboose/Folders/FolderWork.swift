@@ -1405,8 +1405,9 @@ struct FolderWork {
         return old
     }
 
-    /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text.
-    func readHealth(_ id: UUID, onlyIds: Set<Int>? = nil) async throws {
+    /// Reads unread health papers and mails once more for medicines and diagnoses, checking every field against the source text. `phone` holds,
+    /// by paper, the phone's own reading of a picture whose words the server read, so that the numbers of its medicines are read twice.
+    func readHealth(_ id: UUID, onlyIds: Set<Int>? = nil, phone: [Int: String] = [:]) async throws {
         guard let f = open(id), f.isHealth else { return }
         let already = Set(f.told.health)
         let pending = f.mails.filter { $0.place == .inside && !$0.text.isBlank && !already.contains($0.id) && (onlyIds?.contains($0.id) ?? true) }
@@ -1487,31 +1488,10 @@ struct FolderWork {
                 existing.append(entry)
             }
 
-            for med in checked.medicines {
-                if existing.contains(where: { $0.kind == .medicine && $0.mail == mail.id && $0.quote == med.quote }) {
-                    continue
-                }
-                var info = MedicineInfo()
-                info.perDay = med.perDay
-                info.asNeeded = med.asNeeded
-                info.pack = med.pack
-                info.links = med.links.compactMap { diagIdx in
-                    diagIdsByCheckedIndex[diagIdx].map { MedicineLink(diagnosis: $0, by: "letter", day: letterDay.iso) }
-                }
-                let entry = FolderEntry(
-                    id: f.numbered(),
-                    kind: .medicine,
-                    words: med.strength,
-                    value: med.name,
-                    quote: med.quote,
-                    mail: mail.id,
-                    at: letterAt,
-                    doubt: .awaits,
-                    confirmed: false,
-                    plan: HealthOrders.encode(info)
-                )
-                newEntries.append(entry)
-                existing.append(entry)
+            var fresh = checked
+            fresh.medicines = checked.medicines.filter { med in !existing.contains { $0.kind == .medicine && $0.mail == mail.id && $0.quote == med.quote } }
+            newEntries += HealthPhoto.medicines(fresh, mail: mail.id, at: letterAt, phone: phone[mail.id], next: { f.numbered() }) { med in
+                med.links.compactMap { diagIdx in diagIdsByCheckedIndex[diagIdx].map { MedicineLink(diagnosis: $0, by: "letter", day: letterDay.iso) } }
             }
 
             if !newEntries.isEmpty { f.entries += newEntries }

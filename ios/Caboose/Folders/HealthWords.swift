@@ -24,6 +24,27 @@ nonisolated enum HealthWords {
     static let medicinesEmpty = "Add a medicine from a letter, a photo or by hand"
     static let addMedicine = "Add a medicine"
     static let addYourPractice = "Add your practice"
+    static let medTakePhoto = "Take a photo"
+    static let medTakePhotoNote = "The pack or the prescription"
+    static let medChoose = "Choose a picture or file"
+    static let medChooseNote = "A photo or a PDF on this iPhone"
+    static let medType = "Type it"
+    static let medTypeNote = "Fill in the name and the dose yourself"
+    static let medReading = "Reading the picture"
+    static let medReadingNote = "Your server reads it, and this iPhone reads the numbers once more. What is found also waits in Check these."
+    static let medReview = "Check what was read"
+    static let medReviewNote = "Read from your picture, which is kept in Papers. Check every field before you save."
+    static let medPrescriber = "Prescribed by"
+    static let medWritten = "Prescribed on"
+    static let medLeaveOut = "Leave this one out"
+    static let medNoneFound = "No medicine was found in this picture. It is kept in Papers."
+    static let medNotKept = "The picture could not be kept."
+    static let medNotRead = "The picture could not be read."
+    static let medCameraOff = "Caboose may not use the camera. You can allow it in Settings."
+    static let close = "Close"
+    /// Under a number whose two readings of a picture did not agree, so its field was left empty.
+    static func medCheck(_ read: String) -> String { "Check this on the paper. It was read as \(read)." }
+    static func saveMedicines(_ n: Int) -> String { n == 1 ? save : "Save \(n) medicines" }
     static func yourPracticeRow(_ name: String, _ phone: String) -> String {
         phone.isEmpty ? "Your practice: \(name)" : "Your practice: \(name), \(phone)"
     }
@@ -544,6 +565,8 @@ nonisolated enum HealthWords {
             medicinesTitle,
             medicinesEmpty,
             addMedicine,
+            medTakePhoto, medTakePhotoNote, medChoose, medChooseNote, medType, medTypeNote, medReading, medReadingNote, medReview, medReviewNote,
+            medPrescriber, medWritten, medLeaveOut, medNoneFound, medNotKept, medNotRead, medCameraOff, close, medCheck("2,5 mg"), saveMedicines(2),
             addYourPractice,
             yourPracticeRow("Praxis Beispiel", "0221 5550100"),
             orderNow,
