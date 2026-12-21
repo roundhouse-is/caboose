@@ -182,15 +182,16 @@ jobs:
       # process and data store stall, show nothing or drop navigation and cookie callbacks at random.
       #
       # On a fresh machine the simulator can take a minute or more to be listed: xcodebuild waits for it up to
-      # the destination timeout, then boots it. The slowest test took under two minutes, so one that runs for
-      # three is stuck and is stopped. Four tests need Vision or a WebKit script room, which these machines
+      # the destination timeout, then boots it. On a busy hosted Mac one test can take four times as long as on
+      # our own Mac: three tests passed in under 80 s there and went past 180 s here on 21 December 2026.
+      # So one that runs for ten minutes is stuck and is stopped; a slow test is fixed in the test, not here. Four tests need Vision or a WebKit script room, which these machines
       # cannot give (see docs/contribution/ci.md); their names end in (), so make's shell gets them quoted.
       - name: Build and test
         env:
           IOS_TEST_FLAGS: >-
             -destination-timeout 300
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 180
-            -maximum-test-execution-time-allowance 180
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
+            -maximum-test-execution-time-allowance 600
             ${{ !inputs.everything && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/WebKitPageTests' || '' }}
