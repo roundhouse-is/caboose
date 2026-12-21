@@ -4587,26 +4587,52 @@
   ]
  },
  "giftDays": {
-  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the Christmas row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; Christmas reads 'Christmas gifts'. A skip row with the same eventKey and day hides the row for that year. Events on other calendars, not yearly or not all day, and days outside the window give no row.",
+  "about": "GiftDays.rows(events, pickedCalendars, states, today): rows for Your turn for each yearly all-day birthday event in the picked calendars, 14 days before the day through the day, and the end-of-year row from 1 December through 25 December. A birthday row reads 'A gift: <event title>, <EEE d MMM>'; the end-of-year row reads 'End-of-year gifts' with the title 'End of the year' and the key 'christmas'. An event's key is '<calendar>:<id>', or '<calendar>:title:<lowercased title>' when the calendar gives no id. A skip row with the same eventKey and day hides the row for that year; a stop row with the same eventKey hides it for every year. Events on other calendars, not yearly or not all day, and days outside the window give no row.",
   "cases": [
    {
     "name": "a birthday two weeks ahead",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": [
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
     ]
    },
    {
     "name": "a birthday before two weeks ahead is not shown",
     "today": "2027-01-01",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": []
@@ -4614,9 +4640,18 @@
    {
     "name": "a birthday after its day is not shown",
     "today": "2027-01-17",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": []
@@ -4624,21 +4659,47 @@
    {
     "name": "an old event date repeats in the next year and is shown in its window",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2020-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2020-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": [
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
     ]
    },
    {
     "name": "a birthday on an unpicked calendar is not shown",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal2"],
+    "pickedCalendars": [
+     "cal2"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": []
@@ -4646,10 +4707,26 @@
    {
     "name": "a not yearly or not all-day event is not shown",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": false, "allDay": true},
-     {"calendar": "cal1", "id": "e2", "title": "Mia at work", "day": "2027-01-16", "yearly": true, "allDay": false}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": false,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "e2",
+      "title": "Mia at work",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": false
+     }
     ],
     "states": [],
     "expect": []
@@ -4657,63 +4734,133 @@
    {
     "name": "a skipped birthday is hidden for that year only",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2027-01-16", "person": "", "state": "skip"},
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2026-01-16", "person": "", "state": "skip"}
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "person": "",
+      "state": "skip"
+     },
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "2026-01-16",
+      "person": "",
+      "state": "skip"
+     }
     ],
     "expect": []
    },
    {
     "name": "a skip of last year does not hide this year",
     "today": "2027-01-02",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "day": "2026-01-16", "person": "", "state": "skip"}
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "2026-01-16",
+      "person": "",
+      "state": "skip"
+     }
     ],
     "expect": [
-     {"eventKey": "cal1:e1", "occasion": "birthday", "title": "Mia's birthday", "label": "A gift: Mia's birthday, Sat 16 Jan", "day": "2027-01-16", "dueDay": "2027-01-16", "person": ""}
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
     ]
    },
    {
-    "name": "Christmas shows from 1 December",
+    "name": "the end-of-year row shows from 1 December",
     "today": "2026-12-01",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [],
     "states": [],
     "expect": [
-     {"eventKey": "christmas", "occasion": "christmas", "title": "Christmas", "label": "Christmas gifts", "day": "2026-12-25", "dueDay": "2026-12-25", "person": ""}
+     {
+      "eventKey": "christmas",
+      "occasion": "christmas",
+      "title": "End of the year",
+      "label": "End-of-year gifts",
+      "day": "2026-12-25",
+      "dueDay": "2026-12-25",
+      "person": ""
+     }
     ]
    },
    {
-    "name": "Christmas is not shown in November",
+    "name": "the end-of-year row is not shown in November",
     "today": "2026-11-30",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [],
     "states": [],
     "expect": []
    },
    {
-    "name": "Christmas after the day waits for next year",
+    "name": "the end-of-year row after the day waits for next year",
     "today": "2026-12-26",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [],
     "states": [],
     "expect": []
    },
    {
-    "name": "a skipped Christmas is hidden",
+    "name": "a skipped the end-of-year row is hidden",
     "today": "2026-12-01",
-    "pickedCalendars": ["cal1"],
+    "pickedCalendars": [
+     "cal1"
+    ],
     "events": [],
     "states": [
-     {"eventKey": "christmas", "occasion": "christmas", "title": "Christmas", "day": "2026-12-25", "person": "", "state": "skip"}
+     {
+      "eventKey": "christmas",
+      "occasion": "christmas",
+      "title": "End of the year",
+      "day": "2026-12-25",
+      "person": "",
+      "state": "skip"
+     }
     ],
     "expect": []
    },
@@ -4722,10 +4869,217 @@
     "today": "2026-12-01",
     "pickedCalendars": [],
     "events": [
-     {"calendar": "cal1", "id": "e1", "title": "Mia's birthday", "day": "2027-01-16", "yearly": true, "allDay": true}
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
     ],
     "states": [],
     "expect": []
+   },
+   {
+    "name": "a stopped birthday is hidden in every year",
+    "today": "2027-01-02",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "",
+      "person": "Mia",
+      "state": "stop"
+     }
+    ],
+    "expect": []
+   },
+   {
+    "name": "a stop of one event leaves another with the same title",
+    "today": "2027-01-02",
+    "pickedCalendars": [
+     "cal1",
+     "cal2"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "e1",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal2",
+      "id": "e9",
+      "title": "Mia's birthday",
+      "day": "2027-01-16",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal1:e1",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "day": "",
+      "person": "Mia",
+      "state": "stop"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "cal2:e9",
+      "occasion": "birthday",
+      "title": "Mia's birthday",
+      "label": "A gift: Mia's birthday, Sat 16 Jan",
+      "day": "2027-01-16",
+      "dueDay": "2027-01-16",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "an event with no id is keyed by calendar and title, and its stop holds",
+    "today": "2027-01-02",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [
+     {
+      "calendar": "cal1",
+      "id": "",
+      "title": "Wedding anniversary",
+      "day": "2027-01-10",
+      "yearly": true,
+      "allDay": true
+     },
+     {
+      "calendar": "cal1",
+      "id": "",
+      "title": "Noah's birthday",
+      "day": "2027-01-12",
+      "yearly": true,
+      "allDay": true
+     }
+    ],
+    "states": [
+     {
+      "eventKey": "cal1:title:wedding anniversary",
+      "occasion": "birthday",
+      "title": "Wedding anniversary",
+      "day": "",
+      "person": "",
+      "state": "stop"
+     }
+    ],
+    "expect": [
+     {
+      "eventKey": "cal1:title:noah's birthday",
+      "occasion": "birthday",
+      "title": "Noah's birthday",
+      "label": "A gift: Noah's birthday, Tue 12 Jan",
+      "day": "2027-01-12",
+      "dueDay": "2027-01-12",
+      "person": ""
+     }
+    ]
+   },
+   {
+    "name": "a stopped end-of-year row is hidden in every year",
+    "today": "2027-12-01",
+    "pickedCalendars": [
+     "cal1"
+    ],
+    "events": [],
+    "states": [
+     {
+      "eventKey": "christmas",
+      "occasion": "christmas",
+      "title": "End of the year",
+      "day": "",
+      "person": "",
+      "state": "stop"
+     }
+    ],
+    "expect": []
+   }
+  ]
+ },
+ "giftStop": {
+  "about": "GiftStop.of(occasion, title): the row menu choice that stops an occasion for good, the undo line after it, and the name the Settings list shows with Remind me again. A title '<name>'s birthday' (straight or curly apostrophe, any case) names a person; any other title does not.",
+  "cases": [
+   {
+    "name": "a possessive birthday names the person",
+    "occasion": "birthday",
+    "title": "Mia's birthday",
+    "expect": {
+     "person": "Mia",
+     "menu": "No gifts for Mia",
+     "said": "No more reminders for Mia",
+     "listed": "Mia"
+    }
+   },
+   {
+    "name": "a curly apostrophe and capital B as on the iPhone Birthdays calendar",
+    "occasion": "birthday",
+    "title": "Jonas Weber’s Birthday",
+    "expect": {
+     "person": "Jonas Weber",
+     "menu": "No gifts for Jonas Weber",
+     "said": "No more reminders for Jonas Weber",
+     "listed": "Jonas Weber"
+    }
+   },
+   {
+    "name": "a title that is not a person",
+    "occasion": "birthday",
+    "title": "Wedding anniversary",
+    "expect": {
+     "person": "",
+     "menu": "Stop reminding me about this",
+     "said": "No more reminders for this",
+     "listed": "Wedding anniversary"
+    }
+   },
+   {
+    "name": "a bare name is not taken for a person",
+    "occasion": "birthday",
+    "title": "Lena Ortiz",
+    "expect": {
+     "person": "",
+     "menu": "Stop reminding me about this",
+     "said": "No more reminders for this",
+     "listed": "Lena Ortiz"
+    }
+   },
+   {
+    "name": "the end-of-year row",
+    "occasion": "christmas",
+    "title": "End of the year",
+    "expect": {
+     "person": "",
+     "menu": "Stop end-of-year reminders",
+     "said": "No more end-of-year reminders",
+     "listed": "End-of-year gifts"
+    }
    }
   ]
  },
