@@ -11,6 +11,7 @@
 - [Proactive help with messages and calls](messages.md) - Notification drafts, rules, per-contact auto-send, activity log, states and limits.
 - [Calls](calls.md) - Missed-call follow-up, a note while someone rings, unknown numbers and a busy text, with what Android does not allow. Mock at `design/mocks/calls.html`.
 - [Rich chat content](rich-chat.md) - Components, composer modes, image and audio messages, which model answers and offline behaviour.
+- [Tap to copy](tap-to-copy.md) - Exact strings in an answer, such as codes, booking numbers and addresses, as chips that copy with one tap and open a small sheet when held: where the marks come from, the look, the rows of the sheet, the phone's own detector, screen readers and Live. Mock at `design/tap-to-copy/index.html`.
 - [Finding by meaning](find-by-meaning.md) - Where a search should find other words for the same thing, what was measured, how the numbers are stored, and what is left to words (draft).
 - [Documents](documents.md) - Reports, plans, lists and tables that an assistant writes to keep: when one is made, reading, changing, versions, export, storage and web pictures (draft). Mock at `design/mocks/documents.html`.
 - [Live visuals and the locked page](live-visuals.md) - Cards that calculate, and the one locked page for HTML that a model writes, in a chat or as a document: interface, locks, printing, attacks and the order to build (draft). Mock at `design/mocks/live-visuals.html`.

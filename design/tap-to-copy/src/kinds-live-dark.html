@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Archivo";src:url("file:///home/abn/workspace/roundhouse-is/caboose/site/assets/fonts/archivo-body.woff2") format("woff2");font-weight:400 900}
+@font-face{font-family:"ArchivoD";src:url("file:///home/abn/workspace/roundhouse-is/caboose/site/assets/fonts/archivo-display.woff2") format("woff2");font-weight:900}
+@font-face{font-family:"JBM";src:url("file:///home/abn/workspace/roundhouse-is/caboose/site/assets/fonts/jetbrains-mono.woff2") format("woff2");font-weight:400 700}
+[data-theme=dark]{--bg:#141412;--surface:#1c1c19;--surface2:#272723;--line:#36362f;--edge:#7c7c71;--text:#f6f3ea;--text2:#d6d3c4;--text3:#9c9c90;
+ --accent:#e23a22;--accentFill:#d6341d;--accentText:#ff6a54;--amber:#f5b21b;--amberText:#f5b21b;--green:#3dbe7f;--greenBg:#1a2c21;--greenText:#3dbe7f;--onAccent:#fffbf2;--sel:#5a2a20}
+[data-theme=light]{--bg:#f6f3ea;--surface:#fffbf2;--surface2:#ece8db;--line:#dedacb;--edge:#7f7f73;--text:#141412;--text2:#57574e;--text3:#606056;
+ --accent:#e23a22;--accentFill:#d6341d;--accentText:#b82914;--amber:#a66c00;--amberText:#805300;--green:#166e47;--greenBg:#d7e1d4;--greenText:#166e47;--onAccent:#fffbf2;--sel:#f3c9bd}
+*{box-sizing:border-box}p,h1,h2,ul{margin:0}
+body{margin:0;background:#3f3f39;font-family:Archivo,system-ui,sans-serif;color:#f6f3ea}
+.page{padding:20px 24px 26px;display:inline-block}
+.ph{border-bottom:2px solid #7c7c71;padding-bottom:8px;margin-bottom:14px}
+.ph h1{font-family:ArchivoD,Archivo;font-weight:900;font-size:26px;text-transform:uppercase;line-height:1}
+.ph p{font-size:14px;color:#d6d3c4;margin-top:6px;line-height:1.4}
+.row{display:flex;gap:22px;align-items:flex-start}
+.cap{width:var(--w);min-height:80px;font-size:13px;color:#d6d3c4;margin-bottom:8px;line-height:1.35}
+.cap b{color:#fffbf2;display:block;font-size:14px}
+.phone{--k:1;--h:1;width:var(--w);height:var(--ht);background:var(--bg);color:var(--text);border-radius:26px;overflow:hidden;display:flex;flex-direction:column;border:3px solid #0c0c0a;position:relative}
+.phone.ios{border-radius:46px}
+.big{--k:1.9;--h:1.3}
+.sb{height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:13px;font-weight:700;flex-shrink:0}
+.ios .sb{height:48px;padding:0 34px}
+.island{width:110px;height:30px;border-radius:20px;background:#0c0c0a}
+.bar{display:flex;align-items:center;gap:10px;padding:6px 12px 10px;border-bottom:2px solid var(--text);flex-shrink:0;min-height:52px}
+.ios .bar{border-bottom:0}
+.bar .t{font-weight:800;font-size:calc(16px*min(var(--k),1.3));flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:calc(24px*min(var(--k),1.5));height:calc(24px*min(var(--k),1.5));flex-shrink:0;stroke:var(--text);fill:none;stroke-width:2;stroke-linecap:square}
+.body{flex:1;overflow:hidden;padding:12px 16px;display:flex;flex-direction:column;gap:calc(10px*var(--h))}
+.body>*{flex-shrink:0}
+.me{align-self:flex-end;max-width:85%;background:var(--surface2);border-radius:14px 14px 4px 14px;padding:10px 12px;font-size:calc(16px*var(--k));line-height:1.4}
+.big .me{max-width:100%}
+.ans{font-size:calc(16px*var(--k));line-height:1.5;display:flex;flex-direction:column;gap:calc(6px*var(--h))}
+.ans ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:calc(6px*var(--h))}
+.ans li{display:flex;gap:0}
+.ans li>i{font-style:normal;color:var(--text3);width:calc(22px*var(--k));flex-shrink:0}
+.ans li>span{flex:1;min-width:0}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(84px*min(var(--k),1.3));background:var(--text);color:var(--bg);font-weight:700;font-size:calc(15px*min(var(--k),1.7));padding:8px 16px;border-radius:999px;white-space:nowrap;display:flex;gap:8px;align-items:center;max-width:90%}
+.toast span{overflow:hidden;text-overflow:ellipsis}
+.toast svg{width:1em;height:1em;stroke:var(--bg);fill:none;stroke-width:3}
+.toast b{font-family:JBM,monospace}
+/* the chip: an exact string that a tap copies. Chosen by the owner */
+.k{font-family:JBM,monospace;font-size:.9em;background:var(--surface2);border:1px solid var(--edge);border-radius:6px;padding:0 .3em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.k.ok{background:var(--greenBg);border-color:var(--green)}
+.k.held{background:var(--sel);border-color:var(--text)}
+.v2 .k,.v3 .k{background:none;border:0;padding:0;border-radius:0;text-decoration-line:underline;text-decoration-style:dotted;text-decoration-color:var(--text3);text-decoration-thickness:max(2px,.12em);text-underline-offset:.24em;text-decoration-skip-ink:none}
+.v2 .k{font-family:inherit;font-size:1em}
+/* today: inline code is mono on a faint ground, nothing more */
+.c0{font-family:JBM,monospace;font-size:.88em;background:color-mix(in srgb,#888880 14%,transparent);padding:0 .15em}
+.tw{position:relative;display:inline}
+.tip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);font-family:Archivo;font-weight:800;font-size:calc(14px*min(var(--k),1.6));padding:5px 12px;border-radius:999px;white-space:nowrap;display:flex;gap:6px;align-items:center;line-height:1.2}
+.tip svg{width:1em;height:1em;stroke:var(--bg);fill:none;stroke-width:3}
+.selw{background:var(--sel);position:relative}
+.hdl{position:absolute;bottom:-14px;width:14px;height:14px;background:var(--accent);border-radius:0 50% 50% 50%}
+.hdl.l{left:-14px;border-radius:50% 0 50% 50%}.hdl.r{right:-14px}
+.fbar{position:absolute;display:flex;background:var(--surface);border:2px solid var(--edge);border-radius:12px;font-weight:700;font-size:15px;white-space:nowrap}
+.fbar span{padding:10px 12px}
+.foot{flex-shrink:0;border-top:2px solid var(--line);padding:10px 12px 14px;display:flex;gap:10px;align-items:center;background:var(--bg)}
+.box{flex:1;min-height:calc(48px*min(var(--k),1.5));border:2px solid var(--edge);border-radius:999px;display:flex;align-items:center;padding:4px 16px;font-size:calc(16px*var(--k));color:var(--text3)}
+.round{width:calc(48px*min(var(--k),1.4));height:calc(48px*min(var(--k),1.4));border-radius:50%;border:2px solid var(--edge);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.round.p{background:var(--accentFill);border-color:var(--accentFill)}
+.round.p .ic{stroke:var(--onAccent)}
+.scrim{position:absolute;inset:0;background:rgba(12,12,10,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:2px solid var(--edge);border-radius:20px 20px 0 0;padding:8px 0 18px;display:flex;flex-direction:column}
+.ios .sheet{bottom:8px;left:8px;right:8px;border:2px solid var(--edge);border-radius:30px;padding-bottom:12px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--edge);align-self:center;margin-bottom:10px}
+.sh{padding:4px 20px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.sh .v{font-family:JBM,monospace;font-weight:700;font-size:calc(20px*min(var(--k),1.7));line-height:1.3;overflow-wrap:anywhere}
+.sh .kind{font-size:calc(14px*var(--k));color:var(--text2)}
+.mi{display:flex;align-items:center;gap:14px;min-height:calc(52px*min(var(--k),1.4));padding:6px 20px;font-size:calc(17px*var(--k));font-weight:600;border-bottom:1px solid var(--line)}
+.mi:last-child{border-bottom:0}
+.mi .ic{width:calc(22px*min(var(--k),1.5));height:calc(22px*min(var(--k),1.5))}
+.sysclip{position:absolute;left:14px;bottom:86px;background:#2b2b27;color:#f6f3ea;border-radius:16px;padding:10px 14px;font-size:13px;width:150px;border:1px solid #55554c}
+.sysclip b{display:block;font-family:JBM,monospace;font-size:14px;margin-top:2px}
+.sysclip .s{color:#c9c6b8;font-size:11px}
+.live{background:#141412;color:#f6f3ea}
+.livebody{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:16px;text-align:center}
+.cap2{font-family:ArchivoD,Archivo;font-weight:900;text-transform:uppercase;font-size:calc(26px*min(var(--k),1.3));line-height:1.02}
+.heard{color:#9c9c90;font-size:14px}
+.arch{width:120px;height:120px;border-radius:999px 999px 6px 6px;border:3px solid #e23a22;margin-bottom:10px}
+.lbtns{display:flex;gap:16px;justify-content:center;padding:0 0 28px}
+.lbtns span{border:2px solid #7c7c71;border-radius:999px;padding:12px 26px;font-weight:800}
+.dim{color:var(--text3)}
+.ul{text-decoration:underline;text-decoration-color:var(--accentText);text-underline-offset:3px;color:var(--accentText)}
+</style></head><body><div class="page" style="--w:360px;--ht:780px"><div class="ph"><h1>Other kinds and Live, dark</h1><p>Caboose design mock, draft. Tap to copy. Invented train, towns, codes and address; today is Mon 21 Dec 2026.</p></div><div class="row"><div><div class="cap"><b>13. Android, holding an address</b>The phone itself names it an address, so Open in Maps joins the rows.</div><div class="phone" data-theme="dark"><div class="sb"><span>10:00</span><span>▮▮▮</span></div><div class="bar"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="t">Train to Kessling</span><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></div><div class="body"><p class="me">Which train do I take tomorrow, and where do I go?</p><div class="ans"><p>Your trip on Fri 8 Jan:</p><ul><li><i>•</i><span>Train <span class="k ">IC 2417</span>, leaves <b>08:42</b> from <b>platform 5</b> at Velmora Central</span></li><li><i>•</i><span>Arrives <b>11:15</b> at Kessling Harbour, platform 2</span></li><li><i>•</i><span>Ticket desk: counters 14 to 18, upstairs</span></li><li><i>•</i><span>Bikes and big bags: car 9</span></li><li><i>•</i><span>Booking <span class="k ">KX7-QM4P</span></span></li><li><i>•</i><span>It comes in as <span class="k ">RE 3310</span> from Orlen. If that one runs late, so does yours.</span></li><li><i>•</i><span>Harbour exit: <span class="k held">Pier Street 12, Kessling</span></span></li></ul></div></div><div class="foot"><span class="round"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="box">Message</span><span class="round p"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div><div class="scrim"></div><div class="sheet"><span class="grab"></span><div class="sh"><span class="v">Pier Street 12, Kessling</span><span class="kind">Address</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><span>Open in Maps</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg><span>Search the web</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ask about this</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4v16M19 4v16M9 12h6"/></svg><span>Select text</span></div></div></div></div><div><div class="cap"><b>14. iPhone, holding an address</b>The same rows in the same order.</div><div class="phone ios" data-theme="dark"><div class="sb"><span>10:03</span><span class="island"></span><span>■■</span></div><div class="bar"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="t">Train to Kessling</span><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></div><div class="body"><p class="me">Which train do I take tomorrow, and where do I go?</p><div class="ans"><p>Your trip on Fri 8 Jan:</p><ul><li><i>•</i><span>Train <span class="k ">IC 2417</span>, leaves <b>08:42</b> from <b>platform 5</b> at Velmora Central</span></li><li><i>•</i><span>Arrives <b>11:15</b> at Kessling Harbour, platform 2</span></li><li><i>•</i><span>Ticket desk: counters 14 to 18, upstairs</span></li><li><i>•</i><span>Bikes and big bags: car 9</span></li><li><i>•</i><span>Booking <span class="k ">KX7-QM4P</span></span></li><li><i>•</i><span>It comes in as <span class="k ">RE 3310</span> from Orlen. If that one runs late, so does yours.</span></li><li><i>•</i><span>Harbour exit: <span class="k held">Pier Street 12, Kessling</span></span></li></ul></div></div><div class="foot"><span class="round"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="box">Message</span><span class="round p"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div><div class="scrim"></div><div class="sheet"><span class="grab"></span><div class="sh"><span class="v">Pier Street 12, Kessling</span><span class="kind">Address</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg><span>Copy</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><span>Open in Maps</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg><span>Search the web</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Ask about this</span></div><div class="mi"><svg class="ic" viewBox="0 0 24 24"><path d="M5 4v16M19 4v16M9 12h6"/></svg><span>Select text</span></div></div></div></div><div><div class="cap"><b>15. Android Live</b>Live is spoken: the caption shows plain words, no chips. The voice reads the number as a person says it.</div><div class="phone live" data-theme="dark"><div class="sb"><span>10:00</span><span>▮▮▮</span></div><div class="livebody"><div class="arch"></div><p class="cap2">Your train is IC 2417. It leaves at 08:42 from platform 5.</p><p class="heard">“Which train do I take tomorrow?”</p></div><div class="lbtns"><span>Mute</span><span>End</span></div></div></div><div><div class="cap"><b>16. Android chat after Live</b>The same turn in the chat has its chips, to tap once Live is over.</div><div class="phone" data-theme="dark"><div class="sb"><span>10:00</span><span>▮▮▮</span></div><div class="bar"><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="t">Train to Kessling</span><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></div><div class="body"><p class="me">Which train do I take tomorrow, and where do I go?</p><div class="ans"><p>Your trip on Fri 8 Jan:</p><ul><li><i>•</i><span>Train <span class="k ">IC 2417</span>, leaves <b>08:42</b> from <b>platform 5</b> at Velmora Central</span></li><li><i>•</i><span>Arrives <b>11:15</b> at Kessling Harbour, platform 2</span></li><li><i>•</i><span>Ticket desk: counters 14 to 18, upstairs</span></li><li><i>•</i><span>Bikes and big bags: car 9</span></li><li><i>•</i><span>Booking <span class="k ">KX7-QM4P</span></span></li><li><i>•</i><span>It comes in as <span class="k ">RE 3310</span> from Orlen. If that one runs late, so does yours.</span></li><li><i>•</i><span>Harbour exit: <span class="k ">Pier Street 12, Kessling</span></span></li></ul></div></div><div class="foot"><span class="round"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="box">Message</span><span class="round p"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span></div></div></div></div></div></body></html>

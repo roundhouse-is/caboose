@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: tap to copy the exact bits of an answer</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ea;--ink:#141412;--soft:#57574e;--card:#fffbf2;--line:#dedacb;--edge:#7f7f73;--chip:#ece8db;--dots:#606056;--red:#b82914;--amber:#805300;--green:#166e47}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--ink:#f6f3ea;--soft:#d6d3c4;--card:#1c1c19;--line:#36362f;--edge:#7c7c71;--chip:#272723;--dots:#9c9c90;--red:#ff6a54;--amber:#f5b21b;--green:#3dbe7f}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:#141412;color:#f6f3ea;padding:36px 20px 28px;border-bottom:4px solid #e23a22}
+header div,main{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0 0 14px;font-weight:850;letter-spacing:-.01em}
+header p{max-width:72ch;margin:0 0 10px;color:#d6d3c4}
+header b{color:#f6f3ea}
+main{padding:8px 20px 64px}
+nav{display:flex;gap:18px;overflow-x:auto;padding:14px 0;border-bottom:1px solid var(--line)}
+nav a{color:var(--ink);white-space:nowrap;font-weight:650;flex:none;min-height:44px;display:inline-flex;align-items:center}
+h2{font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:46px 0 8px}
+h3{font-size:20px;margin:26px 0 6px}
+p,li{max-width:78ch}
+.lead{color:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.verdict{border-left:6px solid #e23a22}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-top:1px solid var(--line)}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+@media (max-width:720px){
+ table.stack thead{display:none}
+ table.stack tr{display:block;border-top:2px solid var(--line);padding:8px 0}
+ table.stack td{display:block;border:0;padding:4px 0}
+ table.stack td::before{content:attr(data-h);display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+}
+figure{margin:18px 0 26px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.shot{overflow-x:auto;border-radius:8px}
+.shot img{display:block;width:100%;min-width:900px;height:auto}
+.shot.two img{min-width:520px;max-width:800px}
+figcaption{margin-top:10px;color:var(--soft);font-size:15px}
+figcaption b{color:var(--ink);display:block;font-size:18px}
+figcaption a{color:var(--ink)}
+code,.k{font-family:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;font-size:.9em}
+.k,.v1{background:var(--chip);border:1px solid var(--edge);border-radius:6px;padding:0 .3em}
+.v3{text-decoration:underline dotted var(--dots);text-decoration-thickness:max(2px,.12em);text-underline-offset:.24em;text-decoration-skip-ink:none}
+.v2{text-decoration:underline dotted var(--dots);text-decoration-thickness:max(2px,.12em);text-underline-offset:.24em}
+pre{white-space:pre-wrap;background:var(--chip);border-radius:10px;padding:12px 14px;font-size:15px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+ol.q li{margin:0 0 12px}
+.small{font-size:14px;color:var(--soft)}
+a{color:var(--ink)}
+a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Tap to copy the exact bits of an answer</h1>
+<p>A tester asked for the numbers and codes in an answer to stand out, copy with one tap, and open a menu of actions when held. This page says where those bits come from, how they look and behave on both phones, and what it costs.</p>
+<p><b>Decided by the owner: chips.</b> The model marks exact strings with inline code, as Markdown already allows, guided by one fixed sentence in the prompt. The app draws each mark as a quiet <b>chip</b>: mono in a box with an outline. A tap copies it. Holding it opens a small sheet: <b>Copy</b>, <b>Search the web</b>, <b>Ask about this</b>, <b>Select text</b>, plus <b>Call</b>, <b>Open in Maps</b>, <b>Write an email</b> or <b>Add to calendar</b> when the phone's own detector names the kind and an app on the phone can do it. Bold stays for the few words to look for; it is not tappable.</p>
+<p class="small" style="color:#d6d3c4">Design only, nothing is built. The train, towns, codes and address are invented; the tester's real trip is not shown.</p>
+</div></header>
+<main>
+<nav aria-label="Sections"><a href="#feedback">Feedback</a><a href="#decided">Decided</a><a href="#look">Which mark</a><a href="#today">Today</a><a href="#rec">Recommendation</a><a href="#behaviour">How it behaves</a><a href="#alts">Alternatives</a><a href="#cost">Cost</a><a href="#questions">Open questions</a></nav>
+
+<h2 id="feedback">The feedback in brief</h2>
+<p>In a chat about a trip the tester was about to take, the answer was a list: a flight number, terminals, departure and arrival times, a gate, a range of check-in counters, a baggage belt and the number of the inbound flight. The tester wrote: use code highlighting for ids and important bits, let me press to copy, and let a long press open a menu with actions such as a web search. "I would like to press the flight number."</p>
+<p class="lead">Redrawn here as a train: train <span class="k"><code>IC 2417</code></span> from Velmora Central to Kessling Harbour, booking <span class="k"><code>KX7-QM4P</code></span>, coming in as <span class="k"><code>RE 3310</code></span>.</p>
+
+<h2 id="decided">Decided</h2>
+<div class="card verdict"><p><b>Chips, option 1.</b> The owner chose the chip as the way to show these bits and to tap them: "we will choose chips (1) as the way to highlight these and tap". The comparison below stays as the record. The rest of the page is drawn with chips. The three open questions at the end are still open.</p></div>
+
+<h2 id="look">Which mark: a chip, dots, or mono with dots</h2>
+<p>The owner asked whether a quieter dotted line would do better than the chip of the first draft. The same answer, drawn three ways, at normal and the largest text, on both phones. In short: <span class="v1"><code>IC 2417</code></span>, <span class="v2">IC 2417</span>, <span class="v3"><code>IC 2417</code></span>.</p>
+<figure><div class="shot"><picture><source srcset="variants-dark.png" media="(prefers-color-scheme: dark)"><img src="variants-light.png" alt="Three rows of four phones. Row 1: mono text in boxes with outlines. Row 2: body text with a dotted underline. Row 3: mono text with a dotted underline and no box. Each row shows Android and iPhone at normal and the largest text." loading="lazy"></picture></div>
+<figcaption><b>Three ways to mark a copyable bit</b>Rows: 1 chip, 2 dotted underline, 3 mono with a dotted underline. Columns: Android and iPhone, normal and largest. Other theme: <a href="variants-light.png">light</a>, <a href="variants-dark.png">dark</a>.</figcaption></figure>
+<table class="stack">
+<thead><tr><th></th><th>1. Chip (chosen)</th><th>2. Dotted underline</th><th>3. Mono, dotted underline</th></tr></thead>
+<tbody>
+<tr><td data-h="">Discoverability</td><td data-h="1. Chip (chosen)">Highest: a box reads as a thing to press</td><td data-h="2. Dotted underline">Lowest: in body text it looks like a note or a word to look up, and where the copy starts ("IC" or not) is unclear</td><td data-h="3. Mono, dotted underline">Good: mono shows the exact extent, the dots say there is more</td></tr>
+<tr><td data-h="">Calm reading</td><td data-h="1. Chip (chosen)">Busiest: four boxes in seven lines pull the eye from the bold, and an address wraps into two boxes</td><td data-h="2. Dotted underline">Calmest</td><td data-h="3. Mono, dotted underline">Calm: no ground, the bold still leads</td></tr>
+<tr><td data-h="">Tap target</td><td data-h="1. Chip (chosen)">The mark plus its line height; the box shows its edges</td><td data-h="2. Dotted underline">The same area, no visible edges</td><td data-h="3. Mono, dotted underline">The same area; mono shows where it starts and ends</td></tr>
+<tr><td data-h="">Contrast</td><td data-h="1. Chip (chosen)">Outline <code>edge</code> 3.3 to 4.4</td><td data-h="2 and 3. Dotted lines" colspan="2">Dots in <code>text3</code>: 5.7 to 6.7 on <code>bg</code> and <code>surface</code>, both themes. Round dots, 2 dp at normal, 0.12 of the text size above, about 3.5 dp at the largest</td></tr>
+<tr><td data-h="">Cost, Android</td><td data-h="1. Chip (chosen)">Box drawn from the text layout</td><td data-h="2 and 3. Dotted lines" colspan="2">Dots drawn from the text layout, as much as a box: Compose underlines are solid only</td></tr>
+<tr><td data-h="">Cost, iPhone</td><td data-h="1. Chip (chosen)">A <code>TextRenderer</code> to draw the box</td><td data-h="2 and 3. Dotted lines" colspan="2">Less: SwiftUI draws a dotted underline itself (<code>underlineStyle</code> with the dot pattern)</td></tr>
+</tbody>
+</table>
+<div class="card"><p><b>Chosen: 1, the chip.</b> The designer leaned to 3 for calm reading; the owner chose the chip, which is the easiest to find and shows its edges for the tap. The cost of the chip is weight: the prompt keeps chips to exact strings, a few per answer, so the bold still leads.</p></div>
+
+<h2 id="today">Today, on main</h2>
+<table class="stack">
+<thead><tr><th>What</th><th>Android</th><th>iPhone</th></tr></thead>
+<tbody>
+<tr><td data-h="What">Inline code</td><td data-h="Android">Mono at 14 sp on a faint grey, nothing else. <code>inline()</code> in <code>ui/Components.kt</code>, parsed as <code>Run.code</code> in <code>ui/MarkdownText.kt</code></td><td data-h="iPhone">Mono at 0.9 of the body on <code>Ink.raised</code>. <code>line()</code> in <code>UI/Markdown.swift</code></td></tr>
+<tr><td data-h="What">Tap on text</td><td data-h="Android">Nothing, except links: red, underlined, and the whole address is shown before it opens</td><td data-h="iPhone">The same</td></tr>
+<tr><td data-h="What">Hold on text</td><td data-h="Android">Selects one word inside a <code>SelectionContainer</code>. The bar has Copy, Ask about this and Select all (<code>ui/AnswerSelect.kt</code>). "IC 2417" needs a drag of the handles</td><td data-h="iPhone">Opens a sheet, Pick the words, with the whole answer and the handles of iOS, and Ask about this (<code>UI/PartView.swift</code>)</td></tr>
+<tr><td data-h="What">Copy a whole answer</td><td data-h="Android">In the menu of the message</td><td data-h="iPhone">The same</td></tr>
+<tr><td data-h="What">The prompt</td><td data-h="Android" colspan="2">No word about formatting beyond "Answer first, short, plain words" (<code>agent/Context.kt</code>, <code>Agent/Prompt.swift</code>). So models write bold labels, "<b>Train:</b> IC 2417", and rarely use inline code for ids</td></tr>
+<tr><td data-h="What">Live</td><td data-h="Android" colspan="2">The caption drops the marks (<code>spoken()</code> in <code>ui/ChatParts.kt</code>); the turn lands in the chat as a normal answer</td></tr>
+<tr><td data-h="What">Platform detectors</td><td data-h="Android" colspan="2">None used anywhere: no <code>TextClassifier</code> on Android, no <code>NSDataDetector</code> on iPhone</td></tr>
+</tbody>
+</table>
+
+<h2 id="rec">Recommendation</h2>
+<div class="card verdict">
+<p><b>Where the marks come from: the model.</b> It is the only one that knows a train number from a platform number, and it already writes Markdown. One fixed sentence joins the prompt template on both phones, the same bytes every turn, so the prefix stays stable (invariant 1). A chat keeps the prompt it started with, so the sentence reaches new chats only.</p>
+<pre>Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for.</pre>
+<p><b>What a chip can do: the phone's own detector decides, only inside a chip.</b> <code>TextClassifier</code> on Android and <code>NSDataDetector</code> on iPhone are models and services of the platform, not our word lists. They run on the phone, at once, on the few words of the held chip, and only choose the extra rows of the sheet. When they find nothing, the sheet has the common rows: nothing is shown on a guess.</p>
+<p><b>Hierarchy:</b> chips for what to copy or type, bold for what to look for on the signs (the time, the platform), plain words for the rest. A list of seven lines gets four chips and three bold bits, not twelve marks.</p>
+</div>
+
+<figure><div class="shot"><picture><source srcset="before-after-dark.png" media="(prefers-color-scheme: dark)"><img src="before-after-light.png" alt="Four phones. Android today: bold labels, holding selects only 2417. Android after: chips for IC 2417, KX7-QM4P, RE 3310 and the address, bold for 08:42, platform 5 and 11:15. iPhone today: the Pick the words sheet. iPhone after: the same chips." loading="lazy"></picture></div>
+<figcaption><b>1 to 4. Before and after, normal text</b>Today a hold gets one word. After, the four exact strings are chips. Other theme: <a href="before-after-light.png">light</a>, <a href="before-after-dark.png">dark</a>.</figcaption></figure>
+
+<figure><div class="shot"><picture><source srcset="copy-menu-dark.png" media="(prefers-color-scheme: dark)"><img src="copy-menu-light.png" alt="Four phones. Android after a tap: the chip is green and the system clipboard note shows IC 2417. iPhone after a tap: the chip is green and a note above the text box says Copied IC 2417. Android and iPhone after a hold: a sheet with IC 2417 on top and Copy, Search the web, Ask about this, Select text." loading="lazy"></picture></div>
+<figcaption><b>5 to 8. A tap copies, a hold opens the sheet</b>The confirmation is where each phone puts it: Android 13 and later say it themselves, the iPhone gets a small note above the text box. Other theme: <a href="copy-menu-light.png">light</a>, <a href="copy-menu-dark.png">dark</a>.</figcaption></figure>
+
+<figure><div class="shot"><picture><source srcset="largest-dark.png" media="(prefers-color-scheme: dark)"><img src="largest-light.png" alt="Four phones at the largest text. Chips grow and wrap with the words. The copied note stays on one line. The sheet rows grow; an address wraps in the head of the sheet with Open in Maps among the rows." loading="lazy"></picture></div>
+<figcaption><b>9 to 12. Largest text</b>Chips wrap like words, each line piece boxed. The sheet keeps every row on screen. Other theme: <a href="largest-light.png">light</a>, <a href="largest-dark.png">dark</a>.</figcaption></figure>
+
+<figure><div class="shot"><picture><source srcset="kinds-live-dark.png" media="(prefers-color-scheme: dark)"><img src="kinds-live-light.png" alt="Android and iPhone holding an address: Copy, Open in Maps, Search the web, Ask about this, Select text. Android Live: the caption in plain capitals without chips. The chat after Live with its chips." loading="lazy"></picture></div>
+<figcaption><b>13 to 16. Another kind, and Live</b>An address gains Open in Maps. Live shows and speaks plain words; the chips are there in the chat afterwards. Other theme: <a href="kinds-live-light.png">light</a>, <a href="kinds-live-dark.png">dark</a>.</figcaption></figure>
+
+<h2 id="behaviour">How it behaves</h2>
+<h3>The chip</h3>
+<p>Mono at 0.9 of the body, on <code>surface2</code>, a 1 px <code>edge</code> outline and a 6 px corner. The outline says "this can be tapped", as the edge round a button does elsewhere in Caboose. It wraps like words, each line piece boxed, and never runs past the line. A link stays a link, red and underlined; bold is never tappable. Copied, the chip turns to <code>greenBg</code> with a <code>green</code> outline for 1.5 seconds; held, it gets the selection tint and a <code>text</code> outline while the sheet is open.</p>
+<table class="stack">
+<thead><tr><th>Pair</th><th>Dark</th><th>Light</th><th>Needs</th></tr></thead>
+<tbody>
+<tr><td data-h="Pair">Chip text on <code>surface2</code></td><td data-h="Dark">13.5</td><td data-h="Light">15.1</td><td data-h="Needs">4.5</td></tr>
+<tr><td data-h="Pair">Outline <code>edge</code> on <code>surface2</code> / on <code>bg</code></td><td data-h="Dark">3.6 / 4.4</td><td data-h="Light">3.3 / 3.7</td><td data-h="Needs">3</td></tr>
+<tr><td data-h="Pair">Copied: text on <code>greenBg</code></td><td data-h="Dark">13.3</td><td data-h="Light">13.7</td><td data-h="Needs">4.5</td></tr>
+<tr><td data-h="Pair">Copied: <code>green</code> outline on <code>greenBg</code></td><td data-h="Dark">6.2</td><td data-h="Light">4.7</td><td data-h="Needs">3</td></tr>
+<tr><td data-h="Pair">Held: text on the selection tint</td><td data-h="Dark">10.6</td><td data-h="Light">12.2</td><td data-h="Needs">4.5</td></tr>
+</tbody>
+</table>
+<p class="small">Measured from the colours in <code>docs/design/foundations.md</code>; <code>ContrastTest</code> and <code>InkTests</code> gain these pairs.</p>
+
+<h3>A tap</h3>
+<ul>
+<li>Copies the exact text of the chip, a light haptic tick, and the chip turns green for 1.5 seconds. With Reduce Motion the change is instant.</li>
+<li>The words: Android 13 and later show their own clipboard note, so the app adds nothing (say it once). On the iPhone and on Android 12 and below, a small note above the text box: "Copied IC 2417", one line, cut at its end when long.</li>
+<li>Screen readers hear "Copied IC 2417", after the settle wait that <code>foundations.md</code> asks for.</li>
+<li>The target: the chip plus the height of its line. A chip sits inside a sentence, which the inline exception of WCAG 2.5.8 allows; the prompt keeps chips apart with words, and the sheet's Copy row is a full 48 dp target.</li>
+</ul>
+
+<h3>A hold</h3>
+<p>Holding a chip opens a small sheet. Holding anywhere else does what it does today. The sheet has the exact text on top, selectable, a line naming the kind when the phone knows it, then the rows. The iPhone uses a sheet of our own, as the rest of the iPhone app does; Android uses the same shape so both read alike at the largest text.</p>
+<table class="stack">
+<thead><tr><th>Row</th><th>Shown when</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td data-h="Row">Copy</td><td data-h="Shown when">Always</td><td data-h="What it does">As a tap</td></tr>
+<tr><td data-h="Row">Call</td><td data-h="Shown when">The phone finds a phone number and can dial</td><td data-h="What it does">The dialer opens with the number; the person taps Call there</td></tr>
+<tr><td data-h="Row">Open in Maps</td><td data-h="Shown when">The phone finds an address and has a maps app</td><td data-h="What it does">Opens the maps app at the address</td></tr>
+<tr><td data-h="Row">Write an email</td><td data-h="Shown when">The phone finds an email address and a mail app or a connected mailbox is there</td><td data-h="What it does">Opens a new mail to it; sending asks first, as always</td></tr>
+<tr><td data-h="Row">Add to calendar</td><td data-h="Shown when">The phone finds a date or time</td><td data-h="What it does">The calendar's own new event screen, filled in; the person saves there</td></tr>
+<tr><td data-h="Row">Search the web</td><td data-h="Shown when">This chat has a web search</td><td data-h="What it does">Sends "Search the web for this" with the chip as the quoted part, so the model knows it is the train of this chat</td></tr>
+<tr><td data-h="Row">Ask about this</td><td data-h="Shown when">Always</td><td data-h="What it does">The chip goes above the text box as the part, as Ask about this does today</td></tr>
+<tr><td data-h="Row">Select text</td><td data-h="Shown when">Always</td><td data-h="What it does">Back to today's picking: on Android a selection of the chip with its handles, on iPhone Pick the words with the chip picked</td></tr>
+</tbody>
+</table>
+<p>A flight number gets no row of its own: both detectors know flight numbers, but only Android offers a way to track one. Search the web finds its status on both phones. Times and platforms are bold, not chips, so a calendar row is rare; a time worth keeping gets the answer's own offer, as today.</p>
+
+<h3>Screen readers</h3>
+<ul>
+<li>Each chip is a link inside its paragraph: TalkBack's links list and VoiceOver's Links rotor reach it, and it reads as plain words, never "code".</li>
+<li>The paragraph gains actions per chip: "Copy IC 2417" and "More for IC 2417", next to the Ask about this that is there today.</li>
+<li>The sheet takes the focus and reads its head first.</li>
+</ul>
+
+<h3>Lists, largest text, Live</h3>
+<ul>
+<li>In a bullet list a chip sits in the line like a word; the bullet and the indent do not change.</li>
+<li>At the largest text the chip grows with the words and wraps; the copied note stays one line; the sheet's head wraps and every row stays on screen (frames 9 to 12).</li>
+<li>Live is spoken. Its caption already drops the marks, and the voice reads "IC 2417" as a person says it. Nothing in Live is tappable; the chips are in the chat once Live is over (frames 15 and 16).</li>
+</ul>
+
+<h2 id="alts">Alternatives</h2>
+<figure><div class="shot two"><picture><source srcset="alternatives-dark.png" media="(prefers-color-scheme: dark)"><img src="alternatives-light.png" alt="Two phones. A: detectors underline a date, two times and an address but not the train, the booking or the inbound train. B: twelve chips in seven lines." loading="lazy"></picture></div>
+<figcaption><b>A and B, not recommended</b>Other theme: <a href="alternatives-light.png">light</a>, <a href="alternatives-dark.png">dark</a>.</figcaption></figure>
+<div class="grid">
+<div class="card"><b>A. The phone finds them itself.</b> Platform detectors over the whole answer find dates, times, addresses and phone numbers, never a train number, a booking code or a counter, which is what the tester wanted. Android and iPhone find different things, so the two apps would differ. No prompt change, but it misses the point.</div>
+<div class="card"><b>B. Every id and important bit is a chip.</b> The tester's words, taken literally. Twelve chips in seven lines: weight no longer follows importance, the answer reads like code, and a scroll copies by mistake.</div>
+<div class="card"><b>C. A decision model marks the answer afterwards.</b> One more call per answer, a delay before the chips show, and it guesses at what the answering model already knew. No better than one sentence in the prompt.</div>
+<div class="card"><b>D. Both: the model marks, detectors add marks.</b> The overload of B on some answers and the phone difference of A. Detectors are kept, but only to choose the rows of a chip that is already there.</div>
+</div>
+
+<h2 id="cost">What it costs to build</h2>
+<p>Medium on each phone. Most of the work is drawing a box around a part of a line, and telling a hold on a chip from a hold on words.</p>
+<table class="stack">
+<thead><tr><th>Part</th><th>Android</th><th>iPhone</th></tr></thead>
+<tbody>
+<tr><td data-h="Part">The sentence in the prompt</td><td data-h="Android"><code>agent/Context.kt</code> <code>template()</code>, both tiers, and its test</td><td data-h="iPhone"><code>Agent/Prompt.swift</code>, the same bytes</td></tr>
+<tr><td data-h="Part">Drawing the chip</td><td data-h="Android"><code>ui/Components.kt</code> <code>inline()</code>: a code run becomes a <code>LinkAnnotation.Clickable</code>; the box is drawn behind from the text layout, one rounded rect per line piece, since a span has no border</td><td data-h="iPhone"><code>UI/Markdown.swift</code> <code>line()</code>: a link with an app scheme and a text attribute; a <code>TextRenderer</code> draws the box per line piece, and the same renderer tells the hold where the chips are</td></tr>
+<tr><td data-h="Part">Tap: copy and confirm</td><td data-h="Android">New <code>ui/Chips.kt</code>; <code>copyText()</code> in <code>ui/FolderPage.kt</code> swaps its Toast for the same note on Android 12 and below</td><td data-h="iPhone">The <code>openURL</code> handler in <code>MarkdownView</code>; the note and announcement in a new <code>UI/ChipSheet.swift</code></td></tr>
+<tr><td data-h="Part">Hold: the sheet</td><td data-h="Android"><code>ui/AnswerSelect.kt</code>: a hold on a chip opens the sheet before <code>SelectionContainer</code> starts a selection. The riskiest part</td><td data-h="iPhone"><code>UI/PartView.swift</code> <code>Holds</code>: the hold's place is matched against the chip boxes from the renderer; elsewhere Pick the words as today</td></tr>
+<tr><td data-h="Part">Kinds and actions</td><td data-h="Android"><code>TextClassificationManager</code> off the main thread; dial, geo, mailto and calendar insert intents, each shown only when an app resolves</td><td data-h="iPhone"><code>NSDataDetector</code>; Maps, <code>tel:</code>, mail and the EventKitUI editor</td></tr>
+<tr><td data-h="Part">Tests</td><td data-h="Android"><code>ContrastTest</code> pairs, a UI test for tap and hold, <code>SpokenUiTest</code> actions, shots in both themes and sizes</td><td data-h="iPhone"><code>InkTests</code> pairs, UI tests for tap and hold, shots</td></tr>
+<tr><td data-h="Part">Docs</td><td data-h="Android" colspan="2"><code>docs/design/rich-chat.md</code> (a section on chips), the mono line in <code>docs/design/foundations.md</code>, a row in <code>docs/design/iphone.md</code>, the chat page in <code>docs/usage/</code>; mockups to <code>design/tap-to-copy/</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">Open questions</h2>
+<ol class="q">
+<li><b>A tap copies at once, with no undo.</b> It replaces whatever was on the clipboard. The tester asked for exactly this; the alternative is a tap that opens the sheet. Recommended: tap copies.</li>
+<li><b>Track a flight on Android only?</b> Android's detector offers its own tracking action for a flight number; the iPhone has no public one. Recommended: no, Search the web on both, so the two apps match.</li>
+<li><b>Where chips appear.</b> Recommended: wherever an answer is drawn, so chats, folder chats, research reports and documents alike, since they share the renderer.</li>
+</ol>
+</main>
+</body>
+</html>
