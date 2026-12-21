@@ -5,17 +5,24 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.text.Spanned
 import android.text.style.StyleSpan
-import androidx.test.platform.app.InstrumentationRegistry
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
-/** The notice of a scheduled run as Android keeps it. The notices stay up when it ends, so the shade can be looked at. */
-class RunNoticeTest {
-    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+/** The notice of a scheduled run as Android keeps it: the spans, buttons and group row that [RunNoticeTest] cannot see. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class RunNoticePostedTest {
+    private val ctx: Application = ApplicationProvider.getApplicationContext()
     private val nm = ctx.getSystemService(NotificationManager::class.java)
     private val garden = """
         **Garden check** - the tomatoes need water before noon.
@@ -29,7 +36,7 @@ class RunNoticeTest {
     """.trimIndent()
 
     @Before fun clean() {
-        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(ctx.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(ctx).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         nm.cancelAll()
         Notif.channels(ctx)
     }

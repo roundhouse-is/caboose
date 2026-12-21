@@ -7,21 +7,26 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
 
-/** Needs a device: the decoder is the one of Android. Every picture is drawn here, with a different colour in each corner. */
+/** The decoders of Android, which Robolectric runs natively. Every picture is drawn here, with a different colour in each corner. */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotoTest {
-    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val ctx: Application = ApplicationProvider.getApplicationContext()
     private val files = mutableListOf<File>()
     @After fun clean() { files.forEach { it.delete() } }
 

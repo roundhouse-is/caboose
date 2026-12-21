@@ -1,6 +1,8 @@
 package app.caboose.agent
 
-import androidx.test.platform.app.InstrumentationRegistry
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
 import app.caboose.data.Conversation
 import app.caboose.data.Message
@@ -33,18 +35,22 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * The real turn loop, [Agent.run], against a stand-in for an OpenAI-compatible server on the phone itself. Each test sets one model row,
- * scripts what the server answers, and reads what the app sent. The settings of the app are put back after each test.
+ * The real turn loop, [Agent.run], against a stand-in for an OpenAI-compatible server. Each test sets one model row,
+ * scripts what the server answers, and reads what the app sent. Robolectric gives each test a fresh app.
  */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class TurnLoopTest {
     /** Only the bound for a failure: a turn that waits for good ends the test. */
     @get:Rule val bound: Timeout = Timeout.seconds(120)
-    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val ctx: Application = ApplicationProvider.getApplicationContext()
     private val prefs = Prefs.get(ctx)
     private val db = TempChat.memoryDb(ctx)
     private val server = MockWebServer()
@@ -61,6 +67,7 @@ class TurnLoopTest {
     private var mailAccount: String? = null
 
     @Before fun up() {
+        app.caboose.TestKeyStore.install()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
@@ -323,7 +330,10 @@ class TurnLoopTest {
             if (n == 0 && shown.await(60, TimeUnit.SECONDS)) words("Here I am.") else none(n)
         }
         val t = say("c6", "Hello") { e -> if (e is AgentEvent.Quiet && e.silent) shown.countDown() }
-        assertEquals(listOf(true, false), t.events.filterIsInstance<AgentEvent.Quiet>().map { it.silent })
+        // The clock of the test also runs on between the bytes of the answer, so the line may come and go more than once.
+        val said = t.events.filterIsInstance<AgentEvent.Quiet>().map { it.silent }
+        assertEquals(said.toString(), List(said.size) { it % 2 == 0 }, said)
+        assertTrue(said.toString(), said.size >= 2 && !said.last())
         assertEquals("Here I am.", t.text)
         assertNotNull(t.finished)
     }
