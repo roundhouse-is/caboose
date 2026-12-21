@@ -152,6 +152,32 @@ class ShopUiTest {
         rule.onNodeWithContentDescription("Step 3 of 6, Packed", substring = true).assertExists()
     }
 
+    /** A parcel number by hand: the carrier comes from its format, and the page then tracks the parcel on the carrier's own page. */
+    @Test fun addTrackingByHandGivesTrackTheParcel() {
+        var orderId = 0L
+        runBlocking {
+            val now = System.currentTimeMillis()
+            val shoppingId = ShopDesk.start(ctx)
+            val at = now - 86_400_000L
+            orderId = folders.insert(Folder(name = "Marktfeld: Lumen Kettle K2", state = Folder.KEPT, createdAt = at, checkedAt = now, said = Folder.NONE))
+            shop.putPage(ShopPage(folderId = orderId, role = ShopPage.ORDER, parentId = shoppingId, number = "", shop = ""))
+            val m = folders.insertMail(FolderMail(folderId = orderId, account = "1", box = "all", uid = 1, sender = "service@paywell.example", senderName = "Paywell", subject = "Receipt for your payment", at = at,
+                text = "You paid 1.350,00 € to Marktfeld.\nLumen Kettle K2\n", hosts = "paywell.example", place = FolderMail.IN, readAt = at))
+            folders.insertEntries(listOf(FolderEntry(folderId = orderId, kind = "stage", value = "paid", quote = "You paid 1.350,00 € to Marktfeld.", sourceId = m, at = at)))
+        }
+        rule.setContent { CabooseTheme("light") { androidx.compose.foundation.layout.Box { FolderPage(orderId) {}; app.caboose.shop.OrderParcelHost() } } }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Add tracking").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Track the parcel").assertDoesNotExist()
+        rule.onNodeWithText("Add tracking").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction() and hasContentDescription("Parcel number")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction() and hasContentDescription("Parcel number")).performTextInput("1Z999AA10123456784")
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("UPS, from the number's format").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Save").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Track the parcel").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("UPS, parcel number 1Z999AA10123456784").assertExists()
+        rule.onNodeWithText("Add tracking").assertDoesNotExist()
+    }
+
     @Test fun theOrderPageAfterWritingShowsMarkedAsAskedWithUndo() {
         var orderId = 0L
         runBlocking {

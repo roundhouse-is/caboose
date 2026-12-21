@@ -53,6 +53,7 @@ import app.caboose.shop.GiftDesk
 import app.caboose.shop.GiftCalendarHost
 import app.caboose.shop.ShopDealHost
 import app.caboose.shop.ShopWatchHost
+import app.caboose.shop.OrderParcelHost
 import app.caboose.net.ChatGptSignIn
 import app.caboose.net.KagiSignIn
 import app.caboose.net.ModelSignIn
@@ -666,6 +667,7 @@ class MainActivity : ComponentActivity() {
                     // Over every screen, since a document or a file can start a folder from wherever it is open.
                     NewFolderHost()
                     ShopWatchHost()
+                    OrderParcelHost()
                     ShopDealHost()
                     GiftCalendarHost()
                 }

@@ -55,6 +55,7 @@ object ShopBuild {
         ShopDesk.watchOpen.value = null
         ShopDesk.returnOrder.value = null
         ShopDesk.watchSheet.value = null
+        OrderParcelUi.open.value = null
         FolderDesk.start.value = null
         clear(ctx)
         val db = AppDb.get(ctx)
@@ -145,6 +146,22 @@ object ShopBuild {
                 val id = ShopDesk.start(ctx)
                 ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
                 val oid = seedVw(ctx, id)
+                "folder:$oid"
+            }
+            // A marketplace order paid through a payment service, read from its receipt: no seller domain, no order number.
+            "order_paid", "order_track" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val when_ = at(today().minusDays(1), 18, 40)
+                val oid = newOrderFolder(ctx, id, "Marktfeld", "Lumen Kettle K2", "", "", when_)
+                val text = "You paid 1.350,00 € to Marktfeld.\nLumen Kettle K2, condition: new\nQuantity: 1\nAmount: 1.344,00 €\nDelivery: 6,00 €\n"
+                val m = addMail(ctx, oid, "service@paywell.example", "Paywell", "Receipt for your payment", when_, text, "paywell.example")
+                entry(oid, "stage", value = "paid", quote = "You paid 1.350,00 € to Marktfeld.", sourceId = m, at = when_)
+                entry(oid, "item", label = "1", words = "Lumen Kettle K2", value = "1.344,00 €", quote = "Amount: 1.344,00 €", sourceId = m, at = when_)
+                entry(oid, "money", label = "delivery", value = "6,00 €", quote = "Delivery: 6,00 €", sourceId = m, at = when_)
+                entry(oid, "money", label = "paid", words = "Paywell", value = "1.350,00 €", quote = "You paid 1.350,00 € to Marktfeld.", sourceId = m, at = when_)
+                if (mode == "order_track") OrderParcelUi.open.value = oid
                 "folder:$oid"
             }
             "order_more" -> {

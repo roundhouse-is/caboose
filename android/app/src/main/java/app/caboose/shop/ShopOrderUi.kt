@@ -53,6 +53,9 @@ internal fun ShopOrderTop(
     val folderDao = remember { FolderDesk.dao(ctx) }
     val tracked by remember(p.trackId) { if (p.trackId > 0L) folderDao.flow(p.trackId) else kotlinx.coroutines.flow.flowOf(null) }.collectAsStateWithLifecycle(null)
     val shop = f.name.substringBefore(":").trim().ifBlank { f.shown }
+    // The shop a mail named, or blank: a payment service or an address is never shown as the seller.
+    val named = ShopOrders.named(shop)
+    val seller = named.ifBlank { "the seller" }
     val current = remember(entries) { entries.filter { !it.gone } }
     val stages = remember(current, mails) { current.filter { it.kind == "stage" }.sortedBy { it.at } }
     val mailById = remember(mails) { mails.associateBy { it.id } }
@@ -69,10 +72,11 @@ internal fun ShopOrderTop(
     val tracking = remember(current) { current.filter { it.kind == "number" && it.label == "tracking" }.sortedBy { it.at } }
     val carrier = tracking.lastOrNull()?.who.orEmpty()
     val receivedAt = if (p.receivedAt > 0) isoOf(p.receivedAt) else null
-    val step = remember(stageList, receivedAt, shop, carrier) { OrderStep.of(stageList, receivedAt, shop, carrier) }
+    val step = remember(stageList, receivedAt, seller, carrier) { OrderStep.of(stageList, receivedAt, seller, carrier) }
     val isReceipt = current.any { it.kind == "stage" && it.value == "received" }
     val receivedStage = stages.lastOrNull { it.value == "received" }
-    val orderNumber = current.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { p.number }.orEmpty().ifBlank { p.number }
+    val orderNumber = (current.firstOrNull { it.kind == "number" && it.label == "order" }?.value?.ifBlank { p.number }.orEmpty().ifBlank { p.number })
+        .takeIf { OrderRead.isId(it) }.orEmpty()
     val links = remember(mails) { mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() } }
     val senderDomains = remember(mails, p.shop) { (mails.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + p.shop.lowercase()).filter { it.isNotBlank() }.distinct() }
     val orderedEntry = stages.firstOrNull { it.value == "ordered" } ?: stages.minByOrNull { it.at }
@@ -84,7 +88,7 @@ internal fun ShopOrderTop(
     val region = LocalConfiguration.current.locales[0].country
     val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: ShopText.dateMs(f.createdAt), arrived, region, today, p.keepingAt > 0, ShopOrders.named(shop))
     val expectedEntry = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
-    val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, ShopOrders.byName(mailById[e.sourceId], shop)) }
+    val expectedWords = expectedEntry?.let { e -> OrderWords.Expected(e.value, e.due, ShopOrders.byName(mailById[e.sourceId], named)) }
     val late = OrderLate.of(shop, expectedEntry?.value, expectedEntry?.due, stageList, receivedAt, if (p.lateAt > 0) isoOf(p.lateAt) else null, today)
     val stepStage = stages.lastOrNull { it.value == step.step }
     val stageAt = when {
@@ -93,7 +97,8 @@ internal fun ShopOrderTop(
     }
     val deliveredFromShop = step.step == "delivered" && stepStage != null && fromOf(mailById[stepStage.sourceId]) != "carrier"
     val wordsCarrier = if (deliveredFromShop) "" else carrier
-    val where = f.said.takeIf { it.isNotBlank() && it != Folder.NONE } ?: OrderWords.of(shop, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
+    // The app writes these from the entries: a model's sentences here spoke past the facts, see "Where it stands" in docs/design/shopping.md.
+    val where = OrderWords.of(named, wordsCarrier, step.step, stageAt, expectedWords, arrived, ret.lastDay.takeIf { it.isNotEmpty() })
     fun openUrl(url: String) {
         val opened = runCatching { ShareFiles.start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)), false) }.getOrDefault(false)
         if (!opened) onSnack("Could not open the page.")
@@ -123,14 +128,14 @@ internal fun ShopOrderTop(
             Panel(border = C.amber, fill = C.amberBg) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("New. Check it", style = T.bold, color = C.accentText)
-                    Text("Your order with $shop asks for nothing more. Check on ${carrier.ifBlank { shop }}'s own page.", style = T.body, color = C.text)
+                    Text("Your order with $seller asks for nothing more. Check on ${carrier.ifBlank { seller }}'s own page.", style = T.body, color = C.text)
                 }
             }
         }
         if (p.foundAt > 0) {
             Panel {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("New: $shop order, from a mail of ${ShopText.day(ShopText.dateMs(p.foundAt))}", style = T.bold, color = C.text)
+                    Text("New: ${named.ifBlank { "an" }} order, from a mail of ${ShopText.day(ShopText.dateMs(p.foundAt))}", style = T.bold, color = C.text)
                     OutlineButton("Not an order", onClick = onNotOrder)
                 }
             }
@@ -165,11 +170,18 @@ internal fun ShopOrderTop(
         if (!closed) {
             val buttons = buildList {
                 if (OrderTrack.offered(step.step, p.receivedAt > 0L)) tracking.forEachIndexed { i, t ->
-                    val link = TrackLink.of(links, senderDomains, t.who, t.value, orderNumber)
-                    if (link.url.isNotEmpty()) add(Triple(t, link.url, i))
+                    val url = OrderParcel.url(t, links, senderDomains, orderNumber)
+                    if (url.isNotEmpty()) add(Triple(t, url, i))
                 }
             }
-            if (buttons.isNotEmpty() || OrderTrack.haveIt(p.receivedAt, isReceipt)) {
+            val addTracking = tracking.isEmpty() && OrderTrack.offered(step.step, p.receivedAt > 0L) && !isReceipt
+            if (buttons.isEmpty() && addTracking && OrderTrack.haveIt(p.receivedAt, isReceipt)) {
+                // Dismissive left, main right; at the largest text the main one goes on top.
+                ButtonPair(even = false) {
+                    OutlineButton("Add tracking", onClick = { OrderParcelUi.open.value = id })
+                    PrimaryButton("I have it", onClick = { scope.launch { ShopDesk.markReceived(ctx, id); onSnack("Received") } })
+                }
+            } else if (buttons.isNotEmpty() || OrderTrack.haveIt(p.receivedAt, isReceipt)) {
                 val stack = bigText()
                 @Composable fun buttonItem(t: FolderEntry?, url: String?, index: Int) {
                     val label = when {
@@ -191,10 +203,10 @@ internal fun ShopOrderTop(
                 }
             }
         }
-        if (!isReceipt) OrderSteps(shop, stages, mailById, step.reached)
+        if (!isReceipt) OrderSteps(seller, stages, mailById, step.reached)
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OrderDetail("Shop", if (p.shop.isNotBlank()) "$shop, ${p.shop}" else shop)
+                OrderDetail("Shop", if (named.isEmpty()) "Not known" else if (p.shop.isNotBlank()) "$named, ${p.shop}" else named)
                 if (orderNumber.isNotEmpty()) OrderDetail("Order number", orderNumber, copySpoken = "Copy order number") { copyText(ctx, orderNumber) }
                 val ordered = stages.firstOrNull { it.value == "ordered" }
                 ordered?.let { OrderDetail("Ordered", ShopText.day(ShopText.dateMs(it.at))) }
@@ -205,7 +217,12 @@ internal fun ShopOrderTop(
                         items.forEach { e ->
                             val unit = Regex("(?i)\\b(pairs?|pieces?|packs?)\\b").find(e.words + " " + e.quote)?.value?.lowercase()?.trimEnd('s')?.ifBlank { null }.orEmpty()
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(listOf(e.words, e.label, ShopText.money(e.value)).filter { it.isNotBlank() }.joinToString(", "), style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (e.words.isNotBlank()) Text(e.words, style = T.bold, color = C.text)
+                                    val qty = e.label.toIntOrNull()?.let { "Quantity $it" }
+                                    val price = e.value.takeIf { it.isNotBlank() }?.let { "Price " + ShopText.localMoney(it) }
+                                    listOfNotNull(qty, price).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = T.small, color = C.text2) }
+                                }
                                 val menu = remember { mutableStateOf(false) }
                                 MoreMenu(listOf(MsgAction("Watch its price") { menu.value = false
                                     val domain = p.shop.ifBlank { Mime.domain(mails.firstOrNull { it.senderName.isNotBlank() }?.sender.orEmpty()).lowercase() }
@@ -225,12 +242,14 @@ internal fun ShopOrderTop(
                 paid?.let { e ->
                     val paidDay = if (isReceipt) ShopText.day(ShopText.dateMs(receivedStage?.at ?: e.at)) else ShopText.day(ShopText.dateMs(e.at))
                     val bits = listOfNotNull(
-                        ShopText.money(e.value) + (if (isReceipt) "" else " with delivery"),
+                        ShopText.localMoney(e.value),
                         e.words.takeIf { it.isNotBlank() },
                         paidDay.takeIf { it.isNotBlank() },
                     )
                     OrderDetail("Paid", bits.joinToString(", "))
                 }
+                // The delivery amount as the mail states it; amounts are never added up, so a total with fees stays the mail's.
+                current.filter { it.kind == "money" && it.label == "delivery" }.maxByOrNull { it.at }?.let { OrderDetail("Delivery", ShopText.localMoney(it.value)) }
                 val address = current.filter { it.kind == "number" && it.label == "address" }.maxByOrNull { it.at }
                 if (address != null) {
                     val delivered = step.step in setOf("delivered", "received") || stages.any { it.value == "delivered" }
@@ -239,9 +258,9 @@ internal fun ShopOrderTop(
                 val track = tracking.lastOrNull()
                 if (!isReceipt) {
                     if (track != null) {
-                        OrderDetail("Carrier", "${track.who}, parcel number ${track.value}", copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
+                        OrderDetail("Carrier", listOf(track.who, "parcel number ${track.value}").filter { it.isNotBlank() }.joinToString(", "), copySpoken = "Copy parcel number") { copyText(ctx, track.value) }
                     } else {
-                        OrderDetail("Carrier", "$shop has not named a carrier yet")
+                        OrderDetail("Carrier", "${seller.replaceFirstChar { it.uppercase() }} has not named a carrier yet")
                     }
                 }
                 val expected = current.filter { it.kind == "expect" }.maxByOrNull { it.at }
@@ -302,7 +321,10 @@ private fun OrderDetail(label: String, value: String, copySpoken: String? = null
 
 @Composable
 private fun OrderSteps(shop: String, stages: List<FolderEntry>, mails: Map<Long, FolderMail>, reached: List<String>) {
-    val rows = OrderStep.stepStates(reached)
+    val all = OrderStep.stepStates(reached)
+    // Steps not reached yet are one quiet line, not a row each that only says "not yet".
+    val rows = all.filter { it.second != OrderStep.StepState.NOT_YET }
+    val next = OrderStep.nextLine(all)
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEachIndexed { i, (key, state) ->
@@ -315,12 +337,13 @@ private fun OrderSteps(shop: String, stages: List<FolderEntry>, mails: Map<Long,
                     OrderStep.StepState.NO_MAIL -> "no mail about it"
                     OrderStep.StepState.NOT_YET -> "not yet"
                 }
-                val spoken = "Step ${i + 1} of ${rows.size}, $label, $detail"
+                val spoken = "Step ${all.indexOfFirst { it.first == key } + 1} of ${all.size}, $label, $detail"
                 Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(label, style = if (hit) T.bold else T.body, color = if (hit) C.text else C.text2)
                     Text(detail, style = T.small, color = if (state == OrderStep.StepState.NO_MAIL) C.text3 else C.text2)
                 }
             }
+            if (next.isNotEmpty()) Text(next, style = T.small, color = C.text2, modifier = Modifier.semantics { contentDescription = "Next steps: " + next.removePrefix("Next: ") })
         }
     }
 }

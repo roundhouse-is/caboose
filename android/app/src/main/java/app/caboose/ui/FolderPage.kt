@@ -368,6 +368,9 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                             .onFailure { snack.showSnackbar(it.message.orEmpty().ifBlank { "The folder could not be made." }) }
                     }
                 } else null,
+                if (shopRole == app.caboose.shop.ShopPage.ORDER && !closed && app.caboose.shop.OrderParcel.given(entries) != null) MsgAction("Change tracking", note = "The parcel number you added") {
+                    app.caboose.shop.OrderParcelUi.open.value = id
+                } else null,
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && (shopPage?.receivedAt ?: 0L) == 0L && (shopPage?.missingAt ?: 0L) == 0L && entries.none { it.kind == "stage" && it.value == "received" }) MsgAction("It did not come", note = "Caboose asks you to write to the shop") {
                     val now = System.currentTimeMillis()
                     val line = "You said it did not come, ${app.caboose.shop.ShopText.day(java.time.LocalDate.now())}"
@@ -607,7 +610,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
             if (trip != null && clock != null) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
-            if (!afterTrip) expenses()
+            // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
+            if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()
             val old = !closed && f.checkedAt > 0L && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
             val emptyWithoutMail = mailRead?.first == false && mails.isEmpty() && entries.isEmpty() && groups.isEmpty() && trip == null && !isHealth
