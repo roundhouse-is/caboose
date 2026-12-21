@@ -44,7 +44,7 @@ Read in the code on 17 December 2026. Both apps do the same thing, with the diff
 
 | Part | Android | iPhone |
 |---|---|---|
-| The tool the model sees | `agent/Tools.kt`: `web_search`, "Search the web. Returns titles, links and snippets.", one field `query`, group **Search and read the web**, runs by itself. It names no service | `Agent/Tools.swift`: the same name, words and field |
+| The tool the model sees | `agent/Tools.kt`: `web_search`, a fixed text, the field `query` and the optional `place` and `country` ([where a search leans](../architecture/web-search.md#where-a-search-leans)), group **Search and read the web**, runs by itself. It names no service | `Agent/Tools.swift`: the same name, words and field |
 | Built-in search | `agent/WebSearch.kt`: `POST https://html.duckduckgo.com/html/`, the HTML page read with two patterns, six results | `Agent/Web.swift`: the same |
 | How it names itself to DuckDuckGo | A Chrome on Android `User-Agent` | A Safari on iPhone `User-Agent` |
 | A refusal | 202, any 4xx or an `anomaly-modal` page counts as turned away, not as nothing found | The same |
@@ -118,7 +118,7 @@ Three free services may keep the words searched for and train on them (Parallel,
 
 | Part | Rule |
 |---|---|
-| Name and words | `web_search`, "Search the web. Returns titles, links and snippets.", one field `query`. The same on both apps, byte for byte, whatever answers ([invariant 1](../architecture/context-engine.md)) |
+| Name and words | `web_search`, a fixed text with no country in it, the field `query` and the optional `place` and `country`. The same on both apps, byte for byte, whatever answers ([invariant 1](../architecture/context-engine.md)) |
 | Service names | Never in the system prompt or the tool block. Adding a key, a rest or a failover changes nothing there |
 | What the model reads | The numbered list of today, with a date line when the service gave one. A note only when it changes what the model should do: Wikipedia-only results keep today's `STILL_READS`; nothing answering says "The web search does not answer right now" as today |
 | Hidden | Never: Wikipedia is always there, so the tool always has something behind it (invariant 2: only offer what is there) |

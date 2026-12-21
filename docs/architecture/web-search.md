@@ -1,14 +1,41 @@
 ---
 type: Architecture
 title: Web search chain
-description: One web_search tool, a chain of free services and an own keyed service, rests kept on the phone, normalised hits with dates and service, the source line, stand-in tests and shared vectors.
+description: One web_search tool that leans to the person's country, a chain of free services and an own keyed service, rests kept on the phone, normalised hits with dates and service, the source line, stand-in tests and shared vectors.
 status: stable
 tags: [search, architecture, privacy]
 ---
 
 # Web search chain
 
-Both apps keep one tool for the model, `web_search` with the words "Search the web. Returns titles, links and snippets." and one field `query`, byte for byte. No service name is put in the system prompt or the tool block, so adding a key, a rest or a failover keeps the prefix stable ([invariant 1](context-engine.md)).
+Both apps keep one tool for the model, `web_search`, byte for byte: a fixed text, the field `query`, and two optional fields, `place` and `country`. No service name and no country is put in the system prompt or the tool block, so adding a key, a rest or a failover, or travelling, keeps the prefix stable ([invariant 1](context-engine.md)).
+
+## Where a search leans
+
+A doctor near a postcode is looked for in the person's country, never in another country's health service. Three parts do it, and the model, not a word list, decides what a message is about.
+
+| Part | What it does | Code |
+|---|---|---|
+| The tail | The newest user message ends with "The person's phone is set to Germany, German. A place named in the message comes first; a postcode without a country is in Germany." The country is the phone's region, the language the person's language setting, else the phone's. No position is read for it. No region: no line | `SearchWhere.line`; Android `buildTail`, iPhone `Prompt.tail` |
+| The tool text | Fixed, with no country in it: results lean to the country of the phone named in the message's background; a place or postcode in the message comes first and goes in `place` as written, with `country` when the message names one; a local service asked for with no place is searched in the phone's country or the model asks where, and never in another country's national services | Android `Builtins.SEARCH_TEXT`, iPhone `SearchPlace.text` |
+| The place, in one step | When the model gives `place`, the phone's own geocoder (Android `Geocoder`, iPhone `MKGeocodingRequest`, as for the weather) looks it up. A result in the asked country, else the phone's, wins over a namesake elsewhere, so five digits are a German postcode on a German phone and not a US ZIP. Its town is added to the query when missing, and its country is sent to the service. No lookup or no such place: the query as it was, with the asked or phone country | `SearchPlace.resolve`, `Position.places` |
+
+Each service gets the country and language in its own spelling, from its own docs (December 2026). A value its fixed list lacks is left out rather than refused:
+
+| Service | Country | Language |
+|---|---|---|
+| Brave | `country`, from its list of 37 | `search_lang`, from its list |
+| Tavily | `country`, the English name in small letters, from its list (topic `general`) | `language` |
+| Kagi API | `filters.region` | none |
+| Firecrawl | `country` and `location` (the English name) | none |
+| Mojeek | `rb` with `rbb=10` | `lb` with `lbb=100` |
+| Staan | `market`: the country in the person's language, else the country's first, else by language | in `market` |
+| SearXNG | `language` as `de-DE` | in `language` |
+| DuckDuckGo | `kl`, region and language from its list, such as `de-de`, `uk-en`, `ch-fr` | in `kl` |
+| Wikipedia | none | the language edition |
+| Exa, Parallel, Kagi MCP | none per search | none |
+
+`search-where.json` holds the tail lines, the parameters of each service and the place cases with a stand-in geocoder; both apps run it, and no test makes a real request.
 
 ## Order and chain
 
@@ -39,7 +66,7 @@ Rests and last-answered times are kept in `Settings` on the phone, so they survi
 
 ## Identity and keys
 
-Every search request, MCP request and Wikipedia request carries `User-Agent: Caboose/<version> (Android app; https://caboose.roundhouse.is/)` or `(iPhone app; ...)`, never a browser's name and no other app's identity. Keys are only the person's own, sealed by the Android Keystore `SearchLogin` or the iPhone Keychain, never logged and never in a backup. A keyless call sends no Authorization header; Tavily keyless sends `X-Tavily-Access-Mode: keyless`; Brave uses `X-Subscription-Token`; Mojeek uses Bearer. Requests go from the phone straight to the service.
+Every search request, MCP request and Wikipedia request carries `User-Agent: Caboose/<version> (Android app; https://caboose.roundhouse.is/)` or `(iPhone app; ...)`, never a browser's name and no other app's identity. Keys are only the person's own, sealed by the Android Keystore `SearchLogin` or the iPhone Keychain, never logged and never in a backup. A keyless call sends no Authorization header; Tavily keyless sends `X-Tavily-Access-Mode: keyless`; Brave uses `X-Subscription-Token`; Mojeek uses Bearer. Requests go from the phone straight to the service, with the country code and language code above besides the words searched for.
 
 ## Kagi MCP sign-in and spike
 
