@@ -45,6 +45,10 @@ struct BackupRestore {
         var chats: [String: UUID] = [:], said: [Int: UUID] = [:]
         for t in doc.conversations { chats[t.id] = chat(t, (rows[t.id] ?? []).sorted { $0.id < $1.id }, papers[t.id] ?? [], texts, &said) }
         try folders(said)
+        // A question of a folder page goes back to its folder. If the folder is not in the file, it is a chat of Chats.
+        let codes = Dictionary(store.everyFolder.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
+        let asked = Dictionary(doc.conversations.compactMap { t in t.folder.flatMap { n in n == 0 ? nil : chats[t.id].map { ($0, n) } } }, uniquingKeysWith: { a, _ in a })
+        if !asked.isEmpty { for c in try context.fetch(FetchDescriptor<Chat>()) { if let n = asked[c.id] { c.folder = codes[n] } } }
         for a in try context.fetch(FetchDescriptor<Automation>()) { context.delete(a) }
         timetable(chats)
         let used = Set(try context.fetch(FetchDescriptor<Entry>()).flatMap(named) + (doc.documentVersions ?? []).flatMap { DocPictures.used($0.text) })
@@ -143,6 +147,7 @@ struct BackupRestore {
         let c = Chat(title: t.title, system: "")
         c.id = UUID(uuidString: t.id) ?? c.id
         c.created = Date(milliseconds: t.createdAt); c.pinned = t.pinned ?? false
+        if let n = t.closedAt, n > 0 { c.closed = Date(milliseconds: n) }
         store.context.insert(c)
         var documents: [Int: Document] = [:]
         for p in papers {

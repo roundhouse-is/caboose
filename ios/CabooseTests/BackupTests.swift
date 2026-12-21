@@ -305,6 +305,23 @@ import UIKit
         #expect(all.map(\.runs.count) == [1, 0] && all[0].runs[0].text == "fine" && all[0].runs[0].chat == chat && all[0].times == .daily && all[0].tools == ["delegate", "web_fetch", "web_search"])
     }
 
+    /// A question asked from a folder page comes back on that page, closed as it was. Without the folders in the file it comes back as a chat.
+    @Test func aQuestionKeepsItsFolder() async throws {
+        let a = try phone()
+        let trip = Folder(name: "Winter trip to Kornmark", at: Date(milliseconds: 1_700_000_000_000)); trip.code = 12; trip.state = .kept; a.store.context.insert(trip)
+        let q = Chat(title: "Trains back on Monday", system: ""); q.folder = trip.id; q.closed = Date(milliseconds: 1_700_000_500_000); a.store.context.insert(q)
+        let e = Entry(order: 0, role: .user, text: "Which train back on Monday is quickest?"); a.store.context.insert(e); e.chat = q
+        try a.store.context.save()
+        _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: false, to: file)
+        let b = try phone(); _ = try await BackupRestore.run(b, file, pass: "a good passphrase")
+        let back = try #require(try chats(b).first { $0.title == "Trains back on Monday" }), f = try #require(b.store.everyFolder.first { $0.code == 12 })
+        #expect(back.folder == f.id && back.closed == Date(milliseconds: 1_700_000_500_000))
+        try FileManager.default.removeItem(at: file)
+        _ = try await BackupMake.write(a, pass: "", pictures: false, to: file)
+        let c = try phone(); _ = try await BackupRestore.run(c, file, pass: "")
+        #expect(try chats(c).first { $0.title == "Trains back on Monday" }?.folder == nil, "without its folder it is a chat of Chats")
+    }
+
     /// A file that the Android app made, with one of each. BackupTest there opens the one of the iPhone.
     @Test func aBackupOfAndroidOpens() async throws {
         let from = try #require(Bundle(for: Here.self).url(forResource: "android", withExtension: "cbk")), b = try phone()
@@ -313,6 +330,7 @@ import UIKit
         #expect(seen.locked && seen.header?.device == "Pixel 9" && seen.header?.counts == "2 chats, 2 documents, 2 memories, 1 scheduled run")
         let report = try await BackupRestore.run(b, file, pass: "a good passphrase"), all = try chats(b), c = all[0]
         #expect(all.map(\.title) == ["The flat", "Research"] && c.pinned && c.summary == "They look at a flat." && c.summed == 3)
+        #expect(c.folder == nil && c.closed == nil, "a chat of Chats")
         let e = c.ordered
         #expect(e.map(\.kind) == [.photo, .text, .text, .text, .text, .picture, .picture, .document, .card, .text, .fault, .memory, .folder])
         #expect(e[0].file == "img_1.png" && b.store.data("img_1.png") == Data([1, 2, 3, 4]) && e[1].file == "img_2.png" && e[1].text == "What is on these?")
@@ -327,6 +345,7 @@ import UIKit
         #expect(l[0].mail == inside.id && l[0].value == "2027-01-12" && l[0].was == "2027-01-11" && l[0].mine && l[0].replaced == l[1].id && l[1].message == e[1].id && l[1].yours && l[1].due == "2027-01-20" && l[1].doubt == .asks)
         #expect(FolderSlip(e[12].text) == FolderSlip(f.id, [l[1].id]))
         #expect(all[1].ordered.map(\.kind) == [.text, .research, .text, .document] && all[1].papers.map(\.name) == ["Report"])
+        #expect(all[1].folder == f.id && all[1].closed == Date(milliseconds: 8_500), "a question of the folder, closed")
         #expect(b.settings.jobs.mapValues(\.model) == ["chat": "big", "speak": "say", "images": "draw"] && b.settings.url == "https://one.example" && b.settings.levels == ["web_search": .off, "calendar_add": .ask], "on Android an event only opens as a draft, so here it asks")
         #expect(report.missing.count == 4 && report.missing.contains { $0.hasPrefix("Keys for model servers: ") } && report.missing.contains { $0.contains("The key for Kagi") })
         let plan = try #require(b.store.context.fetch(FetchDescriptor<Automation>()).first)

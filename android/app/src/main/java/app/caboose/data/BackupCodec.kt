@@ -72,6 +72,12 @@ data class BackupDoc(
     val suggestionLedger: app.caboose.suggestions.SuggestionLedger? = null,
 )
 
+/** The chats to restore. A question keeps its folder only when the file holds that folder; otherwise it is a chat of Chats. */
+fun BackupDoc.homed(): List<Conversation> {
+    val held = folders?.folders.orEmpty().map { it.id }.toSet()
+    return conversations.map { if (it.folder == 0L || it.folder in held) it else it.copy(folder = 0L) }
+}
+
 /**
  * What a backup file says about itself without being opened. For a locked backup it is readable before the passphrase
  * is typed (and is bound to the sealed data, so a changed header fails to open). It holds counts and sizes, no text.

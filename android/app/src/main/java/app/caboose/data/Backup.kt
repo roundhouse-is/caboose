@@ -134,7 +134,7 @@ object Backup {
         // Before the chats, so a sync that runs meanwhile already knows which to leave alone.
         app.caboose.mem.MemSyncStore.get(ctx).update { it.copy(skip = it.skip + d.memSkip) }
         dao.clearMessages(); dao.clearConversations(); dao.clearFiles()
-        d.conversations.forEach { dao.upsert(it) }
+        d.homed().forEach { dao.upsert(it) }
         val dir = mediaDir(ctx).apply { mkdirs() }; val came = opened.media.toSet()
         // A backup of an earlier version may hold more than is kept now.
         dao.insertAll(d.messages.map { SavedSteps.tidy(here(it, dir.path, came)) })

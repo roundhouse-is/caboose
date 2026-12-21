@@ -141,7 +141,8 @@ struct BackupMake {
                 messages.append(m)
                 if e.order <= c.summed { summed = m.id }
             }
-            talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed))
+            talks.append(.init(id: id, title: c.title, createdAt: c.created.milliseconds, updatedAt: c.changed.milliseconds, pinned: c.pinned, summary: c.summary, summaryUpTo: summed,
+                               folder: keys ? c.folder.flatMap(store.folder)?.code : nil, closedAt: c.closed?.milliseconds))
         }
         let folders = FolderCopy.of(store.shelf, said)
         for (at, card) in slips { messages[at].content = card.saved(store.folder(card.folder), folders.entries[card.folder] ?? [:]) }

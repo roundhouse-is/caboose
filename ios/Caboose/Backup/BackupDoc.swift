@@ -3,7 +3,11 @@ import Foundation
 /// `backup.json` of a backup, in the fields of the Android app. What is optional here has a value of its own there when it is missing. What
 /// only one of the two apps knows is passed over by the other.
 nonisolated struct BackupDoc: Codable, Sendable {
-    struct Talk: Codable { var id: String, title: String, createdAt: Int, updatedAt: Int, pinned: Bool?, summary: String?, summaryUpTo: Int? }
+    struct Talk: Codable {
+        var id: String, title: String, createdAt: Int, updatedAt: Int, pinned: Bool?, summary: String?, summaryUpTo: Int?
+        /// A question asked from a folder page: the number of its folder in this file, and when it ended. An older file has neither.
+        var folder: Int? = nil, closedAt: Int? = nil
+    }
     struct Message: Codable {
         var id: Int, conversationId: String, role: String, content: String, createdAt: Int
         var kind: String?, mediaPath: String?, toolJson: String?, model: String?, tiles: String?, made: String?, cost: Double?

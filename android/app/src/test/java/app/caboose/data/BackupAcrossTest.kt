@@ -25,7 +25,8 @@ class BackupAcrossTest {
         createdAt = 1_700_000_000_000,
         conversations = listOf(
             Conversation("0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c11", "The flat", 1_000, 9_000, true, "You are Caboose on a Pixel.", "They look at a flat.", 4, "big", 1),
-            Conversation("0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12", "Research", 2_000, 8_000),
+            // A question asked from the page of the folder below, and closed: both travel, so it comes back on that page.
+            Conversation("0f3c1f1e-6a5c-4b0f-9d8a-3a1f6f1d2c12", "Research", 2_000, 8_000, folder = 5, closedAt = 8_500),
         ),
         messages = listOf(
             m(1, "user", "", "image", "/data/user/0/app/files/media/img_1.png"),
@@ -73,6 +74,22 @@ class BackupAcrossTest {
     }
     private fun rows(d: BackupDoc) = d.folders!!.let { it.folders + it.mails + it.entries }
     private val media get() = listOf(1, 2, 3).map { n -> BackupCodec.Media("img_$n.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() } } + lease.encode().toByteArray().let { b -> BackupCodec.Media("doc-1a2b.txt", b.size.toLong()) { b.inputStream() } }
+
+    /** A question of a folder keeps its folder and its end through a backup. One from a file without them restores as a chat of Chats. */
+    @Test fun aQuestionKeepsItsFolder() {
+        val c = BackupFiles.open(file("android.cbk"), PASS).doc.conversations.single { it.title == "Research" }
+        assertEquals(5L, c.folder); assertEquals(8_500L, c.closedAt)
+        assertTrue(BackupFiles.open(file("iphone.cbk"), PASS).doc.conversations.all { it.folder == 0L && it.closedAt == 0L })
+    }
+
+    /** A file that holds no folders, or not that one, gives the question back as a chat of Chats, as the iPhone does. */
+    @Test fun aQuestionWithoutItsFolderIsAChat() {
+        val d = BackupFiles.open(file("android.cbk"), PASS).doc
+        assertEquals(listOf(0L, 5L), d.homed().map { it.folder })
+        assertTrue(d.copy(folders = null).homed().all { it.folder == 0L })
+        assertTrue(d.copy(folders = FolderCopy(emptyList(), emptyList(), emptyList())).homed().all { it.folder == 0L })
+        assertEquals(8_500L, d.copy(folders = null).homed()[1].closedAt)
+    }
 
     @Test fun aBackupOfAnIPhoneOpens() {
         assertEquals("1 chat, 1 document, 2 memories, 0 scheduled runs", BackupFiles.header(file("iphone.cbk"))!!.counts()); assertEquals("iPhone", BackupFiles.header(file("iphone.cbk"))!!.device)
