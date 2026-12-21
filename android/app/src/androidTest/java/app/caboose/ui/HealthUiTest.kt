@@ -185,9 +185,9 @@ class HealthUiTest {
         page.runOnIdle { chat = ChatVm(app, SavedStateHandle()) }
         show("light", 1f) { FolderPage(id, onExplain = { paper, files -> chat.explainPaper(id, paper, files) }, onBack = {}) }
         page.waitUntil(5_000) { page.onAllNodesWithText("Arztbrief").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Arztbrief").performScrollTo().performClick()
+        // The paper row carries its own Explain button, under the fold of the page.
         page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.EXPLAIN_REPORT).fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText(HealthWords.EXPLAIN_REPORT).performClick()
+        page.onNodeWithText(HealthWords.EXPLAIN_REPORT).performScrollTo().performClick()
         page.waitUntil(10_000) { runBlocking { AppDb.get(ctx).dao().allConversations().any { it.title == HealthWords.explainTitle("Arztbrief") } } }
         val c = runBlocking { AppDb.get(ctx).dao().allConversations().single { it.title == HealthWords.explainTitle("Arztbrief") } }
         // The first message is stored with the paper attached, or waits in the queue with the same bytes.
@@ -235,8 +235,8 @@ class HealthUiTest {
             page.waitUntil(5_000) { page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).fetchSemanticsNodes().isNotEmpty() }
             page.onNodeWithContentDescription(HealthWords.LOCKED_LIBRARY).assertExists()
         } else {
-            page.waitUntil(5_000) { page.onAllNodesWithContentDescription("Your health. Folder").fetchSemanticsNodes().isNotEmpty() }
-            page.onNodeWithContentDescription("Your health. Folder").assertExists()
+            page.waitUntil(5_000) { page.onAllNodesWithContentDescription("${HealthWords.TITLE}. ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            page.onAllNodesWithContentDescription(HealthWords.LOCKED_LIBRARY).assertCountEquals(0)
         }
         page.runOnIdle { AppLock.unlock(ctx) }
         page.waitForIdle()
