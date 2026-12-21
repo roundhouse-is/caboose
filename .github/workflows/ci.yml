@@ -192,7 +192,7 @@ jobs:
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600
             -maximum-test-execution-time-allowance 600
-            ${{ !inputs.everything && '-only-testing:CabooseTests -only-testing:CabooseUITests/FirstRunTests' || '' }}
+            ${{ !inputs.everything && '-only-testing:CabooseTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/WebKitPageTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/ApprovalWordsWebKitTests' || '' }}
@@ -203,7 +203,26 @@ jobs:
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/LetterCardTests/aPhotoOfALetterGetsItsCard()''' || '' }}
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/MailTests/aPhotoOfALetterIsRead()''' || '' }}
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/aPageOnItsSideIsFoundAndTurnedBack()''' || '' }}
-        run: make ios/test
+        # Each stand-in server of the tests makes the network code of iOS log this line on a simulator, hundreds of times a run. It means nothing.
+        shell: bash
+        run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
+      # The way through the first screens starts on a simulator that was just booted. After the unit tests the
+      # machine, with 3 processors and 7 GB, was so short of them that a thread of the app waited 169 s for its
+      # turn and a test failed for it (21 December 2026). For the same reason a test that fails here gets one
+      # more try. A real fault fails twice. The unit tests get no second try.
+      - name: First screens
+        if: ${{ !inputs.everything }}
+        env:
+          IOS_TEST_FLAGS: >-
+            -destination-timeout 300
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
+            -maximum-test-execution-time-allowance 600
+            -only-testing:CabooseUITests/FirstRunTests
+            -retry-tests-on-failure -test-iterations 2
+        shell: bash
+        run: |
+          xcrun simctl shutdown "iPhone 17" || true
+          make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
       # The screenshot classes are a plan of their own (ios/Shots.xctestplan), for the screen review. A shot
       # test launches once per text size and switches light and dark inside. It gets the same ten minutes as
       # the step before, and runs also when that step failed, so a run with everything still has its pictures.

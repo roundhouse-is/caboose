@@ -105,3 +105,4 @@ Entries from December 2026.
 - [Food and rides](21-food-and-rides.md)
 - [Add a watch finds shops](21-watch-finds-shops.md)
 - [Trust stated vision on pool aliases](21-pool-alias-vision.md)
+- [First screens on a fresh simulator in CI](21-first-screens-in-ci.md)
