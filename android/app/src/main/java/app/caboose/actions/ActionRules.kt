@@ -176,7 +176,10 @@ object ActionRules {
                 else -> item.note
             }
             val button = item.primaryButton.ifEmpty { defaultButton(item.kind) }
-            val menu = menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }
+            val menu = when (val t = item.target) {
+                is ActionTarget.Gift -> listOf(app.caboose.shop.GiftStop.of(t.occasion, t.title).menu)
+                else -> menuFor(item.kind).let { if (item.kind == ActionKind.ORDER_MISSING) it - "Done" else it }
+            }
             ActionRow(
                 id = item.id,
                 kind = item.kind,
@@ -230,7 +233,8 @@ object ActionRules {
 
     fun whenLabel(item: ActionInput, group: ActionGroup): String = when {
         item.kind == ActionKind.APPROVAL -> ""
-        item.kind == ActionKind.GIFT -> ""
+        // A birthday row has its day in the title; the end-of-year row shows it here.
+        item.kind == ActionKind.GIFT && (item.target as? ActionTarget.Gift)?.occasion != app.caboose.shop.ShopGift.CHRISTMAS -> ""
         item.kind == ActionKind.RUN -> item.dueTime?.let { "Run at ${it.format(timeFmt)}" } ?: ""
         item.kind == ActionKind.REPLY_DRAFT -> item.dueTime?.let { "Today ${it.format(timeFmt)}" } ?: "Today"
         group == ActionGroup.OVERDUE && item.dueDay != null -> "Was due ${item.dueDay.format(dayFmt)}"
@@ -247,6 +251,8 @@ object ActionRules {
         val name = item.fromName
         return when {
             item.kind == ActionKind.FOLDER_SILENCE -> ""
+            // The title already says it is a gift and for whom.
+            item.kind == ActionKind.GIFT -> ""
             item.kind == ActionKind.LETTER_STEP && item.folderName.isNotEmpty() ->
                 "Letter from $name (${item.folderName})"
             item.kind == ActionKind.REMINDER -> "Reminder"
@@ -326,6 +332,9 @@ object ActionRules {
         overdue > 0 -> "Your turn: $count for today, $overdue overdue"
         else -> "Your turn: $count for today"
     }
+
+    /** Whether the groups get headings under Your turn. A lone Later group would stand as a second heading with nothing between, and its rows carry their days. */
+    fun groupHeadings(board: ActionBoard): Boolean = board.sections.size != 1 || board.sections.single().group != ActionGroup.LATER
 
     fun displayWhen(row: ActionRow, grouped: Boolean = true): String {
         if (!grouped) return row.whenText

@@ -7,7 +7,7 @@ struct GiftOfferCard: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        SuggestionCardView(line: "Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas.", button: "Turn it on", onAccept: {
+        SuggestionCardView(line: "Caboose can remind you of birthdays and end-of-year gifts ahead of time, with gift ideas.", button: "Turn it on", onAccept: {
             chat.acceptSuggestion(.gifts, entryId: answer.id)
             if let id = chat.chat?.id { app.shop.giftOffers.dismiss(chatId: id) }
             app.shop.showGiftCalendars = true
@@ -78,7 +78,7 @@ struct GiftCalendarSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .grounded()
-            .navigationTitle("Birthdays and Christmas")
+            .navigationTitle("Birthdays and the end of the year")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ActionPair {

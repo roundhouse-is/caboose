@@ -52,7 +52,7 @@ An item is something the person, and only the person, can move forward. Each one
 
 ## Order
 
-By day, never by a guess of what matters most. Groups have a fixed order, and a group with nothing in it is not shown.
+By day, never by a guess of what matters most. Groups have a fixed order, and a group with nothing in it is not shown. When **Later** is the only group, it has no heading: it would stand right under **Your turn** with nothing between, and each of its rows says its day.
 
 | Group | Holds | Order inside |
 |---|---|---|

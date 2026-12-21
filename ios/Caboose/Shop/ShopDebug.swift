@@ -553,6 +553,22 @@ enum ShopDebug {
             router.settingsFocus = .shopping
             router.showSettings = true
 
+        case "gift_stopped":
+            giftSeeds()
+            app.settings.shopGifts = true
+            app.settings.giftCalendars = ["1"]
+            app.shop.giftEvents = giftEventsSeed ?? []
+            let shopping = app.shop.openOrCreateShopping()
+            for (i, (occasion, title, key)) in [(ShopGift.birthday, "Noah Lindqvist's birthday", "1:noah"), (ShopGift.birthday, "Wedding anniversary", "1:wedding"),
+                                                (ShopGift.christmas, GiftDays.endTitle, GiftDays.endKey)].enumerated() {
+                app.store.context.insert(ShopGift(folderId: shopping.id, occasion: occasion, title: title, eventKey: key, person: GiftStop.person(title),
+                    state: ShopGift.stop, createdAt: Date.now.addingTimeInterval(Double(i - 3))))
+            }
+            try? app.store.context.save()
+            app.shop.bump()
+            router.settingsFocus = .shopping
+            router.showSettings = true
+
         case "gift_ideas":
             giftSeeds()
             let chat = Chat(title: "Gift ideas for Mia", system: "")
@@ -589,10 +605,10 @@ enum ShopDebug {
                 eventKey: "cal1:mia", idea: "Merino hiking socks", price: "18 to 24 €", link: "https://fjellbrook.example/merino-socks", state: ShopGift.bought,
                 createdAt: now.addingTimeInterval(-4)))
             let christmas = Day("\(today.year)-12-25")! < today ? Day("\(today.year + 1)-12-25")! : Day("\(today.year)-12-25")!
-            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: "Christmas", day: christmas.iso,
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: GiftDays.endTitle, day: christmas.iso,
                 eventKey: "christmas", idea: "Harbour Lanterns board game", price: "29 €", link: "https://bytehaus.example/harbour-lanterns", state: ShopGift.idea,
                 createdAt: now.addingTimeInterval(-3)))
-            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: "Christmas", day: christmas.iso,
+            app.store.context.insert(ShopGift(folderId: shopping.id, occasion: ShopGift.christmas, title: GiftDays.endTitle, day: christmas.iso,
                 eventKey: "christmas", idea: "Linen apron", price: "22 €", link: "", state: ShopGift.given,
                 createdAt: now.addingTimeInterval(-2)))
             try? app.store.context.save()

@@ -189,7 +189,7 @@ data class Settings(
     val chatUsed: Map<String, Long> = emptyMap(),
     /** The last day a deal notice went out, so there is at most one a day. */
     val shopNoticeDay: String = "",
-    /** Birthday and Christmas reminders in Your turn. Off until the person turns them on. */
+    /** Birthday and end-of-year reminders in Your turn. Off until the person turns them on. */
     val shopGifts: Boolean = false,
     /** Calendars picked for birthday and Christmas steps. */
     val giftCalendars: Set<Long> = emptySet(),

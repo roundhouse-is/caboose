@@ -331,7 +331,7 @@ extension Store {
 }
 
 
-/// One gift list row: an idea, or a skip for one occasion and year.
+/// One gift list row: an idea, a skip for one occasion and year, or a stop for good.
 @Model final class ShopGift {
     var id = UUID()
     var folderId = UUID()
@@ -348,7 +348,7 @@ extension Store {
     var createdAt = Date.now
 
     static let birthday = "birthday", christmas = "christmas", other = "other"
-    static let idea = "idea", bought = "bought", given = "given", skip = "skip"
+    static let idea = "idea", bought = "bought", given = "given", skip = "skip", stop = "stop"
 
     init(id: UUID = UUID(), folderId: UUID, occasion: String, title: String, day: String = "", eventKey: String = "", person: String = "",
          idea: String = "", price: String = "", link: String = "", state: String = "idea", watchId: UUID? = nil, createdAt: Date = .now) {

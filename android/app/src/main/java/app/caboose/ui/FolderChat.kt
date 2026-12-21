@@ -53,7 +53,7 @@ fun FolderOfferLine(m: Message, onYes: (FolderOffers.Line) -> Unit, other: @Comp
     LaunchedEffect(m.conversationId) { app.caboose.shop.GiftOffers.load(ctx, m.conversationId) }
     giftLines[m.conversationId]?.takeIf { it.answer == m.id }?.let { line ->
         SuggestionCard(
-            line = "Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas.",
+            line = "Caboose can remind you of birthdays and end-of-year gifts ahead of time, with gift ideas.",
             button = "Turn it on",
             onAccept = {
                 app.caboose.shop.GiftOffers.accept(ctx, m.conversationId, line)

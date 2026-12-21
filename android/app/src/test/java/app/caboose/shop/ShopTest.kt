@@ -501,7 +501,7 @@ class ShopTest {
         }
     }
 
-    @Test fun giftDaysShowTheWindowChristmasAndSkips() {
+    @Test fun giftDaysShowTheWindowEndOfYearSkipsAndStops() {
         for (c in doc.cases("giftDays")) {
             val name = c.s("name")
             val events = c.arr("events").map { it.jsonObject }.map { o ->
@@ -516,6 +516,24 @@ class ShopTest {
             }
             assertEquals(name, want, got)
         }
+    }
+
+    @Test fun giftStopNamesThePersonOnlyFromAPossessiveBirthday() {
+        for (c in doc.cases("giftStop")) {
+            val name = c.s("name")
+            val e = c.getValue("expect").jsonObject
+            assertEquals(name, GiftStop.Words(e.s("person"), e.s("menu"), e.s("said"), e.s("listed")), GiftStop.of(c.s("occasion"), c.s("title")))
+        }
+    }
+
+    @Test fun aGiftRowMenuHoldsTheStopForItsOccasion() {
+        fun row(occasion: String, title: String) = app.caboose.actions.ActionInput(id = "shop:gift:k", kind = ActionKind.GIFT, title = "t", fromKind = "Gift", fromName = "", at = 0,
+            dueDay = LocalDate.of(2027, 1, 16), target = app.caboose.actions.ActionTarget.Gift(occasion, title, "2027-01-16", "cal1:e1", ""))
+        val board = ActionRules.build(listOf(row(ShopGift.BIRTHDAY, "Mia's birthday"), row(ShopGift.CHRISTMAS, GiftDays.END_TITLE).copy(id = "shop:gift:c")), LocalDate.of(2027, 1, 2))
+        assertEquals(mapOf("shop:gift:k" to listOf("No gifts for Mia"), "shop:gift:c" to listOf("Stop end-of-year reminders")), board.rows.associate { it.id to it.menu })
+        assertTrue("a gift row names no source under its title", board.rows.all { it.fromText.isEmpty() })
+        assertEquals(mapOf("shop:gift:k" to "", "shop:gift:c" to "By Sat 16 Jan"), board.rows.associate { it.id to it.whenText })
+        assertFalse("a lone Later group needs no heading under Your turn", ActionRules.groupHeadings(board))
     }
 
     @Test fun giftOfferFollowsSharedSuggestionRules() {

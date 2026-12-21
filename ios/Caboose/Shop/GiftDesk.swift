@@ -76,13 +76,14 @@ extension ShopDesk {
         if !raw.title.isEmpty { return raw }
         let who = forWhom.trimmingCharacters(in: .whitespacesAndNewlines)
         let rows = app.store.shopGifts(for: folderId).filter { $0.state != ShopGift.skip && !$0.idea.isEmpty }
+        let endOfYear = who.caseInsensitiveCompare("Christmas") == .orderedSame || who.caseInsensitiveCompare(GiftDays.endTitle) == .orderedSame
         if !who.isEmpty, let m = rows.first(where: {
             $0.title.caseInsensitiveCompare(who) == .orderedSame || $0.person.caseInsensitiveCompare(who) == .orderedSame ||
-                ($0.occasion == ShopGift.christmas && who.caseInsensitiveCompare("Christmas") == .orderedSame)
+                ($0.occasion == ShopGift.christmas && endOfYear)
         }) {
             return GiftTarget(occasion: m.occasion, title: m.title, day: m.day, eventKey: m.eventKey, person: m.person)
         }
-        if who.caseInsensitiveCompare("Christmas") == .orderedSame { return GiftTarget(occasion: ShopGift.christmas, title: "Christmas", day: "", eventKey: "christmas", person: "") }
+        if endOfYear { return GiftTarget(occasion: ShopGift.christmas, title: GiftDays.endTitle, day: "", eventKey: GiftDays.endKey, person: "") }
         let title = who.isEmpty ? "Gift list" : who
         return GiftTarget(occasion: ShopGift.other, title: title, day: "", eventKey: "", person: title)
     }
@@ -127,6 +128,32 @@ extension ShopDesk {
             try? self.app.store.context.save()
             self.bump()
         }
+    }
+
+    /// Stops an occasion for good, kept with the gift lists so a locked backup carries it. Nil when it is stopped already.
+    func stopGift(_ target: GiftTarget) -> (() -> Void)? {
+        guard !target.eventKey.isEmpty else { return nil }
+        if app.store.allShopGifts.contains(where: { $0.state == ShopGift.stop && $0.eventKey == target.eventKey }) { return nil }
+        let folder = openOrCreateShopping()
+        let gift = ShopGift(folderId: folder.id, occasion: target.occasion, title: target.title, day: "",
+            eventKey: target.eventKey, person: GiftStop.person(target.title), state: ShopGift.stop)
+        app.store.context.insert(gift)
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in self?.remindAgain(gift) }
+    }
+
+    /// The occasions stopped for good, for Remind me again in Settings.
+    var stoppedGifts: [ShopGift] {
+        _ = revision
+        return app.store.allShopGifts.filter { $0.state == ShopGift.stop }
+            .sorted { GiftStop.of(occasion: $0.occasion, title: $0.title).listed.lowercased() < GiftStop.of(occasion: $1.occasion, title: $1.title).listed.lowercased() }
+    }
+
+    func remindAgain(_ gift: ShopGift) {
+        app.store.context.delete(gift)
+        try? app.store.context.save()
+        bump()
     }
 
     func setGiftState(_ gift: ShopGift, state: String) -> (() -> Void)? {

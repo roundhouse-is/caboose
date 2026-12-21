@@ -45,6 +45,7 @@ import app.caboose.messages.MessagesActivity
 import app.caboose.actions.ActionKind
 import app.caboose.actions.ActionRow
 import app.caboose.shop.GiftDesk
+import app.caboose.shop.GiftStop
 import app.caboose.shop.GiftTarget
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.ShopWatch
@@ -211,13 +212,23 @@ fun TimetableScreen(
         }
     }
 
+    fun stopGift(row: ActionRow) {
+        val t = row.input.target as? ActionTarget.Gift ?: return
+        val said = GiftStop.of(t.occasion, t.title).said
+        scope.launch {
+            val undo = ActionsStore.stopGift(ctx, row) ?: return@launch
+            view.announceForAccessibility("$said. Undo is in the bar")
+            if (snack.offerUndo(ctx, said)) undo()
+        }
+    }
+
     fun openGift(row: ActionRow) {
         val t = row.input.target as? ActionTarget.Gift ?: return
         GiftDesk.startIdea.value = GiftTarget(t.occasion, t.title, t.day, t.eventKey, t.person)
     }
 
     fun markHaveIt(row: ActionRow) {
-        if (row.kind == ActionKind.GIFT) { markGift(row, "Done"); return }
+        if (row.kind == ActionKind.GIFT) { markGift(row, "No gift this year"); return }
         if (row.kind == ActionKind.SUBSCRIPTION_CANCEL) {
             scope.launch {
                 val undo = ActionsStore.keepCancel(ctx, row) ?: return@launch
@@ -364,7 +375,7 @@ fun TimetableScreen(
                         "Track" -> openAsks(row)
                         "Stop watching" -> stopStill(row)
                         "No gift this year" -> markGift(row, "No gift this year")
-                        else -> openSource(row)
+                        else -> if (row.kind == ActionKind.GIFT) stopGift(row) else openSource(row)
                     }
                 },
                 onOpen = ::openSource,

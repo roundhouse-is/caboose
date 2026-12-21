@@ -1310,6 +1310,60 @@ import Testing
         }
     }
 
+    @Test func giftStopMatchesSharedVectors() throws {
+        let doc = try vectors("shopping")
+        let cases = try #require(doc["giftStop"]?["cases"]?.items)
+        for c in cases {
+            let e = c["expect"]
+            let want = GiftStop.Words(person: e?["person"]?.text ?? "", menu: e?["menu"]?.text ?? "", said: e?["said"]?.text ?? "", listed: e?["listed"]?.text ?? "")
+            #expect(GiftStop.of(occasion: c["occasion"]?.text ?? "", title: c["title"]?.text ?? "") == want, Comment(rawValue: c["name"]?.text ?? ""))
+        }
+    }
+
+    @Test func aGiftRowMenuHoldsTheStopForItsOccasion() throws {
+        let today = try #require(Day("2027-01-02")), due = try #require(Day("2027-01-16"))
+        func row(_ id: String, _ occasion: String, _ title: String) -> ActionInput {
+            ActionInput(id: id, kind: .gift, title: "t", fromKind: "Gift", fromName: "", at: 0, dueDay: due,
+                target: .shopGift(GiftTarget(occasion: occasion, title: title, day: due.iso, eventKey: "cal1:e1", person: "")))
+        }
+        let board = ActionRules.build([row("k", GiftWord.birthday, "Mia's birthday"), row("c", GiftWord.christmas, GiftDays.endTitle)], today: today)
+        let menus = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0.menu) })
+        #expect(menus == ["k": ["No gifts for Mia"], "c": ["Stop end-of-year reminders"]])
+        #expect(board.rows.allSatisfy { $0.fromText.isEmpty })
+        let whens = Dictionary(uniqueKeysWithValues: board.rows.map { ($0.id, $0.whenText) })
+        #expect(whens == ["k": "", "c": "By Sat 16 Jan"])
+        #expect(!ActionRules.groupHeadings(board))
+    }
+
+    @Test func aStoppedGiftSurvivesALockedBackupAndRemindAgainBringsItBack() async throws {
+        let (a, _) = try makeApp(), (b, _) = try makeApp()
+        let target = GiftTarget(occasion: GiftWord.birthday, title: "Mia's birthday", day: "2027-01-16", eventKey: "cal1:e1", person: "")
+        let undo = try #require(a.shop.stopGift(target))
+        #expect(a.shop.stopGift(target) == nil)
+        #expect(a.shop.stoppedGifts.map(\.person) == ["Mia"])
+        let mia = GiftDays.Event(calendar: "cal1", id: "e1", title: "Mia's birthday", day: "2020-01-16")
+        func rows(_ app: AppModel) -> [GiftDays.Row] {
+            GiftDays.rows(events: [mia], picked: ["cal1"], states: app.store.allShopGifts.map {
+                GiftDays.State(eventKey: $0.eventKey, occasion: $0.occasion, title: $0.title, day: $0.day, person: $0.person, state: $0.state)
+            }, today: "2027-01-02")
+        }
+        #expect(rows(a).isEmpty)
+
+        let dir = URL.temporaryDirectory.appending(path: "gift-stop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appending(path: "backup.cbk")
+        _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: false, to: file)
+        _ = try await BackupRestore.run(b, file, pass: "a good passphrase")
+        #expect(b.shop.stoppedGifts.map(\.eventKey) == ["cal1:e1"])
+        #expect(rows(b).isEmpty)
+
+        b.shop.remindAgain(try #require(b.shop.stoppedGifts.first))
+        #expect(rows(b).map(\.label) == ["A gift: Mia's birthday, Sat 16 Jan"])
+        undo()
+        #expect(a.shop.stoppedGifts.isEmpty)
+    }
+
     @Test func giftOfferMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         let utc = TimeZone(identifier: "UTC")!

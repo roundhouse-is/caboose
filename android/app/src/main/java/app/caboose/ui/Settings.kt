@@ -8,6 +8,8 @@ import app.caboose.folders.HealthWords
 import app.caboose.browser.BrowserStore
 import app.caboose.mem.MemHub
 import app.caboose.shop.GiftDesk
+import app.caboose.shop.GiftStop
+import app.caboose.actions.ActionsStore
 import app.caboose.skills.SkillPrefs
 import app.caboose.agent.Router
 import app.caboose.scan.ScanWords
@@ -24,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
@@ -215,9 +218,9 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
 
             Section("Your shopping", SettingsQuiet.state(if (s.shopGifts) "On" else "Off")) {
                 SwitchRow(
-                    "Birthday and Christmas reminders",
+                    "Birthday and end-of-year reminders",
                     s.shopGifts,
-                    "Birthdays and Christmas come to Your turn two weeks ahead. Off ends the steps; your gift lists stay.",
+                    "Birthdays come to Your turn two weeks ahead, end-of-year gifts from 1 December. Off ends the steps; your gift lists stay.",
                 ) { v ->
                     app.prefs.update { it.copy(shopGifts = v) }
                     if (v && s.giftCalendars.isEmpty()) GiftDesk.calendarSheet.value = true
@@ -225,6 +228,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                 ActionRow("Calendars for birthdays", when (s.giftCalendars.size) { 0 -> "None"; 1 -> "1 chosen"; else -> "${s.giftCalendars.size} chosen" }, "Choose") {
                     GiftDesk.calendarSheet.value = true
                 }
+                StoppedGifts()
             }
 
             Section("Look", s.theme.replaceFirstChar { it.uppercase() }) { Segmented(listOf("System", "Dark", "Light"), s.theme.replaceFirstChar { it.uppercase() }) { v -> app.prefs.update { it.copy(theme = v.lowercase()) } } }
@@ -315,6 +319,34 @@ internal fun ActionRow(title: String, detail: String, action: String, alert: Boo
         TitleAndDetail(title, detail, Modifier.weight(1f), alert = alert)
         Text(action, style = T.bold, color = C.accentText)
     }
+
+/** The occasions stopped for good from a gift row's menu, each with **Remind me again**. */
+@Composable
+private fun StoppedGifts() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val stopped by remember { GiftDesk.stopped(ctx) }.collectAsStateWithLifecycle(emptyList())
+    if (stopped.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("No reminders for", style = T.bold, color = C.text, modifier = Modifier.semantics { heading() })
+        stopped.forEach { g ->
+            val name = GiftStop.of(g.occasion, g.title).listed
+            val again = { scope.launch { GiftDesk.remindAgain(ctx, g.id); ActionsStore.bump() }; Unit }
+            if (bigText()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(name, style = T.body, color = C.text)
+                    Box(Modifier.offset(x = (-8).dp)) { TextAction("Remind me again", C.accentText, "Remind me again: $name", again) }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(name, style = T.body, color = C.text, modifier = Modifier.weight(1f))
+                    // Its words end where Choose above ends.
+                    Box(Modifier.offset(x = 8.dp)) { TextAction("Remind me again", C.accentText, "Remind me again: $name", again) }
+                }
+            }
+        }
+    }
+}
 
 private fun languageLine(code: String) = if (code.isEmpty()) "${PersonLanguage.name("")}, as the phone" else PersonLanguage.name(code)
 

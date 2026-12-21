@@ -968,6 +968,14 @@ object ActionsStore {
         suspend { app.caboose.shop.GiftDesk.dao(ctx).deleteGift(id); bump() }
     }
 
+    /** Stops a gift occasion for good, with Undo. */
+    suspend fun stopGift(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
+        val t = row.input.target as? ActionTarget.Gift ?: return@withContext null
+        val id = app.caboose.shop.GiftDesk.stop(ctx, app.caboose.shop.GiftTarget(t.occasion, t.title, t.day, t.eventKey, t.person)) ?: return@withContext null
+        bump()
+        suspend { app.caboose.shop.GiftDesk.remindAgain(ctx, id); bump() }
+    }
+
     /** Marks a parcel or order received, clearing did not come, with Undo. */
     suspend fun markOrderReceived(ctx: Context, row: ActionRow): (suspend () -> Unit)? = withContext(Dispatchers.IO) {
         val orderId = when (val t = row.input.target) {

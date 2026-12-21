@@ -77,8 +77,9 @@ fun YourTurnSection(
                 }
             }
         } else {
+            val headings = ActionRules.groupHeadings(merged)
             merged.sections.forEach { section ->
-                GroupHeading(section.group)
+                if (headings) GroupHeading(section.group)
                 section.rows.forEach { row ->
                     if (row.kind == ActionKind.APPROVAL) {
                         val target = row.input.target as? ActionTarget.ChatGate

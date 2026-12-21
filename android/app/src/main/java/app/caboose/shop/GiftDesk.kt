@@ -7,6 +7,7 @@ import app.caboose.data.AppDb
 import app.caboose.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -40,9 +41,10 @@ object GiftDesk {
         if (raw.title.isNotBlank()) return raw
         val who = forWhom.trim()
         val rows = dao(ctx).giftsOnce(folderId).filter { it.state != ShopGift.SKIP && it.idea.isNotBlank() }
-        val match = if (who.isNotEmpty()) rows.firstOrNull { it.title.equals(who, true) || it.person.equals(who, true) || (it.occasion == ShopGift.CHRISTMAS && who.equals("Christmas", true)) } else null
+        val endOfYear = who.equals("Christmas", true) || who.equals(GiftDays.END_TITLE, true)
+        val match = if (who.isNotEmpty()) rows.firstOrNull { it.title.equals(who, true) || it.person.equals(who, true) || (it.occasion == ShopGift.CHRISTMAS && endOfYear) } else null
         if (match != null) return GiftTarget(match.occasion, match.title, match.day, match.eventKey, match.person)
-        if (who.equals("Christmas", true)) return GiftTarget(ShopGift.CHRISTMAS, "Christmas", "", "christmas", "")
+        if (endOfYear) return GiftTarget(ShopGift.CHRISTMAS, GiftDays.END_TITLE, "", GiftDays.END_KEY, "")
         val title = who.ifBlank { "Gift list" }
         return GiftTarget(ShopGift.OTHER, title, "", "", title)
     }
@@ -79,6 +81,21 @@ object GiftDesk {
         return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = target.occasion, title = target.title, day = target.day, eventKey = target.eventKey,
             person = target.person, idea = "", price = "", link = "", state = ShopGift.SKIP, createdAt = System.currentTimeMillis()))
     }
+
+    /** Stops an occasion for good, kept with the gift lists so a locked backup carries it. Returns the row for Undo, or null when it is stopped already. */
+    suspend fun stop(ctx: Context, target: GiftTarget): Long? {
+        if (target.eventKey.isBlank()) return null
+        val folder = ShopOrders.ensureShopping(ctx)
+        if (dao(ctx).allGiftsOnce().any { it.state == ShopGift.STOP && it.eventKey == target.eventKey }) return null
+        val who = GiftStop.person(target.title)
+        return dao(ctx).insertGift(ShopGift(folderId = folder, occasion = target.occasion, title = target.title, day = "", eventKey = target.eventKey,
+            person = who, idea = "", price = "", link = "", state = ShopGift.STOP, createdAt = System.currentTimeMillis()))
+    }
+
+    /** The occasions stopped for good, for **Remind me again** in Settings. */
+    fun stopped(ctx: Context) = dao(ctx).allGiftsFlow().map { all -> all.filter { it.state == ShopGift.STOP }.sortedBy { GiftStop.of(it.occasion, it.title).listed.lowercase() } }
+
+    suspend fun remindAgain(ctx: Context, id: Long) { dao(ctx).deleteGift(id) }
 
     suspend fun setWatch(ctx: Context, giftId: Long, watchId: Long) { dao(ctx).setGiftWatch(giftId, watchId) }
 

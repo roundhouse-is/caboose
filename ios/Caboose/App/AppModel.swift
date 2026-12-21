@@ -67,7 +67,7 @@ nonisolated struct Settings: Codable, Equatable {
     var rxRedeem = ""
     /// Server name last acknowledged in the Bring in papers notice. Phone-local, not in backups.
     var bringServer = ""
-    /// Birthday and Christmas reminders in Your turn. Off until the person turns them on.
+    /// Birthday and end-of-year reminders in Your turn. Off until the person turns them on.
     var shopGifts = false
     /// Calendars picked for birthday and Christmas steps.
     var giftCalendars: Set<String> = []

@@ -80,7 +80,7 @@ final class ShopUITests: ScreenTest {
             case "gift_turn":
                 seen("A gift: Mia's birthday")
             case "gift_settings":
-                seen("Birthday and Christmas reminders")
+                seen("Birthday and end-of-year reminders")
             case "gift_ideas":
                 seen("Blue enamel moka pot")
                 if large {
@@ -343,7 +343,7 @@ final class ShopUITests: ScreenTest {
 
     func testGiftOfferTurnsOnPicksCalendarAndShowsGiftStep() {
         launchSeed("gift_offer", large: false)
-        seen("Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas.")
+        seen("Caboose can remind you of birthdays and end-of-year gifts ahead of time, with gift ideas.")
         tap("Turn it on")
         seen("Which calendars hold the birthdays?")
         let holidays = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Holidays")).firstMatch

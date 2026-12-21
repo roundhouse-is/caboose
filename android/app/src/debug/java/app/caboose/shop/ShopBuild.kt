@@ -413,6 +413,18 @@ object ShopBuild {
                 prefs.update { it.copy(shopGifts = true, giftCalendars = setOf(1L)) }
                 "settings:Your shopping"
             }
+            "gift_stopped" -> {
+                giftSeeds()
+                prefs.update { it.copy(shopGifts = true, giftCalendars = setOf(1L)) }
+                val folder = ShopOrders.ensureShopping(ctx)
+                val now = System.currentTimeMillis()
+                listOf(Triple(ShopGift.BIRTHDAY, "Noah Lindqvist's birthday", "1:noah"), Triple(ShopGift.BIRTHDAY, "Wedding anniversary", "1:wedding"),
+                    Triple(ShopGift.CHRISTMAS, GiftDays.END_TITLE, GiftDays.END_KEY)).forEachIndexed { i, (occasion, title, key) ->
+                    GiftDesk.dao(ctx).insertGift(ShopGift(folderId = folder, occasion = occasion, title = title, day = "", eventKey = key, person = GiftStop.person(title),
+                        idea = "", price = "", link = "", state = ShopGift.STOP, createdAt = now - 1000L * (3 - i)))
+                }
+                "settings:Your shopping"
+            }
             "gift_ideas" -> {
                 seedBox()
                 prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "", "Roundhouse"))) }
@@ -448,8 +460,8 @@ object ShopBuild {
                 dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday", day = day, eventKey = "cal1:mia", person = "", idea = "Blue enamel moka pot", price = "34 €", link = "https://pixelmarkt.example/moka-blue", state = ShopGift.IDEA, createdAt = now - 5000))
                 dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.BIRTHDAY, title = "Mia's birthday", day = day, eventKey = "cal1:mia", person = "", idea = "Merino hiking socks", price = "18 to 24 €", link = "https://fjellbrook.example/merino-socks", state = ShopGift.BOUGHT, createdAt = now - 4000))
                 val christmas = run { val d = today(); if (d.isAfter(LocalDate.of(d.year, 12, 25))) LocalDate.of(d.year + 1, 12, 25).toString() else LocalDate.of(d.year, 12, 25).toString() }
-                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = "Christmas", day = christmas, eventKey = "christmas", person = "", idea = "Harbour Lanterns board game", price = "29 €", link = "https://bytehaus.example/harbour-lanterns", state = ShopGift.IDEA, createdAt = now - 3000))
-                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = "Christmas", day = christmas, eventKey = "christmas", person = "", idea = "Linen apron", price = "22 €", link = "", state = ShopGift.GIVEN, createdAt = now - 2000))
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = GiftDays.END_TITLE, day = christmas, eventKey = "christmas", person = "", idea = "Harbour Lanterns board game", price = "29 €", link = "https://bytehaus.example/harbour-lanterns", state = ShopGift.IDEA, createdAt = now - 3000))
+                dao.insertGift(ShopGift(folderId = id, occasion = ShopGift.CHRISTMAS, title = GiftDays.END_TITLE, day = christmas, eventKey = "christmas", person = "", idea = "Linen apron", price = "22 €", link = "", state = ShopGift.GIVEN, createdAt = now - 2000))
                 "folder:$id"
             }
             else -> ""

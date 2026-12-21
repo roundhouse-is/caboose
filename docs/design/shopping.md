@@ -1152,17 +1152,29 @@ New sections of `shopping.json`: `pageReads` (page text and an answer to the kep
 
 | Phone | Change |
 |---|---|
-| Android | `MIGRATION_SHOP_GIFTS`: a new table `shop_gifts`: `id` INTEGER PRIMARY KEY AUTOINCREMENT; `folderId` INTEGER NOT NULL, foreign key to `folders.id` ON DELETE CASCADE (Your shopping); `occasion` TEXT NOT NULL (`birthday`, `christmas`); `title` TEXT NOT NULL (the calendar event's title as written, or "Christmas"); `day` TEXT NOT NULL (this year's day); `eventKey` TEXT NOT NULL (calendar and event id, blank by hand); `person` TEXT NOT NULL (for Christmas, the name the person typed); `idea`, `price`, `link` TEXT NOT NULL; `state` TEXT NOT NULL (`idea`, `bought`, `given`, `skip`); `watchId` INTEGER NOT NULL DEFAULT 0; `createdAt` INTEGER NOT NULL. Index on `folderId`. `SuggestionKind` gains `Gifts("gifts")`. Prefs: `shop.gifts` (on or off) and `shop.giftCalendars` (calendar ids) |
+| Android | `MIGRATION_SHOP_GIFTS`: a new table `shop_gifts`: `id` INTEGER PRIMARY KEY AUTOINCREMENT; `folderId` INTEGER NOT NULL, foreign key to `folders.id` ON DELETE CASCADE (Your shopping); `occasion` TEXT NOT NULL (`birthday`, `christmas`); `title` TEXT NOT NULL (the calendar event's title as written, or "Christmas"); `day` TEXT NOT NULL (this year's day); `eventKey` TEXT NOT NULL (calendar and event id, blank by hand); `person` TEXT NOT NULL (for Christmas, the name the person typed); `idea`, `price`, `link` TEXT NOT NULL; `state` TEXT NOT NULL (`idea`, `bought`, `given`, `skip`, and `stop` with a blank `day` for an occasion stopped for good, see [Stopped for good](#stopped-for-good)); `watchId` INTEGER NOT NULL DEFAULT 0; `createdAt` INTEGER NOT NULL. Index on `folderId`. `SuggestionKind` gains `Gifts("gifts")`. Prefs: `shop.gifts` (on or off) and `shop.giftCalendars` (calendar ids) |
 | iPhone | `ShopGift`, a new `@Model` with the same fields. `SuggestionKind` gains `gifts`. `Settings` gains the same two values |
 
 #### Slice 2.1: The offer and the steps
 
 | Part | Rule and words |
 |---|---|
-| The offer | Under an answer that named a birthday or Christmas from `calendar_read`, or after the person asked for a gift idea (the decision model's question "asks for a gift idea", no word list), the app evaluates the `gifts` kind with the shared rules (`SuggestionRules.evaluate`): once, **No thanks** forever, the budget, quiet while answering, off with **Suggestions**. The card: "Caboose can remind you of birthdays and Christmas two weeks ahead, with gift ideas." **Turn it on** and **No thanks** |
+| The offer | Under an answer that named a birthday or Christmas from `calendar_read`, or after the person asked for a gift idea (the decision model's question "asks for a gift idea", no word list), the app evaluates the `gifts` kind with the shared rules (`SuggestionRules.evaluate`): once, **No thanks** forever, the budget, quiet while answering, off with **Suggestions**. The card: "Caboose can remind you of birthdays and end-of-year gifts ahead of time, with gift ideas." **Turn it on** and **No thanks** |
 | Turn it on | A sheet: "Which calendars hold the birthdays?" with each calendar the phone shows, those with yearly all-day events ticked; on the iPhone the Birthdays calendar is ticked. **Done** keeps the choice. Contacts are never read |
-| The steps | A row `gift` in Your turn 14 days before each yearly all-day event in the picked calendars: "A gift: Mia's birthday, Sat 16 Jan", the event's title as written. Christmas on 1 December: "Christmas gifts". Buttons **Gift ideas** and **No gift this year** (state `skip` for this year). Counted, in the morning notice. Locked-phone words "A gift to think about" |
-| Settings | A section **Your shopping** in Settings (`ui/Settings.kt`, `UI/SettingsView.swift`) with the switch **Birthday and Christmas reminders** and **Calendars for birthdays**. Off ends the rows; the lists stay |
+| The steps | A row `gift` in Your turn 14 days before each yearly all-day event in the picked calendars: "A gift: Mia's birthday, Sat 16 Jan", the event's title as written. The end of the year from 1 December: "End-of-year gifts", with "By Fri 25 Dec" under it; a birthday row has no second line, its title says it all. Buttons **No gift this year** on the left (state `skip` for this year) and **Gift ideas** on the right; the row menu stops it for good, see [Stopped for good](#stopped-for-good). Counted, in the morning notice. Locked-phone words "A gift to think about" |
+| Settings | A section **Your shopping** in Settings (`ui/Settings.kt`, `UI/SettingsView.swift`) with the switch **Birthday and end-of-year reminders** and **Calendars for birthdays**. Off ends the rows; the lists stay. Under them, **No reminders for** lists what was stopped for good, each with **Remind me again** |
+
+#### Stopped for good
+
+Added on 21 December 2026 after the owner found no way to say "never remind me about this person". The person sees no Christmas: the row, the menu, the settings and the ideas chat say "end of the year", and its timing stays 1 to 25 December. The stored key and occasion stay `christmas`, so lists kept before keep their place.
+
+| Part | Rule and words |
+|---|---|
+| The choice | In the row menu, never a third button: **No gifts for Mia** when the title reads `<name>'s birthday` (straight or curly apostrophe, any case, as the iPhone Birthdays calendar writes it); **Stop reminding me about this** for any other title, a bare name included, since nothing says it is a person; **Stop end-of-year reminders** on the end-of-year row. `GiftStop.of(occasion, title)`, tested against `shopping.json["giftStop"]` |
+| After it | The row goes and the undo line says "No more reminders for Mia", "No more reminders for this" or "No more end-of-year reminders", with **Undo** |
+| The key | The event's own key: `<calendar>:<series id>`, or `<calendar>:title:<lowercased title>` when the calendar gives no id (`GiftDays.key`). Another event with the same title on another calendar still makes its row. The end-of-year row's key is `christmas` |
+| Where it is kept | A `shop_gifts` row with `state` `stop`, a blank `day`, the title and the person, beside the skips. No new store and no migration: a locked backup carries it with the gift lists, and a restore brings it back |
+| Undo it later | Settings, **Your shopping**, under the switch and **Calendars for birthdays**: **No reminders for**, a row per stop with the person, the title or "End-of-year gifts", and **Remind me again**, which deletes the stop |
 
 #### Slice 2.2: Gift ideas and the gift lists
 

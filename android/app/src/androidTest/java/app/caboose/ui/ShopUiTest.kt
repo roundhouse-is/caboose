@@ -337,6 +337,6 @@ class ShopUiTest {
         rule.runOnIdle { turn.value = true }
         rule.waitUntil(5_000) { rule.onAllNodesWithText("A gift: Mia's birthday", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("A gift: Mia's birthday", substring = true).assertExists()
-        rule.onNodeWithText("Christmas gifts").assertExists()
+        rule.onNodeWithText("End-of-year gifts").assertExists()
     }
 }

@@ -191,6 +191,7 @@ nonisolated enum ActionRules {
                 if item.primaryButton.isEmpty { button = "Done" }
             }
             if item.kind == .orderMissing { menu.removeAll { $0 == "Done" } }
+            if case .shopGift(let t) = item.target { menu = [GiftStop.of(occasion: t.occasion, title: t.title).menu] }
             let title: String
             switch item.kind {
             case .folderSilence: title = FolderRemind.askTitle(item.fromName)
@@ -255,7 +256,8 @@ nonisolated enum ActionRules {
 
     static func whenLabel(_ item: ActionInput, group: ActionGroup) -> String {
         if item.kind == .approval { return "" }
-        if item.kind == .gift { return "" }
+        // A birthday row has its day in the title; the end-of-year row shows it here.
+        if item.kind == .gift, case .shopGift(let t) = item.target, t.occasion != GiftWord.christmas { return "" }
         if item.kind == .run { return item.dueMinute.map { "Run at \(timeText($0))" } ?? "" }
         if item.kind == .replyDraft { return item.dueMinute.map { "Today \(timeText($0))" } ?? "Today" }
         if group == .overdue, let d = item.dueDay { return "Was due \(dayText(d))" }
@@ -268,6 +270,8 @@ nonisolated enum ActionRules {
 
     static func fromLabel(_ item: ActionInput) -> String {
         if item.kind == .folderSilence { return "" }
+        // The title already says it is a gift and for whom.
+        if item.kind == .gift { return "" }
         if item.kind == .letterStep, !item.folderName.isEmpty { return "Letter from \(item.fromName) (\(item.folderName))" }
         if item.kind == .reminder { return "Reminder" }
         if item.kind == .run { return "Timetable" }
@@ -360,6 +364,11 @@ nonisolated enum ActionRules {
             : nil
         let seeAll: String? = board.rows.count > limit ? "See all" : nil
         return TurnCounts(count: board.count, overdue: board.overdueCount, headerText: header, seeAllText: seeAll, timetableCount: board.count)
+    }
+
+    /// Whether the groups get headings under Your turn. A lone Later group would stand as a second heading with nothing between, and its rows carry their days.
+    static func groupHeadings(_ board: ActionBoard) -> Bool {
+        board.sections.count != 1 || board.sections[0].group != .later
     }
 
     static func displayWhen(_ row: ActionRow, grouped: Bool = true) -> String {

@@ -382,18 +382,18 @@ private struct ShoppingSettingsPage: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if type.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Birthday and Christmas reminders").voice(.body)
-                            Toggle("Birthday and Christmas reminders", isOn: $app.settings.shopGifts).labelsHidden().tint(Ink.green)
+                            Text("Birthday and end-of-year reminders").voice(.body)
+                            Toggle("Birthday and end-of-year reminders", isOn: $app.settings.shopGifts).labelsHidden().tint(Ink.green)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
                     } else {
                         Toggle(isOn: $app.settings.shopGifts) {
-                            Text("Birthday and Christmas reminders").voice(.body)
+                            Text("Birthday and end-of-year reminders").voice(.body)
                         }
                         .tint(Ink.green)
                     }
-                    Text("Birthdays and Christmas come to Your turn two weeks ahead. Off ends the steps; your gift lists stay.")
+                    Text("Birthdays come to Your turn two weeks ahead, end-of-year gifts from 1 December. Off ends the steps; your gift lists stay.")
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -409,6 +409,33 @@ private struct ShoppingSettingsPage: View {
                 .foregroundStyle(Ink.text)
             }
             .listRowBackground(Ink.surface)
+            let stopped = app.shop.stoppedGifts
+            if !stopped.isEmpty {
+                Section {
+                    ForEach(stopped, id: \.id) { g in
+                        let name = GiftStop.of(occasion: g.occasion, title: g.title).listed
+                        let again = Button("Remind me again") { app.shop.remindAgain(g) }
+                            .voice(.smallStrong, Ink.redText)
+                            .buttonStyle(.plain)
+                            .target()
+                            .accessibilityLabel("Remind me again: \(name)")
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) {
+                                Text(name).voice(.body).frame(maxWidth: .infinity, alignment: .leading)
+                                again.fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(name).voice(.body).fixedSize(horizontal: false, vertical: true)
+                                again
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                } header: {
+                    Text("No reminders for").voice(.smallStrong, Ink.soft).accessibilityAddTraits(.isHeader)
+                }
+                .listRowBackground(Ink.surface)
+            }
         }
         .settingsPage("Your shopping")
     }

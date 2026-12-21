@@ -78,12 +78,15 @@ struct YourTurnSection: View {
             }
         } else {
             Stencil("Your turn").padding(.top, 8).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
+            let headings = ActionRules.groupHeadings(board)
             ForEach(board.sections) { section in
-                Stencil(section.group.title, sectionColor(section.group))
-                    .padding(.top, 14)
-                    .accessibilityAddTraits(.isHeader)
-                    .plainRow()
-                    .listRowSeparator(.hidden)
+                if headings {
+                    Stencil(section.group.title, sectionColor(section.group))
+                        .padding(.top, 14)
+                        .accessibilityAddTraits(.isHeader)
+                        .plainRow()
+                        .listRowSeparator(.hidden)
+                }
 
                 ForEach(section.rows) { row in
                     rowView(row, grouped: true)
@@ -154,7 +157,8 @@ struct YourTurnSection: View {
                 onLater: { runLater(row) },
                 onTrack: { runTrack(row) },
                 onReturn: { runReturn(row) },
-                onNoGift: { markGiftSkipped(row, said: "No gift this year") }
+                onNoGift: { markGiftSkipped(row, said: "No gift this year") },
+                onStopGift: { stopGift(row) }
             )
         }
     }
@@ -269,8 +273,14 @@ struct YourTurnSection: View {
         router.actions.sync(board: router.actionsBoard())
     }
 
+    private func stopGift(_ row: ActionRow) {
+        guard case .shopGift(let target) = row.input.target, let undo = app.shop.stopGift(target) else { return }
+        onUndo(GiftStop.of(occasion: target.occasion, title: target.title).said) { undo(); app.shop.bump() }
+        router.actions.sync(board: router.actionsBoard())
+    }
+
     private func haveIt(_ row: ActionRow) {
-        if row.kind == .gift { markGiftSkipped(row, said: "Done"); return }
+        if row.kind == .gift { markGiftSkipped(row, said: "No gift this year"); return }
         if row.kind == .watchStill { stopStill(row); return }
         if row.kind == .subscriptionCancel {
             if let undo = router.actions.keepCancel(row, store: app.store) { onUndo("Kept it", undo) }
@@ -405,6 +415,7 @@ private struct YourTurnRowCard: View {
     let onTrack: () -> Void
     let onReturn: () -> Void
     let onNoGift: () -> Void
+    let onStopGift: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -490,6 +501,9 @@ private struct YourTurnRowCard: View {
             }
             if row.menu.contains("No gift this year") {
                 Button("No gift this year", systemImage: "gift", action: onNoGift)
+            }
+            if row.kind == .gift, let stop = row.menu.first {
+                Button(stop, systemImage: "bell.slash", action: onStopGift)
             }
             if let openLabel = row.menu.first(where: { $0.hasPrefix("Open") }) {
                 Button(openLabel, systemImage: "arrow.up.right.square", action: onOpen)

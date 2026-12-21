@@ -124,7 +124,7 @@ data class ShopAlert(
     companion object { const val ASKED = "asked"; const val YES = "yes"; const val NO = "no" }
 }
 
-/** One gift list row: an idea, or a skip for one occasion and year. */
+/** One gift list row: an idea, a skip for one occasion and year, or a stop for good. */
 @Serializable @Entity(tableName = "shop_gifts", indices = [Index("folderId")],
     foreignKeys = [ForeignKey(entity = Folder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)])
 data class ShopGift(
@@ -150,6 +150,8 @@ data class ShopGift(
         const val BOUGHT = "bought"
         const val GIVEN = "given"
         const val SKIP = "skip"
+        /** Never again for this event, whatever the year: `day` is blank. */
+        const val STOP = "stop"
     }
 }
 
@@ -244,6 +246,7 @@ interface ShopDao {
     @Query("SELECT * FROM shop_gifts WHERE folderId = :folderId ORDER BY createdAt, id") fun giftsFlow(folderId: Long): Flow<List<ShopGift>>
     @Query("SELECT * FROM shop_gifts WHERE folderId = :folderId ORDER BY createdAt, id") suspend fun giftsOnce(folderId: Long): List<ShopGift>
     @Query("SELECT * FROM shop_gifts ORDER BY createdAt, id") suspend fun allGiftsOnce(): List<ShopGift>
+    @Query("SELECT * FROM shop_gifts ORDER BY createdAt, id") fun allGiftsFlow(): Flow<List<ShopGift>>
     @Insert suspend fun insertGift(g: ShopGift): Long
     @Update suspend fun updateGift(g: ShopGift)
     @Query("DELETE FROM shop_gifts WHERE id = :id") suspend fun deleteGift(id: Long)

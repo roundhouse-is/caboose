@@ -58,7 +58,7 @@ fun GiftCalendarHost() {
     ModalBottomSheet(onDismissRequest = { GiftDesk.calendarSheet.value = false }, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Display("Birthdays and Christmas", 28)
+                Display("Birthdays and the end of the year", 28)
                 Text("Which calendars hold the birthdays?", style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
                 Text("Contacts are never read.", style = T.small, color = C.text2)
                 val list = calendars
