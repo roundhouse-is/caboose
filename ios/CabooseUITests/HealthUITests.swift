@@ -117,6 +117,10 @@ final class HealthUITests: ScreenTest {
 
     func testLockedFolderShelfRowAndGateHideContent() {
         launchSeed("locked")
+        // Its order row stands in Your turn, so Chats leaves the folder to All folders.
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All folders")).firstMatch
+        XCTAssert(all.waitForExistence(timeout: patience), "All folders is not on the screen")
+        all.tap()
         seen("Your health, locked")
         XCTAssertFalse(app.staticTexts["Ramipril"].exists)
 

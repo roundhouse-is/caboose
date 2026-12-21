@@ -86,6 +86,9 @@ final class HealthLockShotsUITests: ScreenTest {
         shot("chats-list-locked-\(tag)")
 
         launch("locked", lock: "on", theme: theme, size: size)
+        // Its order row stands in Your turn, so Chats leaves the folder to All folders.
+        reach("All folders")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All folders")).firstMatch.tap()
         reach("Your health, locked")
         shot("shelf-locked-\(tag)")
 
