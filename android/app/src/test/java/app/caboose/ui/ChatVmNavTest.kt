@@ -12,6 +12,7 @@ import app.caboose.TestKeyStore
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Prefs
+import app.caboose.turns.Away
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -42,6 +43,8 @@ class ChatVmNavTest {
 
     @Before fun clean() = runBlocking {
         TestKeyStore.install()
+        // A sent message writes the journal, which CabooseApp sets up. Without it the turn fails into the next test that runs.
+        Away.attach(app)
         AppDb.get(app).dao().clearMessages(); AppDb.get(app).dao().clearConversations()
         Prefs.get(app).update { it.copy(chatSeen = emptyMap(), chatUsed = emptyMap()) }
     }
