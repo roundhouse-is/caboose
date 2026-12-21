@@ -18,7 +18,13 @@ object TermsView {
     private val fullTime = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
     private val shortTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
 
-    fun title(kind: String) = if (kind == "flight" || kind == "train" || kind == "bus" || kind == "boat" || kind == "stay" || kind == "car" || kind == "event") "What your ticket allows" else "What this commits you to"
+    /** A ticket allows; a rental or a room asks the person to bring things and keep rules. */
+    fun title(kind: String) = when (kind) {
+        "flight", "train", "bus", "boat", "event" -> "What your ticket allows"
+        "car" -> "What to bring and the rules"
+        "stay" -> "What your booking allows"
+        else -> "What this commits you to"
+    }
 
     /** The adaptive key rows for each agreement kind, in the order of docs/design/terms-look.md. */
     fun keyTopics(kind: String): List<String> = when (kind) {

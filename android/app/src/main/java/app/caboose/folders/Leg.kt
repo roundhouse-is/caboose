@@ -11,10 +11,15 @@ import kotlin.math.abs
 /** A place of a trip. [zone] is the name of its time zone, or an offset like +01:00. Blank is "local time", and nothing is converted. */
 @Serializable
 data class Spot(val name: String = "", /** The three letters of an airport. */ val code: String = "", val terminal: String = "", /** The gate, or the platform of a train. */ val gate: String = "",
-    val address: String = "", val phone: String = "", val zone: String = "") {
+    val address: String = "", val phone: String = "", val zone: String = "",
+    /** The opening hours of a branch or desk, as written. */ val hours: String = "",
+    /** Where [address] was found when no mail gave it, such as the company's own site, and on which day. Blank: from the mail. */ val site: String = "", val seen: String = "",
+    /** Where the phone's place lookup put [address], 0 when it did not. */ val lat: Double = 0.0, val lon: Double = 0.0) {
     /** [o], with what it leaves open from here. A newer word about the place itself counts for all of it. */
-    fun with(o: Spot) = Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { address }, o.phone.ifEmpty { phone }, o.zone.ifEmpty { zone })
+    fun with(o: Spot) = Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { address }, o.phone.ifEmpty { phone }, o.zone.ifEmpty { zone }, o.hours.ifEmpty { hours })
     val known get() = name.isNotEmpty() || code.isNotEmpty() || address.isNotEmpty()
+    /** The first line of [address], which is the street in most of them. */
+    val street get() = address.substringBefore(',').trim()
     val shown get() = if (code.isEmpty() || code == name) name.ifEmpty { code } else "$name ($code)"
 
     companion object {
@@ -60,6 +65,19 @@ data class Leg(
         TABLE -> if (name.isEmpty()) words.ifEmpty { "Table" } else "Table at $name"
         else -> words.ifEmpty { name.ifEmpty { "Booked" } }
     }.let { if (!moves) it else listOf(it, number, if (to.known) "to ${to.name.ifEmpty { to.code }}" else "").filter(String::isNotEmpty).joinToString(" ") }
+
+    /** The branch of a rental where it is picked up, or with [end] where it goes back: a return branch of its own, else the same one. */
+    fun branch(end: Boolean = false): Spot = if (end && (to.address.isNotEmpty() || to.name.isNotEmpty() && !match(to.name, from.name))) to else from
+
+    /** "Kestrel Cars, 4 Harbour Road": the company and the street of the branch, or its name when no address is known. */
+    fun desk(end: Boolean = false): String { val b = branch(end); return listOf(name, b.street.ifEmpty { b.name.takeIf { !match(it, name) }.orEmpty() }).filter { it.isNotEmpty() }.joinToString(", ") }
+
+    /** What the person does at the desk of a rental, without the time. */
+    fun pickUp(): String = desk().let { if (it.isEmpty()) "Pick up the rental car" else if (name.isEmpty()) "Pick up the rental car at $it" else "Pick up the car at $it" }
+    fun giveBack(): String = desk(true).let { if (it.isEmpty()) "Return the rental car" else if (name.isEmpty()) "Return the rental car at $it" else "Return the car to $it" }
+
+    /** Where Directions goes for a rental: the place found for the address, or the address itself. Blank when only a town or a name is known. */
+    fun directions(end: Boolean = false): String = branch(end).let { b -> if (b.address.isEmpty()) "" else if (b.lat != 0.0 || b.lon != 0.0) "${b.lat},${b.lon}" else b.address }
 
     /** When and what, on one line, for a booking that starts at [start]. */
     fun line(start: String): String {

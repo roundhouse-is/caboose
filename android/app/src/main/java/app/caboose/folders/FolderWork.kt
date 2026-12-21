@@ -534,6 +534,23 @@ class FolderWork(
     }
 
     /**
+     * Looks up the branch of each rental of a trip whose mails name the company and the town but no address, once per booking, and keeps what
+     * it found on the booking's entry. A later mail with an address stands in its place, see [FolderTrip.of].
+     */
+    suspend fun branches(id: Long, web: RentalBranch.Web) {
+        val f = dao.one(id)?.takeIf { it.kind == Folder.TRIP && it.state == Folder.KEPT } ?: return
+        val s = FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone)
+        val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        for (st in FolderTrip.of(s, zone, least = 1)?.stops.orEmpty().filter { RentalBranch.wanted(it.leg, it.entry) }.distinctBy { it.entry.id }) {
+            val p = RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), s.mail(st.entry)?.sender?.let(Mime::domain).orEmpty(), today, web)
+            writing.withLock {
+                val e = dao.entriesOnce(id).firstOrNull { it.id == st.entry.id && it.kind == Leg.KIND && it.plan == st.entry.plan } ?: return@withLock
+                dao.updateEntries(listOf(e.copy(place = TripPlace.text(p))))
+            }
+        }
+    }
+
+    /**
      * Looks in the mailboxes turned on for Your bills. Triage uses only the server decision model ([billMail]);
      * mails classified as `other` or left unanswered are kept bare as OUT so they are not asked again.
      */

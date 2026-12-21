@@ -59,11 +59,12 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
         val first = next[0]
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil("Next: " + (if (bigText()) shortDay(first.day) else day(first.day)), color = C.text)
-            Text(first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            Text(if (first.stop.leg.type == Leg.CAR) street(first.words) else first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
             if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
+            if (first.stop.leg.type == Leg.CAR) Branch(first.stop.leg, first.ends)
             next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text) }
-            StopActions(t, first.stop, files, acts, card = true)
+            StopActions(t, first.stop, files, acts, ends = first.ends, card = true)
         }
     }
     t.tight(now).forEach { x -> Panel(border = C.amber) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -167,6 +168,7 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
         if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
         if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) add(MsgAction("Open the chat") { acts.openChat.invoke(s.entry.sourceId) })
         if (l.booking.isNotEmpty()) add(MsgAction("Copy booking number", note = l.booking) { copyText(ctx, l.booking) })
+        if (car && !l.cancelled) l.branch(r.ends).phone.takeIf { it.isNotEmpty() }?.let { add(MsgAction("Call the branch", note = it) { dial(ctx, it) }) }
         if (onCalendar != null) add(MsgAction("Add to your calendar", note = "It asks before anything is added") { onCalendar() })
         if (acts.open) add(MsgAction("Edit", note = "Correct it or take it out") { acts.fix(s.entry) })
     }
@@ -184,8 +186,9 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                     if (old.isNotEmpty()) { val o = was(old, s.day); Text("Was $o", style = T.small, color = C.text2, textDecoration = TextDecoration.LineThrough, modifier = Modifier.semantics { contentDescription = "Was $o" }) }
                     if (time != null) Text(z, style = T.small, color = C.text2)
                 }
-                Text(if (r.ends) (if (car) "Return: $title" else "Check out: ${l.name.ifEmpty { title }}") else if (car) "Pick up: $title" else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
-                if (l.moves) {
+                Text(if (r.ends) (if (car) street(l.giveBack()) else "Check out: ${l.name.ifEmpty { title }}") else if (car) street(l.pickUp()) else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
+                if (car) Branch(l, r.ends)
+                else if (l.moves) {
                     if (l.from.known || l.from.terminal.isNotEmpty() || l.from.gate.isNotEmpty()) Text(listOf(if (l.from.known) "From ${l.from.shown}" else "", more(l.from, l.type)).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase), style = T.body, color = C.text)
                     if (l.boards.isNotEmpty() && !l.cancelled) Text("Boarding ${l.boards}", style = T.body, color = C.text)
                     if (l.closes.isNotEmpty() && !l.cancelled) Text("Gate closes ${l.closes}", style = T.body, color = C.text)
@@ -194,7 +197,7 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                     if (l.from.shown.isNotEmpty() && l.from.shown != l.name) Text(l.from.shown, style = T.body, color = C.text)
                     if (s.endTime != null && !stay && !car) Text("Until ${s.endTime}", style = T.body, color = C.text)
                 }
-                if (l.from.address.isNotEmpty() && !l.moves) Text(if (r.ends) l.last.address.ifEmpty { l.from.address } else l.from.address, style = T.body, color = C.text)
+                if (l.from.address.isNotEmpty() && !l.moves && !car) Text(if (r.ends) l.last.address.ifEmpty { l.from.address } else l.from.address, style = T.body, color = C.text)
                 val who = l.people.map { p -> listOf(p.name, if (p.seat.isEmpty()) "" else "seat\u00a0${p.seat}").filter { it.isNotEmpty() }.joinToString(", ") }
                 if (!r.ends) listOf(if (l.booking.isEmpty()) "" else "Booking ${l.booking}", who.joinToString("; ")).filter { it.isNotEmpty() }.forEach { Text(it, style = T.small, color = C.text2) }
                 val fromText = t.from(s)
@@ -204,6 +207,23 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
             Box(Modifier.padding(start = 14.dp)) { StopActions(t, s, if (r.ends || l.cancelled) emptyList() else files, acts, r.ends, l.cancelled) }
         }
     }
+}
+
+/** A rental's opening hours, and where its address came from when no mail gave it. The street is in the line above. */
+@Composable
+private fun Branch(l: Leg, ends: Boolean) {
+    val b = l.branch(ends)
+    if (!ends && b.hours.isNotEmpty()) Text("Opening hours: ${b.hours}", style = T.body, color = C.text)
+    RentalBranch.found(b).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text) }
+}
+
+/** "4 Harbour Road" never breaks after its number. */
+private fun street(s: String) = s.replace(Regex("(?<=\\b\\d{1,5}[a-zA-Z]?) "), "\u00a0")
+
+/** Opens the phone's map with the way to [to], an address or a position. */
+private fun directions(ctx: android.content.Context, to: String) {
+    fun view(u: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))
+    if (!ShareFiles.start(ctx, view(MapLinks.directions(to, "drive")), false) && !ShareFiles.start(ctx, view(MapLinks.geo(to)), false)) copyText(ctx, to)
 }
 
 private fun more(p: Spot, type: String) = listOf(if (p.terminal.isEmpty()) "" else "terminal ${p.terminal}", if (p.gate.isEmpty()) "" else (if (type == Leg.FLIGHT) "gate ${p.gate}" else "platform ${p.gate}")).filter { it.isNotEmpty() }.joinToString(", ")
@@ -234,6 +254,7 @@ private fun Lands(s: Stop) {
 @Composable
 private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs, ends: Boolean = false, cancelled: Boolean = false, card: Boolean = false) {
     val ctx = LocalContext.current; val l = s.leg; val at = if (ends) l.last else l.from
+    if (l.type == Leg.CAR) return RentalActions(t, s, acts, ends, cancelled, card)
     val mails = t.mails(s); val own = if (cancelled) emptyList() else files.filter { it.mailId in mails }
     val place = if (cancelled) "" else if (l.moves) (if (l.from.known) at.address.ifEmpty { if (l.type == Leg.FLIGHT && at.code.isNotEmpty()) "${at.name} ${at.code}" else at.name } else "") else listOf(l.name, at.address.ifEmpty { at.name }).filter { it.isNotEmpty() }.distinct().joinToString(", ").takeIf { at.address.isNotEmpty() || at.name.isNotEmpty() }.orEmpty()
     val hasSourceAction = !s.entry.added && (!s.entry.said || (acts.openChat != null && s.entry.sourceId > 0L))
@@ -247,5 +268,23 @@ private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: T
         if (!cancelled && at.phone.isNotEmpty()) act("Call", "Call ${at.phone}") { dial(ctx, at.phone) }
         if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) act("Open the chat", "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
         else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) act(if (t.paper(s)) "Open the paper" else "Open the mail", "Open source") { acts.show(s.entry) }
+    }
+}
+
+/** A rental has two actions: the mail on the left, and Directions to the branch's address on the right, the main one. */
+@Composable
+private fun RentalActions(t: FolderTrip, s: Stop, acts: TripActs, ends: Boolean, cancelled: Boolean, card: Boolean) {
+    val ctx = LocalContext.current; val to = if (cancelled) "" else s.leg.directions(ends)
+    val chat = s.entry.said && acts.openChat != null && s.entry.sourceId > 0L; val mail = !s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL
+    val source = if (chat) "Open the chat" else if (mail) (if (t.paper(s)) "Open the paper" else "Open the mail") else ""
+    val open = { if (chat) acts.openChat?.invoke(s.entry.sourceId) else acts.show(s.entry) }
+    val where = s.leg.desk(ends)
+    if (source.isEmpty() && to.isEmpty()) return
+    if (card) ButtonPair(Modifier.padding(top = 4.dp, bottom = 8.dp), even = false) {
+        if (source.isNotEmpty()) OutlineButton(source, spoken = source) { open() }
+        if (to.isNotEmpty()) PrimaryButton("Directions", spoken = "Directions to $where") { directions(ctx, to) }
+    } else FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (source.isNotEmpty()) TextAction(source, C.text, source) { open() }
+        if (to.isNotEmpty()) TextAction("Directions", C.accentText, "Directions to $where") { directions(ctx, to) }
     }
 }

@@ -1,0 +1,155 @@
+{
+  "about": "A rental car in a trip folder, on both phones. 'reading': a rental mail and what the model reads from it; 'expect' is the booking, the words of its rows and of Next, where Directions goes and whose mail it is. 'lookup': the steps that find a branch no mail placed, with a fake search, fake pages, fake model answers and a fake place lookup; 'expect' is the search, the pages read and what is kept. 'terms': the title of the terms card per kind. All names, places, sites and numbers are invented.",
+  "now": "2026-12-21T12:00:00Z",
+  "zone": "Europe/Berlin",
+  "reading": [
+    {
+      "id": "branch-in-mail",
+      "about": "The mail gives the branch, its street address and opening hours. The sender is a team name; the company names the mail.",
+      "sender": "infos@mail.kestrelcars.example",
+      "senderName": "Kestrel Infos",
+      "at": "2026-12-21T09:00:00Z",
+      "text": "Your Kestrel Cars booking KC-48213 is confirmed.\nPick-up: Sunday 27 December 2026 at 10:00, Kestrel Cars Brightwater Harbour, 4 Harbour Road, 7410 Brightwater. Opening hours: Mon-Sat 08:00-18:00.\nReturn: Wednesday 30 December 2026 at 18:00, same branch.\nPlease bring your driving licence and a credit card for the deposit.",
+      "reply": {"entries": [{"mail": "1", "kind": "plan", "type": "car", "words": "Rental car", "start": "2026-12-27T10:00", "until": "2026-12-30T18:00", "at": "Kestrel Cars", "from": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "hours": "Mon-Sat 08:00-18:00", "booking": "KC-48213", "state": "booked", "quote": "Pick-up: Sunday 27 December 2026 at 10:00, Kestrel Cars Brightwater Harbour, 4 Harbour Road, 7410 Brightwater."}]},
+      "expect": {
+        "name": "Kestrel Cars", "booking": "KC-48213", "start": "2026-12-27T10:00", "end": "2026-12-30T18:00",
+        "branch": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "hours": "Mon-Sat 08:00-18:00",
+        "pickUp": "Pick up the car at Kestrel Cars, 4 Harbour Road",
+        "giveBack": "Return the car to Kestrel Cars, 4 Harbour Road",
+        "next": ["Pick up the car at Kestrel Cars, 4 Harbour Road, 10:00", "Return the car to Kestrel Cars, 4 Harbour Road by 18:00"],
+        "directions": "4 Harbour Road, 7410 Brightwater",
+        "returnDirections": "4 Harbour Road, 7410 Brightwater",
+        "source": "From Kestrel Cars' mail of 21 December.",
+        "found": ""
+      }
+    },
+    {
+      "id": "return-elsewhere",
+      "about": "The car goes back to another branch with an address of its own.",
+      "sender": "bookings@kestrelcars.example",
+      "senderName": "Kestrel Cars",
+      "at": "2026-12-21T09:00:00Z",
+      "text": "Booking KC-55102 with Kestrel Cars.\nPick-up: 27 December 2026, 09:30, Kestrel Cars Brightwater Harbour, 4 Harbour Road, 7410 Brightwater.\nReturn: 30 December 2026, 17:00, Kestrel Cars Fennick Airport, Terminal Road 2, 7520 Fennick.",
+      "reply": {"entries": [{"mail": "1", "kind": "plan", "type": "car", "words": "Rental car", "start": "2026-12-27T09:30", "until": "2026-12-30T17:00", "at": "Kestrel Cars", "from": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "to": "Kestrel Cars Fennick Airport", "to_address": "Terminal Road 2, 7520 Fennick", "booking": "KC-55102", "state": "booked", "quote": "Pick-up: 27 December 2026, 09:30, Kestrel Cars Brightwater Harbour, 4 Harbour Road, 7410 Brightwater."}]},
+      "expect": {
+        "name": "Kestrel Cars", "booking": "KC-55102", "start": "2026-12-27T09:30", "end": "2026-12-30T17:00",
+        "branch": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "hours": "",
+        "pickUp": "Pick up the car at Kestrel Cars, 4 Harbour Road",
+        "giveBack": "Return the car to Kestrel Cars, Terminal Road 2",
+        "next": ["Pick up the car at Kestrel Cars, 4 Harbour Road, 09:30", "Return the car to Kestrel Cars, Terminal Road 2 by 17:00"],
+        "directions": "4 Harbour Road, 7410 Brightwater",
+        "returnDirections": "Terminal Road 2, 7520 Fennick",
+        "source": "From Kestrel Cars' mail of 21 December.",
+        "found": ""
+      }
+    },
+    {
+      "id": "town-only",
+      "about": "The mail names the company and the town but no branch address. Directions waits for an address: never the town.",
+      "sender": "infos@mail.kestrelcars.example",
+      "senderName": "Kestrel Infos",
+      "at": "2026-12-21T09:00:00Z",
+      "text": "Thank you for booking with Kestrel Cars. Booking number KC-48213.\nPick-up in Brightwater on 27 December 2026 at 10:00. Return on 30 December 2026 at 18:00.",
+      "reply": {"entries": [{"mail": "1", "kind": "plan", "type": "car", "words": "Car from Brightwater", "start": "2026-12-27T10:00", "until": "2026-12-30T18:00", "at": "Kestrel Cars", "from": "Brightwater", "booking": "KC-48213", "state": "booked", "quote": "Pick-up in Brightwater on 27 December 2026 at 10:00."}]},
+      "expect": {
+        "name": "Kestrel Cars", "booking": "KC-48213", "start": "2026-12-27T10:00", "end": "2026-12-30T18:00",
+        "branch": "Brightwater", "address": "", "hours": "",
+        "pickUp": "Pick up the car at Kestrel Cars, Brightwater",
+        "giveBack": "Return the car to Kestrel Cars, Brightwater",
+        "next": ["Pick up the car at Kestrel Cars, Brightwater, 10:00", "Return the car to Kestrel Cars, Brightwater by 18:00"],
+        "directions": "",
+        "returnDirections": "",
+        "source": "From Kestrel Cars' mail of 21 December.",
+        "found": "",
+        "wanted": true
+      }
+    },
+    {
+      "id": "town-only-found",
+      "about": "The same mail, after the lookup kept the branch from the company's own site: Directions goes to the place found, and the row says where the address came from.",
+      "sender": "infos@mail.kestrelcars.example",
+      "senderName": "Kestrel Infos",
+      "at": "2026-12-21T09:00:00Z",
+      "text": "Thank you for booking with Kestrel Cars. Booking number KC-48213.\nPick-up in Brightwater on 27 December 2026 at 10:00. Return on 30 December 2026 at 18:00.",
+      "reply": {"entries": [{"mail": "1", "kind": "plan", "type": "car", "words": "Car from Brightwater", "start": "2026-12-27T10:00", "until": "2026-12-30T18:00", "at": "Kestrel Cars", "from": "Brightwater", "booking": "KC-48213", "state": "booked", "quote": "Pick-up in Brightwater on 27 December 2026 at 10:00."}]},
+      "place": {"at": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "town": "Brightwater", "lat": 54.3121, "lon": 10.1204, "hours": "Mon-Sat 08:00-18:00", "site": "kestrelcars.example", "on": "2026-12-21"},
+      "expect": {
+        "name": "Kestrel Cars", "booking": "KC-48213", "start": "2026-12-27T10:00", "end": "2026-12-30T18:00",
+        "branch": "Brightwater", "address": "4 Harbour Road, 7410 Brightwater", "hours": "Mon-Sat 08:00-18:00",
+        "pickUp": "Pick up the car at Kestrel Cars, 4 Harbour Road",
+        "giveBack": "Return the car to Kestrel Cars, 4 Harbour Road",
+        "next": ["Pick up the car at Kestrel Cars, 4 Harbour Road, 10:00", "Return the car to Kestrel Cars, 4 Harbour Road by 18:00"],
+        "directions": "54.3121,10.1204",
+        "returnDirections": "54.3121,10.1204",
+        "source": "From Kestrel Cars' mail of 21 December.",
+        "found": "Address found on kestrelcars.example on 21 December, not in the mail. Check before you go.",
+        "wanted": false
+      }
+    }
+  ],
+  "lookup": [
+    {
+      "id": "own-site",
+      "about": "The company's own branch page gives the address and names the town. A comparison site among the hits is never read.",
+      "company": "Kestrel Cars", "town": "Brightwater", "domain": "mail.kestrelcars.example", "today": "2026-12-21", "country": "Norland",
+      "hits": [
+        {"url": "https://rentals-compare.example/kestrel-brightwater", "title": "Kestrel Cars Brightwater: compare prices"},
+        {"url": "https://www.kestrelcars.example/branches/brightwater-harbour", "title": "Kestrel Cars Brightwater Harbour"}
+      ],
+      "pages": {
+        "https://rentals-compare.example/kestrel-brightwater": "Kestrel Cars Brightwater, 99 Dune Street, 7410 Brightwater. Compare prices now.",
+        "https://www.kestrelcars.example/branches/brightwater-harbour": "Kestrel Cars Brightwater Harbour\n4 Harbour Road, 7410 Brightwater\nOpening hours: Mon-Sat 08:00-18:00\nCall +00 555 0142"
+      },
+      "replies": {
+        "https://www.kestrelcars.example/branches/brightwater-harbour": "{\"name\":\"Kestrel Cars Brightwater Harbour\",\"address\":\"4 Harbour Road, 7410 Brightwater\",\"hours\":\"Mon-Sat 08:00-18:00\"}"
+      },
+      "coords": {"4 Harbour Road, 7410 Brightwater": [54.3121, 10.1204]},
+      "listings": [],
+      "expect": {
+        "query": "Kestrel Cars Brightwater Norland",
+        "read": ["https://www.kestrelcars.example/branches/brightwater-harbour"],
+        "place": {"at": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "town": "Brightwater", "lat": 54.3121, "lon": 10.1204, "hours": "Mon-Sat 08:00-18:00", "site": "kestrelcars.example", "on": "2026-12-21"}
+      }
+    },
+    {
+      "id": "made-up-address",
+      "about": "The model gives an address that the company's page does not have, so it is not kept; a map listing with the company's name is.",
+      "company": "Kestrel Cars", "town": "Brightwater", "domain": "kestrelcars.example", "today": "2026-12-21", "country": "Norland",
+      "hits": [{"url": "https://kestrelcars.example/locations", "title": "Our locations"}],
+      "pages": {"https://kestrelcars.example/locations": "Kestrel Cars has branches in Fennick and Brightwater. Find the one near you."},
+      "replies": {"https://kestrelcars.example/locations": "{\"name\":\"Kestrel Cars Brightwater\",\"address\":\"12 Market Square, 7410 Brightwater\",\"hours\":\"\"}"},
+      "coords": {},
+      "listings": [
+        {"name": "Fennick Car Wash", "address": "Mill Lane 3, 7410 Brightwater", "lat": 54.3, "lon": 10.1},
+        {"name": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "lat": 54.3121, "lon": 10.1204}
+      ],
+      "expect": {
+        "query": "Kestrel Cars Brightwater Norland",
+        "read": ["https://kestrelcars.example/locations"],
+        "place": {"at": "Kestrel Cars Brightwater Harbour", "address": "4 Harbour Road, 7410 Brightwater", "town": "Brightwater", "lat": 54.3121, "lon": 10.1204, "hours": "", "site": "map", "on": "2026-12-21"},
+        "found": "Address found on the map on 21 December, not in the mail. Check before you go."
+      }
+    },
+    {
+      "id": "nothing-holds",
+      "about": "Only other sites, and no map listing with the company's name: nothing is kept, and the day it was looked for is.",
+      "company": "Kestrel Cars", "town": "Brightwater", "domain": "kestrelcars.example", "today": "2026-12-21", "country": "",
+      "hits": [{"url": "https://rentals-compare.example/kestrel-brightwater", "title": "Compare"}],
+      "pages": {"https://rentals-compare.example/kestrel-brightwater": "Kestrel Cars Brightwater, 99 Dune Street, 7410 Brightwater."},
+      "replies": {},
+      "coords": {},
+      "listings": [{"name": "Brightwater", "address": "7410 Brightwater", "lat": 54.3, "lon": 10.1}],
+      "expect": {
+        "query": "Kestrel Cars Brightwater",
+        "read": [],
+        "place": {"at": "", "address": "", "town": "Brightwater", "lat": 0.0, "lon": 0.0, "hours": "", "site": "", "on": "2026-12-21"}
+      }
+    }
+  ],
+  "owned": [
+    ["mail.kestrelcars.example", "kestrelcars.example"],
+    ["kestrelcars.example", "kestrelcars.example"],
+    ["news.kestrel.co.uk", "kestrel.co.uk"]
+  ],
+  "terms": {"car": "What to bring and the rules", "flight": "What your ticket allows", "train": "What your ticket allows", "stay": "What your booking allows", "subscription": "What this commits you to"}
+}

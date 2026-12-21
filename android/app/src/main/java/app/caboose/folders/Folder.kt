@@ -184,7 +184,9 @@ data class ReplyOption(val words: String, val quote: String)
 
 /** Where a visit or appointment is: the name, address and town copied from the mail, and its position once found. */
 @Serializable
-data class TripPlace(val at: String = "", val address: String = "", val town: String = "", val lat: Double = 0.0, val lon: Double = 0.0) {
+data class TripPlace(val at: String = "", val address: String = "", val town: String = "", val lat: Double = 0.0, val lon: Double = 0.0,
+    /** For the branch of a rental that no mail placed: its opening hours, the site it was found on, and the day it was looked for. */
+    val hours: String = "", val site: String = "", val on: String = "") {
     val empty get() = at.isEmpty() && address.isEmpty() && town.isEmpty()
 
     companion object {

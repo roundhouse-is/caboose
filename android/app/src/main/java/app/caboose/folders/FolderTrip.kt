@@ -25,7 +25,7 @@ class TripRow(val stop: Stop, val ends: Boolean, internal val at: Instant)
 class TripDay(val day: LocalDate, val rows: List<TripRow>)
 
 /** Something that the person has to be in time for. [at] puts it in order, and after [until] it is over. */
-class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant)
+class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant, /** The stay or the rental ends with it. */ val ends: Boolean = false)
 
 /** A change that leaves less time between two parts of the journey. */
 class Tight(val words: String, val arrives: Stop, val leaves: Stop, /** Minutes between the two, below zero when the second leaves first. */ val gap: Long = 0)
@@ -68,8 +68,8 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
                 lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it) },
             )
             l.type == Leg.STAY || l.type == Leg.CAR -> listOfNotNull(
-                Moment(s, if (l.type == Leg.CAR) "Pick up the rental car$stop" else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from)),
-                s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) "Return the rental car" else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!) },
+                Moment(s, if (l.type == Leg.CAR) l.pickUp() + (s.time?.let { ", $it" } ?: "") else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from)),
+                s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) l.giveBack() else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!, ends = true) },
             )
             // Untimed other events stay on their day without appearing in Next.
             s.time == null -> emptyList()
@@ -120,7 +120,9 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         if (s.entry.mine) return "You wrote this." + board
         val m = state.mail(s.entry) ?: return ""
         if (m.isPaper) return (FolderPapers.title(m)?.let { "From the paper \"$it\"." } ?: "From a paper you added on ${state.day(m.at).format(monthDay)}.") + board
-        return "From ${if (m.own) "your own" else m.senderName.ifBlank { Mime.domain(m.sender) } + "'s"} mail of ${short(state.day(m.at))}." + board
+        // A rental's mail often comes from a team name, so the company the booking names says better whose it is.
+        val who = if (s.leg.type == Leg.CAR && s.leg.name.isNotEmpty()) s.leg.name else m.senderName.ifBlank { Mime.domain(m.sender) }
+        return "From ${if (m.own) "your own" else whose(who)} mail of ${short(state.day(m.at))}." + board
     }
 
     fun paper(s: Stop) = state.mail(s.entry)?.isPaper == true
@@ -140,6 +142,8 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         private val monthDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
         private val named = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
         fun short(d: LocalDate): String = d.format(brief)
+        /** "Kestrel Cars' mail", "Casa Azulina's mail". */
+        fun whose(name: String): String = if (name.endsWith("s") || name.endsWith("S")) "$name'" else "$name's"
         fun dayShort(d: LocalDate): String = d.format(monthDay)
         fun on(d: LocalDate): String = d.format(named)
         fun clock(s: String): LocalTime? = s.removePrefix("T").takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
@@ -158,7 +162,13 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
             if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
-            return FolderTrip(state, stops.map { s -> Stop(s.entry, s.leg.copy(from = zoned(s.leg.from, if (s.leg.moves) "" else s.leg.name), to = zoned(s.leg.to, "")), s.start, s.before, s.endBefore, s.firstStart, s.firstEnd) }, home)
+            return FolderTrip(state, stops.map { s -> Stop(s.entry, found(s.entry, s.leg).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) }, s.start, s.before, s.endBefore, s.firstStart, s.firstEnd) }, home)
+        }
+        /** A rental's branch with the address that [RentalBranch] found, while no mail gives one. */
+        private fun found(e: FolderEntry, l: Leg): Leg {
+            if (l.type != Leg.CAR || l.from.address.isNotEmpty()) return l
+            val p = TripPlace.of(e.place)?.takeIf { it.address.isNotEmpty() } ?: return l
+            return l.copy(from = l.from.copy(name = l.from.name.ifEmpty { p.at }, address = p.address, hours = l.from.hours.ifEmpty { p.hours }, site = p.site, seen = p.on, lat = p.lat, lon = p.lon))
         }
         /** "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks. */
         private fun names(s: String): List<String> = generateSequence(s.split(' ', '-', '/').filter { it.isNotEmpty() }) { it.dropLast(1) }.takeWhile { it.isNotEmpty() }.map { it.joinToString(" ") }.filter { it.length >= 4 }.toList()

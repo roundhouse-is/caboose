@@ -20,7 +20,7 @@ object PlanCheck {
         val near = FolderCheck.around(text, at, 3)
         fun found(s: String) = s.isNotEmpty() && if (s.length > 2) FolderCheck.has(text, s) else FolderCheck.has(e.quote, s) || Regex("(?<!\\p{L})(?:\\p{L}{4,}[ .:]{1,3}|\\p{Lu})${Regex.escape(s)}(?![\\p{L}\\p{N}])").containsMatchIn(near)
         fun kept(s: String) = if (found(s)) s else ""
-        fun spot(s: Spot) = s.copy(terminal = kept(s.terminal), gate = kept(s.gate), address = if (stands(s.address)) s.address else "", phone = if (FolderCheck.has(text, s.phone)) s.phone else "")
+        fun spot(s: Spot) = s.copy(terminal = kept(s.terminal), gate = kept(s.gate), address = if (stands(s.address)) s.address else "", phone = if (FolderCheck.has(text, s.phone)) s.phone else "", hours = if (stands(s.hours)) s.hours else "")
         fun there(s: Spot) = !s.known || (if (s.code.isNotEmpty()) FolderCheck.has(text, s.code) || stands(s.name) else s.name.isEmpty() || stands(s.name))
         val right = named(day, e.quote, text, at, sent, said) && (time == null || FolderCheck.clock(e.quote, time)) &&
             (l.number.isEmpty() || Leg.plain(small).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty() || stands(l.name)) &&

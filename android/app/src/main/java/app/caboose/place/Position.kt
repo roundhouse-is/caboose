@@ -119,6 +119,16 @@ object Position {
     suspend fun places(ctx: Context, words: String): List<app.caboose.agent.FoundPlace>? = lookup(ctx, { it.getFromLocationName(words, 5) }, { g, l -> g.getFromLocationName(words, 5, l) })
         ?.map { a -> app.caboose.agent.FoundPlace(town(a).orEmpty(), a.countryCode.orEmpty()) }
 
+    /** The country a town is in, as the phone's geocoder names it. Null when it cannot tell. */
+    @Suppress("DEPRECATION")
+    suspend fun country(ctx: Context, town: String): String? = lookup(ctx, { it.getFromLocationName(town, 1) }, { g, l -> g.getFromLocationName(town, 1, l) })?.firstOrNull()?.countryName?.takeIf { it.isNotBlank() }
+
+    /** Places the geocoder finds for [q] with the name it gives each, such as a business, and its address. */
+    @Suppress("DEPRECATION")
+    suspend fun listings(ctx: Context, q: String): List<app.caboose.folders.RentalBranch.Listing> = lookup(ctx, { it.getFromLocationName(q, 5) }, { g, l -> g.getFromLocationName(q, 5, l) }).orEmpty()
+        .filter { it.hasLatitude() && it.hasLongitude() && !it.featureName.isNullOrBlank() }
+        .map { app.caboose.folders.RentalBranch.Listing(it.featureName, PlaceText.flat(it.getAddressLine(0).orEmpty()), it.latitude, it.longitude) }
+
     /** The town of a position, for the head of the weather card. Null when the phone cannot tell. */
     @Suppress("DEPRECATION")
     suspend fun town(ctx: Context, s: Spot): Town? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })

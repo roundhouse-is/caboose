@@ -51,6 +51,8 @@ object TripBuild {
     const val FAILMAIL = "failmail"
     /** A Tindvik trip from two screenshots of boarding passes, one of which names no day. */
     const val PASS = "pass"
+    /** A Brightwater trip with a rental whose mail names only the town, and the branch that the lookup found on the company's site. */
+    const val RENTAL = "rental"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
@@ -59,6 +61,7 @@ object TripBuild {
     private const val TINDVIK = "Tindvik trip"
     private const val NUMBERS_NAME = "Nordhafen car hire"
     const val NUMBERS = "numbers"
+    private const val BRIGHTWATER = "Brightwater trip"
 
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
     fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
@@ -422,12 +425,35 @@ object TripBuild {
         return id
     }
 
+    /** The rental of [RENTAL], with its car terms. */
+    private suspend fun rental(ctx: Context, now: Long): Long {
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val id = fdao.insert(Folder(name = BRIGHTWATER, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = app.caboose.folders.TripData(seen = emptyList()).text, kind = Folder.TRIP))
+        val quote = "Pick-up in Brightwater on 27 December 2026 at 10:00."
+        val text = "Thank you for booking with Kestrel Cars. Booking number KC-48213.\n$quote Return on 30 December 2026 at 18:00.\nPlease bring your driving licence and a credit card for the deposit.\nDeposit: 300.00 EUR, held on your card.\nFuel: full to full."
+        val t = at("2026-12-21T09:00:00Z")
+        val m = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, messageId = "<seed-rental-1@trip.example>", sender = "infos@mail.kestrelcars.example", senderName = "Kestrel Infos",
+            subject = "Your Kestrel Cars booking KC-48213", at = t, text = text, fits = "yes", place = FolderMail.IN, readAt = t, termsAt = now))
+        val found = app.caboose.folders.TripPlace("Kestrel Cars Brightwater Harbour", "4 Harbour Road, 7410 Brightwater", "Brightwater", 54.3121, 10.1204, "Mon-Sat 08:00-18:00", "kestrelcars.example", "2026-12-21")
+        fun term(n: Int, topic: String, label: String, summary: String, quote: String) = FolderEntry(folderId = id, kind = TermFact.KIND, label = label, words = label, value = summary, quote = quote, source = FolderEntry.MAIL, sourceId = m, at = t + n,
+            plan = TermFact(agreement_kind = "car", agreement_id = "KC-48213", parties = "Kestrel Cars", topic = topic, effect = TermFact.BASE, scope = TermFact.AGREEMENT, label = label, summary = summary, quote = quote).text())
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = m, kind = Leg.KIND, words = "Rental car", value = "2026-12-27T10:00", quote = quote, at = t,
+                plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-48213", from = Spot("Brightwater"), end = "2026-12-30T18:00").text, place = app.caboose.folders.TripPlace.text(found)),
+            term(1, "bring", "What to bring", "Driving licence, credit card for the deposit", "Please bring your driving licence and a credit card for the deposit."),
+            term(2, "price.deposit", "Deposit", "300.00 EUR, held on your card", "Deposit: 300.00 EUR, held on your card."),
+            term(3, "allowance.fuel", "Fuel", "Full to full", "Fuel: full to full."),
+        ))
+        return id
+    }
+
     fun read(intent: Intent): Pair<String, String?>? {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, "terms", "terms_chat", NUMBERS)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -443,10 +469,11 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK || it.name == BRIGHTWATER }.forEach { fdao.drop(it.id) }
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)
         if (mode == PASS) return@runBlocking passTrip(ctx, now)
+        if (mode == RENTAL) return@runBlocking rental(ctx, now)
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
