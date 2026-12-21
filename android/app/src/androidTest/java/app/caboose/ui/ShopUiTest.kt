@@ -218,7 +218,9 @@ class ShopUiTest {
             ))
         }
         rule.setContent { CabooseTheme("light") { FolderPage(id) {} } }
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Paid with PayPal").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Gamma SSD 2 TB").fetchSemanticsNodes().isNotEmpty() }
+        // A row never says how it was paid; the page of the order does.
+        assertEquals(0, rule.onAllNodesWithText("PayPal", substring = true).fetchSemanticsNodes().size)
         rule.onNodeWithText("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.").assertExists()
         assertEquals(1, rule.onAllNodesWithText("Add a watch").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("service@", substring = true).fetchSemanticsNodes().size)

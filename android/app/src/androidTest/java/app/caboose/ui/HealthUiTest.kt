@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
+import app.caboose.agent.Catalog
 import app.caboose.agent.ExplainChats
 import app.caboose.agent.ExplainInfo
 import app.caboose.data.AppDb
@@ -27,6 +28,7 @@ import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.folders.*
+import app.caboose.mail.MailHub
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -52,6 +54,9 @@ class HealthUiTest {
         AppDb.get(ctx).queue().allOnce().forEach { AppDb.get(ctx).queue().delete(it.id) }
         dao.clear(); AppDb.get(ctx).dao().clearMessages(); AppDb.get(ctx).dao().clearConversations()
         FolderDesk.start.value = null
+        // Other tests of a run may leave a mailbox, which adds a step, or a model list, which hides the reading of pictures.
+        MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+        Catalog.forget(ModelServer.FIRST)
         prefs.update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")), jobs = mapOf(ModelJob.Chat to JobPick("", "auto")), onboarded = true, theme = "system", lockOn = true) }
         AppLock.unlock(ctx)
     }
@@ -183,12 +188,11 @@ class HealthUiTest {
         page.onNodeWithText(HealthWords.EXPLAIN_REPORT).performScrollTo().performClick()
         page.waitUntil(10_000) { runBlocking { AppDb.get(ctx).dao().allConversations().any { it.title == HealthWords.explainTitle("Arztbrief") } } }
         val c = runBlocking { AppDb.get(ctx).dao().allConversations().single { it.title == HealthWords.explainTitle("Arztbrief") } }
-        // The first message is stored with the paper attached, or waits in the queue with the same bytes.
-        val msgs = runBlocking { AppDb.get(ctx).dao().messagesOnce(c.id) }
-        val queued = runBlocking { AppDb.get(ctx).queue().allOnce().firstOrNull { it.conversationId == c.id } }
-        val sent = msgs.any { it.role == "user" && it.content.startsWith(HealthWords.EXPLAIN_ASK) && "[attached:" in it.content } ||
-            queued?.content?.let { it.startsWith(HealthWords.EXPLAIN_ASK) && "[attached:" in it } == true
-        assertTrue("the sent message carries the paper", sent)
+        // The first message is stored with the paper attached, or waits in the queue with the same bytes. Either comes after the chat itself.
+        fun carries(t: String?) = t != null && t.startsWith(HealthWords.EXPLAIN_ASK) && "[attached:" in t
+        page.waitUntil("the sent message carries the paper", 10_000) {
+            runBlocking { AppDb.get(ctx).dao().messagesOnce(c.id).any { it.role == "user" && carries(it.content) } || AppDb.get(ctx).queue().allOnce().any { it.conversationId == c.id && carries(it.content) } }
+        }
     }
 
     @Test fun theFixedCardStandsUnderAnExplainAnswer() {
