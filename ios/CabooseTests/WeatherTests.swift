@@ -96,9 +96,10 @@ struct WeatherTests {
 
     // MARK: The tool
 
-    private func context(_ s: StandIn, now: Date, scheduled: Bool = false, found: [Weather.Town]? = nil) -> (ToolContext, () -> WeatherCard?) {
+    private func context(_ s: StandIn, now: Date, scheduled: Bool = false, found: [Weather.Town]? = nil, web: Bool = false) -> (ToolContext, () -> WeatherCard?) {
         var got: WeatherCard?
-        var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" })
+        var c = ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { q in "1. Ostrelde forecast https://weather.example/ostrelde (\(q))" })
+        c.webSearch = web; c.weatherPage = { "Light rain until 14:00 at \($0)." }
         c.weatherBase = s.url; c.weatherNow = { now }; c.scheduled = scheduled; c.met = Met(now: { now })
         c.position.town = { _ in found ?? [Weather.Town(spot: Spot(lat: 60.11, lon: 11.47), name: "Ostrelde", region: "Nordmark", zone: TimeZone(identifier: "Europe/Oslo"))] }
         c.weatherUnits = { .metric }
@@ -113,12 +114,26 @@ struct WeatherTests {
         #expect(said == v["text"]?.text)
         #expect(got()?.place == "Ostrelde" && got()?.days.count == 6)
     }
-    @MainActor @Test func whenMetFailsTheStepFailsQuietlyForTheWeb() async throws {
+    @MainActor @Test func whenMetFailsTheWebAnswersWithoutACard() async throws {
+        let s = try StandIn()
+        s.on("/weatherapi/locationforecast/2.0/complete") { _ in .json(500, "{}") }
+        let (c, got) = context(s, now: try date("2026-12-21T09:02:00Z"), web: true)
+        let said = try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Ostrelde"}"#)), c)
+        #expect(said == "Weather for Ostrelde, Nordmark from a web search, because MET Norway did not answer. No card is shown, so give the main numbers in the answer and name the site.\n\nSearch results:\n1. Ostrelde forecast https://weather.example/ostrelde (weather forecast Ostrelde, Nordmark)\n\nThe first page, https://weather.example/ostrelde:\nLight rain until 14:00 at https://weather.example/ostrelde.")
+        #expect(got() == nil && asked(s).count == 1)
+    }
+    @MainActor @Test func withNoSourceTheStepSaysSo() async throws {
         let s = try StandIn()
         s.on("/weatherapi/locationforecast/2.0/complete") { _ in .json(500, "{}") }
         let (c, got) = context(s, now: try date("2026-12-21T09:02:00Z"))
-        await #expect { try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Ostrelde"}"#)), c) } throws: { ($0 as? ToolFault)?.errorDescription == WeatherTool.unanswered }
+        await #expect { try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Ostrelde"}"#)), c) } throws: { ($0 as? ToolFault)?.errorDescription == WeatherTool.failed }
         #expect(got() == nil)
+    }
+    @MainActor @Test func anUnknownPlaceIsSearchedByItsWords() async throws {
+        let s = try StandIn()
+        let (c, _) = context(s, now: .now, found: [], web: true)
+        let said = try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Vellmoor Gap"}"#)), c)
+        #expect(said.hasPrefix("Weather for Vellmoor Gap from a web search") && asked(s).isEmpty)
     }
     @MainActor @Test func aScheduledRunNamesItsPlace() async throws {
         let s = try StandIn()
@@ -129,7 +144,7 @@ struct WeatherTests {
     @MainActor @Test func anUnknownPlaceSaysSo() async throws {
         let s = try StandIn()
         let (c, _) = context(s, now: .now, found: [])
-        await #expect(throws: ToolFault.self) { try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Nowhere at all"}"#)), c) }
+        await #expect { try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Nowhere at all"}"#)), c) } throws: { ($0 as? ToolFault)?.errorDescription == #"The address lookup of this phone does not know "Nowhere at all", and no other source answered. Ask the user for the town and its country."# }
         #expect(asked(s).isEmpty)
     }
     @Test func theToolIsLastInTheBlockAndKeptAsTheOthers() {

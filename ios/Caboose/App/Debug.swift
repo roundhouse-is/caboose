@@ -2271,12 +2271,8 @@ enum Debug {
                 answer.steps = [step]
                 ctx.insert(answer); answer.chat = chat
             } else {
-                let answer = Entry(order: 1, role: .assistant, text: "Light rain in Ostrelde this morning, about 4°, then dry after 14:00. High of 6°, low of 1°.")
-                answer.steps = [
-                    Step(id: "seed-weather", tool: WeatherTool.name, arguments: #"{"place":"Ostrelde"}"#, state: .failed, result: WeatherTool.unanswered, seconds: 10),
-                    Step(id: "seed-search", tool: "web_search", arguments: #"{"query":"Ostrelde weather today"}"#, state: .done, result: "Ostrelde forecast: light rain, 4 degrees.", seconds: 2.1),
-                    Step(id: "seed-fetch", tool: "web_fetch", arguments: #"{"url":"https://weather.example/ostrelde"}"#, state: .done, result: "Light rain until 14:00.", seconds: 0.9),
-                ]
+                let answer = Entry(order: 1, role: .assistant, text: "Light rain in Ostrelde this morning, about 4°, then dry after 14:00. High of 6°, low of 1°. Source: weather.example.")
+                answer.steps = [Step(id: "seed-weather", tool: WeatherTool.name, arguments: #"{"place":"Ostrelde"}"#, state: .done, result: "Weather for Ostrelde from a web search, because MET Norway did not answer.", seconds: 3.4)]
                 ctx.insert(answer); answer.chat = chat
             }
             try? ctx.save()

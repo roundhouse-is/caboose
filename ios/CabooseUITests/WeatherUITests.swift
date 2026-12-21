@@ -42,7 +42,7 @@ final class WeatherUITests: ScreenTest {
             app.swipeUp()
             shot("iphone-expanded-\(size)-\(theme)")
             launch("weatherfail", theme: theme, type: type)
-            seen("3 steps, 1 failed")
+            seen("Weather for Ostrelde")
             XCTAssertFalse(card.exists)
             shot("iphone-failed-\(size)-\(theme)")
         }

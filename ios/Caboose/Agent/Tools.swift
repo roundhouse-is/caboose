@@ -132,6 +132,10 @@ struct ToolContext {
     var met = Met.shared
     var weatherNow: () -> Date = { .now }
     var weatherUnits: () -> WeatherCard.Units = { Weather.units() }
+    /// The chat may search the web, so the weather has a second source.
+    var webSearch = false
+    /// One page read by the weather tool itself, when MET Norway did not answer.
+    var weatherPage: @MainActor (String) async throws -> String = { try await WebPages.read($0, search: "weather forecast today", parts: "", room: 4_000) }
     /// Records the card of the weather step that runs.
     var onWeather: @MainActor (WeatherCard) -> Void = { _ in }
 }

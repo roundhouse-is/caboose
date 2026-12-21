@@ -737,6 +737,7 @@ import SwiftData
                     c.reply = replyToken
                     c.scheduled = self.run != nil
                     c.weatherBase = app.settings.weatherAddress
+                    c.webSearch = tools.contains { $0.name == "web_search" }
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
                     let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short

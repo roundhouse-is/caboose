@@ -39,7 +39,13 @@ struct WeatherCardView: View {
             .overlay(alignment: .top) { rule }
             if more { coming(s) }
             Button { withAnimation(.snappy(duration: 0.22)) { details.toggle() } } label: {
-                Text(s.credit).voice(.small, Ink.soft).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(s.credit).voice(.small, Ink.soft)
+                    Spacer(minLength: 0)
+                    // Says that the foot opens something, as on Android.
+                    if !steps.isEmpty { Text(details ? "hide" : "show").voice(.small, Ink.faint).accessibilityHidden(true) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .disabled(steps.isEmpty)
