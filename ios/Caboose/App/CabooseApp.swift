@@ -584,6 +584,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var consent = CalendarConsent.shared
     @State private var contactsConsent = ContactsConsent.shared
+    /// A mailbox was half added when iOS closed Caboose, most often while the person made its password in Safari.
+    @State private var mailDraft = false
     private var screenUnderLock: Bool {
         guard app.lock.isEnabled else { return false }
         switch router.path.last {
@@ -608,6 +610,7 @@ struct RootView: View {
                     let seededScreen = false
                     #endif
                     if router.path.isEmpty, !seededScreen { router.start() }
+                    if !seededScreen, MailDraft.load(app) != nil { mailDraft = true }
                     router.receive()
                 }
             } else { SetupView() }
@@ -653,6 +656,7 @@ struct RootView: View {
             }
         }
         .fullScreenCover(item: $router.live) { LiveView(live: $0) }
+        .sheet(isPresented: $mailDraft) { AddMailView() }
         .alert("Read your calendar?", isPresented: Binding(get: { consent.asking }, set: { if !$0 { consent.answer(false) } })) {
             Button("Not now", role: .cancel) { consent.answer(false) }
             Button("Allow") { consent.answer(true) }

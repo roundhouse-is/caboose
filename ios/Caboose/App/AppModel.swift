@@ -263,6 +263,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// For a part of the app that keeps a value of its own.
     func keep(_ value: some Encodable, _ name: String) { save(value, name) }
     func kept<T: Decodable>(_ name: String) -> T? { defaults.data(forKey: name).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+    func forget(_ name: String) { defaults.removeObject(forKey: name) }
 
     /// Whether the calendar tools have something to work with: a phone calendar Caboose may read, a calendar of a mail account, or a Proton link.
     var calendarOffer: (read: Bool, write: Bool) {

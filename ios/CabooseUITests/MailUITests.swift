@@ -81,6 +81,36 @@ final class MailUITests: ScreenTest {
         shot("mail-attachment")
     }
 
+    /// Gmail's password is made in Safari. Coming back, by the hand-off, from the Home Screen or after iOS closed Caboose, finds the same
+    /// step and address. Closing the setup ends it.
+    func testGmailSetupSurvivesLeavingTheApp() {
+        open(); openSettings(); openAddMail()
+        write("alex@gmail.com", into: mailAddressField)
+        tap("Continue")
+        tap("Open Google app passwords")
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience), "Safari did not open")
+        app.activate()
+        seen("Have you copied it?")
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience))
+        app.activate()
+        seen("Have you copied it?")
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience))
+        app.terminate()
+        app.launchEnvironment["CABOOSE_FRESH"] = nil
+        app.launch()
+        seen("Have you copied it?")
+        tap("Back")
+        seen("Sign in to Google as alex@gmail.com")
+        tap("Back")
+        tap("Close")
+        app.terminate()
+        app.launch()
+        seen("What are we working on?")
+        XCTAssertFalse(mailAddressField.exists, "a closed setup does not come back")
+    }
+
     /// Shows the address step for Gmail, Outlook, Kagi, Proton (nothing to tap), and the Microsoft sign-in screen.
     func testAddAccountAddressAndMicrosoftSignIn() {
         let cases: [(seed: String, waitFor: String, name: String, proton: Bool)] = [

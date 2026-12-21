@@ -79,6 +79,16 @@ struct MailSection: View {
 
 // MARK: Add
 
+/// A new mailbox that is half added. iOS may close Caboose while the person is in Safari or Gmail for the password, so it is kept in the
+/// app's own defaults, which Caboose's backup leaves out, until the mailbox is added or the setup is closed. Never the password.
+struct MailDraft: Codable, Equatable {
+    var stage: String, address: String, provider: String
+    var imap = "", smtp = "", imapPort = "993", smtpPort = "465", user = "", starttls = false
+    static let key = "mailDraft"
+    @MainActor static func load(_ app: AppModel) -> MailDraft? { app.kept(key) }
+    @MainActor static func clear(_ app: AppModel) { app.forget(key) }
+}
+
 /// The address first. Caboose finds the service, helps with the sign-in or password and tries it before anything is saved.
 struct AddMailView: View {
     /// The mailbox that gets a new password or sign-in.
@@ -96,6 +106,7 @@ struct AddMailView: View {
     @Environment(\.openURL) private var browse
     @Environment(\.webAuthenticationSession) private var web
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.scenePhase) private var phase
     @State private var stage = Stage.address
     @State private var address = ""
     @State private var provider = Providers.gmail
@@ -169,6 +180,7 @@ struct AddMailView: View {
                 }
                 return
             }
+            if old == nil, seed == nil, address.isEmpty, let d = MailDraft.load(app) { resume(d); return }
             if let seed, address.isEmpty {
                 if seed.hasPrefix("address:") {
                     address = String(seed.dropFirst("address:".count))
@@ -180,7 +192,40 @@ struct AddMailView: View {
                 }
             }
         }
-        .onDisappear { job?.cancel() }
+        .onChange(of: draft) { if let draft { if draft.address.trimmed.isEmpty { MailDraft.clear(app) } else { app.keep(draft, MailDraft.key) } } }
+        .onChange(of: stage) { if case .allow = stage { MailDraft.clear(app) } }
+        // Closed by the person. While Caboose is away, iOS takes the sheet down with the app, and the setup is kept for the return.
+        .onDisappear { job?.cancel(); if phase == .active { MailDraft.clear(app) } }
+    }
+
+    /// What is kept of this setup. Nil while it works or has failed, which keep the step before, and for a mailbox that is already there.
+    private var draft: MailDraft? {
+        guard old == nil, seed == nil else { return nil }
+        let at: String
+        switch stage {
+        case .address: at = "address"
+        case .microsoft: at = "microsoft"
+        case .google(let went): at = went ? "went" : "google"
+        case .password: at = "password"
+        case .servers: at = "servers"
+        case .proton: at = "proton"
+        case .working, .failed, .allow: return nil
+        }
+        return MailDraft(stage: at, address: address, provider: provider.name, imap: imap, smtp: smtp, imapPort: imapPort, smtpPort: smtpPort, user: user, starttls: provider.starttls)
+    }
+    private func resume(_ d: MailDraft) {
+        address = d.address; imap = d.imap; smtp = d.smtp; imapPort = d.imapPort; smtpPort = d.smtpPort; user = d.user
+        provider = ([MailOAuth.outlook] + Providers.all).first { $0.name == d.provider }
+            ?? Provider(name: d.provider, imap: d.imap, smtp: d.smtp, imapPort: Int(d.imapPort) ?? 993, smtpPort: Int(d.smtpPort) ?? 465, starttls: d.starttls)
+        stage = switch d.stage {
+        case "microsoft": .microsoft
+        case "google": .google(went: false)
+        case "went": .google(went: true)
+        case "password": .password
+        case "servers": .servers
+        case "proton": .proton
+        default: .address
+        }
     }
     /// Where the password is entered.
     private var ask: Stage { isGoogle ? .google(went: false) : .password }
