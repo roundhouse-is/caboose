@@ -511,7 +511,9 @@ The intended purpose is made by words [16][58]. These hold on every screen, in o
 
 | | Recommendation |
 |---|---|
-| Who is in it | People named in letters, mails and by hand: GP, preferred doctor, specialists, pharmacy, with what the letter said they are. A doctor found with **Find a doctor** joins when the person taps **Keep** |
+| Who is in it | People named in letters, mails and by hand: GP, preferred doctor, specialists, pharmacy, with what the letter said they are |
+| Your doctors | The first part of the folder: Your practice, then each person with a doctor's role, with address, phone and page. A found doctor joins with **My doctor**, which replaced **Keep** on 21 December 2026. See [Your doctors](not-for-me.md#your-doctors) |
+| Found doctors | Folded to one row each, far or unknown distances in one last row, and **Not for me** on an opened one. See [Not for me](not-for-me.md) |
 | Preferred doctor | Marked by the person. Used only to show a notice of their absence |
 | Finding one | **Find a doctor**: research the person starts for a kind of doctor they name, one card per candidate, and a booking step that hands over to the practice's own way. See [Finding a doctor](#finding-a-doctor) |
 
@@ -636,7 +638,7 @@ A flag says what was found, never "avoid". A flag from people's reviews always s
 | Place | How |
 |---|---|
 | The health folder, **People** | **Find a doctor**, and on a referral read from a letter, **Find a dermatologist**, with the kind filled in from the letter. Cards and the booked one stay in the folder |
-| A chat | "Find an English-speaking dermatologist near me" runs the same research; the plan card shows the kind the person named. Cards show in the chat; **Keep** puts one in the health folder, or in no folder when there is none. A message that names only a complaint gets the GP line, not a kind |
+| A chat | "Find an English-speaking dermatologist near me" runs the same research; the plan card shows the kind the person named. Cards show in the chat, folded as in the folder; **My doctor** puts one in Your doctors of the health folder. A message that names only a complaint gets the GP line, not a kind |
 
 #### Phase
 
@@ -1398,7 +1400,7 @@ Flags, by code from the kept facts (pure: `DoctorFlags`; cases: `flags` in `heal
 | "Identity unclear" | Name or address differ between two sources, or the practice says it takes public insurance and no register page was found |
 | "Sources disagree" | Two kept facts on the same row say opposite things; both show |
 
-A flag never says "avoid". Reviews show as "People report", never averaged across sites and never used for order. Reviewers' names are never kept. Cards are `FolderEntry` rows, kind `candidate`, with the facts and sources as JSON in `plan`; they go after 30 days unless kept. Each card has **Keep**, which adds the doctor to **People**, and **Book** (round 2e).
+A flag never says "avoid". Reviews show as "People report", never averaged across sites and never used for order. Reviewers' names are never kept. Cards are `FolderEntry` rows, kind `candidate`, with the facts and sources as JSON in `plan`; they go after 30 days unless kept. Each card had **Keep**, which added the doctor to **People**, and **Book** (round 2e). Since 21 December 2026 cards fold to one row and **My doctor** replaces Keep, see [Not for me](not-for-me.md).
 
 | Missing | What shows |
 |---|---|
@@ -1453,7 +1455,7 @@ A tool `doctors` with fixed text joins the tool block once a health folder exist
 | Description | "Finds doctors of a kind the user named, near a place, and shows one card per doctor. kind: only a kind of doctor the user named in words, like dermatologist. Never choose a kind from a complaint or symptom; then answer: Caboose does not choose the kind of doctor. Your GP can say. place: a town or postcode the user gave, or here." |
 | Arguments | `kind`, `place`, `languages` (optional). Insurance is the folder's, else the start card asks it |
 | Runs | The plan card of research shows the kind as given, with **Start**; the person starts it. Then the research of 2d.2 |
-| Shows | The cards in the chat; **Keep** puts one in **People** of Your health (asks which with several health folders) |
+| Shows | The cards in the chat; **My doctor** puts one in Your doctors of Your health (asks which with several health folders) |
 | Answer to the model | "Showing {n} cards for {kind} near {place}. Say so in one short sentence, without their details." The cards' facts are not sent to the model |
 
 #### Tests first
@@ -1462,7 +1464,7 @@ A tool `doctors` with fixed text joins the tool block once a health folder exist
 |---|---|---|
 | 2e.1 | Every `booking.words` case; the reason is out until tapped; no folder data in the words | The Book sheet for a seeded card in DE and GB |
 | 2e.2 | **I booked** adds one appointment and one person | The appointment in the folder with its reminder |
-| 2e.3 | The tool's text byte for byte; it joins only with a health folder and web search, and stays; an empty kind is refused with the GP line | A seeded chat with three cards and **Keep** |
+| 2e.3 | The tool's text byte for byte; it joins only with a health folder and web search, and stays; an empty kind is refused with the GP line | A seeded chat with three cards and **My doctor** |
 
 ### Round 2f: appointments and diagnoses, more
 

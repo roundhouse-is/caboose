@@ -96,6 +96,7 @@ Entries from December 2026.
 - [Questions fold into Work](21-folder-work.md)
 - [Health round 2e: booking, I booked and the doctors tool](20-health-round-2e.md)
 - [Your shopping round 2, gifts, on both phones](20-shopping-gifts.md)
+- [Not for me, your doctors](21-not-for-me.md)
 - [Tap to copy](21-tap-to-copy.md)
 - [How late background work runs on iPhone](21-run-timing.md)
 - [Weather in one step, with a card](21-weather.md)

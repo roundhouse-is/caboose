@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Caboose proposal: Not for me, your doctors, folded doctor results</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ea;--fg:#141412;--mute:#57574e;--line:#dedacb;--acc:#b82914;--card:#fffbf2}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--fg:#f6f3ea;--mute:#d6d3c4;--line:#36362f;--acc:#ff6a54;--card:#1c1c19}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:28px;line-height:1.15;margin:0 0 6px}h2{font-size:21px;margin:34px 0 8px;border-top:2px solid var(--fg);padding-top:12px}h3{font-size:17px;margin:20px 0 6px}
+p,li{max-width:72ch}.mute{color:var(--mute)}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:15px}th,td{border-top:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:700}
+.rec{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 16px}
+figure{margin:14px 0;overflow-x:auto}figure img{max-width:none;height:560px;display:block;border-radius:8px}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+code{font-family:ui-monospace,monospace;font-size:.92em}
+b.k{color:var(--acc)}
+</style></head><body><main>
+<h1>Not for me, your doctors, and folded doctor results</h1>
+<p class="mute">Caboose design proposal, both phones. Not built, not published. Mon 21 Dec 2026. Altbruck, Oberwiesen and every practice, person and number here are invented.</p>
+
+<h2>The problem</h2>
+<p>The owner asked Caboose for doctors near them. Several practices came back and there was no way to say "not this one" so it never comes back. The doctors showed as the <b>N DOCTORS FOUND</b> part of the Your health folder, where each doctor takes a whole screen: the name and full address run together in bold over three lines, then a labelled row per field (Distance, New patients, Insurance, Languages, How to book, Open, Reviews, Red flags), most of them "Not stated" or "Hours not found", then Read and <b>Keep</b> and <b>Book</b>. One result was in another country, with "Distance not known". The owner: "the doctors just pollute the screen and take a lot of screen for no good reason". The owner also asked: "I should be able to add my GP or practice address."</p>
+
+<div class="rec"><b>Recommendation.</b> Three parts, one build slice each, all on what exists:
+<ol>
+<li><b>Folded doctor results.</b> One row per doctor: name, distance, one known fact, a red flag if any. Tap to open. Opened, only known facts, one quiet "Not found:" line. Name apart from address.</li>
+<li><b>Not for me</b>, one lever, everywhere a place is suggested: a quiet word button on an opened doctor, a last row in a chip's hold sheet in any answer, and the same act said in words through one tool. Remembered by identity on this phone until taken back on the Memory page. Later searches drop it in code; answers that could suggest places get the list in the tail.</li>
+<li><b>Your doctors</b> at the top of Your health, grown from today's <b>Your practice</b> entry and People rows: name, address, phone, page. Added by typing or pasting, from a found result with <b>My doctor</b> (which replaces Keep), or by saying it in a chat.</li>
+</ol></div>
+
+<h2>1. Doctors found, folded</h2>
+<figure><img src="doctors-normal-light.png" alt="Doctors found: today, folded, opened, after Not for me, iPhone folded and opened, normal text, light"><figcaption>Normal text, light. Frame 0 is today, redrawn with invented data.</figcaption></figure>
+<figure><img src="doctors-normal-dark.png" alt="Same, dark"><figcaption>Normal text, dark.</figcaption></figure>
+<figure><img src="doctors-large-light.png" alt="Doctors found at the largest text, light"><figcaption>Largest text, light.</figcaption></figure>
+<figure><img src="doctors-large-dark.png" alt="Doctors found at the largest text, dark"><figcaption>Largest text, dark.</figcaption></figure>
+<table>
+<tr><th>Part</th><th>Decided</th></tr>
+<tr><td>Header</td><td>"Family doctors found · 4", the kind that was searched. <b>Nearest first</b> and <b>Soonest first</b> stay as chips; at the largest text they move into the folder menu.</td></tr>
+<tr><td>Folded row (default, all rows)</td><td>Name in bold, alone. One line: distance, then at most two known facts in this order: new patients, open now, the soonest time a source states. A red flag, if any, as one accent line with the warning mark (the flag outweighs the facts). A chevron. Whole row is a 56 dp/pt target.</td></tr>
+<tr><td>Opened (one at a time)</td><td>Name; kind (and "in the 116117 register"); address on its own line; distance and <b>Directions</b>; then only the facts that are known, label over value. Reviews only when found. One quiet line: "Not found: languages, hours. Nothing found against it in 9 pages. Read 21 Dec." No row for an unknown field.</td></tr>
+<tr><td>Buttons</td><td><b>My doctor</b> (left) and <b>Book</b> (right, main); under them the quiet word button <b>Not for me</b>. Three actions, one main (L4). Stacked at the largest text, Book on top.</td></tr>
+<tr><td>No distance</td><td>Goes last, folded into one row "1 more, distance not known ›". A result in another country than the search place is dropped in code, not shown (the wrong-country search fix lands elsewhere).</td></tr>
+<tr><td>Too far</td><td>Farther than 20 km from the search place joins the same last row: "2 more, farther than 20 km or distance not known ›". 20 km is the default; no setting.</td></tr>
+<tr><td>Kept / own doctor in results</td><td>A result whose identity matches one of Your doctors is not shown as a result; Your doctors already holds it above. A result marked My doctor leaves the list and joins Your doctors.</td></tr>
+</table>
+
+<h2>2. Not for me</h2>
+<figure><img src="flow-normal-light.png" alt="Not for me in a chat answer: answer, hold sheet, done, said in words, later search, Memory page"><figcaption>A suggestion in a plain chat answer, Android, normal text, light.</figcaption></figure>
+<figure><img src="flow-normal-dark.png" alt="Same, dark"><figcaption>Normal text, dark.</figcaption></figure>
+<figure><img src="iphone-normal-light.png" alt="iPhone frames, light"><figcaption>iPhone, normal text, light.</figcaption></figure>
+<figure><img src="iphone-normal-dark.png" alt="iPhone frames, dark"><figcaption>iPhone, normal text, dark.</figcaption></figure>
+<figure><img src="flow-large-light.png" alt="Largest text, light"><figcaption>Largest text, light.</figcaption></figure>
+<figure><img src="flow-large-dark.png" alt="Largest text, dark"><figcaption>Largest text, dark.</figcaption></figure>
+<table>
+<tr><th>Question</th><th>Decided</th></tr>
+<tr><td>How it is said</td><td>One act, three doors: <b>Not for me</b> on an opened doctor; the last row of a chip's hold sheet, under a rule, with "{name} is not suggested again" under it; or in words ("not Brenner, he is too far"), where the model calls one tool, <code>not_for_me</code>. No new setting, no new button on every answer.</td></tr>
+<tr><td>When the sheet row shows</td><td>Only when the held chip belongs to a place the turn found: code matches the chip text (address, phone, host) against the turn's search results and read pages; if code finds none, the decision model gets a choice over the turn's source titles plus "none". On "none" the row is not shown (W5, show nothing rather than a guess).</td></tr>
+<tr><td>What it does now</td><td>In an answer the item greys and gets a "Not for me" tag; the stored answer's bytes never change. In the doctors list the row leaves and a last quiet row counts "1 not for you". Both get a short note "Dr Otto Brenner is not suggested again." with <b>Undo</b>. Said in words: a receipt with Undo, like "Noted" in a folder, no approval card: it changes only what Caboose suggests, on this phone, and is undone in one tap.</td></tr>
+<tr><td>What it remembers</td><td>The place by identity: name plus address, and the site host and phone when known. A reason only when the person said one ("Too far"), shown in small print. Never the chat text.</td></tr>
+<tr><td>Where it lives</td><td>For a doctor found in Your health: the candidate row is marked (no parallel store), and its identity joins the list below. Everything else: one small table on the phone, <code>not_suggested</code>, in backups, never sent to Mem.</td></tr>
+<tr><td>How long</td><td>Until taken back. No expiry, no setting.</td></tr>
+<tr><td>Undo later</td><td>The Memory page (Android: Tools, Connections, Memory; iPhone: Settings, Connections, Memory) gains a part "Not suggested · N", newest first, each with <b>Suggest again</b>. The part is absent while the list is empty.</td></tr>
+<tr><td>Searches respect it</td><td>Code drops a web search or doctor search result whose host matches, or whose name matches together with address or phone. The source line counts it ("· 1 left out") and its list names it under "Left out, not for you", so nothing vanishes unexplained. The doctor research skips the candidate before reading its pages.</td></tr>
+<tr><td>Answers respect it</td><td>When the sensor's decision model says the message could get places, businesses or people to go to, the tail of the newest user message gets one line: "Not suggested, the person said not for them: Dr Otto Brenner (Kirchgasse 17, Oberwiesen); ...", up to 20, newest first. Never in the system prompt (invariant 1).</td></tr>
+<tr><td>Words to take it back</td><td>The same tool with <code>again: true</code> ("you can suggest Brenner again"), with a receipt and Undo.</td></tr>
+</table>
+
+<h2>3. Your doctors</h2>
+<figure><img src="mine-normal-light.png" alt="Your doctors, add sheet, said in chat, iPhone, normal text, light"><figcaption>Normal text, light.</figcaption></figure>
+<figure><img src="mine-normal-dark.png" alt="Same, dark"><figcaption>Normal text, dark.</figcaption></figure>
+<figure><img src="mine-large-light.png" alt="Largest text, light"><figcaption>Largest text, light.</figcaption></figure>
+<figure><img src="mine-large-dark.png" alt="Largest text, dark"><figcaption>Largest text, dark.</figcaption></figure>
+<table>
+<tr><th>Question</th><th>Decided</th></tr>
+<tr><td>Store</td><td>No new store. <b>Your practice</b> stays the <code>person</code> entry with label <code>practice</code> (setup step 2, slice 2a.2 finds it by name); its plan gains <code>address</code> and <code>site</code> next to <code>phone</code>. Other own doctors are People rows (<code>kind person</code>) whose <code>PersonInfo</code> gains <code>address</code> and <code>site</code>; <code>role</code> holds the kind: <code>gp</code>, <code>dentist</code>, <code>preferred</code> and the kinds of Find a doctor.</td></tr>
+<tr><td>Where it shows</td><td>First part of Your health, "Your doctors": Your practice first, then one row per kind. Label (kind), name, the doctor's name or practice under it, address and phone as chips, page. <b>Add a doctor</b> at the end. Above Medicines; the found list stays in People below.</td></tr>
+<tr><td>Adding by hand</td><td><b>Add a doctor</b> opens one sheet: <b>Paste their details</b> first (from their page or a letter; the server fills the fields, the person checks), then What they are, Name, Address, Phone number, Web page. Cancel and Save. The practice sheet of today gains Address and Web page.</td></tr>
+<tr><td>From a found result</td><td><b>My doctor</b> replaces <b>Keep</b>: Keep added the doctor to People without saying what for, and was the only reason to keep one. My doctor makes it the person's doctor of the searched kind (Your practice when the kind is family doctor and none is set; otherwise asks "Instead of Hausarztpraxis Lind?" with <b>Keep both</b> and <b>Replace</b>).</td></tr>
+<tr><td>Said in a chat</td><td>"My dentist is Dr Feld, Bahnhofstrasse 30": the model calls the health folder's people tool to save a person with source <code>said</code>; a receipt "Added to Your health" with Undo. The address and phone are filled only from what was said, or from the doctor's page when found, and the receipt says which.</td></tr>
+<tr><td>Later answers</td><td>The Your health folder card already rides in the tail when a message is about the folder. It gains the own doctors' lines (kind, name, address, phone, page). When the message is about an appointment, a referral or "my doctor", the decision model already picks the folder; the own doctor is then used first. Never in the system prompt.</td></tr>
+<tr><td>Searches</td><td>Find a doctor never searches for a kind the person already has unless asked ("another dentist"); the own doctor is pinned above results of its kind and never re-researched.</td></tr>
+</table>
+
+<h2>Words</h2>
+<table><tr><th>Place</th><th>Words</th></tr>
+<tr><td>Sheet row, card button</td><td>Not for me</td></tr>
+<tr><td>Sheet row small print</td><td>{name} is not suggested again</td></tr>
+<tr><td>Note</td><td>{name} is not suggested again. <b>Undo</b></td></tr>
+<tr><td>Tag on a greyed item</td><td>Not for me</td></tr>
+<tr><td>Receipt</td><td>Not suggested again / {name}, {address} / {reason}</td></tr>
+<tr><td>Source line, its list</td><td>· 1 left out / Left out, not for you</td></tr>
+<tr><td>Doctors list</td><td>1 not for you · 1 more, distance not known · Not found: languages, hours.</td></tr>
+<tr><td>Memory page</td><td>Not suggested · 3 / Places and businesses you said were not for you. Answers and searches leave them out. / <b>Suggest again</b></td></tr>
+<tr><td>Your doctors</td><td>Your doctors · Your practice · Add a doctor · Paste their details · From their page or a letter. Caboose fills the fields; you check them. · My doctor · Added to Your health</td></tr>
+</table>
+
+<h2>What goes, what is added</h2>
+<p>Goes: a row per unknown field, the name-and-address title, "Keep", the Read line as its own row. Added: one quiet word button on an opened doctor, one sheet row that shows only for a found place, one tool, one Memory part that is absent while empty, address and page fields on entries that exist.</p>
+
+<h2>Open questions</h2>
+<ol>
+<li><b>Should My doctor replace Keep?</b> Recommendation: yes. Keep's only job was a shortlist, and the folded list already stays 30 days.</li>
+<li><b>Should a place said "not for me" also leave suggestions from Nowledge Mem, by saving a preference memory there?</b> Recommendation: no, keep one truth on the phone; Mem can be added later.</li>
+<li><b>Is 20 km the right fold for "too far"?</b> Recommendation: 20 km, or the radius of a "near here" search when it is wider; no setting.</li>
+</ol>
+
+<h2>Build, one slice</h2>
+<p>One branch, both phones, in this order, each step with its unit tests and shared vectors:</p>
+<ol>
+<li>Shared vectors <code>not-for-me.json</code>: identity normalising and matching (name plus address, host, phone; mixed case, punctuation, "Dr" and "Dr."), result filtering, the tail line, the Not found line.</li>
+<li>Store: <code>not_suggested</code> table (Android Room migration, iPhone store), backup on. <code>PersonInfo</code> and the practice plan gain <code>address</code>, <code>site</code>.</li>
+<li>Doctors part: <code>DoctorUi.kt</code> and <code>DoctorViews.swift</code> fold rows, open one, Not found line, last rows for distance unknown and too far, My doctor in place of Keep, Not for me with Undo; filter candidates in <code>DoctorFind</code> by the list and by own doctors.</li>
+<li>Your doctors part and the Add a doctor sheet with paste; the people tool takes kind, address, site.</li>
+<li>Chip sheet row on both phones (<code>ui/ChipSheet.kt</code>, <code>UI/ChipSheet.swift</code>) with the code match and the decision model's choice; grey item and tag in the answer view.</li>
+<li><code>not_for_me</code> tool with receipt; search result filter and "left out" in the source line; tail line when the sensor says places could be suggested; folder card lines for own doctors.</li>
+<li>Memory page part on both phones. UI tests, shots on both phones, light and dark, normal and largest, UX review, then <code>docs/design/health-folder.md</code> and a new <code>docs/design/not-for-me.md</code>.</li>
+</ol>
+<p class="mute">Mockups: <code>gen.py</code> in this folder, on the phone kit of <code>../folder-threads/gen.py</code>.</p>
+</main></body></html>
