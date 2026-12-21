@@ -56,9 +56,11 @@ nonisolated struct MCPSkill: Equatable, Sendable {
 }
 
 /// What one look at a server finds: the version it speaks (nil when it wants a sign-in first), whether it wants one, and whether it serves skills.
+/// `challenge` is the `WWW-Authenticate` of a 401, which says where its sign-in is.
 nonisolated struct MCPProbe: Equatable, Sendable {
     var version: String?
     var signIn: Bool, skills: Bool
+    var challenge: String? = nil
 }
 
 /// An argument of a tool that a newer server wants in a header too.
@@ -70,9 +72,9 @@ final class MCPClient {
     private struct Gone: Error { let code: Int }
     /// A JSON-RPC error of a `modern` server, with its code.
     private struct Refused: Error { let rpc: Int, fault: MCPFault }
-    nonisolated private struct Answer: Sendable { var code: Int, session: String?, body: JSON? = nil, words = "" }
-    /// The version a server speaks and what it offers, as `server/discover` said.
-    private struct Seen { let version: String, caps: JSON }
+    nonisolated private struct Answer: Sendable { var code: Int, session: String?, challenge: String? = nil, body: JSON? = nil, words = "" }
+    /// The version a server speaks and what it offers, as `server/discover` said. `caps` is nil when the version came from the saved entry.
+    private struct Seen { let version: String, caps: JSON? }
     nonisolated static let modern = "2026-07-28", legacy = "2025-03-26"
     private static let pages = 50, skillsKey = "io.modelcontextprotocol/skills", mismatch = -32020
     nonisolated private static let unsupported = -32022
@@ -80,7 +82,7 @@ final class MCPClient {
     nonisolated private static let older: Set<String> = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
     private static let info = JSON.obj(("name", .string("caboose")), ("version", .string("0.1")))
     private static let meta = JSON.obj(("io.modelcontextprotocol/protocolVersion", .string(modern)), ("io.modelcontextprotocol/clientInfo", info), ("io.modelcontextprotocol/clientCapabilities", .object([])))
-    /// What each server address speaks, so a client made again does not ask again while the app runs.
+    /// What each server address speaks, so a client made again does not ask again while the app runs. A saved server also keeps it in its entry.
     private static var spoken: [String: Seen] = [:]
     nonisolated private static let http: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -90,6 +92,11 @@ final class MCPClient {
 
     private let url: String, key: ServerKey?, bearer: Bearer?
     private var seen: Seen?
+    /// The version last handed to `heard`, to keep with the saved entry.
+    private var told: String?
+    private let heard: ((String) -> Void)?
+    /// The `WWW-Authenticate` of the last 401 that no sign-in of ours could answer.
+    private var challenge: String?
     private var session: String?
     /// Calls from several chats share one session, so one of them opens it and the others wait.
     private var opening: Task<Void, Error>?
@@ -97,7 +104,14 @@ final class MCPClient {
     /// Per tool, the arguments a `modern` server wants mirrored into headers.
     private var mirrors: [String: [MCPMirror]] = [:]
 
-    init(url: String, key: String = "", bearer: Bearer? = nil) { self.url = url; self.key = ServerKey.of(key); self.bearer = bearer; seen = Self.spoken[url] }
+    /// `speaks` is the version the server's saved entry says it spoke last time; `heard` is told a new one.
+    init(url: String, key: String = "", bearer: Bearer? = nil, speaks: String? = nil, heard: ((String) -> Void)? = nil) {
+        self.url = url; self.key = ServerKey.of(key); self.bearer = bearer; self.heard = heard; told = speaks
+        seen = Self.spoken[url] ?? speaks.flatMap { [Self.modern, Self.legacy].contains($0) ? Seen(version: $0, caps: nil) : nil }
+    }
+
+    /// One look at a server without a key, for the sign-in check.
+    static func look(_ url: String) async throws -> MCPProbe { try await MCPClient(url: url).probe() }
 
     func tools() async throws -> [MCPTool] {
         var all: [JSON] = [], next: String?, cursors = Set<String>()
@@ -152,11 +166,27 @@ final class MCPClient {
 
     // MARK: Skills
 
-    private var offered: Bool { seen?.version == Self.modern && seen?.caps["extensions"]?[Self.skillsKey] != nil }
+    private var offered: Bool { seen?.version == Self.modern && seen?.caps?["extensions"]?[Self.skillsKey] != nil }
+
+    /// Opens, and asks what a `modern` server offers when only its saved entry said what it speaks.
+    private func offers() async throws {
+        try await open()
+        if seen?.version == Self.modern, seen?.caps == nil { learn(try await discover()) }
+    }
+
+    private func again(_ was: Seen?) {
+        guard seen?.version == was?.version, seen?.caps == was?.caps else { return }
+        seen = nil; session = nil; opening = nil; Self.spoken[url] = nil
+    }
+
+    private func learn(_ s: Seen) {
+        seen = s; Self.spoken[url] = s
+        if s.version != told { told = s.version; heard?(s.version) }
+    }
 
     /// The skills the server lists, every page. Empty for a server that serves none.
     func skills() async throws -> [MCPSkill] {
-        try await open()
+        try await offers()
         guard offered else { return [] }
         var all: [MCPSkill] = [], next: String?, cursors = Set<String>()
         repeat {
@@ -170,7 +200,7 @@ final class MCPClient {
 
     /// One skill by its URI, also one the list leaves out.
     func skill(_ uri: String) async throws -> MCPSkill {
-        try await open()
+        try await offers()
         guard offered else { throw MCPFault("This service serves no skills.") }
         let r = try await steady { try await self.rpc("skills/get", .obj(("uri", .string(uri)))) }
         guard let s = r["skill"].flatMap(Self.skill) else { throw MCPFault("This service sent a skill Caboose cannot read.") }
@@ -189,10 +219,11 @@ final class MCPClient {
     /// One look at the server, for setting it up. It lists the tools and calls none.
     func probe() async throws -> MCPProbe {
         do {
+            try await offers()
             _ = try await tools()
             return MCPProbe(version: seen?.version, signIn: false, skills: offered)
         } catch let e as MCPFault where e.code == 401 {
-            return MCPProbe(version: seen?.version, signIn: true, skills: offered)
+            return MCPProbe(version: seen?.version, signIn: true, skills: offered, challenge: challenge)
         }
     }
 
@@ -200,14 +231,17 @@ final class MCPClient {
 
     /// Runs `work` once the server is known. A server that restarted has lost a `legacy` session, so it gets a new one and the request once
     /// more; a server that no longer takes the version it spoke is asked again what it speaks.
+    /// A version that came from the saved entry and failed is also asked again.
     private func steady<T>(_ work: () async throws -> T) async throws -> T {
-        try await open()
-        let mine = session, was = seen?.version
-        do { return try await work() } catch is Gone {
+        var mine: String?, was: Seen?
+        do { try await open(); mine = session; was = seen; return try await work() } catch is Gone {
             if session == mine { session = nil; opening = nil }
         } catch let e as Refused {
-            guard e.rpc == Self.unsupported else { throw e.fault }
-            if seen?.version == was { seen = nil; opening = nil; Self.spoken[url] = nil }
+            guard e.rpc == Self.unsupported || was?.caps == nil else { throw e.fault }
+            again(was)
+        } catch let e as MCPFault {
+            guard e.code != 401, let w = was ?? seen, w.caps == nil else { throw e }
+            again(w)
         }
         try await open()
         do { return try await work() } catch let e as Gone { throw MCPFault("This service answered with an error (\(e.code)).", e.code) } catch let e as Refused { throw e.fault }
@@ -215,7 +249,7 @@ final class MCPClient {
 
     private func open() async throws {
         let t = opening ?? Task {
-            if seen == nil { let s = try await discover(); seen = s; Self.spoken[url] = s }
+            if seen == nil { learn(try await discover()) }
             guard seen?.version == Self.legacy else { return }
             _ = try await rpc("initialize", .obj(("protocolVersion", .string(Self.legacy)), ("capabilities", .object([])), ("clientInfo", Self.info)))
             let a = try await post(.obj(("jsonrpc", .string("2.0")), ("method", .string("notifications/initialized"))), version: Self.legacy, heads: [], want: nil)
@@ -284,6 +318,7 @@ final class MCPClient {
             if let key { r.setValue(key.value, forHTTPHeaderField: key.header) }
             if version == Self.legacy, let session { r.setValue(session, forHTTPHeaderField: "Mcp-Session-Id") }
             let a = try await Self.send(r, want: want, redirects: key?.custom != true)
+            if a.code == 401 { challenge = a.challenge }
             if a.code == 401, let bearer, let signedIn {
                 if attempt == 1 { bearer.refused(); throw MCPFault.signIn }
                 rejected = signedIn
@@ -301,7 +336,7 @@ final class MCPClient {
             let (bytes, resp) = try await http.bytes(for: r, delegate: redirects ? SameHost() : NoRedirect())
             defer { bytes.task.cancel() }
             let h = resp as? HTTPURLResponse
-            var a = Answer(code: h?.statusCode ?? 0, session: h?.value(forHTTPHeaderField: "Mcp-Session-Id"))
+            var a = Answer(code: h?.statusCode ?? 0, session: h?.value(forHTTPHeaderField: "Mcp-Session-Id"), challenge: h?.value(forHTTPHeaderField: "WWW-Authenticate"))
             func all(_ most: Int) async throws -> String {
                 var d = Data()
                 for try await b in bytes { d.append(b); if d.count >= most { break } }

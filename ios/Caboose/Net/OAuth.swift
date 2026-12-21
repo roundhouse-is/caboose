@@ -76,16 +76,18 @@ nonisolated struct OAuth: Sendable {
         return (found["resource_metadata"], found["scope"])
     }
 
-    /// Asks without a token. An answer means that the server needs no sign-in. A 401 says where its metadata is, and without that the known places are tried.
+    /// Asks for the tools without a token, in the version the server speaks, as `MCPClient.probe` works it out. A list means that the server
+    /// needs no sign-in. A 401 says where its metadata is; without that, and after any other refusal, the known places are tried.
     @concurrent func probe(_ address: String) async throws -> Probe {
         guard let resource = Self.canonical(address), let server = URL(string: address) else { throw OAuthFault("The address of this service is not valid.") }
-        var r = URLRequest(url: server)
-        r.httpMethod = "POST"
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        r.httpBody = Data(#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"caboose","version":"0.1"}}}"#.utf8)
-        let head = try await Self.head(r)
-        if (200..<300).contains(head.statusCode) { return .open }
-        let said: (metadata: String?, scope: String?) = head.statusCode == 401 ? Self.challenge(head.value(forHTTPHeaderField: "WWW-Authenticate")) : (nil, nil)
+        var said: (metadata: String?, scope: String?) = (nil, nil)
+        do {
+            let look = try await MCPClient.look(address)
+            guard look.signIn else { return .open }
+            said = Self.challenge(look.challenge)
+        } catch let e as MCPFault where e.code == 0 {
+            throw OAuthFault("Could not reach the service.", .network)
+        } catch is MCPFault {}
 
         let here = Self.origin(server), known = "/.well-known/oauth-protected-resource"
         var about: JSON?
@@ -170,15 +172,6 @@ nonisolated struct OAuth: Sendable {
     // MARK: Requests
 
     private static let away = OAuthFault("The sign-in page cannot be reached. Check the connection.", .network)
-    /// Only the first line and the headers, because a server may keep the answer to a first message open.
-    private static func head(_ r: URLRequest) async throws -> HTTPURLResponse {
-        do {
-            let (bytes, resp) = try await http.bytes(for: r, delegate: SameHost())
-            bytes.task.cancel()
-            if let h = resp as? HTTPURLResponse { return h }
-        } catch { try Task.checkCancellation() }
-        throw OAuthFault("Could not reach the service.", .network)
-    }
     private static func document(_ url: String, for server: URL) async throws -> JSON? {
         let u = try secure(url, for: server)
         var r = URLRequest(url: u)

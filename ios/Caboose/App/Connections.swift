@@ -4,6 +4,8 @@ import Foundation
 nonisolated struct Connection: Codable, Identifiable, Equatable, Hashable {
     var id = UUID()
     var name: String, url: String, on = true
+    /// The MCP version it last spoke, so the app need not ask again after a restart.
+    var speaks: String?
 
     /// The front of its tools' names.
     var prefix: String {
@@ -229,7 +231,15 @@ final class Secrets {
         all = list
         let signIns = SignIns(secrets, list.map(\.id))
         self.signIns = signIns
-        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id)) }, report: { signIns.report($0.id, $1) })
+        let heard = Heard()
+        tools = ServerTools(connect: { c in MCPClient(url: c.url, key: secrets[c.id].key, bearer: signIns.bearer(c.id), speaks: c.speaks, heard: { heard.to?(c.id, $0) }) }, report: { signIns.report($0.id, $1) })
+        heard.to = { [weak self] id, v in self?.speaks(id, v) }
+    }
+    /// Lets the clients reach the list, which does not exist yet while they are made.
+    private final class Heard { var to: ((UUID, String) -> Void)? }
+    private func speaks(_ id: UUID, _ version: String) {
+        guard let i = all.firstIndex(where: { $0.id == id }), all[i].speaks != version else { return }
+        all[i].speaks = version; save()
     }
     private func save() { try? JSONEncoder().encode(all).write(to: file, options: .atomic) }
 

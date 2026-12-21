@@ -18,24 +18,35 @@ import Testing
         var methods: [String] { lock.withLock { all.map(\.0) } }
         var last: [String: String] { lock.withLock { all.last?.1 ?? [:] } }
         var lastBody: String { lock.withLock { all.last?.2 ?? "" } }
+        func clear() { lock.withLock { all = [] } }
     }
 
     private let v: JSON, web: StandIn, seen: Seen, c: MCPClient
+    private let handle: @Sendable (StandIn.Request) -> StandIn.Reply
 
     init() throws {
         let v = try vectors("mcp-versions"), web = try StandIn(), seen = Seen()
         self.v = v; self.web = web; self.seen = seen
         let recorded = try #require(v["server"])
         // The client remembers what each address speaks while the app runs, so each test has an address of its own.
-        let path = "/mcp-\(UUID().uuidString)"
-        web.on(path) { r in
+        let handle: @Sendable (StandIn.Request) -> StandIn.Reply = { r in
             let m = r.body.firstMatch(of: /"method":"([^"]+)"/).map { String($0.1) } ?? ""
             seen.add(m, r)
             if let mine = seen.own?(m, r) { return mine }
             guard let answer = recorded[m] else { return .json(404, "") }
             return MCPVersionsTests.reply(r, answer.encoded)
         }
+        self.handle = handle
+        let path = "/mcp-\(UUID().uuidString)"
+        web.on(path, handle)
         c = MCPClient(url: web.url + path)
+    }
+
+    /// Another address on the same stand-in, which no client has asked yet.
+    private func fresh() -> String {
+        let path = "/mcp-\(UUID().uuidString)"
+        web.on(path, handle)
+        return web.url + path
     }
 
     nonisolated static func reply(_ r: StandIn.Request, _ result: String) -> StandIn.Reply {
@@ -129,5 +140,34 @@ import Testing
         let changed = try #require(v["server"]?["changed"]).encoded
         seen.own = { m, r in m == "resources/read" ? MCPVersionsTests.reply(r, changed) : nil }
         await #expect(throws: MCPFault.self) { try await c.file(md) }
+    }
+
+    @Test func theVersionIsKeptWithTheSavedEntryAndNotAskedAgain() async throws {
+        var heard: [String] = []
+        _ = try await MCPClient(url: fresh(), heard: { heard.append($0) }).tools()
+        #expect(heard == ["2026-07-28"])
+        seen.clear()
+        #expect(try await MCPClient(url: fresh(), speaks: "2026-07-28", heard: { heard.append($0) }).call("find_plant", .object([])) == "Maidenhair fern, bed 4.")
+        #expect(seen.methods == ["tools/call"], "a restart asks no server/discover")
+        #expect(heard.count == 1)
+    }
+
+    @Test func aSavedVersionThatFailsIsAskedAgain() async throws {
+        var heard: [String] = []
+        #expect(try await MCPClient(url: fresh(), speaks: "2025-03-26", heard: { heard.append($0) }).tools().map(\.name) == ["find_plant"])
+        #expect(seen.methods == ["initialize", "server/discover", "tools/list"])
+        #expect(heard == ["2026-07-28"])
+    }
+
+    @Test func aServerThatSpeaksOnlyTheNewVersionNeedsNoSignInForTheCheck() async throws {
+        seen.own = { m, _ in m == "initialize" ? .json(400, #"{"jsonrpc":"2.0","id":0,"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":["2026-07-28"]}}}"#) : nil }
+        #expect(try await OAuth().probe(fresh()) == .open)
+        #expect(!seen.methods.contains("initialize"))
+    }
+
+    @Test func aSignInSaysWhereToGo() async throws {
+        seen.own = { _, _ in var no = StandIn.Reply.json(401, ""); no.headers["WWW-Authenticate"] = #"Bearer resource_metadata="https://auth.example.org/meta""#; return no }
+        let p = try await c.probe()
+        #expect(p.signIn && OAuth.challenge(p.challenge).metadata == "https://auth.example.org/meta")
     }
 }
