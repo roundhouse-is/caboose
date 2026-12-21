@@ -94,6 +94,36 @@ private sealed interface Step {
 }
 
 /**
+ * The step as a line in the saved state, so that it is there again when Android closed Caboose while the person was in the browser or in
+ * Gmail. A check that was running goes back to where it started; the password is never kept.
+ */
+private val StepSaver = Saver<Step, String>(
+    save = { st ->
+        fun line(s: Step): String = when (s) {
+            is Step.Password -> "password:" + s.provider.name
+            Step.Other -> "other"
+            is Step.OAuth -> "oauth:" + s.provider.id
+            Step.ProtonLink -> "proton"
+            is Step.Fault -> line(s.from)
+            is Step.Perms -> "perms:" + s.account
+            Step.Address, Step.Working -> "address"
+        }
+        line(st)
+    },
+    restore = { l ->
+        val (kind, arg) = l.substringBefore(':') to l.substringAfter(':', "")
+        when (kind) {
+            "password" -> Providers.table.firstOrNull { it.name == arg }?.let { Step.Password(it) } ?: Step.Address
+            "other" -> Step.Other
+            "oauth" -> OAuthProvider.of(arg)?.let { Step.OAuth(it) } ?: Step.Address
+            "proton" -> Step.ProtonLink
+            "perms" -> Step.Perms(arg)
+            else -> Step.Address
+        }
+    },
+)
+
+/**
  * Add mail in four steps: address, sign-in, check, three switches. Send is off until the user turns it on.
  * With [account] it signs in again for that one, and the address is fixed, because its rules belong to that mailbox.
  * [onClose] gets the account to show next, blank for none.
@@ -108,14 +138,14 @@ fun MailAddScreen(account: String, onClose: (String) -> Unit) {
     val clip = LocalClipboardManager.current
     var address by rememberSaveable { mutableStateOf(old?.address.orEmpty()) }
     var secret by remember { mutableStateOf("") }
-    // Android may close the app behind the browser. Whoever comes back with the password goes on there.
-    var step by rememberSaveable(stateSaver = Saver<Step, Boolean>({ (it as? Step.Password)?.provider == Providers.gmail }, { if (it) Step.Password(Providers.gmail) else Step.Address })) { mutableStateOf(Step.Address) }
+    // Android may close the app behind the browser or Gmail. Whoever comes back goes on at the same step, with what was typed but the password.
+    var step by rememberSaveable(stateSaver = StepSaver) { mutableStateOf(Step.Address) }
     var went by rememberSaveable { mutableStateOf(false) }
-    var imapHost by remember { mutableStateOf("") }
-    var imapPort by remember { mutableStateOf("993") }
-    var smtpHost by remember { mutableStateOf("") }
-    var smtpPort by remember { mutableStateOf("465") }
-    var user by remember { mutableStateOf("") }
+    var imapHost by rememberSaveable { mutableStateOf("") }
+    var imapPort by rememberSaveable { mutableStateOf("993") }
+    var smtpHost by rememberSaveable { mutableStateOf("") }
+    var smtpPort by rememberSaveable { mutableStateOf("465") }
+    var user by rememberSaveable { mutableStateOf("") }
     var lookupState by remember { mutableStateOf<Pair<String, LookupResult>?>(null) }
     var busyLookup by remember { mutableStateOf(false) }
     var protonName by remember { mutableStateOf("Proton calendar") }
