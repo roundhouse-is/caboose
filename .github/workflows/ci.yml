@@ -208,10 +208,10 @@ jobs:
         # Each stand-in server of the tests makes the network code of iOS log this line on a simulator, hundreds of times a run. It means nothing.
         shell: bash
         run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
-      # The way through the first screens starts on a simulator that was just booted. After the unit tests the
-      # machine, with 3 processors and 7 GB, was so short of them that a thread of the app waited 169 s for its
-      # turn and a test failed for it (21 December 2026). For the same reason a test that fails here gets one
-      # more try. A real fault fails twice. The unit tests get no second try.
+      # The way through the first screens is a step of its own, so that only its tests get one more try. On 21
+      # December 2026 a lookup of a text field did not return for minutes while the app sat idle, and passed in
+      # the next run. A real fault fails twice. The unit tests get no second try. A restart of the simulator
+      # before this step took 2 min 40 s and made the tests no faster.
       - name: First screens
         if: ${{ !inputs.everything }}
         env:
@@ -223,9 +223,7 @@ jobs:
             -only-testing:CabooseUITests/FirstRunTests
             -retry-tests-on-failure -test-iterations 2
         shell: bash
-        run: |
-          xcrun simctl shutdown "iPhone 17" || true
-          make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
+        run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
       # The screenshot classes are a plan of their own (ios/Shots.xctestplan), for the screen review. A shot
       # test launches once per text size and switches light and dark inside. It gets the same ten minutes as
       # the step before, and runs also when that step failed, so a run with everything still has its pictures.
