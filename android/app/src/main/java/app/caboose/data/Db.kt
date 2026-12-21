@@ -22,6 +22,10 @@ data class Conversation(
     val model: String = "",
     /** Bumped on a deliberate switch so the gateway starts a fresh affinity session. */
     val epoch: Int = 0,
+    /** The folder whose page this question was asked from, see docs/design/folder-work.md. Such a chat is a row of the folder's Work, not of Chats. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val folder: Long = 0,
+    /** When the question of a folder ended: Close, leaving the page or quiet. 0 while it goes on. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val closedAt: Long = 0,
 )
 
 /** kind: text | image | audio ; toolJson: serialized [ToolStep] list for assistant turns. */
@@ -113,8 +117,19 @@ data class MessageHit(val conversationId: String, val content: String)
 
 @Dao
 interface ChatDao {
-    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updatedAt DESC")
+    /** The chats of Chats. The questions of a folder are on its page, and come here when the folder is deleted, as its chats stay. */
+    @Query("SELECT * FROM conversations WHERE folder = 0 OR folder NOT IN (SELECT id FROM folders WHERE state != 'removed') ORDER BY pinned DESC, updatedAt DESC")
     fun conversations(): Flow<List<Conversation>>
+    /** The questions asked from the page of [folder], newest first. */
+    @Query("SELECT * FROM conversations WHERE folder = :folder ORDER BY updatedAt DESC")
+    fun exchanges(folder: Long): Flow<List<Conversation>>
+    @Query("SELECT * FROM conversations WHERE folder = :folder") suspend fun exchangesOnce(folder: Long): List<Conversation>
+    /** Ends the question [id], once. */
+    @Query("UPDATE conversations SET closedAt = :at WHERE id = :id AND closedAt = 0") suspend fun close(id: String, at: Long)
+    @Query("UPDATE conversations SET closedAt = 0 WHERE id = :id") suspend fun reopen(id: String)
+    /** The answers, faults and folder cards of the questions of [folder], for the rows of its Work. */
+    @Query("SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversationId WHERE c.folder = :folder AND (m.role = 'assistant' OR m.kind = 'folder') ORDER BY m.id")
+    fun exchangeMessages(folder: Long): Flow<List<Message>>
     @Query("SELECT * FROM conversations WHERE id = :id")
     suspend fun conversation(id: String): Conversation?
     @Query("SELECT * FROM conversations WHERE id = :id")
@@ -220,6 +235,8 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(m: List<Message>)
 }
 
+/** The questions of a folder, see [Conversation.folder]. */
+internal val MIGRATION_EXCHANGES = listOf("ALTER TABLE `conversations` ADD COLUMN `folder` INTEGER NOT NULL DEFAULT 0", "ALTER TABLE `conversations` ADD COLUMN `closedAt` INTEGER NOT NULL DEFAULT 0")
 internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
 
 @Database(
@@ -228,7 +245,7 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
         app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class],
-    version = 36, exportSchema = false,
+    version = 37, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -325,6 +342,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.folders.MIGRATION_34_35.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(35, 36) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.shop.MIGRATION_SHOP_GIFTS.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(36, 37) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_EXCHANGES.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

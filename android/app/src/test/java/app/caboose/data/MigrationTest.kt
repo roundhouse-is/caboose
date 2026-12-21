@@ -86,6 +86,16 @@ class MigrationTest {
         assertEquals("CREATE TABLE IF NOT EXISTS `shop_alerts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `mailKey` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `currency` TEXT NOT NULL, `state` TEXT NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL)", alerts)
         assertTrue(app.caboose.shop.MIGRATION_SHOP_1B.contains("CREATE INDEX IF NOT EXISTS `index_shop_alerts_watchId` ON `shop_alerts` (`watchId`)"))
     }
+    @Test fun theQuestionsOfAFolderAreColumnsRoomExpects() {
+        val chats = created().single { it.startsWith("CREATE TABLE IF NOT EXISTS `conversations`") }
+        for (a in MIGRATION_EXCHANGES) {
+            val (table, column) = Regex("ALTER TABLE (`\\w+`) ADD COLUMN (.+)").matchEntire(a)!!.destructured
+            assertEquals("`conversations`", table); assertTrue(a, chats.contains(", $column"))
+        }
+        val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
+        assertTrue(Regex("""Migration\(36, 37\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_EXCHANGES""").containsMatchIn(src))
+        assertTrue(src.contains("version = 37,"))
+    }
     @Test fun theFoldersAreTheOnesRoomExpects() {
         val want = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
         assertEquals(9, want.size)
@@ -167,7 +177,6 @@ class MigrationTest {
         assertTrue(app.caboose.shop.MIGRATION_SHOP_GIFTS.contains("CREATE INDEX IF NOT EXISTS `index_shop_gifts_folderId` ON `shop_gifts` (`folderId`)"))
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(35, 36\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_GIFTS""").containsMatchIn(src))
-        assertTrue(src.contains("version = 36,"))
     }
     @Test fun theMailLookComesWithVersion33() {
         assertEquals(listOf("ALTER TABLE `folder_mails` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''"), app.caboose.folders.MIGRATION_32_33)
