@@ -111,7 +111,7 @@ When the agent finds a verification code, a card appears above the chat with the
 
 | Tool | Does |
 |---|---|
-| Search mail | Up to 10 messages: sender, subject, date and a short snippet. Filters: from, to, subject, words, dates, unread, attachment. |
+| Search mail | Up to 10 messages: sender, subject, date and the text around the words searched for. Filters: from, to, subject, words, dates, unread, attachment. |
 | Read an email | One message as capped plain text, with link hosts, order facts when it is an order or shipping mail, carrier tracking links and the names and sizes of its attachments. A delivery address says Ships to unless the mail states it was delivered, and status is only what the mail states. With the number of an attachment, the words of that one. |
 | Find a sign-in code | Finds a one-time code or sign-in link from the last 10 minutes and returns where it came from and a reference. The code is never shown to the model. The browser types it once, then it is gone. |
 | Draft an email | Opens your mail app on a draft, or saves it to Drafts. It never sends. |

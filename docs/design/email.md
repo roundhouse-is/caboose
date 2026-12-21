@@ -85,7 +85,7 @@ Tools exist only when an account is connected and its permission is not off. The
 
 | Tool | Does | Default approval |
 |---|---|---|
-| `email.search` | Headers and a short snippet for up to 10 messages. Filters: from, to, subject words, after, before, unread, has attachment | Read, auto |
+| `email.search` | Headers, the sent date and up to 300 signs of text around the words searched for, for up to 10 messages. The model answers from these and reads a message only for what they leave out. Filters: from, to, subject words, after, before, unread, has attachment | Read, auto |
 | `email.read` | One message as capped plain text, with the links it contains listed by host | Read, auto |
 | `email.verification_code` | Finds a one-time code or magic link in the newest matching mail from the last 10 minutes and returns a single-use handle, not the code | Read, auto |
 | `email.draft` | Opens the user's mail app on a prefilled draft, or saves it to the account's Drafts folder | Asks |

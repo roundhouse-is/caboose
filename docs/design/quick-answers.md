@@ -44,6 +44,24 @@ Another model compared 59 pairs of answers without knowing which was which: 28 t
 
 **The gain was seen in these replayed requests and not in the app.** Three rounds with the old and the new app showed no clear difference. `auto` switches between the two models by chance, and that changes the times more than the new words do.
 
+### Enough in hand
+
+A model that had found the answer in a mail still looked into a folder first and the calendar after, to check a booking whose day was in the mail. Three fixed texts stop that:
+
+- The system prompt says: "Answer as soon as the results in hand answer the question: call a further tool only for what is still missing, and never check one source against another unless the user asked or the first is unclear."
+- A mail search hit carries the sent date and up to 300 signs of its text around the words searched for, cut by the app, and the search tool says that a hit's own words answer most questions. See [email](email.md).
+- The folder tool is for a folder that came with the message, and not to look whether there is one.
+
+Ten invented questions on 2026-12-21, once each through `auto` with stand-in tools: seven a mail answers, one a folder answers, two the calendar answers.
+
+| | Before | After |
+|---|---|---|
+| Tool calls | 18 | 11 |
+| A folder call with no folder | 4 | 2 |
+| Right answers | 9 of 10 | 9 of 10 |
+
+Before, the rental question got the wrong agency: the first 160 signs of each mail looked the same. After, one calendar question was answered wrong from a right result. One run each, so this shows a direction and not a rate.
+
 ### While the model is silent
 
 A line with a pulsing lamp says what the answer waits for: "Thinking", or more when the app knows more, such as "Thinking about the document" or "Reading your chat". It comes back after every step, since a finished step alone looks like the end. It is away while a step runs, while a question waits for the person, and as soon as words arrive. A screen reader finds it but does not read it out each time. In an open document, where the state is read out, it stays "Working" from the first step on.
