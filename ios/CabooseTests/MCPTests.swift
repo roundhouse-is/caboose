@@ -92,7 +92,7 @@ struct JSONReadTests {
         _ = try? await MCPClient(url: w.url + "/mcp", key: ServerKey.store("X-Api-Key", " abc ")).tools()
         #expect(w.paths == ["/mcp"] && w.requests[0].headers["x-api-key"] == "abc" && w.requests[0].headers["authorization"] == nil)
         _ = try? await MCPClient(url: w.url + "/mcp", key: ServerKey.store("", "abc")).tools()
-        #expect(w.paths == ["/mcp", "/mcp", "/other"] && w.requests[2].headers["authorization"] == "Bearer abc")
+        #expect(Array(w.paths.prefix(3)) == ["/mcp", "/mcp", "/other"] && w.requests[2].headers["authorization"] == "Bearer abc")
     }
     @Test func storedKeysRoundTrip() {
         #expect(ServerKey.of("") == nil && ServerKey.store("", "").isEmpty)
