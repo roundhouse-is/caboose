@@ -103,7 +103,7 @@ final class HealthUITests: ScreenTest {
 
     func testExplainChatShowsReportAndCallCard() {
         launchSeed("explain", region: "DE")
-        seen("Explain: Befund Radiologie.pdf")
+        seen("Explain: Laborbefund Beispiel")
         seen("Explain this report.")
         let callCard = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "WHOM TO CALL")).firstMatch
         for _ in 0..<4 {
