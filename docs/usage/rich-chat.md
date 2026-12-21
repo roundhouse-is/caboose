@@ -50,7 +50,7 @@ Ask "What is the weather today?", or about a town by name. Caboose asks MET Norw
 | Which place | The one you name, else where you are, read roughly |
 | Units | Those of your phone's region |
 | A run on the timetable | Name the town: a run has no position |
-| MET does not answer | Caboose searches the web as before, with no card |
+| MET does not answer | Caboose searches the web for the forecast itself, with no card |
 | What goes where | To MET Norway: the coordinates of the place, or your position to about a kilometre. The place name goes only to your phone's own address lookup |
 
 The card ends with "Data from MET Norway"; a tap there shows the step. In an older chat the card says the day it was made.

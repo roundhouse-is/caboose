@@ -26,7 +26,7 @@ The examples are invented: Ostrelde in Nordmark, Lakemont in Illinois, and every
 | High and low of a day | The highest and lowest of the hourly values of that day, with the 6-hour highs and lows MET gives for it |
 | Rain | A chance where MET gives one (the Nordic area), else the amount in mm or inches |
 | Sky in words | From MET's symbol codes, by one table both phones carry |
-| When MET fails | The step fails quietly and the model takes the web route as before. No error card |
+| When MET fails | The tool takes the web route itself, so the model makes one call and gets one result, see [Sources](#sources). No error card |
 | The step line | Left out when the weather is the only step; the card names its source and a tap on that line opens the step details |
 | Tool block | A fixed description, the same bytes in every chat. The Open-Meteo address left the description of `web_search` |
 | Decision model | The weather left the search question. A yes to the new weather question calls `weather` when the model answered without a tool |
@@ -47,13 +47,26 @@ Read on 21 December 2026, before anything was built.
 | A proxy is recommended so that users' addresses are not revealed | Terms | Said plainly on the privacy page: MET sees the phone's network address, as every site the app reads does |
 | Data under CC BY 4.0 and NLOD 2.0; credit MET Norway as the source, for example "Data from MET Norway"; a link is welcome; do not suggest endorsement or look made by Yr, NRK or MET | [Licence](https://api.met.no/doc/License) | The card ends with "Data from MET Norway". A tap opens the step details with the link to api.met.no. The words are the app's own and say nothing of MET beyond the source |
 | Use `compact` unless more is needed | How to | `complete`, for the feels-like value, gusts and the chance of rain, which `compact` lacks |
-| 203 means a product being retired, 429 means too many requests | How to | A 203 answer is used, since its data is valid. A 429, like any other error, fails the step, so the model takes the web route; nothing retries by itself |
+| 203 means a product being retired, 429 means too many requests | How to | A 203 answer is used, since its data is valid. A 429, like any other error, moves on to the next source; nothing retries MET by itself |
 
 Five real requests were made by hand on 21 December to see the format, with an identifying agent: a `compact` and a `complete` answer for a town in Bavaria, a `complete` one for a town in Norway, one 304 with `If-Modified-Since`, and one for an icon legend that does not exist there. The legend of the symbol codes is MET's own, from its weathericons repository. Outside the Nordic area `complete` has no chance of rain and no gusts; in Norway it has both.
 
 ## The request
 
 `GET <base>/weatherapi/locationforecast/2.0/complete?lat=<lat>&lon=<lon>`, with `lat` and `lon` rounded half up to 2 decimals, and `-0.00` written `0.00`. `<base>` is `https://api.met.no` unless the internal setting says otherwise.
+
+## Sources
+
+The tool asks its sources in order, behind one small interface, `WeatherSource`, which other built-in tools can follow later. The first that answers gives the result; the step stays one step, "Weather for Ostrelde", with the source in its details.
+
+| Order | Source | Result |
+|---|---|---|
+| 1 | MET Norway | The words and the numbers, so a card |
+| 2 | A weather address of one's own | Later, beside the search services |
+| 3 | The chat's own web search and one page read, done by the tool | Text with the search results and the page, and the site named. A page drawn for browsers cannot be read reliably, so no card. Only when the chat has web search: nothing is offered that the server does not have |
+| None answers | | One plain line: the forecast cannot be had now |
+
+A place the phone's geocoder does not know cannot be asked of MET, which needs a position, but the web search can still look for it by name.
 
 ## From numbers to words
 
@@ -108,7 +121,7 @@ At the largest text the sky moves under the temperature, the labels go above the
 |---|---|
 | Chat | Under the answer. With other steps the step line stays as it is |
 | Live | In place of the finished step list. Live is dark on both phones, so the card is too |
-| Failure | No card: the step list shows the failed step, and the answer comes from the web |
+| MET failed | No card: the answer comes from the web path inside the tool, and the step's details name the source |
 
 ## What leaves the phone
 

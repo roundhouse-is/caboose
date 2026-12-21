@@ -29,7 +29,7 @@ object WeatherTool {
     const val LABEL = "weather"
     const val DESCRIPTION = "The weather forecast from MET Norway: now, the next hours and the coming days, for a place or, without one, where the user is. The person sees the numbers on a card, so answer in one or two sentences."
     const val PLACE = "The town or area as the person said it, with the country when it helps. Leave out for where the user is"
-    const val FAILED = "MET Norway did not answer. Look the weather up on the web instead."
+    const val FAILED = "No weather source answered: MET Norway did not, and no web search was at hand. Say that the forecast cannot be had now."
     const val NO_POSITION = "A scheduled run has no position. Call weather again with place: the town or area."
     /** A position this young is where the person still is, as far as the weather goes. */
     private const val FRESH_MS = 30 * 60_000L
@@ -40,7 +40,7 @@ object WeatherTool {
 
     /** What the tool needs of the phone, so its rules can be checked without one. */
     interface Phone {
-        /** Null: the phone has no lookup or is offline. Null inside: no such place. */
+        /** Failure: the phone has no lookup or is offline. Null inside: no such place. */
         suspend fun named(words: String): Result<Town?>
         suspend fun here(): Spot
         suspend fun townOf(s: Spot): Town?
@@ -48,23 +48,67 @@ object WeatherTool {
         val zone: ZoneId
     }
 
-    /** The forecast for [place], or where the person is. [show] puts the card on the running step as soon as it is known. */
-    suspend fun answer(place: String, attended: Boolean, phone: Phone, met: MetClient, now: Instant, show: suspend (WeatherCard) -> Unit, progress: suspend (String) -> Unit = {}): String {
-        val (spot, where, zone) = if (place.isNotEmpty()) {
-            val t = phone.named(place).getOrElse { throw RhException("This phone could not look up \"${PlaceText.flat(place, 80)}\": it is offline or has no address lookup. Look the weather up on the web instead.") }
-                ?: throw RhException("The address lookup of this phone does not know \"${PlaceText.flat(place, 80)}\". Call weather again with the town and its country, or look the weather up on the web.")
-            Triple(t.spot, Place(t.name, t.region), zoneOf(t.spot.lon, phone.zone, now))
+    /** What one call asks of a source. [spot] is null when the phone could not find the place: only a source that goes by its name can answer. */
+    data class Ask(val words: String, val spot: Spot?, val place: Place, val zone: ZoneId, val units: Units, val now: Instant)
+
+    /** What a source gives: the words for the model, and the numbers for a card where they could be read reliably. */
+    class Found(val text: String, val card: WeatherCard? = null)
+
+    /**
+     * One source of the weather. The tool asks them in order and the first answer is the result, so the model makes one call and gets
+     * one result. A source that cannot answer throws, and the next one is asked.
+     */
+    interface WeatherSource {
+        val name: String
+        suspend fun get(ask: Ask): Found
+    }
+
+    /** MET Norway, the first source: numbers, so a card. */
+    class MetSource(private val met: MetClient) : WeatherSource {
+        override val name = WeatherWords.SOURCE
+        override suspend fun get(ask: Ask): Found {
+            val s = ask.spot ?: throw MetFault("No position.")
+            val card = Met.read(met.forecast(s.lat, s.lon), ask.now, ask.zone, ask.place, ask.units)
+            return Found(WeatherWords.text(card), card)
+        }
+    }
+
+    /**
+     * The chat's own web search and one page read, done by the tool itself. A forecast page is drawn for browsers, so its numbers cannot
+     * be read reliably: the result is text with its source, and no card.
+     */
+    class WebSource(private val search: suspend (String) -> String, private val read: suspend (String) -> String) : WeatherSource {
+        override val name = "the web"
+        override suspend fun get(ask: Ask): Found {
+            val where = ask.place.name.ifEmpty { ask.words }.ifEmpty { throw MetFault("No name to search for.") } + ask.place.region.takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
+            val hits = search("weather forecast $where")
+            val url = Regex("https?://[^\\s<>\"')\\]]+").find(hits)?.value ?: throw MetFault("The web search found no forecast.")
+            val page = runCatching { read(url) }.getOrNull().orEmpty()
+            return Found("Weather for $where from a web search, because MET Norway did not answer. No card is shown, so give the main numbers in the answer and name the site.\n\n" +
+                "Search results:\n" + hits.take(2_000) + if (page.isNotBlank()) "\n\nThe first page, $url:\n" + page.take(4_000) else "")
+        }
+    }
+
+    /** The forecast for [place], or where the person is, from the first of [sources] that answers. [show] puts the card on the step. */
+    suspend fun answer(place: String, attended: Boolean, phone: Phone, sources: List<WeatherSource>, now: Instant, show: suspend (WeatherCard) -> Unit, progress: suspend (String) -> Unit = {}): String {
+        val ask = if (place.isNotEmpty()) {
+            val t = phone.named(place).getOrNull()
+            if (t != null) Ask(place, t.spot, Place(t.name, t.region), zoneOf(t.spot.lon, phone.zone, now), phone.units, now)
+            else Ask(place, null, Place(PlaceText.flat(place, 60)), phone.zone, phone.units, now)
         } else {
             if (!attended) throw RhException(NO_POSITION)
             val s = phone.here()
             progress("Finding the town")
             val t = runCatching { phone.townOf(s) }.getOrNull()
-            Triple(s, Place(t?.name.orEmpty(), t?.region.orEmpty(), near = true), phone.zone)
+            Ask("", s, Place(t?.name.orEmpty(), t?.region.orEmpty(), near = true), phone.zone, phone.units, now)
         }
-        progress("Asking MET Norway")
-        val card = try { Met.read(met.forecast(spot.lat, spot.lon), now, zone, where, phone.units) } catch (e: MetFault) { throw RhException(FAILED) }
-        show(card)
-        return WeatherWords.text(card)
+        for (source in sources) {
+            progress("Asking ${source.name}")
+            val found = try { source.get(ask) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { continue }
+            found.card?.let { show(it) }
+            return found.text
+        }
+        throw RhException(if (ask.spot == null && place.isNotEmpty()) "The address lookup of this phone does not know \"${PlaceText.flat(place, 80)}\", and no other source answered. Ask the user for the town and its country." else FAILED)
     }
 
     /**
@@ -94,8 +138,15 @@ object WeatherTool {
     private val clients = HashMap<String, MetClient>()
     private fun client(base: String) = synchronized(clients) { clients.getOrPut(base) { MetClient({ base }) } }
 
-    private suspend fun run(place: String, env: ToolEnv): String = answer(place, env.attended, AndroidPhone(env), client(env.prefs.value.weatherUrl.trim()), Instant.now(),
-        show = { card -> env.step { it.copy(weather = card) } }, progress = env.progress)
+    private suspend fun run(place: String, env: ToolEnv): String {
+        val sources = listOfNotNull<WeatherSource>(MetSource(client(env.prefs.value.weatherUrl.trim())),
+            // Only offer what the chat has: the web path needs a web search it may use.
+            env.tools.firstOrNull { it.name == "web_search" }?.let { search -> WebSource(
+                search = { q -> search.run(kotlinx.serialization.json.buildJsonObject { put("query", JsonPrimitive(q)) }, env.within(4_000)) },
+                read = { url -> app.caboose.agent.WebPages.read(kotlinx.serialization.json.buildJsonObject { put("url", JsonPrimitive(url)); put("search", JsonPrimitive("weather forecast today")) }, 4_000) },
+            ) })
+        return answer(place, env.attended, AndroidPhone(env), sources, Instant.now(), show = { card -> env.step { it.copy(weather = card) } }, progress = env.progress)
+    }
 
     private class AndroidPhone(private val env: ToolEnv) : Phone {
         override suspend fun named(words: String): Result<Town?> = Position.towns(env.ctx, words)?.let { Result.success(it.firstOrNull()) } ?: Result.failure(RhException("no lookup"))
