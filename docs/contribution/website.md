@@ -96,7 +96,7 @@ The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-
 | What | How |
 |---|---|
 | Phone | An emulator of its own with the `play` debug build, 800 x 1800 at 320 dpi, the demo mode of the status bar |
-| Content | The seeds of the debug build: `seed_bill=yours`, `seed_shop=folder`, `seed_trip=frame` scrolled to **Next**, `seed_health=page`, `seed_bill=test`, each with its `_theme`, see [Debug launch flags](../reference/debug-flags.md). Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
+| Content | The seeds of the debug build: `seed_bill=yours`, `seed_shop=food`, `seed_trip=frame` scrolled to **Next**, `seed_health=page`, `seed_bill=test`, each with its `_theme`, see [Debug launch flags](../reference/debug-flags.md). Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
 | File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
 
 ## Text size and contrast
