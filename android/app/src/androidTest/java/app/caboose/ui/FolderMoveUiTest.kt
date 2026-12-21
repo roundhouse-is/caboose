@@ -124,18 +124,6 @@ class FolderMoveUiTest {
         shot("move-$name-4-undone")
     }
 
-    @Test fun moveAMailAndUndo() {
-        tag = "light-normal"
-        show("light", 1f)
-        openMenuAndMove()
-        page.onNodeWithText("Car service").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("Moved to Car service").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Undo").performClick()
-        page.waitUntil(10_000) { runBlocking { dao.mailsOnce(trip).any { it.place == FolderMail.IN && it.subject == "Service due for CA-8841" } } }
-        page.waitUntil(10_000) { page.onAllNodesWithText("Service due for CA-8841").fetchSemanticsNodes().isNotEmpty() }
-        page.onNodeWithText("Service due for CA-8841").assertExists()
-    }
-
     @Test fun lightNormal() = tour("light", 1f, "light-normal")
     private fun seedJoin() = runBlocking<Unit> {
         dao.clear()

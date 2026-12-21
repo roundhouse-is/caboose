@@ -143,7 +143,9 @@ class FolderManyUiTest {
         page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").assertExists()
         page.onNodeWithText("You, Kestrel Laptops and 1 more", substring = true).assertExists()
         page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").performClick()
-        page.onNodeWithText("Show quoted text").assertExists()
+        // Twelve mails and the automatic reply: only the newest is open.
+        page.onAllNodesWithText("Show quoted text").assertCountEquals(1)
+        page.onNodeWithText("You, Kestrel Laptops and 1 more, 12 mails, 1 automatic reply").assertExists()
         shot("after-$tag-5-conversation")
         page.onAllNodesWithText("Show quoted text")[0].performScrollTo().performClick(); shot("after-$tag-6-quoted")
     }
@@ -152,14 +154,6 @@ class FolderManyUiTest {
     @Test fun darkNormal() = tour("dark", 1f, "dark")
     @Test fun lightLargest() = tour("light", 2f, "light-large")
     @Test fun darkLargest() = tour("dark", 2f, "dark-large")
-
-    @Test fun theConversationOpensAtItsNewestMail() {
-        show("light", 1f) { FolderPage(id) {} }
-        page.onNodeWithText("Repair KL-4471902 - screen flickers again, ticket 88213").performScrollTo().performClick()
-        // Twelve mails and the automatic reply: only the newest is open.
-        page.onAllNodesWithText("Show quoted text").assertCountEquals(1)
-        page.onNodeWithText("You, Kestrel Laptops and 1 more, 12 mails, 1 automatic reply").assertExists()
-    }
 
     private fun steps(theme: String, scale: Float, tag: String, mailbox: Boolean) {
         if (mailbox) MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "invented"), "", System.currentTimeMillis())

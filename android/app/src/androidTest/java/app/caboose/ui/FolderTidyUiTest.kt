@@ -139,23 +139,6 @@ class FolderTidyUiTest {
         page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun tidyOneFolderAndUndo() {
-        show("light", 1f)
-        openTidy()
-        page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
-        page.onNodeWithText("Its booking number CA-8841 is the one in Car service").assertExists()
-        page.onNodeWithText("Dated 2 November 2026; the trip is 12 to 16 March 2027").assertExists()
-        val notNow = page.onNodeWithText("Not now").fetchSemanticsNode().boundsInRoot
-        val make = page.onNodeWithText("Make 2 changes").fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue("Make 2 changes (${make.left}) sits right of Not now (${notNow.right})", make.left >= notNow.right)
-        page.onNodeWithText("Make 2 changes").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 changes made.").fetchSemanticsNodes().isNotEmpty() }
-        page.waitUntil(5_000) { runBlocking { dao.mailsOnce(car).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.OUT } } }
-        page.onNodeWithText("Undo").performClick()
-        page.waitUntil(10_000) { page.onAllNodesWithText("2 suggestions. Nothing changes until you say so.").fetchSemanticsNodes().isNotEmpty() }
-        page.waitUntil(5_000) { runBlocking { dao.mailsOnce(trip).any { it.messageId == "<garage@nordlicht.example>" && it.place == FolderMail.IN } && dao.mailsOnce(trip).any { it.messageId == "<taxi@taxis.example>" && it.place == FolderMail.IN } } }
-    }
-
     private fun openTidyExpectNothing() {
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
@@ -166,6 +149,12 @@ class FolderTidyUiTest {
     private fun tour(theme: String, scale: Float, tag: String) {
         show(theme, scale)
         openTidy(tag)
+        page.onNodeWithText("MOVE").assertExists(); page.onNodeWithText("TAKE OUT").assertExists()
+        if (scale == 1f) {
+            val notNow = page.onNodeWithText("Not now").fetchSemanticsNode().boundsInRoot
+            val make = page.onNodeWithText("Make 2 changes").fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue("Make 2 changes (${make.left}) sits right of Not now (${notNow.right})", make.left >= notNow.right)
+        }
         shot("tidy-$tag-1-list")
         if (tag.endsWith("largest")) {
             page.onNodeWithText("TAKE OUT").performScrollTo().assertExists()
