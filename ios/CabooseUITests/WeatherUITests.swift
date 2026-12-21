@@ -47,4 +47,23 @@ final class WeatherUITests: ScreenTest {
             shot("iphone-failed-\(size)-\(theme)")
         }
     }
+
+    /// In Live the card takes the place of the finished steps. The tool answers with the invented card of a debug build.
+    func testLiveShowsTheCard() throws {
+        let wav = URL.temporaryDirectory.appending(path: "weather.wav")
+        try Data(count: 100).write(to: wav)
+        server.add(.call("weather", #"{"place":"Ostrelde"}"#), .words("Light rain until two, then dry. Take a jacket."))
+        app.launchEnvironment["CABOOSE_MIC_WAV"] = wav.path()
+        app.launchEnvironment["CABOOSE_WEATHER_SEED"] = "1"
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        open()
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        // The app says why it needs the microphone first, then iOS asks.
+        if app.buttons["Allow"].waitForExistence(timeout: 5) { app.buttons["Allow"].tap() }
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        let card = app.descendants(matching: .any)["weather-card"]
+        _ = card.waitForExistence(timeout: patience)
+        shot("iphone-live-normal")
+        XCTAssertTrue(card.exists, app.debugDescription)
+    }
 }

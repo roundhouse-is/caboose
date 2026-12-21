@@ -33,6 +33,15 @@ struct WeatherTests {
             #expect(Weather.degrees(c, .metric) == n["metric"]?.count && Weather.degrees(c, .uk) == n["metric"]?.count && Weather.degrees(c, .us) == n["us"]?.count, "\(n.encoded)")
         }
     }
+    @Test func theTemperatureSettingWinsOverTheRegion() {
+        #expect(Weather.units(system: .metric, fahrenheit: true) == .us && Weather.units(system: .us, fahrenheit: false) == .uk)
+        #expect(Weather.units(system: .metric, fahrenheit: false) == .metric && Weather.units(system: .uk, fahrenheit: false) == .uk && Weather.units(system: .us, fahrenheit: true) == .us)
+    }
+    @Test func aTwelveHourPhoneSeesAMAndPM() throws {
+        let c = try #require(vectors("weather")["cases"]?.items?.first), w = try card(c), s = w.shown(seen: w.at, twelve: true)
+        #expect(s.asOf == "As of 10:02 AM" && s.hours.first?.time == "11 AM")
+        #expect(WeatherTool.placeSaid("here") == "" && WeatherTool.placeSaid(" Ostrelde, Nordmark.\n") == "Ostrelde, Nordmark")
+    }
     @Test func aForecastBecomesTheSameWordsCardAndSentenceAsOnAndroid() throws {
         for c in try #require(vectors("weather")["cases"]?.items) {
             let w = try card(c), seen = try date(c["seen"]?.text ?? c["now"]?.text ?? "")
@@ -140,6 +149,13 @@ struct WeatherTests {
         let (c, _) = context(s, now: .now, scheduled: true)
         await #expect { try await WeatherTool.tool.run(try #require(Arguments("{}")), c) } throws: { ($0 as? ToolFault)?.errorDescription == WeatherTool.noPosition }
         #expect(asked(s).isEmpty)
+    }
+    @MainActor @Test func aMessageThatNamesItsTownIsNotTakenForThePosition() async throws {
+        let s = try StandIn()
+        var (c, _) = context(s, now: .now)
+        c.position.allowed = { true }; c.elsewhere = { true }
+        c.position.rough = { Issue.record("the position was read"); throw ToolFault("no") }
+        await #expect { try await WeatherTool.tool.run(try #require(Arguments("{}")), c) } throws: { ($0 as? ToolFault)?.errorDescription == WeatherTool.named }
     }
     @MainActor @Test func anUnknownPlaceSaysSo() async throws {
         let s = try StandIn()

@@ -48,9 +48,16 @@ nonisolated enum Weather {
         return (v == v.rounded(.down) ? "\(Int(v))" : String(format: "%.1f", v)) + (words ? " millimetres" : " mm")
     }
     /// Degrees and wind as the iPhone measures: Fahrenheit and miles in the US, Celsius and miles in the UK, else Celsius and kilometres.
-    static func units(_ l: Locale = .current) -> WeatherCard.Units {
-        switch l.measurementSystem { case .us: .us; case .uk: .uk; default: .metric }
+    /// The temperature unit that the person picked in the Settings app wins over the region, as on Android: Fahrenheit gives US units,
+    /// Celsius in the US gives Celsius with miles.
+    static func units(_ l: Locale = .autoupdatingCurrent) -> WeatherCard.Units {
+        units(system: l.measurementSystem == .us ? .us : l.measurementSystem == .uk ? .uk : .metric, fahrenheit: UnitTemperature(forLocale: l) == .fahrenheit)
     }
+    static func units(system: WeatherCard.Units, fahrenheit: Bool) -> WeatherCard.Units {
+        fahrenheit ? .us : system == .us ? .uk : system
+    }
+    /// The phone shows the time with AM and PM.
+    static func twelve(_ l: Locale = .autoupdatingCurrent) -> Bool { (DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: l) ?? "").contains("a") }
     /// A clock for a place whose zone the geocoder did not give: an hour for every 15 degrees of longitude.
     static func zone(_ lon: Double, now: Date) -> TimeZone { TimeZone(secondsFromGMT: Int((lon / 15).rounded()) * 3600) ?? .gmt }
 
@@ -152,7 +159,12 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
 
     private var tz: TimeZone { TimeZone(identifier: zone) ?? .gmt }
     private var cal: Calendar { Self.calendar(tz) }
-    private func clock(_ d: Date) -> String { let c = cal.dateComponents([.hour, .minute], from: d); return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) }
+    private func clock(_ d: Date, twelve: Bool = false, hourOnly: Bool = false) -> String {
+        let c = cal.dateComponents([.hour, .minute], from: d), h = c.hour ?? 0, m = c.minute ?? 0
+        guard twelve else { return String(format: "%02d:%02d", h, m) }
+        let hh = h % 12 == 0 ? 12 : h % 12, half = h < 12 ? "AM" : "PM"
+        return hourOnly ? "\(hh) \(half)" : String(format: "%d:%02d %@", hh, m, half)
+    }
     private var unit: String { units == .us ? "°F" : "°C" }
     private var windUnit: String { units == .metric ? "km/h" : "mph" }
     private func deg(_ c: Double) -> Int { Weather.degrees(c, units) }
@@ -197,11 +209,11 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     private static func capital(_ s: String?) -> String { guard let s, let f = s.first else { return "" }; return f.uppercased() + s.dropFirst() }
 
     /// What the card shows, read on the day `seen`: the time alone on the day of the forecast, the day too later.
-    func shown(seen: Date = .now) -> Shown {
+    func shown(seen: Date = .now, twelve: Bool = false) -> Shown {
         let l = long(at), kind = Weather.kind(sky)
         var s = Shown()
         s.head = "Weather · " + (place.isEmpty ? "where you are" : place)
-        s.asOf = "As of " + (sameDay(seen) ? clock(at) : "\(l.weekday.prefix(3)) \(l.day) \(l.month.prefix(3)), \(clock(at))")
+        s.asOf = "As of " + (sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday.prefix(3)) \(l.day) \(l.month.prefix(3)), \(clock(at, twelve: twelve))")
         s.temp = "\(deg(temp))°"
         s.sky = Self.capital(Weather.sky(sky))
         s.feels = feels.map { "Feels like \(deg($0))°" } ?? ""
@@ -210,7 +222,7 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
         s.rain = rain.chance.map { "\($0)% chance" } ?? Weather.amount(rain.mm, units)
         s.wind = "\(speed(wind)) \(windUnit)" + (gust.map { ", gusts \(speed($0))" } ?? "")
         s.hoursLabel = "Next hours · " + (hours.allSatisfy { $0.chance != nil } ? "rain chance" : "rain")
-        s.hours = hours.map { .init(time: clock($0.at), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
+        s.hours = hours.map { .init(time: clock($0.at, twelve: twelve, hourOnly: true), temp: "\(deg($0.temp))°", rain: hourRain($0)) }
         s.days = days.map { d in
             let p = parts(d.date)
             let rain = d.rain.chance.map { "\(Weather.kind(d.sky)) \($0)%" } ?? "\(Weather.kind(d.sky)) \(Weather.amount(d.rain.mm, units))"
@@ -222,10 +234,10 @@ nonisolated struct WeatherCard: Codable, Equatable, Sendable {
     }
 
     /// The card in one sentence, for VoiceOver.
-    func spoken(seen: Date = .now) -> String {
+    func spoken(seen: Date = .now, twelve: Bool = false) -> String {
         let l = long(at), kind = Weather.kind(sky).lowercased()
         var s = place.isEmpty ? "Weather where you are" : "Weather for \(place)"
-        s += ", as of \(sameDay(seen) ? clock(at) : "\(l.weekday) \(l.day) \(l.month), \(clock(at))"). \(deg(temp)) degrees"
+        s += ", as of \(sameDay(seen) ? clock(at, twelve: twelve) : "\(l.weekday) \(l.day) \(l.month), \(clock(at, twelve: twelve))"). \(deg(temp)) degrees"
         if let w = Weather.sky(sky) { s += ", \(w)" }
         if let f = feels { s += ", feels like \(deg(f))" }
         s += ". Today high \(deg(high)), low \(deg(low)), "

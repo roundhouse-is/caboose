@@ -132,6 +132,8 @@ struct ToolContext {
     var met = Met.shared
     var weatherNow: () -> Date = { .now }
     var weatherUnits: () -> WeatherCard.Units = { Weather.units() }
+    /// Sources that stand in for MET Norway and the web, for screenshots of a debug build.
+    var weatherSources: [WeatherTool.Source]?
     /// The chat may search the web, so the weather has a second source.
     var webSearch = false
     /// One page read by the weather tool itself, when MET Norway did not answer.

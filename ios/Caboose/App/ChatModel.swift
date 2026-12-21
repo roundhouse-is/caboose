@@ -738,6 +738,9 @@ import SwiftData
                     c.scheduled = self.run != nil
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
+                    #if DEBUG
+                    if Debug.weatherSeed { c.weatherSources = [.init(name: "MET Norway") { _ in let w = Debug.seededWeather; return .init(text: w.text, card: w) }] }
+                    #endif
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
                     let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short
@@ -1176,7 +1179,7 @@ import SwiftData
             case .picture: .obj(("prompt", .string(text)))
             case .search: .obj(("query", .string(await query(model, on))))
             // The tool reads the position, or says that the message names a place, and the model calls it again with that place.
-            case .weather: .obj()
+            case .weather: await weatherPlace(model, on).map { .obj(("place", .string($0))) } ?? .obj()
             case .report: .obj(("question", .string(await query(model, on, SearchCheck.ask))))
             }
         }
@@ -1188,6 +1191,14 @@ import SwiftData
         let said = await app.client(on ?? app.settings.of(.chat)).ask(model, how, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
         let tidy = SearchCheck.tidy(said ?? "")
         return tidy.isEmpty ? last : tidy
+    }
+    /// The place that the messages name for a weather call the app makes by itself, nil for where the person is.
+    private func weatherPlace(_ model: String, _ on: ModelServer?) async -> String? {
+        let texts = entries.filter { $0.role == .user && $0.kind == .text }.map(\.text)
+        guard let chat, !texts.isEmpty else { return nil }
+        let said = await app.client(on ?? app.settings.of(.chat)).ask(model, WeatherTool.placeAsk, texts.suffix(4).map { "- \($0.prefix(400))" }.joined(separator: "\n"), session: "\(chat.id.uuidString.lowercased()).query", seconds: 6)
+        let place = WeatherTool.placeSaid(said)
+        return place.isEmpty ? nil : place
     }
     /// A text answer to a Search message that no finished search stands behind.
     func unsearched(_ e: Entry) -> Bool {

@@ -31,6 +31,8 @@ enum Debug {
     static var today: Day? { env["CABOOSE_SEED_TODAY"].flatMap { Day($0) } }
 
     static var seedScreen: String? { env["CABOOSE_SEED_SCREEN"] }
+    /// The weather tool answers with the invented Ostrelde card, without the network.
+    static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?

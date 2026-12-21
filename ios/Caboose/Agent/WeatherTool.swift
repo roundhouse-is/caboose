@@ -5,7 +5,14 @@ import Foundation
 enum WeatherTool {
     nonisolated static let name = "weather"
     nonisolated static let noPosition = "A scheduled run has no position. Call weather again with place: the town or area."
-    nonisolated static let named = "Weather not read: the message names the place that it is about. Call weather again with that place."
+    nonisolated static let named = "Position not read: the message names the place. Call weather again with place: that town or area."
+    /// Asked of the background model when the app calls the weather by itself, so that a named town is never taken for the position.
+    nonisolated static let placeAsk = "These are a user's messages, oldest first. The last one asks about the weather. If it names the town, area or country it is about, reply with that place only, as written, with its country when the messages give it. If it is about where the user is, or names no place, reply with: here"
+    /// The place in that reply, empty for here.
+    nonisolated static func placeSaid(_ s: String?) -> String {
+        let t = (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'.`"))).split(separator: "\n").first.map(String.init) ?? ""
+        return t.lowercased() == "here" || t.count > 80 ? "" : t
+    }
 
     static let tool = Tool(name: name, label: "Weather", icon: "cloud.sun",
         description: "The weather forecast from MET Norway: now, the next hours and the coming days, for a place or, without one, where the user is. The person sees the numbers on a card, so answer in one or two sentences.",
@@ -51,6 +58,7 @@ enum WeatherTool {
     }
 
     static func run(_ place: String, _ c: ToolContext) async throws -> String {
+        if let own = c.weatherSources { return try await answer(place, c, own) }
         var sources = [Source.met(c.met, base: c.weatherBase.isEmpty ? Met.base : c.weatherBase)]
         // Only offer what the chat has: the web needs a search that it may use.
         if c.webSearch { sources.append(.web(search: { try await c.search($0) }, read: { try await c.weatherPage($0) })) }
@@ -70,7 +78,8 @@ enum WeatherTool {
         } else {
             if c.scheduled { throw ToolFault(noPosition) }
             // As for location_read: a message that names its place needs no question from iOS.
-            if !c.position.allowed(), await c.elsewhere() { return named }
+            // A message that names its town is about that town, also when the position may be read.
+            if await c.elsewhere() { throw ToolFault(named) }
             let got = try await c.position.rough()
             let found = await c.position.townAt(got.at.spot)
             // The person is there, so the phone's own clock is the place's.

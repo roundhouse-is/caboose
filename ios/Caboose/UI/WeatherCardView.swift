@@ -11,7 +11,7 @@ struct WeatherCardView: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let s = card.shown(seen: .now)
+        let s = card.shown(seen: .now, twelve: Weather.twelve())
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 head(s)
@@ -23,7 +23,7 @@ struct WeatherCardView: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(card.spoken(seen: .now))
+            .accessibilityLabel(card.spoken(seen: .now, twelve: Weather.twelve()))
             .accessibilityIdentifier("weather-card")
             Button { withAnimation(.snappy(duration: 0.22)) { more.toggle() } } label: {
                 HStack(alignment: .firstTextBaseline) {
