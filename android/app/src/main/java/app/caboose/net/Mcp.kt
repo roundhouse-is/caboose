@@ -48,6 +48,9 @@ class McpClient(
     @Volatile private var challenge: List<String> = emptyList()
     @Volatile private var session: String? = null
     private val ids = AtomicInteger(1)
+    /** What the server said of itself when it was first asked: its `serverInfo` and `instructions`. Null before that. */
+    @Volatile var said: JsonObject? = null
+        private set
     @Volatile private var ready = false
     /** Calls from several chats share one session, so only one of them may open it. */
     private val opening = Mutex()
@@ -163,7 +166,7 @@ class McpClient(
     private suspend fun open() = opening.withLock {
         if (seen == null) learn(discover())
         if (seen?.version != LEGACY || ready) return@withLock
-        rpc("initialize", buildJsonObject {
+        said = rpc("initialize", buildJsonObject {
             put("protocolVersion", LEGACY)
             put("capabilities", buildJsonObject { })
             put("clientInfo", INFO)
@@ -184,7 +187,8 @@ class McpClient(
         val r = post(body, MODERN, listOf("Mcp-Method" to "server/discover"), true)
         // Only an answer or a refusal tells the version; a redirect not followed, a ban or a fault says nothing about it.
         if (r.code == 401 || r.code == 403 || r.code !in 200..299 && r.code !in 400..499) throw RhException("This service answered with an error (${r.code}).", r.code)
-        val v = era(r.code, r.msg) ?: throw RhException("This service speaks a newer kind of MCP than Caboose knows.")
+        val v = era(r.code, r.msg) ?: throw RhException(NEWER)
+        if (v == MODERN) said = r.msg?.get("result") as? JsonObject
         val caps = ((r.msg?.get("result") as? JsonObject)?.get("capabilities") as? JsonObject).takeIf { v == MODERN }
         return Seen(v, caps ?: buildJsonObject { })
     }
@@ -292,6 +296,8 @@ class McpClient(
         private const val SKILLS = "io.modelcontextprotocol/skills"
         private const val MISMATCH = -32020
         private const val UNSUPPORTED = -32022
+        /** What a server that speaks only a newer version than this app is told with. */
+        const val NEWER = "This service speaks a newer kind of MCP than Caboose knows."
         /** The older versions a server may name: each still opens with `initialize`, which [LEGACY] does. */
         private val OLDER = setOf("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
         private val INFO = buildJsonObject { put("name", "caboose"); put("version", "0.1") }

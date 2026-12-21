@@ -66,8 +66,10 @@ class MoreToolsTest {
         val k = kit(small); val first = listOf("alarm_set", "timer_set", "calendar_add", "message_draft", "open_url", "device_info")
         k.answer(MoreTools.NAME, ask(*first.toTypedArray())); val had = k.defs.map { it.name }
         assertTrue(had.size <= small.maxTools); assertTrue(had.containsAll(first.take(2)))
-        val r = k.answer(MoreTools.NAME, ask("home__devices"))
-        assertTrue(r, r.contains("No room in this chat for: home__devices")); assertEquals(had, k.defs.map { it.name }); assertFalse("home__devices" in k.added)
+        // One that found no room before has none now either: the chat is full, while a new chat has room for it.
+        val left = first.first { it !in had }
+        val r = k.answer(MoreTools.NAME, ask(left))
+        assertTrue(r, r.contains("No room in this chat for: $left")); assertEquals(had, k.defs.map { it.name }); assertFalse(left in k.added)
     }
     @Test fun aLongServerCannotFillASmallWindow() {
         val heavy = (1..10).map { n -> ToolDef("x__$n", "X/$n", "d", buildJsonObject { put("type", "object"); put("properties", buildJsonObject { repeat(60) { put("field_number_$it", buildJsonObject { put("type", "string") }) } }) }, "remote", "ask", "X") { _, _ -> "" } }

@@ -417,6 +417,7 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
+                    SetUpCard(steps, onSkills)
                     if (hasAnswer) {
                         val rowCtx = LocalContext.current
                         val listed by remember(rowCtx) { NotSuggestedStore.live(rowCtx) }.collectAsStateWithLifecycle()

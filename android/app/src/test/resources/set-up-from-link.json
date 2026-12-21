@@ -1,0 +1,183 @@
+{
+  "note": "Set up from a link, both phones: see docs/design/set-up-from-link.md. Invented shop: Korbwerk.",
+  "skills": [
+    {
+      "case": "a valid skill page",
+      "text": "---\nname: korbwerk-shopper\ndescription: How to shop with Korbwerk. Use when asked to shop or follow an order.\n---\n# Shopping with Korbwerk\n\n1. Ask what the person wants.\n2. Search with korbwerk__search.\n",
+      "name": "korbwerk-shopper"
+    },
+    {
+      "case": "a page without frontmatter",
+      "text": "# Korbwerk\n\nFind products in many shops. Install the plugin or connect the service.\n",
+      "name": null
+    },
+    {
+      "case": "frontmatter with a name that is not a skill name",
+      "text": "---\nname: Korbwerk Shopper\ndescription: How to shop with Korbwerk.\n---\nSteps.\n",
+      "name": null
+    },
+    {
+      "case": "frontmatter without a description",
+      "text": "---\nname: korbwerk-shopper\n---\nSteps.\n",
+      "name": null
+    },
+    {
+      "case": "a blog post with frontmatter of its own",
+      "text": "---\ntitle: Notes from the market\ndate: 2026-12-01\n---\nWe went shopping.\n",
+      "name": null
+    }
+  ],
+  "pages": [
+    {
+      "case": "files in the folder, service links, and what is neither",
+      "page": "https://korbwerk.example/skills/shopper/SKILL.md",
+      "text": "---\nname: korbwerk-shopper\ndescription: How to shop with Korbwerk.\n---\n# Shopping\n\nRead [the HTTP reference](references/http.md) and [examples](./examples/orders.json).\nAgain: [HTTP](references/http.md#top). This page: [self](SKILL.md).\nConnect [the service](https://mcp.korbwerk.example/mcp \"MCP\") or see <https://korbwerk.example/help>.\nOther skill: [up](../other/SKILL.md). Too deep: [deep](a/b/c/d/e.md). Asked: [q](references/q.md?x=1).\n![logo](images/logo.png) [mail](mailto:help@korbwerk.example)\n\n```\n[inside](https://mcp.korbwerk.example/inside)\n```\n",
+      "files": [
+        { "path": "references/http.md", "url": "https://korbwerk.example/skills/shopper/references/http.md" },
+        { "path": "examples/orders.json", "url": "https://korbwerk.example/skills/shopper/examples/orders.json" }
+      ],
+      "links": [
+        "https://mcp.korbwerk.example/mcp",
+        "https://korbwerk.example/help",
+        "https://korbwerk.example/skills/other/SKILL.md",
+        "https://korbwerk.example/skills/shopper/a/b/c/d/e.md",
+        "https://korbwerk.example/skills/shopper/references/q.md?x=1"
+      ]
+    },
+    {
+      "case": "a page at the root of a site",
+      "page": "https://korbwerk.example/skill.md",
+      "text": "Use [the reference](references/http.md) or [another site](https://elsewhere.example/references/http.md).\n",
+      "files": [
+        { "path": "references/http.md", "url": "https://korbwerk.example/references/http.md" }
+      ],
+      "links": [
+        "https://elsewhere.example/references/http.md"
+      ]
+    }
+  ],
+  "names": [
+    { "title": "Korbwerk", "name": "com.korbwerk/shop", "url": "https://mcp.korbwerk.example/mcp", "expect": "Korbwerk" },
+    { "title": "", "name": "com.korbwerk/korbwerk", "url": "https://mcp.korbwerk.example/mcp", "expect": "Korbwerk" },
+    { "title": "", "name": "", "url": "https://mcp.korbwerk.example/mcp", "expect": "Korbwerk" },
+    { "title": "", "name": "", "url": "https://korbwerk.example/mcp", "expect": "Korbwerk" },
+    { "title": "", "name": "", "url": "http://localhost:8123/mcp", "expect": "Localhost" },
+    { "title": "", "name": "", "url": "http://127.0.0.1:8123/mcp", "expect": "127.0.0.1" }
+  ],
+  "abouts": [
+    { "description": "Finds products in many shops and follows your orders.", "instructions": "", "expect": "Finds products in many shops and follows your orders." },
+    { "description": "", "instructions": "Use this service to find products. Call search first.", "expect": "Use this service to find products." },
+    { "description": "First line.\nSecond line.", "instructions": "", "expect": "First line." },
+    { "description": "Finds products in many shops, compares prices and delivery times, follows your orders from the basket to the door and tells you when they arrive.", "instructions": "", "expect": "Finds products in many shops, compares prices and delivery times, follows your orders from the basket to the door and…" },
+    { "description": "", "instructions": "", "expect": "" }
+  ],
+  "cards": [
+    {
+      "case": "a service and a skill",
+      "offer": { "name": "Korbwerk", "newer": false,
+        "skill": { "name": "korbwerk-shopper", "description": "How to shop with Korbwerk. Use when asked to shop or follow an order." },
+        "service": { "name": "Korbwerk", "url": "https://mcp.korbwerk.example/mcp", "about": "Finds products in many shops and follows your orders.", "tools": 9, "signIn": false } },
+      "title": "Set up Korbwerk?",
+      "note": "From the page you sent. Nothing is added before you say so.",
+      "button": "Set up",
+      "serviceLine": "Finds products in many shops and follows your orders. Works without an account.",
+      "skillLine": "How to shop with Korbwerk. Stays off until you read it.",
+      "skillLineLarge": "Off until you read it.",
+      "serviceDone": "Korbwerk added",
+      "serviceDoneLine": "9 tools. Changes ask first.",
+      "serviceDoneLineAuto": "9 tools.",
+      "skillDone": "korbwerk-shopper is off",
+      "skillDoneLine": "Read it to turn it on.",
+      "result": "Card shown: service Korbwerk (9 tools, no account needed), skill korbwerk-shopper. Wait for the person: they decide on the card, so do not list what it says.",
+      "resultAuto": "Set up: service Korbwerk added (9 tools), skill korbwerk-shopper saved and off until the person reads it. Go on with what the person asked."
+    },
+    {
+      "case": "only the skill: the service needs a newer Caboose",
+      "offer": { "name": "Korbwerk", "newer": true,
+        "skill": { "name": "korbwerk-shopper", "description": "How to shop with Korbwerk" },
+        "service": null },
+      "title": "Add the Korbwerk skill?",
+      "note": "The page also names a Korbwerk service. This version of Caboose cannot use it yet.",
+      "button": "Add skill",
+      "serviceLine": null,
+      "skillLine": "How to shop with Korbwerk. Stays off until you read it.",
+      "skillLineLarge": "Off until you read it.",
+      "serviceDone": null,
+      "serviceDoneLine": null,
+      "serviceDoneLineAuto": null,
+      "skillDone": "korbwerk-shopper is off",
+      "skillDoneLine": "Read it to turn it on.",
+      "result": "Card shown: skill korbwerk-shopper. The service on the page needs a newer version of Caboose, so it is not offered. Wait for the person: they decide on the card, so do not list what it says.",
+      "resultAuto": "Set up: skill korbwerk-shopper saved and off until the person reads it. Go on with what the person asked."
+    },
+    {
+      "case": "only a skill, no service on the page",
+      "offer": { "name": "korbwerk-shopper", "newer": false,
+        "skill": { "name": "korbwerk-shopper", "description": "How to shop with Korbwerk! Use when asked to shop." },
+        "service": null },
+      "title": "Add the korbwerk-shopper skill?",
+      "note": "From the page you sent. Nothing is added before you say so.",
+      "button": "Add skill",
+      "serviceLine": null,
+      "skillLine": "How to shop with Korbwerk! Stays off until you read it.",
+      "skillLineLarge": "Off until you read it.",
+      "serviceDone": null,
+      "serviceDoneLine": null,
+      "serviceDoneLineAuto": null,
+      "skillDone": "korbwerk-shopper is off",
+      "skillDoneLine": "Read it to turn it on.",
+      "result": "Card shown: skill korbwerk-shopper. Wait for the person: they decide on the card, so do not list what it says.",
+      "resultAuto": "Set up: skill korbwerk-shopper saved and off until the person reads it. Go on with what the person asked."
+    },
+    {
+      "case": "only a service that needs sign-in",
+      "offer": { "name": "Korbwerk", "newer": false, "skill": null,
+        "service": { "name": "Korbwerk", "url": "https://mcp.korbwerk.example/mcp", "about": "", "tools": 0, "signIn": true } },
+      "title": "Set up Korbwerk?",
+      "note": "From the page you sent. Nothing is added before you say so.",
+      "button": "Set up",
+      "serviceLine": "Needs you to sign in.",
+      "skillLine": null,
+      "skillLineLarge": null,
+      "serviceDone": "Korbwerk added",
+      "serviceDoneLine": "Sign in to it under Tools, Services.",
+      "serviceDoneLineAuto": "Sign in to it under Tools, Services.",
+      "skillDone": null,
+      "skillDoneLine": null,
+      "result": "Card shown: service Korbwerk (needs sign-in). Wait for the person: they decide on the card, so do not list what it says.",
+      "resultAuto": "Set up: service Korbwerk added (needs sign-in). Go on with what the person asked."
+    },
+    {
+      "case": "only a service with one tool",
+      "offer": { "name": "Korbwerk", "newer": false, "skill": null,
+        "service": { "name": "Korbwerk", "url": "https://mcp.korbwerk.example/mcp", "about": "Finds products.", "tools": 1, "signIn": false } },
+      "title": "Set up Korbwerk?",
+      "note": "From the page you sent. Nothing is added before you say so.",
+      "button": "Set up",
+      "serviceLine": "Finds products. Works without an account.",
+      "skillLine": null,
+      "skillLineLarge": null,
+      "serviceDone": "Korbwerk added",
+      "serviceDoneLine": "1 tool. Changes ask first.",
+      "serviceDoneLineAuto": "1 tool.",
+      "skillDone": null,
+      "skillDoneLine": null,
+      "result": "Card shown: service Korbwerk (1 tool, no account needed). Wait for the person: they decide on the card, so do not list what it says.",
+      "resultAuto": "Set up: service Korbwerk added (1 tool). Go on with what the person asked."
+    }
+  ],
+  "nothing": [
+    { "case": "no skill and no service", "newer": false, "already": [], "result": "Nothing to set up on this page: no skill and no service Caboose can use. Caboose cannot run install commands from a page. Answer in words." },
+    { "case": "only a service that needs a newer Caboose", "newer": true, "already": [], "result": "Nothing to set up on this page. Its service needs a newer version of Caboose. Say so in words." },
+    { "case": "everything is there already", "newer": false, "already": ["Korbwerk", "korbwerk-shopper"], "result": "Already set up: Korbwerk and korbwerk-shopper. Go on with what the person asked." }
+  ],
+  "states": [
+    { "case": "fresh", "service": true, "skill": true, "serviceAdded": false, "skillSaved": false, "dismissed": false, "expect": "offer" },
+    { "case": "both added", "service": true, "skill": true, "serviceAdded": true, "skillSaved": true, "dismissed": false, "expect": "receipt" },
+    { "case": "only the service added, by hand elsewhere", "service": true, "skill": true, "serviceAdded": true, "skillSaved": false, "dismissed": false, "expect": "offer" },
+    { "case": "a skill-only card, saved", "service": false, "skill": true, "serviceAdded": false, "skillSaved": true, "dismissed": false, "expect": "receipt" },
+    { "case": "not now", "service": true, "skill": true, "serviceAdded": false, "skillSaved": false, "dismissed": true, "expect": "dismissed" },
+    { "case": "not now, then set up elsewhere", "service": true, "skill": false, "serviceAdded": true, "skillSaved": false, "dismissed": true, "expect": "receipt" }
+  ],
+  "pageLine": "This page is an Agent Skill. set_up_from_link can offer it."
+}

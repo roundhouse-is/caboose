@@ -43,7 +43,7 @@ data class SkillForm(
 
 /** Where other screens ask the Skills screen to open something. */
 object SkillsBridge {
-    sealed interface Open { data class Draft(val d: SkillOffer.Draft) : Open; data class Skill(val id: String) : Open }
+    sealed interface Open { data class Draft(val d: SkillOffer.Draft) : Open; data class Skill(val id: String) : Open; /** The import review of a saved skill that is not reviewed. */ data class Review(val id: String) : Open }
     val request = MutableStateFlow<Open?>(null)
 }
 
@@ -100,6 +100,7 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             when (r) {
                 is SkillsBridge.Open.Skill -> go(SkillScreen.Detail(r.id))
+                is SkillsBridge.Open.Review -> repo.byId(r.id)?.let { f -> go(SkillScreen.Edit(SkillForm("IMPORT", r.id, f.content, f.content.skillMd(), SkillRules.check(f.content, ::toolState).second))) } ?: go(SkillScreen.List)
                 is SkillsBridge.Open.Draft -> {
                     val ex = repo.byName(r.d.name)
                     if (ex != null && repo.suggestion(ex.row.id) != null) go(SkillScreen.Diff(ex.row.id))

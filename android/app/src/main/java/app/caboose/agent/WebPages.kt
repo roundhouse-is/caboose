@@ -94,7 +94,8 @@ object WebPages {
             }
         }
         val effective = if (avail == VisionAvail.No || (avail == VisionAvail.Unknown && picks.isNotEmpty() && described.isEmpty())) VisionAvail.No else avail
-        return show(p, search, parts, room, looks, described, effective, picks.size)
+        val skill = search.isEmpty() && parts.isEmpty() && app.caboose.skills.SetUpLink.skillName(p.text) != null
+        return show(p, search, parts, room, looks, described, effective, picks.size) + if (skill) "\n\n" + app.caboose.skills.SetUpLink.PAGE_LINE else ""
     }
 
     private fun selectedParts(p: Web.Page, search: String, parts: String): Set<Int> {

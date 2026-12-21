@@ -49,6 +49,8 @@ data class ToolStep(
     val readPage: app.caboose.browser.ReadPageCard? = null,
     /** The numbers of a forecast, for the weather card. */
     val weather: app.caboose.weather.WeatherCard? = null,
+    /** What a page offers to set up, for its card. */
+    val setup: app.caboose.skills.SetupOffer? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -320,7 +322,7 @@ object Builtins {
         // After research on purpose, for the same reason. The turn loop answers this call itself (see UiShow.Turn).
         UiShow.def,
         app.caboose.shop.ShopTool.def,
-    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def
+    ) + app.caboose.browser.BrowserTools.all + app.caboose.documents.DocWrite.def + ClipTool.def + app.caboose.bills.BillTool.def + app.caboose.letters.LetterTool.def + ReadOut.def + SelfHelpTools.status + SelfHelpTools.change + app.caboose.messages.ChatTools.read + app.caboose.messages.ChatTools.draft + app.caboose.contacts.ContactsRead.def + app.caboose.weather.WeatherTool.def + app.caboose.skills.SetUpTool.def
 }
 
 /** Built-ins plus the tools of every enabled MCP server. */
