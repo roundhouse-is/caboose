@@ -426,9 +426,9 @@ import Testing
     }
     @Test func theWordsOfThePage() {
         let now = date("2026-12-14T12:00:00+01:00")
-        #expect(FolderWords.day(date("2026-12-01T09:00:00+01:00"), now: now, zone: zone) == "1 December" && FolderWords.day(date("2025-12-01T09:00:00+01:00"), now: now, zone: zone) == "1 December 2025")
+        #expect(FolderWords.day(date("2026-12-01T09:00:00+01:00"), now: now, zone: zone) == "1 Dec" && FolderWords.day(date("2025-12-01T09:00:00+01:00"), now: now, zone: zone) == "1 Dec 2025")
         #expect(FolderWords.checked(now, now: now, zone: zone).hasPrefix("Mail checked today at ") && FolderWords.checked(now - 86_400, now: now, zone: zone).hasPrefix("Mail checked yesterday at "))
-        #expect(FolderWords.checked(now - 5 * 86_400, now: now, zone: zone).hasPrefix("Mail checked on 9 December at "))
+        #expect(FolderWords.checked(now - 5 * 86_400, now: now, zone: zone).hasPrefix("Mail checked on 9 Dec at "))
     }
 }
 
