@@ -42,11 +42,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.caboose.calendar.CalendarText
 
-/** An answer whose words can be held to select. [onAsk] gets the part to ask about. */
+/** An answer whose words can be held to select, and whose chips copy with a tap. [onAsk] gets the part to ask about. */
 @Composable
-fun AnswerText(text: String, files: () -> java.io.File? = { null }, onAsk: (String) -> Unit) {
+fun AnswerText(text: String, files: () -> java.io.File? = { null }, search: ((String) -> Unit)? = null, onAsk: (String) -> Unit) {
     val shown = remember(text) { CalendarText.shown(text) }
-    Selectable(remember(shown) { parseBlocks(shown) }, "Ask about this", files, onAsk) { Markdown(shown) }
+    Selectable(remember(shown) { parseBlocks(shown) }, "Ask about this", files, onAsk) { CompositionLocalProvider(LocalWebSearch provides search) { Markdown(shown) } }
 }
 
 /** What a part of a text can be handed to, under the name [label]. */
@@ -55,9 +55,10 @@ internal val LocalAskPart = staticCompositionLocalOf<AskPart?> { null }
 
 /** Words are selected by holding and dragging, which a screen reader has no way for. It finds the same among the actions of each part. */
 @Composable
-internal fun Modifier.askable(words: String): Modifier {
-    val to = LocalAskPart.current ?: return this
-    return semantics { customActions = listOf(CustomAccessibilityAction(to.label) { to.ask(words); true }) }
+internal fun Modifier.askable(words: String, more: List<CustomAccessibilityAction> = emptyList()): Modifier {
+    val to = LocalAskPart.current
+    val all = listOfNotNull(to?.let { CustomAccessibilityAction(it.label) { it.ask(words); true } }) + more
+    return if (all.isEmpty()) this else semantics { customActions = all }
 }
 
 /** [content] draws [blocks]. [ask] is the entry that hands the selected part to [onAsk]. */
@@ -98,10 +99,14 @@ private fun Modifier.stayPut(): Modifier {
 /** Takes what the selection copies. Compose gives the selected words to nothing but the clipboard, so a question about them comes this way too. */
 private class SelectClip(private val real: ClipboardManager, private val answer: List<Block>, private val bar: SelectBar, private val onAsk: (String) -> Unit) : ClipboardManager by real {
     override fun setText(annotatedString: AnnotatedString) {
-        val t = rejoin(annotatedString.text, pieces(answer))
+        val t = rejoin(unpadded(annotatedString.text, answer), pieces(answer))
         if (bar.asking) onAsk(t) else real.setText(AnnotatedString(t))
     }
 }
+
+/** The selected words without the room that [CHIP_PAD] makes in a chip, unless the answer has that space of its own. */
+internal fun unpadded(selected: String, answer: List<Block>): String =
+    if (CHIP_PAD !in selected || pieces(answer).any { CHIP_PAD in it.text }) selected else selected.replace(CHIP_PAD.toString(), "")
 
 /** The bar over a selection: Copy, Ask about this, Select all. It is the bar of Android itself, with one entry more than Compose gives it. */
 private class SelectBar(private val view: View, private val label: String) : TextToolbar {

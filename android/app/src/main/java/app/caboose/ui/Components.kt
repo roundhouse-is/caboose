@@ -55,6 +55,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -444,9 +445,11 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
     @Composable fun line(t: String) = remember(t, link, own) { inline(t, link, own?.start) { if (own != null && it.startsWith(own.start)) own.open(it) else opening = it } }
     opening?.let { OpenLink(it) { opening = null } }
     // Words with a link in them are no stop of their own for a screen reader, which then leaves them out where they stand.
-    @Composable fun stop(t: String) = Modifier.semantics(mergeDescendants = true) {}.askable(plain(t))
+    val chips = LocalChips.current ?: rememberChips()
+    chips.held?.let { h -> ChipSheet(h, chips) { chips.held = null } }
+    @Composable fun stop(t: String) = Modifier.semantics(mergeDescendants = true) {}.askable(plain(t), remember(t, chips) { chips.actions(Chips.of(t)) })
     var box = page?.firstBox ?: 0
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (page == null) 8.dp else 0.dp)) {
+    CompositionLocalProvider(LocalChips provides chips) { Column(modifier, verticalArrangement = Arrangement.spacedBy(if (page == null) 8.dp else 0.dp)) {
         blocks.forEachIndexed { i, b ->
             // The boxes of a list are far enough apart by their own height.
             if (page != null && i > 0 && !(b.box && blocks[i - 1].box)) Spacer(Modifier.height(10.dp))
@@ -454,52 +457,55 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                 is Block.Code -> remember(b, page != null) { if (page != null) DocCharts.of(b.lang, b.text) else null }?.let { c -> androidx.compose.foundation.text.selection.DisableSelection { ChartView(c, LocalChartFiles.current ?: { null }) } } ?: Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(C.surface2).horizontalScroll(rememberScrollState()).padding(12.dp)) {
                     Text(b.text, style = T.mono.copy(fontSize = 12.5.sp), color = C.text, modifier = Modifier.askable(b.text))
                 }
-                is Block.Heading -> if (page != null) Text(line(b.text), style = T.bold.copy(fontSize = when (b.level) { 1 -> 24.sp; 2 -> 20.sp; else -> 17.sp }, lineHeight = when (b.level) { 1 -> 29.sp; 2 -> 25.sp; else -> 23.sp }), color = color, modifier = Modifier.padding(top = if (b.level < 3) 10.dp else 4.dp).then(stop(b.text)).semantics { heading() })
-                    else Text(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color, modifier = Modifier.then(stop(b.text)).semantics { heading() })
+                is Block.Heading -> if (page != null) Words(line(b.text), style = T.bold.copy(fontSize = when (b.level) { 1 -> 24.sp; 2 -> 20.sp; else -> 17.sp }, lineHeight = when (b.level) { 1 -> 29.sp; 2 -> 25.sp; else -> 23.sp }), color = color, modifier = Modifier.padding(top = if (b.level < 3) 10.dp else 4.dp).then(stop(b.text)).semantics { heading() })
+                    else Words(line(b.text), style = T.bold.copy(fontSize = if (b.level == 1) 20.sp else 17.sp, lineHeight = 24.sp), color = color, modifier = Modifier.then(stop(b.text)).semantics { heading() })
                 is Block.Bullet -> if (b.ticked != null) { val n = box++; CheckItem(b, line(b.text), color, page?.onTick?.let { f -> { f(n) } }) } else Row(Modifier.padding(start = (b.depth * 18).dp).then(stop(b.text))) {
                     // The mark is put back by what copies a selection, see AnswerParts.kt.
                     androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = (22 * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)) }
-                    Text(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
+                    Words(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {
                     val paper = b.text.trimStart().startsWith("\"")
                     if (paper) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(4.dp, 8.dp, 8.dp, 4.dp)).background(C.amberBg)) {
                         Box(Modifier.width(3.dp).fillMaxHeight().background(C.amber))
-                        Text(line(b.text), style = T.body, color = C.text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp).then(stop(b.text)))
+                        Words(line(b.text), style = T.body, color = C.text, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp).then(stop(b.text)))
                     } else {
                         val bar = C.line
-                        Text(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
+                        Words(line(b.text), style = T.body, color = C.text2, modifier = Modifier.drawBehind { drawRect(bar, size = Size(3.dp.toPx(), size.height)) }.padding(start = 14.dp).then(stop(b.text)))
                     }
                 }
                 is Block.Table -> TableBlock(b) { line(it) }
-                is Block.Note -> Text(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
+                is Block.Note -> Words(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
                 is Block.Picture -> if (page != null) page.picture(b) else AnswerPicture(b) { Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt)) }
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
-                is Block.Para -> Text(line(b.text), style = T.body, color = color, modifier = stop(b.text))
+                is Block.Para -> Words(line(b.text), style = T.body, color = color, modifier = stop(b.text))
             }
         }
-    }
+    } }
 }
 
 /** An item of a checklist. Where it can be ticked, the whole line is the button. */
 @Composable private fun CheckItem(b: Block.Bullet, text: AnnotatedString, color: Color, onTick: (() -> Unit)?) {
     val on = b.ticked == true
     val tick = if (onTick == null) Modifier else Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTick() }
-    Row(Modifier.fillMaxWidth().padding(start = (b.depth * 18).dp).then(tick).semantics(mergeDescendants = true) { if (onTick == null) stateDescription = if (on) "Ticked" else "Not ticked" }.askable(text.text), verticalAlignment = if (onTick == null) Alignment.Top else Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = (b.depth * 18).dp).then(tick).semantics(mergeDescendants = true) { if (onTick == null) stateDescription = if (on) "Ticked" else "Not ticked" }.askable(plain(b.text), LocalChips.current?.actions(Chips.of(b.text)).orEmpty()), verticalAlignment = if (onTick == null) Alignment.Top else Alignment.CenterVertically) {
         Box(Modifier.padding(top = if (onTick == null) 3.dp else 0.dp, end = 10.dp).size(20.dp).clip(RoundedCornerShape(5.dp)).background(if (on) C.text else Color.Transparent).border(2.dp, if (on) C.text else C.text3, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
             if (on) Image(rememberVectorPainter(Ic.Check), null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(C.bg), modifier = Modifier.size(14.dp))
         }
-        Text(text, style = T.body, color = if (on) C.text2 else color, modifier = Modifier.weight(1f))
+        Words(text, style = T.body, color = if (on) C.text2 else color, modifier = Modifier.weight(1f))
     }
 }
 
 /** [link] styles a tappable address; [onLink] gets the whole of it. */
 private fun inline(s: String, link: Color, own: String?, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
     parseInline(s, own = own).forEach { r ->
-        val style = SpanStyle(fontWeight = if (r.bold) FontWeight.Bold else null, fontStyle = if (r.italic) FontStyle.Italic else null,
-            fontFamily = if (r.code) Mono else null, fontSize = if (r.code) 14.sp else TextUnit.Unspecified, background = if (r.code) Color(0x22888880) else Color.Unspecified)
         val url = r.url
-        if (url == null) withStyle(style) { append(r.text) }
+        val chip = r.text.trim().takeIf { r.code && url == null && it.isNotEmpty() }
+        val style = SpanStyle(fontWeight = if (r.bold && chip == null) FontWeight.Bold else null, fontStyle = if (r.italic && chip == null) FontStyle.Italic else null,
+            fontFamily = if (r.code) Mono else null, fontSize = if (r.code) 0.9.em else TextUnit.Unspecified, background = if (r.code && chip == null) Color(0x22888880) else Color.Unspecified)
+        // Its box is drawn by [Words], from where the words fall.
+        if (chip != null) { pushStringAnnotation(CHIP, chip); withStyle(style) { append(CHIP_PAD); append(chip); append(CHIP_PAD) }; pop() }
+        else if (url == null) withStyle(style) { append(r.text) }
         else withLink(LinkAnnotation.Clickable(url, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline))) { onLink(url) }) { withStyle(style) { append(r.text) } }
     }
 }

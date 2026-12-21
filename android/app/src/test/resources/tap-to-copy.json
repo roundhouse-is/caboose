@@ -1,0 +1,36 @@
+{
+  "sentence": "Put exact strings a person may copy or type in backticks: codes, booking and ticket numbers, train or flight numbers, addresses, phone numbers, commands. Never for emphasis or names; bold the few words to look for.",
+  "chips": [
+    { "line": "Train `IC 2417`, leaves **08:42** from **platform 5** at Velmora Central", "want": ["IC 2417"] },
+    { "line": "Booking **`KX7-QM4P`**", "want": ["KX7-QM4P"] },
+    { "line": "It comes in as `RE 3310` from Orlen, booking `KX7-QM4P`.", "want": ["RE 3310", "KX7-QM4P"] },
+    { "line": "Harbour exit: `Pier Street 12, Kessling`", "want": ["Pier Street 12, Kessling"] },
+    { "line": "Spaces ` IC 2417 ` around", "want": ["IC 2417"] },
+    { "line": "*Run `velmora --sync` once*", "want": ["velmora --sync"] },
+    { "line": "See [`the timetable`](https://example.org/velmora) first", "want": [] },
+    { "line": "A lone ` backtick stays a backtick", "want": [] },
+    { "line": "Empty `` marks are no chip", "want": [] },
+    { "line": "Only blanks `   ` here", "want": [] },
+    { "line": "No marks at all, platform 5", "want": [] }
+  ],
+  "words": [
+    { "chip": "IC 2417", "copied": "Copied IC 2417", "copy": "Copy IC 2417", "more": "More for IC 2417" }
+  ],
+  "kinds": [
+    { "kind": "phone", "label": "Phone number", "row": "Call" },
+    { "kind": "address", "label": "Address", "row": "Open in Maps" },
+    { "kind": "email", "label": "Email address", "row": "Write an email" },
+    { "kind": "date", "label": "Date", "row": "Add to calendar" },
+    { "kind": "flight", "label": "Flight number", "row": "" }
+  ],
+  "rows": [
+    { "kind": "", "app": false, "search": true, "ask": true, "want": ["Copy", "Search the web", "Ask about this", "Select text"] },
+    { "kind": "", "app": false, "search": false, "ask": false, "want": ["Copy", "Select text"] },
+    { "kind": "address", "app": true, "search": true, "ask": true, "want": ["Copy", "Open in Maps", "Search the web", "Ask about this", "Select text"] },
+    { "kind": "address", "app": false, "search": true, "ask": true, "want": ["Copy", "Search the web", "Ask about this", "Select text"] },
+    { "kind": "phone", "app": true, "search": false, "ask": true, "want": ["Copy", "Call", "Ask about this", "Select text"] },
+    { "kind": "email", "app": true, "search": true, "ask": false, "want": ["Copy", "Write an email", "Search the web", "Select text"] },
+    { "kind": "date", "app": true, "search": true, "ask": true, "want": ["Copy", "Add to calendar", "Search the web", "Ask about this", "Select text"] },
+    { "kind": "flight", "app": true, "search": true, "ask": true, "want": ["Copy", "Search the web", "Ask about this", "Select text"] }
+  ]
+}

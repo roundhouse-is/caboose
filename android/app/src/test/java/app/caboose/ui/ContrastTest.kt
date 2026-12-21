@@ -28,6 +28,11 @@ class ContrastTest {
         fun hint(t: CabooseColors) = ratio(t.line, t.surface)
         assertTrue("dark %.2f, light %.2f".format(hint(DarkC), hint(LightC)), hint(DarkC) >= hint(LightC))
     }
+    /** A chip of an answer at rest, copied and held, see docs/design/tap-to-copy.md. */
+    @Test fun chipsAreReadAndSeen() {
+        assertEquals(emptyList<String>(), tooWeak(4.5) { mapOf("chip" to (text to surface2), "copied" to (text to greenBg), "held" to (text to redBg)) })
+        assertEquals(emptyList<String>(), tooWeak(3.0) { mapOf("edge on chip" to (edge to surface2), "edge on bg" to (edge to bg), "edge on surface" to (edge to surface), "copied edge" to (green to greenBg), "held edge" to (accent to redBg)) })
+    }
     /** Live is always dark, on a ground of its own. */
     @Test fun liveIsReadToo() = DarkC.run {
         for (c in listOf(text, text2, text3, accentText, amberText)) assertTrue("$c", ratio(c, Coal950) >= 4.5)

@@ -77,11 +77,12 @@ internal fun SideScroll(modifier: Modifier = Modifier, content: @Composable Colu
 @Composable
 private fun StackedRows(cols: List<AnnotatedString>, rows: List<List<AnnotatedString>>) = Column {
     rows.forEachIndexed { n, r ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}.askable(spokenRow(cols.map { it.text }, r.map { it.text })), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(r[0], style = T.bold, color = C.text)
+        val chips = r.flatMap { c -> c.getStringAnnotations(CHIP, 0, c.length).map { it.item } }
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) {}.askable(spokenRow(cols.map { it.text }, r.map { it.text.replace(CHIP_PAD.toString(), "") }), LocalChips.current?.actions(chips).orEmpty()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Words(r[0], style = T.bold, color = C.text)
             r.drop(1).forEachIndexed { i, v -> if (v.isNotBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (cols[i + 1].isNotBlank()) Text(cols[i + 1], style = T.small, color = C.text3)
-                Text(v, style = T.small, color = C.text)
+                Words(v, style = T.small, color = C.text)
             } }
         }
         if (n < rows.lastIndex) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
@@ -107,9 +108,9 @@ internal fun TableBlock(t: Block.Table, line: @Composable (String) -> AnnotatedS
         if (bigText() && t.cols.size > 1) StackedRows(t.cols.map { line(it) }, t.rows.map { r -> r.map { line(it) } })
         else SideScroll {
             fun said(cells: List<String>, head: Boolean) = if (head) cells.joinToString(", ", transform = ::plain) else spokenRow(t.cols.map(::plain), cells.map(::plain))
-            @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp).askable(said(cells, head)).spoken(said(cells, head), links = cells.any { c -> parseInline(c).any { it.url != null } })) {
+            @Composable fun row(cells: List<String>, head: Boolean) = Row(Modifier.padding(vertical = 8.dp).askable(said(cells, head), LocalChips.current?.actions(cells.flatMap(Chips::of)).orEmpty()).spoken(said(cells, head), links = cells.any { c -> parseInline(c).any { it.url != null } || Chips.of(c).isNotEmpty() })) {
                 cells.forEachIndexed { i, c ->
-                    Text(line(c), style = if (head) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, textAlign = if (i in t.end) TextAlign.End else TextAlign.Start,
+                    Words(line(c), style = if (head) T.small.copy(fontWeight = FontWeight.Bold) else T.small, color = C.text, textAlign = if (i in t.end) TextAlign.End else TextAlign.Start,
                         modifier = Modifier.width((widths[i] * scale).dp).padding(end = if (i < cells.lastIndex) 14.dp else 0.dp))
                 }
             }
