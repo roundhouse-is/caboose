@@ -204,6 +204,17 @@ jobs:
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/MailTests/aPhotoOfALetterIsRead()''' || '' }}
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/aPageOnItsSideIsFoundAndTurnedBack()''' || '' }}
         run: make ios/test
+      # The screenshot classes are a plan of their own (ios/Shots.xctestplan), for the screen review. A shot
+      # test launches once per text size and switches light and dark inside. It gets the same ten minutes as
+      # the step before, and runs also when that step failed, so a run with everything still has its pictures.
+      - name: Screenshots
+        if: ${{ !cancelled() && inputs.everything }}
+        env:
+          IOS_TEST_FLAGS: >-
+            -destination-timeout 300
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600
+            -maximum-test-execution-time-allowance 600
+        run: make ios/shots
       - name: Keep the results of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

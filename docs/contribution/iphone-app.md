@@ -23,7 +23,8 @@ There is one package with code of others, `ios/Hearing`, the speech runtime. Xco
 |---|---|
 | `make ios/generate` | Makes `ios/Caboose.xcodeproj`. Run it after adding a file |
 | `make ios/build` | Builds the app for a simulator |
-| `make ios/test` | Runs the unit tests and the interface tests |
+| `make ios/test` | Runs the unit tests and the interface tests of the `Caboose` test plan, without the screenshot classes. |
+| `make ios/shots` | Runs the `*Shots*` classes of the `Shots` test plan; the pictures are attachments in `ios/build/Shots.xcresult`. `IOS_WORKERS=2` runs them on two clones of the simulator at once |
 | `make ios/install` | Installs the build on the booted simulator and starts it |
 | `make ios/archive` | Builds the app for a real iPhone, see [TestFlight](testflight.md) |
 

@@ -1,0 +1,89 @@
+{
+  "configurations": [
+    {
+      "id": "3C0D4E1A-5B2F-4C61-9A7E-0F1B2C3D4E5F",
+      "name": "Configuration 1",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "environmentVariableEntries": [
+      {
+        "key": "CABOOSE_TEST_HOST",
+        "value": "1"
+      }
+    ]
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:Caboose.xcodeproj",
+        "identifier": "DB5F7161BCEC24FAFA97BCF5",
+        "name": "CabooseTests"
+      },
+      "parallelizable": false
+    },
+    {
+      "skippedTests": [
+        "AuditShotsUITests",
+        "BillFolderShotsUITests",
+        "BillsJoinShotsUITests",
+        "BillsMailShotsUITests",
+        "BillsMedicalShotsUITests",
+        "BillsSectionsShotsUITests",
+        "BillsSubsShotsUITests",
+        "BillsYoursShotsUITests",
+        "BoardingPassShotsUITests",
+        "BrowserShotsUITests",
+        "CalendarShotsUITests",
+        "ChipShotsUITests",
+        "ContactsShotsUITests",
+        "EarShotsUITests",
+        "Finding4ShotsUITests",
+        "FlowShotsUITests",
+        "FolderShotsUITests",
+        "Health2aShotsUITests",
+        "Health2b2ShotsUITests",
+        "Health2b3ShotsUITests",
+        "Health2bShotsUITests",
+        "Health2c1ShotsUITests",
+        "Health2c2ShotsUITests",
+        "Health2c3ShotsUITests",
+        "Health2dShotsUITests",
+        "Health2eShotsUITests",
+        "HealthLockShotsUITests",
+        "LiveVoicePickShotsUITests",
+        "MailPageShotsUITests",
+        "MailReadingShotsUITests",
+        "MailShotsUITests",
+        "ModelCheckShotsUITests",
+        "NoMailFolderShotsUITests",
+        "OnboardingShotsUITests",
+        "ReadAgainShotsUITests",
+        "RealtimeProbeShotsUITests",
+        "ReceiptPickerShotsUITests",
+        "RunTimesShotsUITests",
+        "Slice12ShotsUITests",
+        "Slice17ShotsUITests",
+        "Slice18ShotsUITests",
+        "Slice19ShotsUITests",
+        "TermsShotsUITests",
+        "TripFrameShotsUITests",
+        "TripKindShotsUITests",
+        "TripOutsideShotsUITests",
+        "TripPassShotsUITests",
+        "TripPlanShotsUITests",
+        "TripSearchShotsUITests",
+        "TripSetupShotsUITests",
+        "VoiceWordsShotsUITests"
+      ],
+      "target": {
+        "containerPath": "container:Caboose.xcodeproj",
+        "identifier": "FA8E946947982CDB5EAC36BE",
+        "name": "CabooseUITests"
+      },
+      "parallelizable": false
+    }
+  ],
+  "version": 1
+}

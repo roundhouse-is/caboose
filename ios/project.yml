@@ -180,6 +180,12 @@ schemes:
       targets: { Caboose: all }
     test:
       targets: [CabooseTests, CabooseUITests]
-      # Reaches the app that holds the unit tests, and not the one that the screen tests start.
-      environmentVariables:
-        CABOOSE_TEST_HOST: "1"
+      # Caboose runs the unit and UI tests without the *Shots* classes; Shots runs only those, for the
+      # screen review. A new *Shots* class goes in the skipped list of one and the selected list of the
+      # other. Both set CABOOSE_TEST_HOST, which reaches the app that holds the unit tests and not the one
+      # that the UI tests start. Both say parallelizable false, as the scheme did: a plan without it
+      # runs the Swift Testing tests of the unit target at once in one app, which shares state and crashes.
+      testPlans:
+        - path: Caboose.xctestplan
+          defaultPlan: true
+        - path: Shots.xctestplan

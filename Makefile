@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup build build/play build/full build/release test lint android/check check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
+.PHONY: help setup build build/play build/full build/release test lint android/check check clean docs/check docs/serve android/install ios/generate ios/build ios/test ios/shots ios/install ios/archive ios/export ios/upload ios/clean site/build site/brand site/serve site/clean
 
 GRADLE := cd android && ./gradlew --console=plain
 FLAVOR ?= full
@@ -129,8 +129,17 @@ ios/generate: ## Make the Xcode project from ios/project.yml
 ios/build: ios/generate ## Build the iPhone app for a simulator
 	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' build
 
-ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR
-	$(XCODEBUILD) -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_TEST_FLAGS)
+# IOS_WORKERS=n runs the screenshot classes on n clones of the simulator at once. Not for ios/test: the
+# flag also turns on Swift Testing's parallel runs inside the one app that holds the unit tests, and they
+# share state there, so the app crashes and xcodebuild starts it again.
+IOS_PARALLEL = $(if $(IOS_WORKERS),-parallel-testing-enabled YES -parallel-testing-worker-count $(IOS_WORKERS))
+
+ios/test: ios/generate ## Run the unit and interface tests on IOS_SIMULATOR, without the screenshot classes
+	$(XCODEBUILD) -testPlan Caboose -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_TEST_FLAGS)
+
+ios/shots: ios/generate ## Run the screenshot classes on IOS_SIMULATOR; the pictures are in ios/build/Shots.xcresult
+	rm -rf ios/build/Shots.xcresult
+	$(XCODEBUILD) -testPlan Shots -resultBundlePath build/Shots.xcresult -destination 'platform=iOS Simulator,name=$(IOS_SIMULATOR)' test $(IOS_PARALLEL) $(IOS_TEST_FLAGS)
 
 ios/install: ios/build ## Install the iPhone app on the booted simulator and start it
 	xcrun simctl install booted ios/build/Build/Products/Debug-iphonesimulator/Caboose.app
