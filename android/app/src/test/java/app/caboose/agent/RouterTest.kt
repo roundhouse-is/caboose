@@ -55,6 +55,12 @@ class RouterTest {
         assertEquals("auto", Router.looker(s, "auto"))
         assertEquals("vision", Router.looker(s, "fast"))
     }
+    @Test fun aRefusedPhotoBeatsWhatAPoolAliasStates() {
+        val list = Catalog.lists.value.getValue(Catalog.chat.value)
+        val until = System.currentTimeMillis() + 60_000L
+        assertEquals(Tri.Yes, Router.vision("auto", list))
+        assertEquals(Tri.No, Router.vision("auto", list.copy(noPhotos = mapOf("auto" to until))))
+    }
 
     // ---- per action ----
     private val s = one(chatModel = "auto")

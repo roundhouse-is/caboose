@@ -110,7 +110,8 @@ object Router {
     fun vision(id: String, list: SavedList? = Catalog.lists.value[Catalog.chat.value]): Tri {
         list?.check(id)?.takeIf { it.photoKnown }?.let { return it.vision }
         val m = list?.models?.firstOrNull { it.id == id }
-        if (m != null && m.alias && m.pool) return if (m.vision == true || id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
+        // The server lists a pool as seeing when one member sees, and sends a picture only to such a member. A refusal still beats the list.
+        if (m != null && m.alias && m.pool && m.vision != true) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
         return list?.photos(id) ?: Tri.Unknown
     }
 

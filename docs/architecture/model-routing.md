@@ -20,7 +20,7 @@ The open app loads the list. A worker, the notification listener and the mail se
 |---|---|---|
 | `ctx` | `context_min` if present, else `context_length` | A pool alias advertises its largest member; what every member can take is `context_min`. |
 | `tools` | `roundhouse.caps.tools`, else `supported_parameters` | Unknown (null) when a pool alias lists only `encoding_format`, and for a model in a cloud whose caps do not say: Roundhouse lists the same few parameters for each of those. |
-| `vision` | input modalities | Pool aliases are yes when the list states image input (or for `vision` and `ocr`), else unknown. |
+| `vision` | input modalities | Pool aliases are yes when the list states image input (or for `vision` and `ocr`), else unknown. A server that lists a pool as seeing sends a picture only to a member that sees. A refused photo beats what the list states. |
 | `pool` | gateway block | Tells the app that an alias can be served by several models. |
 | `decision` | `roundhouse.caps.decision` | A decision model. Without a stated kind it is not offered for chat. Asked by the sensor. |
 | `check` | Settings, **Check what this model can do** | What one tap measured for tools, JSON and photos. Stored with the list and used over the list's claim or a pool alias promise. |
