@@ -8,17 +8,32 @@
 [Website](https://caboose.roundhouse.is/) · [Releases](https://github.com/roundhouse-is/caboose/releases) · [Docs](docs/index.md)
 
 <p>
-  <img src="site/brand/screen-chat.webp" width="270" alt="A chat in Caboose. Asked to plan a weekend, it made a document. Asked to wake someone in time for the market, it gave the alarm to the clock app.">
-  <img src="site/brand/screen-document.webp" width="270" alt="The document Caboose made: a weekend plan with times for each day and a packing list.">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-trip-dark.webp">
+    <img src="site/assets/img/folder-trip-light.webp" width="250" alt="A trip folder in Caboose: the next flight on top, a gap that is not booked yet, then the plan day by day.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-bills-dark.webp">
+    <img src="site/assets/img/folder-bills-light.webp" width="250" alt="The folder Your bills: what to pay next with its last day, and what the month adds up to.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-shopping-dark.webp">
+    <img src="site/assets/img/folder-shopping-light.webp" width="250" alt="The folder Your shopping: orders and when they arrive, and the prices it watches.">
+  </picture>
 </p>
+
+Real screens with made-up data.
 
 Type or talk, and Caboose does the work:
 
-- writes documents and makes pictures
+- keeps a trip, your bills, your shopping, your health papers or a repair in a folder of its own, reads the mail about it, and tells you when it is your turn
 - works with your mail, your calendar and the services you connect
-- searches the web and answers with its sources
+- searches the web, reads pages and answers with its sources
+- writes documents and makes pictures
 - sets alarms and timers, and runs jobs on a timetable
 - talks with you in Live, and looks through the camera when you turn it on
+
+The [features page](https://caboose.roundhouse.is/features/) has the full list, with what each one needs and what leaves your phone.
 
 You choose the AI that powers it: [Roundhouse](https://roundhouse.is/), which it works best with, your own computer with Lemonade, Ollama or LM Studio, or a hosted service that speaks the OpenAI API.
 
@@ -30,7 +45,7 @@ The Android app is on the [releases page](https://github.com/roundhouse-is/caboo
 
 ## Build it
 
-Requires JDK 17+, Android SDK platform 37.1 and a device on Android 10 or newer.
+Requires JDK 21 or newer, Android SDK platform 37.1 and a device on Android 10 or newer.
 
 ```sh
 make setup
