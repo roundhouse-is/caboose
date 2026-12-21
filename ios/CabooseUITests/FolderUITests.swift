@@ -163,7 +163,7 @@ final class FolderUITests: ScreenTest {
         back()
         tapFirst(button("Case number"), until: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Copied'")).firstMatch)
 
-        find("Mail of 31 December").tap()
+        find("Mail of 31 Dec").tap()
         seen("Pay 2.99 euros by 2 January 2027")
         back()
         shot("timeline")
@@ -291,7 +291,7 @@ final class FolderUITests: ScreenTest {
         shot("numbers-largest")
         _ = find("This is right")
         shot("doubt-largest")
-        find("Mail of 29 December").tap()
+        find("Mail of 29 Dec").tap()
         seen("Repairing it costs")
         shot("mail-largest")
         back()
