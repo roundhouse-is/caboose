@@ -23,10 +23,14 @@ final class ResearchUITests: ScreenTest {
         tap("Skip")
         seen("sleeper train prices")
         XCTAssertFalse(server.paths.contains { $0.hasPrefix("/search") }, "nothing is searched before the start")
-        tap("Change")
-        tap("Remove new night lines")
-        XCTAssert(button("Remove new night lines").waitForNonExistence(timeout: patience))
-        tap("Done")
+        // The plan's lines are edited in place: an emptied line is left out when they are saved.
+        tap("Edit lines")
+        let line = app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "new night lines")).firstMatch
+        XCTAssert(line.waitForExistence(timeout: patience), "the line is not in the editor")
+        line.tap()
+        line.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "new night lines".count))
+        tap("Save lines")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "new night lines")).firstMatch.waitForNonExistence(timeout: patience))
         server.hold("/page2")
         tap("Start research")
         if question("Allow").waitForExistence(timeout: 2) { allow("Allow") }
