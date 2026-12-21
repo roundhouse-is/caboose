@@ -1857,8 +1857,36 @@
   ]
  },
  "offers": {
-  "about": "PriceRead.of(html, pageUrl): the price by code from structured data, or null. cents and deliveryCents and listCents are integers, -1 when not stated.",
+  "about": "PriceRead.of(html, pageUrl): the price by code from structured data, or null. cents and deliveryCents and listCents are integers, -1 when not stated. gone, shipsTo and availability are checked where the case names them.",
   "cases": [
+   {
+    "name": "the page's product twice, first without offers",
+    "pageUrl": "https://bytehaus.example/p/ram-96",
+    "html": "<script type=\"application/ld+json\">[{\"@type\": \"Product\", \"name\": \"Tern SO-DIMM 96 GB\", \"url\": \"https://bytehaus.example/p/ram-96\"}, {\"@type\": \"Product\", \"name\": \"Tern SO-DIMM 96 GB\", \"url\": \"https://bytehaus.example/p/ram-96\", \"offers\": {\"@type\": \"AggregateOffer\", \"lowPrice\": 189.9, \"priceCurrency\": \"EUR\"}}]</script>",
+    "expect": {
+     "cents": 18990,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1
+    }
+   },
+   {
+    "name": "sold out for good, with the countries it ships to",
+    "pageUrl": "https://bytehaus.example/p/old",
+    "html": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Old Tern\", \"offers\": {\"@type\": \"Offer\", \"price\": \"20.00\", \"priceCurrency\": \"EUR\", \"availability\": \"https://schema.org/Discontinued\", \"shippingDetails\": {\"@type\": \"OfferShippingDetails\", \"shippingRate\": {\"value\": \"4.90\", \"currency\": \"EUR\"}, \"shippingDestination\": {\"@type\": \"DefinedRegion\", \"addressCountry\": [\"DE\", \"AT\"]}}}}</script>",
+    "expect": {
+     "cents": 2000,
+     "currency": "EUR",
+     "deliveryCents": 490,
+     "listCents": -1,
+     "gone": true,
+     "shipsTo": [
+      "DE",
+      "AT"
+     ],
+     "availability": "Discontinued"
+    }
+   },
    {
     "name": "an offer with delivery",
     "pageUrl": "https://bytehaus.example/p/tern-nv2-2tb",
@@ -2338,6 +2366,60 @@
  "pageReads": {
   "about": "PageRead.accept(text, answer): a page's visible text and a model answer to the fields round 1b reads when a page has no structured price or states a 30-day lowest in words. title is kept when its words are found in the text (FolderCheck.find); price, delivery and list are kept only when the amount stands in the text sign by sign (FolderCheck.has), in cents, -1 when absent; stated30 is kept only when stated30words is a quote found in the text and stated30 stands in the text sign by sign; pieces is kept above 0 and unit as written. dropped names the answer fields refused: title, price, delivery, list, stated30. currency is the answer's currency in capitals, EUR when blank.",
   "cases": [
+   {
+    "name": "a listing that is no longer offered",
+    "text": "Tern NV2 2 TB\nThis listing was deleted",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "",
+     "gone": true
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": -1,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [],
+     "gone": true
+    }
+   },
+   {
+    "name": "where it delivers and that it is out",
+    "text": "Tern NV2 2 TB\n104,90 €\nVersand nach DE, AT\nNicht lieferbar",
+    "answer": {
+     "title": "Tern NV2 2 TB",
+     "price": "104,90 €",
+     "currency": "EUR",
+     "delivers": [
+      "de",
+      "AT",
+      "Europe"
+     ],
+     "stock": "out"
+    },
+    "expect": {
+     "title": "Tern NV2 2 TB",
+     "priceCents": 10490,
+     "currency": "EUR",
+     "deliveryCents": -1,
+     "listCents": -1,
+     "stated30Cents": -1,
+     "stated30Words": "",
+     "pieces": 0,
+     "unit": "",
+     "dropped": [],
+     "delivers": [
+      "DE",
+      "AT"
+     ],
+     "stock": "out"
+    }
+   },
    {
     "name": "a page with every field in its words",
     "text": "Tern NV2 2 TB NVMe SSD\nPrice: 104.90 EUR\nDelivery: 4.90 EUR\nWas 129.00 EUR\nLowest price of the last 30 days: 99.90 EUR\nPack of 6 pairs",
@@ -3309,7 +3391,7 @@
   ]
  },
  "closed": {
-  "about": "Closed.isClosed(host): whether a host belongs to a site whose terms forbid apps reading it in the background: Kleinanzeigen, Amazon, Vinted or Facebook, equal to or under their domains. A link to one is never read by a watch or a name search; a listing the person shares is still read as their own reading.",
+  "about": "Closed.isClosed(host): whether a host belongs to a site whose terms forbid apps reading it in the background: Kleinanzeigen, Amazon, Vinted or Facebook, equal to or under their domains. The daily check never reads one. A page the person asked for, by its link or a product's name, is read as their visit, and again only when they open Your shopping.",
   "cases": [
    {
     "name": "kleinanzeigen",

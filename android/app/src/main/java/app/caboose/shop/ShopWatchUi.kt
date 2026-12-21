@@ -49,13 +49,12 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
     var draft by remember(sheet) { mutableStateOf(sheet.draft) }
     var ticked by remember(sheet) { mutableStateOf(sheet.draft?.picks?.filter { it.ticked && !it.doubt }?.map { it.url }?.toSet() ?: emptySet()) }
     var fault by remember(sheet) { mutableStateOf("") }
+    // What the person can do after a fault: retry a search, give a link, or look at the page themselves.
+    var next by remember(sheet) { mutableStateOf(Next.NONE) }
+    var faultUrl by remember(sheet) { mutableStateOf("") }
     var reading by remember(sheet) { mutableStateOf(false) }
     val canName = remember { ShopTool.searchOn(ctx) }
-    fun faultText(code: String): String = when (code) {
-        ShopWatch.ROBOTS -> "Its site asks apps not to read it. Caboose cannot watch this page."
-        ShopWatch.NOPRICE -> "Caboose cannot read a price on this page yet."
-        else -> "Could not open this page."
-    }
+    fun faultText(code: String): String = WatchFaults.link(code)
     fun addGroupShop() {
         val clean = input.trim()
         if (clean.isEmpty()) return
@@ -68,7 +67,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                 is ShopWatchDraft.ReadResult.Fail -> fault = when (res.fault) {
                     "same" -> "That shop is already watched here."
                     else -> faultText(res.fault)
-                }
+                }.also { next = if (res.fault == "same") Next.NONE else WatchFaults.next(true, res.fault); faultUrl = clean }
             }
         }
     }
@@ -91,12 +90,11 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                     ticked = d0.allPicks.filter { it.ticked && !it.doubt }.map { it.url }.toSet()
                     if (d0.piecesKnown) piecesIn = d0.pieces.toString()
                 }
-                is WatchRead.Fault -> fault = if (!isUrl) when (r.fault) {
-                    "nosearch" -> "Turn on web search to start from a product's name."
-                    "search" -> "The web search does not answer right now."
-                    "noprice" -> "Caboose found no shop with a price for $clean."
-                    else -> "Could not open this page."
-                } else faultText(r.fault)
+                is WatchRead.Fault -> {
+                    fault = if (!isUrl) WatchFaults.name(r.fault, clean) else faultText(r.fault)
+                    next = WatchFaults.next(isUrl, r.fault)
+                    faultUrl = if (isUrl) clean else ""
+                }
             }
         }
     }
@@ -119,6 +117,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                     fault.isNotEmpty() -> {
                         head("Add a watch")
                         Text(fault, style = T.body, color = C.text, modifier = Told)
+                        WatchFaults.hint(next)?.let { Text(it, style = T.small, color = C.text2) }
                         if (draft != null) DraftCardBody(draft!!, ticked, mark) { ticked = it }
                     }
                     reading -> {
@@ -155,15 +154,34 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    groupMode -> if (fault.isNotEmpty()) OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose) else PrimaryButton("Add the shop", Modifier.fillMaxWidth(), enabled = input.isNotBlank() && !reading, onClick = { addGroupShop() })
-                    fault.isNotEmpty() && draft == null -> OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
+                    groupMode -> if (fault.isNotEmpty()) {
+                        if (next == Next.OPEN) ButtonPair {
+                            OutlineButton("Close", onClick = onClose)
+                            PrimaryButton("Open the page", onClick = { app.caboose.browser.Browser.openForUser(ctx, "", faultUrl); next = Next.OPENED })
+                        } else if (next == Next.OPENED) ButtonPair {
+                            OutlineButton("Close", onClick = onClose)
+                            PrimaryButton("Try again", onClick = { addGroupShop() })
+                        } else OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
+                    } else PrimaryButton("Add the shop", Modifier.fillMaxWidth(), enabled = input.isNotBlank() && !reading, onClick = { addGroupShop() })
+                    fault.isNotEmpty() && draft == null -> when (next) {
+                        Next.NONE -> OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
+                        else -> ButtonPair {
+                            OutlineButton("Close", onClick = onClose)
+                            when (next) {
+                                Next.AGAIN -> PrimaryButton("Try again", onClick = { readPage() })
+                                Next.LINK -> PrimaryButton("Add a link", onClick = { fault = ""; next = Next.NONE; input = "" })
+                                Next.OPEN -> PrimaryButton("Open the page", onClick = { app.caboose.browser.Browser.openForUser(ctx, "", faultUrl); next = Next.OPENED })
+                                else -> PrimaryButton("Try again", onClick = { readPage() })
+                            }
+                        }
+                    }
                     reading -> Unit
                     draft != null -> {
                         val d = draft!!
                         val act: () -> Unit = {
                             scope.launch {
                                 val folder = if (sheet.folderId > 0) sheet.folderId else ShopOrders.ensureShopping(ctx)
-                                val picks = if (d.picks.isNotEmpty()) d.picks.map { if (it.doubt) it.copy(ticked = false) else it.copy(ticked = it.url in ticked) } else d.picks
+                                val picks = if (d.picks.isNotEmpty()) d.picks.map { val on = it.url in ticked; it.copy(ticked = on, doubt = it.doubt && !on) } else d.picks
                                 val parsedPieces = piecesIn.trim().toIntOrNull()?.takeIf { it > 0 } ?: if (d.piecesKnown) d.pieces else 1
                                 val finalDraft = d.copy(
                                     markCents = ShopText.cents(mark) ?: d.markCents,
@@ -178,7 +196,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                         }
                         ButtonPair {
                             OutlineButton("Cancel", onClick = onClose)
-                            PrimaryButton("Watch it", onClick = act)
+                            PrimaryButton("Watch it", enabled = d.picks.none { it.doubt } || ticked.isNotEmpty(), onClick = act)
                         }
                     }
                     else -> PrimaryButton(if (canName && !input.trim().let { it.startsWith("http") || it.contains('/') }) "Find it" else "Read the page", Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = { readPage() })
@@ -199,8 +217,9 @@ private fun DraftCardBody(d: WatchDraft, ticked: Set<String>, mark: String, piec
     if (multi) {
         Text(if (d.name.isNotBlank()) d.name else d.title, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
         val visible = picks.filter { !it.doubt }
-        Text("Caboose found ${visible.size} shops with a price for ${d.name.ifBlank { d.title }}. Untick any that is not the same product.", style = T.body, color = C.text)
-        visible.forEach { p ->
+        val doubts = picks.filter { it.doubt }
+        Text(WatchFaults.found(visible.map { it.price }, d.name.ifBlank { d.title }), style = T.body, color = C.text)
+        @Composable fun shop(p: WatchPick) {
             val on = p.url in ticked
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { onTick(if (on) ticked - p.url else ticked + p.url) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
@@ -209,21 +228,14 @@ private fun DraftCardBody(d: WatchDraft, ticked: Set<String>, mark: String, piec
                     Text("$price at ${p.host}" + if (p.price.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text)
                     if (p.price.deliveryCents == 0L) Text("Free delivery", style = T.small, color = C.text2)
                     else if (p.price.deliveryCents > 0L) Text("Delivery: ${ShopText.money(p.price.deliveryCents, p.price.currency)}", style = T.small, color = C.text2)
+                    if (p.price.availability == "OutOfStock") Text("Out of stock today", style = T.small, color = C.text2)
                 }
             }
         }
-        val doubts = picks.filter { it.doubt }
+        visible.forEach { shop(it) }
         if (doubts.isNotEmpty()) {
             Section("Not sure about")
-            doubts.forEach { p ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Checkbox(false, null, enabled = false, colors = CheckboxDefaults.colors(uncheckedColor = C.edge))
-                    Column(Modifier.weight(1f)) {
-                        val price = ShopText.money(p.price.cents, p.price.currency)
-                        Text("$price at ${p.host}" + if (p.price.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text2)
-                    }
-                }
-            }
+            doubts.forEach { shop(it) }
         }
         if (d.orderId > 0 && !d.piecesKnown) {
             Text("Pieces in one pack", style = T.small, color = C.text2)
@@ -244,7 +256,7 @@ private fun DraftCardBody(d: WatchDraft, ticked: Set<String>, mark: String, piec
             Field(piecesIn, "", label = "Pieces in one pack") { onPieces(it.filter(Char::isDigit)) }
         }
         Text(if (d.markCents >= 0) "Tell me when: it costs ${ShopText.money(d.markCents)} or less with delivery" else "Tell me when: it is the lowest Caboose has seen", style = T.body, color = C.text)
-        Text("Where Caboose looks: this page, once a day", style = T.body, color = C.text)
+        Text(if (d.allPicks.any { it.source == ShopPrice.BROWSER }) WatchFaults.BROWSER_WHERE else "Where Caboose looks: this page, once a day", style = T.body, color = C.text)
         Text("Until: you stop it", style = T.body, color = C.text)
     }
 }
@@ -305,10 +317,11 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
     val menu = remember { mutableStateOf(false) }
     val last = latest[best.id]
     val faultLine = when (best.fault) {
-        ShopWatch.ROBOTS -> "Its site asks not to read it. Not checked."
+        ShopWatch.ROBOTS -> "Its site asks apps not to check it by themselves. Caboose looks when you open Your shopping."
         ShopWatch.NOPRICE -> "Could not find the price on this page since ${ShopText.day(ShopText.dateMs(best.faultSince))}"
         ShopWatch.ANSWERED -> "The shop's page did not answer since ${ShopText.day(ShopText.dateMs(best.faultSince))}"
         ShopWatch.SERVER -> "Waiting for your server to read this page" + if (best.faultSince > 0) " since ${ShopText.day(ShopText.dateMs(best.faultSince))}" else ""
+        ShopWatch.GONE -> "No longer listed since ${ShopText.day(ShopText.dateMs(best.faultSince))}"
         else -> ""
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -319,7 +332,7 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
                 val now = last?.let { ShopText.money(ShopCheck.total(it.cents, it.deliveryCents), it.currency) + (if (multi) " at $hostLabel now, ${ws.size} shops" else " now") + if (best.markCents >= 0) ". You said ${ShopText.money(best.markCents)}" else "" }
                 if (now != null) Text(now, style = T.body, color = C.text)
                 if (faultLine.isNotEmpty()) Text(faultLine, style = T.small, color = if (best.fault == ShopWatch.SERVER) C.text2 else C.amberText)
-                else if (best.checkedAt > 0) Text("Checked ${ShopText.clock(best.checkedAt)}", style = T.small, color = C.text2)
+                else if (best.checkedAt > 0) Text(if (last?.source == ShopPrice.BROWSER) WatchFaults.browserChecked(ShopText.clock(best.checkedAt)) else "Checked ${ShopText.clock(best.checkedAt)}", style = T.small, color = C.text2)
             }
             MoreMenu(listOf(MsgAction("Stop watching") { menu.value = false; onStop() }), C.text2, "More for ${best.title}", menu)
         }
@@ -336,5 +349,48 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
                 }
             }
         }
+    }
+}
+
+/** OPENED: the person opened the page in Caboose's browser, maybe to pass a check there; the same session reads it again. */
+internal enum class Next { NONE, AGAIN, LINK, OPEN, OPENED }
+
+/** The words of Add a watch when it ends without a draft, and of a watch read in the browser. Both phones say the same. */
+internal object WatchFaults {
+    const val BROWSER_WHERE = "Where Caboose looks: this page, in its browser, when you open Your shopping, once a day at most"
+    fun browserChecked(clock: String) = "Checked $clock in Caboose's browser. It looks again when you open Your shopping, once a day at most."
+
+    /** The line over the shops found by name, with the range of their prices. Doubts stand below, for the person to tick. */
+    fun found(prices: List<PriceRead.Price>, name: String): String {
+        if (prices.isEmpty()) return "Caboose found prices, but is not sure they are for $name. Tick the ones to watch."
+        val low = prices.minBy { it.cents }; val high = prices.maxBy { it.cents }
+        val range = if (low.cents < high.cents) ", from ${ShopText.money(low.cents, low.currency)} to ${ShopText.money(high.cents, high.currency)}" else ""
+        return "Caboose found ${if (prices.size == 1) "1 shop" else "${prices.size} shops"} with a price for $name$range. Untick any that is not the same product."
+    }
+
+    fun name(fault: String, name: String): String = when (fault) {
+        "nosearch" -> "Turn on web search to start from a product's name."
+        "search" -> "The web search does not answer right now. Nothing was read."
+        "noprice" -> "Caboose found no shop with a price for $name."
+        else -> "Could not open this page."
+    }
+
+    fun link(fault: String): String = when (fault) {
+        ShopWatch.GONE -> "This page says it is no longer listed."
+        ShopWatch.NOPRICE -> "Caboose cannot read a price on this page, also not in its browser."
+        else -> "Caboose could not read this page, also not in its browser."
+    }
+
+    fun next(isUrl: Boolean, fault: String): Next = when {
+        isUrl -> if (fault == ShopWatch.GONE) Next.NONE else Next.OPEN
+        fault == "search" -> Next.AGAIN
+        fault == "noprice" -> Next.LINK
+        else -> Next.NONE
+    }
+
+    fun hint(next: Next): String? = when (next) {
+        Next.LINK -> "Paste the link of the product page at a shop, and Caboose watches that page."
+        Next.OPEN -> "If the page asks you to show you are a person, open it in Caboose's browser and do that once. Then try again."
+        else -> null
     }
 }

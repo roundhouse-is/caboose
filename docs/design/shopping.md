@@ -65,9 +65,9 @@ Nothing shopping-specific is built: no watch, no price record, no listing check.
 |---|---|---|---|
 | **eBay Browse API** | Search listings, EBAY_DE supported. Every call needs an application token from a client ID and **secret**. Keys "must not be shared or exposed publicly" and may not be shared with users. Buy APIs are "Limited Release", production access through the eBay Partner Network, not guaranteed. 5,000 calls a day per method | A secret cannot ship inside an app. The only lane is the person's own eBay developer keys, entered like a key for Kagi. That is a technical step few people take. **Unknown** whether a personal key gets production access to Browse | [1][2][3][4] |
 | eBay licence on data | Listings shown at most 6 hours older than eBay; data no longer public deleted; no use of eBay content "to suggest or model prices" | No eBay price history is kept. An eBay listing shows its price now and leaves | [3] |
-| **Kleinanzeigen** | Terms in force since 17 February 2024 forbid crawlers, spiders, scrapers and other automated tools without written consent, and getting around measures that limit access; a breach can mean a warning or a temporary or lasting block. robots.txt blocks its RSS feeds and saved-search pages for all agents. No public API | Caboose does not read Kleinanzeigen by code in the background. It opens the app or site with the search ready, reads a listing the person shares as the person's own reading, and matches the saved-search mails the person already gets. A search in the person's own session in Caboose's browser is under evaluation, see [Closed marketplaces](#closed-marketplaces-through-the-browser-lane) | [5][6] |
+| **Kleinanzeigen** | Terms in force since 17 February 2024 forbid crawlers, spiders, scrapers and other automated tools without written consent, and getting around measures that limit access; a breach can mean a warning or a temporary or lasting block. robots.txt blocks its RSS feeds and saved-search pages for all agents. No public API | Caboose does not read Kleinanzeigen by code in the background. It opens the app or site with the search ready, reads a listing the person shares, or one a search by name finds, as the person's own reading, and matches the saved-search mails the person already gets. A search in the person's own session in Caboose's browser is under evaluation, see [Closed marketplaces](#closed-marketplaces-through-the-browser-lane) | [5][6] |
 | Kleinanzeigen saved searches | Push and mail alerts exist in its app; people report them late. Only secondary sources | The person sets one in Kleinanzeigen; its mails come in through mail | [7] |
-| **Amazon** | The Product Advertising API was deprecated; its successor needs an Associates account with 10 sales in 30 days. The Amazon.de policy for mobile apps says an app "must not have price tracking and/or price alerting functionality". Its conditions of use forbid robots and data gathering tools and, since May 2025, ask agents to identify themselves; Amazon sued an AI browser for shopping in customers' own sessions | No Amazon interface. No Amazon page read by code. Price history for Amazon comes from the person's own camelcamelcamel alert mails, or opens on that site. Last in line for the browser lane evaluation | [8][9][10][38][39] |
+| **Amazon** | The Product Advertising API was deprecated; its successor needs an Associates account with 10 sales in 30 days. The Amazon.de policy for mobile apps says an app "must not have price tracking and/or price alerting functionality". Its conditions of use forbid robots and data gathering tools and, since May 2025, ask agents to identify themselves; Amazon sued an AI browser for shopping in customers' own sessions | No Amazon interface. No Amazon page read in the background. One the person asked for is read as their visit; whether a watch on it is worth the risk of the mobile app policy above is open. Price history for Amazon comes from the person's own camelcamelcamel alert mails, or opens on that site. Last in line for the browser lane evaluation | [8][9][10][38][39] |
 | **Vinted** | Terms in force since 5 October 2026 forbid external software tools, naming bots, scrapers, crawlers and spiders, unless Vinted allowed them, and data mining and screen scraping; remedies include a temporary or lasting block | As Kleinanzeigen: opened with the search ready, a shared listing checked. Second in line for the evaluation | [35] |
 | **Facebook Marketplace** | Meta's terms, in force since 1 January 2025, forbid access to or collection of data by automated means without prior permission. Needs a Facebook account | Opened with the search ready. Not evaluated until the others are | [36] |
 | **A shop's own product page** | No general rule. Many shops state the price on the page, and must state the lowest price of the last 30 days beside a reduction [16]. robots.txt is a request, not an access control | The universal source. Read once a day, robots rules kept, conditional requests, the person's link only | [15] |
@@ -101,7 +101,7 @@ A deal feed is read once an hour with the person's own words. Caboose reads the 
 
 | Rule | Detail | Source |
 |---|---|---|
-| robots.txt | Read for every site a watch uses, cached at most a day. A 4xx means allowed, a 5xx or no answer means not now. A page it forbids is not read, and the watch says so | [15] |
+| robots.txt | Read for every site a watch uses, cached at most a day. A 4xx means allowed, a 5xx or no answer means not now. It binds the daily check in the background: a page it forbids is not read there, and the watch says so. A page the person asked for is their visit, see [Pages the person asked for](#pages-the-person-asked-for) | [15] |
 | How often | A shop page once a day at a random minute in the morning, and when the person opens the watch after more than 12 hours. A deal feed once an hour. An eBay search once a day per watch | |
 | Unchanged pages | A conditional request with the ETag or the last date; an unchanged page is not sent to the server | [23] |
 | What is read | The shop's structured price where the page has one (schema.org `Offer`), by code; the model only when there is none, and only on a changed page | |
@@ -545,6 +545,25 @@ Nothing of Food and rides comes to Your turn or as a notice. The folder card cou
 ### Subscriptions, a follow-up
 
 Your bills already has **Subscriptions and contracts** ([Your bills](bills-folder.md)), and both phones already keep a mail the model calls `subscription` out of Your shopping. What is left is to hand such a mail found in a shopping mailbox to Your bills as a paper of its subscription, once Your bills exists and with the consent each mailbox already has. It touches the bills mail reading on both phones, so it is its own change.
+
+## Pages the person asked for
+
+Decided by the owner on 21 December 2026, after a search for a common product found no shop and a pasted listing was refused: a personal assistant that fetches a page at the person's word is not a crawler. It changes the rules above for a link the person gives and for a product's name they type. The background keeps its rules.
+
+| Step | Rule |
+|---|---|
+| Search by name | Two searches side by side, the name and the name with a shopping word in the person's language, in their country. One page of each of at most 10 shops, read side by side |
+| Which shops stay | The price is in the currency of the person's country, the shop does not say it delivers only elsewhere, and the decision model says the page fits the words. When the model gives no answer, the shop stands under **Not sure about**, for the person to tick |
+| Reading a page | A plain read first. Turned away, or drawn by scripts: Caboose's browser draws it, with its cookies and sign-ins. Structured data first, then the model on the visible text |
+| A check for people | Never solved or got around. **Open the page** shows it in Caboose's browser, the person passes it there, and **Try again** reads with the same session |
+| Later checks of such a page | In the browser only, when the person opens Your shopping, at most once a day. The watch says so. The background never draws a page, nor reads a site whose terms forbid it |
+| No longer listed | The page is gone, or says the item is sold for good or deleted: the watch says "No longer listed since" and the day |
+
+| How Add a watch ends without a draft | Main button |
+|---|---|
+| "The web search does not answer right now. Nothing was read." | **Try again** |
+| "Caboose found no shop with a price for ..." | **Add a link** |
+| "Caboose could not read this page, also not in its browser." | **Open the page**, then **Try again** |
 
 ## Closed marketplaces through the browser lane
 

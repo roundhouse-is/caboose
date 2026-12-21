@@ -78,6 +78,8 @@ data class ShopWatch(
         const val NOPRICE = "noprice"
         const val ANSWERED = "answered"
         const val SERVER = "server"
+        /** The page says the item or listing is no longer offered. */
+        const val GONE = "gone"
     }
 }
 
@@ -95,7 +97,9 @@ data class ShopPrice(
     @ColumnInfo(defaultValue = "-1") val stated30Cents: Long = -1,
     @ColumnInfo(defaultValue = "") val ref: String = "",
 ) {
-    companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person"; const val MODEL = "model"; const val MAIL = "mail" }
+    companion object { const val PAGE = "page"; const val SAME = "same"; const val PERSON = "person"; const val MODEL = "model"; const val MAIL = "mail"
+        /** Read in Caboose's browser, as the person's own visit, because the plain read was refused. */
+        const val BROWSER = "browser" }
 }
 
 @Serializable @Entity(tableName = "shop_deals", indices = [Index("watchId")],

@@ -103,3 +103,4 @@ Entries from December 2026.
 - [MCP 2026-07-28 on both phones](21-mcp-2026-07-28.md)
 - [Set up from a link](21-set-up-from-link.md)
 - [Food and rides](21-food-and-rides.md)
+- [Add a watch finds shops](21-watch-finds-shops.md)

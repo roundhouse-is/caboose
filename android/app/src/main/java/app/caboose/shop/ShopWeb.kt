@@ -12,7 +12,13 @@ import java.util.concurrent.TimeUnit
 
 /** The price of a shop page, read by code from structured data. */
 object PriceRead {
-    data class Price(val cents: Long, val currency: String, val deliveryCents: Long, val listCents: Long, val title: String = "")
+    /** [gone]: the offer says the item is sold out for good, sold or no longer listed. */
+    /**
+     * [shipsTo]: the countries the shop says it delivers this to, as ISO codes, empty when it does not say. [availability]: the
+     * schema.org state, like InStock or OutOfStock, empty when not stated. One offer of one shop; a watch keeps a list of them.
+     */
+    data class Price(val cents: Long, val currency: String, val deliveryCents: Long, val listCents: Long, val title: String = "", val gone: Boolean = false,
+        val shipsTo: List<String> = emptyList(), val availability: String = "")
 
     private val script = Regex("(?is)<script\\b[^>]*\\btype\\s*=\\s*[\"']application/ld\\+json[\"'][^>]*>(.*?)</script\\s*>")
     private val tag = Regex("(?is)<[^>]+>")
@@ -25,10 +31,12 @@ object PriceRead {
             collect(el, products)
         }
         if (products.isNotEmpty()) {
-            val chosen = if (products.size == 1) products[0] else products.firstOrNull { p ->
-                val url = p.s("url"); val id = p.s("@id")
-                url == pageUrl || id == pageUrl
-            } ?: return null
+            // A page may describe the product several times, some without offers, and list others beside it. The page's own product
+            // with an offer comes first, else the only product with an offer.
+            val offered = products.filter { it["offers"] != null && it["offers"] !is JsonNull }
+            val chosen = offered.firstOrNull { p -> p.s("url") == pageUrl || p.s("@id") == pageUrl }
+                ?: offered.singleOrNull()
+                ?: return if (offered.isEmpty()) microdata(html) else null
             return fromProduct(chosen)
         }
         return microdata(html)
@@ -69,7 +77,8 @@ object PriceRead {
         val delivery = deliveryOf(offer) ?: -1L
         val list = listOfSpec(offer)
         val title = p.s("name")
-        return Price(cents, currency, delivery, list, title)
+        val availability = offer.s("availability").substringAfterLast('/')
+        return Price(cents, currency, delivery, list, title, gone = availability in GONE, shipsTo = shipsTo(offer), availability = availability)
     }
 
     private fun deliveryOf(offer: JsonObject): Long? {
@@ -86,6 +95,17 @@ object PriceRead {
         return null
     }
 
+    private fun shipsTo(offer: JsonObject): List<String> {
+        fun all(e: JsonElement?): List<JsonObject> = when (e) { is JsonArray -> e.filterIsInstance<JsonObject>(); is JsonObject -> listOf(e); else -> emptyList() }
+        fun codes(e: JsonElement?): List<String> = when (e) {
+            is JsonPrimitive -> listOfNotNull(e.contentOrNull?.trim()?.takeIf { it.length == 2 }?.uppercase())
+            is JsonArray -> e.flatMap { codes(it) }
+            is JsonObject -> codes(e["addressCountry"])
+            else -> emptyList()
+        }
+        return all(offer["shippingDetails"]).flatMap { d -> all(d["shippingDestination"]).flatMap { codes(it["addressCountry"]) } }.distinct()
+    }
+
     private fun listOfSpec(offer: JsonObject): Long {
         val spec = offer["priceSpecification"] ?: return -1L
         val list = when (spec) { is JsonArray -> spec.filterIsInstance<JsonObject>(); is JsonObject -> listOf(spec); else -> emptyList() }
@@ -97,6 +117,8 @@ object PriceRead {
         }
         return -1L
     }
+
+    private val GONE = setOf("SoldOut", "Discontinued")
 
     private val metaTag = Regex("(?is)<(?:meta|span|div|data)\\b[^>]*>")
     private val attr = Regex("(?is)([\\w-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))")
@@ -184,6 +206,29 @@ object ShopFetch {
 
 /** One polite check of one watched page: robots, conditional request, structured price, and a model read only where the page needs one. */
 object ShopCheck {
+    /** Faults of the plain check that the browser may get past, when the person has Your shopping open. */
+    val BROWSER_FAULTS = setOf(ShopWatch.ROBOTS, ShopWatch.ANSWERED, ShopWatch.NOPRICE)
+
+    /** One check of a watch in Caboose's browser, as the person's visit when they open Your shopping. */
+    suspend fun rendered(store: ShopStore, watch: ShopWatch, now: Long, ask: suspend (String) -> PageRead.Result?, browser: suspend (String) -> String?): ShopWatch {
+        fun fault(code: String) = watch.copy(checkedAt = now, fault = code, faultSince = if (watch.fault == code && watch.faultSince > 0) watch.faultSince else now)
+        val html = runCatching { browser(watch.url) }.getOrNull()
+        val got = html?.let { ShopWatchDraft.rendered(watch.url, watch.host, it, ask) }
+        val updated = when {
+            html == null -> fault(ShopWatch.ANSWERED)
+            got is ShopWatchDraft.ReadResult.Ok -> {
+                val p = got.page.price
+                store.addPrice(ShopPrice(watchId = watch.id, at = now, cents = p.cents, deliveryCents = p.deliveryCents, listCents = p.listCents, currency = p.currency, source = ShopPrice.BROWSER, stated30Cents = got.page.stated30Cents))
+                store.markDealsGone(watch.id, total(p.cents, p.deliveryCents))
+                watch.copy(checkedAt = now, fault = "", faultSince = 0, currency = p.currency.ifBlank { watch.currency })
+            }
+            got is ShopWatchDraft.ReadResult.Fail -> fault(got.fault)
+            else -> fault(ShopWatch.NOPRICE)
+        }
+        store.updateWatch(updated)
+        return updated
+    }
+
     suspend fun check(store: ShopStore, watch: ShopWatch, now: Long, pageRead: (suspend (String) -> PageRead.Result?)? = null): ShopWatch {
         val (robots, path) = ShopFetch.robotsFor(watch.url, store, now)
         if (app.caboose.net.Robots.allows(robots.body, robots.status, path) != "allowed") {
@@ -203,8 +248,10 @@ object ShopCheck {
             store.updateWatch(updated)
             return updated
         }
+        if (res.status == 404 || res.status == 410) return gone(store, watch, now)
         if (res.status in 200..299) {
             val price = PriceRead.of(res.body, res.url.ifBlank { watch.url })
+            if (price?.gone == true) return gone(store, watch, now)
             if (price != null) {
                 var stated30 = -1L
                 if (price.listCents >= 0) {
@@ -220,6 +267,7 @@ object ShopCheck {
             }
             val result = readModel(res.body, pageRead)
             if (result == null) return serverFault(store, watch, now)
+            if (result.gone) return gone(store, watch, now)
             if (result.cents < 0) {
                 val updated = watch.copy(checkedAt = now, fault = ShopWatch.NOPRICE, faultSince = if (watch.fault == ShopWatch.NOPRICE && watch.faultSince > 0) watch.faultSince else now)
                 store.updateWatch(updated)
@@ -241,6 +289,12 @@ object ShopCheck {
     private suspend fun readModel(html: String, pageRead: (suspend (String) -> PageRead.Result?)?): PageRead.Result? {
         if (pageRead == null) return null
         return pageRead(PageRead.visible(html))
+    }
+
+    private suspend fun gone(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {
+        val updated = watch.copy(checkedAt = now, fault = ShopWatch.GONE, faultSince = if (watch.fault == ShopWatch.GONE && watch.faultSince > 0) watch.faultSince else now)
+        store.updateWatch(updated)
+        return updated
     }
 
     private suspend fun serverFault(store: ShopStore, watch: ShopWatch, now: Long): ShopWatch {

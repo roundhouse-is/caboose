@@ -2,6 +2,9 @@ package app.caboose.shop
 
 import app.caboose.agent.Builtins
 import app.caboose.net.Scored
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** Links shared to Caboose, and product name searches for watches. */
 object ShopLinks {
@@ -17,8 +20,8 @@ object ShopLinks {
 }
 
 object ShopNameSearch {
-    const val MAX_RESULTS = 8
-    const val MAX_PAGES = 5
+    const val MAX_RESULTS = 16
+    const val MAX_PAGES = 10
     const val MATCH = 0.6
     const val DOUBT = 0.25
 
@@ -27,50 +30,98 @@ object ShopNameSearch {
         val etag: String = "", val modified: String = "", val ticked: Boolean = true, val doubt: Boolean = false,
         val source: String = ShopPrice.PAGE, val stated30Cents: Long = -1, val pieces: Int = 0, val unit: String = "",
     )
-    data class Draft(val name: String, val picks: List<Pick>, val doubts: List<Pick>) {
+    /** The person's country and its currency. A shop must price in that currency and, where it says where it delivers, deliver there. */
+    data class Home(val country: String = "", val currency: String = "") {
+        fun fits(p: PriceRead.Price): Boolean =
+            (currency.isEmpty() || p.currency.isBlank() || p.currency.equals(currency, true)) &&
+                (country.isEmpty() || p.shipsTo.isEmpty() || p.shipsTo.any { it.equals(country, true) })
+        companion object {
+            fun of(country: String): Home = Home(country.uppercase(), runCatching { java.util.Currency.getInstance(java.util.Locale("", country)).currencyCode }.getOrNull().orEmpty())
+        }
+    }
+
+    data class Draft(val name: String, val picks: List<Pick>, val doubts: List<Pick>, val read: Int = 0) {
         val all: List<Pick> get() = picks + doubts
+    }
+
+    /** How a search by name ended: a draft, nothing with a price, or no web search answered. */
+    sealed interface Outcome {
+        data class Found(val draft: Draft) : Outcome
+        data class Nothing(val read: Int) : Outcome
+        data object Refused : Outcome
     }
 
     /** Normalized names are equal after case and spaces. */
     fun sameName(a: String, b: String): Boolean = norm(a) == norm(b) && norm(a).isNotEmpty()
     private fun norm(s: String) = s.trim().lowercase().replace(Regex("\\s+"), " ")
 
+    /** The verb a person adds to search for a shop, in their language. It makes the engine show shops before reviews and forums. */
+    fun shopQuery(name: String, language: String): String {
+        val verb = when (language.lowercase().substringBefore('-').substringBefore('_')) {
+            "de" -> "kaufen"; "fr" -> "acheter"; "es" -> "comprar"; "it" -> "comprare"; "nl" -> "kopen"; "pl" -> "kup"; "pt" -> "comprar"
+            "sv" -> "köpa"; "da" -> "køb"; "nb", "no" -> "kjøp"; "fi" -> "osta"; "cs" -> "koupit"
+            else -> "buy"
+        }
+        return "${name.trim()} $verb"
+    }
+
     /**
-     * Reads at most [MAX_PAGES] of the first [MAX_RESULTS] links whose host is not on the closed list, at most one shop per host,
-     * then judges each page against the product name with the decision model's score, or equal names when none answered.
+     * The known order of a search by name, so the model makes one call: the name as the person wrote it and the name with a shopping
+     * word, side by side, then one page per shop from both lists, read side by side. The person asked for it, so a shop's page is read
+     * as their visit. Wikipedia alone is not a web search: its pages have no shop, so that ends as [Outcome.Refused].
+     */
+    suspend fun find(
+        name: String,
+        language: String,
+        home: Home,
+        search: suspend (String) -> List<Builtins.Hit>,
+        read: suspend (String) -> ShopWatchDraft.ReadResult,
+        score: suspend (String) -> Double?,
+    ): Outcome = coroutineScope {
+        val lists = listOf(name.trim(), shopQuery(name, language)).map { q ->
+            async { try { search(q) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } }
+        }.awaitAll()
+        // The engine answered when one list came from it, even an empty one; Wikipedia's alone does not count.
+        val answered = lists.any { it != null && it.none { h -> h.wikipediaOnly } }
+        val hits = lists.filterNotNull().flatten().filter { !it.wikipediaOnly }
+        if (hits.isEmpty()) return@coroutineScope if (answered) Outcome.Nothing(0) else Outcome.Refused
+        val d = run(name, hits, read, score, home)
+        if (d.all.isEmpty()) Outcome.Nothing(d.read) else Outcome.Found(d)
+    }
+
+    /**
+     * Reads one page for each of at most [MAX_PAGES] shops among the first [MAX_RESULTS] links, side by side, then judges each against
+     * the product name with the decision model's score. A shop that does not price in the person's currency, or says it does not
+     * deliver to their country, is left out. When the model gave no score, a page with a price is kept as a doubt for the person to
+     * tick, unless its name is the same.
      */
     suspend fun run(
         name: String,
         hits: List<Builtins.Hit>,
         read: suspend (String) -> ShopWatchDraft.ReadResult,
         score: suspend (String) -> Double?,
-    ): Draft {
+        home: Home = Home(),
+    ): Draft = coroutineScope {
         val links = hits.map { it.url.trim() }.filter { it.startsWith("http://") || it.startsWith("https://") }
-            .filter { !Closed.urlClosed(it) }
             .distinctBy { it.substringBefore('#') }
             .take(MAX_RESULTS)
-        val picks = ArrayList<Pick>(); val seenHosts = HashSet<String>(); var attempted = 0
-        for (url in links) {
-            if (attempted >= MAX_PAGES) break
-            attempted++
-            val got = read(url)
-            if (got !is ShopWatchDraft.ReadResult.Ok) continue
-            val page = got.page
-            if (page.host in seenHosts || Closed.isClosed(page.host)) continue
-            seenHosts += page.host
-            val pct = score(page.title.ifBlank { name })
-            val ticked = if (pct == null) sameName(name, page.title) else pct >= MATCH
-            val doubt = if (pct == null) false else pct in DOUBT..<MATCH
-            if (!ticked && !doubt) continue
-            picks += Pick(page.host, page.url, page.title.ifBlank { name }, page.price, page.etag, page.modified, ticked, doubt, page.source, page.stated30Cents, page.pieces, page.unit)
+            .distinctBy { ShopWatchDraft.hostOf(it) }
+            .take(MAX_PAGES)
+        val pages = links.map { url -> async { (read(url) as? ShopWatchDraft.ReadResult.Ok)?.page } }.awaitAll().filterNotNull()
+        val fit = pages.distinctBy { it.host }.filter { !it.price.gone && home.fits(it.price) }
+        val scores = fit.map { p -> async { score(p.title.ifBlank { name }) } }.awaitAll()
+        val picks = fit.zip(scores).mapNotNull { (page, pct) ->
+            val (ticked, doubt) = state(pct, page.title, name)
+            if (!ticked && !doubt) null
+            else Pick(page.host, page.url, page.title.ifBlank { name }, page.price, page.etag, page.modified, ticked, doubt, page.source, page.stated30Cents, page.pieces, page.unit)
         }
         val order = picks.sortedWith(compareBy<Pick>({ if (it.doubt) 1 else 0 }, { it.price.cents + if (it.price.deliveryCents >= 0) it.price.deliveryCents else 0 }))
-        return Draft(name, order.filter { !it.doubt }, order.filter { it.doubt })
+        Draft(name, order.filter { !it.doubt }, order.filter { it.doubt }, pages.size)
     }
 
-    /** Thresholds of the decision model's chance that a page is the product the person named. */
+    /** Thresholds of the decision model's chance that a page is the product the person named. No score: the person decides. */
     fun state(score: Double?, title: String, name: String): Pair<Boolean, Boolean> = when {
-        score == null -> sameName(name, title) to false
+        score == null -> if (sameName(name, title)) true to false else false to true
         score >= MATCH -> true to false
         score >= DOUBT -> false to true
         else -> false to false

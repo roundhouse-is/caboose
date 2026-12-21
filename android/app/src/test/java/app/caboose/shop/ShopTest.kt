@@ -467,7 +467,32 @@ class ShopTest {
                 assertEquals("$name currency", e.s("currency"), got.currency)
                 assertEquals("$name delivery", e.getValue("deliveryCents").jsonPrimitive.long, got.deliveryCents)
                 assertEquals("$name list", e.getValue("listCents").jsonPrimitive.long, got.listCents)
+                assertEquals("$name gone", e.b("gone"), got.gone)
+                if ("shipsTo" in e) assertEquals("$name ships to", e.strs("shipsTo"), got.shipsTo)
+                if ("availability" in e) assertEquals("$name availability", e.s("availability"), got.availability)
             }
+        }
+    }
+
+    @Test fun aNameFindsShopsForThePersonsCountry() = kotlinx.coroutines.runBlocking {
+        val finds = Json.parseToJsonElement(javaClass.getResource("/shop-finds.json")!!.readText()).jsonObject
+        for (q in finds.arr("queries").map { it.jsonObject }) assertEquals(q.s("expect"), ShopNameSearch.shopQuery(q.s("name"), q.s("language")))
+        for (c in finds.arr("cases").map { it.jsonObject }) {
+            val name = c.s("name")
+            val pages = c.getValue("pages").jsonObject
+            val scores = c.getValue("scores").jsonObject
+            val got = ShopNameSearch.find(c.s("product"), c.s("language"), ShopNameSearch.Home.of(c.s("country")),
+                search = { q ->
+                    val l = c.getValue("lists").jsonObject.obj(q) ?: throw app.caboose.agent.SearchRefused()
+                    l.strs("links").map { app.caboose.agent.Builtins.Hit("", it, "", wikipediaOnly = l.b("wikipedia")) }
+                },
+                read = { u -> pages.text(u)?.let { ShopWatchDraft.rendered(u, ShopWatchDraft.hostOf(u), it) { null } } ?: ShopWatchDraft.ReadResult.Fail("noanswer") },
+                score = { t -> scores[t]?.jsonPrimitive?.double })
+            val e = c.getValue("expect").jsonObject
+            assertEquals(name, e.s("kind"), when (got) { is ShopNameSearch.Outcome.Found -> "found"; is ShopNameSearch.Outcome.Nothing -> "nothing"; ShopNameSearch.Outcome.Refused -> "refused" })
+            val draft = (got as? ShopNameSearch.Outcome.Found)?.draft
+            assertEquals("$name picks", e.strs("picks"), draft?.picks.orEmpty().map { it.host })
+            assertEquals("$name doubts", e.strs("doubts"), draft?.doubts.orEmpty().map { it.host })
         }
     }
 
@@ -529,6 +554,9 @@ class ShopTest {
             assertEquals("$name pieces", e.getValue("pieces").jsonPrimitive.int, got.pieces)
             assertEquals("$name unit", e.s("unit"), got.unit)
             assertEquals("$name dropped", e.strs("dropped").toSet(), got.dropped.toSet())
+            assertEquals("$name gone", e.b("gone"), got.gone)
+            assertEquals("$name delivers", e.strs("delivers"), got.delivers)
+            assertEquals("$name stock", e.s("stock"), got.stock)
         }
     }
 

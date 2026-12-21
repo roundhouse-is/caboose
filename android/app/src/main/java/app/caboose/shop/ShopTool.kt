@@ -128,23 +128,37 @@ object ShopTool {
         return searchReady(k, login.url, login.key.isNotEmpty())
     }
 
+    /** Also in ShopDesk1b.swift. The person may write a full product name or only what they want, like a type, a size and an amount. */
+    const val MATCH_QUESTION = "Is the page title a product that the person's words describe? The words may be a full product name, or only a kind of product with its size, amount or other details; " +
+        "then a product of any brand that fits all of them counts. When the words name a brand or a model, only that one counts. Sizes and amounts written another way, like 96 GB for 2x48GB, still count. Answer yes or no."
+
     private suspend fun scoreName(ctx: Context, product: String, title: String): Double? {
         val settings = Prefs.get(ctx).value
         val decide = Decide.of(settings)
         val state = buildJsonObject { put("product", product.take(200)); put("title", title.take(200)) }
-        val got = decide.score("Is the page title the same product as the product the person named? Two names that differ only in brand punctuation, storage size written another way, or a short model suffix still count as the same product. Answer yes or no.", state, 3_000, "interactive")
+        val got = decide.score(MATCH_QUESTION, state, 3_000, "interactive")
         return (got as? Scored.Of)?.p()
     }
 
+    /** One slow shop must not hold up the others: what is not read by then is left out. */
+    private const val READ_MS = 45_000L
+
+    /** Faults: nosearch (no web search set up), search (no web search answered), noprice (searched, no shop with a price matched). */
     suspend fun nameDraft(ctx: Context, name: String, markCents: Long, progress: suspend (String) -> Unit = {}): WatchRead {
         if (name.isBlank()) return WatchRead.Fault("noanswer")
         if (!searchOn(ctx)) return WatchRead.Fault("nosearch")
         progress("Searching the web")
         val settings = Prefs.get(ctx).value
-        val hits = runCatching { Searching.of(settings).hits(name) }.getOrElse { return WatchRead.Fault("search") }
-        progress("Reading the shops")
-        val draft = ShopNameSearch.run(name, hits, read = { ShopWatchDraft.fetchPage(ctx, it) }, score = { scoreName(ctx, name, it) })
-        if (draft.all.isEmpty()) return WatchRead.Fault("noprice")
+        val searching = Searching.of(settings)
+        val language = app.caboose.agent.WebSearch.wikiLanguage(settings.language)
+        val home = ShopNameSearch.Home.of(app.caboose.agent.SearchWhere.phone(settings.language).country)
+        val got = ShopNameSearch.find(name, language, home, search = { searching.hits(it) },
+            read = { progress("Reading the shops"); kotlinx.coroutines.withTimeoutOrNull(READ_MS) { ShopWatchDraft.fetchPage(ctx, it, search = true) } ?: ShopWatchDraft.ReadResult.Fail("noanswer") }, score = { scoreName(ctx, name, it) })
+        val draft = when (got) {
+            ShopNameSearch.Outcome.Refused -> return WatchRead.Fault("search")
+            is ShopNameSearch.Outcome.Nothing -> return WatchRead.Fault("noprice")
+            is ShopNameSearch.Outcome.Found -> got.draft
+        }
         val picks = draft.all.map { WatchPick(it.host, it.url, it.title, it.price, it.etag, it.modified, it.ticked, it.doubt, it.source, it.stated30Cents) }
         val first = draft.all.first()
         return WatchRead.Draft(WatchDraft(first.url, first.host, name, first.price, markCents, first.etag, first.modified,
@@ -224,9 +238,9 @@ object ShopTool {
         env.progress("Reading the page")
         val got = ShopWatchDraft.fetchPage(env.ctx, link)
         if (got is ShopWatchDraft.ReadResult.Fail) return when (got.fault) {
-            ShopWatch.ROBOTS -> "Its site asks apps not to read it."
-            ShopWatch.NOPRICE -> "Caboose cannot read a price on this page yet."
-            else -> "Could not open this page."
+            ShopWatch.GONE -> "The page says this is no longer listed. Tell the user; no watch was drafted."
+            ShopWatch.NOPRICE -> "Caboose cannot read a price on this page, also not in its browser. The user can open the page and look."
+            else -> "Caboose could not read this page, also not in its browser. The user can open the page and look."
         }
         val page = (got as ShopWatchDraft.ReadResult.Ok).page
         val note = ShopDraftNote.watch(page.title, page.title, page.url, page.host, page.price, mark,

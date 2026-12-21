@@ -103,24 +103,45 @@ class ShopWebTest {
         }
     }
 
-    @Test fun aNameSearchReadsAtMostFivePagesAndNoneOnTheClosedList() = runBlocking {
+    @Test fun aNameSearchReadsOnePageOfEachShopAndNoMoreThanTen() = runBlocking {
+        val hits = (listOf("shop1") + (1..14).map { "shop$it" }).mapIndexed { i, h -> app.caboose.agent.Builtins.Hit("Tern", "https://$h.example/p$i", "") }
+        val reads = java.util.Collections.synchronizedList(ArrayList<String>())
+        ShopNameSearch.run("Tern", hits, read = { u -> reads += u; ShopWatchDraft.ReadResult.Fail("noanswer") }, score = { 0.9 })
+        assertEquals((1..10).map { "https://shop$it.example/p${if (it == 1) 0 else it}" }.toSet(), reads.toSet())
+        assertEquals(10, reads.size)
+    }
+
+    @Test fun aPageTurnedAwayIsReadInTheBrowser() = runBlocking {
+        // An address that no plain read reaches.
+        val url = "http://127.0.0.1:1/p/tern"
+        val watch = watch(url); val store = FakeStore()
+        val seen = ShopCheck.rendered(store, watch, 5_000L, { null }) { html() }
+        assertEquals("", seen.fault)
+        assertEquals(listOf(ShopPrice.BROWSER), store.prices.map { it.source })
+        assertEquals(ShopWatch.ANSWERED, ShopCheck.rendered(store, watch, 6_000L, { null }) { null }.fault)
+        val sold = ShopCheck.rendered(store, watch, 7_000L, { PageRead.Result(gone = true) }) { "<p>This listing was deleted</p>" }
+        assertEquals(ShopWatch.GONE, sold.fault)
+        assertEquals(7_000L, sold.faultSince)
+        assertEquals("one price only", 1, store.prices.size)
+    }
+
+    @Test fun aCheckOfAPageThatIsGoneSaysSo() = runBlocking {
         val store = FakeStore()
         MockWebServer().use { server ->
-            val base = server.url("/").toString().trimEnd('/')
-            val page = """<script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"99.00","priceCurrency":"EUR"}}</script>"""
-            server.enqueue(MockResponse().setResponseCode(404))
-            repeat(7) { server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "text/html").setBody(page)) }
-            val hits = listOf(app.caboose.agent.Builtins.Hit("Tern", "https://www.amazon.de/dp/x", "")) + (1..7).map { app.caboose.agent.Builtins.Hit("Tern NV2 2 TB", "$base/p$it", "") }
-            val reads = ArrayList<String>()
-            val draft = ShopNameSearch.run("Tern NV2 2 TB", hits, read = { u -> reads += u; ShopWatchDraft.fetchPage(store, u, 1_000_000L) { null } }, score = { 0.9 })
-            assertTrue("closed host is never read", reads.none { "amazon" in it })
-            assertEquals("at most 5 pages", 5, reads.size)
-            val paths = ArrayList<String>()
-            while (true) { val r = server.takeRequest(50, java.util.concurrent.TimeUnit.MILLISECONDS) ?: break; paths += r.path.orEmpty() }
-            assertEquals(1, paths.count { it == "/robots.txt" })
-            assertEquals(5, paths.count { it.startsWith("/p") })
-            assertFalse("/p6" in paths)
-            assertEquals(1, draft.picks.size)
+            server.enqueue(MockResponse().setResponseCode(404)) // robots
+            server.enqueue(MockResponse().setResponseCode(410))
+            assertEquals(ShopWatch.GONE, ShopCheck.check(store, watch(server.url("/p/tern").toString()), 1_000_000L).fault)
         }
+    }
+
+    @Test fun eachEndOfAddAWatchHasItsWordsAndItsNextStep() {
+        assertEquals(Next.AGAIN, WatchFaults.next(false, "search"))
+        assertEquals(Next.LINK, WatchFaults.next(false, "noprice"))
+        assertEquals(Next.OPEN, WatchFaults.next(true, "noanswer"))
+        assertEquals(Next.NONE, WatchFaults.next(true, ShopWatch.GONE))
+        fun p(c: Long) = PriceRead.Price(c, "EUR", -1, -1)
+        assertTrue(WatchFaults.found(listOf(p(9900), p(10900)), "Tern").replace("\u00A0", " ").startsWith("Caboose found 2 shops with a price for Tern, from 99 € to 109 €."))
+        assertTrue(WatchFaults.found(listOf(p(9900)), "Tern").startsWith("Caboose found 1 shop with a price for Tern."))
+        assertTrue("Tick" in WatchFaults.found(emptyList(), "Tern"))
     }
 }

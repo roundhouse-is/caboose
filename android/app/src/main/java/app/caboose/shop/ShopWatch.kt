@@ -59,30 +59,64 @@ object ShopWatchDraft {
         data class Fail(val fault: String) : ReadResult
     }
 
-    suspend fun fetchPage(ctx: Context, url: String, now: Long = System.currentTimeMillis()): ReadResult {
-        val store = DbShopStore(ShopDesk.dao(ctx))
-        return fetchPage(store, url, now) { text -> ShopPageRead.ask(ctx, text) }
+    /** [search]: one of many results, where a page that was read and has no price is no shop, so it is not drawn as well. */
+    suspend fun fetchPage(ctx: Context, url: String, search: Boolean = false): ReadResult =
+        fetchPage(url, search, { text -> ShopPageRead.ask(ctx, text) }) { u -> drawn(u) }
+
+    /** The page in Caboose's browser, up to the moment its structured data has the price. */
+    suspend fun drawn(url: String): String? = app.caboose.browser.PageBrowser.html(url) { PriceRead.of(it, url) != null }
+
+    /**
+     * A page the person asked for, by its link or by a product's name, is their visit (owner, 21 Dec 2026), so robots rules, which are for
+     * crawlers, do not stop it; the daily check in the background keeps them. The plain read first, as the app's own agent. When that is
+     * turned away (a wall that answers bots with an error) or finds no price, as on a page that draws its words with scripts, [browser]
+     * renders it and the price is read from what it shows. Null from [browser] means it could not render the page either.
+     */
+    suspend fun fetchPage(url: String, search: Boolean = false, ask: suspend (String) -> PageRead.Result? = { null }, browser: suspend (String) -> String? = { null }): ReadResult {
+        val clean = url.trim()
+        val parsed = runCatching { app.caboose.agent.Ssrf.check(clean) }.getOrNull() ?: return ReadResult.Fail("noanswer")
+        val host = parsed.host.lowercase()
+        val plain = plainRead(clean, host, ask)
+        if (plain !is ReadResult.Fail || plain.fault == ShopWatch.GONE || (search && plain.fault == ShopWatch.NOPRICE)) return plain
+        val html = try { browser(clean) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return plain
+        return rendered(clean, host, html, ask) ?: plain
     }
 
-    suspend fun fetchPage(store: ShopStore, url: String, now: Long = System.currentTimeMillis(), ask: suspend (String) -> PageRead.Result? = { null }): ReadResult {
-        val clean = url.trim()
-        if (Closed.urlClosed(clean)) return ReadResult.Fail(ShopWatch.ROBOTS)
-        val parsed = runCatching { app.caboose.agent.Ssrf.check(clean) }.getOrNull() ?: return ReadResult.Fail("noanswer")
-        val (robots, path) = ShopFetch.robotsFor(clean, store, now)
-        if (app.caboose.net.Robots.allows(robots.body, robots.status, path) != "allowed") return ReadResult.Fail(ShopWatch.ROBOTS)
+    private const val THIN = 200
+
+    private fun PageRead.Result.price() = PriceRead.Price(cents, currency, deliveryCents, listCents, title, shipsTo = delivers,
+        availability = when (stock) { "in" -> "InStock"; "out" -> "OutOfStock"; else -> "" })
+
+    private suspend fun plainRead(clean: String, host: String, ask: suspend (String) -> PageRead.Result?): ReadResult {
         val res = ShopFetch.get(clean)
+        if (res.status == 404 || res.status == 410) return ReadResult.Fail(ShopWatch.GONE)
         if (res.status !in 200..299) return ReadResult.Fail("noanswer")
-        val host = parsed.host.lowercase()
         val byCode = PriceRead.of(res.body, res.url.ifBlank { clean })
+        val text = PageRead.visible(res.body)
+        // Next to no words: scripts draw the page, or it is a check before the page.
+        if (byCode == null && text.length < THIN) return ReadResult.Fail("noanswer")
         var model: PageRead.Result? = null
-        if (byCode == null || byCode.listCents >= 0) model = runCatching { ask(PageRead.visible(res.body)) }.getOrNull()
+        if (byCode == null || byCode.listCents >= 0) model = runCatching { ask(text) }.getOrNull()
+        if (byCode?.gone == true || (byCode == null && model?.gone == true)) return ReadResult.Fail(ShopWatch.GONE)
         if (byCode != null) {
             val stated30 = model?.stated30Cents ?: -1
             return ReadResult.Ok(ReadPage(clean, host, byCode.title.ifBlank { host }, byCode, res.etag, res.modified, ShopPrice.PAGE, stated30, model?.pieces ?: 0, model?.unit.orEmpty(), (model?.pieces ?: 0) > 0))
         }
         if (model == null || model.cents < 0) return ReadResult.Fail(ShopWatch.NOPRICE)
-        val price = PriceRead.Price(model.cents, model.currency, model.deliveryCents, model.listCents, model.title)
+        val price = model.price()
         return ReadResult.Ok(ReadPage(clean, host, model.title.ifBlank { host }, price, res.etag, res.modified, ShopPrice.MODEL, model.stated30Cents, model.pieces, model.unit, model.pieces > 0))
+    }
+
+    /** The page as the browser drew it: structured data first, then the model on its visible text. Null when neither has a price. */
+    internal suspend fun rendered(url: String, host: String, html: String, ask: suspend (String) -> PageRead.Result?): ReadResult? {
+        val byCode = PriceRead.of(html, url)
+        val model = if (byCode == null || byCode.listCents >= 0) runCatching { ask(PageRead.visible(html)) }.getOrNull() else null
+        if (byCode?.gone == true || (byCode == null && model?.gone == true)) return ReadResult.Fail(ShopWatch.GONE)
+        if (byCode != null) return ReadResult.Ok(ReadPage(url, host, byCode.title.ifBlank { host }, byCode, source = ShopPrice.BROWSER, stated30Cents = model?.stated30Cents ?: -1,
+            pieces = model?.pieces ?: 0, unit = model?.unit.orEmpty(), piecesKnown = (model?.pieces ?: 0) > 0))
+        if (model == null || model.cents < 0) return null
+        val price = model.price()
+        return ReadResult.Ok(ReadPage(url, host, model.title.ifBlank { host }, price, source = ShopPrice.BROWSER, stated30Cents = model.stated30Cents, pieces = model.pieces, unit = model.unit, piecesKnown = model.pieces > 0))
     }
 
     suspend fun read(ctx: Context, url: String, markCents: Long): WatchRead {
@@ -178,6 +212,7 @@ object ShopCheckRunner {
     const val WORK = "shop-watch"
     const val NOTICE_WORK = "shop-deal-notice"
     private const val TWELVE_HOURS = 12 * 3_600_000L
+    private const val DAY = 24 * 3_600_000L
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.ENGLISH)
 
     fun schedule(ctx: Context) {
@@ -195,20 +230,28 @@ object ShopCheckRunner {
 
     fun dueOnOpen(ctx: Context) {
         val app = ctx.applicationContext
-        ContextEngine.scope.launch(Dispatchers.IO) { runCatching { runAll(app) } }
+        ContextEngine.scope.launch(Dispatchers.IO) { runCatching { runAll(app, open = true) } }
     }
 
-    suspend fun runAll(ctx: Context) {
+    /**
+     * [open]: the person opened Your shopping. Only then is a page read in the browser: a watch that was read there before, or on a
+     * site whose terms forbid background reads, at most once a day, and one the plain check could not read. The background never does.
+     */
+    suspend fun runAll(ctx: Context, open: Boolean = false) {
         val dao = ShopDesk.dao(ctx)
         val shopping = dao.shoppingOnce() ?: return
         if (shopping.state != Folder.KEPT) return
         val page = dao.page(shopping.id) ?: return
         if (page.paused) return
         val now = System.currentTimeMillis()
-        val watches = dao.watchesOnce(shopping.id).filter { it.state == ShopWatch.ON && now - it.checkedAt >= TWELVE_HOURS }
         val store = DbShopStore(dao)
-        for (w in watches) {
-            val updated = ShopCheck.check(store, w, now) { text -> ShopPageRead.ask(ctx, text) }
+        for (w in dao.watchesOnce(shopping.id).filter { it.state == ShopWatch.ON }) {
+            val visit = store.prices(w.id).lastOrNull()?.source == ShopPrice.BROWSER || Closed.isClosed(w.host)
+            val age = now - w.checkedAt
+            if (if (visit) !open || age < DAY else age < TWELVE_HOURS) continue
+            suspend fun rendered(of: ShopWatch) = ShopCheck.rendered(store, of, now, { text -> ShopPageRead.ask(ctx, text) }) { ShopWatchDraft.drawn(it) }
+            var updated = if (visit) rendered(w) else ShopCheck.check(store, w, now) { text -> ShopPageRead.ask(ctx, text) }
+            if (!visit && open && updated.fault in ShopCheck.BROWSER_FAULTS) updated = rendered(updated)
             val prices = store.prices(w.id)
             val last = prices.lastOrNull() ?: continue
             if (updated.fault.isNotEmpty()) continue

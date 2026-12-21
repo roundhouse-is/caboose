@@ -35,7 +35,7 @@ fun ShopDraftCardRow(m: Message, temporary: Boolean) {
     }
     val watching = note.state == "watching"
     val cancelled = note.state == "cancelled"
-    val multi = note.picks.size > 1
+    val multi = note.picks.size > 1 || note.picks.any { it.doubt }
     val visible = note.picks.filter { !it.doubt }
     Column(Modifier.fillMaxWidth().padding(start = gutter()).clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -53,33 +53,24 @@ fun ShopDraftCardRow(m: Message, temporary: Boolean) {
         }
         Text(if (multi) note.product else note.title.ifBlank { note.product }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text)
         if (multi) {
-            Text("Caboose found ${visible.size} shops with a price for ${note.product}. Untick any that is not the same product.", style = T.small, color = C.text2)
-            Column {
-                visible.forEach { p ->
-                    val on = p.url in ticked
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { ticked = if (on) ticked - p.url else ticked + p.url }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            val price = ShopText.money(p.cents, p.currency)
-                            Text("$price at ${p.host}" + if (p.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text)
-                            if (p.deliveryCents == 0L) Text("Free delivery", style = T.small, color = C.text2)
-                            else if (p.deliveryCents > 0L) Text("Delivery: ${ShopText.money(p.deliveryCents, p.currency)}", style = T.small, color = C.text2)
-                        }
+            val doubts = note.picks.filter { it.doubt }
+            Text(WatchFaults.found(visible.map { PriceRead.Price(it.cents, it.currency, it.deliveryCents, it.listCents) }, note.product), style = T.small, color = C.text2)
+            @Composable fun shop(p: ShopDraftNote.Pick) {
+                val on = p.url in ticked
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, role = Role.Checkbox) { ticked = if (on) ticked - p.url else ticked + p.url }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = C.text, checkmarkColor = C.bg, uncheckedColor = C.edge))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val price = ShopText.money(p.cents, p.currency)
+                        Text("$price at ${p.host}" + if (p.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text)
+                        if (p.deliveryCents == 0L) Text("Free delivery", style = T.small, color = C.text2)
+                        else if (p.deliveryCents > 0L) Text("Delivery: ${ShopText.money(p.deliveryCents, p.currency)}", style = T.small, color = C.text2)
                     }
                 }
             }
-            val doubts = note.picks.filter { it.doubt }
+            Column { visible.forEach { shop(it) } }
             if (doubts.isNotEmpty()) {
                 Section("Not sure about")
-                doubts.forEach { p ->
-                    val price = ShopText.money(p.cents, p.currency)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Checkbox(false, null, enabled = false, colors = CheckboxDefaults.colors(uncheckedColor = C.edge))
-                        Column(Modifier.weight(1f)) {
-                            Text("$price at ${p.host}" + if (p.deliveryCents < 0) ", delivery not stated" else "", style = T.bold, color = C.text2)
-                        }
-                    }
-                }
+                Column { doubts.forEach { shop(it) } }
             }
         } else {
             val p = note.picks.firstOrNull()
@@ -90,12 +81,12 @@ fun ShopDraftCardRow(m: Message, temporary: Boolean) {
         }
         Text(if (note.markCents >= 0) "Tell me when: it costs ${ShopText.money(note.markCents)} or less with delivery" else "Tell me when: it is the lowest Caboose has seen", style = T.body, color = C.text)
         if (note.piecesKnown || note.pieces > 1) Text("Pieces in one pack: ${note.pieces}${if (note.unit.isNotBlank()) " (${note.unit})" else ""}", style = T.body, color = C.text)
-        Text("Where Caboose looks: ${if (multi) "these pages" else "this page"}, once a day", style = T.small, color = C.text2)
+        Text(if (note.picks.any { it.source == ShopPrice.BROWSER } && !multi) WatchFaults.BROWSER_WHERE else "Where Caboose looks: ${if (multi) "these pages" else "this page"}, once a day", style = T.small, color = C.text2)
         Text("Until: you stop it", style = T.small, color = C.text2)
         val act: () -> Unit = {
             scope.launch(Dispatchers.IO) {
                 val folder = ShopOrders.ensureShopping(ctx)
-                val chosen = if (multi) note.copy(picks = note.picks.map { if (it.doubt) it.copy(ticked = false) else it.copy(ticked = it.url in ticked) }) else note
+                val chosen = if (multi) note.copy(picks = note.picks.map { val on = it.url in ticked; it.copy(ticked = on, doubt = it.doubt && !on) }) else note
                 ShopWatchDraft.create(ctx, folder, chosen.draft())
                 AppDb.get(ctx).dao().update(m.copy(content = note.copy(state = "watching").encode()))
             }
@@ -103,7 +94,7 @@ fun ShopDraftCardRow(m: Message, temporary: Boolean) {
         }
         ButtonPair {
             OutlineButton("Cancel") { save(note.copy(state = "cancelled")) }
-            PrimaryButton("Watch it", onClick = act)
+            PrimaryButton("Watch it", enabled = note.picks.none { it.doubt } || ticked.isNotEmpty(), onClick = act)
         }
     }
 }

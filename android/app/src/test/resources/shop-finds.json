@@ -1,0 +1,215 @@
+{
+ "about": "ShopNameSearch.find: a product's name to the shops with a price. country is the phone's. lists maps a query to its result links; a missing query means the search was refused; wikipedia marks results from Wikipedia alone. pages maps a link to its HTML; a missing one cannot be read. scores maps a page title to the decision model's chance; a missing one means it gave none. expect.kind is found, nothing or refused; picks and doubts are hosts, cheapest first.",
+ "queries": [
+  {
+   "name": "DDR5 SODIMM 2x48gb",
+   "language": "de",
+   "expect": "DDR5 SODIMM 2x48gb kaufen"
+  },
+  {
+   "name": "Tern NV2",
+   "language": "fr-FR",
+   "expect": "Tern NV2 acheter"
+  },
+  {
+   "name": "Tern NV2",
+   "language": "ja",
+   "expect": "Tern NV2 buy"
+  }
+ ],
+ "cases": [
+  {
+   "name": "a description finds shops of any brand, from both searches",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb": {
+     "links": [
+      "https://forum.example/thread",
+      "https://bytehaus.example/ram"
+     ]
+    },
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": [
+      "https://bytehaus.example/ram",
+      "https://pixelmarkt.example/ram"
+     ]
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96GB Kit (2x48GB) SO-DIMM\", \"offers\": {\"@type\": \"Offer\", \"price\": \"199.90\", \"priceCurrency\": \"EUR\"}}</script>",
+    "https://pixelmarkt.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Halden SO-DIMM 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"189,90 €\", \"priceCurrency\": \"EUR\"}}</script>",
+    "https://forum.example/thread": "<p>Which memory fits?</p>"
+   },
+   "scores": {
+    "Tern 96GB Kit (2x48GB) SO-DIMM": 0.9,
+    "Halden SO-DIMM 96 GB": 0.8
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "pixelmarkt.example",
+     "bytehaus.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "a shop in another currency or that does not ship here is left out",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb": {
+     "links": [
+      "https://bytehaus.example/ram",
+      "https://pixelmarkt.example/ram",
+      "https://datamax.example/ram",
+      "https://farshop.example/ram"
+     ]
+    },
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"199.90\", \"priceCurrency\": \"EUR\", \"shippingDetails\": {\"@type\": \"OfferShippingDetails\", \"shippingRate\": {\"value\": \"4.90\", \"currency\": \"EUR\"}, \"shippingDestination\": {\"@type\": \"DefinedRegion\", \"addressCountry\": \"DE\"}}}}</script>",
+    "https://pixelmarkt.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"150.00\", \"priceCurrency\": \"USD\"}}</script>",
+    "https://datamax.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"160.00\", \"priceCurrency\": \"EUR\", \"shippingDetails\": {\"@type\": \"OfferShippingDetails\", \"shippingRate\": {\"value\": \"4.90\", \"currency\": \"EUR\"}, \"shippingDestination\": {\"@type\": \"DefinedRegion\", \"addressCountry\": [\"FR\", \"BE\"]}}}}</script>",
+    "https://farshop.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"170.00\", \"priceCurrency\": \"EUR\", \"availability\": \"https://schema.org/SoldOut\"}}</script>"
+   },
+   "scores": {
+    "Tern 96 GB": 0.9
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "bytehaus.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "no score leaves the choice to the person",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb": {
+     "links": [
+      "https://bytehaus.example/ram"
+     ]
+    },
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"199.90\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {},
+   "expect": {
+    "kind": "found",
+    "picks": [],
+    "doubts": [
+     "bytehaus.example"
+    ]
+   }
+  },
+  {
+   "name": "one refused search does not spoil the other",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": [
+      "https://bytehaus.example/ram"
+     ]
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern 96 GB\", \"offers\": {\"@type\": \"Offer\", \"price\": \"199.90\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Tern 96 GB": 0.9
+   },
+   "expect": {
+    "kind": "found",
+    "picks": [
+     "bytehaus.example"
+    ],
+    "doubts": []
+   }
+  },
+  {
+   "name": "every search refused",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {},
+   "pages": {},
+   "scores": {},
+   "expect": {
+    "kind": "refused",
+    "picks": [],
+    "doubts": []
+   }
+  },
+  {
+   "name": "only Wikipedia answered",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb": {
+     "links": [
+      "https://de.wikipedia.org/wiki/DDR5"
+     ],
+     "wikipedia": true
+    },
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": [
+      "https://de.wikipedia.org/wiki/DDR5"
+     ],
+     "wikipedia": true
+    }
+   },
+   "pages": {},
+   "scores": {},
+   "expect": {
+    "kind": "refused",
+    "picks": [],
+    "doubts": []
+   }
+  },
+  {
+   "name": "searched and no shop had it",
+   "product": "DDR5 SODIMM 2x48gb",
+   "country": "DE",
+   "language": "de",
+   "lists": {
+    "DDR5 SODIMM 2x48gb": {
+     "links": [
+      "https://bytehaus.example/ram"
+     ]
+    },
+    "DDR5 SODIMM 2x48gb kaufen": {
+     "links": []
+    }
+   },
+   "pages": {
+    "https://bytehaus.example/ram": "<script type=\"application/ld+json\">{\"@type\": \"Product\", \"name\": \"Tern mouse\", \"offers\": {\"@type\": \"Offer\", \"price\": \"19.90\", \"priceCurrency\": \"EUR\"}}</script>"
+   },
+   "scores": {
+    "Tern mouse": 0.02
+   },
+   "expect": {
+    "kind": "nothing",
+    "picks": [],
+    "doubts": []
+   }
+  }
+ ]
+}

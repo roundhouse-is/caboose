@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -51,6 +52,61 @@ object PageBrowser {
                 }
             } catch (e: CancellationException) { throw e } catch (_: Throwable) { null } finally { runCatching { w.stopLoading(); w.destroy() } }
         }
+    }
+
+    /**
+     * The whole document as the browser drew it, structured data included, for a page the person asked Caboose to read. It shares the
+     * browser's cookie jar, so a sign-in, a consent or a check the person passed there holds here. Comes back as soon as [enough] says
+     * so, else when the page stopped changing, else with what is there at the end of the time. Null when nothing was drawn.
+     */
+    suspend fun html(url: String, enough: (String) -> Boolean): String? = renders.withPermit { drawn(url, enough) }
+    /** A search by name renders several shops at once; more than two pages at a time only slows the phone. */
+    private val renders = kotlinx.coroutines.sync.Semaphore(2)
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun drawn(url: String, enough: (String) -> Boolean): String? {
+        val c = ctx ?: return null
+        return withContext(Dispatchers.Main) {
+            val w = try { WebView(c) } catch (_: Throwable) { return@withContext null }
+            try {
+                w.settings.javaScriptEnabled = true
+                w.settings.domStorageEnabled = true
+                val loaded = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                w.webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) { loaded.complete(true) }
+                    override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) { if (request?.isForMainFrame == true) loaded.complete(false) }
+                }
+                w.loadUrl(url)
+                var seen = ""
+                withTimeoutOrNull(HTML_WAIT_MS) {
+                    if (!loaded.await()) return@withTimeoutOrNull
+                    // Scripts go on drawing after the load ends, and a check of the site's own replaces the page when it is done.
+                    var words = ""; var same = 0
+                    while (same < STILL) {
+                        val html = all(w).orEmpty()
+                        if (html.isNotEmpty()) seen = html
+                        if (html.isNotEmpty() && enough(html)) break
+                        val now = HtmlText.convert(html, url).text
+                        same = if (now.length >= ENOUGH && now == words) same + 1 else 0
+                        words = now
+                        delay(500)
+                    }
+                }
+                seen.ifEmpty { null }
+            } catch (e: CancellationException) { throw e } catch (_: Throwable) { null } finally { runCatching { w.stopLoading(); w.destroy() } }
+        }
+    }
+    private const val HTML_WAIT_MS = 20_000L
+    /** Looks in a row, half a second apart, that found the same words. */
+    private const val STILL = 8
+
+    private suspend fun all(w: WebView): String? = suspendCancellableCoroutine { c ->
+        try {
+            w.evaluateJavascript("(function(){var d=document.documentElement;return d?'<!doctype html>'+d.outerHTML:'';})()") { v ->
+                if (!c.isActive) return@evaluateJavascript
+                c.resume(v?.let { runCatching { org.json.JSONArray("[$it]").getString(0) }.getOrNull() })
+            }
+        } catch (e: Throwable) { if (c.isActive) c.resumeWithException(e) }
     }
 
     private suspend fun js(w: WebView): String? = suspendCancellableCoroutine { c ->
