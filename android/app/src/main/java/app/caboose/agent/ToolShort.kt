@@ -55,6 +55,7 @@ object ToolShort {
         "nowledge_mem__save" to "Save one lasting fact or decision to the user's Nowledge Mem.",
         "weather" to "The weather forecast from MET Norway for a place, or where the user is.",
         "set_up_from_link" to "Offers to set up the skill and the service a page provides.",
+        "not_for_me" to "Notes that a place, business or person to go to is not for the user, or may be again.",
         "contacts_read" to "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
     )
 

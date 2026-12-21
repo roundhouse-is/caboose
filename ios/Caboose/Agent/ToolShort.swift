@@ -54,6 +54,7 @@ nonisolated enum ToolShort {
         "contacts_read": "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
         "weather": "The weather forecast from MET Norway for a place, or where the user is.",
         "set_up_from_link": "Offers to set up the skill and the service a page provides.",
+        "not_for_me": "Notes that a place, business or person to go to is not for the user, or may be again.",
     ]
 
     /// The written short text of a tool of the app, nil for a server's tool.

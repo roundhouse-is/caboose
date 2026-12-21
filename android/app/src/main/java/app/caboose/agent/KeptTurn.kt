@@ -140,7 +140,7 @@ object KeepRules {
     private val blanked = MailTools.names + "delegate" + app.caboose.folders.FolderTool.NAME
     /** Kept as they were. Listed so that a new tool has to be thought about. */
     val kept = setOf("web_search", "web_fetch", "code_run", "memory_save", "memory_search", "image_generate", "calendar_add", "reminder_add", "alarm_set", "timer_set", "message_draft", "open_url",
-        "messages_read", "messages_draft", "calendar_read", "contacts_read", "maps_open", "document_read", "document_write", "bill_read", "letter_read", PastChats.NAME, "skill", "research", ClipTool.NAME, ReadOut.NAME, SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME, "ui_show", "more_tools", app.caboose.shop.ShopTool.NAME, app.caboose.folders.DoctorTool.NAME, "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE, app.caboose.weather.WeatherTool.NAME, app.caboose.skills.SetUpLink.NAME)
+        "messages_read", "messages_draft", "calendar_read", "contacts_read", "maps_open", "document_read", "document_write", "bill_read", "letter_read", PastChats.NAME, "skill", "research", ClipTool.NAME, ReadOut.NAME, SelfHelp.STATUS_NAME, SelfHelp.CHANGE_NAME, "ui_show", "more_tools", app.caboose.shop.ShopTool.NAME, app.caboose.folders.DoctorTool.NAME, "browser_open", "browser_read", "browser_click", "browser_type", MemTools.SEARCH, MemTools.SAVE, app.caboose.weather.WeatherTool.NAME, app.caboose.skills.SetUpLink.NAME, app.caboose.notforme.NotForMeTool.NAME)
     fun sorted(name: String) = name in never || name in blanked || name in kept
 
     private val secret = listOf(
@@ -188,6 +188,7 @@ object KeepRules {
         "phone.open" -> "open_url"
         app.caboose.shop.ShopTool.LABEL -> app.caboose.shop.ShopTool.NAME
         MoreTools.LABEL -> MoreTools.NAME
+        app.caboose.notforme.NotForMeTool.LABEL -> app.caboose.notforme.NotForMeTool.NAME
         "Nowledge Mem/search" -> MemTools.SEARCH
         "Nowledge Mem/save" -> MemTools.SAVE
         else -> if ('/' in label) label else label.replaceFirst('.', '_')

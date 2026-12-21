@@ -115,7 +115,7 @@ Text from mail, pages and files stays inside its markers, such as `<email_data t
 | `bill_read`, `letter_read` | yes | The result is a fixed line that says that a card is shown. It holds nothing of the paper. |
 | `document_write` | yes | The call is the text of the document. While it stands there, the model need not read it again. |
 | `code_run`, `research`, `skill`, `ui_show`, `image_generate`, `more_tools` | yes | |
-| `calendar_add`, `reminder_add`, `alarm_set`, `timer_set`, `message_draft`, `open_url`, `maps_open` | yes | The result says what was done, so the model does not do it twice. On iPhone **Undo** replaces the result of `calendar_add`, so the model does not count on events that are gone. |
+| `calendar_add`, `reminder_add`, `alarm_set`, `timer_set`, `message_draft`, `open_url`, `maps_open`, `not_for_me` | yes | The result says what was done, so the model does not do it twice. On iPhone **Undo** replaces the result of `calendar_add`, so the model does not count on events that are gone. |
 
 Private keys and the tokens of well-known services are blanked in every result. In JSON the whole value of a field such as `password`, `db_password` or `accessToken` goes, also where the JSON stands inside a string.
 
