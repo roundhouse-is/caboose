@@ -11,6 +11,7 @@ enum ConnectionsFocus: Hashable {
     case suggestions
     case browser
     case shopping
+    case server
 }
 
 private struct GroupLabel: View {

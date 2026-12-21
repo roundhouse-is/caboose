@@ -143,6 +143,7 @@ struct SettingsView: View {
                 case .suggestions: path = [.more, .suggestions]
                 case .browser: path = [.more, .browser]
                 case .shopping: path = [.shopping]
+                case .server: path = [.server]
                 }
             }
         }

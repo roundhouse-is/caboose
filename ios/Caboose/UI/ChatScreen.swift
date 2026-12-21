@@ -240,7 +240,7 @@ struct ChatScreen: View {
             Lamp(color: Ink.amber).firstLine(of: .small)
             VStack(alignment: .leading, spacing: 0) {
                 Text(HomeWords.tight).voice(.small).padding(.top, 10)
-                Button("What to do") { app.closeTight(); settings = true }.buttonStyle(WordButton())
+                Button("What to do") { app.closeTight(); settingsFocus = .server; settings = true }.buttonStyle(WordButton())
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Close", systemImage: "xmark") { app.closeTight() }.labelStyle(.iconOnly).foregroundStyle(Ink.soft).target().accessibilityLabel("Close the line about long chats")
