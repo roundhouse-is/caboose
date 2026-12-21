@@ -33,7 +33,7 @@ final class TermsShotsUITests: ScreenTest {
                 if asks.allElementsBoundByIndex.contains(where: { $0.exists && $0.isHittable && $0.frame.maxY < app.frame.height - 50 }) { reached = true; break }
                 app.swipeUp()
             }
-            if reached { shot("all-terms-\(tag)-end") }
+            if reached { lightAndDark { shot("all-terms-\(tag($0))-end") } }
             let back = app.navigationBars.buttons["Close"].firstMatch
             XCTAssert(back.waitForExistence(timeout: patience), "No way back from All terms")
             back.tap()

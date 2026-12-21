@@ -95,7 +95,8 @@ import XCTest
         XCTAssert(field.waitForExistence(timeout: patience), "nothing to type into", file: file, line: line)
         field.typeText(text)
         let whole = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: field)
-        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: patience), .completed, "the field holds \(field.value ?? "nothing")", file: file, line: line)
+        // The text of the failure asks the app for nothing: on a machine that has just stalled, one more question took four minutes.
+        XCTAssertEqual(XCTWaiter.wait(for: [whole], timeout: patience), .completed, "the field did not take the whole text", file: file, line: line)
     }
     /// Types and sends. Each Send in the app first takes the cursor out of the field, also when it then sends nothing, so a field that keeps
     /// the cursor and the text means that the tap never got to the button. On GitHub 1 of 168 did not: the app was at rest 0.01 s after it, as
@@ -158,8 +159,14 @@ import XCTest
     func other(_ name: String, until next: XCUIElement, _ file: StaticString = #filePath, _ line: UInt = #line) {
         tap("Other ways", file, line)
         let b = button(name)
+        var before: CGFloat?
         for _ in 0..<5 {
-            if b.waitForExistence(timeout: 2), b.isHittable, b.frame.minY > 70, b.frame.maxY < app.frame.height - 90 { break }
+            if b.waitForExistence(timeout: 2) {
+                let at = b.frame
+                // The end of the page is reached when a swipe did not move it.
+                if at.minY == before || b.isHittable && at.minY > 70 && at.maxY < app.frame.height - 90 { break }
+                before = at.minY
+            }
             app.swipeUp()
         }
         tapFirst(b, until: next, file, line)

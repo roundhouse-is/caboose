@@ -167,6 +167,7 @@ jobs:
       # Without Reduce Motion a lamp that blinks keeps the app from ever being idle, and the interface tests of
       # FirstRunTests wait a minute or more at each step until the 3 minutes of one test are gone. See
       # docs/contribution/iphone-app.md. The change needs a restart of the simulator, which xcodebuild boots again.
+      # Written into the files of a simulator before its first start it does not last: that start sets it back.
       - name: Reduce Motion on the simulator
         run: |
           set -euo pipefail
@@ -192,6 +193,7 @@ jobs:
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600
             -maximum-test-execution-time-allowance 600
+            -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
             ${{ !inputs.everything && '-only-testing:CabooseTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/PhoneEngineTests' || '' }}
             ${{ !inputs.everything && '-skip-testing:CabooseTests/WebKitPageTests' || '' }}
@@ -217,6 +219,7 @@ jobs:
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600
             -maximum-test-execution-time-allowance 600
+            -enableCodeCoverage NO COMPILER_INDEX_STORE_ENABLE=NO
             -only-testing:CabooseUITests/FirstRunTests
             -retry-tests-on-failure -test-iterations 2
         shell: bash
