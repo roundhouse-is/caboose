@@ -177,10 +177,11 @@ final class EverydayTests: ScreenTest {
         app.buttons["New chat"].tap()
         say("When does it open?"); seen("At nine.")
         app.navigationBars.buttons.firstMatch.tap()
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search chats, files, memory'")).firstMatch
-        XCTAssert(field.waitForExistence(timeout: patience))
-        XCTAssertGreaterThan(field.frame.height, 30, "the words grow with the text")
-        field.tap(); field.typeText("brass")
+        // The placeholder words wrap over the field and carry its label; the field under them takes the typing.
+        let words = app.staticTexts["Search chats, files, memory"].firstMatch, field = app.searchFields["Search chats, files, memory"].firstMatch
+        XCTAssert(words.waitForExistence(timeout: patience))
+        XCTAssertGreaterThan(words.frame.height, 30, "the words grow with the text")
+        field.tap(); write("brass")
         seen("Chats · 1")
         XCTAssert(app.staticTexts["Which lamps?"].waitForExistence(timeout: patience))
         XCTAssert(app.staticTexts["When does it open?"].waitForNonExistence(timeout: 5))

@@ -13,7 +13,10 @@ final class ConnectionUITests: ScreenTest {
         tap("Connections")
         tap("Add a service")
         write(home.url, into: app.textFields["Address"])
-        write("Home", into: app.textFields["Name"])
+        // The suggestions above put the Name field under the keyboard.
+        let nameField = app.textFields["Name"]
+        for _ in 0..<4 where !nameField.isHittable { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        write("Home", into: nameField)
         app.buttons["Add"].tap()
         tap("Continue to sign in")
         allowTheBrowser()

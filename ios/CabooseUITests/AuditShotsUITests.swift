@@ -200,11 +200,16 @@ final class AuditShotsUITests: ScreenTest {
         shot("timetable", theme: theme, size: size)
         back()
 
+        // Its step is in Your turn, so the home shelf leaves the folder out and All folders leads to it.
+        let allFolders = button(containing: "All folders")
+        scrollTo(allFolders, name: "All folders")
+        allFolders.tap()
         let folderBtn = button(containing: "Flat on Elm Street")
         scrollTo(folderBtn, name: "Flat on Elm Street")
         folderBtn.tap()
         seen("E-sign the flat contract")
         shot("folder", theme: theme, size: size)
+        back()
         back()
 
         let billsChat = button(containing: "Oakridge & Streamly")
@@ -264,8 +269,8 @@ final class AuditShotsUITests: ScreenTest {
         shot("approval", theme: theme, size: size)
 
         // 11. Settings Connections and Web search.
+        // The seed opens Settings on its Connections page.
         relaunch(theme: theme, size: size, env: ["CABOOSE_SEED_CONNECTIONS": "demo", "CABOOSE_SEED_SCREEN": "settings"])
-        tap("Connections")
         let alexRow = button(containing: "alex@example.com")
         scrollTo(alexRow, name: "alex@example.com")
         shot("settings-connections", theme: theme, size: size)

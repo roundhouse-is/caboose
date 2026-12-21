@@ -31,7 +31,13 @@ final class EarUITests: ScreenTest {
         app.buttons["Delete the download for listening"].tap()
         XCTAssert(button("Download").waitForExistence(timeout: patience))
         shot("settings-offer")
-        app.navigationBars["Who listens"].buttons.firstMatch.tap(); tap("Credits")
+        // Credits are under More, About, since Settings has its eight rows.
+        app.navigationBars["Who listens"].buttons.firstMatch.tap()
+        app.navigationBars["Voice"].buttons["BackButton"].tap()
+        // The row of Settings, not "More for" of the chat behind the sheet.
+        let more = app.buttons.matching(NSPredicate(format: "label == 'More' OR label BEGINSWITH 'More,'")).firstMatch
+        XCTAssert(more.waitForExistence(timeout: patience), "Settings has its More row")
+        more.tap(); tap("About"); tap("Credits")
         seen("Parakeet TDT 0.6B v3 by NVIDIA"); shot("credits")
     }
 
@@ -95,7 +101,8 @@ final class EarUITests: ScreenTest {
     }
 
     func testBelowTheMemoryLimitHidesLiveAndSaysWhatToDo() throws {
-        server.models(chatOnly)
+        // A server that speaks, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
+        server.models(String(chatOnly.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#)
         app.launchEnvironment["CABOOSE_EAR_GB"] = "4"
         app.launchEnvironment["CABOOSE_SYSTEM_EAR_NONE"] = "1"
         app.launchEnvironment["CABOOSE_CHAT_MODEL"] = "codex-r"

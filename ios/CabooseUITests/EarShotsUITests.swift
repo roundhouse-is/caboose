@@ -62,6 +62,9 @@ final class EarShotsUITests: ScreenTest {
     }
 
     private func unfit(_ theme: String, _ size: String, _ tag: String) throws {
+        // A server that speaks, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
+        server.models(String(chatOnly.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#)
+        defer { server.models(chatOnly) }
         launch(theme, size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_GB": "4", "CABOOSE_SYSTEM_EAR_NONE": "1"])
         XCTAssertFalse(app.buttons["Live"].exists, "Live is shown when nothing can hear")
         openSettings(); tap("Voice"); tap("Who listens")
