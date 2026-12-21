@@ -50,7 +50,7 @@ import Testing
         replies.forEach { s.add($0) }
         s.on("/v1/systemone") { r in
             let light = r.body.contains(#""message":"Mach das Licht"#) ? 0.9 : 0.02
-            return .json(200, #"{"answers":{"needs_tools":{"noul":\#(light)},"tool:home__lights_set":{"noul":\#(light)},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
+            return .json(200, #"{"answers":{"needs_tools":{"noul":\#(light)},"tool:home__lights_set":{"noul":\#(light)},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0},"gift_idea":{"noul":0}}}"#)
         }
         let home = try ToolServer(on: StandIn())
         home.tools = [#"{"name":"lights_set","title":"Set the lights","description":"Turns lights on.","inputSchema":{"type":"object","properties":{"room":{"type":"string"}}}}"#] + (0..<count).map { #"{"name":"scene_\#($0)"}"# }

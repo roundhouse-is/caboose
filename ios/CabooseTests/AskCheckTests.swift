@@ -107,11 +107,12 @@ import Testing
             .words("Skipped."),
             models: Self.withDecider
         )
+        // The gift offer asks after the first answer; a decider that gave no answer to it would be taken as missing from then on.
         s.on("/v1/systemone") { r in
             if r.body.contains(#""asked""#) {
                 return .json(200, #"{"answers":{"asked":{"noul":0.91},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
             }
-            return .json(200, #"{"answers":{"needs_tools":{"noul":0.1},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0}}}"#)
+            return .json(200, #"{"answers":{"needs_tools":{"noul":0.1},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0},"gift_idea":{"noul":0}}}"#)
         }
         let (_, c) = try deciderChat(s)
         c.submit("Dentist is Monday at 9")

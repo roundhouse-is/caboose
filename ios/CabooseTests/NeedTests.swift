@@ -45,7 +45,7 @@ struct NeedTests {
     private func server(_ search: Double, _ picture: Double = 0, _ replies: StandIn.Reply...) throws -> StandIn {
         let s = try StandIn(models: Self.listed)
         replies.forEach { s.add($0) }
-        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"search":{"noul":\#(search)},"picture":{"noul":\#(picture)},"change":{"noul":0.9}}}"#) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"search":{"noul":\#(search)},"picture":{"noul":\#(picture)},"change":{"noul":0.9},"gift_idea":{"noul":0}}}"#) }
         return s
     }
     private func chat(_ s: StandIn) async throws -> (AppModel, ChatModel) {
@@ -54,7 +54,8 @@ struct NeedTests {
         await a.refresh()
         return (a, c)
     }
-    private func asked(_ s: StandIn) -> Int { s.paths.filter { $0 == "/v1/systemone" }.count }
+    /// Questions about the message, not the gift offer that is asked about after an answer.
+    private func asked(_ s: StandIn) -> Int { s.requests.filter { $0.path == "/v1/systemone" && !$0.body.contains("gift_idea") }.count }
 
     @Test func anAnswerFromMemoryWaitsForTheSearchItNeeds() async throws {
         let s = try server(0.9, 0, .words("From memory."), .words("From the web."), .words("You are welcome."))

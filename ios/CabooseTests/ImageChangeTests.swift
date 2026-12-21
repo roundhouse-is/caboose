@@ -14,7 +14,7 @@ struct ImageChangeTests {
     init() throws {
         s = try StandIn(); a = try fresh()
         let says = says, image = image
-        s.on("/v1/systemone") { _ in let p = says.state.withLock { $0.change }; return .json(200, #"{"answers":{"needs_tools":{"noul":0},"change":{"noul":\#(p)},"photo":{"noul":\#(p)},"picture":{"noul":0},"search":{"noul":0},"document":{"noul":0}}}"#) }
+        s.on("/v1/systemone") { _ in let p = says.state.withLock { $0.change }; return .json(200, #"{"answers":{"needs_tools":{"noul":0},"change":{"noul":\#(p)},"photo":{"noul":\#(p)},"picture":{"noul":0},"search":{"noul":0},"document":{"noul":0},"gift_idea":{"noul":0}}}"#) }
         s.on("/v1/chat/completions") { _ in .words(says.state.withLock { $0.reply }) }
         s.on("/v1/images/generations") { _ in .json(200, image) }
         s.on("/v1/images/edits") { _ in let code = says.state.withLock { $0.edits }; return .json(code, code == 200 ? image : "{}") }
