@@ -41,8 +41,8 @@ internal data class HealthLink(val folderId: Long, val appointments: List<Pair<L
 @Composable
 internal fun RecipePage(
     f: Folder, state: FolderState, files: List<FolderFile>, today: LocalDate, closed: Boolean,
-    onAsk: () -> Unit, onAdd: () -> Unit, onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
-    papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit,
+    onAddBill: () -> Unit, onOpenPaper: (Long) -> Unit, onPay: (File?, String) -> Unit,
+    papers: @Composable (showAdd: Boolean) -> Unit, mails: @Composable () -> Unit, work: @Composable () -> Unit = {},
     health: HealthLink? = null, onOpenFolder: (Long) -> Unit = {},
     startCase: Long? = null, startCancel: Boolean = false,
 ): Boolean {
@@ -57,12 +57,6 @@ internal fun RecipePage(
     var all by rememberSaveable(f.id) { mutableStateOf("") }
     var month by rememberSaveable(f.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        // The same width side by side, as on the iPhone, and stacked when a label does not fit.
-        if (closed) OutlineButton("Ask about this", Modifier.fillMaxWidth(), onClick = onAsk)
-        else ButtonPair {
-            OutlineButton("Ask about this", onClick = onAsk)
-            OutlineButton("Add", onClick = onAdd)
-        }
         for (p in parts) when (p) {
             is RecipeParts.Due -> Part("To pay next") { p.cases.forEachIndexed { i, c -> if (i > 0) Rule(); BillRow(c) { opened = c.id } } }
             is RecipeParts.Totals -> BillTotals.line(p.month)?.let { line -> Panel { Text(glue(line), Modifier.clickable(onClickLabel = "open the month", role = Role.Button) { month = true }
@@ -97,9 +91,11 @@ internal fun RecipePage(
                 Text("Scan a bill or add a photo or PDF of one.", style = T.body, color = C.text)
                 if (!closed) PrimaryButton("Add a bill", Modifier.fillMaxWidth(), onClick = onAddBill)
             } }
-            RecipeParts.Papers -> papers(RecipeParts.Empty !in parts)
+            // What was asked comes before the papers, as on every folder page.
+            RecipeParts.Papers -> { work(); papers(RecipeParts.Empty !in parts) }
             RecipeParts.Mails -> mails()
         }
+        if (RecipeParts.Papers !in parts) work()
     }
     if (month) parts.firstNotNullOfOrNull { it as? RecipeParts.Totals }?.let { t ->
         MonthPage(t.month, onOpen = { opened = it; month = false }) { month = false }

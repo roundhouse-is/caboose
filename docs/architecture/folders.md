@@ -60,7 +60,7 @@ What was offered is kept as hashes of the Message-IDs and the number in the pref
 
 | Which folder | How |
 |---|---|
-| The one the chat is about | **Ask about this** on the page begins such a chat. The preferences `folder_chats` keep it by chat. Like `folder_offers`, they are in no backup |
+| The one the chat is about | The **Message** box on the page begins a question of the folder, a chat whose `folder` column names it and that shows in the folder's Work, not in Chats (see [Questions fold into Work](../design/folder-work.md)). The preferences `folder_chats` keep the card by chat. Like `folder_offers`, they are in no backup |
 | One that the message names | The whole name, or a number with four digits or more. Two at most |
 | One whose sender it names | Only when one open folder has that sender |
 | One whose card is in the chat | Only after a change |

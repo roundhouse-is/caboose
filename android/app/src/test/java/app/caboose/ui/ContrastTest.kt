@@ -38,6 +38,10 @@ class ContrastTest {
         for (c in listOf(text, text2, text3, accentText, amberText)) assertTrue("$c", ratio(c, Coal950) >= 4.5)
         for (c in listOf(accent, amber, green, edge)) assertTrue("$c", ratio(c, Coal950) >= 3.0)
     }
+    /** A change in a folder's receipt: the old value in red text and the new one in green text, on the card and on the page. */
+    @Test fun theBeforeAndAfterOfAChangeAreRead() = assertEquals(emptyList<String>(), tooWeak(4.5) {
+        mapOf("after on card" to (green to surface), "after on page" to (green to bg), "before on card" to (accentText to surface))
+    })
     /** The lamp beside a folder's status line is a mark, so it is seen beside the words on every ground. */
     @Test fun theReadLampIsSeenOnEveryGround() = assertEquals(emptyList<String>(), tooWeak(3.0) { onAll("amber lamp" to amber, "green lamp" to green) })
     /** The mail page: labels and values on the card and the page, the sentence marked on amber, and the lamp of the note on the card. */

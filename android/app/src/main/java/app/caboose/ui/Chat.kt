@@ -620,7 +620,7 @@ fun SearchField(value: String, hint: String, modifier: Modifier = Modifier, spok
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onConnections: (String) -> Unit = {}, onPage: (String) -> Unit = {}, onSelfHelp: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null) {
+fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: () -> Unit = {}, onModels: () -> Unit = onSettings, onConnections: (String) -> Unit = {}, onPage: (String) -> Unit = {}, onSelfHelp: (String) -> Unit = {}, gear: Boolean = true, onTalk: (() -> Unit)? = null, onLibrary: (() -> Unit)?, actions: ActionBoard = ActionBoard(emptyList(), 0, 0), onYourTurn: (() -> Unit)? = null, sheet: ChatSheet? = null) {
     val ctx = LocalContext.current
     val messages by vm.messages.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -799,11 +799,16 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     fun startMic() {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startDictation() else askMic = true
     }
+    // The mic of the box on a folder page: the sheet opens listening.
+    if (sheet?.dictate == true) LaunchedEffect(sheet) { startMic() }
+    // Try again on a row of Work asks the failed answer again once it is open.
+    if (sheet?.retry == true) LaunchedEffect(sheet, messages.isNotEmpty()) { if (messages.lastOrNull()?.kind == "error") vm.regenerate() }
     var askEar by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.transcript.collect { input = (input + " " + it).trim() } }
     val typeHere = remember { FocusRequester() }; val button = remember { FocusRequester() }
     val window = androidx.compose.ui.platform.LocalWindowInfo.current
-    LaunchedEffect(Unit) {
+    // What another app shares goes to the chat, never into the question of a folder.
+    if (sheet == null) LaunchedEffect(Unit) {
         Handoff.pending.collect { p ->
             if (p == null) return@collect
             // It goes to what already waits in the new chat. A temporary chat ends here, any other keeps its own unsent message.
@@ -911,7 +916,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     // Large text and the keyboard together leave one row above the text box, or nothing is left of the answer.
     val crowded = big && WindowInsets.isImeVisible
     Column(Modifier.fillMaxSize().then(if (squeezed) Modifier.statusBarsPadding() else Modifier).imePadding()) {
-        if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
+        if (sheet != null) SheetBar(if (convId == null) "New question" else title, sheet.onClose)
+        else if (!squeezed) ScreenBar(if (temporary) "Temporary" else title, fit = temporary, calm = true, leading = onLibrary?.let { go -> { IconBtn(Ic.Back, "Back to chats", onClick = go) } }) {
             if (TempChat.canSwitch(convId, live != null)) IconToggle(Ic.ChatTemp, "Temporary chat", temporary, vm::setTemporary)
             PanelToggle()
             MoreMenu(listOfNotNull(
@@ -925,9 +931,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             }
         }
         if (temporary && !(squeezed && messages.isNotEmpty())) TemporaryNote(big)
-        if (s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
-        MemChatStrip(convId, temporary, s)
-        MailCodeCard()
+        if (sheet == null && s.connectedLine && link == Link.Ok && !temporary && messages.none { it.role == "assistant" }) Notice(C.greenBg, C.green, { Text("Connected to ${ServerLogic.connectedLineName(s, lists)}.", style = T.small, color = C.text) }) { TextAction("What works", C.text) { readySheet = true } }
+        if (sheet == null) { MemChatStrip(convId, temporary, s); MailCodeCard() }
         SignInAgain { vm.notice.tryEmit(it) }
         ScreenLane.TaskCard(convId)
         BrowserCard(convId, live?.steps.orEmpty())
@@ -961,7 +966,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                 images = caps.image,
             ))
         }
-        if (blank) {
+        val folded by vm.folded.collectAsStateWithLifecycle()
+        val newAt = if (sheet == null) null else newLineAt(convId, messages, sheet.seen)
+        if (blank && sheet != null) SheetStart(sheet.folder, folded, Modifier.weight(1f)) { sheet.onOpen(it) }
+        else if (blank) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = if (big) 4.dp else 12.dp), verticalArrangement = if (big) Arrangement.Top else Arrangement.Center, horizontalAlignment = Alignment.Start) {
                 var glance by remember { mutableStateOf(false) }
                 val start by vm.skill.collectAsStateWithLifecycle()
@@ -999,8 +1007,10 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize().nestedScroll(rememberFollowScroll(follow, list)), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 val under = CalendarAdd.placed(messages)
+                if (sheet != null && folded != null && folded != convId) item("folded") { folded?.let { FoldedLine(it) { id -> sheet.onOpen(id) } } }
                 items(messages, key = { it.id }) { m ->
                     Column {
+                    if (m.id == newAt) NewLine()
                     when {
                         m.kind == "memory" -> MemoryChip(m) { vm.undoMemory(m) }
                         m.kind == CalendarAdd.OUT -> if (m.id !in under) DeletedLine(m.content)
@@ -1010,7 +1020,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                             extraLabel = activeFolder?.let { "Also add to ${it.shown}" }.orEmpty(),
                             onExtra = activeFolder?.let { f -> { vm.addCalendarReceiptToFolder(m, f.id) } },
                         ) { vm.undoEvents(m) }
-                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }) }
+                        m.kind == FolderTool.KIND -> Box(Modifier.padding(start = gutter())) { FolderCard(m.content, onUndo = { vm.undoNote(m) }, here = sheet != null) }
                         m.kind == BillNote.KIND -> BillCardRow(m, vm.bills, app.prefs, temporary)
                         m.kind == LetterNote.KIND -> LetterCardRow(m, vm.letters, vm.bills, temporary)
                         m.kind == ShopDraftNote.KIND -> ShopDraftCardRow(m, temporary)
@@ -1088,6 +1098,8 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                     }
                 }
                 items(waiting, key = { "q${it.id}" }) { QueuedRow(it, vm) }
+                // A question that ended says so once, quietly. Typing goes on with it.
+                convRow?.closedAt?.takeIf { sheet != null && it > 0 && live == null && waiting.isEmpty() }?.let { at -> item("closed") { ClosedLine(at) } }
                 spareAsk?.let { a -> item("spare") { SpareCard(a) { yes -> vm.answerSpare(a, yes) } } }
                 // Tiles being drawn say so themselves.
                 live?.takeUnless { it.onlyWorking && messages.any { m -> m.id in drawing } }?.let { lt ->
@@ -1123,7 +1135,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
         Column(Modifier.fillMaxWidth().onSizeChanged { foot = it.height }) {
         // Auto mode is always seen while it is on, so nobody forgets that nothing asks first.
         LitSwitches(s.autoMode, { app.prefs.update { it.copy(autoMode = false) } }, s.speakReplies && caps.tts && roomy && !crowded && mode != "Image", { app.prefs.update { it.copy(speakReplies = false) } }, retry.takeIf { crowded && link == Link.Down && helped.isEmpty() })
-        if (!crowded) NoticeOffer()
+        if (!crowded && sheet == null) NoticeOffer()
         if (askMic && !crowded) Notice(C.surface2, C.amber, { Text(NoticeAsk.MIC, style = T.small, color = C.text) }) {
             TextAction("Not now", C.text2) { askMic = false }
             TextAction("Allow", C.text) {
@@ -1148,7 +1160,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
             OptionSlot(needsServer) { NeedsGateway(needs(SendQueue.job(mode))) }
             OptionSlot(attachFault != null) { attachFault?.let { Text(it, style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) } }
             OptionSlot(audioLong) { Text("Too long for one clip. Split it.", style = T.small, color = C.accentText, modifier = Modifier.padding(vertical = 4.dp)) }
-            OptionSlot(about.isNotEmpty()) { FolderStrip(about) { vm.pickAbout("") } }
+            OptionSlot(about.isNotEmpty() && sheet == null) { FolderStrip(about) { vm.pickAbout("") } }
             OptionSlot(vm.quote.value.isNotEmpty() && vm.quotes(mode)) { QuoteStrip(vm.quote.value) { vm.quote.value = "" } }
             OptionSlot(pickedLine(mode) != null) { PickedLine(pickedLine(mode).orEmpty()) { mode = "Text" } }
             OptionSlot(shareLink != null) { shareLink?.let { link -> SharedShopRow(link, canCheck = caps.tools, onWatch = {

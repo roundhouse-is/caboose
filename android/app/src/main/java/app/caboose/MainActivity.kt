@@ -70,6 +70,7 @@ import app.caboose.contacts.ContactsBuild
 import app.caboose.agent.HealthBuild
 import app.caboose.agent.TripBuild
 import app.caboose.agent.TidyBuild
+import app.caboose.agent.WorkBuild
 import app.caboose.agent.ProbeBuild
 import app.caboose.scan.ScannerBuild
 import app.caboose.scan.ScanWords
@@ -220,6 +221,8 @@ class MainActivity : ComponentActivity() {
         var scannerDest: String? = null
         var tidySeed: String? = null
         var tidyTheme: String? = null
+        var workSeed: String? = null
+        var workTheme: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -265,6 +268,7 @@ class MainActivity : ComponentActivity() {
                 tripSeed = mode; tripTheme = theme
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
             }
+            WorkBuild.read(i)?.let { (mode, theme) -> workSeed = mode; workTheme = theme }
             TidyBuild.read(i)?.let { (mode, theme) ->
                 tidySeed = mode; tidyTheme = theme
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
@@ -310,6 +314,8 @@ class MainActivity : ComponentActivity() {
             val settings by app.settings.collectAsStateWithLifecycle()
             CabooseTheme(settings.theme) {
                 val chat: ChatVm = viewModel()
+                // The questions asked from a folder page, apart from the chat. See docs/design/folder-work.md.
+                val exchange: ChatVm = viewModel(key = "exchange")
                 val live: LiveVm = viewModel()
                 val searchDetailState = remember { mutableStateOf("") }
                 val searchSpikeState = remember { mutableStateOf(false) }
@@ -516,6 +522,10 @@ class MainActivity : ComponentActivity() {
                         if (mode == "terms_chat") { chat.open("seed-terms"); goChat() }
                         else if (id > 0) ChatNav.openFolder(nav, id)
                     } }
+                    workSeed?.let { mode -> LaunchedEffect(mode, workTheme) {
+                        val (id, at) = WorkBuild.apply(this@MainActivity, mode, workTheme)
+                        if (id > 0L) ChatNav.openFolder(nav, id, at)
+                    } }
                     tidySeed?.let { mode -> LaunchedEffect(mode, tidyTheme) {
                         val id = TidyBuild.apply(this@MainActivity, mode, tidyTheme)
                         if (id > 0L) ChatNav.openFolder(nav, id)
@@ -601,7 +611,7 @@ class MainActivity : ComponentActivity() {
                                 onGoOnRun = { _, conv -> if (conv != null) { chat.goOnRun(conv); goChat() } },
                             )
                         }
-                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), onAsk = { chat.askFolder(it); goChat() }, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }, onPay = { file, words -> chat.payPaper(file, words); goChat() }, onOpenFolder = { nav.navigate("folder/$it") }) { nav.popBackStack() } } } }
+                        composable("folder/{id}?at={at}") { e -> val id = e.arguments?.getString("id")?.toLongOrNull() ?: 0; Constrained(win) { key(id) { FolderPage(id, e.arguments?.getString("at").orEmpty(), exchange, app, onExplain = { paper, files -> chat.explainPaper(id, paper, files); goChat() }, onPay = { file, words -> chat.payPaper(file, words); goChat() }, onOpenFolder = { nav.navigate("folder/$it") }) { nav.popBackStack() } } } }
                         composable("tools") { LaunchedEffect(Unit) { nav.navigate("settings/connections") { popUpTo("tools") { inclusive = true }; launchSingleTop = true } } }
                         composable("settings/connections") { SettingsPanes(win, app, start = "Connections", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }
                         composable("settings/may-do") { SettingsPanes(win, app, start = "What Caboose may do", onBack = { if (!nav.popBackStack()) goChatsList(false); Unit }, onServer = { nav.navigate("server/$it") { launchSingleTop = true } }) }

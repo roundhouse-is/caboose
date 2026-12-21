@@ -111,6 +111,8 @@ A finished exchange folds into:
 
 Nothing is deleted by ageing. There is no archive button and no setting.
 
+When a folder is deleted, its exchanges show in **Chats**, since deleting a folder keeps the chats about it.
+
 ## Inside the sheet
 
 - **What was kept, exactly.** The receipt says what went into the folder in the folder's own words. A new note is one line: "Noted: Train back Mon 11 Jan, 10:42 via Ostrelde". A change shows before and after: "− Arrive Fri 8 Jan, 18:00" struck through in red, and "+ Arrive Fri 8 Jan, 21:30" in green. The − and + marks mean colour is never the only signal. Three or more in one answer fold into "Noted 3 things in the folder", which opens the lines. Each has **Undo**.

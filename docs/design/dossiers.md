@@ -167,7 +167,7 @@ iPhone reminders are planned ahead and cannot look first. They say "An answer wa
 | Tail of the newest message | The folder card inside an untrusted wrapper: two sentences, next step, numbers, last change, freshness. 1,200 characters, 600 in a window up to 8k. Sent again in the same chat only after a change |
 | The rest | One tool, `folder`: list, read a part, search, note what the person says, add a mail or a paper, and change and remove an entry, see [below](#adding-and-changing-from-a-chat). Its text is fixed, and it joins a chat like [other tools](../architecture/context-engine.md#which-tools-a-chat-carries) |
 | Results | Capped like others. Codes and passwords are taken out, as for mail |
-| **Ask about this** on the page | A new chat with the card in its first message |
+| The **Message** box on the page | A question of the folder with the card at the tail of its newest message, see [Questions fold into Work](folder-work.md) |
 | Live | The same card and tool |
 | Temporary chat | Neither |
 

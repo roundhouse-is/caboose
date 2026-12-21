@@ -196,7 +196,7 @@ private val toPage: (Long) -> Unit = { Links.wanted.value = Place.Folder(it) }
  * gave, and with entries in it the card says what was noted, with a way back.
  */
 @Composable
-fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage) {
+fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = toPage, here: Boolean = false) {
     val ctx = LocalContext.current
     val tidyCount = remember(card) { FolderTool.tidyCount(card) }
     if (tidyCount != null) { TidyChatCard(tidyCount); return }
@@ -210,9 +210,10 @@ fun FolderCard(card: String, onUndo: () -> Unit = {}, onPage: (Long) -> Unit = t
     if (read?.createdAt == -1L || entries == null) return
     val f = read?.takeIf { FolderTool.of(card, it) && it.state != Folder.REMOVED }
     if (f == null) { DocumentCard("Folder", "No longer here", onClick = null); return }
-    if (receipt != null) { ReceiptCard(f, receipt, mails, entries, onUndo, onPage); return }
-    if (noted.isNotEmpty()) { Noted(f, mails, entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }, entries, onUndo, onPage); return }
-    if (f.state != Folder.OFFER) { FolderRow(f, mails, entries, onPage); return }
+    // [here]: the sheet of a question on the folder's own page, where a row that leads to the folder would lead nowhere.
+    if (receipt != null) { if (here) ReceiptPanel(f, receipt, entries, here = true, onUndo = onUndo) else ReceiptCard(f, receipt, mails, entries, onUndo, onPage); return }
+    if (noted.isNotEmpty()) { val l = entries.filter { it.id in noted && !it.gone }.sortedBy { it.id }; if (here) NotedPanel(f, l, onUndo, quotes = false) else Noted(f, mails, l, entries, onUndo, onPage); return }
+    if (f.state != Folder.OFFER) { if (!here) FolderRow(f, mails, entries, onPage); return }
     val (sure, doubt) = mails.partition { it.place == FolderMail.IN }
     var changed by rememberSaveable(id) { mutableStateOf(listOf<Long>()) }
     val ticked = mails.filter { (it.place == FolderMail.IN) != (it.id in changed) }.map { it.id }.toSet()
@@ -281,12 +282,12 @@ private fun calendarStopFor(e: FolderEntry): Stop? {
 @Composable
 private fun ReceiptCard(f: Folder, r: FolderReceipt, mails: List<FolderMail>, all: List<FolderEntry>, onUndo: () -> Unit, onPage: (Long) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReceiptPanel(f, r, all, onUndo)
+        ReceiptPanel(f, r, all, onUndo = onUndo)
         FolderRow(f, mails, all, onPage)
     }
 
 @Composable
-internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, onUndo: () -> Unit) {
+internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, here: Boolean = false, onUndo: () -> Unit) {
     val liveEntries = remember(r.entries, all) { all.filter { it.id in r.entries && !it.gone }.sortedBy { it.id } }
     val calStops = remember(liveEntries, r.undone) { if (r.undone) emptyList() else liveEntries.mapNotNull(::calendarStopFor) }
     val canCalendar = !r.undone && r.action in setOf("add", "note", "change") && calStops.isNotEmpty() && tripCalendarOn()
@@ -323,20 +324,14 @@ internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, o
                 r.action == "change" -> {
                     val target = liveEntries.firstOrNull()
                     val oldE = r.oldEntries.firstOrNull()
-                    Text("Changed in ${f.shown}", style = T.small, color = C.text2, modifier = Told)
+                    Text(if (here) "Changed in the folder" else "Changed in ${f.shown}", style = T.small, color = C.text2, modifier = Told)
                     if (target != null) {
-                        Text(target.words, style = T.bold, color = C.text)
                         val oldShown = oldE?.let { FolderWords.value(it).ifEmpty { it.value.ifEmpty { it.words } } }.orEmpty()
                         val newShown = FolderWords.value(target).ifEmpty { target.value.ifEmpty { target.words } }
-                        if (oldShown.isNotEmpty() && oldShown != newShown) {
-                            Text(oldShown, style = T.small.copy(textDecoration = TextDecoration.LineThrough), color = C.text2)
-                        }
-                        if (newShown.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("New", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.accentText)
-                                Text(newShown, style = T.body, color = C.text)
-                            }
-                        }
+                        fun named(v: String) = if (v == target.words) v else "${target.words} $v"
+                        // The marks say before and after, so colour is never the only sign.
+                        if (oldShown.isNotEmpty() && oldShown != newShown) Changed("−", named(oldShown), C.accentText, "Before: ${named(oldShown)}", struck = true)
+                        if (newShown.isNotEmpty()) Changed("+", named(newShown), C.green, "Now: ${named(newShown)}")
                     }
                 }
                 r.action == "remove" -> {
@@ -351,7 +346,7 @@ internal fun ReceiptPanel(f: Folder, r: FolderReceipt, all: List<FolderEntry>, o
                 }
                 else -> {
                     Text(if (liveEntries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
-                    liveEntries.forEach { SaidLines(it) }
+                    Folded(liveEntries) { SaidLines(it, quote = !here) }
                 }
             }
             if (!r.undone && f.state == Folder.KEPT) {
@@ -399,9 +394,28 @@ internal fun NotedPanel(f: Folder, entries: List<FolderEntry>, onUndo: () -> Uni
     Panel {
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (entries.isEmpty()) 12.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (entries.isEmpty()) "Taken out again" else "Noted", style = T.small, color = C.text2, modifier = Told)
-            entries.forEach { SaidLines(it, quote = quotes) }
+            Folded(entries) { SaidLines(it, quote = quotes) }
             if (entries.isNotEmpty() && f.state == Folder.KEPT) ReceiptActions(f.shown, canCalendar, onUndo) { showCal = true }
         }
+    }
+}
+
+/** One side of a change, with its mark in front. */
+@Composable
+private fun Changed(mark: String, text: String, color: Color, said: String, struck: Boolean = false) =
+    Row(Modifier.clearAndSetSemantics { contentDescription = said }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(mark, style = T.bold, color = color)
+        Text(text, style = T.body.copy(textDecoration = if (struck) TextDecoration.LineThrough else null), color = color)
+    }
+
+/** The lines of a receipt. Three or more fold into one line that opens them. */
+@Composable
+private fun Folded(entries: List<FolderEntry>, line: @Composable (FolderEntry) -> Unit) {
+    var open by rememberSaveable(entries.map { it.id }.toString()) { mutableStateOf(false) }
+    if (entries.size < 3 || open) { entries.forEach { line(it) }; return }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRing(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Show them") { open = true }, verticalAlignment = Alignment.CenterVertically) {
+        Text("Noted ${entries.size} things in the folder", style = T.bold, color = C.text, modifier = Modifier.weight(1f))
+        Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text2), modifier = Modifier.size(20.dp))
     }
 }
 
