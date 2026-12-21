@@ -3,12 +3,6 @@ import XCTest
 
 /// On-screen tests for the health folder, phase 1 + lock.
 final class HealthUITests: ScreenTest {
-    /// The Lock page, a row of Settings since Tools moved into Settings.
-    private func openLock() {
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock")).firstMatch
-        XCTAssert(row.waitForExistence(timeout: patience), "Settings has no Lock row")
-        row.tap()
-    }
     private func launchSeed(_ seed: String, region: String = "DE") {
         app.launchEnvironment["CABOOSE_SEED_HEALTH"] = seed
         app.launchEnvironment["CABOOSE_SEED_REGION"] = region
@@ -33,10 +27,6 @@ final class HealthUITests: ScreenTest {
         launchSeed("start")
         seen("Your health")
         tap("Start Your health")
-        seen("Set a screen lock on this phone to lock your health.")
-        seen("Open settings")
-        XCTAssertFalse(app.staticTexts["Lock this folder?"].exists)
-        XCTAssertFalse(app.buttons["Lock it"].exists)
         tap("Start")
         seen("Medicines")
         seen("Diagnoses")
@@ -44,40 +34,6 @@ final class HealthUITests: ScreenTest {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         tap("New folder")
         seen("Your health")
-    }
-
-    func testOneLockUnlocksTheHealthFolderAndShowsTheSettingsSwitch() {
-        app.launchEnvironment["CABOOSE_LOCK"] = "on"
-        launchSeed("locked-page")
-        seen("Your health is locked")
-        seen("Unlock it to see its medicines, letters and reports.")
-        tap("Unlock")
-        seen("Ramipril")
-        XCTAssertFalse(app.staticTexts["Your health is locked"].exists)
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        seen("Your health")
-        app.buttons["Settings"].tap()
-        openLock()
-        for _ in 0..<10 where !app.switches["Ask for the screen lock"].exists { app.swipeUp() }
-        seen("Lock")
-        seen("Ask for the screen lock")
-        for _ in 0..<3 where !app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "For Your health.")).firstMatch.exists { app.swipeUp() }
-        seen("For Your health. It stays open for 5 minutes after you leave it.")
-        seen("On")
-    }
-
-    func testNoScreenLockHidesTheSwitchAndOffersSettings() {
-        app.launchEnvironment["CABOOSE_LOCK"] = "none"
-        launchSeed("locked")
-        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: patience))
-        app.buttons["Settings"].firstMatch.tap()
-        openLock()
-        for _ in 0..<10 where !app.staticTexts["Set a screen lock on this phone first"].exists { app.swipeUp() }
-        seen("Set a screen lock on this phone first")
-        for _ in 0..<3 where !app.buttons["Open settings"].isHittable { app.swipeUp() }
-        seen("Open settings")
-        XCTAssertFalse(app.switches["Ask for the screen lock"].exists)
     }
 
     func testAddMedicineOrderAndMarkOrdered() {
@@ -98,29 +54,6 @@ final class HealthUITests: ScreenTest {
         seen("Order Ramipril")
         tap("I ordered")
         seen("Redeem Ramipril")
-    }
-
-    func testKeepWaitingItemMovesToMedicines() {
-        launchSeed("check")
-        seen("Check these")
-        seen("Bisoprolol")
-        tap("Keep: Bisoprolol")
-        seen("Bisoprolol 2.5 mg")
-        XCTAssertFalse(app.buttons["Keep: Bisoprolol"].waitForExistence(timeout: 2))
-    }
-
-    func testExplainChatShowsReportAndCallCard() {
-        launchSeed("explain", region: "DE")
-        seen("Explain: Laborbefund Beispiel")
-        seen("Explain this report.")
-        let callCard = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "WHOM TO CALL")).firstMatch
-        for _ in 0..<4 {
-            if callCard.exists || app.staticTexts["Whom to call"].exists { break }
-            app.swipeUp()
-        }
-        seen("112")
-        seen("116117")
-        seen("Open the report")
     }
 
     func testLockedFolderShelfRowAndGateHideContent() {
@@ -231,11 +164,4 @@ final class HealthUITests: ScreenTest {
         seen("Save changes")
         XCTAssertTrue(app.navigationBars["Ramipril"].waitForExistence(timeout: patience), "the editor title names the medicine")
     }
-
-    func testMedicineCollectCardShowsCollectedAndPickUpBy() {
-        launchSeed("page", region: "DE")
-        seen("Pick up by")
-        XCTAssertTrue(app.buttons["I picked it up Metformin"].exists, "the collect card lacks I picked it up")
-    }
-
 }

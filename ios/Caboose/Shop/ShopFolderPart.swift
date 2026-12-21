@@ -1,5 +1,26 @@
 import SwiftUI
 
+/// The card that offers to look for orders in the mail. `working` are the ids of the mailboxes that work now, `chosen` those the person
+/// turned on.
+nonisolated struct ShopFindCard {
+    /// The mailbox it looks in without a choice: the only one read, when it works.
+    let one: Mailbox?
+    /// Find them may go: there is that one, or a working mailbox was turned on. Several mailboxes start off.
+    let ready: Bool
+    let title: String
+    init(boxes: [Mailbox], working: Set<Int>, chosen: Set<Int>, orders: Int) {
+        let one = boxes.count == 1 && working.contains(boxes[0].id) ? boxes[0] : nil
+        self.one = one
+        ready = one != nil || boxes.contains { working.contains($0.id) && chosen.contains($0.id) }
+        if let one {
+            let name = MailName.of(MailName.Box(address: one.address, provider: one.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
+            title = "Find your orders in \(name)?"
+        } else {
+            title = orders == 0 ? "Find your orders in your mail?" : "Find your other orders in your mail?"
+        }
+    }
+}
+
 /// The top body of the Your shopping folder page.
 struct ShopFolderPart: View {
     let folder: Folder
@@ -56,17 +77,10 @@ struct ShopFolderPart: View {
             }
             if open && hasMailbox && canFind && page.findAsked == 0 && (orders.isEmpty || orders.count == 1) {
                 let boxes = app.mail.all.filter(\.read), chosen = folder.boxIds
-                let one = boxes.count == 1 && app.mail.works(boxes[0]) ? boxes[0] : nil
-                let ready = one != nil || boxes.contains { app.mail.works($0) && chosen.contains($0.id) }
+                let card = ShopFindCard(boxes: boxes, working: Set(boxes.filter { app.mail.works($0) }.map(\.id)), chosen: chosen, orders: orders.count)
+                let one = card.one, ready = card.ready
                 VStack(alignment: .leading, spacing: 12) {
-                    let title: String = {
-                        if let one {
-                            let name = MailName.of(MailName.Box(address: one.address, provider: one.provider), boxes.map { MailName.Box(address: $0.address, provider: $0.provider) })
-                            return "Find your orders in \(name)?"
-                        }
-                        return orders.isEmpty ? "Find your orders in your mail?" : "Find your other orders in your mail?"
-                    }()
-                    Text(title)
+                    Text(card.title)
                         .voice(.lead)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Caboose copies order and shipping mails from these mailboxes to this phone, and your server reads them. It looks for new ones until you close Your shopping.")

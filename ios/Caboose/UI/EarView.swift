@@ -14,10 +14,10 @@ struct EarOffer: View {
             case .unfit: text(ear.note, Ink.soft)
             case .none, .broken:
                 if ear.at == .broken { text(ear.note, Ink.redText) } else { text(why.isEmpty ? Self.offer : "\(why) \(Self.offer)", Ink.soft) }
-                if ear.at == .broken, ear.done >= ear.bytes, ear.note != PhoneEar.ended {
+                if ear.next == .delete {
                     text("The download is on this iPhone, but it did not start.", Ink.soft)
                     Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(MainButton())
-                } else if ear.done >= ear.bytes {
+                } else if ear.next == .start {
                     text("The download of \(size) is here. It has to start once.")
                     Button("Start it") { ear.load(mobile: false) }.buttonStyle(MainButton())
                 } else {
@@ -58,6 +58,15 @@ struct EarOffer: View {
 extension PhoneEar {
     var choosing: Bool { at == .none || at == .broken }
     var title: String { choosing ? "How should Caboose listen?" : "Listen on this iPhone" }
+
+    /// What the offer asks for: a whole download that broke when it started is deleted, never started or fetched again, unless Caboose
+    /// ended while it started.
+    enum Next { case delete, start, download }
+    static func next(_ at: At, done: Int64, bytes: Int64, note: String) -> Next {
+        if at == .broken, done >= bytes, note != ended { return .delete }
+        return done >= bytes ? .start : .download
+    }
+    var next: Next { Self.next(at, done: done, bytes: bytes, note: note) }
 }
 
 /// The two ways to be heard when no server listens, side by side until one is taken. Neither stands out, and nothing begins by itself.
@@ -77,10 +86,10 @@ struct EarChoice: View {
                 way("On this iPhone") {
                     text("Your voice stays here, at no extra cost. It knows German, English and 23 more languages.", Ink.soft)
                     if ear.at == .broken { text(ear.note, Ink.redText) }
-                    if ear.at == .broken, ear.done >= ear.bytes, ear.note != PhoneEar.ended {
+                    if ear.next == .delete {
                         text("The download is on this iPhone, but it did not start.", Ink.soft)
                         Button("Delete download") { app.settings.phoneHears = false; ear.delete() }.buttonStyle(OutlineButton())
-                    } else if ear.done >= ear.bytes {
+                    } else if ear.next == .start {
                         text("The download of \(size) is here. It has to start once.")
                         Button("Start it") { ear.load(mobile: false) }.buttonStyle(OutlineButton())
                     } else {

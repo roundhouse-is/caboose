@@ -492,6 +492,21 @@ import Testing
         }
     }
 
+    @Test func theFindCardNamesItsOneMailboxAndSeveralStartOff() {
+        func box(_ id: Int, _ address: String, _ provider: String) -> Mailbox { var b = Mailbox(address, Provider(name: provider, imap: "i", smtp: "s")); b.id = id; return b }
+        let example = box(1, "mara@example.test", "Example")
+        let one = ShopFindCard(boxes: [example], working: [1], chosen: [], orders: 0)
+        #expect(one.one?.id == 1 && one.ready && one.title == "Find your orders in Example?")
+        let broken = ShopFindCard(boxes: [example], working: [], chosen: [], orders: 0)
+        #expect(broken.one == nil && !broken.ready && broken.title == "Find your orders in your mail?")
+        let several = [example, box(2, "mara@posteo.test", "Posteo"), box(3, "mara@outlook.test", "Outlook")]
+        let off = ShopFindCard(boxes: several, working: [1, 2, 3], chosen: [], orders: 0)
+        #expect(off.one == nil && !off.ready && off.title == "Find your orders in your mail?", "several mailboxes start off, so Find them waits")
+        #expect(ShopFindCard(boxes: several, working: [1, 2, 3], chosen: [2], orders: 0).ready)
+        #expect(!ShopFindCard(boxes: several, working: [1, 3], chosen: [2], orders: 0).ready, "only a mailbox that works can be looked in")
+        #expect(ShopFindCard(boxes: several, working: [1, 2, 3], chosen: [2], orders: 1).title == "Find your other orders in your mail?")
+    }
+
     @Test func orderReads2MatchSharedVectors() throws {
         let doc = try vectors("shopping")
         let cases = try #require(doc["orderReads2"]?["cases"]?.items)

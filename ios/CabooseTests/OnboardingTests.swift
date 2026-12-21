@@ -49,6 +49,16 @@ import Testing
         #expect(FirstRunChoices.roundhouseHelp.contains("rh keys mint"))
         #expect(FirstRunChoices.connectHelp == "Where do I find these?")
     }
+    @Test func theExampleSetsNoTimerOnNoAndSetsItOnYes() {
+        let no = ExampleView.after(.no), yes = ExampleView.after(.once)
+        #expect(no == .skipped && no.steps[1].state == .skipped && no.answer.hasSuffix("I did not set the timer, because you said no."))
+        #expect(yes == .allowed && yes.steps[1].state == .done && yes.answer.hasSuffix("The timer for 20 minutes is set."))
+        #expect(ExampleView.after(.always) == .allowed)
+    }
+    @Test func aKeyThatWorksSaysHowManyModelsAJobCanUse() {
+        #expect(ModelList(models: [ServerModel(id: "glm-6")]).opens == "It opens 1 model.")
+        #expect(ModelList(models: [ServerModel(id: "glm-6"), ServerModel(id: "draw", kind: "image_generation"), ServerModel(id: "vectors", kind: "embedding")]).opens == "It opens 2 models.")
+    }
     @Test func theHomeComputerPageSaysAboutTheLocalNetworkFirst() {
         #expect(HomeWords.localNetwork == "iPhone will ask to let Caboose find devices on your Wi-Fi. Allow it.")
     }

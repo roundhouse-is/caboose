@@ -43,6 +43,11 @@ struct FolderDaysTests {
         #expect(!state().own().contains("26 November"), "the app's own words leave the old promise out")
     }
 
+    @Test func eachStepThePersonDidLeavesTheOpenSteps() {
+        #expect(state(done: false).openSteps.map(\.words) == asked.map(\.words))
+        #expect(state().openSteps.isEmpty, "all three are done")
+    }
+
     @Test func aPromiseStillAheadWhenThePersonActedStays() {
         #expect(state(promised: "2026-12-20").next?.by == Day("2026-12-20"))
         #expect(state(promised: "2026-12-20").own().hasSuffix("They call you: Sunday 20 December 2026."))

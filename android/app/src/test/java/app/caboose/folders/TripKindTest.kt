@@ -69,10 +69,8 @@ class TripKindTest {
     }
 
     @Test fun aStopThatLeavesBeforeItArrivesIsRefused() {
-        assertNotNull(TripKind.stopFault("2026-12-23", "2026-12-20"))
-        assertNull(TripKind.stopFault("2026-12-23", "2026-12-23"))
-        assertNull(TripKind.stopFault("2026-12-23", "2026-12-26"))
-        assertNull(TripKind.stopFault("", "2026-12-20"))
-        assertNull(TripKind.stopFault("2026-12-23", ""))
+        val stops = doc["stops"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(stops.size >= 8)
+        for (c in stops) assertEquals(c.s("id"), c.s("expect"), TripKind.stopFault(c.s("from"), c.s("to")).orEmpty())
     }
 }

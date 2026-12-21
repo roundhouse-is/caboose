@@ -197,6 +197,16 @@ extension FolderTests {
         #expect(mine.count == 1 && mine[0].own && mine[0].place == .inside && mine[0].refs == [old.messageId] && folder.told.draft == nil)
         #expect(lines(f, folder) == nil && f.work.remind(folder).next?.iso == "2027-01-19T09:00", "a week later")
     }
+    @Test func aFollowUpSavedAsADraftIsNeverSent() async throws {
+        let (f, folder) = try await silent(good), d = try #require(try await f.work.draft(folder.id)), drafts = Drafts(f.box)
+        var one = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
+        one.id = 1
+        let desk = MailDesk(boxes: { [one] }, works: { _ in true }, found: FoundAddresses(), open: { _ in drafts })
+        let call = try await f.work.call(folder, d).with("mode", "drafts")
+        #expect(throws: ToolFault.self, "the server may not send from this mailbox") { try desk.settled(call, sends: true) }
+        _ = try await desk.draft(try desk.settled(call, sends: false).arguments)
+        #expect(drafts.saved.count == 1 && drafts.sent.isEmpty)
+    }
     @Test func aDraftInTheMailboxWaitsAWeek() async throws {
         let (f, folder) = try await silent(good), n = try #require(f.work.remind(folder).open(.silence))
         f.work.later(folder, [n.about], days: 7)
@@ -220,4 +230,16 @@ extension FolderTests {
         #expect(read.about == p.nudges.map(\.about) && read.step == state(folder).next?.entry?.id && kind.actions.map(\.title) == ["Done", "Later", "Close folder"] && kind.actions.allSatisfy { $0.options == .authenticationRequired })
         #expect(FolderBell.folder(FolderBell.name(folder.id, p.at.day)) == folder.id && FolderBell.folder("letter:x") == nil && FolderSpot(folder: folder.id, about: "silence:x").part == .quiet)
     }
+}
+
+/// The mailbox of `FolderTests.Box`, which keeps what is saved as a draft and what is sent.
+nonisolated private final class Drafts: MailBackend, @unchecked Sendable {
+    let box: FolderTests.Box
+    var saved: [Data] = [], sent: [Data] = []
+    init(_ box: FolderTests.Box) { self.box = box }
+    func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] { try await box.list(all: all, c, limit) }
+    func get(all: Bool, _ uid: Int) async throws -> Mail? { try await box.get(all: all, uid) }
+    func file(all: Bool, _ uid: Int, _ a: Parsed.Attachment) async throws -> Data? { nil }
+    func saveDraft(_ raw: Data) async throws { saved.append(raw) }
+    func send(_ to: [String], _ raw: Data) async throws { sent.append(raw) }
 }

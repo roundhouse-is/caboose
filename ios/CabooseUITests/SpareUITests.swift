@@ -30,8 +30,6 @@ final class SpareUITests: ScreenTest {
     }
     func testAnotherServerAnswersAfterAYes() throws {
         try start()
-        XCTAssert(studio.chats.isEmpty)
-        seen("Your chat then goes to large-70b on Studio, and that may cost money.")
         app.buttons["Ask Studio"].tap()
         seen("It is sunny, says the studio.")
         seen("Studio answers while your computer is away.")

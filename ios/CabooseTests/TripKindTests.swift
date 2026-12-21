@@ -31,11 +31,9 @@ struct TripKindTests {
         #expect(TripKind.candidates("Selvhaven Trip December 2026") == ["Selvhaven Trip", "Selvhaven", "Trip"])
     }
 
-    @Test func aStopThatLeavesBeforeItArrivesIsRefused() {
-        #expect(TripKind.stopFault(from: "2026-12-23", to: "2026-12-20") != nil)
-        #expect(TripKind.stopFault(from: "2026-12-23", to: "2026-12-23") == nil)
-        #expect(TripKind.stopFault(from: "2026-12-23", to: "2026-12-26") == nil)
-        #expect(TripKind.stopFault(from: "", to: "2026-12-20") == nil)
-        #expect(TripKind.stopFault(from: "2026-12-23", to: "") == nil)
+    @Test func aStopThatLeavesBeforeItArrivesIsRefused() throws {
+        let stops = try #require(try vectors("trips")["stops"]?.items)
+        #expect(stops.count >= 8)
+        for c in stops { #expect((TripKind.stopFault(from: s(c, "from"), to: s(c, "to")) ?? "") == s(c, "expect"), "\(s(c, "id"))") }
     }
 }

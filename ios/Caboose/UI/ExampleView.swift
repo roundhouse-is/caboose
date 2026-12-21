@@ -42,7 +42,7 @@ struct ExampleView: View {
                 .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
             Stencil("Example answer", Ink.redText)
             TrackView(steps: at.steps, live: at.answer.isEmpty, open: true)
-            if at == .asking { ApprovalCard(approval: Self.gate) { at = $0 == .no ? .skipped : .allowed } }
+            if at == .asking { ApprovalCard(approval: Self.gate) { at = Self.after($0) } }
             if !at.answer.isEmpty {
                 ReceiptView(step: at.steps[1])
                 MarkdownView(text: at.answer)
@@ -56,4 +56,11 @@ struct ExampleView: View {
     /// The example is read for this long before it asks, as the app would.
     private static let reads = Duration.seconds(1.2)
     private static let gate = Approval(step: Example.timer, summary: "Start a 20 minute timer")
+    /// No leaves the timer unset; any other answer sets it.
+    static func after(_ answer: Approval.Answer) -> Example {
+        switch answer {
+        case .no: .skipped
+        case .once, .always, .stopped: .allowed
+        }
+    }
 }

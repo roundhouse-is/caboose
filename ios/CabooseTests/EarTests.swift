@@ -228,6 +228,13 @@ nonisolated final class HangRun: SystemRun, @unchecked Sendable {
         let next = ear(s, dir, d)
         #expect(next.at == .broken && next.note == PhoneEar.ended, "the app was ended by it, so it is not tried again without a tap")
     }
+    @MainActor @Test func aWholeDownloadThatCannotStartOffersDeleteNotAnotherDownload() {
+        #expect(PhoneEar.next(.broken, done: 600, bytes: 600, note: "No.") == .delete)
+        #expect(PhoneEar.next(.broken, done: 600, bytes: 600, note: PhoneEar.ended) == .start, "the app was ended while it started, so it may start again")
+        #expect(PhoneEar.next(.broken, done: 200, bytes: 600, note: "No.") == .download)
+        #expect(PhoneEar.next(.none, done: 600, bytes: 600, note: "") == .start)
+        #expect(PhoneEar.next(.none, done: 0, bytes: 600, note: "") == .download)
+    }
     @MainActor @Test func withoutWiFiItWaitsUnlessMobileDataIsAllowed() async throws {
         let s = try StandIn(); s.hold("/m/one"); s.hold("/m/two")
         defer { s.release("/m/one"); s.release("/m/two") }

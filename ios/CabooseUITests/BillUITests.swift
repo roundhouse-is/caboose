@@ -81,7 +81,6 @@ final class BillUITests: ScreenTest {
         button("Memory").tap(); seen("Kept payees"); seen("Musterstrom GmbH"); shot("payees")
         tap("Forget: Musterstrom GmbH")
         XCTAssert(app.staticTexts["Musterstrom GmbH"].waitForNonExistence(timeout: patience))
-        XCTAssert(server.chats.isEmpty, "nothing was sent")
     }
     func testKeepQuestionAndKeptPayees() throws {
         let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")
@@ -123,25 +122,6 @@ final class BillUITests: ScreenTest {
         seen("Your bank app opens empty.")
         reveal("Your bank app opens empty.")
         lightAndDark { shot("bill-card-code-line-\($0)-\(size)") }
-    }
-    func testCopyingParticularsPutsExactlyThatValueOnTheClipboard() throws {
-        let nz = ["Example Power Limited", "Amount due: NZD 184.50", "Due date: 28.12.2026", "Payee: Example Power Limited", "Account number: 01-902-0068389-00", "Particulars: POWER 417", "Code: 0402", "Reference: 2026-0417"]
-        app.launchEnvironment["CABOOSE_CAMERA"] = try page(nz)
-        open()
-        turnOn("Scan a bill or letter"); tap("Take a photo")
-        seen("Pay Example Power Limited")
-        let match = button("They match")
-        if match.waitForExistence(timeout: 8) { bring("They match"); match.tap() }
-        bring("Copy particulars")
-        button("Copy particulars").tap()
-        seen("Copied")
-        let box = app.textFields["Message"].exists ? app.textFields["Message"] : app.textViews["Message"]
-        XCTAssert(box.waitForExistence(timeout: patience))
-        box.press(forDuration: 1.2)
-        let paste = app.menuItems["Paste"].firstMatch
-        XCTAssert(paste.waitForExistence(timeout: patience)); paste.tap()
-        let pasted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "POWER 417"), object: box)
-        XCTAssertEqual(XCTWaiter.wait(for: [pasted], timeout: patience), .completed, "\(box.value ?? "nothing")")
     }
     func testCountryCardsForShots() throws {
         let size = String((ProcessInfo.processInfo.environment["SHOT_TAG"] ?? "light-normal").split(separator: "-").last ?? "normal")

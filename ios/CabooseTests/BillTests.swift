@@ -79,6 +79,8 @@ struct BillTests {
         let nz = BillRead.read((nzCase["pages"]?.items ?? []).map(words), codes: [], today: today)
         #expect(BillCopy.rows(nz).map(\.title) == ["Payee", "Account", "Amount", "Particulars", "Code", "Reference"])
         #expect(BillCopy.all(nz) == "Example Power Limited\n01-0902-0068389-00\n184.50\nPOWER 417\n0402\n2026-0417")
+        let particulars = BillCopy.rows(nz)[3]
+        #expect(particulars.copy == "POWER 417" && "Copy \(BillCopy.noun(particulars.title))" == "Copy particulars")
         let auCase = try #require(bills.first { $0["id"]?.text == "australia-bpay" })
         let au = BillRead.read((auCase["pages"]?.items ?? []).map(words), codes: [], today: today)
         #expect(BillCopy.rows(au).map(\.title) == ["Biller code", "Reference (CRN)", "Amount"])

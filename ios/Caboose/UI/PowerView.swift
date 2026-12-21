@@ -337,6 +337,14 @@ private struct PlansView: View {
 }
 
 /// A service with a key to fetch: what it costs, its page, paste, check.
+extension ModelList {
+    /// What a key that works opens: the models that a job can use.
+    var opens: String {
+        let n = models.filter { m in Job.kinds.contains { $0.kind == m.kind } }.count
+        return n == 1 ? "It opens 1 model." : "It opens \(n) models."
+    }
+}
+
 private struct PlanKeyView: View {
     let service: Service
     /// The person has a key already, so there is none to make.
@@ -396,9 +404,7 @@ private struct PlanKeyView: View {
             case .refused, .needsKey: NoteCard(color: Ink.red, title: "\(service.name) refused this key", line: "It may be incomplete, or it was deleted there. Make a new one and paste it.")
             case .noPlan: NoteCard(color: Ink.red, title: "This key has no \(service.name) plan", line: "Make the key in the workspace that has the plan, then paste it.")
             case .noAnswer, .noName: NoteCard(color: Ink.red, title: "Cannot reach \(service.name)", line: "Check the connection, then try again.")
-            case .listed(let l):
-                let n = l.models.filter { m in Job.kinds.contains { $0.kind == m.kind } }.count
-                NoteCard(color: Ink.green, title: "The key works", line: n == 1 ? "It opens 1 model." : "It opens \(n) models.")
+            case .listed(let l): NoteCard(color: Ink.green, title: "The key works", line: l.opens)
             default: CheckCard(found: found, guessed: false)
             }
         }

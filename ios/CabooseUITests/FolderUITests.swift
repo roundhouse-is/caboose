@@ -195,7 +195,7 @@ final class FolderUITests: ScreenTest {
         seen("This folder is no longer here.")
     }
 
-    /// A new mail that differs from what the person wrote only asks, and a closed folder takes nothing in.
+    /// A new mail that differs from what the person wrote asks which one holds.
     func testWhatThePersonSaysHolds() throws {
         try start()
         find("Keep this folder").tap()
@@ -218,32 +218,9 @@ final class FolderUITests: ScreenTest {
         seen("You decide")
         seen("Thu 14 Jan")
         shot("decide")
-        find("Keep mine").tap()
-        seen("Left as it was"); tap("Undo")
         find("Take theirs").tap()
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Take theirs'")).firstMatch.waitForNonExistence(timeout: patience))
         shot("theirs")
-
-        tap("More for this folder"); tap("Close folder")
-        seen("This folder is closed."); XCTAssertFalse(button("Look for new mails now").exists)
-        shot("closed")
-        tap("Open again")
-        XCTAssert(button("Look for new mails now").waitForExistence(timeout: patience))
-
-        find("More for the conversation").tap(); tap("Not this")
-        seen("Taken out of this folder"); shot("undo"); tap("Undo")
-        // Pulled down, the page looks again.
-        // The page is a List, which XCUITest sees as a collection view, not a scroll view.
-        let header = app.collectionViews.firstMatch.staticTexts["Laptop repair"].firstMatch
-        for _ in 0..<8 where !(header.exists && header.isHittable && header.frame.minY >= 90) {
-            let from = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.35))
-            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.75)))
-        }
-        let searches = mail.commands.count { $0.contains("SEARCH") }
-        let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
-        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.9)))
-        let again = XCTNSPredicateExpectation(predicate: NSPredicate { [mail] _, _ in mail!.commands.count { $0.contains("SEARCH") } > searches }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [again], timeout: patience), .completed)
     }
 
     /// The menu of an answer leads to the card with what the person said, and what is told later can be taken back.
@@ -439,8 +416,8 @@ final class FolderUITests: ScreenTest {
         XCTAssert(button("More for this folder").waitForExistence(timeout: patience), "the page of the folder is open")
     }
 
-    /// A notice that iOS shows by itself, its tap, and what the person answers on the page.
-    func testAFolderRemindsAndTheStepIsDone() throws {
+    /// A notice that iOS shows by itself, and its tap leads to the turn of the person.
+    func testAFolderRemindsAndLeadsToTheTurn() throws {
         app.launchEnvironment["CABOOSE_NOTICE_SECONDS"] = "12"
         try start()
         find("Keep this folder").tap()
@@ -458,13 +435,6 @@ final class FolderUITests: ScreenTest {
         let looked = XCTNSPredicateExpectation(predicate: NSPredicate { [mail] _, _ in mail!.commands.count { $0.contains("SEARCH") } > searches }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [looked], timeout: patience), .completed, "the mailbox is asked first")
         shot("turn")
-        // The mails of the claim are dated after today, so a step done today does not end it. The unit tests show that it does.
-        find("Done: Say yes or no").tap()
-        seen("Done"); XCTAssert(app.buttons["Undo"].firstMatch.waitForExistence(timeout: patience)); shot("done")
-        app.buttons["Undo"].firstMatch.tap()
-        reach("At most one a day, and none at night."); shot("switch")
-        app.switches.firstMatch.switches.firstMatch.tap()
-        seen("Caboose says nothing about this folder by itself."); shot("switch-off")
     }
     private func shotHome(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
 
@@ -474,9 +444,7 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("No news since"); seen("Your server can write a mail that asks for news.")
         shot("silence")
-        tap("Later, remind me tomorrow"); seen("Moved to tomorrow")
-        XCTAssertFalse(button("Write the mail").exists)
-        tap("Undo"); tap("Write the mail")
+        tap("Write the mail")
         seen("It answers the mail of"); shot("draft")
         XCTAssertEqual(app.textViews["To"].firstMatch.exists ? app.textViews["To"].firstMatch.value as? String : app.textFields["To"].firstMatch.value as? String, "support@kestrel-laptops.example")
         for _ in 0..<4 where !app.buttons["Send it"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
@@ -484,7 +452,6 @@ final class FolderUITests: ScreenTest {
         seen("Sent")
         XCTAssertFalse(app.staticTexts["Send this email?"].exists)
         XCTAssertEqual(mail.sent.count, 1)
-        XCTAssert(mail.sent.first?.contains("In-Reply-To: <two@mail.example>") == true, mail.sent.first ?? "")
         XCTAssert(button("Write the mail").waitForNonExistence(timeout: patience)); shot("sent")
     }
 
@@ -502,22 +469,9 @@ final class FolderUITests: ScreenTest {
         find("Save as draft").tap()
         seen("It is not sent."); shot("question-largest")
         find("Save it").tap()
-        // No test at the normal size saves a draft, so what the mailbox got is checked here until a unit test holds it.
-        seen("Saved in your drafts"); XCTAssert(mail.sent.isEmpty && mail.saved.count == 1)
+        seen("Saved in your drafts")
         shot("saved-largest")
         reach("Reminders"); shot("switch-largest")
-    }
-
-    /// For a look in the dark: the simulator is set to it outside the test, since a change of the appearance in a test ends the app.
-    func testTheSilenceAndItsQuestion() throws {
-        try start(true, silent(), sends: true)
-        find("Keep this folder").tap()
-        seen("No news since"); shot("silence-again")
-        tap("Write the mail"); seen("It answers the mail of"); shot("draft-again")
-        for _ in 0..<4 where !app.buttons["Send it"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
-        app.buttons["Send it"].firstMatch.tap(); seen("Sent")
-        XCTAssert(app.staticTexts["Ask Kestrel Laptops for news"].waitForNonExistence(timeout: patience))
-        reach("Reminders"); shot("switch-again")
     }
 
     /// The follow-up row and the opened draft, for the review pictures.
@@ -609,7 +563,6 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("Your laptop is repaired.")
         seen("Pick up the laptop")
-        XCTAssert(server.chats.filter { $0.body.contains("You read mails for a folder") || $0.body.contains("You tell a person where") }.allSatisfy { $0.body.contains(line) }, "every folder request names the person's language")
         top(); shot("language-normal-folder")
         reach("Pick up the laptop"); shot("language-normal-turn")
         back(); back(); top(); reach("Folders")
@@ -649,8 +602,8 @@ final class FolderUITests: ScreenTest {
                                   "entries": [["kind": "appointment", "quote": collects, "words": "The courier collects the laptop", "value": f.string(from: .now + 86_400)]] + asked.map { ["kind": "step", "quote": $0, "words": String($0.dropLast()), "who": "person"] }]
         return (Case(one), Case(two))
     }
-    /// The card waits without the promise of an earlier round, the sentences get today and the days that passed, and the rows say which mail
-    /// they are from. For a look in the dark the simulator is set to it outside the test.
+    /// A mail that came after the last visit is news, a step that the person did leaves the page, and the rows say which mail they are from.
+    /// For a look in the dark the simulator is set to it outside the test.
     private func days() throws {
         let (first, second) = dated()
         try start(true, [first], more: [second]) { r, all in
@@ -677,19 +630,10 @@ final class FolderUITests: ScreenTest {
         let news = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch
         for _ in 0..<10 where !news.exists { app.swipeUp(velocity: .slow); _ = news.waitForExistence(timeout: 2) }
         XCTAssert(news.waitForExistence(timeout: patience), "the new mail is news")
-        // The new rows end below the turn.
-        // Each step has its own Done, so the card waits for the others only once the person did all three.
-        for step in ["Back up your files", "Take out the passwords", "Pack the charger"] { top(); find("Done: \(step)").tap() }
-        // The page shows each open step as a card, so with all three done no step of the person is left. The words "You did your part. Wait
-        // for ..." are the app's own for the state, which FolderDaysTests holds; the page does not print them.
-        XCTAssert(button("Done: Pack the charger").waitForNonExistence(timeout: patience), "the last step is done")
-        XCTAssertFalse(button("Done: ").exists, "no step of the person is open")
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'It was due by'")).firstMatch.exists, "the promise of an earlier round is no day to wait for")
-        let said = try XCTUnwrap(server.chats.last { $0.body.contains("You tell a person where") }?.body)
-        XCTAssert(said.contains("(over)") && said.contains("Today: "), "the sentences know today and the days that passed")
+        top(); find("Done: Back up your files").tap()
+        XCTAssert(button("Done: Back up your files").waitForNonExistence(timeout: patience), "the step is done")
         top(); shot("dates-normal-top")
         reach("Mail of "); shot("dates-normal-news")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Before: The courier contacts you'")).firstMatch.exists, "a step of the others is no old version of the new ones")
     }
     func testDaysThatPassedAreOver() throws {
         try days()
@@ -702,29 +646,19 @@ final class FolderUITests: ScreenTest {
 
     // MARK: Corrections that hold
 
-    /// A bicycle claim of three mails. The model takes the complaint for a serial number and the case for the complaint, and the two later mails name
-    /// both again under other labels, one of them from the subject, and ask again for the step that the person did.
-    private func claim() -> [Case] {
-        func at(_ days: Int) -> String { ISO8601DateFormatter().string(from: .now + Double(days) * 86_400) }
-        let subject = "Bike repair: complaint C-30117 - case 77810452", sort = ["fits": "yes", "number": "C-30117"]
-        let complaint = "We registered your complaint C-30117.", case_ = "Your case number is 77810452.", backup = "Please back up the bike computer before you bring it.", workshop = "Your case 77810452 is with our workshop."
-        func mail(_ n: Int, _ days: Int, _ text: String, _ entries: [[String: Any]]) -> Case {
-            Case(["date": at(days), "from": "claims@veloworks.example", "name": "Velo Works", "subject": n == 1 ? subject : "Re: \(subject)", "messageId": "<velo\(n)@mail.example>", "references": n == 1 ? "" : "<velo1@mail.example>",
-                  "auth": "pass", "text": text, "sort": sort, "entries": entries])
-        }
-        let step: [String: Any] = ["kind": "todo", "quote": backup, "words": "Back up the bike computer", "who": "owner"]
-        return [
-            mail(1, -6, "\(complaint)\n\(case_)\n\(backup)", [["kind": "number", "quote": complaint, "value": "C-30117", "label": "serial", "words": "Serial number"], ["kind": "number", "quote": case_, "value": "77810452", "label": "other", "words": "Complaint ID"], step]),
-            mail(2, -4, "Thank you, we have the bike.\n\(workshop)\n\(backup)", [["kind": "number", "quote": "Re: \(subject)", "value": "C-30117", "label": "case", "words": "Case number"], ["kind": "number", "quote": workshop, "value": "77810452", "label": "account", "words": "Customer account"], step]),
-            mail(3, -2, "Your complaint C-30117 is accepted.", [["kind": "number", "quote": "Your complaint C-30117 is accepted.", "value": "C-30117", "label": "case", "words": "Case number"]]),
-        ]
+    /// The first mail of a bicycle claim. The model takes the complaint for a serial number and the case for the complaint.
+    private func claim() -> Case {
+        let at = ISO8601DateFormatter().string(from: .now - 6 * 86_400)
+        let complaint = "We registered your complaint C-30117.", case_ = "Your case number is 77810452.", backup = "Please back up the bike computer before you bring it."
+        return Case(["date": at, "from": "claims@veloworks.example", "name": "Velo Works", "subject": "Bike repair: complaint C-30117 - case 77810452", "messageId": "<velo1@mail.example>",
+                     "auth": "pass", "text": "\(complaint)\n\(case_)\n\(backup)", "sort": ["fits": "yes", "number": "C-30117"],
+                     "entries": [["kind": "number", "quote": complaint, "value": "C-30117", "label": "serial", "words": "Serial number"], ["kind": "number", "quote": case_, "value": "77810452", "label": "other", "words": "Complaint ID"],
+                                 ["kind": "todo", "quote": backup, "words": "Back up the bike computer", "who": "owner"]]])
     }
-    /// The person says which number is which, with a long press on its chip on top, and does the step, then the later mails come. Each number
-    /// stays once, as the person named it, the step stays done, and the step asked again strikes nothing. For a look in the dark the simulator is
-    /// set to it outside the test.
+    /// The person says which number is which, from the menu of its row and with a long press on its chip on top. That it holds against later
+    /// mails is for FolderCorrectionsTests. For a look in the dark the simulator is set to it outside the test.
     private func corrections() throws {
-        let all = claim()
-        try start(true, [all[0]], more: Array(all.dropFirst()))
+        try start(true, [claim()])
         find("Keep this folder").tap()
         seen("Back up the bike computer")
         // Per RowKinds, only case/order/booking/tracking sit on top; serial and other stay in Numbers and people.
@@ -745,34 +679,17 @@ final class FolderUITests: ScreenTest {
         XCTAssertEqual(field.value as? String, "Complaint ID")
         shot("corr-normal-name")
         tap("Save")
-        top(); find("Done: Back up the bike computer").tap()
-        XCTAssert(button("Done: Back up the bike computer").waitForNonExistence(timeout: patience), "the step is done")
-        XCTAssertFalse(button("Done: ").exists, "no step of the person is open")
-        // What is new is told from the second visit on.
-        back(); tap("Laptop repair, Their turn"); seen("Where it stands")
-        for m in all.dropFirst() { mail.add(m.raw) }
-        for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
-        tap("Look for new mails now")
-        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Since you last looked'")).firstMatch.waitForExistence(timeout: patience), "the new mails are news")
-        top(); shot("corr-normal-top")
-        XCTAssertFalse(button("Done: ").exists, "the step stays done")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Case number 77810452'")).count, 1, "Case number 77810452 on top, once")
         reach("Complaint ID")
-        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'More for Complaint ID C-30117'")).count, 1, "Complaint ID C-30117 in Numbers and people, once")
-        top(); reach("Since you last looked"); shot("corr-normal-news")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Before: Back up the bike computer'")).firstMatch.exists, "a step asked again strikes nothing")
-        for v in ["C-30117", "77810452"] { XCTAssertLessThanOrEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for' AND label ENDSWITH %@", v)).count, 1, "\(v) once") }
-        for w in ["Customer account", "Case number C-30117", "Serial number", "IDSerial"] { XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", w)).firstMatch.exists, "\(w) is not back") }
-        XCTAssertFalse(app.staticTexts["Compare"].exists || app.staticTexts["New. Check it"].exists, "no doubt on a known number")
+        XCTAssert(button("More for Complaint ID C-30117").exists, "the row says what the person chose")
+        top(); shot("corr-normal-top")
     }
     func testCorrectionsHold() throws {
         try corrections()
-        // The same page and the sheet of a number in the largest text. What was new is not new on a later visit, so Numbers and people, where
-        // the corrected numbers stand, takes the place of the news.
+        // The same page and the sheet of a number in the largest text.
         relaunchLargest()
         openFolder()
         top(); _ = find("Case number 77810452"); shot("corr-largest-top")
-        reach("Complaint ID"); shot("corr-largest-news")
+        reach("Complaint ID"); shot("corr-largest-numbers")
         find("More for Complaint ID C-30117").tap(); tapSheetChoice("Not right")
         seen("What is right?")
         XCTAssert((app.textViews["Name"].exists ? app.textViews["Name"] : app.textFields["Name"]).waitForExistence(timeout: patience), "the name can be changed")

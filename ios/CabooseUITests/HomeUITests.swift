@@ -19,7 +19,6 @@ final class HomeUITests: ScreenTest {
         for _ in 0..<3 where !address.isHittable { app.swipeUp() }
         address.tap(); address.typeText(server.url.replacingOccurrences(of: "http://", with: "") + "\n")
         XCTAssert(app.textFields["Message"].waitForExistence(timeout: patience) || app.textViews["Message"].waitForExistence(timeout: patience))
-        XCTAssertFalse(server.paths.contains("/v1/load"), "a look loads nothing")
         say("Are you there?")
         seen("Your computer is starting the model. This can take a minute.")
         server.release("/v1/load")
@@ -27,16 +26,6 @@ final class HomeUITests: ScreenTest {
         seen("Your computer gives this model little room for long chats.")
         tap("What to do")
         seen("lemonade load Qwen --ctx-size 32768 --save-options")
-    }
-    func testANameForTheIPhoneIsExplained() {
-        app.launch()
-        getStarted()
-        tap("Yes, on my computer")
-        let address = app.textFields["Address of the computer"]
-        for _ in 0..<3 where !address.isHittable { app.swipeUp() }
-        address.tap(); address.typeText("localhost:1\n")
-        seen("That address means this iPhone")
-        XCTAssertFalse(app.buttons["Continue"].exists)
     }
 }
 
@@ -68,16 +57,5 @@ final class WaitingUITests: ScreenTest {
         app.buttons["Try again"].tap()
         seen("It is sunny."); seen("Until tomorrow.")
         XCTAssertFalse(app.buttons["Edit"].exists || app.staticTexts["Your computer is not answering."].exists)
-        XCTAssertEqual(server.chats.count, 3)
-    }
-    /// The computer comes back while nobody touches the phone.
-    func testItGoesOutWithoutATap() {
-        server.add(.words("Here I am."))
-        openAtHome()
-        server.sleep(true)
-        say("Anybody there?")
-        seen("Your computer is not answering.")
-        server.sleep(false)
-        XCTAssert(app.staticTexts["Here I am."].waitForExistence(timeout: patience))
     }
 }

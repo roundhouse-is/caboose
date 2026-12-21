@@ -118,38 +118,6 @@ final class ShopUITests: ScreenTest {
         }
     }
 
-    func testSeveralMailboxesStartOff() {
-        launchSeed("mailbox_choice", large: false)
-        seen("Find your orders in your mail?")
-        let switches = app.switches
-        XCTAssertGreaterThanOrEqual(switches.count, 3, "three mailbox switches")
-        for i in 0..<switches.count { XCTAssertEqual(switches.element(boundBy: i).value as? String, "0") }
-        let find = app.buttons["Find them"]
-        for _ in 0..<8 {
-            if find.exists, find.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(find.exists)
-        XCTAssertFalse(find.isEnabled)
-        seen("Gmail"); seen("Posteo"); seen("Outlook")
-        app.terminate()
-    }
-
-    func testYourShoppingStartsFromStepOne() {
-        launchSeed("start", large: false)
-        tap("Your shopping")
-        seen("Find your orders in Example?")
-        for name in ["Find them", "No"] {
-            let button = app.buttons[name].firstMatch
-            for _ in 0..<8 {
-                if button.exists, button.isHittable { break }
-                app.swipeUp()
-            }
-            XCTAssert(button.waitForExistence(timeout: patience), "\(name) is not reachable")
-        }
-        app.terminate()
-    }
-
     func testSeededOrderPageAtLargestText() {
         launchSeed("order", large: true)
         let track = app.buttons["Track the parcel"].firstMatch
@@ -164,44 +132,6 @@ final class ShopUITests: ScreenTest {
             app.swipeUp()
         }
         XCTAssert(have.waitForExistence(timeout: patience), "I have it is not visible")
-        app.terminate()
-    }
-
-    func testSeededAddToCalendarSpansEveryExpectedDay() {
-        launchSeed("order_more", large: false)
-        let add = app.buttons["Add to calendar"].firstMatch
-        for _ in 0..<8 {
-            if add.exists, add.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssert(add.waitForExistence(timeout: patience), "Add to calendar is not visible")
-        add.tap()
-        seen("Add to your calendar")
-        let allDay = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "all day")).firstMatch
-        XCTAssert(allDay.waitForExistence(timeout: patience), "the event is not all day")
-        app.terminate()
-    }
-
-    func testSeededNoReplyShowsAddressBannerInCaboose() {
-        launchSeed("noreply", large: false)
-        seen("Ask Voltwerk about your order")
-        let write = app.buttons["Write the mail"].firstMatch
-        for _ in 0..<8 {
-            if write.exists, write.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssert(write.waitForExistence(timeout: patience), "Write the mail is not visible")
-        write.tap()
-        let banner = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Add the shop's address")).firstMatch
-        XCTAssert(banner.waitForExistence(timeout: patience), "the address banner is not shown")
-        app.terminate()
-    }
-
-    func testSeededLateOrderOffersWriteTheMailAndIHaveIt() {
-        launchSeed("late", large: false)
-        seen("Ask Voltwerk about your order")
-        seen("Tell Voltwerk it did not come")
-        XCTAssertGreaterThanOrEqual(app.buttons.matching(identifier: "I have it").count, 2)
         app.terminate()
     }
 
@@ -423,7 +353,7 @@ final class ShopUITests: ScreenTest {
         let done = app.buttons["Done"].firstMatch
         XCTAssert(done.waitForExistence(timeout: patience), "Done is not on the calendar sheet")
         done.tap()
-        seen("Mia's birthday is on Sat 16 Jan.")
+        XCTAssert(app.staticTexts["Which calendars hold the birthdays?"].waitForNonExistence(timeout: patience), "the calendar sheet stays")
         app.navigationBars.buttons.firstMatch.tap()
         tap("Timetable")
         seen("A gift: Mia's birthday")

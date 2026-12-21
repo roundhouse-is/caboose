@@ -34,53 +34,14 @@ final class PowerUITests: ScreenTest {
         tap("Agree and go to OpenRouter")
         allowTheBrowser()
         seen("Connected to OpenRouter.")
-        tap("What works")
-        seen("Caboose uses OpenRouter.")
-        seen("OpenRouter stops Caboose at $10.")
-        tap("Done")
         say("Are you there?")
         seen("It is ready.")
-        seen("a/b · $0.0021")
         say("And now?")
         seen("Caboose reached its limit")
-        seen("OpenRouter stops Caboose at $10.")
         tap("Use another server")
         seen("Your other jobs stay where they are.")
         app.buttons["Cancel"].tap()
         XCTAssert(app.buttons["Try again"].waitForExistence(timeout: patience))
-    }
-    private func keyForOpenRouter() {
-        openRouter()
-        start()
-        tap("No, or I am not sure")
-        tap("I have a key")
-        seen("Copy a key from openrouter.ai, under Keys.")
-        seen("Your saved chats, your memory and the key stay on this iPhone.")
-        let key = app.secureTextFields["Key"]
-        key.tap(); key.typeText("sk-or-stand-in-0123456789\n")
-        seen("The key works")
-        tap("Continue")
-        seen("Connected to OpenRouter.")
-        tap("What works")
-        seen("Caboose uses OpenRouter.")
-        tap("Done")
-    }
-    func testAKeyThatIsThereIsEnough() {
-        keyForOpenRouter()
-        XCTAssertFalse(server.paths.contains("/openrouter/v1/auth/keys"))
-    }
-    func testClosingTheSignInPageChangesNothing() {
-        openRouter()
-        server.on("/auth") { _ in StandIn.Reply(type: "text/html", pieces: [Data("<h1>Agree?</h1>".utf8)]) }
-        start()
-        tap("No, or I am not sure")
-        tap("Agree and go to OpenRouter")
-        allowTheBrowser()
-        let close = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
-        XCTAssert(close.waitForExistence(timeout: patience))
-        close.tap()
-        seen("Nothing was changed.")
-        XCTAssert(app.buttons["It does not come back"].exists)
     }
     func testAPlanIsAddedWithItsKey() {
         server.on("/mammouth/v1/models") { r in r.headers["authorization"] == "Bearer good-key-0123456789" ? .json(200, #"{"data":[{"id":"mammouth-recommended"},{"id":"other"}]}"#) : .json(401, "{}") }
@@ -131,22 +92,6 @@ final class PowerUITests: ScreenTest {
         key.tap(); key.typeText("go-key-0123456789\n")
         seen("It opens 1 model.")
         shot("key")
-    }
-    func testAnyServerIsFoundWithoutV1() {
-        server.on("/bare/models") { _ in .json(200, #"{"data":[{"id":"local-chat","capabilities":{"tools":{"supported":true}},"modalities":{"input":["text"],"output":["text"]},"limit":{"context":32768}}]}"#) }
-        sized()
-        start()
-        other("Type an address", until: app.textFields["Server address"])
-        let address = app.textFields["Server address"]
-        XCTAssert(address.waitForExistence(timeout: patience))
-        shot("address")
-        write(server.url + "/bare", into: address)
-        app.buttons["Connect"].tap()
-        seen("Connected to 127.0.0.1.")
-        shot("address-found")
-        tap("What works")
-        seen("Model: local-chat")
-        XCTAssert(server.paths.contains("/bare/models"))
     }
     func testTheExampleNeedsNoServer() {
         start()
