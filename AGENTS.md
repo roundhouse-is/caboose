@@ -23,6 +23,7 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 | Writing tests: unit or UI, shots, waits, data | `.agents/rules/tests.md` |
 | Docs and the OKF bundle | `.agents/rules/docs.md` |
 | Commits, branches, history | `.agents/rules/commits.md` |
+| Designing a screen or a feature: hierarchy, levers, words, proposals | `.agents/rules/ux.md` |
 | Reviewing screens, buttons and UX before a change lands | `.agents/skills/ux-review/SKILL.md` |
 | How a change is made | `docs/contribution/working-procedure.md` |
 | The iPhone app | `docs/design/iphone.md`, `docs/contribution/iphone-app.md` |
@@ -35,4 +36,4 @@ Rules and skills are improved all the time; they are not dogma. When one is show
 
 ## Verify
 
-Checks fit the change, see step 4 of `docs/contribution/working-procedure.md`. A change to what a person sees also passes the [UX review](.agents/skills/ux-review/SKILL.md) on both phones. `make check` runs all of them: the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
+Checks fit the change, see step 5 of `docs/contribution/working-procedure.md`. A new feature, or a change to how a screen looks or works, is shown to the owner as a proposal page first, see `.agents/rules/ux.md`. A change to what a person sees also passes the [UX review](.agents/skills/ux-review/SKILL.md) on both phones. `make check` runs all of them: the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
