@@ -11,7 +11,7 @@ The Caboose mark, lockups, avatar and social cards. `make site/brand` draws ever
 | `github-social.png` | 1280 x 640 | The social preview of the repository, uploaded in its GitHub settings |
 | `../assets/img/share-card.png` | 1200 x 630 | The picture chat apps show for a link to the website |
 | `favicon-32.png`, `apple-touch-icon.png` | 32 x 32, 180 x 180 | Icons of the website |
-| `screen-chat.webp`, `screen-document.webp` | 720 x 1600 | Source. Screens of the Android app with made-up content, for the README |
+| `demo-chat-light.webp`, `demo-chat-dark.webp`, `demo-live-look.webp`, `demo-live-answer.webp` | 2x | Source. Pictures of the demo phones on the landing page, for the README. Take them again when a demo changes |
 | `brand.py`, `card.html`, `icon.html`, `touch-icon.svg`, `../favicon.svg` | | Sources |
 
 ## Colours

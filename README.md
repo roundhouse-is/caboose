@@ -9,6 +9,17 @@
 
 <p>
   <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/brand/demo-chat-dark.webp">
+    <img src="site/brand/demo-chat-light.webp" height="470" alt="A chat in Caboose. Asked to plan a weekend, it made a document. Asked to wake someone in time for the market, it gave the alarm to the clock app.">
+  </picture>
+  <img src="site/brand/demo-live-look.webp" height="470" alt="Live, listening, with the camera on a packet of tea and a Look button.">
+  <img src="site/brand/demo-live-answer.webp" height="470" alt="Live, speaking: The packet says four minutes. I started a timer.">
+</p>
+
+Ask in a chat, or tap Live and talk. These three are the demos of the [website](https://caboose.roundhouse.is/), drawn after the app.
+
+<p>
+  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="site/assets/img/folder-trip-dark.webp">
     <img src="site/assets/img/folder-trip-light.webp" width="250" alt="A trip folder in Caboose: the next flight on top, a gap that is not booked yet, then the plan day by day.">
   </picture>
@@ -22,7 +33,7 @@
   </picture>
 </p>
 
-Real screens with made-up data.
+Folders for a trip, your bills and your shopping. These are real screens with made-up data.
 
 Type or talk, and Caboose does the work:
 
