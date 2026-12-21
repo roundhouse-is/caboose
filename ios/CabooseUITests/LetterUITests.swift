@@ -2,6 +2,11 @@ import XCTest
 
 /// A letter from the camera to a card, its notice and an answer. A drawn page stands in for the camera, which a simulator does not have.
 final class LetterUITests: ScreenTest {
+    override func setUp() async throws {
+        try await super.setUp()
+        // Text-only models, so the phone reads the drawn letter and its picture stays on the phone, as the tests check.
+        server.models(StandIn.models.replacing(#","image""#, with: ""))
+    }
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func day(_ days: Int, _ format: String) -> String {
         let f = DateFormatter()
