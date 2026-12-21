@@ -29,6 +29,10 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 | The landing page | `docs/contribution/website.md` |
 | What the app does and why | `docs/index.md` |
 
+## Improving the rules
+
+Rules and skills are improved all the time; they are not dogma. When one is shown not to work, or a gap is found, change it, with a clear rationale, feedback or a UX principle behind it, and name that in the commit. Propose it the same way as any other change. Never work around a rule in silence: follow it, or change it.
+
 ## Verify
 
 Checks fit the change, see step 4 of `docs/contribution/working-procedure.md`. A change to what a person sees also passes the [UX review](.agents/skills/ux-review/SKILL.md) on both phones. `make check` runs all of them: the pre-commit hooks, the docs validation, Android lint and unit tests. Run `make help` for the rest.
