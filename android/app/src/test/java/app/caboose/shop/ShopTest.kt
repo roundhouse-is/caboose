@@ -185,6 +185,26 @@ class ShopTest {
         }
     }
 
+    @Test fun anOrderNumberIsAnIdNeverAProductTitle() {
+        for (c in doc.cases("orderIds")) assertEquals(c.s("value"), c.b("expect"), OrderRead.isId(c.s("value")))
+    }
+
+    @Test fun aTypedParcelNumberGuessesItsCarrierOnlyWhenOneFormatFits() {
+        for (c in doc.cases("carrierGuess")) assertEquals(c.s("number"), c.s("expect"), app.caboose.mail.Tracking.guess(c.s("number")))
+    }
+
+    @Test fun pricesReadTheEuropeanThousandsMark() {
+        for (c in doc.cases("prices")) assertEquals(c.s("amount"), c.getValue("expect").jsonPrimitive.long, ShopText.cents(c.s("amount")))
+    }
+
+    @Test fun anItemPriceIsWrittenTheWayThePhoneWritesMoney() {
+        assertEquals("1.350 €", plain(ShopText.localMoney("1.350,00 €", java.util.Locale.GERMANY)))
+        assertEquals("1.344,50 €", plain(ShopText.localMoney("1.344,50 €", java.util.Locale.GERMANY)))
+        assertEquals("€1,350", ShopText.localMoney("1.350 €", java.util.Locale.US))
+        assertEquals("$6.19", ShopText.localMoney("6.19 USD", java.util.Locale.US))
+        assertEquals("on request", ShopText.localMoney("on request", java.util.Locale.US))
+    }
+
     @Test fun trackLinkUsesOwnMailLinkOrTheCarrierTableOnly() {
         for (c in doc.cases("track")) {
             val name = c.s("name")

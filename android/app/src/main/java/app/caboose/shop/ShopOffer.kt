@@ -72,7 +72,8 @@ object ShopOffer {
         val senderDomains = (same.filter { !it.failed }.map { Mime.domain(it.sender).lowercase() } + domain).filter { it.isNotBlank() }.distinct()
         val trackUrl = if (OrderTrack.offered(stepResult.step, false)) TrackLink.of(links, senderDomains, carrier, parcel, r.number).url else ""
         fun line(state: State, orderId: Long = 0, fresh: Boolean = false, mails: List<FolderMail> = emptyList()) = Line(
-            answer = answer.id, mail = mailKey, state = state, orderId = orderId, shop = shopName, domain = domain,
+            // The page keeps the seller's own domain only: a payment service's receipt is not the shop.
+            answer = answer.id, mail = mailKey, state = state, orderId = orderId, shop = shopName, domain = r.sellerDomain,
             number = r.number, item = r.item, mails = mails, fresh = fresh,
             step = stepResult.step, stepLabel = stepResult.label, stepWords = stepResult.words, parcel = parcel, carrier = carrier, trackUrl = trackUrl,
         )

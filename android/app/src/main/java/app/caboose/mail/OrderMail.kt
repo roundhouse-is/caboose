@@ -23,6 +23,17 @@ object Tracking {
         Carrier("FedEx", listOf("fedex"), listOf("fedex.com"), Regex("\\b(?:\\d{12}|\\d{15}|\\d{20})\\b")) { "https://www.fedex.com/fedextrack/?trknbr=$it" },
     )
 
+    /**
+     * The carrier a parcel number typed by hand belongs to, by the formats of [carriers]: the number without spaces must match one
+     * carrier's format as a whole. Blank when none or several match, so the person picks. Shared cases: `carrierGuess`.
+     */
+    fun guess(number: String): String {
+        val flat = number.filterNot(Char::isWhitespace).uppercase()
+        if (flat.isEmpty()) return ""
+        val hits = carriers.filter { c -> c.number.findAll(flat).any { it.value == flat } }
+        return hits.singleOrNull()?.name.orEmpty()
+    }
+
     private val trackingWord = Regex("(?i)\\b(tracking|track|sendung|sendungsnummer|sendungsverfolgung|parcel|package|paket|shipment|barcode|einschreiben)\\b")
     private val urlInText = Regex("https?://[^\\s<>\"']+")
 
