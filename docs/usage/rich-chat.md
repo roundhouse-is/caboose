@@ -41,6 +41,20 @@ When an answer speaks of a chart and there is none, Caboose draws the numbers of
 
 On iPhone this happens after a chart that could not be drawn. An answer that only speaks of a chart stays as it is.
 
+## Weather
+
+Ask "What is the weather today?", or about a town by name. Caboose asks MET Norway for the forecast in one step and draws a card under a short answer: now, today's high and low, rain, wind, and one row that opens the next hours and 6 days. In Live the card takes the place of the finished steps.
+
+| Question | Answer |
+|---|---|
+| Which place | The one you name, else where you are, read roughly |
+| Units | Those of your phone's region |
+| A run on the timetable | Name the town: a run has no position |
+| MET does not answer | Caboose searches the web as before, with no card |
+| What goes where | To MET Norway: the coordinates of the place, or your position to about a kilometre. The place name goes only to your phone's own address lookup |
+
+The card ends with "Data from MET Norway"; a tap there shows the step. In an older chat the card says the day it was made.
+
 ## Just write it
 
 Write what you want. Caboose answers, searches, draws, makes a clip, plans a research job or uses the phone.
@@ -218,7 +232,7 @@ Research never searches before you approve a plan.
 
 In Settings under **Models**, **Research** picks which model handles research (**Same as chat** by default). The row appears when a server has more than one chat-capable model and shows only models the server actually lists, including deep-research models when the server marks them as such.
 
-Web search needs no account, and a [search service](web-search.md) of your own can answer instead. Without one, now and then the search engine turns a phone away, asks for a check that only a person can do, or gives no answer at all. Caboose does not answer that check and leaves the engine alone for five minutes. It searches Wikipedia instead, in English and in the language of the phone, and says so in the answer or under the report. In a chat it can also read a site it knows, such as the front page of a news site, and it gets the weather from Open-Meteo, which sees the place that you ask about. When that finds nothing either, it says that the web search does not answer, not that there were no sources.
+Web search needs no account, and a [search service](web-search.md) of your own can answer instead. Without one, now and then the search engine turns a phone away, asks for a check that only a person can do, or gives no answer at all. Caboose does not answer that check and leaves the engine alone for five minutes. It searches Wikipedia instead, in English and in the language of the phone, and says so in the answer or under the report. In a chat it can also read a site it knows, such as the front page of a news site. When that finds nothing either, it says that the web search does not answer, not that there were no sources.
 
 When the chosen service bills each search, the plan card names it and says how many paid searches the plan makes. **Start research** approves them. If the service gives no answer, the built-in search takes over and the report says why.
 

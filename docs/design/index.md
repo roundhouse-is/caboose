@@ -18,6 +18,7 @@
 - [Live vision, home widget and adaptive layouts](live-vision-widget-adaptive.md) - Camera frames in Live, the 4x2 widget, and medium and expanded window layouts (draft).
 - [Skills](skills.md) - Reusable procedures the agent can create, load and improve, with the Skills screen, draft review, import and export. Mock at `design/mocks/skills.html`.
 - [Email](email.md) - Connect mailboxes for sign-in codes, alerts, reply reminders and drafts. Routes compared, one default, states, several accounts and open questions. Mock at `design/mocks/email.html`.
+- [Weather](weather.md) - The built-in weather tool and its card on both phones: MET Norway as the source and what its terms ask, from numbers to words, the card in chats and Live, and what leaves the phone. Mock at `design/weather/index.html`.
 - [Location](location.md) - Where a position comes from, how exact it is, following a trip, scheduled runs without background location, and what was left out.
 - [Backup to Google Drive](drive-backup.md) - Which Drive permission and why, sign-in, upload, what is kept, restore on a new phone and what goes wrong.
 - [On-device models](on-device-models.md) - Whether a small model on the phone is worth it, job by job, with runtimes and models compared, one slice for private messages and a spike plan (draft).

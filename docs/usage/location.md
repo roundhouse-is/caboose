@@ -13,7 +13,8 @@ Caboose can look up where you are when a question needs it.
 | Ask, for example | What happens |
 |---|---|
 | "Where am I?" | The address, how exact the position is and how old |
-| "What is the weather here?" "Is there a pharmacy near me?" | It finds the town or area and searches the web with that |
+| "What is the weather here?" | A forecast from MET Norway for the area, with a card under the answer, see [Rich chat](rich-chat.md#weather) |
+| "Is there a pharmacy near me?" | It finds the town or area and searches the web with that |
 | "How far is it to the main station?" | The distance in a straight line and the direction. By road it is longer |
 | "How do I get to the main station on foot?" | It asks, then opens your maps app with the way there |
 | "Remember where I parked" | It saves the address, the coordinates and the time to memory. Ask "where did I park?" later |

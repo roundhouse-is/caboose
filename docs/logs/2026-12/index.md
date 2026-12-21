@@ -98,3 +98,4 @@ Entries from December 2026.
 - [Your shopping round 2, gifts, on both phones](20-shopping-gifts.md)
 - [Tap to copy](21-tap-to-copy.md)
 - [How late background work runs on iPhone](21-run-timing.md)
+- [Weather in one step, with a card](21-weather.md)

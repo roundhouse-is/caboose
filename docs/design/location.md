@@ -62,7 +62,7 @@ Apple replaces `CLCircularRegion`, which the trigger takes, with `CLCircularGeog
 
 ## What a run on the timetable can do
 
-Android gives an app its position only while it is on the screen or runs a foreground service of the type location that was started from the screen. A scheduled run is neither. The other way is `ACCESS_BACKGROUND_LOCATION`: the user has to pick "Allow all the time" in the settings, and Google Play asks for a declaration and a video and may refuse it. A weather brief does not justify that, so it is not requested. A run is not offered `location_read` or `trip_follow`, and the draft of a run that needs a place asks for its name.
+Android gives an app its position only while it is on the screen or runs a foreground service of the type location that was started from the screen. A scheduled run is neither. The other way is `ACCESS_BACKGROUND_LOCATION`: the user has to pick "Allow all the time" in the settings, and Google Play asks for a declaration and a video and may refuse it. A weather brief does not justify that, so it is not requested. A run is not offered `location_read` or `trip_follow`, and the draft of a run that needs a place asks for its name. A run is offered `weather` with a place name only: without one the tool says that a run has no position, see [Weather](weather.md).
 
 ## Following a trip
 

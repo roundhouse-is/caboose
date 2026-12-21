@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caboose: weather in one step, with a card</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f3ea;--ink:#141412;--soft:#57574e;--card:#fffbf2;--line:#dedacb;--red:#b82914;--amber:#805300;--green:#166e47}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--ink:#f6f3ea;--soft:#d6d3c4;--card:#1c1c19;--line:#36362f;--red:#ff6a54;--amber:#f5b21b;--green:#3dbe7f}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:#141412;color:#f6f3ea;padding:36px 20px 28px;border-bottom:4px solid #e23a22}
+header div,main{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0 0 14px;font-weight:850;letter-spacing:-.01em}
+header p{max-width:72ch;margin:0 0 10px;color:#d6d3c4}
+header b{color:#f6f3ea}
+main{padding:8px 20px 64px}
+nav{display:flex;gap:18px;overflow-x:auto;padding:14px 0;border-bottom:1px solid var(--line)}
+nav a{color:var(--ink);white-space:nowrap;font-weight:650;flex:none;min-height:44px;display:inline-flex;align-items:center}
+h2{font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:46px 0 8px}
+h3{font-size:20px;margin:26px 0 6px}
+p,li{max-width:78ch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.verdict{border-left:6px solid #e23a22}
+.tag{display:inline-block;font-weight:750;font-size:14px;padding:1px 10px;border-radius:12px;border:1.5px solid currentColor;white-space:nowrap}
+.no{color:var(--red)}.fold{color:var(--soft)}.later{color:var(--amber)}.yes{color:var(--green)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 10px;border-top:1px solid var(--line)}
+th{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+code{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.88em;overflow-wrap:anywhere}
+pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:14px;line-height:1.45;white-space:pre-wrap}
+@media (max-width:760px){
+ table.stack thead{display:none}
+ table.stack tr{display:block;border-top:2px solid var(--line);padding:8px 0}
+ table.stack td{display:block;border:0;padding:4px 0}
+ table.stack td::before{content:attr(data-h);display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--soft)}
+}
+figure{margin:18px 0 26px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.shot{overflow-x:auto;border-radius:8px}
+.shot img{display:block;width:100%;min-width:900px;height:auto}
+figcaption{margin-top:10px;color:var(--soft);font-size:15px}
+figcaption b{color:var(--ink);display:block;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+ol.q li{margin:0 0 14px}
+.small{font-size:14px;color:var(--soft)}
+a{color:var(--ink)}
+a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Weather in one step, with a card</h1>
+<p>In Live, "What is the weather today?" took three steps (Find where you are, Search the web, Read a web page) before a word was spoken, and the spoken answer read out humidity, gusts and a rain range nobody asked for. The owner asked two things: should a common request like the weather have a tool of its own, and should the result show as a card in the conversation.</p>
+<p><b>Verdict: yes to both.</b> One built-in <code>weather</code> tool on both phones that asks Open-Meteo directly (no key, no account), finds the place by name or from the approximate position by itself, and hands the model a short forecast in words. One step instead of three, two model rounds instead of four. A fixed card drawn by the app from the same result sits under a short answer in chats and takes the place of the finished steps in Live. No new setting. Other tools only where they meet three tests; today only the weather does.</p>
+<p class="small" style="color:#d6d3c4"><b>Built with MET Norway in place of Open-Meteo, by the owner's decision of 21 December 2026; see docs/design/weather.md.</b> Design only, nothing is built. Ostrelde and every number are invented. 21 December 2026.</p>
+</div></header>
+<main>
+<nav><a href="#now">Today</a><a href="#tool">The tool</a><a href="#card">The card</a><a href="#shots">Mockups</a><a href="#others">Other tools</a><a href="#alt">Alternatives</a><a href="#changes">What changes</a><a href="#q">Questions</a></nav>
+
+<h2 id="now">Today and proposed</h2>
+<p>Today the model needs the position, then looks for a page, then reads it. On Android, a read that lands on Open-Meteo is turned into words by <code>Forecast.kt</code> (<code>Web.kt</code>, line 517), and the description of <code>web_search</code> carries an Open-Meteo address as a hint. When the search leads elsewhere, the model reads a weather site meant for a browser. The iPhone has neither.</p>
+<table class="stack">
+<thead><tr><th></th><th>Today</th><th>Proposed</th></tr></thead>
+<tbody>
+<tr><td data-h="">Steps the person sees</td><td data-h="Today">3: Find where you are, Search the web, Read a web page</td><td data-h="Proposed">1: Weather for Ostrelde</td></tr>
+<tr><td data-h="">Model rounds</td><td data-h="Today">4 (three calls, then the answer)</td><td data-h="Proposed">2 (one call, then the answer)</td></tr>
+<tr><td data-h="">Position</td><td data-h="Today">A fresh fix, sharp to 25 m at first, up to 20 s</td><td data-h="Proposed">Approximate is enough: a position younger than 30 minutes is taken as it is, else the first fix within 3 km</td></tr>
+<tr><td data-h="">Network</td><td data-h="Today">A search service, then a web page (often 100 KB of HTML and more)</td><td data-h="Proposed">Open-Meteo: 0.1 to 0.2 s per call from a home line, about 2 KB, measured five times on 21 Dec. Two calls when a place name is given (name, then forecast)</td></tr>
+<tr><td data-h="">Rough time to the first spoken word</td><td data-h="Today">About 12 to 25 s</td><td data-h="Proposed">About 4 to 7 s</td></tr>
+<tr><td data-h="">Where the numbers come from</td><td data-h="Today">Whatever page the search found, read by the model</td><td data-h="Proposed">Structured data; the app writes the words and the card</td></tr>
+</tbody></table>
+<p class="small">The times are estimates, not a measurement of the app: a model round of 1.5 to 3 s from the measurements in docs/design/quick-answers.md (first word 1.4 s on average, a tool call adds the time to write it), plus the steps. They should be measured on the test phone before the build lands, with the same server and model for both.</p>
+
+<h2 id="tool">The tool</h2>
+<div class="card verdict">
+<p><b><code>weather</code>, built in on both phones.</b> Arguments: <code>place</code>, optional, the town or area as the person said it. Without a place it reads the position itself, so there is no separate "Find where you are" step. It runs by itself like every read; Android or iOS asks for the location permission the first time, as today.</p>
+</div>
+<table class="stack">
+<thead><tr><th>Question</th><th>Choice</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td data-h="Question">Source</td><td data-h="Choice">Open-Meteo forecast API, and its geocoding API for a name. No key, no account</td><td data-h="Why">Free for an app without subscriptions or ads, CC BY 4.0. One source on both phones, so the same test vectors hold</td></tr>
+<tr><td data-h="Question">What is asked for</td><td data-h="Choice">Now (temperature, feels like, sky code, wind, gusts), 12 hours (temperature, sky, rain chance), 7 days (high, low, sky, rain chance, wind, sunrise, sunset), <code>timezone=auto</code>, units of the phone's locale</td><td data-h="Why">Everything the card and the usual follow-ups need, in one call of about 2 KB. "And tomorrow?" is answered from the same result, no second call</td></tr>
+<tr><td data-h="Question">What the model gets</td><td data-h="Choice">Words, about 900 characters: the place with its region, the local time, then now, today, the hours and the days. Sky codes and weekdays worked out on the phone, as <code>Forecast.kt</code> does now</td><td data-h="Why">Models passed sky codes on and got weekdays of dates wrong; that is why <code>Forecast.kt</code> exists</td></tr>
+<tr><td data-h="Question">What the screen gets</td><td data-h="Choice">The same values as a small structure kept with the step, drawn as the card</td><td data-h="Why">The card never depends on what the model wrote</td></tr>
+<tr><td data-h="Question">Units</td><td data-h="Choice">From the phone: Android's <code>LocalePreferences</code> temperature unit, iOS <code>Locale.measurementSystem</code> and the temperature unit. Celsius and km/h for most, Fahrenheit and mph in the US, mph for wind in the UK</td><td data-h="Why">No setting. The phone already knows</td></tr>
+<tr><td data-h="Question">Position sent</td><td data-h="Choice">Rounded to two decimals, about a kilometre, as the approximate position elsewhere in the app</td><td data-h="Why">Enough for a forecast grid of 1 to 11 km, see question 2</td></tr>
+<tr><td data-h="Question">A name that fits several places</td><td data-h="Choice">The first of Open-Meteo's answer, which is ordered by size; the words name the region ("Ostrelde, Nordmark"), and the card head does too when the name is shared. The model can pass the country along</td><td data-h="Why">A wrong town shows at once on the card. No question first</td></tr>
+<tr><td data-h="Question">The step line</td><td data-h="Choice">"Weather for Ostrelde" while it runs; "Weather where you are" until the name is known</td><td data-h="Why">The person sees which place is meant before the answer</td></tr>
+<tr><td data-h="Question">Tool block</td><td data-h="Choice">A fixed description, the same bytes in every chat. In the base set on large windows; on small ones the decision model adds it like any other tool. The Open-Meteo hint leaves the description of <code>web_search</code></td><td data-h="Why">Invariant 1. The tool joins once and stays, so the block never changes between turns without a new tool</td></tr>
+<tr><td data-h="Question">The search question of the decision model</td><td data-h="Choice">"or the weather" moves out of the search question; a yes for weather calls <code>weather</code>, not a search, when the model answers without a tool</td><td data-h="Why">Otherwise the app would force a web search the model rightly skipped</td></tr>
+<tr><td data-h="Question">Scheduled runs</td><td data-h="Choice">Offered, with a place name only. A run has no position, and its draft already asks for the place</td><td data-h="Why">A morning brief gets the weather in one quick call, also in the background</td></tr>
+<tr><td data-h="Question">When Open-Meteo fails</td><td data-h="Choice">The step fails quietly, the model takes the web route as today. No error card</td><td data-h="Why">W4: a recovered failure lives in the step list</td></tr>
+<tr><td data-h="Question">What leaves the phone</td><td data-h="Choice">To Open-Meteo: the place name, or the rounded position, and the units. The request names Caboose and its version. The privacy page says so in one sentence for both phones, in place of the Android-only sentence there now</td><td data-h="Why">Invariant 3 and the plain account of where data goes</td></tr>
+<tr><td data-h="Question">Shared code and tests</td><td data-h="Choice"><code>Forecast.kt</code> becomes the Android reader of the tool; a Swift twin on iPhone. Shared vectors: Open-Meteo answers with the expected words and card values, units in both systems, a place past midnight in another time zone</td><td data-h="Why">The apps share contracts and test vectors, not code</td></tr>
+</tbody></table>
+<p>What the model reads, for the invented example:</p>
+<pre>Weather for Ostrelde, Nordmark, from Open-Meteo. Local time Monday 21 December 2026, 10:02.
+Now: 4 °C, feels like 1 °C, light rain, wind 18 km/h, gusts 34 km/h.
+Today: high 6 °C, low 1 °C, rain chance 70%, sunrise 08:41, sunset 15:52.
+Next hours: 11:00 4 °C light rain 70%; 12:00 5 °C light rain 60%; 13:00 6 °C drizzle 40%; 14:00 6 °C overcast 20% ...
+Tuesday 22 December (tomorrow): cloudy, 5 °C / 0 °C, rain chance 20%, wind 14 km/h ...
+The person sees these numbers on a card under your answer. Answer in one or two sentences.</pre>
+<p class="small">The last line is part of the tool result, not of the system prompt, so the prefix stays byte-stable.</p>
+
+<h2 id="card">The card</h2>
+<p>The card is the answer (H2), so it earns its place. It is drawn by the app from the tool's values, never by the model.</p>
+<div class="grid">
+<div class="card"><h3 style="margin-top:0">What it shows, in order</h3>
+<ol>
+<li><b>Now:</b> the temperature in large display type, the sky in words, "Feels like 1°".</li>
+<li><b>Today:</b> high and low; rain as a chance.</li>
+<li><b>Wind:</b> speed and gusts.</li>
+<li><b>Next hours and 6 days</b>, one row that opens: six hours with temperature and rain chance, then one row per day.</li>
+<li>A quiet foot: "Open-Meteo.com" and the time it took. A tap opens the step details with the link to Open-Meteo, which is the attribution CC BY asks for.</li>
+</ol>
+<p>The head says "Weather · Ostrelde" and "As of 10:02"; in an older chat "As of Mon 21 Dec, 10:02", so an old forecast never looks current.</p></div>
+<div class="card"><h3 style="margin-top:0">Where it sits</h3>
+<ul>
+<li><b>Chat:</b> under the answer. When the weather is the only step, the step line is left out: the card names its source and opens the details (H4, L7). With other steps the line stays, "2 steps".</li>
+<li><b>Live:</b> under the transcript, in place of the finished step list. Live is dark in both apps, so the card is too.</li>
+<li><b>Answer:</b> one or two sentences that stand without the card (the gist, the advice). The numbers are on the card, said once.</li>
+<li><b>Live with the screen off:</b> the spoken answer has the gist: "Light rain until about two, then dry. High of six. Take a jacket."</li>
+</ul></div>
+<div class="card"><h3 style="margin-top:0">Largest text and screen reader</h3>
+<ul>
+<li>The sky moves under the temperature, the labels go above their values, the hours become rows. No strip scrolls sideways.</li>
+<li>Icons grow to one and a half times at most; the sky icon is decoration and has no label.</li>
+<li>Read as one sentence: "Weather for Ostrelde, as of 10:02. 4 degrees, light rain, feels like 1. Today high 6, low 1, 70 percent chance of rain. Wind 18 kilometres per hour, gusts 34." Then one button: "Next hours and 6 days, collapsed".</li>
+<li>A new card takes no focus. The thread announces it once, as every card.</li>
+</ul></div>
+</div>
+<p><b>Why a fixed card and not one the model makes with <code>ui_show</code>.</b> A fixed card is laid out once and checked at the largest text, in both themes and with a screen reader; a generated one is laid out again each time and can drop or swap a number. It reads the same every day, so the eye learns where the high is. It costs no tokens to write and cannot break the layout. And the values come straight from the data, not from the model copying them.</p>
+<p><b>The same pattern elsewhere.</b> A tool result whose numbers are the answer gets a fixed card from the same parts (stencil head, one large value, label and value rows, one row that opens, a source foot). Today that is only the weather. Trip legs and boarding passes already have their place in the trip folder's timeline; a chat answer about them links there rather than drawing a second card (H4). A read web page keeps its read card. If currency conversion is built later, it uses this pattern.</p>
+
+<h2 id="shots">Mockups</h2>
+<figure><div class="shot"><img src="today-light.png" alt="Four phones, light: today's chat with three steps and a long answer, the proposed chat with a short answer and the weather card, today's Live with three steps and a long caption, the proposed Live with the card."></div>
+<figcaption><b>Today and proposed, light</b>The report redrawn with invented data. Chat on Android, Live on iPhone.</figcaption></figure>
+<figure><div class="shot"><img src="today-dark.png" alt="The same four phones, dark."></div>
+<figcaption><b>Today and proposed, dark</b></figcaption></figure>
+<figure><div class="shot"><img src="chat-normal-light.png" alt="Android and iPhone chat, normal text, light: working, answer with card, card opened, fallback when Open-Meteo did not answer."></div>
+<figcaption><b>Chat, normal text, light</b>Working, answer with card, the card opened, and the quiet fallback.</figcaption></figure>
+<figure><div class="shot"><img src="chat-normal-dark.png" alt="The same eight chat screens, dark."></div>
+<figcaption><b>Chat, normal text, dark</b></figcaption></figure>
+<figure><div class="shot"><img src="chat-largest-light.png" alt="The eight chat screens at the largest text, light."></div>
+<figcaption><b>Chat, largest text, light</b>The answer comes first, the card follows; opened, the hours are rows.</figcaption></figure>
+<figure><div class="shot"><img src="chat-largest-dark.png" alt="The eight chat screens at the largest text, dark."></div>
+<figcaption><b>Chat, largest text, dark</b></figcaption></figure>
+<figure><div class="shot"><img src="live-normal.png" alt="Android and iPhone Live, normal text: working with one step, the answer with the card under the caption, the card opened."></div>
+<figcaption><b>Live, normal text</b>Live is always dark in both apps.</figcaption></figure>
+<figure><div class="shot"><img src="live-largest.png" alt="The six Live screens at the largest text."></div>
+<figcaption><b>Live, largest text</b>The turntable steps aside for the answer, as it does today.</figcaption></figure>
+
+<h2 id="others">Other built-in tools: the tests</h2>
+<p>A built-in tool is added only when all three hold. Otherwise the model, the web route or a skill does it.</p>
+<ol>
+<li><b>Very common</b> in everyday use, not a niche.</li>
+<li><b>A free, reliable, structured source with no key</b>, or the phone itself.</li>
+<li><b>The web route is slow or gets the numbers wrong</b>, and the model cannot do it alone.</li>
+</ol>
+<table class="stack">
+<thead><tr><th>Candidate</th><th>Common</th><th>Source</th><th>Web route</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td data-h="Candidate">Weather</td><td data-h="Common">Very</td><td data-h="Source">Open-Meteo, no key</td><td data-h="Web route">Three steps, pages for browsers</td><td data-h="Verdict"><span class="tag yes">Build</span></td></tr>
+<tr><td data-h="Candidate">Sunrise and sunset</td><td data-h="Common">Some</td><td data-h="Source">In the same Open-Meteo answer</td><td data-h="Web route">Fine</td><td data-h="Verdict"><span class="tag fold">Part of weather</span> No tool of its own</td></tr>
+<tr><td data-h="Candidate">Time in a place</td><td data-h="Common">Some</td><td data-h="Source">The phone's time zone data; the zone from geocoding</td><td data-h="Web route">Mostly right. The model already has the time with its zone at the end of each message</td><td data-h="Verdict"><span class="tag later">Measure first</span> Ask 20 places across a summer time change; build a small on-phone tool only if more than one is wrong</td></tr>
+<tr><td data-h="Candidate">Currency conversion</td><td data-h="Common">Often on trips</td><td data-h="Source">European Central Bank reference rates, no key, daily, about 30 currencies</td><td data-h="Web route">Slow; models quote old rates</td><td data-h="Verdict"><span class="tag later">Next in line</span> Measure the web route first. The card would say "reference rate of 21 Dec", not what a card or kiosk charges</td></tr>
+<tr><td data-h="Candidate">Public holidays</td><td data-h="Common">Rare</td><td data-h="Source">Free services exist; the quality varies by country</td><td data-h="Web route">Fine</td><td data-h="Verdict"><span class="tag no">No</span></td></tr>
+<tr><td data-h="Candidate">Unit conversion</td><td data-h="Common">Some</td><td data-h="Source">Arithmetic</td><td data-h="Web route">Not needed: the model does it, or runs code</td><td data-h="Verdict"><span class="tag no">No</span></td></tr>
+<tr><td data-h="Candidate">Flight status</td><td data-h="Common"></td><td data-h="Source"></td><td data-h="Web route"></td><td data-h="Verdict"><span class="tag fold">Elsewhere</span> Covered by the flights design</td></tr>
+</tbody></table>
+
+<h2 id="alt">Alternatives considered</h2>
+<table class="stack">
+<thead><tr><th>Alternative</th><th>For</th><th>Against</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td data-h="Alternative">Web only, better hints</td><td data-h="For">No new tool. Works for any question</td><td data-h="Against">Still a position, a search and a page: three steps, four rounds. The numbers depend on the page found. No structure for a card. The iPhone would need its own reader anyway</td><td data-h="Verdict"><span class="tag no">No</span> Stays as the fallback</td></tr>
+<tr><td data-h="Alternative">A card made by the model with <code>ui_show</code></td><td data-h="For">No new card in the app</td><td data-h="Against">Laid out anew each time, so not checked at the largest text or with a screen reader. The model can copy a number wrong. It costs tokens and a round. It looks different each day</td><td data-h="Verdict"><span class="tag no">No</span></td></tr>
+<tr><td data-h="Alternative">WeatherKit on iPhone</td><td data-h="For">Apple's data, 500,000 calls a month with the developer membership, no position sent to a third party beyond Apple</td><td data-h="Against">A WeatherKit capability on the app's identifier and a key in the developer account. Every screen with the data must show the Apple Weather mark and the link to its data sources. Android could use it only through the REST API, with a token signed by a private key, which would have to live in the app or on a server; neither is allowed. Two sources means two sets of test vectors and answers that differ between the phones</td><td data-h="Verdict"><span class="tag no">No</span> Open-Meteo on both</td></tr>
+</tbody></table>
+
+<h2 id="changes">What changes, what goes</h2>
+<ul>
+<li><b>Goes:</b> two steps and two model rounds for every weather question; the step line when the weather is the only step; the Open-Meteo address in the description of <code>web_search</code>; the long spoken list of numbers.</li>
+<li><b>Comes:</b> one tool and one card on both phones. No setting, no banner, no question. The location permission is asked as today.</li>
+<li><b>Size:</b> medium. The tool and reader on each phone are small (<code>Forecast.kt</code> exists); the card, its states at the largest text and the Live placement are most of the work. Shared vectors first.</li>
+</ul>
+
+<h2 id="q">Open questions</h2>
+<ol class="q">
+<li><b>Open-Meteo's free terms.</b> They allow apps without subscriptions or ads, up to 10,000 calls a day, applied "by IP addresses and application". If Caboose ever charges or grows large, the application limit could bite. <i>Recommendation:</i> use the free API now, send a one-line note to Open-Meteo naming the app, and move to their paid plan if Caboose ever has subscriptions.</li>
+<li><b>How exact a position goes to Open-Meteo.</b> Two decimals, about a kilometre, or one decimal, about ten. <i>Recommendation:</i> two decimals, the same as the approximate position the app already uses; one decimal can put a valley town on a mountain's forecast.</li>
+<li><b>Is currency conversion next.</b> <i>Recommendation:</i> not yet; measure 20 conversion questions through the web route first, and build it with this card only if the rates are wrong or slow more than once.</li>
+</ol>
+</main>
+</body>
+</html>
