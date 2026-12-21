@@ -816,6 +816,7 @@ import Testing
         #expect(states.map(\.state) == [.noMail, .reached, .notYet, .notYet, .notYet, .notYet])
         #expect(OrderStep.next(states) == "packed, with the carrier, out for delivery, delivered")
         #expect(OrderStep.next(OrderStep.stepStates(reached: ["delivered"])) == "")
+        for over in ["received", "cancelled", "return_sent", "refunded"] { #expect(OrderStep.next(states, now: over) == "", "\(over)") }
     }
 
     @Test func aPaymentReceiptReadsWithItsDeliveryAndNoOrderNumber() throws {

@@ -234,6 +234,12 @@ class ShopTest {
         }
     }
 
+    @Test fun anOrderThatIsOverHasNoNextSteps() {
+        val states = OrderStep.stepStates(listOf("ordered"))
+        assertTrue(OrderStep.nextLine(states, "ordered").startsWith("Next: paid"))
+        for (now in listOf("received", "cancelled", "return_sent", "refunded")) assertEquals(now, "", OrderStep.nextLine(states, now))
+    }
+
     @Test fun stepStatesDistinguishReachedNoMailAndNotYet() {
         val delivered = OrderStep.stepStates(listOf("ordered", "delivered"))
         assertEquals(OrderStep.six, delivered.map { it.first })

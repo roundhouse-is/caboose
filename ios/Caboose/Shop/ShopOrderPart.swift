@@ -495,7 +495,7 @@ struct ShopOrderPart: View {
     private func sixSteps(_ s: OrderSummary) -> some View {
         let all = OrderStep.stepStates(reached: s.step.reached)
         let rows = Array(all.enumerated()).filter { $0.element.state != .notYet }
-        let next = OrderStep.next(all)
+        let next = OrderStep.next(all, now: s.step.step)
         return VStack(alignment: .leading, spacing: 8) {
             Stencil("Steps", Ink.soft).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {

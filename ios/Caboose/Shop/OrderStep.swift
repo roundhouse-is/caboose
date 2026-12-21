@@ -22,9 +22,10 @@ nonisolated enum OrderStep {
         }
     }
 
-    /// The steps not reached yet, in one line: "packed, with the carrier, out for delivery, delivered".
-    static func next(_ states: [(key: String, state: StepState)]) -> String {
-        states.filter { $0.state == .notYet }.map { stepName($0.key).lowercased() }.joined(separator: ", ")
+    /// The steps not reached yet, in one line: "packed, with the carrier, out for delivery, delivered". Empty when the order is over,
+    /// as `now` says: received, cancelled, sent back or refunded.
+    static func next(_ states: [(key: String, state: StepState)], now: String = "") -> String {
+        now == "received" || terminal.contains(now) ? "" : states.filter { $0.state == .notYet }.map { stepName($0.key).lowercased() }.joined(separator: ", ")
     }
 
     struct Stage: Equatable, Sendable {

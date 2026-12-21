@@ -204,7 +204,7 @@ internal fun ShopOrderTop(
                 }
             }
         }
-        if (!isReceipt) OrderSteps(seller, stages, mailById, step.reached)
+        if (!isReceipt) OrderSteps(seller, stages, mailById, step.reached, step.step)
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OrderDetail("Shop", if (named.isEmpty()) "Not known" else if (p.shop.isNotBlank()) "$named, ${p.shop}" else named)
@@ -321,11 +321,11 @@ private fun OrderDetail(label: String, value: String, copySpoken: String? = null
 }
 
 @Composable
-private fun OrderSteps(shop: String, stages: List<FolderEntry>, mails: Map<Long, FolderMail>, reached: List<String>) {
+private fun OrderSteps(shop: String, stages: List<FolderEntry>, mails: Map<Long, FolderMail>, reached: List<String>, now: String) {
     val all = OrderStep.stepStates(reached)
     // Steps not reached yet are one quiet line, not a row each that only says "not yet".
     val rows = all.filter { it.second != OrderStep.StepState.NOT_YET }
-    val next = OrderStep.nextLine(all)
+    val next = OrderStep.nextLine(all, now)
     Panel {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEachIndexed { i, (key, state) ->

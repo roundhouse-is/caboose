@@ -280,10 +280,14 @@ object OrderStep {
     val six = listOf("ordered", "paid", "packed", "carrier", "out", "delivered")
     private val labels = mapOf("ordered" to "Ordered", "paid" to "Paid", "packed" to "Packed", "carrier" to "With the carrier", "out" to "Out for delivery", "delivered" to "Delivered")
 
+    private val over = setOf("received", "cancelled", "return_sent", "refunded")
+
     enum class StepState { REACHED, NO_MAIL, NOT_YET }
 
-    /** The steps not reached yet, as one line: "Next: packed, with the carrier, out for delivery, delivered". Blank when none are left. */
-    fun nextLine(states: List<Pair<String, StepState>>): String {
+    /** The steps not reached yet, as one line: "Next: packed, with the carrier, out for delivery, delivered". Blank when none are left, and
+     * when the order is over: [now] says that it was received, cancelled, sent back or refunded. */
+    fun nextLine(states: List<Pair<String, StepState>>, now: String = ""): String {
+        if (now in over) return ""
         val left = states.filter { it.second == StepState.NOT_YET }.map { (labels[it.first] ?: it.first).lowercase() }
         return if (left.isEmpty()) "" else "Next: " + left.joinToString(", ")
     }
