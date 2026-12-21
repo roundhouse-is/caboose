@@ -9,12 +9,53 @@ import java.time.ZoneId
 
 /** Holds what a model read against the sentence it names. No model is asked here. */
 object FolderCheck {
-    /** Where [quote] stands in [text], whatever the spaces and line breaks between its words are. */
+    /**
+     * Where [quote] stands in [text], whatever the spaces, line breaks, hyphens at the end of a line and kinds of quotation marks are, see
+     * [plain]. The reading of a paper breaks lines where the page does, so a sentence that runs over two lines is found all the same.
+     */
     fun find(text: String, quote: String): IntRange? {
-        val words = quote.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.sumOf { it.length } < 3) return null
-        return Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(text)?.range
+        val q = plain(quote).first
+        if (q.length < 3) return null
+        val (t, at) = plain(text)
+        val i = t.indexOf(q).takeIf { it >= 0 } ?: return null
+        return at[i]..at[i + q.length - 1]
     }
+
+    /**
+     * True when the words of [quote] stand in [text] in their order, but with other lines between them: the reading of the paper went across
+     * its columns. Then the sentence is in the paper, and it is the reading that cannot show it whole.
+     */
+    fun scattered(text: String, quote: String): Boolean {
+        val words = quote.split(Regex("\\s+")).map { plain(it).first }.filter { it.isNotEmpty() }
+        if (words.size < 3 || find(text, quote) != null) return false
+        val t = plain(text).first; var from = 0; var last = -1
+        for (w in words) {
+            val i = t.indexOf(w, from).takeIf { it >= 0 } ?: return false
+            // Further than a few lines of the other column, it is no longer one sentence.
+            if (last >= 0 && i - last > SPREAD) return false
+            last = i + w.length; from = last
+        }
+        return true
+    }
+    private const val SPREAD = 400
+
+    /**
+     * [s] without what a reading of a page changes: spaces, line breaks and soft hyphens go, and so do hyphens and dashes, since a word broken
+     * at the end of a line has one that the sentence has not. Curly and low quotation marks become straight ones, and ligatures letters. With
+     * the place in [s] of each sign that is left.
+     */
+    internal fun plain(s: String): Pair<String, IntArray> {
+        val out = StringBuilder(); val at = ArrayList<Int>(s.length)
+        for ((i, c) in s.withIndex()) {
+            if (c.isWhitespace() || c in DROP) continue
+            val n = if (c.code < 128) c.toString() else java.text.Normalizer.normalize(c.toString(), java.text.Normalizer.Form.NFKC)
+            for (x in n) { if (x.isWhitespace() || x in DROP) continue; out.append(QUOTES[x] ?: x); at += i }
+        }
+        return out.toString() to at.toIntArray()
+    }
+    private const val DROP = "\u00AD-\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+    private val QUOTES = mapOf('\u2018' to '\'', '\u2019' to '\'', '\u201A' to '\'', '\u201B' to '\'', '\u2032' to '\'', '\u00B4' to '\'', '`' to '\'',
+        '\u201C' to '"', '\u201D' to '"', '\u201E' to '"', '\u201F' to '"', '\u00AB' to '"', '\u00BB' to '"', '\u2033' to '"')
 
     /** True when [number] stands in [text] sign by sign and is not a part of a longer one. */
     fun has(text: String, number: String): Boolean = number.isNotBlank() &&

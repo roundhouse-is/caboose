@@ -30,6 +30,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     fun mail(e: FolderEntry): FolderMail? = mails.firstOrNull { e.source == FolderEntry.MAIL && it.id == e.sourceId }
     /** What [e] came from, in a word: paper, letter or mail. */
     fun from(e: FolderEntry) = if (e.source == FolderEntry.LETTER) "letter" else if (mail(e)?.isPaper == true) "paper" else "mail"
+    /**
+     * True when the sentence of a doubtful [e] stands in its paper, but the reading went across the columns of the paper, so the check could
+     * not find it whole. The page says so once for the paper, see [scrambled], and the row asks nothing.
+     */
+    fun unchecked(e: FolderEntry) = e.doubt == FolderEntry.COMPARE && !e.sure && mail(e)?.let { it.isPaper && FolderCheck.scattered(it.text, e.quote) } == true
+    /** The papers that have such entries, with those entries. */
+    val scrambled: List<Pair<FolderMail, List<FolderEntry>>> by lazy { entries.filter { !it.gone && unchecked(it) }.let { l -> mails.mapNotNull { m -> l.filter { it.sourceId == m.id }.takeIf { it.isNotEmpty() }?.let { m to it } } } }
     /** True for a booking whose day stands nowhere in the paper or mail it came from. */
     fun dayless(e: FolderEntry) = e.kind == Leg.KIND && mail(e)?.let { !PlanCheck.dayIn(e.value, it.text) } == true
 

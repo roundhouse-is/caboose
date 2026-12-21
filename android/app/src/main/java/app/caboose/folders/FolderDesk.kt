@@ -102,6 +102,8 @@ object FolderDesk {
             creditor = { f -> BillVisit.options(f)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillVisit.QUESTION, o)) }, BillVisit.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             follows = { cases, info -> BillJoin.options(cases)?.let { o -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillJoin.QUESTION, o)) }, BillJoin.state(info), WAIT_MS, "background") as? Scored.Of)?.odds() } },
             billMail = { f -> (Decide.of(prefs()).scores(buildJsonObject { put(Decide.ONE, Decide.choice(BillMail.QUESTION, BillMail.options)) }, BillMail.state(f), WAIT_MS, "background") as? Scored.Of)?.odds() },
+            generic = { st -> (Decide.of(prefs()).score(FolderRead.GENERIC, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.GENERIC_ENOUGH } },
+            personal = { st -> (Decide.of(prefs()).score(FolderRead.PERSONAL, st, WAIT_MS, "background") as? Scored.Of)?.p()?.let { it >= FolderRead.PERSONAL_ENOUGH } },
             belongs = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },

@@ -57,6 +57,8 @@ object TripBuild {
     private const val DRESDEN = "Dresden trip"
     private const val BERGEN = "Bergen trip"
     private const val TINDVIK = "Tindvik trip"
+    private const val NUMBERS_NAME = "Nordhafen car hire"
+    const val NUMBERS = "numbers"
 
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
     fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
@@ -344,6 +346,33 @@ object TripBuild {
         return id
     }
 
+    /**
+     * The invented Nordhafen car hire with its booking mail and the general terms of the company, read before numbers were held to the
+     * person's own matter. Its rental agreement was read across its two columns, so the page says so once for that paper.
+     */
+    private suspend fun numbers(ctx: Context, now: Long): Long {
+        val fdao = AppDb.get(ctx).folders()
+        fdao.allOnce().filter { it.name == NUMBERS_NAME }.forEach { fdao.drop(it.id) }
+        val id = fdao.insert(Folder(name = NUMBERS_NAME, given = NUMBERS_NAME, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = app.caboose.folders.TripData(seen = emptyList()).text, kind = Folder.TRIP))
+        val mailText = "Dear Mira Okafor,\nThank you for your booking LK-58213 with Larkspur Car Hire.\nPick-up: Nordhafen Airport, 14 May 2027 at 10:00.\nFor questions about your booking call +49 30 5550 7788.\nYour voucher VC-4410 is attached.\nLarkspur Car Hire GmbH, HRB 123456, Nordhafen register court."
+        val agreement = "Rental agreement Larkspur Car Hire\nYour rental agreement number is Pick-up at the Nordhafen Airport desk,\nRA-77120 for the car below. open from 7:00 to 22:00 every day."
+        // Read the day before, so nothing of it is new since the last look.
+        val t = now - 86_400_000L
+        val mail = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, messageId = "<seed-numbers-1@hire.example>", sender = "bookings@hire.example", senderName = "Larkspur Car Hire",
+            subject = "Your booking LK-58213", at = t, text = mailText, fits = "yes", place = FolderMail.IN, readAt = t))
+        val paper = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 2, messageId = "<seed-numbers-2@hire.example>", sender = "bookings@hire.example", senderName = "Larkspur Car Hire",
+            subject = "Rental agreement.pdf", at = t, text = agreement, fits = "yes", place = FolderMail.IN, readAt = t, filesAt = t, paper = FolderMail.ATTACHED, part = mail))
+        fun number(source: Long, label: String, words: String, value: String, quote: String, doubt: String = "", n: Int) =
+            FolderEntry(folderId = id, kind = "number", label = label, words = words, value = value, quote = quote, source = FolderEntry.MAIL, sourceId = source, at = t + n, doubt = doubt)
+        fdao.insertEntries(listOf(
+            number(mail, "booking", "Booking number", "LK-58213", "Thank you for your booking LK-58213 with Larkspur Car Hire.", n = 0),
+            number(mail, "phone", "Larkspur Car Hire", "+49 30 5550 7788", "For questions about your booking call +49 30 5550 7788.", n = 1),
+            number(mail, "other", "Voucher", "VC-4410", "Your voucher VC-4410 is attached.", n = 2),
+            number(paper, "other", "Rental agreement", "RA-77120", "Your rental agreement number is RA-77120 for the car below.", FolderEntry.COMPARE, n = 3),
+        ))
+        return id
+    }
+
     /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
     private suspend fun terms(ctx: Context, now: Long, withChat: Boolean): Long {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
@@ -398,7 +427,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, "terms", "terms_chat")
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, "terms", "terms_chat", NUMBERS)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -421,6 +450,7 @@ object TripBuild {
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
+        if (mode == NUMBERS) return@runBlocking numbers(ctx, now)
         if (mode == "terms" || mode == "terms_chat") return@runBlocking terms(ctx, now, withChat = mode == "terms_chat")
         if (mode == "frame") return@runBlocking frame(ctx, now)
         if (mode == "known") {

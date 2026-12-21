@@ -91,6 +91,10 @@ class FolderWork(
     internal val follows: suspend (List<BillJoin.Group>, FolderBill.Info) -> Map<String, Double>? = { _, _ -> null },
     /** The chances that a mail belongs in Your bills as a bill, a payment confirmation, or neither. Null when the model gave none. */
     internal val billMail: suspend (BillMail.MailFacts) -> Map<String, Double>? = { null },
+    /** Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see [FolderRead.GENERIC]. Null when it has no answer. */
+    internal val generic: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
+    /** Whether a number is about the person's own matter, by the decision model, see [FolderRead.PERSONAL]. Null when it has no answer. */
+    internal val personal: suspend (kotlinx.serialization.json.JsonObject) -> Boolean? = { null },
     /** Whether a mail belongs to a folder, by the decision model. Null when it has no answer. */
     internal val belongs: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** Whether two folders or two groups are one matter, by the decision model. Null when it has no answer. */
@@ -1111,7 +1115,7 @@ class FolderWork(
                 val got = answer() ?: run { mark(FolderMail.READING, ""); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
-                if (got == null) lost += batch.map { it.mail.id } else FolderRead.turned(got, owner).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
+                if (got == null) lost += batch.map { it.mail.id } else FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()

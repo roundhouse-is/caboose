@@ -1,0 +1,311 @@
+{
+ "about": "Invented: a car hire booking mail and the general terms of the company, a two-column PDF, as in a trip folder. Android and iPhone read the same cases.",
+ "columns": [
+  {
+   "about": "Two columns of running text are read down the left column, then the right one, between the heading and the footer",
+   "runs": [
+    {
+     "text": "General Terms and Conditions of Larkspur Car Hire",
+     "box": [
+      40,
+      60,
+      555,
+      74
+     ]
+    },
+    {
+     "text": "1. Scope. These terms apply to every",
+     "box": [
+      40,
+      100,
+      290,
+      111
+     ]
+    },
+    {
+     "text": "4. Damage. Report any damage at once",
+     "box": [
+      305,
+      101,
+      555,
+      112
+     ]
+    },
+    {
+     "text": "rental of a vehicle from Larkspur Car",
+     "box": [
+      40,
+      114,
+      290,
+      125
+     ]
+    },
+    {
+     "text": "to our hotline +49 30 5550 1234, which",
+     "box": [
+      305,
+      115,
+      555,
+      126
+     ]
+    },
+    {
+     "text": "Hire. A late return costs a penalty of",
+     "box": [
+      40,
+      128,
+      290,
+      139
+     ]
+    },
+    {
+     "text": "is open on every day of the year from",
+     "box": [
+      305,
+      129,
+      555,
+      140
+     ]
+    },
+    {
+     "text": "EUR 99.00 for each day begun.",
+     "box": [
+      40,
+      142,
+      220,
+      153
+     ]
+    },
+    {
+     "text": "7:00 to 22:00.",
+     "box": [
+      305,
+      143,
+      380,
+      154
+     ]
+    },
+    {
+     "text": "Larkspur Car Hire GmbH, Nordhafen register court, HRB 123456",
+     "box": [
+      40,
+      200,
+      555,
+      212
+     ]
+    }
+   ],
+   "text": "General Terms and Conditions of Larkspur Car Hire\n1. Scope. These terms apply to every\nrental of a vehicle from Larkspur Car\nHire. A late return costs a penalty of\nEUR 99.00 for each day begun.\n4. Damage. Report any damage at once\nto our hotline +49 30 5550 1234, which\nis open on every day of the year from\n7:00 to 22:00.\nLarkspur Car Hire GmbH, Nordhafen register court, HRB 123456"
+  },
+  {
+   "about": "Labels with their values stay on one line: they are no columns of running text",
+   "runs": [
+    {
+     "text": "Booking number",
+     "box": [
+      40,
+      80,
+      150,
+      92
+     ]
+    },
+    {
+     "text": "LK-58213",
+     "box": [
+      320,
+      80,
+      420,
+      92
+     ]
+    },
+    {
+     "text": "Pick-up",
+     "box": [
+      40,
+      96,
+      150,
+      108
+     ]
+    },
+    {
+     "text": "Nordhafen Airport",
+     "box": [
+      320,
+      96,
+      420,
+      108
+     ]
+    },
+    {
+     "text": "Car",
+     "box": [
+      40,
+      112,
+      150,
+      124
+     ]
+    },
+    {
+     "text": "Compact, manual",
+     "box": [
+      320,
+      112,
+      420,
+      124
+     ]
+    },
+    {
+     "text": "Driver",
+     "box": [
+      40,
+      128,
+      150,
+      140
+     ]
+    },
+    {
+     "text": "Mira Okafor",
+     "box": [
+      320,
+      128,
+      420,
+      140
+     ]
+    }
+   ],
+   "text": "Booking number LK-58213\nPick-up Nordhafen Airport\nCar Compact, manual\nDriver Mira Okafor"
+  }
+ ],
+ "quotes": [
+  {
+   "about": "A sentence over two lines",
+   "text": "Please return the car with a full\ntank by 18:00.",
+   "quote": "Please return the car with a full tank by 18:00.",
+   "found": true,
+   "scattered": false
+  },
+  {
+   "about": "A word broken at the end of a line",
+   "text": "The deposit is re-\nfunded within 14 days.",
+   "quote": "The deposit is refunded within 14 days.",
+   "found": true,
+   "scattered": false
+  },
+  {
+   "about": "Curly quotation marks in the paper, straight ones in the sentence",
+   "text": "Choose “Keep my booking” to stay.",
+   "quote": "Choose \"Keep my booking\" to stay.",
+   "found": true,
+   "scattered": false
+  },
+  {
+   "about": "Another sentence is not found",
+   "text": "The deposit is re-\nfunded within 14 days.",
+   "quote": "The deposit is refunded within 30 days.",
+   "found": false,
+   "scattered": false
+  },
+  {
+   "about": "The two columns read across: the words are there in order, with the other column between them",
+   "text": "General Terms and Conditions of Larkspur Car Hire\n1. Scope. These terms apply to every 4. Damage. Report any damage at once\nrental of a vehicle from Larkspur Car to our hotline +49 30 5550 1234, which\nHire. A late return costs a penalty of is open on every day of the year from\nEUR 99.00 for each day begun. 7:00 to 22:00.\nLarkspur Car Hire GmbH, Nordhafen register court, HRB 123456",
+   "quote": "A late return costs a penalty of EUR 99.00 for each day begun.",
+   "found": false,
+   "scattered": true
+  }
+ ],
+ "reading": {
+  "matter": "Car hire in Nordhafen",
+  "mails": [
+   {
+    "subject": "Your booking LK-58213",
+    "paper": false,
+    "text": "Dear Mira Okafor,\nThank you for your booking LK-58213 with Larkspur Car Hire.\nPick-up: Nordhafen Airport, 14 May 2027 at 10:00.\nFor questions about your booking call +49 30 5550 7788.\nYour voucher VC-4410 is attached.\nLarkspur Car Hire GmbH, HRB 123456, Nordhafen register court."
+   },
+   {
+    "subject": "Terms.pdf",
+    "paper": true,
+    "text": "General Terms and Conditions of Larkspur Car Hire\n1. Scope. These terms apply to every\nrental of a vehicle from Larkspur Car\nHire. A late return costs a penalty of\nEUR 99.00 for each day begun.\n4. Damage. Report any damage at once\nto our hotline +49 30 5550 1234, which\nis open on every day of the year from\n7:00 to 22:00.\nLarkspur Car Hire GmbH, Nordhafen register court, HRB 123456"
+   }
+  ],
+  "answer": {
+   "entries": [
+    {
+     "mail": "1",
+     "kind": "number",
+     "label": "booking",
+     "words": "Booking number",
+     "value": "LK-58213",
+     "quote": "Thank you for your booking LK-58213 with Larkspur Car Hire."
+    },
+    {
+     "mail": "1",
+     "kind": "number",
+     "label": "phone",
+     "words": "Larkspur Car Hire",
+     "value": "+49 30 5550 7788",
+     "quote": "For questions about your booking call +49 30 5550 7788."
+    },
+    {
+     "mail": "1",
+     "kind": "number",
+     "label": "reference",
+     "words": "Voucher",
+     "value": "VC-4410",
+     "quote": "Your voucher VC-4410 is attached."
+    },
+    {
+     "mail": "1",
+     "kind": "number",
+     "label": "case",
+     "words": "Case number",
+     "value": "HRB 123456",
+     "quote": "Larkspur Car Hire GmbH, HRB 123456, Nordhafen register court."
+    },
+    {
+     "mail": "2",
+     "kind": "number",
+     "label": "case",
+     "words": "Case number",
+     "value": "EUR 99.00",
+     "quote": "Hire. A late return costs a penalty of EUR 99.00 for each day begun."
+    },
+    {
+     "mail": "2",
+     "kind": "number",
+     "label": "phone",
+     "words": "Damage hotline",
+     "value": "+49 30 5550 1234",
+     "quote": "Report any damage at once to our hotline +49 30 5550 1234, which is open on every day of the year from 7:00 to 22:00."
+    }
+   ]
+  },
+  "parsed": [
+   "LK-58213",
+   "+49 30 5550 7788",
+   "VC-4410",
+   "HRB 123456",
+   "+49 30 5550 1234"
+  ],
+  "generic": {
+   "Terms.pdf": true,
+   "Your booking LK-58213": false
+  },
+  "personal": {
+   "HRB 123456": false
+  },
+  "kept": [
+   {
+    "value": "LK-58213",
+    "label": "booking"
+   },
+   {
+    "value": "+49 30 5550 7788",
+    "label": "phone"
+   },
+   {
+    "value": "VC-4410",
+    "label": "other"
+   }
+  ]
+ }
+}

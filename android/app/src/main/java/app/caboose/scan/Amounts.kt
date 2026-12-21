@@ -12,6 +12,9 @@ internal object Amounts {
 
     private fun currency(s: String): String? = when (s.trim().lowercase()) { "€", "eur", "euro" -> "EUR"; "chf", "fr." -> "CHF"; "usd", "$" -> "USD"; "aud" -> "AUD"; "nzd" -> "NZD"; "inr", "rs", "rs.", "₹" -> "INR"; "gbp", "£" -> "GBP"; else -> null }
 
+    /** True when [value] holds an amount with its currency, such as EUR 99.00: money, never a number of a matter. */
+    fun money(value: String): Boolean = of(value).any { it.currency != null }
+
     fun of(line: String): List<Money> = amount.findAll(line).mapNotNull { m ->
         val after = line.drop(m.range.last + 1)
         if (after.trimStart().startsWith("%")) return@mapNotNull null

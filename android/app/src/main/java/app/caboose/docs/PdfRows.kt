@@ -45,6 +45,49 @@ object PdfRows {
         val placed = pieces.map { p ->
             if (p.box != null) p else { bottom += 12f; p.copy(box = Box(0f, bottom - 10f, 0f, bottom)) }
         }
+        return columns(placed).joinToString("\n") { rows(it) }.trim('\n')
+    }
+
+    /**
+     * The pieces of a page in the order of its columns. A page set in two columns of running text, such as terms and conditions, is read
+     * down the left column and then down the right one, between the lines that run across both, such as a heading. A table, or labels with
+     * their values, are no such columns: their cells are short, so they stay in rows.
+     */
+    private fun columns(pieces: List<Piece>): List<List<Piece>> {
+        if (pieces.size < 2 * MIN_LINES) return listOf(pieces)
+        val left = pieces.minOf { it.box!!.left }; val right = pieces.maxOf { it.box!!.right }; val width = right - left
+        if (width <= 0f) return listOf(pieces)
+        // Where a gap runs down the middle of the page that only a few lines cross.
+        val gutter = pieces.flatMap { listOf(it.box!!.right, it.box.left) }.filter { it > left + width * 0.3f && it < left + width * 0.7f }.minWithOrNull(
+            compareBy<Float>({ x -> pieces.count { it.box!!.left < x && it.box.right > x } }, { x -> kotlin.math.abs(x - (left + right) / 2) }),
+        ) ?: return listOf(pieces)
+        val across = pieces.filter { it.box!!.left < gutter && it.box.right > gutter }
+        val a = pieces.filter { it.box!!.right <= gutter }; val b = pieces.filter { it.box!!.left >= gutter }
+        if (across.size * 4 > pieces.size || !prose(a) || !prose(b)) return listOf(pieces)
+        // The lines across both columns part the page into bands, each read left column first.
+        val cuts = across.map { it.box!!.top }.sorted()
+        fun band(p: Piece) = cuts.count { it <= p.box!!.top }
+        val out = ArrayList<List<Piece>>()
+        for (i in 0..cuts.size) {
+            if (i > 0) out += listOf(across.sortedBy { it.box!!.top }[i - 1])
+            out += a.filter { band(it) == i }; out += b.filter { band(it) == i }
+        }
+        return out.filter { it.isNotEmpty() }
+    }
+
+    private const val MIN_LINES = 3
+    private const val LINE_WORDS = 4
+
+    /** Lines of running text: enough of them, with several words each, that fill most of the width of their column. */
+    private fun prose(l: List<Piece>): Boolean {
+        if (l.size < MIN_LINES) return false
+        val from = l.minOf { it.box!!.left }; val to = l.maxOf { it.box!!.right }
+        val words = l.sumOf { it.text.split(' ').count(String::isNotBlank) }.toFloat() / l.size
+        val filled = l.sumOf { (it.box!!.right - it.box.left).toDouble() } / l.size / (to - from).coerceAtLeast(1f)
+        return words >= LINE_WORDS && filled >= 0.6
+    }
+
+    private fun rows(placed: List<Piece>): String {
         val rows = ArrayList<Row>()
         for (p in placed.sortedWith(compareBy({ it.box!!.top }, { it.box!!.left }, { it.order }))) {
             val b = p.box!!

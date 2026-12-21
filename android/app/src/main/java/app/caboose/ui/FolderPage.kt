@@ -640,6 +640,13 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             // The numbers of the summary are not repeated; a trip has no summary, so it keeps them all.
             val more = if (trip == null && shopRole == null) (if (isHealth) state.numbers.filter { it.kind != "person" } else state.numbers) - ManyWords.key(state.numbers).toSet() else if (trip != null) state.numbers else emptyList()
+            // Said once for each paper whose reading went across its columns, in place of Compare on each of its rows.
+            state.scrambled.forEach { (p, l) ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(FolderWords.scrambled(p, l.size), style = T.small, color = C.amberText)
+                    OutlineButton("Open the paper", Modifier.fillMaxWidth(), spoken = "Open ${p.subject}") { open = p.id to l.first().quote }
+                }
+            }
             if (more.isNotEmpty()) Part("Numbers and people") { more.forEachIndexed { i, e -> if (i > 0) Rule(); NumberRow(state, e, does) } }
             // The bookings of a trip have their days above.
             // A folder drawn as a bill has the open step in its Your turn card, so the timeline does not say it again.
@@ -1029,7 +1036,7 @@ private fun StepCard(e: FolderEntry, onOpen: (FolderEntry) -> Unit) {
 private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
     if (e.said) Text(FolderWords.said(e), style = T.small, color = C.text2)
     if (e.mine && (!e.said || e.was.isNotEmpty())) Text("You wrote this", style = T.small, color = C.text2)
-    if (e.sure) return
+    if (e.sure || state.unchecked(e)) return
     // The warning on top of the folder speaks of this number and carries its This is right, so the row does not say it again.
     if (app.caboose.folders.RowKinds.warned(state.numbers).any { it.id == e.id }) return
     val new = e.doubt == FolderEntry.NEW
@@ -1260,7 +1267,7 @@ private fun MailPage(m: FolderMail, quote: String, mailEntries: List<FolderEntry
                 Text("These are the words that ${if (m.reader == app.caboose.scan.Reader.SERVER) "were" else "the phone"} read in it. A letter of a photo can be misread.", style = T.small, color = C.text2)
             }
             if (files.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.forEach { x -> FileAction(x, named = true, onFile) } }
-            if (quote.isNotEmpty() && at == null) Text("The sentence of this entry is not in the ${if (m.isPaper) "paper" else "mail"}: \"$quote\"", style = T.body, color = C.amberText)
+            if (quote.isNotEmpty() && at == null) Text(FolderWords.missing(m, quote), style = T.body, color = C.amberText)
             if (!poor && !m.isPaper) MailLookView(m, mailEntries, quote) { mark ->
                 val hit = remember(m.id, mark) { FolderCheck.find(m.text, mark) }
                 SelectionContainer { Text(buildAnnotatedString { append(m.text.ifBlank { "This mail has no text." }); hit?.let { addStyle(SpanStyle(background = C.amberBg, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text) }
