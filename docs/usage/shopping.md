@@ -28,7 +28,7 @@ An order is found from its order and shipping mails, from a chat, or from a rece
 
 Under a chat answer that read an order mail, the app draws the order card above **Keep this order in Your shopping?**: the shop, the first item, the step in plain words with the shop's words in quotes, the parcel number with copy, and **Track the parcel** when there is a safe link. An order already kept also has **Open the order** beside it. The card is drawn by the app and never sent to the model.
 
-Orders created automatically from new mail carry a **New** line with **Not an order** and **Undo**. The `folder` tool's `add` can also put mails into Your shopping or add mails that read as an order: each joins the order page with the same shop and order number or makes a new one, with the receipt "Kept in Your shopping: Voltwerk order" and **Undo**.
+Orders created automatically from new mail carry a **New** line with **Not bought by me** and **Undo**. The `folder` tool's `add` can also put mails into Your shopping or add mails that read as an order: each joins the order page with the same shop and order number or makes a new one, with the receipt "Kept in Your shopping: Voltwerk order" and **Undo**.
 
 The first kept order offers once to look for other orders in your mail of the last 60 days. **Find them** reads at most 200 mails and shows a start card with the orders and their mails, the sure ones ticked and the doubtful ones apart. **Keep these** makes their pages, with a receipt and **Undo**. **No** never asks again. Without a mailbox those parts do not show.
 

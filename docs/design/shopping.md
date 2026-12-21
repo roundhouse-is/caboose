@@ -357,7 +357,7 @@ The details are a list of label and value. At the largest text the label stands 
 |---|---|---|
 | **A chat**, as the owner's | The answer about an order shows the order card: shop, product, step, parcel number, **Track the parcel**. Under it one line, drawn by the app: "Keep this order in Your shopping?" with **Keep it** and **No**. It shows when the mails read in this chat carry an order number from one shop. Already kept: the line is "In Your shopping" with **Open the order** | No. Keeping adds to Caboose's own page; a receipt with **Undo** |
 | After the first kept order | Once, on the folder: "Find your other orders in your mail?" **Yes** and **No**. **Yes** searches the order and shipping mails of the last 60 days and shows the start card: "4 orders, 13 mails", the sure ones ticked, the doubtful ones apart. **Keep these** | The start card holds the folder's one line about mail: "New order and shipping mails are read by your server until you close Your shopping." |
-| **New mail**, once orders are kept | The folder's mail look, as for any folder, with one more question to the decision model: an order, a payment, a dispatch, a carrier, a return or a refund mail, or none. A new order makes a new page by itself, with a line on the folder: "New: Voltwerk order, from a mail of 15 Dec" and **Not an order** | No; **Not an order** takes it out with its entries |
+| **New mail**, once orders are kept | The folder's mail look, as for any folder, with one more question to the decision model: an order, a payment, a dispatch, a carrier, a return or a refund mail, or none. A new order makes a new page by itself, with a line on the folder: "New: Voltwerk order, from a mail of 15 Dec" and **Not bought by me** | No; **Not an order** takes it out with its entries |
 | **Bought it** on a deal card or a watch | An order page with the person as its source: "You said you bought it at Pixelmarkt for 84.90 €." The order mail, when it comes, fills the rest; a differing value asks **Keep mine** or **Take theirs**, as everywhere | No |
 | **Add**, **A receipt** on the folder | A photo or a PDF of a receipt, read as a paper: a purchase in a shop, with no delivery parts | No |
 | A sentence in a chat: "put this order in my shopping" | The `folder` tool's `add`, as for any folder | No, by the folder decision of 17 December |
@@ -375,7 +375,7 @@ The step is a fact from a mail, never a guess.
 | A mail from the shop or the carrier that states a step | Moves to it, with the mail's own words in quotes and its time |
 | A mail that states an earlier step than the one shown | Kept in the timeline; the step does not go back, unless the mail says something failed ("Delivery failed", "Returned to sender"), which it shows as it says |
 | The expected day passes with no mail | The step stays. One line under it: "Voltwerk expected it by Wed 23 Dec. No mail since." The day after, a step in Your turn: **Ask Voltwerk about your order**, with a draft mail the person sends |
-| The person taps **I have it** | **Received**, with "You said so, Fri 18 Dec". It wins for good; a later "delivered" mail only joins the timeline |
+| The person taps **I have it** | **Received**, with "You tapped I have it, Fri 18 Dec". It wins for good; a later "delivered" mail only joins the timeline |
 | The carrier says delivered and the person never taps | **Delivered, Parcelway says**. That day counts for the return time |
 | The person says it never came | **It did not come** in the menu: the step stays as the mails say, and a step in Your turn, **Tell Voltwerk it did not come**, with a draft mail |
 | A cancel, a return label, a refund | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of ...**. A refund is the shop's word, not a bank booking |
@@ -492,12 +492,59 @@ The owner, 20 December 2026: take the recommended answers.
 |---|---|
 | One page per order inside Your shopping, or a folder per order in Library? | A page inside Your shopping. **Keep track of this** makes a folder of one when an order turns into a dispute |
 | Find past orders after the first one is kept? | Once, as a question on the folder, 60 days back. Two years only when Buy again is first offered |
-| A new order from mail: kept by itself, or offered first? | Kept by itself after the folder's one OK, with **Not an order** to take it out, by the folder decision that adding does not ask |
+| A new order from mail: kept by itself, or offered first? | Kept by itself after the folder's one OK, with **Not bought by me** to take it out, by the folder decision that adding does not ask |
 | Read the carrier's tracking page to move the step? | No. Mails only; the page opens on a tap |
 | A row for every last day to return? | Yes, three days ahead, unless **Keeping it**. A missed return costs money; one tap ends it |
 | The delivery day in Your turn? | Yes in **Today**, not counted and with no notice of its own, since nothing is owed |
 | The legal 14 days when the shop states nothing? | Yes in the EU for a trader, with "The law" as source. No day where the rule is not known |
 | Orders before watches in phase 1? | Yes. They need nothing new to read and answer the question the owner already asked |
+
+## Food and rides
+
+**Built, 21 December 2026, on both phones, from the design the owner approved. The examples are invented.**
+
+A food delivery or a ride is bought, paid and used within a day. It has no parcel, no carrier and no return, so the order steps, **Received**, **Track the parcel**, the return day, the New banner and the Your turn rows only get in the way. These purchases go to a quiet part of their own at the end of Your shopping.
+
+### How a purchase is told apart
+
+The order read already asks the decision model what a mail is about. Its answer `booking` now also takes `food` and `ride`, and a ride gives its `route`, from and to. The app then checks the structure, never a list of senders or words:
+
+| Check | Then |
+|---|---|
+| No decision model, or the model says order | An order, as before |
+| A parcel number or a carrier in the mails | An order: "Moved to Orders: Parcelway's mail names a parcel." |
+| A return window stated | An order |
+| Ordered, paid and used more than a day apart | An order |
+| Otherwise, `food` or `ride` | Food and rides. Groceries delivered the same day count as food |
+| `subscription` | Never an order; Your bills keeps those, see the follow-up below |
+
+The person's word wins and is kept per sender: **This is a parcel** on a food page, or **Food or a ride** on an order page, moves it with Undo, and the next mail of that sender goes the same way. The kept orders were sorted once, by themselves, with the line "4 moved to Food and rides" and **Undo**.
+
+### Where it shows
+
+| Place | What shows |
+|---|---|
+| Your shopping, last part | **Food and rides**, one row for the newest month: "December: 4 food deliveries, 3 rides", "123.23 € so far" |
+| The list | Months newest first, the open month's newest six, then "1 more in December"; a row has what, the amount, the shop or app and the day. "Only amounts the mails state are counted." |
+| The page of one | When, the restaurant or company and the app it came through, **What** or **From** and **To**, **Paid** with the method, **Receipt** with **Open the mail**, and **Share for an expense claim**, which shares the receipt PDF of the mail or one page made from the entries |
+| A trip | "Food and rides on this trip: 3, 56.80 €", for the trip's dates, opening the list of those only. Nothing is copied into the trip |
+| Menu | **This is a parcel**, **Write to Dashly about it**, **Not bought by me** |
+
+Nothing of Food and rides comes to Your turn or as a notice. The folder card counts orders only.
+
+### Three fixes to order rows
+
+| Before | Now |
+|---|---|
+| A number as the title when no item was read | "Order from Boltbox", or "Order of Thu 10 Dec" with no shop |
+| The second line sometimes the payment | Always the shop and the step; the payment is on the page |
+| Done on a Parcel today row wrote Received | Done only ends the row until after the expected day; "You tapped I have it" comes only from **I have it** |
+
+**Not an order** is now **Not bought by me**.
+
+### Subscriptions, a follow-up
+
+Your bills already has **Subscriptions and contracts** ([Your bills](bills-folder.md)), and both phones already keep a mail the model calls `subscription` out of Your shopping. What is left is to hand such a mail found in a shopping mailbox to Your bills as a paper of its subscription, once Your bills exists and with the consent each mailbox already has. It touches the bills mail reading on both phones, so it is its own change.
 
 ## Closed marketplaces through the browser lane
 
@@ -688,7 +735,7 @@ A mail with `asks` set moves no step and makes no Your turn row: its entries get
 | Stages from mails, by mail time | The furthest of Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. A later mail with an earlier step joins the timeline only |
 | `failed` | Shown as the mail says it, with its words, above the furthest step |
 | `cancelled`, `return_sent`, `refunded` | **Cancelled**, **Return sent**, **Refunded 554.90 €, Voltwerk's mail of Thu 7 Jan**. These end the list |
-| `receivedAt` set | **Received**, "You said so, Fri 18 Dec". It wins for good |
+| `receivedAt` set | **Received**, "You tapped I have it, Fri 18 Dec". It wins for good |
 | `delivered` from a carrier mail, no `receivedAt` | **Delivered, Parcelway says** |
 
 **The order part,** on top of the order's folder page, above the engine's Timeline, Papers and Mails. The engine's summary, numbers and people parts are not shown on an order page.
@@ -708,7 +755,7 @@ A mail with `asks` set moves no step and makes no Your turn row: its entries get
 | Carrier | "Parcelway, parcel number PW 0148 2271 9935", tap copies | No carrier yet: "Voltwerk has not named a carrier yet" |
 | Expected | "Mon 21 to Wed 23 Dec, Voltwerk's words" | None: "No delivery day given yet" |
 | Return | "30 days from the day it arrives, Voltwerk's order mail", then "Return until Fri 22 Jan" with **Keeping it** | See slice 4 |
-| A new order | "New: Voltwerk order, from a mail of 15 Dec" with **Not an order** | While `foundAt` is set and the page not yet opened |
+| A new order | "New: Voltwerk order, from a mail of 15 Dec" with **Not bought by me** | While `foundAt` is set and the page not yet opened |
 
 Details are label and value. At the largest text the label stands above its value, the buttons stack, numbers wrap at any sign.
 
@@ -729,7 +776,7 @@ Details are label and value. At the largest text the label stands above its valu
 
 ### Slice 3: New order mails, and keeping an order from a chat
 
-**New mail.** After each pass of the folder mail look (`FolderWatch.pass` on Android, the same job on the iPhone), `ShopLook` runs once for an open Your shopping: the mails since its last look go through slice 2's candidate step. A mail with a known order number goes to that page (the engine already does this); a carrier mail joins by parcel number; a new order number from a shop makes a new order page by itself, with the "New" line and **Not an order**. **Not an order** removes the page with its entries and keeps a receipt with **Undo**. The shopping folder itself has no mail look of its own: `FolderWatch` skips a folder whose `shop_pages.role` is `shopping`.
+**New mail.** After each pass of the folder mail look (`FolderWatch.pass` on Android, the same job on the iPhone), `ShopLook` runs once for an open Your shopping: the mails since its last look go through slice 2's candidate step. A mail with a known order number goes to that page (the engine already does this); a carrier mail joins by parcel number; a new order number from a shop makes a new order page by itself, with the "New" line and **Not bought by me**. **Not an order** removes the page with its entries and keeps a receipt with **Undo**. The shopping folder itself has no mail look of its own: `FolderWatch` skips a folder whose `shop_pages.role` is `shopping`.
 
 **From a chat.** Under an answer whose turn opened a mail (`FolderOffer.seen`), the app reads the newest opened mail with `OrderRead`. When `kind` is not `none` and it has an order number from one shop, one line is drawn by the app in place of the usual folder offer:
 
@@ -850,7 +897,7 @@ Phase 1 changes no system prompt, no tool and no tool description. `OrderRead` i
 
 | Act | Asks |
 |---|---|
-| Start Your shopping, keep an order, **Keep these**, **I have it**, **Keeping it**, **Not an order**, **Bought it**, **Stop watching**, **Pause all watches** | No: changes to Caboose's own pages. A receipt with **Undo** where something is added or taken out |
+| Start Your shopping, keep an order, **Keep these**, **I have it**, **Keeping it**, **Not bought by me**, **Bought it**, **Stop watching**, **Pause all watches** | No: changes to Caboose's own pages. A receipt with **Undo** where something is added or taken out |
 | Read order mails from now on | Once, by the mail line on the start, the empty card or the keep line |
 | A watch reading a shop's page each day | **Watch it** on the draft is the person's yes |
 | **Track the parcel**, **Open the shop**, **Open the mail**, **Return it** | The person's own tap opens a link or a chat. Nothing is sent |
