@@ -382,8 +382,23 @@ extension ChatModel: Hashable {
     /// False when there is no such chat any more.
     func open(ref: String) -> Bool {
         guard let c = app.store.chat(ref), c != deleted else { return false }
-        if now?.chat?.id != c.id { open(c) }
+        let live = c.folder.flatMap { app.store.folder($0) }.map { $0.state != .removed } ?? false
+        switch Self.route(folder: c.folder, live: live, chat: c.id) {
+        case .folder(let f, let question):
+            if exchange?.chat?.id == question { return true }
+            asking(f).pending = question
+            if path.last != .folder(f) { path = [.folder(f)] }
+        case .chat:
+            if now?.chat?.id != c.id { open(c) }
+        }
         return true
+    }
+
+    /// Where a notice of a chat leads. A question asked from a folder page opens in the sheet of its page, while the folder is there.
+    enum Route: Equatable { case folder(UUID, question: UUID), chat }
+    nonisolated static func route(folder: UUID?, live: Bool, chat: UUID) -> Route {
+        guard let folder, live else { return .chat }
+        return .folder(folder, question: chat)
     }
 
     /// Turns a chat that has not started into a temporary one, or back. What is typed stays.

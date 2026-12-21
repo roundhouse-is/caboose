@@ -35,6 +35,15 @@ final class FolderWorkUITests: ScreenTest {
         settled(e)
     }
 
+    /// Brings Work to the top of the screen, under the bar.
+    private func toWork() {
+        let work = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Work")).firstMatch
+        reveal(work)
+        let top = app.navigationBars.firstMatch.frame.maxY + 16
+        work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: top)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        settled(work)
+    }
+
     private var box: XCUIElement { app.buttons["folder-message"] }
     private var showAll: XCUIElement { app.buttons["work-show-all"] }
 
@@ -87,12 +96,7 @@ final class FolderWorkUITests: ScreenTest {
             for largest in [false, true] {
                 launch("work", theme: theme, largest: largest)
                 seen("Trip to Lyon")
-                let work = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Work")).firstMatch
-                reveal(work)
-                // Work at the top of the screen, under the bar.
-                let top = app.navigationBars.firstMatch.frame.maxY + 16
-                work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: top)), withVelocity: .slow, thenHoldForDuration: 0.5)
-                settled(work)
+                toWork()
                 shot("work")
                 seen("Try again")
                 reveal(app.buttons["Try again: Taxi from the station"])
@@ -114,6 +118,12 @@ final class FolderWorkUITests: ScreenTest {
                 launch("all", theme: theme, largest: largest)
                 seen("Search this folder")
                 shot("all")
+
+                launch("working", theme: theme, largest: largest)
+                seen("Trip to Lyon")
+                toWork()
+                seen("Reading 3 of 5 hotel pages")
+                shot("working")
             }
         }
     }

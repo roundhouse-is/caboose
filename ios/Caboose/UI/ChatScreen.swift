@@ -172,7 +172,13 @@ struct ChatScreen: View {
 
     /// A new question on a folder page, before its first message.
     private func sheetStart(_ s: SheetWays) -> some View {
-        ScrollView { Text("Ask about \(s.folder).").voice(.body, Ink.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 24) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let f = s.folded { f }
+                Text("Ask about \(s.folder).").voice(.body, Ink.soft).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 24)
+        }
             .scrollDismissesKeyboard(.interactively)
     }
 

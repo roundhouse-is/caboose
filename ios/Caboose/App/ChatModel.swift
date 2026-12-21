@@ -469,6 +469,10 @@ import SwiftData
 #if DEBUG
     /// Keeps the chat looking busy while a screenshot seed holds its browser tasks open.
     func holdForBrowserSeed() { work = Task { _ = try? await Task.sleep(for: .seconds(3600)) } }
+    #if DEBUG
+    /// An answer that stays on its way and says `line`, for the Work screenshots.
+    func seedWorking(_ line: String, began at: Date) { waitsFor = line; began = at; holdForBrowserSeed() }
+    #endif
 
     /// Shows a live private browser task in the chat for screenshots.
     func startPrivateSeed() {

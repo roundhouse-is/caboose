@@ -11,12 +11,19 @@ import SwiftUI
     private(set) var opened = Date.now
     /// The entry that the New line stands above, found once when a question is opened.
     private(set) var newAt: UUID?
+    /// The question that quiet ended in this sheet. Its line stands above the new one and opens it again.
+    private(set) var folded: UUID?
+    /// The question whose sheet opens with the page, from a notice.
+    var pending: UUID?
+    /// The clock, which a test sets.
+    @ObservationIgnored var now: () -> Date = { .now }
     init(_ folder: UUID) { self.folder = folder }
 
     /// A fresh question. Nothing is sent.
     func ask(_ app: AppModel, _ router: Router) {
         let c = ChatModel(app)
         c.about = folder; c.exchange = folder; c.startsTyping = true
+        folded = nil
         show(c, router, new: nil)
     }
 
@@ -28,39 +35,46 @@ import SwiftUI
         let seen = chat.unseen ? (all.lastIndex { $0.role == .user }.map { $0 + 1 } ?? 0) : all.count
         let at = Exchanges.newAt(all.map { $0.role == .assistant && $0.kind == .text }, seen: seen).map { all[$0].id }
         if chat.unseen { chat.unseen = false; try? app.store.context.save() }
+        if folded == chat.id { folded = nil }
         show(c, router, new: at)
         if again, !c.busy, all.last?.kind == .fault { c.tryAgain() }
     }
 
     private func show(_ c: ChatModel, _ router: Router, new: UUID?) {
-        router.exchange = c; opened = .now; newAt = new; open = true
+        router.exchange = c; opened = now(); newAt = new; open = true
     }
 
     /// The question ends. An answer that is still being written goes on.
     func close(_ app: AppModel, _ router: Router) {
         if let c = router.exchange { end(c, app, router) }
-        router.exchange = nil; open = false; newAt = nil
+        router.exchange = nil; open = false; newAt = nil; folded = nil
     }
 
     private func end(_ c: ChatModel, _ app: AppModel, _ router: Router) {
-        if let chat = c.chat, chat.closed == nil { chat.closed = .now; try? app.store.context.save() }
+        if let chat = c.chat, chat.closed == nil { chat.closed = now(); try? app.store.context.save() }
         if c.busy { router.hold(c) }
     }
 
     /// Leaving the page ends every question of it that was left open.
     func left(_ app: AppModel) {
-        for c in app.store.exchanges(folder) where c.closed == nil { c.closed = .now }
+        for c in app.store.exchanges(folder) where c.closed == nil { c.closed = now() }
         try? app.store.context.save()
+    }
+
+    /// The page went out of sight. Only a `path` without it is leaving: a mail or a paper opened over it is not.
+    func disappeared(_ app: AppModel, path: [Router.Page]) {
+        if !path.contains(.folder(folder)) { left(app) }
     }
 
     /// The person starts to write after 30 minutes of quiet: the old question ends and the words go to a new one.
     func typed(_ app: AppModel, _ router: Router) {
         guard let c = router.exchange, let chat = c.chat, !c.busy, !c.draft.isEmpty else { return }
         let said = chat.ordered.last { $0.role == .user }?.created
-        guard Exchanges.startsNew(opened: opened, said: said, now: .now) else { return }
+        guard Exchanges.startsNew(opened: opened, said: said, now: now()) else { return }
         let words = c.draft
         c.draft = ""
         end(c, app, router)
+        folded = chat.id
         let n = ChatModel(app)
         n.about = folder; n.exchange = folder; n.draft = words; n.startsTyping = true
         show(n, router, new: nil)
@@ -272,7 +286,7 @@ struct ExchangeSheet: View {
     var body: some View {
         NavigationStack {
             if let c = router.exchange {
-                ChatScreen(chat: c, sheet: SheetWays(folder: name, newAt: asking.newAt) { asking.close(app, router) }).id(c.id)
+                ChatScreen(chat: c, sheet: SheetWays(folder: name, newAt: asking.newAt, folded: foldedLine) { asking.close(app, router) }).id(c.id)
                     .onChange(of: c.draft.isEmpty) { if !c.draft.isEmpty { asking.typed(app, router) } }
                     // A message goes on with a closed question.
                     .onChange(of: c.busy) { if c.busy, c.chat?.closed != nil { c.chat?.closed = nil } }
@@ -282,11 +296,36 @@ struct ExchangeSheet: View {
     }
 }
 
+extension ExchangeSheet {
+    /// The question that quiet ended here, folded to one line that opens it again.
+    private var foldedLine: FoldedLine? {
+        guard let id = asking.folded, let c = app.store.exchanges(asking.folder).first(where: { $0.id == id }) else { return nil }
+        return FoldedLine(title: c.title) { asking.reopen(c, app, router) }
+    }
+}
+
 /// What a chat needs to be the sheet of a question.
 struct SheetWays {
     let folder: String
     let newAt: UUID?
+    var folded: FoldedLine? = nil
     let close: () -> Void
+}
+
+/// An earlier question of this sheet, one line that opens it.
+struct FoldedLine: View {
+    let title: String
+    let open: () -> Void
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Text("Earlier question: \(title)").voice(.small, Ink.soft).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.soft)
+            }
+            .frame(minHeight: 48).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityHint("Opens it")
+    }
 }
 
 /// Where what came while the person was away begins.
@@ -328,12 +367,16 @@ struct FolderWorkHost: ViewModifier {
         .sheet(isPresented: Binding(get: { asking.open && !asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear {
             #if DEBUG
-            if let id = Debug.workOpens, let c = app.store.exchanges(asking.folder).first(where: { $0.id == id }) { Debug.workOpens = nil; asking.reopen(c, app, router) }
             if Debug.workAll { Debug.workAll = false; router.path.append(.work(asking.folder)) }
             #endif
-            if router.exchange == nil { asking.left(app) }
+            if router.exchange == nil, asking.pending == nil { asking.left(app) }
         }
-        // Opening a mail or a paper from the page is not leaving it.
-        .onDisappear { if !router.path.contains(.folder(asking.folder)) { asking.left(app) } }
+        // A notice of a question opens its sheet.
+        .onChange(of: asking.pending, initial: true) {
+            guard let id = asking.pending else { return }
+            asking.pending = nil
+            if let c = app.store.exchanges(asking.folder).first(where: { $0.id == id }) { asking.reopen(c, app, router) }
+        }
+        .onDisappear { asking.disappeared(app, path: router.path) }
     }
 }

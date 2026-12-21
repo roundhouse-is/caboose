@@ -5,13 +5,12 @@ import SwiftData
 /// Invented questions of a folder page for the Work UI tests and screenshots (`CABOOSE_SEED_WORK`). See docs/reference/debug-flags.md.
 extension Debug {
     static var workSeed: String? { ProcessInfo.processInfo.environment["CABOOSE_SEED_WORK"]?.lowercased() }
-    /// The question whose sheet opens with the page, and whether Show all does.
-    static var workOpens: UUID?
+    /// Show all opens with the page.
     static var workAll = false
 
     @MainActor
     static func seedWork(_ app: AppModel, router: Router) {
-        guard let mode = workSeed, ["work", "empty", "receipt", "reopen", "all", "failed"].contains(mode) else { return }
+        guard let mode = workSeed, ["work", "empty", "receipt", "reopen", "all", "failed", "working"].contains(mode) else { return }
         let env = ProcessInfo.processInfo.environment
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil {
@@ -81,9 +80,15 @@ extension Debug {
         }
         try? ctx.save()
         switch mode {
-        case "receipt": room.closed = nil; room.unseen = false; workOpens = room.id
-        case "reopen": workOpens = room.id
-        case "failed": workOpens = failed.id
+        case "receipt": room.closed = nil; room.unseen = false; router.asking(trip.id).pending = room.id
+        case "reopen": router.asking(trip.id).pending = room.id
+        case "failed": router.asking(trip.id).pending = failed.id
+        case "working":
+            // An answer that stays on its way, as one that reads hotel pages after the sheet was closed.
+            room.unseen = false; room.closed = now.addingTimeInterval(-5 * 60)
+            let m = router.model(room)
+            m.seedWorking("Reading 3 of 5 hotel pages", began: now.addingTimeInterval(-6 * 60))
+            router.hold(m)
         case "all": workAll = true
         default: break
         }
