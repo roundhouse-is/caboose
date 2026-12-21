@@ -68,16 +68,18 @@ Every sentence in it is a fact of the code of both apps. A change that makes som
 
 - A sentence about data says no more than [the privacy policy](#the-privacy-policy). When it has to, the policy changes first.
 - What only the `full` version does has a group of its own, which says how that version is installed.
-- A comment `waits for` and the name of a branch marks what is not on `main` yet. Before a deploy, take out the comment when the branch has landed, and the part it names when it has not. `git grep "<!-- waits for" site` finds them.
+- A line for what is not on `main` yet stands inside a comment, on one line: `<!-- waits for BRANCH: ... -->`. The build leaves such a line out, so a deploy never shows it early. When the branch has landed, take the comment marks away and check the words against the code. `git grep "<!-- waits for" site` finds them.
 - The choice of a phone is a group of radio buttons and `:has()`, without JavaScript. A browser without `:has()` shows every feature and no choice.
 
 ## The demos
 
 | Section | Form |
 |---|---|
-| One request and what comes of it, Connect a service, Live with the camera, A picture and its change | A phone with steps |
-| Something in the post: a letter, a bill, a folder | A phone with screenshots, one for each situation |
-| Worth keeping: documents, files, search. Worth doing twice: timetable, mail, skills | One small picture each, no phone. Another one is one more list item |
+| One request and what comes of it | A phone with steps |
+| Folders: bills, shopping, a trip, health | A phone with screenshots, one for each folder |
+| Live with the camera, A picture and its change | A phone with steps |
+| Need to know: weather and web, files, search. Worth doing twice: timetable, mail, skills | One small picture each, no phone. Another one is one more list item |
+| Connect a service | A phone with steps |
 | Data | Text |
 | What you need | Four cards that answer "Do you have an AI server?", the download, text |
 
@@ -89,15 +91,13 @@ The phones are drawn in HTML and CSS, apart from [the paperwork](#the-paperwork-
 
 ## The paperwork screenshots
 
-`paper-letter`, `paper-bill` and `paper-folder`, each `-light.webp` and `-dark.webp`, are screens of the Android app, and the page says that they are real and their content is made up. When one of these screens changes, take it again.
+`folder-bills`, `folder-shopping`, `folder-trip`, `folder-health` and `paper-bill`, each `-light.webp` and `-dark.webp`, are screens of the Android app, and the page says that they are real and their content is made up. When one of these screens changes, take it again, and change its alt text on both pages.
 
 | What | How |
 |---|---|
 | Phone | An emulator of its own with the `play` debug build, 800 x 1800 at 320 dpi, the demo mode of the status bar |
-| Content | A stand-in server and mailbox on the computer. Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
+| Content | The seeds of the debug build: `seed_bill=yours`, `seed_shop=folder`, `seed_trip=frame` scrolled to **Next**, `seed_health=page`, `seed_bill=test`, each with its `_theme`, see [Debug launch flags](../reference/debug-flags.md). Invented names, the example IBAN `DE89 3704 0044 0532 0130 00`, no logo |
 | File | Lossless WebP, so that the ground has the colour of the page, no metadata, 800 x 1800 |
-
-The line "Folders do less on the iPhone so far" goes when the folders of the iPhone do the same.
 
 ## Text size and contrast
 
@@ -133,7 +133,7 @@ The share card is `site/assets/img/share-card.png`. Chat apps keep a picture by 
 - It says server for what answers and service for what gives more tools, as [the app does](../design/plain-words.md).
 - Nothing that is not built or not released is shown. The download is the `play` flavor, so what only the `full` one does, such as missed calls, reply help and screen control, is not on the landing page.
 - Mail names only the app password, which is how a new Gmail account is added. Google Drive backup is named beside the folder: its Google project is in production since 13 December 2026, so every account can sign in.
-- The iPhone app is named as a test version, with the link to TestFlight and the oldest iOS it runs on. The demos are the Android app, so the page says which of the parts it shows are not on the iPhone yet. Shorten that list when one arrives, see [Still missing](../design/iphone.md#still-missing).
+- The iPhone app is named as a test version, with the link to TestFlight and the oldest iOS it runs on. The demos are the Android app, so the page says which of the parts it shows are not on the iPhone yet. A line that holds for one phone names that phone. Shorten the list when one arrives, see [Still missing](../design/iphone.md#still-missing).
 
 ## Fonts
 
