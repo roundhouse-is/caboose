@@ -1,0 +1,461 @@
+{
+ "_about": "MCP 2026-07-28 and 2025-03-26 on both phones: McpVersionsTest (Android) and MCPVersionsTests (iPhone). Invented data.",
+ "eras": [
+  {
+   "why": "a newer server answers server/discover",
+   "code": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "resultType": "complete",
+     "supportedVersions": [
+      "2026-07-28"
+     ],
+     "capabilities": {
+      "tools": {}
+     },
+     "ttlMs": 3600000,
+     "cacheScope": "public"
+    }
+   },
+   "era": "2026-07-28"
+  },
+  {
+   "why": "a server of both kinds lists both",
+   "code": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "supportedVersions": [
+      "2025-11-25",
+      "2026-07-28"
+     ],
+     "capabilities": {}
+    }
+   },
+   "era": "2026-07-28"
+  },
+  {
+   "why": "a newer server that lists only older versions",
+   "code": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "supportedVersions": [
+      "2025-11-25"
+     ],
+     "capabilities": {}
+    }
+   },
+   "era": "2025-03-26"
+  },
+  {
+   "why": "an older server that wants its session first",
+   "code": 400,
+   "body": {
+    "jsonrpc": "2.0",
+    "error": {
+     "code": -32000,
+     "message": "Bad Request: No valid session ID provided"
+    },
+    "id": null
+   },
+   "era": "2025-03-26"
+  },
+  {
+   "why": "an older server that does not know the method",
+   "code": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+     "code": -32601,
+     "message": "Method not found"
+    }
+   },
+   "era": "2025-03-26"
+  },
+  {
+   "why": "an older server without sessions answers anything",
+   "code": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "content": []
+    }
+   },
+   "era": "2025-03-26"
+  },
+  {
+   "why": "an older server with an empty 404",
+   "code": 404,
+   "body": null,
+   "era": "2025-03-26"
+  },
+  {
+   "why": "a newer server that refuses the version but lists an older one",
+   "code": 400,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+     "code": -32022,
+     "message": "Unsupported protocol version",
+     "data": {
+      "supported": [
+       "2025-11-25"
+      ],
+      "requested": "2026-07-28"
+     }
+    }
+   },
+   "era": "2025-03-26"
+  },
+  {
+   "why": "a newer server that lists only versions this app does not know",
+   "code": 400,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+     "code": -32022,
+     "message": "Unsupported protocol version",
+     "data": {
+      "supported": [
+       "2099-01-01"
+      ],
+      "requested": "2026-07-28"
+     }
+    }
+   },
+   "era": null
+  },
+  {
+   "why": "a header error comes only from a newer server",
+   "code": 400,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+     "code": -32020,
+     "message": "Header mismatch"
+    }
+   },
+   "era": "2026-07-28"
+  }
+ ],
+ "headers": [
+  {
+   "value": "us-west1",
+   "header": "us-west1"
+  },
+  {
+   "value": "Hello, 世界",
+   "header": "=?base64?SGVsbG8sIOS4lueVjA==?="
+  },
+  {
+   "value": " padded ",
+   "header": "=?base64?IHBhZGRlZCA=?="
+  },
+  {
+   "value": "line1\nline2",
+   "header": "=?base64?bGluZTEKbGluZTI=?="
+  },
+  {
+   "value": "=?base64?literal?=",
+   "header": "=?base64?PT9iYXNlNjQ/bGl0ZXJhbD89?="
+  },
+  {
+   "value": "skill://plant-care/SKILL.md",
+   "header": "skill://plant-care/SKILL.md"
+  }
+ ],
+ "mirrors": [
+  {
+   "why": "a string at the top",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "region": {
+      "type": "string",
+      "x-mcp-header": "Region"
+     },
+     "query": {
+      "type": "string"
+     }
+    }
+   },
+   "mirrored": [
+    [
+     "Region",
+     [
+      "region"
+     ]
+    ]
+   ]
+  },
+  {
+   "why": "a nested integer and a boolean",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "site": {
+      "type": "object",
+      "properties": {
+       "bed": {
+        "type": "integer",
+        "x-mcp-header": "Bed"
+       }
+      }
+     },
+     "dry": {
+      "type": "boolean",
+      "x-mcp-header": "Dry"
+     }
+    }
+   },
+   "mirrored": [
+    [
+     "Bed",
+     [
+      "site",
+      "bed"
+     ]
+    ],
+    [
+     "Dry",
+     [
+      "dry"
+     ]
+    ]
+   ]
+  },
+  {
+   "why": "no marks",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     }
+    }
+   },
+   "mirrored": []
+  },
+  {
+   "why": "a number is not allowed",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "w": {
+      "type": "number",
+      "x-mcp-header": "W"
+     }
+    }
+   },
+   "mirrored": null
+  },
+  {
+   "why": "two marks of one name",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "x-mcp-header": "Zone"
+     },
+     "b": {
+      "type": "string",
+      "x-mcp-header": "zone"
+     }
+    }
+   },
+   "mirrored": null
+  },
+  {
+   "why": "a name that is no header token",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "string",
+      "x-mcp-header": "Two words"
+     }
+    }
+   },
+   "mirrored": null
+  },
+  {
+   "why": "a mark under items",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "a": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "x-mcp-header": "Each"
+      }
+     }
+    }
+   },
+   "mirrored": null
+  },
+  {
+   "why": "a mark under anyOf",
+   "schema": {
+    "type": "object",
+    "anyOf": [
+     {
+      "properties": {
+       "a": {
+        "type": "string",
+        "x-mcp-header": "A"
+       }
+      }
+     }
+    ]
+   },
+   "mirrored": null
+  }
+ ],
+ "server": {
+  "server/discover": {
+   "resultType": "complete",
+   "supportedVersions": [
+    "2026-07-28"
+   ],
+   "capabilities": {
+    "tools": {},
+    "resources": {},
+    "extensions": {
+     "io.modelcontextprotocol/skills": {}
+    }
+   },
+   "ttlMs": 3600000,
+   "cacheScope": "public",
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "fernhill",
+     "version": "1.0.0"
+    }
+   }
+  },
+  "tools/list": {
+   "resultType": "complete",
+   "ttlMs": 60000,
+   "cacheScope": "public",
+   "tools": [
+    {
+     "name": "find_plant",
+     "description": "Find a plant in the nursery.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "bed": {
+        "type": "string",
+        "x-mcp-header": "Bed"
+       },
+       "q": {
+        "type": "string"
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true
+     }
+    },
+    {
+     "name": "broken",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "w": {
+        "type": "number",
+        "x-mcp-header": "W"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "tools/call": {
+   "resultType": "complete",
+   "content": [
+    {
+     "type": "text",
+     "text": "Maidenhair fern, bed 4."
+    }
+   ]
+  },
+  "skills/list": {
+   "resultType": "complete",
+   "ttlMs": 300000,
+   "cacheScope": "public",
+   "skills": [
+    {
+     "uri": "skill://plant-care/SKILL.md",
+     "frontmatter": {
+      "name": "plant-care",
+      "description": "Water and feed the plants of Fernhill Nursery."
+     },
+     "resources": [
+      {
+       "uri": "skill://plant-care/SKILL.md",
+       "digest": "sha256:8ff8bf5dd1fa2dce9d958a0acbe47f507abb84567f7249fe7af579c4787a884e",
+       "size": 151
+      },
+      {
+       "uri": "skill://plant-care/references/schedule.md",
+       "digest": "sha256:eb48174d3d598a26aa6f1066330647acedca535f6b18da47ad8b9ded99ffcbd5",
+       "size": 53
+      }
+     ]
+    },
+    {
+     "uri": "skill://daily-note/SKILL.md",
+     "frontmatter": {
+      "name": "daily-note",
+      "description": "Today's note."
+     },
+     "resources": "dynamic"
+    },
+    {
+     "uri": "skill://broken/SKILL.md",
+     "frontmatter": {
+      "name": "broken",
+      "description": "No manifest."
+     }
+    }
+   ]
+  },
+  "resources/read": {
+   "resultType": "complete",
+   "contents": [
+    {
+     "uri": "skill://plant-care/SKILL.md",
+     "mimeType": "text/markdown",
+     "text": "---\nname: plant-care\ndescription: Water and feed the plants of Fernhill Nursery.\n---\n\n# Plant care\n\nRead `references/schedule.md`, then plan the week.\n"
+    }
+   ],
+   "ttlMs": 300000,
+   "cacheScope": "public"
+  },
+  "changed": {
+   "resultType": "complete",
+   "contents": [
+    {
+     "uri": "skill://plant-care/SKILL.md",
+     "mimeType": "text/markdown",
+     "text": "---\nname: plant-care\ndescription: Water and feed the plants of Fernhill Nursery.\n---\n\n# Plant care\n\nRead `references/schedule.md`, then plan the month.\n"
+    }
+   ],
+   "ttlMs": 300000,
+   "cacheScope": "public"
+  }
+ }
+}

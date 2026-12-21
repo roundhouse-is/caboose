@@ -8,24 +8,45 @@ import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 data class McpTool(val name: String, val description: String, val schema: JsonObject, val readOnly: Boolean = false, val destructive: Boolean = false, val title: String = "")
 
-/** Minimal MCP client over Streamable HTTP (JSON or SSE replies). */
+/** One file of a served skill, as its listing promises it. */
+data class McpFile(val uri: String, val digest: String, val size: Long)
+
+/** A skill a server serves. [files] is null when the server makes them as asked and so promises no digest. */
+data class McpSkill(val uri: String, val name: String, val description: String, val frontmatter: JsonObject, val files: List<McpFile>?)
+
+/** What one look at a server finds: the version it speaks (null when it wants a sign-in first), whether it wants one, and whether it serves skills. */
+data class McpProbe(val version: String?, val signIn: Boolean, val skills: Boolean)
+
+/**
+ * Minimal MCP client over Streamable HTTP (JSON or SSE replies). It speaks [MODERN], which has no session and carries the version
+ * in every request, and falls back to [LEGACY] with its session for a server that does not know the newer one.
+ */
 class McpClient(
     private val url: String,
     private val token: String,
     private val auth: McpBearer? = null,
     private val http: okhttp3.OkHttpClient = Http.client,
 ) {
+    /** The version this server speaks and what it offers, as [MODERN]'s `server/discover` said. */
+    private class Seen(val version: String, val caps: JsonObject)
+    @Volatile private var seen: Seen? = spoken[url]
     @Volatile private var session: String? = null
     private val ids = AtomicInteger(1)
     @Volatile private var ready = false
     /** Calls from several chats share one session, so only one of them may open it. */
     private val opening = Mutex()
+    /** Per tool: the header and the path of each argument that [MODERN] wants mirrored into a header. */
+    private val mirrors = ConcurrentHashMap<String, List<Pair<String, List<String>>>>()
 
-    private suspend fun post(body: JsonObject, wantReply: Boolean): JsonObject? {
+    private class Reply(val code: Int, val msg: JsonObject?, val text: String)
+
+    private suspend fun post(body: JsonObject, version: String, heads: List<Pair<String, String>>, wantReply: Boolean): Reply {
         var rejected: String? = null
         // A 401 earns one refresh and one retry; a second 401 means the server will not take this sign-in.
         for (attempt in 0..1) {
@@ -35,9 +56,13 @@ class McpClient(
                 try { b.url(url) } catch (e: IllegalArgumentException) { throw RhException("The address of this service is not valid.") }
             }
                 .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", "2025-03-26")
+                .header("MCP-Protocol-Version", version)
                 .header("User-Agent", app.caboose.agent.WebSearch.AGENT)
-                .apply { if (key != null) header(key.header, key.value); session?.let { header("Mcp-Session-Id", it) } }
+                .apply {
+                    heads.forEach { (k, v) -> header(k, v) }
+                    if (key != null) header(key.header, key.value)
+                    if (version == LEGACY) session?.let { header("Mcp-Session-Id", it) }
+                }
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
             // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.
             val custom = key != null && !key.header.equals("Authorization", true)
@@ -45,26 +70,25 @@ class McpClient(
                 if (r.code == 401 && auth != null && signedIn != null) {
                     if (attempt == 1) { auth.refused(); throw NeedsSignInException() }
                     rejected = signedIn
-                    return@whole RETRY
+                    return@whole null
                 }
-                read(r, body, wantReply)
+                read(r, body, wantReply, version)
             }
-            if (out !== RETRY) return out
+            if (out != null) return out
         }
         throw NeedsSignInException()
     }
 
-    private suspend fun read(r: okhttp3.Response, body: JsonObject, wantReply: Boolean): JsonObject? {
+    private suspend fun read(r: okhttp3.Response, body: JsonObject, wantReply: Boolean, version: String): Reply {
+        fun parse(t: String) = runCatching { Json.parseToJsonElement(t.trim()).jsonObject }.getOrNull()
         if (!r.isSuccessful) {
-            // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
-            if (session != null && (r.code == 404 || r.code == 400 && withContext(Dispatchers.IO) { r.peekBody(2_000).string() }.contains("session", true))) throw SessionGone(r.code)
-            throw RhException("This service answered with an error (${r.code}).", r.code)
+            val text = withContext(Dispatchers.IO) { r.peekBody(2_000).string() }
+            return Reply(r.code, parse(text), text)
         }
-        r.header("Mcp-Session-Id")?.let { session = it }
-        if (!wantReply) return null
+        if (version == LEGACY) r.header("Mcp-Session-Id")?.let { session = it }
+        if (!wantReply) return Reply(r.code, null, "")
         val ct = r.header("Content-Type").orEmpty()
         val want = body["id"]?.jsonPrimitive?.intOrNull
-        fun parse(t: String) = runCatching { Json.parseToJsonElement(t.trim()).jsonObject }.getOrNull()
         val hit = withContext(Dispatchers.IO) {
             if (!ct.contains("event-stream")) return@withContext parse(r.body.string())
             // Stops at the reply: a server may keep the stream open after it.
@@ -76,51 +100,94 @@ class McpClient(
             }
             last
         } ?: throw RhException("This service sent no reply.")
-        hit["error"]?.let { throw RhException(it.jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "This service gave an error without a reason.") }
-        return hit["result"]?.jsonObject
+        return Reply(r.code, hit, "")
     }
 
-    private companion object { val RETRY = JsonObject(emptyMap()); const val MAX_PAGES = 50 }
     private class SessionGone(val code: Int) : java.io.IOException()
+    /** A JSON-RPC error of a [MODERN] server, with its [rpc] code. */
+    private class Refused(message: String, code: Int, val rpc: Int) : RhException(message, code)
 
-    private suspend fun rpc(method: String, params: JsonObject = buildJsonObject { }): JsonObject {
+    private suspend fun rpc(method: String, params: JsonObject = buildJsonObject { }, name: String? = null, extra: List<Pair<String, String>> = emptyList()): JsonObject {
+        val v = seen?.version ?: LEGACY
         val id = ids.getAndIncrement()
-        return post(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params) }, true) ?: buildJsonObject { }
+        val p = if (v == MODERN) JsonObject(params + ("_meta" to META)) else params
+        val heads = if (v == MODERN) listOf("Mcp-Method" to method) + listOfNotNull(name?.let { "Mcp-Name" to header(it) }) + extra else emptyList()
+        val r = post(buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", p) }, v, heads, true)
+        val err = r.msg?.get("error") as? JsonObject
+        val why = (err?.get("message") as? JsonPrimitive)?.contentOrNull
+        val rpc = (err?.get("code") as? JsonPrimitive)?.intOrNull
+        if (r.code !in 200..299) {
+            // 404 is the rule for a session the server no longer knows. Some servers say it with a 400.
+            if (v == LEGACY && session != null && (r.code == 404 || r.code == 400 && r.text.contains("session", true))) throw SessionGone(r.code)
+            if (v == MODERN && rpc != null) throw Refused(why ?: "This service answered with an error (${r.code}).", r.code, rpc)
+            throw RhException("This service answered with an error (${r.code}).", r.code)
+        }
+        val o = r.msg ?: throw RhException("This service sent no reply.")
+        if (err != null) {
+            if (v == MODERN && rpc != null) throw Refused(why ?: "This service gave an error without a reason.", 0, rpc)
+            throw RhException(why ?: "This service gave an error without a reason.")
+        }
+        val result = o["result"] as? JsonObject ?: buildJsonObject { }
+        // The app offers the server nothing to ask back with, so a server that still asks cannot be answered.
+        if ((result["resultType"] as? JsonPrimitive)?.contentOrNull == "input_required") throw RhException("This service asks for more than Caboose can give it.")
+        return result
     }
 
-    /** Runs [block] in an open session. A server that restarted has lost ours, so it gets a new one and the request once more. */
-    private suspend fun <T> inSession(block: suspend () -> T): T {
-        init()
-        val mine = session
-        try { return block() } catch (e: SessionGone) { opening.withLock { if (session == mine) { session = null; ready = false } } }
-        try { init(); return block() } catch (e: SessionGone) { throw RhException("This service answered with an error (${e.code}).", e.code) }
+    /**
+     * Runs [block] once the server is known. A server that restarted has lost a [LEGACY] session, so it gets a new one and the request
+     * once more; a server that no longer takes the version it spoke is asked again what it speaks.
+     */
+    private suspend fun <T> steady(block: suspend () -> T): T {
+        open()
+        val mine = session; val was = seen
+        try { return block() }
+        catch (e: SessionGone) { opening.withLock { if (session == mine) { session = null; ready = false } } }
+        catch (e: Refused) { if (e.rpc != UNSUPPORTED) throw e; opening.withLock { if (seen === was) { seen = null; spoken.remove(url) } } }
+        try { open(); return block() } catch (e: SessionGone) { throw RhException("This service answered with an error (${e.code}).", e.code) }
     }
 
-    private suspend fun init() = opening.withLock {
-        if (ready) return@withLock
+    private suspend fun open() = opening.withLock {
+        if (seen == null) seen = discover().also { spoken[url] = it }
+        if (seen?.version != LEGACY || ready) return@withLock
         rpc("initialize", buildJsonObject {
-            put("protocolVersion", "2025-03-26")
+            put("protocolVersion", LEGACY)
             put("capabilities", buildJsonObject { })
-            put("clientInfo", buildJsonObject { put("name", "caboose"); put("version", "0.1") })
+            put("clientInfo", INFO)
         })
-        post(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") }, false)
+        val r = post(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") }, LEGACY, emptyList(), false)
+        if (r.code !in 200..299) throw RhException("This service answered with an error (${r.code}).", r.code)
         ready = true
+    }
+
+    /** Asks in [MODERN] what the server speaks. A server that does not understand the question speaks [LEGACY]. */
+    private suspend fun discover(): Seen {
+        val body = buildJsonObject { put("jsonrpc", "2.0"); put("id", ids.getAndIncrement()); put("method", "server/discover"); put("params", buildJsonObject { put("_meta", META) }) }
+        val r = post(body, MODERN, listOf("Mcp-Method" to "server/discover"), true)
+        // Only an answer or a refusal tells the version; a redirect not followed, a ban or a fault says nothing about it.
+        if (r.code == 401 || r.code == 403 || r.code !in 200..299 && r.code !in 400..499) throw RhException("This service answered with an error (${r.code}).", r.code)
+        val v = era(r.code, r.msg) ?: throw RhException("This service speaks a newer kind of MCP than Caboose knows.")
+        val caps = ((r.msg?.get("result") as? JsonObject)?.get("capabilities") as? JsonObject).takeIf { v == MODERN }
+        return Seen(v, caps ?: buildJsonObject { })
     }
 
     suspend fun tools(): List<McpTool> {
         val all = mutableListOf<JsonElement>()
-        var next: String? = null; val seen = mutableSetOf<String>()
+        var next: String? = null; val cursors = mutableSetOf<String>()
         do {
-            val r = inSession { rpc("tools/list", buildJsonObject { next?.let { put("cursor", it) } }) }
+            val r = steady { rpc("tools/list", buildJsonObject { next?.let { put("cursor", it) } }) }
             r["tools"]?.jsonArray?.let { all.addAll(it) }
             next = r["nextCursor"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
-        } while (next != null && seen.add(next) && seen.size < MAX_PAGES)
-        return all.map {
+        } while (next != null && cursors.add(next) && cursors.size < MAX_PAGES)
+        val modern = seen?.version == MODERN
+        return all.mapNotNull {
             val o = it.jsonObject
+            val name = o["name"]!!.jsonPrimitive.content
+            val schema = o["inputSchema"]?.jsonObject ?: buildJsonObject { put("type", "object") }
+            if (modern) mirrors[name] = mirrored(schema) ?: return@mapNotNull null
             McpTool(
-                o["name"]!!.jsonPrimitive.content,
+                name,
                 o["description"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                o["inputSchema"]?.jsonObject ?: buildJsonObject { put("type", "object") },
+                schema,
                 readOnly = o["annotations"]?.jsonObject?.get("readOnlyHint")?.jsonPrimitive?.booleanOrNull == true,
                 destructive = o["annotations"]?.jsonObject?.get("destructiveHint")?.jsonPrimitive?.booleanOrNull == true,
                 title = listOf(o["title"], (o["annotations"] as? JsonObject)?.get("title")).firstNotNullOfOrNull { t -> (t as? JsonPrimitive)?.contentOrNull?.ifBlank { null } }.orEmpty(),
@@ -129,7 +196,11 @@ class McpClient(
     }
 
     suspend fun call(name: String, args: JsonObject): String {
-        val r = inSession { rpc("tools/call", buildJsonObject { put("name", name); put("arguments", args) }) }
+        val ask = suspend { rpc("tools/call", buildJsonObject { put("name", name); put("arguments", args) }, name, params(name, args)) }
+        val r = steady {
+            // A server that wants a header the tool list did not name has a newer list.
+            try { ask() } catch (e: Refused) { if (e.rpc != MISMATCH) throw e; tools(); ask() }
+        }
         val parts = r["content"]?.jsonArray?.mapNotNull { c ->
             val o = c.jsonObject
             if (o["type"]?.jsonPrimitive?.contentOrNull == "text") o["text"]?.jsonPrimitive?.contentOrNull else "[${o["type"]?.jsonPrimitive?.contentOrNull}]"
@@ -137,5 +208,154 @@ class McpClient(
         val text = parts.joinToString("\n")
         if (r["isError"]?.jsonPrimitive?.booleanOrNull == true) throw RhException(text.ifBlank { "Tool failed" })
         return text
+    }
+
+    private fun params(tool: String, args: JsonObject) = mirrors[tool].orEmpty().mapNotNull { (h, path) ->
+        val v = path.fold(args as JsonElement?) { at, k -> (at as? JsonObject)?.get(k) } as? JsonPrimitive
+        if (v == null || v is JsonNull) null else "Mcp-Param-$h" to header(v.content)
+    }
+
+    private fun skillsOffered() = seen?.version == MODERN && (seen?.caps?.get("extensions") as? JsonObject)?.containsKey(SKILLS) == true
+
+    /** The skills the server lists, every page. Empty for a server that serves none. */
+    suspend fun skills(): List<McpSkill> {
+        open()
+        if (!skillsOffered()) return emptyList()
+        val all = mutableListOf<McpSkill>()
+        var next: String? = null; val cursors = mutableSetOf<String>()
+        do {
+            val r = steady { rpc("skills/list", buildJsonObject { next?.let { put("cursor", it) } }) }
+            (r["skills"] as? JsonArray)?.mapNotNullTo(all) { skill(it as? JsonObject) }
+            next = (r["nextCursor"] as? JsonPrimitive)?.contentOrNull?.ifEmpty { null }
+        } while (next != null && cursors.add(next) && cursors.size < MAX_PAGES)
+        return all
+    }
+
+    /** One skill by its URI, also one the list leaves out. */
+    suspend fun skill(uri: String): McpSkill {
+        open()
+        if (!skillsOffered()) throw RhException("This service serves no skills.")
+        return skill(steady { rpc("skills/get", buildJsonObject { put("uri", uri) }) }["skill"] as? JsonObject) ?: throw RhException("This service sent a skill Caboose cannot read.")
+    }
+
+    /** The bytes of one file of a skill, only when they are what the listing promised. */
+    suspend fun file(f: McpFile): ByteArray {
+        val r = steady { rpc("resources/read", buildJsonObject { put("uri", f.uri) }, f.uri) }
+        val c = (r["contents"] as? JsonArray)?.firstOrNull { ((it as? JsonObject)?.get("uri") as? JsonPrimitive)?.contentOrNull == f.uri } as? JsonObject
+            ?: throw RhException("This service did not send the file.")
+        val bytes = (c["text"] as? JsonPrimitive)?.contentOrNull?.toByteArray()
+            ?: (c["blob"] as? JsonPrimitive)?.contentOrNull?.let { runCatching { java.util.Base64.getDecoder().decode(it) }.getOrNull() }
+            ?: throw RhException("This service sent a file Caboose cannot read.")
+        if (!matches(f, bytes)) throw RhException("This file is not what the service listed. Ask for the skill again.")
+        return bytes
+    }
+
+    /** One look at the server, for setting it up. It lists the tools and calls none. */
+    suspend fun probe(): McpProbe = try {
+        tools()
+        McpProbe(seen?.version, false, skillsOffered())
+    } catch (e: RhException) {
+        if (e.code != 401) throw e
+        McpProbe(seen?.version, true, skillsOffered())
+    }
+
+    companion object {
+        const val MODERN = "2026-07-28"
+        const val LEGACY = "2025-03-26"
+        private const val MAX_PAGES = 50
+        private const val SKILLS = "io.modelcontextprotocol/skills"
+        private const val MISMATCH = -32020
+        private const val UNSUPPORTED = -32022
+        /** The older versions a server may name: each still opens with `initialize`, which [LEGACY] does. */
+        private val OLDER = setOf("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+        private val INFO = buildJsonObject { put("name", "caboose"); put("version", "0.1") }
+        private val META = buildJsonObject {
+            put("io.modelcontextprotocol/protocolVersion", MODERN)
+            put("io.modelcontextprotocol/clientInfo", INFO)
+            put("io.modelcontextprotocol/clientCapabilities", buildJsonObject { })
+        }
+        /** What each server address speaks, so a client made again does not ask again while the app runs. */
+        private val spoken = ConcurrentHashMap<String, Seen>()
+
+        /**
+         * The version a server speaks, from its answer to a [MODERN] `server/discover`. Any answer that is not a [MODERN] one means
+         * [LEGACY]; null means a newer server that names no version this app speaks.
+         */
+        internal fun era(code: Int, msg: JsonObject?): String? {
+            val result = msg?.get("result") as? JsonObject
+            if (code in 200..299 && result != null) {
+                val versions = (result["supportedVersions"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: return LEGACY
+                return if (MODERN in versions) MODERN else if (versions.any { it in OLDER }) LEGACY else null
+            }
+            val err = msg?.get("error") as? JsonObject ?: return LEGACY
+            val rpc = (err["code"] as? JsonPrimitive)?.intOrNull ?: return LEGACY
+            // The specification keeps -32020 to -32099 for its own errors, so only a newer server answers with one.
+            if (rpc !in -32099..-32020) return LEGACY
+            if (rpc != UNSUPPORTED) return MODERN
+            val versions = ((err["data"] as? JsonObject)?.get("supported") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            return if (MODERN in versions) MODERN else if (versions.any { it in OLDER }) LEGACY else null
+        }
+
+        /** A value as an HTTP header carries it: as it is when it is plain visible ASCII, else as UTF-8 in Base64. */
+        internal fun header(v: String): String {
+            if (v.isEmpty()) return v
+            val plain = v.all { it == ' ' || it == '\t' || it in '!'..'~' } && v.first() !in " \t" && v.last() !in " \t" &&
+                !(v.startsWith("=?base64?") && v.endsWith("?="))
+            return if (plain) v else "=?base64?" + java.util.Base64.getEncoder().encodeToString(v.toByteArray()) + "?="
+        }
+
+        private val TOKEN = Regex("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+        /**
+         * The arguments of a tool to mirror into headers, as (header, path). Null when an `x-mcp-header` breaks a rule of the
+         * specification, which then wants the tool left out.
+         */
+        internal fun mirrored(schema: JsonObject): List<Pair<String, List<String>>>? {
+            val out = mutableListOf<Pair<String, List<String>>>()
+            fun walk(node: JsonElement, path: List<String>?): Boolean = when (node) {
+                is JsonArray -> node.all { walk(it, null) }
+                is JsonObject -> {
+                    val mark = node["x-mcp-header"]
+                    val fine = mark == null || run {
+                        val h = (mark as? JsonPrimitive)?.takeIf { it.isString }?.content
+                        val type = (node["type"] as? JsonPrimitive)?.contentOrNull
+                        if (h == null || path.isNullOrEmpty() || !TOKEN.matches(h) || type !in setOf("string", "integer", "boolean") || out.any { it.first.equals(h, true) }) false
+                        else { out += h to path; true }
+                    }
+                    // Only a chain of `properties` reaches an argument; a mark under anything else breaks the tool.
+                    fine && node.all { (k, v) -> if (k == "properties" && v is JsonObject) v.all { (p, s) -> walk(s, path?.plus(p)) } else walk(v, null) }
+                }
+                else -> true
+            }
+            return if (walk(schema, emptyList())) out else null
+        }
+
+        /** Whether [bytes] are the file the listing promised: its size and its SHA-256. */
+        internal fun matches(f: McpFile, bytes: ByteArray): Boolean {
+            if (bytes.size.toLong() != f.size) return false
+            val hex = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            return MessageDigest.isEqual("sha256:$hex".toByteArray(), f.digest.toByteArray())
+        }
+
+        /** One entry of `skills/list` or `skills/get`. Null for an entry the extension says no host may load. */
+        internal fun skill(o: JsonObject?): McpSkill? {
+            o ?: return null
+            val uri = (o["uri"] as? JsonPrimitive)?.contentOrNull ?: return null
+            val front = o["frontmatter"] as? JsonObject ?: return null
+            val files = when (val r = o["resources"]) {
+                is JsonArray -> r.map { e ->
+                    val f = e as? JsonObject ?: return null
+                    McpFile(
+                        (f["uri"] as? JsonPrimitive)?.contentOrNull ?: return null,
+                        (f["digest"] as? JsonPrimitive)?.contentOrNull ?: return null,
+                        (f["size"] as? JsonPrimitive)?.longOrNull ?: return null,
+                    )
+                }
+                is JsonPrimitive -> if (r.contentOrNull == "dynamic") null else return null
+                else -> return null
+            }
+            fun str(k: String) = (front[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            return McpSkill(uri, str("name"), str("description"), front, files)
+        }
     }
 }
