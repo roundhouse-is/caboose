@@ -8,7 +8,7 @@ tags: [design, ux, words]
 
 # Plain words
 
-Caboose decides what it can know by itself. It asks a person only about what the app cannot know: money, where private text goes, and permission. Everything else on a screen has to be something a person can do something with.
+Caboose decides what it can know by itself. It asks a person only about what the app cannot know: where private text goes, and permission. Everything else on a screen has to be something a person can do something with.
 
 ## Rules
 
