@@ -110,7 +110,7 @@ object Router {
     fun vision(id: String, list: SavedList? = Catalog.lists.value[Catalog.chat.value]): Tri {
         list?.check(id)?.takeIf { it.photoKnown }?.let { return it.vision }
         val m = list?.models?.firstOrNull { it.id == id }
-        if (m != null && m.alias && m.pool) return if (id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
+        if (m != null && m.alias && m.pool) return if (m.vision == true || id == "vision" || id == "ocr") Tri.Yes else Tri.Unknown
         return list?.photos(id) ?: Tri.Unknown
     }
 
@@ -120,7 +120,7 @@ object Router {
     /** Said under the chat model when photos go to another one, and why. */
     fun photos(s: Settings): String? = pick(Action.Vision, s).takeIf { it.model != s.chatModel }?.let { "Photos go to ${it.model}, ${it.reason}." }
 
-    /** The model that looks at one picture and says what is on it. A pool may hold members that cannot see, so it gives way to the model made for it. */
+    /** The model that looks at one picture and says what is on it. A pool alias that states image input is kept; one whose vision is unknown or no gives way to the model made for it. */
     fun looker(s: Settings, chatModel: String): String {
         val own = pick(Action.Vision, s, chatModel).model
         return if (vision(own) != Tri.Yes && Catalog.find("vision")?.modality == "text") "vision" else own

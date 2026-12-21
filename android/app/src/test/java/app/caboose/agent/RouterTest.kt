@@ -47,8 +47,13 @@ class RouterTest {
     // ---- vision ----
     @Test fun visionIsTriState() {
         assertEquals(Tri.Yes, Router.vision("cloud-see")); assertEquals(Tri.No, Router.vision("local-think"))
-        assertEquals(Tri.Yes, Router.vision("vision")); assertEquals(Tri.Unknown, Router.vision("auto"))
+        assertEquals(Tri.Yes, Router.vision("vision")); assertEquals(Tri.Yes, Router.vision("auto"))
+        assertEquals(Tri.Unknown, Router.vision("fast")); assertEquals(Tri.Unknown, Router.vision("mystery"))
         assertEquals(Tri.Unknown, Router.vision("not-there"))
+    }
+    @Test fun lookerKeepsVisionCapablePoolAlias() {
+        assertEquals("auto", Router.looker(s, "auto"))
+        assertEquals("vision", Router.looker(s, "fast"))
     }
 
     // ---- per action ----
