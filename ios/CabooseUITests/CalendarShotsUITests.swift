@@ -35,11 +35,13 @@ final class CalendarShotsUITests: ScreenTest {
         XCTAssert(settings.waitForExistence(timeout: patience), "Chats did not open")
         settings.tap()
 
-        // 1. The account page with the calendars its app password found.
+        // 1. The account page with the calendars its app password found, under Connections since Tools moved into Settings.
+        tap("Connections")
         reach("alex@example.com")
         tap("alex@example.com")
         reach("Work")
         shot("account-\(tag)")
+        back()
         back()
 
         // 2. The calendar list in Tools, with the account's calendars and the Proton link under Calendars.

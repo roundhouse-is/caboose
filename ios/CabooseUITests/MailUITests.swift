@@ -33,6 +33,7 @@ final class MailUITests: ScreenTest {
         XCTAssertFalse(try XCTUnwrap(server.chats.first).body.contains("email_send"), "a tool that is off is not offered")
 
         openSettings()
+        tap("Connections")
         tap("alex@gmail.com")
         let send = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Send'")).firstMatch
         XCTAssert(send.waitForExistence(timeout: patience))
