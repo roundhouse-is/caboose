@@ -49,11 +49,12 @@ class FolderTidyUiTest {
 
     private fun models(decision: Boolean) {
         val l = if (decision) listOf(RhModel("decision", "decision", "Decision", alias = false, decision = true)) else listOf(RhModel("auto", "text", "Auto", alias = true, tools = true))
-        Catalog.put(ModelServer.FIRST, SavedList(models = l, state = ListState.Full), keep = false)
+        Catalog.put(ModelServer.FIRST, SavedList(models = l, url = server.url("/").toString(), state = ListState.Full), keep = false)
     }
 
     private fun seedCore() = runBlocking<Unit> {
         dao.clear(); FolderDesk.start.value = null; TidyAllRun.reset()
+        Catalog.forget(ModelServer.FIRST)
         Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, server.url("/").toString(), "Mock")), onboarded = true) }
         models(true)
         val now = System.currentTimeMillis()
@@ -100,7 +101,7 @@ class FolderTidyUiTest {
         server.start()
         seedCore()
     }
-    @After fun clean(): Unit = runBlocking<Unit> { TidyAllRun.reset(); dao.clear(); Catalog.forget(ModelServer.FIRST); server.close() }
+    @After fun clean(): Unit = runBlocking<Unit> { TidyAllRun.reset(); dao.clear(); Prefs.get(ctx).update { it.copy(servers = emptyList()) }; Catalog.forget(ModelServer.FIRST); server.close() }
 
     private fun show(theme: String, scale: Float, id: Long = trip) = page.setContent {
         val d = LocalDensity.current
@@ -124,6 +125,7 @@ class FolderTidyUiTest {
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun openTidy(tag: String? = null) {
+        page.waitUntil(5_000) { page.onAllNodesWithContentDescription("More for this folder").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
         if (tag != null) {
@@ -244,6 +246,7 @@ class FolderTidyUiTest {
             f
         }
         show(theme, scale, id)
+        page.waitUntil(5_000) { page.onAllNodesWithContentDescription("More for this folder").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("More for this folder").performClick()
         page.waitUntil(5_000) { page.onAllNodesWithText("Tidy up this folder").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Tidy up this folder").performClick()

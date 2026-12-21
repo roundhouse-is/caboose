@@ -21,6 +21,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.actions.ActionBoard
 import app.caboose.agent.TripBuild
@@ -41,16 +44,20 @@ class TermsShotsUiTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
     private val app get() = ctx.applicationContext as android.app.Application
+    private var vmStore: ViewModelStore? = null
 
     @Before fun clean() = runBlocking {
         FolderDesk.dao(ctx).clear()
         AppDb.get(ctx).dao().let { d -> d.clearMessages(); d.clearConversations() }
     }
 
-    @After fun tidy() = runBlocking {
-        FolderDesk.dao(ctx).clear()
-        AppDb.get(ctx).dao().let { d -> d.clearMessages(); d.clearConversations() }
-        Prefs.get(ctx).update { it.copy(servers = emptyList(), theme = "") }
+    @After fun tidy() {
+        inst.runOnMainSync { vmStore?.clear(); vmStore = null }
+        runBlocking {
+            FolderDesk.dao(ctx).clear()
+            AppDb.get(ctx).dao().let { d -> d.clearMessages(); d.clearConversations() }
+            Prefs.get(ctx).update { it.copy(servers = emptyList(), theme = "") }
+        }
     }
 
     private fun shot(name: String) {
@@ -107,8 +114,12 @@ class TermsShotsUiTest {
         lateinit var vmApp: AppVm
         lateinit var vmChat: ChatVm
         page.runOnIdle {
-            vmApp = AppVm(app)
-            vmChat = ChatVm(app, SavedStateHandle())
+            val store = ViewModelStore().also { vmStore = it }
+            vmApp = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[AppVm::class.java]
+            vmChat = ViewModelProvider(store, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(c: Class<T>): T = ChatVm(app, SavedStateHandle()) as T
+            })[ChatVm::class.java]
         }
         page.setContent {
             val d = LocalDensity.current

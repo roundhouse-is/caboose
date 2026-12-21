@@ -13,6 +13,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.data.Prefs
 import app.caboose.folders.*
@@ -39,6 +41,7 @@ class FolderReplyUiTest {
     @get:Rule val page = createComposeRule()
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     private val app = ctx.applicationContext as Application
+    private var vmStore: ViewModelStore? = null
     private val dao = FolderDesk.dao(ctx)
     private val shots = InstrumentationRegistry.getArguments().getString("shots") != null
     private val zone = ZoneId.systemDefault()
@@ -84,10 +87,13 @@ class FolderReplyUiTest {
         dao.setTold(id, FolderTold.write(FolderTold(off = true, replies = listOf(draft))))
     }
 
-    @After fun clean(): Unit = runBlocking<Unit> {
-        dao.clear(); FolderDesk.busy.value = emptyMap(); FolderDesk.start.value = null
-        MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
-        Prefs.get(ctx).update { it.copy(toolPerm = emptyMap(), autoMode = false) }
+    @After fun clean() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { vmStore?.clear(); vmStore = null }
+        runBlocking {
+            dao.clear(); FolderDesk.busy.value = emptyMap(); FolderDesk.start.value = null
+            MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+            Prefs.get(ctx).update { it.copy(toolPerm = emptyMap(), autoMode = false) }
+        }
     }
 
     private fun shot(name: String) {
@@ -121,7 +127,10 @@ class FolderReplyUiTest {
 
     @Test fun timetableRowsShowFullTitlesAndStackAtLargestText() {
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle {
+            val store = ViewModelStore().also { vmStore = it }
+            vmApp = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[AppVm::class.java]
+        }
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, 2f)) {
@@ -154,7 +163,10 @@ class FolderReplyUiTest {
 
     @Test fun replyFromTimetableWithTwoOpenSteps() {
         lateinit var vmApp: AppVm
-        page.runOnIdle { vmApp = AppVm(app) }
+        page.runOnIdle {
+            val store = ViewModelStore().also { vmStore = it }
+            vmApp = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[AppVm::class.java]
+        }
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale.value)) {
