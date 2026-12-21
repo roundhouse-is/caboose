@@ -29,7 +29,8 @@ final class FolderWorkUITests: ScreenTest {
 
     /// Scrolls the page until `e` can be tapped.
     private func reveal(_ e: XCUIElement) {
-        for _ in 0..<12 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        // Down the page first, then back up, for what was passed.
+        for step in 0..<16 where !(e.exists && e.isHittable) { if step < 8 { app.swipeUp(velocity: .slow) } else { app.swipeDown(velocity: .slow) } }
         XCTAssert(e.waitForExistence(timeout: patience) && e.isHittable, "\(e) is not on the screen")
         settled(e)
     }
@@ -88,7 +89,10 @@ final class FolderWorkUITests: ScreenTest {
                 seen("Trip to Lyon")
                 let work = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Work")).firstMatch
                 reveal(work)
-                app.swipeUp(velocity: .slow)
+                // Work at the top of the screen, under the bar.
+                let top = app.navigationBars.firstMatch.frame.maxY + 16
+                work.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.3, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 200, dy: top)), withVelocity: .slow, thenHoldForDuration: 0.5)
+                settled(work)
                 shot("work")
                 seen("Try again")
                 reveal(app.buttons["Try again: Taxi from the station"])

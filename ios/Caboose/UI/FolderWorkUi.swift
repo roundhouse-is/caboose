@@ -139,6 +139,8 @@ struct FolderWorkPart: View {
                     .accessibilityIdentifier("work-show-all")
                 }
             }
+            // The row is as high as all it holds, or the list cuts the lines and lays them over one another.
+            .fixedSize(horizontal: false, vertical: true)
             .card().plainRow().listRowSeparator(.hidden).accessibilityElement(children: .contain).accessibilityLabel("Work")
         }
     }
@@ -177,8 +179,8 @@ struct WorkRow: View {
                     }
                     .firstLine(of: .strong)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(r.title).voice(.strong)
-                        if !r.line.isBlank { Text(r.line).voice(needs ? .smallStrong : .small, needs ? Ink.amberText : Ink.soft) }
+                        Text(r.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                        if !r.line.isBlank { Text(r.line).voice(needs ? .smallStrong : .small, needs ? Ink.amberText : Ink.soft).fixedSize(horizontal: false, vertical: true) }
                         Text(time).voice(.small, Ink.soft)
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -223,6 +225,7 @@ struct FolderWorkAll: View {
                         WorkRow(row: r, open: { open(r) }, retry: { open(r, again: true) })
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 .card().plainRow().listRowSeparator(.hidden)
             }
         }

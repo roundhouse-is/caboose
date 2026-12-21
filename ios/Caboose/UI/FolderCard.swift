@@ -191,6 +191,8 @@ private struct Folded: View {
     @State private var open = false
     var body: some View {
         if entries.count < 3 || open {
+            // The folded line says Noted itself.
+            Text(entries.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
             ForEach(entries) { SaidLines(entry: $0, quote: quote).accessibilityElement(children: .combine) }
         } else {
             Button { open = true } label: {
@@ -332,7 +334,6 @@ struct FolderCard: View {
                 case "order":
                     Text(r.mailTitle.isEmpty ? "Kept in Your shopping" : r.mailTitle).voice(.small, Ink.soft)
                 default:
-                    Text(liveEntries.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
                     Folded(entries: liveEntries, quote: !here)
                 }
             }
@@ -358,7 +359,6 @@ struct FolderCard: View {
     private func told(_ f: Folder) -> some View {
         let stops = calendarStops(for: said)
         return VStack(alignment: .leading, spacing: 10) {
-            Text(said.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
             Folded(entries: said, quote: !here)
             if !said.isEmpty, f.state == .kept {
                 receiptButtons(f, stops: stops)
