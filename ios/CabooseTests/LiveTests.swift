@@ -13,10 +13,18 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         func stop() { on = false }
         func take() async -> Data? { Data([7]) }
     }
+    /// A speaker with no sound: the real engine of a loaded runner can take minutes to say that it has played a sound, which these tests do not check.
+    private final class NoSound: SpeechSink {
+        func start(rate: Double, speed: Double) throws {}
+        func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws { onPlayed() }
+        func pause() {}
+        func resume() {}
+        func stop() {}
+    }
     private final class Clock { var now = Date(timeIntervalSince1970: 1_000) }
     private func live(_ c: ChatModel) -> (LiveModel, Eye, Clock) {
         let e = Eye(), t = Clock()
-        return (LiveModel(c, look: LookSession(e, now: { t.now }, may: { .yes }, ask: { true }), now: { t.now }), e, t)
+        return (LiveModel(c, look: LookSession(e, now: { t.now }, may: { .yes }, ask: { true }), speaker: Speaker(makeSink: { NoSound() }), now: { t.now }), e, t)
     }
 
     @Test func leavingStopsTheCameraAndNotTheMicrophone() throws {

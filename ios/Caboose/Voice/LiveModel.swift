@@ -91,7 +91,7 @@ nonisolated enum LiveBack {
     private static let afterProblem = Duration.seconds(2)
     /// Ends the voice of this turn. The answer goes on.
     @ObservationIgnored private var hush: (() -> Void)?
-    private let microphone = Microphone(), speaker = Speaker()
+    private let microphone = Microphone(), speaker: Speaker
     /// That the iPhone took over is said once in a session.
     private var stepped = false
     private var heardInstead = false
@@ -103,8 +103,8 @@ nonisolated enum LiveBack {
     private var thinksAloud = false
     var level: Double { max(microphone.level, speaker.level, realtime?.level ?? 0) }
 
-    init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), now: @escaping () -> Date = { .now }) {
-        self.chat = chat; self.origin = origin; self.look = look; self.now = now
+    init(_ chat: ChatModel, origin: LiveOrigin = .chat, look: LookSession = LookSession(), speaker: Speaker = Speaker(), now: @escaping () -> Date = { .now }) {
+        self.speaker = speaker; self.chat = chat; self.origin = origin; self.look = look; self.now = now
         drive = LiveDrive(chosen: { [unowned chat] in chat.app.settings.liveWay }, keep: { [unowned chat] in chat.app.settings.choose($0) })
         quiet = Quiet(word: now()); into = Self.into(chat)
     }
