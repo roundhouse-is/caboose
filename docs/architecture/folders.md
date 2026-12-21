@@ -193,10 +193,21 @@ A newer step of the person takes the place of an older step of theirs only when 
 
 The model reads the mails and returns entries: event, deadline, appointment, step, number, person, money or [booking](#trips), each with a sentence copied from its mail. `FolderCheck` holds each one against that sentence, without a model:
 
-- The sentence stands in the mail.
+- The sentence stands in the mail. Spaces, line breaks, soft hyphens, hyphens and dashes do not count, and curly and low quotation marks count as straight ones (`FolderCheck.plain`), so a sentence that a paper breaks over two lines, or a word broken at the end of a line, is found all the same.
 - A date is named in it, with the right weekday. `FolderDates` knows the names of months and days in 13 languages. A date that can be read two ways, such as 03.04., counts as doubtful.
 - A number is there sign by sign, and not as part of a longer one. An amount has the same value.
 - The words hold no number that the sentence lacks.
+
+When the words of a sentence stand in its paper in their order, with other lines between them (`FolderCheck.scattered`), the reading went across the columns of the paper. Such an entry keeps **Compare**, but its row says nothing: the page says once for the paper "Caboose read the columns of Terms.pdf out of order, so it could not check 2 entries against it." with **Open the paper**, and the paper says why the sentence is not marked. Papers read since the reading follows columns (see [Documents](documents.md)) rarely have this.
+
+### Only numbers of the person's own matter
+
+A number entry is one the person would call or write about for this matter: their booking, order, case, claim, account or parcel, or the phone or address for it. The reading asks only for those, and `label` is what the mail calls the number, else `other`; no kind is a default. Two questions to the decision model then keep the rest out (`FolderRead.own`):
+
+- `FolderRead.GENERIC`, once for each paper: is it one that every customer gets alike, such as general terms and conditions? Nothing of the folder comes from such a paper, with 0.7 or more. Its terms still go to the [terms reader](../design/terms.md).
+- `FolderRead.PERSONAL`, for each number, with the matter, the number, its words and its sentence: is it about the person's own matter? A number below 0.5, such as the register or tax number of a company, a general hotline or a penalty, is dropped.
+
+Without an answer from the decision model the entry stays. An amount with its currency is never a number: the reading drops it before any question (`Amounts.money`). The cases, with an invented car hire mail and the two-column terms of the company, are in `folder-numbers.json`, read by `FolderNumbersTest` and `FolderNumbersTests`.
 
 What fails is kept with the mark **Compare**, but a step whose sentence is not in its mail at all is not kept: there is nothing to hold it against, and it could never become the next step. A step whose sentence is there and whose day or number differs keeps **Compare**, since its mail opens at that sentence. A quote that is not in its paper or mail is checked again when an entry is kept, and booking data never copies a quote that failed its check: such an entry waits as **Compare** and sets no trip day or time. No model decides this: a second one would read the same text and add no fact. An entry from a line that talks to an assistant is dropped. `FolderState.settle` marks as **New. Check it** what a stranger may have asked for: a payment, a new phone number, account or address, and a step whose mail links to a site not seen before. An entry that is doubtful makes nothing known, replaces nothing and is not the next step. A step whose last day had passed when a newer mail came is over. A visit step is done by the day: it is over from a mail after its date, also without a reply, and an answer alone does not end it. When only steps marked **New. Check it** are left, the page says to look at them and does not repeat what they ask.
 

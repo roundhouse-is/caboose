@@ -28,7 +28,7 @@ Code: `docs/`. What the user sees is in [Attachments](../usage/chat.md#attachmen
 | `androidx.pdf` | Reads words through the two classes above | Beta. Needs compile SDK 36 and a newer Android plugin | Not used. It adds nothing for words |
 | PdfBox-Android 2.0.27 | every version | Apache 2.0. A 3.3 MB library and 11 MB of Bouncy Castle before packing. No release since January 2023 | Not used. It would only serve Android 10 and 11, and phones that get no system updates |
 
-Android gives the words of a page in reading order, without fonts, so a PDF has no headings or tables. A page with fewer than three letters, or with letters that no font table explains, counts as one without words.
+Android gives the words of a page in reading order, without fonts, so a PDF has no headings or tables. `PdfRows` puts the runs of text back in order by where they stand on the page, on both phones: runs on one line make one row, so the cells of a table row stay together, and a page set in two columns of running text, such as terms and conditions, is read down the left column and then the right one, between the lines that run across both. Columns count as such only when both have at least three lines of four words or more that fill most of their width, so a table or labels with their values stay in rows. The cases are `columns` in `folder-numbers.json`. A page with fewer than three letters, or with letters that no font table explains, counts as one without words.
 
 ## Other files
 
