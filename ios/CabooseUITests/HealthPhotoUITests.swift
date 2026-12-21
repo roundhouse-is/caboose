@@ -50,12 +50,12 @@ final class HealthPhotoUITests: ScreenTest {
         shot("ios-med-choice-\(tag)")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Take a photo")).firstMatch.tap()
         seen("Check what was read")
-        seen("Sortalin")
     }
 
     func testAPrescriptionIsReadIntoOneFormPerMedicineAndSaved() throws {
         try launch(theme: "light", size: "normal")
         photograph("light-normal")
+        seen("Sortalin")
         seen("Check this on the paper. It was read as 2,5 mg.")
         shot("ios-med-review-light-normal")
         write("2.5 mg", into: app.textFields.matching(identifier: "Strength").firstMatch)
@@ -73,5 +73,11 @@ final class HealthPhotoUITests: ScreenTest {
         shot("ios-med-review-dark-largest")
         app.swipeUp()
         shot("ios-med-review-dark-largest-2")
+        // At this size the second medicine is some screens down, and the form makes its rows as they come near.
+        let second = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Sortalin", "Sortalin")).firstMatch
+        seen("This pack began on")
+        for _ in 0..<12 where !(second.exists && second.isHittable) { app.swipeUp() }
+        XCTAssertTrue(second.isHittable, "the second medicine is out of reach")
+        shot("ios-med-review-dark-largest-3")
     }
 }

@@ -87,13 +87,13 @@ struct MedicineReviewSheet: View {
             if !d.wrappedValue.asNeeded {
                 field(HealthWords.fieldPack, HealthWords.hintPack, d.pack).keyboardType(.numberPad)
                 unsure(d.wrappedValue, HealthPhoto.pack)
-                DatePicker(HealthWords.fieldBegan, selection: d.began, displayedComponents: .date).tint(Ink.redText).frame(minHeight: 48)
+                DatePicker(HealthWords.fieldBegan, selection: d.began, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
             }
             if !HealthOrders.parseInfo(d.wrappedValue.entry).prescriber.isEmpty {
                 field(HealthWords.medPrescriber, HealthWords.medPrescriber, d.prescriber)
             }
             if let w = d.wrappedValue.written {
-                DatePicker(HealthWords.medWritten, selection: Binding { w } set: { d.wrappedValue.written = $0 }, displayedComponents: .date)
+                DatePicker(HealthWords.medWritten, selection: Binding { w } set: { d.wrappedValue.written = $0 }, displayedComponents: .date).datePickerStyle(.row)
                     .tint(Ink.redText).frame(minHeight: 48)
             }
             if drafts.count > 1 {

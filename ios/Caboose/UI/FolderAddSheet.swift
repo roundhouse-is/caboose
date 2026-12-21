@@ -192,10 +192,10 @@ struct FolderAddSheet: View {
 
     @ViewBuilder private var eventBody: some View {
         field("Title", "Dinner, talk, museum", $evTitle)
-        DatePicker("Day", selection: $evDay, displayedComponents: .date).tint(Ink.redText).frame(minHeight: 48)
+        DatePicker("Day", selection: $evDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         Toggle("Add time", isOn: $evHasTime).tint(Ink.button).frame(minHeight: 48)
         if evHasTime {
-            DatePicker("Time", selection: $evTime, displayedComponents: .hourAndMinute).tint(Ink.redText).frame(minHeight: 48)
+            DatePicker("Time", selection: $evTime, displayedComponents: .hourAndMinute).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         }
         field("Place or address (optional)", "Rua da Rosa 99, Lisbon", $evAddress)
         Button("Save") { saveEvent() }.buttonStyle(MainButton()).disabled(evTitle.isBlank)
@@ -223,7 +223,7 @@ struct FolderAddSheet: View {
                 }
             }
         }
-        DatePicker("Day", selection: $expDay, displayedComponents: .date).tint(Ink.redText).frame(minHeight: 48)
+        DatePicker("Day", selection: $expDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         field("Paid with (optional)", "Card ending 4417", $expPaidWith)
         Button("Save") { saveExpense() }.buttonStyle(MainButton()).disabled(FolderCheck.amount(expAmount) == nil || expMerchant.isBlank)
     }

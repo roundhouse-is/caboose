@@ -638,7 +638,7 @@ struct MedicineEditSheet: View {
             if !asNeeded {
                 field(HealthWords.fieldPack, HealthWords.hintPack, $pack)
                     .keyboardType(.numberPad)
-                DatePicker(HealthWords.fieldBegan, selection: $began, displayedComponents: .date)
+                DatePicker(HealthWords.fieldBegan, selection: $began, displayedComponents: .date).datePickerStyle(.row)
                     .tint(Ink.redText)
                     .frame(minHeight: 48)
                 field(HealthWords.fieldNeeds, HealthWords.hintNeeds, $needs)

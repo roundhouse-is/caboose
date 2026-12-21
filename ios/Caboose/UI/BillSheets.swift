@@ -139,7 +139,7 @@ struct BillForm: View {
             }
             field("Reference", bill.scheme == "au" ? "The BPAY reference (CRN)" : "What the bill asks you to state", $reference).autocorrectionDisabled()
             Toggle(isOn: $hasDue) { Text("It has a due date").voice(.body) }.tint(Ink.button).frame(minHeight: 48)
-            if hasDue { DatePicker(selection: $due, displayedComponents: .date) { Text("Due date").voice(.body) }.tint(Ink.redText).frame(minHeight: 48) }
+            if hasDue { DatePicker(selection: $due, displayedComponents: .date) { Text("Due date").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48) }
             if let fault { Text(fault).voice(.body, Ink.redText) }
             Button("Done", action: check).buttonStyle(MainButton())
         }

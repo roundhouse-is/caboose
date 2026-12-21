@@ -275,7 +275,7 @@ private struct RunSheet: View {
                         d.wrappedValue.hour = p.hour ?? 0; d.wrappedValue.minute = p.minute ?? 0
                         if v.times == .once { d.wrappedValue.day = t }
                     }
-                    DatePicker(selection: time, displayedComponents: v.times == .once ? [.date, .hourAndMinute] : .hourAndMinute) { Text("Time").voice(.body) }.tint(Ink.redText)
+                    DatePicker(selection: time, displayedComponents: v.times == .once ? [.date, .hourAndMinute] : .hourAndMinute) { Text("Time").voice(.body) }.datePickerStyle(.row).tint(Ink.redText)
                 } header: { head("When") } footer: { foot(gone ? "Never. That time has passed." : "Next run \(at.map { When.stamp($0) } ?? "")") }
                 Section {
                     Text(RunWords.does(v.tools?.sorted(), tools)).voice(.body)

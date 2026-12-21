@@ -59,7 +59,7 @@ struct FolderFix: View {
             if entry.kind == .number, kind == "other" { field("Name", "Like: Claim number", $new.words) }
             if named || entry.kind == .money { amount }
             if isExpense {
-                DatePicker("Day", selection: $expDay, displayedComponents: .date).tint(Ink.redText).frame(minHeight: 48)
+                DatePicker("Day", selection: $expDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
                 field("Paid with", "Card ending 4417", $expPaidWith)
             }
             if entry.kind == .step { turn; lastDay }
@@ -99,12 +99,12 @@ struct FolderFix: View {
     }
     @ViewBuilder private var lastDay: some View {
         Toggle(isOn: Binding { !new.due.isEmpty } set: { new.due = $0 ? Day(.now, .current).iso : "" }) { Text("It has a last day").voice(.body) }.tint(Ink.button).frame(minHeight: 48)
-        if !new.due.isEmpty { DatePicker(selection: date(new.due) { new.due = Day($0, .current).iso }, displayedComponents: .date) { Text("Last day").voice(.body) }.tint(Ink.redText).frame(minHeight: 48) }
+        if !new.due.isEmpty { DatePicker(selection: date(new.due) { new.due = Day($0, .current).iso }, displayedComponents: .date) { Text("Last day").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48) }
     }
     @ViewBuilder private var day: some View {
         if FolderCheck.date(new.value) == nil { Button("Choose a day") { new.value = Day(.now, .current).iso }.buttonStyle(OutlineButton()) } else {
             let time = FolderCheck.time(new.value) != nil
-            DatePicker(selection: date(new.value) { new.value = Self.value($0, time: time) }, displayedComponents: time ? [.date, .hourAndMinute] : .date) { Text(time ? "Day and time" : "Day").voice(.body) }.tint(Ink.redText).frame(minHeight: 48)
+            DatePicker(selection: date(new.value) { new.value = Self.value($0, time: time) }, displayedComponents: time ? [.date, .hourAndMinute] : .date) { Text(time ? "Day and time" : "Day").voice(.body) }.datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
             if plan != nil {
                 Button(time ? "No time" : "Add time") {
                     if time { new.value = String(new.value.prefix(10)) }

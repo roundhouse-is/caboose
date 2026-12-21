@@ -47,9 +47,9 @@ struct TripDaysSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Display("Pick the days", 28).accessibilityAddTraits(.isHeader)
-                DatePicker("First day", selection: $first, displayedComponents: .date).voice(.body)
+                DatePicker("First day", selection: $first, displayedComponents: .date).datePickerStyle(.row).voice(.body)
                     .frame(minHeight: 48).onChange(of: first) { if last < first { last = first } }
-                DatePicker("Last day", selection: $last, in: first..., displayedComponents: .date).voice(.body).frame(minHeight: 48)
+                DatePicker("Last day", selection: $last, in: first..., displayedComponents: .date).datePickerStyle(.row).voice(.body).frame(minHeight: 48)
                 Pair {
                     Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
                     Button("Save") { save(Day(first, .current).iso, Day(max(first, last), .current).iso); dismiss() }.buttonStyle(MainButton())

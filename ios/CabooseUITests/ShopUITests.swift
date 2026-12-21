@@ -378,8 +378,8 @@ final class ShopUITests: ScreenTest {
         let size = large ? "largest" : "normal"
         launchSeed("paypal", large: large)
         seen("Gamma SSD 2 TB")
-        seen("Paid with PayPal")
         seen("Nothing watched yet. Caboose tells you when a price drops or an item is back in stock.")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "PayPal")).firstMatch.exists, "the row says how it was paid")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "service@")).firstMatch.exists, "an address is shown")
         XCTAssertEqual(app.buttons.matching(identifier: "Add a watch").count, 1, "Add a watch is repeated")
         lightAndDark { shot("paypal-\($0)-\(size)") }
