@@ -63,6 +63,12 @@ class Health2cShotsTest {
         Locale.setDefault(Locale.US)
     }
 
+    /** Brings [text] into view. A sheet or dialog is a window of its own that takes its text size from the system, not from the LocalDensity set here, so the button scrolls with the page only when the system text is large too. */
+    private fun reach(text: String) {
+        if (page.onAllNodes(hasText(text) and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) page.onNodeWithText(text).performScrollTo()
+        page.onNodeWithText(text).assertIsDisplayed()
+    }
+
     private fun capture(name: String) {
         if (!shots) return
         page.waitForIdle()
@@ -202,7 +208,7 @@ class Health2cShotsTest {
         }
         shoot("someone-whose", after = { th, tag ->
             if (th == "light" && tag == "largest") {
-                page.onNodeWithText(HealthWords.START_BUTTON).performScrollTo().assertIsDisplayed()
+                reach(HealthWords.START_BUTTON)
                 capture("someone-whose-light-largest-end")
             }
         }) {
@@ -210,7 +216,7 @@ class Health2cShotsTest {
         }
         shoot("someone-order", after = { th, tag ->
             if (th == "light" && tag == "largest") {
-                page.onNodeWithText(HealthWords.I_ORDERED).performScrollTo().assertIsDisplayed()
+                reach(HealthWords.I_ORDERED)
                 capture("someone-order-light-largest-end")
             }
         }) {
