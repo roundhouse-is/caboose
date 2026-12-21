@@ -326,19 +326,20 @@ There is no Orders screen and no tab. The shopping folder is started by a tap as
 
 ### The order page
 
-From the top, as the folder page: the answer first, the papers last. A part with nothing in it is left out. Only the two sentences are written by a model; the app draws every other line from entries.
+From the top, as the folder page: the answer first, the papers last. A part with nothing in it is left out. The app draws every line from entries, the two sentences too (see "Where it stands" under Slice 1a.1).
 
 | Part | In the example | From |
 |---|---|---|
 | Where it stands, two sentences | "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec." | Made from the entries, never from the last sentences, as in [Truth](dossiers.md#truth) |
 | The step, with its own words | **Packed**, then the shop's words in quotes: "Packed and ready for dispatch". "Voltwerk's mail, Thu 17 Dec 14:02", **Open the mail** | The newest mail that states a step |
-| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Each reached step with its day and source; the next ones grey, with no day | Mails only |
-| Buttons | **Track the parcel**, **I have it** | |
-| Shop | Voltwerk, voltwerk.example. "Sold by" and "through" when a marketplace names a seller | The order mail |
-| Order number | VW-418833, a tap copies | The order mail, sign by sign |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Each reached step with its day and source; a skipped one before it says "no mail about it"; the ones to come are one quiet line, "Next: packed, with the carrier, out for delivery, delivered" | Mails only |
+| Buttons | **Track the parcel**, **I have it**. With no parcel number: **Add tracking** (left) and **I have it** (right) | |
+| Shop | Voltwerk, voltwerk.example. "Not known" when no mail names the seller | The order mail. A payment service's receipt names the seller or marketplace paid, never itself |
+| Order number | VW-418833, a tap copies | The order mail, sign by sign. Only an order or transaction number (`OrderRead.isId`), never a product title; no row without one |
 | Ordered | Tue 15 Dec | The order mail |
-| Items | Halden Arc 7700 16 GB graphics card, 1, 549.00 € | The order mail. Several items each on a line, with the parcel each went in when the mail says |
-| Paid | 554.90 € with delivery, card ending 4417, Tue 15 Dec | The payment mail, or the order mail. The method as the mail prints it, never more of a card number than it prints |
+| Items | Halden Arc 7700 16 GB graphics card, then "Quantity 1 · Price 549 €" | The order mail. The name on its line, quantity and price apart, the price in the phone's way of writing money. Shipping and fees are never items |
+| Paid | 554.90 €, card ending 4417, Tue 15 Dec | The payment mail, or the order mail: the total it states, never a sum the app makes. The method as the mail prints it, never more of a card number than it prints |
+| Delivery | 5.90 € | The delivery amount the mail states, when it states one |
 | Ships to | Name, street, postcode and town, as the mail writes them | The order mail. The label is **Ships to** until a carrier's mail says delivered, then **Delivered to** |
 | Carrier | Parcelway, parcel number PW 0148 2271 9935, a tap copies | The shop's dispatch mail or the carrier's own mail |
 | Expected | "Mon 21 to Wed 23 Dec, Voltwerk's words". A later carrier mail replaces it, the old one struck through | Mails only. No day given: "No delivery day given yet" |
@@ -695,13 +696,13 @@ A mail with `asks` set moves no step and makes no Your turn row: its entries get
 |---|---|---|
 | Where it stands | "Packed at Voltwerk, not yet with Parcelway. Voltwerk expects delivery between Mon 21 and Wed 23 Dec." | Two sentences by the app from the entries, `OrderWords.of`. No model in phase 1 |
 | The step | **Packed**, then "Packed and ready for dispatch" in quotes, then "Voltwerk's mail, Thu 17 Dec 14:02" and **Open the mail** | Newest mail that states a step |
-| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered, as a list; reached ones with day and source, the rest grey with "not yet" | |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered: reached ones with day and source, skipped ones "no mail about it", the rest one line "Next: ..." (`OrderStep.nextLine`). A row each that only said "not yet" repeated one fact four times (H4) | |
 | Buttons | **Track the parcel** (only with a link, see below; "Track parcel 1 of 2" for several), **I have it** (until received) | |
-| Shop | "Voltwerk, voltwerk.example" | |
-| Order number | "VW-418833", tap copies | |
+| Shop | "Voltwerk, voltwerk.example" | The domain only when the mail came from the shop itself; "Not known" when no mail names the seller, never a payment service or an address |
+| Order number | "VW-418833", tap copies | Only when a mail states an order or transaction number (`OrderRead.isId`) |
 | Ordered | "Tue 15 Dec" | |
-| Items | "Halden Arc 7700 16 GB graphics card, 1, 549.00 €" | One line each |
-| Paid | "554.90 € with delivery, card ending 4417, Tue 15 Dec" | |
+| Items | "Halden Arc 7700 16 GB graphics card", then "Quantity 1 · Price 549 €" | Name, then quantity and price apart, so a condition word, a count and a price never run together as "Neu, 1, 350 €" |
+| Paid | "554.90 €, card ending 4417, Tue 15 Dec" | The total as the mail states it. "with delivery" is gone: a total with fees is not item plus delivery |
 | Ships to | The address as written. The label is **Ships to** until a carrier's mail says delivered or the person taps **I have it**, then **Delivered to** | The #26 rule |
 | Carrier | "Parcelway, parcel number PW 0148 2271 9935", tap copies | No carrier yet: "Voltwerk has not named a carrier yet" |
 | Expected | "Mon 21 to Wed 23 Dec, Voltwerk's words" | None: "No delivery day given yet" |
@@ -982,11 +983,14 @@ The description changes only with an app version, never with what the person has
 
 | Part | Rule and words |
 |---|---|
-| Where it stands | The folder engine writes `Folder.said` for an order page as it does for any folder, from the entries only, with the [Truth](dossiers.md#truth) rules. Where nothing it wrote holds, or there is no server, `OrderWords.of` writes them, as in phase 1. The step line, the steps and the facts stay drawn by the app |
+| Where it stands | `OrderWords.of` writes them from the entries, as in phase 1: "Paid on Mon 14 Dec. Waiting for Marktfeld to send it." The engine's `Folder.said` is not shown on an order page: the facts of an order are few and known, and a model's sentences there spoke in the wrong voice and against the step ("you may be in touch as the seller completes it. No money or return has happened yet." under **Paid**). The step line, the steps and the facts stay drawn by the app |
 | Invoice | A PDF attached to an order mail whose name or first page says invoice, Rechnung or receipt goes in as a paper, as the engine adds mail papers, and shows under **Invoice** with **Open**. Else, when `OrderRead`'s new field `invoice` gives a link that stands in the mail and whose host is, or is under, the shop's sender domain: "Voltwerk keeps the invoice in your account" with **Open Voltwerk's order page**. Any other link is never a button |
 | `OrderRead` | Gains `"invoice": {"link": ""}` and `"act": {"what": "customs|pickup|sign|", "by": "", "words": ""}` in its answer. The phase 1 fields keep their meaning |
 | Add to calendar | A text button beside **Expected**, only when the expected day is known, not received, and the phone can write a calendar (`CalendarRead.canWrite`; `calendarWrite` on the iPhone). It opens the calendar sheet that folders use (`ReceiptActions` in `ui/FolderCard.kt`, `TripCalendar` in `UI/FolderCard.swift`) with an all-day event "Parcel from Voltwerk" on the first expected day, and asks as the calendar always does |
 | Keep track of this | In the order page's menu. Makes a Library folder from the order's mails with the engine's start from a mail (`FolderDesk.keepTrack` and `FolderWork.from` on both phones), then adds the order's other mails and papers as the `folder` tool's `add` does. Its name is the order page's name. The order page gets `trackId` and one line on top: "Kept as its own folder too: Voltwerk: Halden Arc 7700 16 GB" with **Open the folder**. The menu item then reads **Open its folder**. The order page stays; both read the same new mails |
+
+| Add tracking | With no parcel number, not received and not a receipt, **Add tracking** stands left of **I have it**. Its sheet takes a parcel number and a carrier from the `Tracking` table, or **Not sure**. `Tracking.guess` picks the carrier when the number without spaces fits one carrier's format only, and says "from the number's format"; else the person picks. **Save** keeps a `number` entry labelled `tracking` as the person's own (`OrderParcel.set`), and **Track the parcel** follows the rules of [The tracking link](#the-tracking-link) with the carrier table. **Change tracking** in the menu opens it again with **Remove tracking**. A mail-read parcel number is not changed here |
+| Tracking from a chat | The `shop` tool's `track` (order, parcel, carrier, link, remove) goes through `OrderParcel` as the sheet does. The parcel number must stand in the person's own messages. A shared link is kept only when it is on a carrier's own domain and holds the number. The result says what was set or why nothing was, so an answer cannot claim a change the tool did not make. The folder tool's `note` says that it sets no parcel number, and the decision model leaves out of a note a sentence that asks the assistant to do something (`FolderRead.REQUEST`), so "can you update my shopping folder" is never a step in Your turn |
 
 **Hidden.** **Add to calendar** without calendar write access. **Keep track of this** without a mailbox, since a folder of one order needs its mails.
 

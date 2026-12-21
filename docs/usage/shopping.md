@@ -44,15 +44,15 @@ An order page has the answer first, then the facts, each line from a mail or fro
 
 | Part | What it shows |
 |---|---|
-| Where it stands | Two sentences written from the entries by your server, or by the app when there is no server or nothing it wrote holds |
+| Where it stands | Two sentences written by the app from the entries: the step and what comes next, such as "Paid on Mon 14 Dec. Waiting for Marktfeld to send it." |
 | The step | The app's step in plain words, the shop's own words in quotes, the mail it came from and **Open the mail** |
-| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Reached steps name their mail with its day and time; skipped steps before the latest reached one say "no mail about it" and later steps say "not yet" |
-| Buttons | **Track the parcel** when there is a safe link, and **I have it** until received. A delivered, received or ended order never offers **Track** |
-| Shop and order number | The shop, its domain, and the order number, which a tap copies |
-| Ordered and items | The order day and each item with its quantity and amount |
-| Paid | The amount with delivery, the method as the mail prints it, and the day |
+| The steps | Ordered, Paid, Packed, With the carrier, Out for delivery, Delivered. Reached steps name their mail with its day and time; skipped steps before the latest reached one say "no mail about it". The steps still to come are one quiet line, "Next: packed, with the carrier, out for delivery, delivered" |
+| Buttons | **Track the parcel** when there is a safe link, and **I have it** until received. With no parcel number yet, **Add tracking** stands beside **I have it**. A delivered, received or ended order never offers **Track** |
+| Shop and order number | The shop a mail names as the seller, with its domain when the mail came from the shop itself. A payment service's receipt is never the shop: when it names no seller, the shop is "Not known". The order number shows only when a mail states an order or transaction number, and a tap copies it |
+| Ordered and items | The order day, and each item: its name, then "Quantity 1 · Price 1.344 €" with the price written the way the phone writes money. Shipping and fees are never items |
+| Paid and delivery | The amount the mail says was paid, the method as the mail prints it, and the day. A delivery amount the mail states has a row of its own. Amounts are shown as the mail states them and never added up |
 | Ships to or Delivered to | The address as the mail writes it. It says **Delivered to** only after a carrier's mail says delivered or you tap **I have it** |
-| Carrier | The carrier and parcel number, which a tap copies. Without one it says the shop has not named a carrier yet |
+| Carrier | The carrier and parcel number, which a tap copies. Without one it says the shop has not named a carrier yet. A parcel number you added has **Change tracking** in the page's menu |
 | Expected | The expected days, with whose words they are. A later carrier mail replaces the old one. When a day is known, the parcel is not received and the phone can write a calendar, **Add to calendar** opens the calendar question for one all-day event **Parcel from <shop>** across every expected day the shop gave |
 | Invoice | A PDF attached to an order mail whose name or first page says invoice, Rechnung or receipt, with **Open**. Else, when the mail links an invoice on the shop's own domain, "Voltwerk keeps the invoice in your account" with **Open <shop>'s order page**. Any other link is never a button |
 | Return | The last day to return, or how long after arrival |
@@ -68,6 +68,10 @@ A customs request is let through only from a carrier whose sender check passed a
 ### Tracking
 
 **Track the parcel** opens the carrier's or shop's own page in your browser or its app. It uses a link from one of the order's mails on the shop's or carrier's own domain that holds the parcel or order number, or else the carrier's public tracking page from the app's short list. A shortened link or a link to any other site is never offered. The model never writes a tracking link. Without a safe link there is no button, only the parcel number to copy. Once a delivered mail or **I have it** has arrived, Track is no longer offered.
+
+**Add tracking** adds a parcel number by hand. The carrier is chosen from the app's own list: where the number's format fits one carrier only, such as UPS or a Deutsche Post registered letter, it is picked for you with "from the number's format"; otherwise you pick it, or **Not sure**, which keeps the number to copy and offers no **Track**. **Change tracking** in the page's menu changes it or takes it out with **Remove tracking**. A parcel number a mail gave is not changed here.
+
+In a chat, "my kettle has a tracking number now" with the number puts it on the order through the `shop` tool's `track`, the same way as **Add tracking**. The number must stand in your own message. A carrier link you share counts only on the carrier's own domain with the number in it. The answer says what was set, or that nothing was and why.
 
 ### The last day to return
 
