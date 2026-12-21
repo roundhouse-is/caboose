@@ -101,8 +101,8 @@ class ShopUiTest {
         rule.onNodeWithText("Find them").assertIsNotEnabled()
         rule.onNodeWithText("Gmail").assertExists()
         rule.onNodeWithText("Posteo").assertExists()
-        rule.onNodeWithText("lena.hartwig@\u200Bmail.example").assertExists()
-        rule.onNodeWithText("lena@\u200Bposteo.example").assertExists()
+        rule.onNodeWithText("lena.hartwig@mail.example").assertExists()
+        rule.onNodeWithText("lena@posteo.example").assertExists()
     }
 
     @Test fun findThemNeedsOneOn() {
