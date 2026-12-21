@@ -97,12 +97,13 @@ import Testing
     var url: URL?
     let n: Int
     var how: How, staysOnPage = false, stuckWipe = false
-    private unowned let stage: Stage
+    /// Weak: a reading can still call the view after its test has ended and its stage is gone.
+    private weak var stage: Stage?
     private var count = 0
     private static let html = "<html><head><title>App</title></head><body><main><h1>Departures</h1>" + String(repeating: "<p>A train leaves from the first platform, right behind the old clock tower.</p>", count: 6) + "</main></body></html>"
 
     init(_ n: Int, _ how: How, _ stage: Stage) { self.n = n; self.how = how; self.stage = stage }
-    private func did(_ what: String) { stage.doings.all.append("\(what) \(n)") }
+    private func did(_ what: String) { stage?.doings.all.append("\(what) \(n)") }
 
     func load(_ to: URL) -> Bool {
         did("load")
@@ -129,12 +130,12 @@ import Testing
         page.committed(); page.finished()
     }
     func letters() async -> (count: Int, ready: Bool) {
-        if stage.stuckLook { await stage.stuck.here() }
+        if let stage, stage.stuckLook { await stage.stuck.here() }
         if case .growing = how { count += 1 }
         return (count, true)
     }
     func markup(_ most: Int) async -> String? { url?.scheme == "https" ? Self.html : nil }
-    func emptyStore() async { did("wipe"); if stuckWipe { await stage.stuck.here() } }
+    func emptyStore() async { did("wipe"); if stuckWipe, let stage { await stage.stuck.here() } }
     func clearName() async -> Bool { did("name"); return true }
     func show() -> Bool { did("show"); return true }
     func hide() { did("hide") }
