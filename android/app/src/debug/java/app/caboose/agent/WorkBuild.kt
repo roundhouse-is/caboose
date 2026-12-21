@@ -1,0 +1,96 @@
+package app.caboose.agent
+
+import android.content.Context
+import android.content.Intent
+import app.caboose.data.AppDb
+import app.caboose.data.Conversation
+import app.caboose.data.Message
+import app.caboose.data.ModelServer
+import app.caboose.data.Prefs
+import app.caboose.folders.Folder
+import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderReceipt
+import app.caboose.folders.FolderTool
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Debug builds only: invented folders with questions asked from their page, for the Work tests and screenshots (`seed_work`). Returns the
+ * folder to open and where on it: "" for the page, "ask:<chat>" for the sheet of a question, "all" for Show all.
+ */
+object WorkBuild {
+    private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none")
+
+    fun read(intent: Intent): Pair<String, String?>? =
+        intent.getStringExtra("seed_work")?.trim()?.lowercase()?.takeIf { it in modes }
+            ?.let { it to intent.getStringExtra("seed_work_theme")?.trim()?.lowercase() }
+
+    fun apply(ctx: Context, mode: String, theme: String?): Pair<Long, String> = runBlocking(Dispatchers.IO) {
+        Prefs.get(ctx).update { st ->
+            st.copy(servers = if (mode == "none") emptyList() else if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
+                onboarded = true, theme = theme ?: st.theme)
+        }
+        val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
+        fdao.allOnce().forEach { f -> dao.exchangesOnce(f.id).forEach { dao.deleteMessages(it.id); dao.deleteConversation(it.id) }; fdao.drop(f.id) }
+        val now = System.currentTimeMillis(); val min = 60_000L; val hour = 60 * min; val day = 24 * hour
+        val made = now - 30 * day
+        suspend fun folder(name: String, kind: String = "") = fdao.insert(Folder(name = name, kind = kind, state = Folder.KEPT, createdAt = made, checkedAt = now, seenAt = now, said = Folder.NONE))
+        var n = 0
+        /** One question of [f]: the person's words, the answer, and whether it was opened since. */
+        suspend fun asked(f: Long, title: String, q: String, a: String?, at: Long, seen: Boolean = true, fault: String? = null, closed: Boolean = true): String {
+            val id = "work-${++n}"
+            dao.upsert(Conversation(id, title, at - 2 * min, at, folder = f, closedAt = if (closed) at + min else 0))
+            dao.insert(Message(conversationId = id, role = "user", content = q, createdAt = at - 2 * min))
+            val answer = if (a != null) dao.insert(Message(conversationId = id, role = "assistant", content = a, createdAt = at)) else 0L
+            if (fault != null) dao.insert(Message(conversationId = id, role = "assistant", content = fault, createdAt = at, kind = "error"))
+            if (seen && answer > 0) Prefs.get(ctx).update { it.copy(chatSeen = it.chatSeen + (id to answer)) }
+            return id
+        }
+        suspend fun noted(f: Long, chat: String, words: String, value: String, quote: String, at: Long, old: String? = null): Long {
+            val e = FolderEntry(folderId = f, source = FolderEntry.SAID, kind = "event", words = words, value = value, quote = quote, at = at, fix = FolderEntry.MINE)
+            val ids = fdao.insertEntries(listOf(e))
+            // A receipt names its folder by id and by when it was made.
+            val r = if (old == null) FolderReceipt(f, made, "note", entries = ids) else FolderReceipt(f, made, "change", entries = ids, oldEntries = listOf(e.copy(id = ids.first(), value = old)))
+            dao.insert(Message(conversationId = chat, role = "system", content = FolderTool.receiptText(r), createdAt = at, kind = FolderTool.KIND))
+            return ids.first()
+        }
+        suspend fun trip(): Long {
+            val f = folder("Winter trip to Kornmark", Folder.TRIP)
+            fdao.insertEntries(listOf(FolderEntry(folderId = f, source = FolderEntry.SAID, kind = "step", who = "person", words = "Tell Pension Lind when you arrive", quote = "Tell us when you arrive", at = now - 2 * day, due = java.time.LocalDate.now().plusDays(7).toString())))
+            return f
+        }
+        when (mode) {
+            "new", "none" -> trip() to ""
+            "failed" -> {
+                val f = folder("Bike insurance claim")
+                asked(f, "When does the assessor come?", "When does the assessor come?", null, now - 20 * min, fault = "Your server did not answer. Your question is kept.")
+                f to ""
+            }
+            "busy", "all" -> {
+                val f = trip()
+                for (i in 9 downTo 1) asked(f, listOf("Packing list", "Does the Pension take cards?", "Trains, not planes", "Ski hire prices", "Snow chains", "Late arrival", "Dinner near the station", "Lift pass days", "Luggage on the train")[i - 1],
+                    "Question $i", listOf("Warm socks, the rail pass, a charger.", "Yes, cards and cash.", "Travel by train.", "About 30 EUR a day.", "Needed above 1,200 m.", "The desk is open until 22:00.", "Two places within 5 minutes.", "Three days are cheaper than two single days.", "One big bag and one small bag each.")[i - 1],
+                    now - (4 + i) * day)
+                asked(f, "Late check-in mail to Pension Lind", "Write them that we come late.", null, now - 40 * min, fault = "Your server did not answer. Your question is kept.")
+                asked(f, "Snow on the pass road", "Is the pass road open?", "Road open, chains advised.", now - 26 * hour)
+                val trains = asked(f, "Trains back on Monday", "Which train back on Monday is quickest?", "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. The direct 09:15 takes 4 h 50 and costs 58 EUR.", now - 16 * min, seen = false, closed = false)
+                noted(f, trains, "Train back", "Mon 11 Jan, 10:42 via Ostrelde", "Take the 10:42 then.", now - 15 * min)
+                f to (if (mode == "all") "all" else "")
+            }
+            "sheet", "closed" -> {
+                val f = trip()
+                val trains = asked(f, "Trains back on Monday", "Which train back on Monday is quickest?", "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. The direct 09:15 takes 4 h 50 and costs 58 EUR.", now - 3 * hour, closed = mode == "closed")
+                dao.insert(Message(conversationId = trains, role = "user", content = "Take the 10:42 then. Actually the 11:42, we sleep longer.", createdAt = now - 2 * hour))
+                noted(f, trains, "Train back", "Mon 11 Jan, 11:42 via Ostrelde", "Actually the 11:42, we sleep longer.", now - 2 * hour + 1000, old = "Mon 11 Jan, 10:42 via Ostrelde")
+                val last = dao.insert(Message(conversationId = trains, role = "assistant", content = "Changed it to the 11:42.", createdAt = now - 2 * hour + 2000))
+                if (mode == "sheet") {
+                    // An answer came after the person last looked: the New line stands above it.
+                    Prefs.get(ctx).update { it.copy(chatSeen = it.chatSeen + (trains to last)) }
+                    dao.insert(Message(conversationId = trains, role = "assistant", content = "The 11:42 has seats left in coach 3.", createdAt = now - 30 * min))
+                } else Prefs.get(ctx).update { it.copy(chatSeen = it.chatSeen + (trains to last)) }
+                f to "ask:$trains"
+            }
+            else -> 0L to ""
+        }
+    }
+}

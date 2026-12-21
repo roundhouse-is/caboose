@@ -48,6 +48,12 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 | `seed_selfhelp`, `selfhelp_theme` | string | With `fault`, `well`, `change` or `undo` (`SelfHelpBuild` in debug builds), seeds the self-help state card in a chat (a fault with its fix, all well, an `app_change` approval gate, or a done `app_change` receipt with Undo) and optionally sets the look to `light` or `dark`. |
 | `seed_tidy`, `seed_tidy_theme` | string | With `move`, `pick`, `join`, `tidy` or `empty` (`TidyBuild` in debug builds), seeds invented folders and opens one for the tidy-folder screenshots and UI tests; `seed_tidy_theme=light` or `dark` sets the look. |
 
+### Folder work
+
+| Extra | Type | Effect |
+|---|---|---|
+| `seed_work`, `seed_work_theme` | string | With `new` (`WorkBuild` in debug builds), seeds an invented trip, Winter trip to Kornmark, with one Your turn step and nothing asked, and opens its page with the **Message** box and no Work. With `busy`, the same trip with questions asked from its page: one under **Needs you** whose answer failed, two recent ones (one with a note and an answer not yet seen) and nine earlier ones. With `all`, the same, opened on **Show all**. With `failed`, opens Bike insurance claim with only a failed question. With `sheet`, opens the trip on the sheet of a question with a changed note, before and after, and an answer under the **New** line. With `closed`, the same question after it was closed, with the closed line. With `none`, the `new` trip with no server, so there is no box. `seed_work_theme=light` or `dark` sets the look. |
+
 ### Health
 
 | Extra | Type | Effect |
