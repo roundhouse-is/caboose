@@ -872,6 +872,45 @@ import Testing
         #expect(summary().parcels.isEmpty && !app.shop.removeTracking(folder))
     }
 
+    @Test func aChatTurnSetsTheParcelNumberOfAKeptOrder() async throws {
+        let args = #"{"action":"track","order":"Lumen Kettle","parcel":"00340434161234567890","carrier":"DHL"}"#
+        let s = try StandIn(.call(ShopTool.name, args), .words("It is on the order now."))
+        let (a, c) = try saved(s)
+        let shopping = a.shop.openOrCreateShopping()
+        var mail = FolderMail(id: 1, box: 1, uid: 1, sender: "service@paywell.example", name: "Paywell", subject: "Receipt", at: .now, text: "You paid 1.350,00 € to Marktfeld.")
+        mail.read = true
+        mail.readAt = .now
+        let folder = a.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "", firstItem: "Lumen Kettle K2", mails: [mail], entries: [], foundAt: nil)
+        _ = a.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [], entries: [], foundAt: nil)
+        c.submit("Can you add the parcel number 00340434161234567890 with DHL to my kettle order?"); await c.wait()
+        let e = try #require(ShopTracking.given(folder.entries), Comment(rawValue: "\(s.chats.count) requests, tool: \(String(s.chats.last?.body.components(separatedBy: #""role":"tool""#).last?.prefix(700) ?? ""))"))
+        #expect(e.value == "00340434161234567890" && e.who == "DHL")
+        #expect(s.chats.count == 2)
+        #expect(s.chats[1].body.contains("Parcel 00340434161234567890 with DHL is now on the order Marktfeld: Lumen Kettle K2. The order page shows Track the parcel."))
+    }
+
+    @Test func aRequestToTheAssistantIsNoFactOfTheMatter() async {
+        let asked = FolderEntry(kind: .event, words: "Add the tracking number", quote: "Can you update my shopping folder with the tracking number?", mail: 1, at: .now)
+        let told = FolderEntry(kind: .event, words: "Parcel handed to the courier", quote: "The seller handed it to the courier today.", mail: 1, at: .now)
+        let kept = await FolderRead.unasked([asked, told]) { $0.hasPrefix("Can you") }
+        #expect(kept.map(\.quote) == [told.quote])
+        #expect(await FolderRead.unasked([asked]) { _ in nil }.count == 1, "no answer of the decision model drops nothing")
+    }
+
+    @Test func theShopToolSetsNothingItCannotFind() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        _ = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "", firstItem: "Lumen Kettle K2", mails: [], entries: [], foundAt: nil)
+        _ = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "", firstItem: "Lumen Kettle K3", mails: [], entries: [], foundAt: nil)
+        let orders = app.store.orderPages()
+        #expect(ShopTracking.find("kettle", in: orders).count == 2)
+        #expect(ShopTracking.find("Kettle K3", in: orders).map(\.shown) == ["Marktfeld: Lumen Kettle K3"])
+        #expect(ShopTracking.find("bicycle", in: orders).isEmpty)
+        #expect(ShopTracking.carrier(named: "", number: "1Z 999 AA1 01 2345 6784") == "UPS")
+        #expect(ShopTracking.carrier(named: "dhl", number: "") == "DHL")
+        #expect(ShopTracking.carrier(named: "Rocket Mail", number: "PW 0148 2271 9935") == "")
+    }
+
     @Test func carrierFitMatchesSharedVectors() throws {
         let doc = try vectors("shopping")
         let orders: [OrderFit.Order] = (doc["carrier"]?["orders"]?.items ?? []).map { o in

@@ -66,6 +66,8 @@ struct FolderWork {
     var generic: (_ state: JSON) async -> Bool? = { _ in nil }
     /// Whether a number is about the person's own matter, by the decision model, see `FolderRead.personal`. Nil when it has no answer.
     var personal: (_ state: JSON) async -> Bool? = { _ in nil }
+    /// Whether a sentence of the person asks the assistant to do something rather than say what goes on, by the decision model. Nil when it has no answer.
+    var request: (_ line: String) async -> Bool? = { _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
@@ -666,6 +668,7 @@ struct FolderWork {
             guard let got else { throw ToolFault("Your server's answer could not be read. Try again.") }
             all = all + got
         }
+        all.entries = await FolderRead.unasked(all.entries, request)
         return all
     }
     /// The person tells the folder something in a chat, with the message `l`. It counts like a correction: from then on a later mail that says
