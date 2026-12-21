@@ -37,6 +37,8 @@ data class ToolStep(
     val undo: String = "",
     /** The sources of a web search, for the line under the answer. */
     val sources: List<app.caboose.agent.SearchSource> = emptyList(),
+    /** The places a search left out because the person said they are not for them, see [app.caboose.notforme.NotForMe]. */
+    val leftOut: List<String> = emptyList(),
     /** The source line when it is not just the service and count, such as a fallback or only Wikipedia. */
     val searchNote: String = "",
     /** Who read a page when it was not the phone: "Read through Parallel", or Kagi with its price. */
@@ -148,7 +150,15 @@ object Builtins {
             else { SelfHelpFaults.clear(env.ctx, "search", kind.id.ifEmpty { "builtin" }); if (hits.none { it.wikipediaOnly }) SelfHelpFaults.clear(env.ctx, "search", "builtin") }
             if (hits.any { it.wikipediaOnly }) SelfHelpFaults.record(env.ctx, "search", "builtin", "turned_away")
         }
-        return WebSearch.text(hits)
+        return WebSearch.text(notForMe(hits, env))
+    }
+
+    /** Leaves out the results that are places the person said are not for them, and counts them on the source line. */
+    private suspend fun notForMe(hits: List<Hit>, env: ToolEnv?): List<Hit> {
+        if (env == null) return hits
+        val got = app.caboose.notforme.NotForMe.filter(hits, app.caboose.notforme.NotSuggestedStore.list(env.ctx), { it.title }, { it.url }, { it.snippet })
+        if (got.leftOut.isNotEmpty()) env.step { s -> s.copy(leftOut = got.leftOut, sources = s.sources.filter { src -> got.kept.any { it.url == src.url } }) }
+        return got.kept
     }
 
     private var pyRuntime: PyRuntime? = null
@@ -221,6 +231,10 @@ object Builtins {
             if (file == null && CodeRun.noText(out)) "$out\nName the file in file, then text is there."
             else if (!file?.missing.isNullOrEmpty()) "$out\n[${file?.missing}]" else out
         },
+        ToolDef(app.caboose.notforme.NotForMeTool.NAME, app.caboose.notforme.NotForMeTool.LABEL, app.caboose.notforme.NotForMeTool.DESCRIPTION,
+            obj("name" to "Name of the place, business or person", "address" to "Street address, if known", "site" to "Web site, if known", "phone" to "Phone number, if known",
+                "reason" to "Only the reason the user gave, in a few words", "again" to "yes when the user says it may be suggested again", required = listOf("name")),
+            "local", "auto", "Built in") { a, env -> app.caboose.notforme.NotForMeTool.run(a, env) },
         ToolDef("memory_save", "memory.save", "Remember a lasting fact or preference about the user. Keep it to one short sentence.",
             obj("text" to "The fact to remember"), "local", "auto", "Built in") { a, env ->
             val t = a.str("text").trim()

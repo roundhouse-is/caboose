@@ -447,6 +447,9 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
     // Words with a link in them are no stop of their own for a screen reader, which then leaves them out where they stand.
     val chips = LocalChips.current ?: rememberChips()
     chips.held?.let { h -> ChipSheet(h, chips) { chips.held = null } }
+    val listed = LocalAnswerPlaces.current?.notForMe.orEmpty()
+    // An item whose chip is a place not for the person greys, with a tag; the stored answer stays as it was.
+    fun notForMe(t: String) = listed.isNotEmpty() && Chips.of(t).any { c -> listed.any { app.caboose.notforme.NotForMe.chipIs(c, it) } }
     @Composable fun stop(t: String) = Modifier.semantics(mergeDescendants = true) {}.askable(plain(t), remember(t, chips) { chips.actions(Chips.of(t)) })
     var box = page?.firstBox ?: 0
     CompositionLocalProvider(LocalChips provides chips) { Column(modifier, verticalArrangement = Arrangement.spacedBy(if (page == null) 8.dp else 0.dp)) {
@@ -462,7 +465,8 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                 is Block.Bullet -> if (b.ticked != null) { val n = box++; CheckItem(b, line(b.text), color, page?.onTick?.let { f -> { f(n) } }) } else Row(Modifier.padding(start = (b.depth * 18).dp).then(stop(b.text))) {
                     // The mark is put back by what copies a selection, see AnswerParts.kt.
                     androidx.compose.foundation.text.selection.DisableSelection { Text(b.marker, style = T.body, color = C.text3, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = (22 * androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)) }
-                    Words(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
+                    if (notForMe(b.text)) Column(Modifier.weight(1f)) { NotForMeItem { Words(line(b.text), style = T.body, color = C.text2) } }
+                    else Words(line(b.text), style = T.body, color = color, modifier = Modifier.weight(1f))
                 }
                 is Block.Quote -> {
                     val paper = b.text.trimStart().startsWith("\"")
@@ -478,13 +482,19 @@ internal class PageStyle(val firstBox: Int = 0, val onTick: ((Int) -> Unit)? = n
                 is Block.Note -> Words(buildAnnotatedString { append(b.mark + " "); append(line(b.text)) }, style = T.small, color = C.text2, modifier = stop(b.text))
                 is Block.Picture -> if (page != null) page.picture(b) else AnswerPicture(b) { Text(line(if (b.src.startsWith("http")) "[${b.alt}](${b.src})" else b.alt), style = T.body, color = color, modifier = stop(b.alt)) }
                 Block.Rule -> Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(C.line))
-                is Block.Para -> Words(line(b.text), style = T.body, color = color, modifier = stop(b.text))
+                is Block.Para -> if (notForMe(b.text)) NotForMeItem { Words(line(b.text), style = T.body, color = C.text2, modifier = stop(b.text)) } else Words(line(b.text), style = T.body, color = color, modifier = stop(b.text))
             }
         }
     } }
 }
 
 /** An item of a checklist. Where it can be ticked, the whole line is the button. */
+@Composable private fun NotForMeItem(words: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    words()
+    Text(app.caboose.notforme.NotForMe.NOT_FOR_ME, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2,
+        modifier = Modifier.border(1.dp, C.edge, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+}
+
 @Composable private fun CheckItem(b: Block.Bullet, text: AnnotatedString, color: Color, onTick: (() -> Unit)?) {
     val on = b.ticked == true
     val tick = if (onTick == null) Modifier else Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).focusRing(RoundedCornerShape(8.dp)).toggleable(on, role = Role.Checkbox) { onTick() }

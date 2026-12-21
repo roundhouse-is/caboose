@@ -12,9 +12,25 @@ import java.util.Locale
 /** Round 2d: People roles and away notices. Pure. */
 object HealthPeople {
     @Serializable
-    data class PersonInfo(val role: String = "", val phone: String = "", val place: String = "", val code: String = "")
+    data class PersonInfo(val role: String = "", val phone: String = "", val place: String = "", val code: String = "", val address: String = "", val site: String = "")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    /** The fields Paste their details fills. Empty where the text has none. */
+    data class Pasted(val kind: String = "", val name: String = "", val practice: String = "", val address: String = "", val phone: String = "", val site: String = "")
+
+    const val PASTE_SYSTEM = """Read the details of one doctor or practice from the text: a page, a letter or a signature. Answer with one JSON object and nothing else: {"kind":"","name":"","practice":"","address":"","phone":"","site":""}. kind is what they are, in English, like Dentist or Family doctor. name is the doctor's name, practice the practice's name, address the street and town, phone one number, site the web address. Copy each value as the text writes it. Leave out what the text does not say."""
+
+    /** Reads the server's answer. A value the text does not hold word for word is dropped, so nothing is made up. */
+    fun pasted(text: String, answer: String): Pasted {
+        val a = answer.indexOf('{'); val b = answer.lastIndexOf('}')
+        if (a < 0 || b < a) return Pasted()
+        val o = runCatching { Json.parseToJsonElement(answer.substring(a, b + 1)) as? kotlinx.serialization.json.JsonObject }.getOrNull() ?: return Pasted()
+        fun v(k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
+        val flatText = " " + app.caboose.notforme.NotForMe.flat(text) + " "
+        fun held(k: String) = v(k).takeIf { val f = app.caboose.notforme.NotForMe.flat(it); f.isNotEmpty() && flatText.contains(" $f ") }.orEmpty()
+        return Pasted(kind = v("kind"), name = held("name"), practice = held("practice"), address = held("address"), phone = held("phone"), site = held("site"))
+    }
 
     fun parse(e: FolderEntry): PersonInfo {
         val raw = e.plan.trim()
@@ -31,7 +47,7 @@ object HealthPeople {
         "gp" -> HealthWords.ROLE_GP
         "preferred" -> HealthWords.ROLE_PREFERRED
         "pharmacy" -> HealthWords.ROLE_PHARMACY
-        else -> ""
+        else -> HealthWords.kindLabel(role)
     }
 
     private fun flat(s: String): String = s.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").replace(Regex("\\s+"), " ").trim()
@@ -74,6 +90,34 @@ object HealthPeople {
     fun placeLine(words: String, place: String): String {
         val p = place.trim()
         return if (p.isEmpty() || words.contains(p, ignoreCase = true)) "" else p
+    }
+
+    /** A person the person set as one of their doctors: any role but pharmacy. */
+    fun isOwnDoctor(e: FolderEntry): Boolean = isPersonRow(e) && e.label != "referral" && parse(e).role.trim().let { it.isNotEmpty() && it != "pharmacy" }
+
+    /** Your practice, then the own doctors, by identity: for leaving them out of found lists. */
+    fun ownPlaces(entries: List<FolderEntry>): List<app.caboose.notforme.NotForMe.Place> = entries.mapNotNull { e ->
+        when {
+            e.kind == "person" && e.label == "practice" && !e.gone && e.value.isNotBlank() -> HealthOrders.parsePractice(e).let { p ->
+                app.caboose.notforme.NotForMe.Place(e.value, p.address, p.site.ifBlank { p.page }, p.phone)
+            }
+            isOwnDoctor(e) -> parse(e).let { i -> app.caboose.notforme.NotForMe.Place(e.value, i.address, i.site, i.phone) }
+            else -> null
+        }
+    }
+
+    /** Your doctors in one line of the folder card: kind, name, address, phone and page of each. Null when there are none. */
+    fun cardLine(entries: List<FolderEntry>): String? {
+        val rows = entries.distinctBy { it.id }.mapNotNull { e ->
+            when {
+                e.kind == "person" && e.label == "practice" && !e.gone && e.value.isNotBlank() -> HealthOrders.parsePractice(e).let { p ->
+                    listOf(HealthWords.YOUR_PRACTICE + ": " + e.value, e.words, p.address, p.phone, app.caboose.notforme.NotForMe.host(p.site.ifBlank { p.page }))
+                }
+                isOwnDoctor(e) -> parse(e).let { i -> listOf(roleLabel(i.role) + ": " + e.value, e.words, i.address, i.phone, app.caboose.notforme.NotForMe.host(i.site)) }
+                else -> null
+            }?.map { it.trim() }?.filter { it.isNotEmpty() }?.joinToString(", ")
+        }
+        return if (rows.isEmpty()) null else "Your doctors: " + rows.joinToString("; ")
     }
 
     fun isPersonRow(e: FolderEntry): Boolean = e.kind == "person" && !e.gone && e.label != "practice" && e.label != "patient"

@@ -9,10 +9,12 @@ import app.caboose.net.Scored
 import kotlinx.serialization.json.*
 
 /** What the sensor decided for one message: P(tools needed at all), the tools it adds, and whether missing mail is needed. */
-data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false)
+data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false)
 
 /** What a chat was given beyond its base set, oldest first, and what chose the newest of it. */
 data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false,
+    /** The answer could suggest places to go to, so the list of those not for the person rides in the tail, see [app.caboose.notforme.NotForMe.tail]. */
+    val places: Boolean = false,
     /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
     val kept: Set<String> = extra) {
     companion object {
@@ -38,6 +40,7 @@ object Sensor {
     const val NEEDS_AT = 0.1
     const val WAIT_MS = 3_000L
     const val MISSING_MAIL = "missing:mail"
+    const val PLACES = "places"
     private const val MIN_CHARS = 4
     private val preferred = listOf("decision", "decision-small")
 
@@ -50,7 +53,7 @@ object Sensor {
     /** Tools worth a question: every offered tool that is not already planned, in the registry's fixed order. One batched request asks them all. */
     fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> = all.filter { t -> planned.none { it.name == t.name } }
 
-    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false): JsonObject = buildJsonObject {
+    fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))
         candidates.forEach { t ->
             put("tool:" + t.name, Decide.noul("Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}"))
@@ -58,21 +61,25 @@ object Sensor {
         if (missingMail) {
             put(MISSING_MAIL, Decide.noul("Does this message need the person's mail?"))
         }
+        if (places) {
+            put(PLACES, Decide.noul("Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?"))
+        }
     }
 
     /** Reads System One answers. A missing, malformed or low answer is "no": it only ever adds. */
     fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
-        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false)
+        val places = (p(PLACES) ?: 0.0) >= ADD_AT
+        if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
-        return Verdict(needs, candidates.filter { (p("tool:" + it.name) ?: 0.0) >= ADD_AT }.map { it.name }.take(room), needsMail = mail)
+        return Verdict(needs, candidates.filter { (p("tool:" + it.name) ?: 0.0) >= ADD_AT }.map { it.name }.take(room), needsMail = mail, places = places)
     }
 
     /** One batched call. Null when it got no answer, for whatever reason: it never fails a turn. */
-    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false): Verdict? {
+    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false): Verdict? {
         val state = buildJsonObject { put("message", userText.take(1_500)) }
-        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail), state, WAIT_MS, "interactive")
+        val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places), state, WAIT_MS, "interactive")
         return (r as? Scored.Of)?.let { verdict(it.answers, candidates) }
     }
 
@@ -122,7 +129,9 @@ object Sensor {
         all: List<ToolDef>, userTexts: List<String>, started: Boolean, b: Budget, given: Set<String> = emptySet(), decider: String? = model(models),
         askMissingMail: Boolean = false,
         gated: Boolean = false,
-        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail) },
+        /** Asks too whether the answer could suggest places: only when the person has said some are not for them. */
+        askPlaces: Boolean = false,
+        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces) },
     ): SensorPlan {
         val known = (memo.extras(conv) ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given
         val text = userTexts.lastOrNull().orEmpty()
@@ -132,11 +141,13 @@ object Sensor {
         val cands = candidates(all, planTools(all, planBudget, known))
         var by = SensorPlan.WINDOW
         var needsMail = false
+        var places = false
         val worthAsking = if (gated) text.isNotBlank() else text.trim().length >= MIN_CHARS
-        val add = if ((cands.isEmpty() && !(askMissingMail && decider != null)) || !worthAsking) emptyList() else {
+        val add = if ((cands.isEmpty() && !((askMissingMail || askPlaces) && decider != null)) || !worthAsking) emptyList() else {
             val v = decider?.let { askFn(it, text, cands, askMissingMail) }
             if (v != null) {
                 needsMail = askMissingMail && v.needsMail
+                places = askPlaces && v.places
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {
                 ruleHits(all, text).also { by = SensorPlan.WORDS }
@@ -144,6 +155,6 @@ object Sensor {
         }
         val next = known + withPartners(add)
         memo.save(conv, h, next)
-        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, kept = known)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, kept = known)
     }
 }

@@ -248,8 +248,8 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
         app.caboose.skills.SkillRow::class, app.caboose.skills.SkillVersionRow::class, app.caboose.skills.SkillFileRow::class,
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
         app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class, app.caboose.bills.BillRow::class,
-        app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class],
-    version = 38, exportSchema = false,
+        app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class, app.caboose.notforme.NotSuggested::class],
+    version = 39, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -264,6 +264,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun bills(): app.caboose.bills.BillDao
     abstract fun shop(): app.caboose.shop.ShopDao
     abstract fun skills(): app.caboose.skills.SkillDao
+    abstract fun notSuggested(): app.caboose.notforme.NotSuggestedDao
     companion object {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
@@ -350,6 +351,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_EXCHANGES.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(37, 38) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_SPEAKS.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(38, 39) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.notforme.MIGRATION_NOT_SUGGESTED.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

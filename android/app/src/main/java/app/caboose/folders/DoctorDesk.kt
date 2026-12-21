@@ -102,6 +102,7 @@ object DoctorDesk {
             return Outcome(noResults = none)
         }
         val m = w.model()
+        val notForMe = app.caboose.notforme.NotSuggestedStore.list(ctx)
         val shopStore = DbShopStore(AppDb.get(ctx).shop())
         val cards = ArrayList<DoctorFind.CandidateInfo>()
         val seenNames = HashSet<String>()
@@ -109,6 +110,8 @@ object DoctorDesk {
         for ((i, pair) in hits.withIndex()) {
             if (cards.size >= spec.depth) break
             val (hit, sourceKind) = pair
+            // A place the person said is not for them is not read again.
+            if (notForMe.any { app.caboose.notforme.NotForMe.hitIs(hit.title, hit.url, hit.snippet, it) }) continue
             val host = runCatching { URI(hit.url).host.lowercase().removePrefix("www.") }.getOrNull().orEmpty()
             report(Status(running = true, done = i + 1, total = total, line = "Reading $host...", spec = spec))
             val url = runCatching { Ssrf.check(hit.url).toString() }.getOrNull() ?: continue
@@ -125,7 +128,8 @@ object DoctorDesk {
             if (page.facts["name"].orEmpty().isBlank() && page.facts["practice"].orEmpty().isBlank()) continue
             val key = page.facts["name"].orEmpty().trim().lowercase().ifBlank { host }
             if (!seenNames.add(key)) continue
-            var info = DoctorFind.merge(DoctorFind.CandidateInfo(insurance = spec.insurance, originLat = origin?.lat, originLon = origin?.lon), page)
+            var info = DoctorFind.merge(DoctorFind.CandidateInfo(insurance = spec.insurance, originLat = origin?.lat, originLon = origin?.lon, searched = spec.kind), page)
+            if (app.caboose.notforme.NotForMe.find(DoctorFind.place(info), notForMe) != null) continue
             val addr = info.address.trim()
             if (addr.isNotEmpty()) {
                 val spot = withContext(Dispatchers.IO) { runCatching { Position.coords(ctx, addr) }.getOrNull() }

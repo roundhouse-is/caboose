@@ -32,6 +32,9 @@ class MigrationTest {
         assertEquals(listOf("ALTER TABLE `messages` ADD COLUMN `made` TEXT"), MIGRATION_6_7)
         assertEquals(listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL"), MIGRATION_7_8)
     }
+    @Test fun theNotSuggestedTableIsTheOneRoomExpects() {
+        assertEquals(created().filter { "`not_suggested`" in it }.toSet(), app.caboose.notforme.MIGRATION_NOT_SUGGESTED.toSet())
+    }
     @Test fun theRunsTableIsTheOneRoomExpects() {
         val want = created().filter { "automation_runs" in it }.toSet()
         assertEquals(2, want.size)
@@ -94,7 +97,8 @@ class MigrationTest {
         }
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(36, 37\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_EXCHANGES""").containsMatchIn(src))
-        assertTrue(src.contains("version = 37,"))
+        assertTrue(Regex("""Migration\(38, 39\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app.caboose.notforme.MIGRATION_NOT_SUGGESTED""").containsMatchIn(src))
+        assertTrue(src.contains("version = 39,"))
     }
     @Test fun theFoldersAreTheOnesRoomExpects() {
         val want = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()

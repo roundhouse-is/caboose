@@ -107,8 +107,11 @@ internal fun PeoplePart(
     onAddPerson: () -> Unit,
     onRole: (FolderEntry) -> Unit,
     onFind: (String) -> Unit,
-    onKeep: (FolderEntry) -> Unit,
+    notForMe: List<app.caboose.notforme.NotForMe.Place>,
+    onMyDoctor: (FolderEntry) -> Unit,
     onBook: (FolderEntry) -> Unit,
+    onNotForMe: (DoctorFind.CandidateInfo) -> Unit,
+    onSuggestAgain: (app.caboose.notforme.NotForMe.Place) -> Unit,
     onSearchFurther: (Boolean) -> Unit,
     onStopSearch: () -> Unit,
     onSetPractice: () -> Unit,
@@ -124,12 +127,18 @@ internal fun PeoplePart(
             else -> 3
         }
     }
-    val people = state.people.filter { HealthPeople.isPersonRow(it) && it.sure }.sortedWith(compareBy({ personRank(it) }, { it.id }))
+    val people = state.people.filter { HealthPeople.isPersonRow(it) && it.sure && !HealthPeople.isOwnDoctor(it) }.sortedWith(compareBy({ personRank(it) }, { it.id }))
     val candidates = state.health.filter { it.kind == "candidate" && !it.gone }
     val running = findStatus?.running == true
     var sort by rememberSaveable { mutableStateOf("near") }
+    val origin = remember { runCatching { Position.last(ctx, false)?.spot }.getOrNull() }
+    val own = remember(state.health, state.people) { HealthPeople.ownPlaces(state.health + state.people) }
+    val shown = remember(candidates, notForMe, own, sort, origin) {
+        if (candidates.isEmpty()) null
+        else DoctorFind.arrange(candidates.map { FoundDoctor(it.id, DoctorFind.decodeCandidate(it.plan)) }, { it.info }, notForMe, own, origin, sort == "soon")
+    }
     Part(HealthWords.PEOPLE) {
-        if (people.isEmpty() && candidates.isEmpty()) {
+        if (people.isEmpty() && (shown == null || shown.rows.isEmpty() && shown.hidden.isEmpty())) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (running) ActiveSearchLine(findStatus.line)
                 else if (findStatus?.fault?.isNotBlank() == true) Text(findStatus.fault, style = T.body, color = C.amberText)
@@ -187,85 +196,26 @@ internal fun PeoplePart(
             Text(findStatus.fault, style = T.body, color = C.amberText, modifier = Modifier.padding(14.dp))
         }
 
-        if (candidates.isNotEmpty()) {
+        if (shown != null && (shown.rows.isNotEmpty() || shown.hidden.isNotEmpty())) {
             if (people.isNotEmpty()) Rule()
             Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Section(HealthWords.doctorsFound(candidates.size))
-                if (candidates.size > 1) {
+                Section(HealthWords.foundTitle(findStatus?.spec?.kind ?: shown.rows.firstOrNull()?.info?.searched.orEmpty(), shown.rows.size))
+                if (shown.rows.size > 1) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Chip(HealthWords.SORT_NEAREST, sort == "near", onClick = { sort = "near" })
                         Chip(HealthWords.SORT_SOONEST, sort == "soon", onClick = { sort = "soon" })
                     }
                 }
             }
-            val parsed = candidates.map { it to DoctorFind.decodeCandidate(it.plan) }
-            val ordered = if (sort == "soon") {
-                val sorted = DoctorFind.sortSoonest(parsed.map { it.second })
-                parsed.sortedBy { c -> sorted.indexOfFirst { it.name == c.second.name && it.address == c.second.address } }
-            } else {
-                val origin = remember { runCatching { Position.last(ctx, false)?.spot }.getOrNull() }
-                val sorted = DoctorFind.sortNearest(parsed.map { it.second }, origin)
-                parsed.sortedBy { c -> sorted.indexOfFirst { it.name == c.second.name && it.address == c.second.address } }
-            }
-            ordered.forEachIndexed { i, (e, info) ->
-                if (i > 0) Rule()
-                val rows = remember(e.id, e.plan, info) { DoctorFind.card(info) }
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(rows.who, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-                    if (rows.register.isNotBlank()) Text(rows.register, style = T.small, color = C.text2)
-                    CardFact(HealthWords.DISTANCE, rows.distance) {
-                        if (rows.distance != HealthWords.DISTANCE_UNKNOWN) CardAction(HealthWords.DIRECTIONS) { openMaps(ctx, info) }
-                    }
-                    CardFact(HealthWords.NEW_PATIENTS, rows.newPatients, flag = rows.rowFlags["new_patients"])
-                    CardFact(HealthWords.INSURANCE, rows.insurance, flag = rows.rowFlags["insurance"])
-                    CardFact(HealthWords.LANGUAGES, rows.languages, flag = rows.rowFlags["languages"])
-                    CardFact(HealthWords.HOW_TO_BOOK, rows.booking, flag = rows.rowFlags["booking"])
-                    CardFact(HealthWords.OPEN_HOURS, rows.hours, flag = rows.rowFlags["hours"])
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Stencil(HealthWords.REVIEWS)
-                        if (rows.reviews.firstOrNull() != HealthWords.NO_REVIEWS) Text(HealthWords.PEOPLE_REPORT, style = T.small, color = C.text2)
-                        rows.reviews.forEach { Text(it, style = T.body, color = C.text) }
-                        rows.themes.forEach { Text(it, style = T.small, color = C.text2) }
-                    }
-                    if (rows.flags.isNotEmpty() || rows.flagsLine != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Stencil(HealthWords.RED_FLAGS)
-                            if (rows.flags.isEmpty()) rows.flagsLine?.let { Text(it, style = T.body, color = C.text) }
-                            else rows.flags.forEach { f ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                                    Image(rememberVectorPainter(Ic.Warn), null, colorFilter = ColorFilter.tint(C.accentText), modifier = Modifier.padding(top = 3.dp).size(16.dp))
-                                    Text(f.title, style = T.bold, color = C.accentText)
-                                }
-                                if (f.detail.isNotBlank()) Text(f.detail, style = T.small, color = C.text2)
-                            }
-                        }
-                    }
-                    if (rows.notKnown.isNotBlank()) Text(rows.notKnown, style = T.body, color = C.text2)
-                    if (info.read.isNotBlank()) runCatching { LocalDate.parse(info.read) }.getOrNull()?.let { d ->
-                        Text(HealthWords.readOn(HealthDates.day(d)), style = T.small, color = C.text2)
-                    }
-                    val blocked = DoctorFind.isExcluded(info)
-                    if (e.mine) {
-                        Text(HealthWords.KEPT_DOCTOR, style = T.bold, color = C.text)
-                        if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                        else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                    } else if (bigText()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                            else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                            OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.fillMaxWidth().heightIn(min = 48.dp), spoken = "${HealthWords.KEEP_DOCTOR} ${info.name}") { onKeep(e) }
-                        }
-                    } else ButtonPair {
-                        OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.KEEP_DOCTOR} ${info.name}") { onKeep(e) }
-                        if (blocked) OutlineButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                        else PrimaryButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp), spoken = "${HealthWords.BOOK} ${info.name}") { onBook(e) }
-                    }
-                }
-            }
+            FoundDoctorList(shown, origin,
+                onMyDoctor = { d -> candidates.firstOrNull { it.id == d.key }?.let(onMyDoctor) },
+                onBook = { d -> candidates.firstOrNull { it.id == d.key }?.let(onBook) },
+                onNotForMe = { d -> onNotForMe(d.info) },
+                onSuggestAgain = onSuggestAgain)
         }
 
         val noResults = findStatus?.noResults.orEmpty()
-        if (!running && noResults.isNotBlank() && candidates.isEmpty()) {
+        if (!running && noResults.isNotBlank() && (shown == null || shown.rows.isEmpty())) {
             if (people.isNotEmpty()) Rule()
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(noResults, style = T.body, color = C.text)

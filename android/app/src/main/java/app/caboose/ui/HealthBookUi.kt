@@ -353,6 +353,9 @@ internal fun DoctorChatCardRow(m: Message) {
     var statusLine by remember(m.id) { mutableStateOf("") }
     var picking by remember { mutableStateOf<Pair<String, DoctorFind.CandidateInfo>?>(null) }
     var bookTarget by remember { mutableStateOf<Pair<Folder, DoctorFind.CandidateInfo>?>(null) }
+    var undoNote by remember(m.id) { mutableStateOf<Pair<String, suspend () -> Unit>?>(null) }
+    val scope = rememberCoroutineScope()
+    val notForMe by remember(ctx) { app.caboose.notforme.NotSuggestedStore.places(ctx) }.collectAsState(emptyList())
     val healthFolders by produceState<List<Folder>>(emptyList(), m.id, state.status) {
         value = withContext(Dispatchers.IO) { runCatching { DoctorTool.healthFolders(ctx) }.getOrDefault(emptyList()) }
     }
@@ -363,7 +366,7 @@ internal fun DoctorChatCardRow(m: Message) {
             if (book) bookTarget = folders.first() to info
             else {
                 val f = folders.first()
-                FolderDesk.word(ctx, f.id) { it.keepDoctor(f.id, info) }
+                FolderDesk.word(ctx, f.id) { it.myDoctorFromChat(f.id, info) }
                 kept = kept + info.name
                 statusLine = ""
             }
@@ -376,7 +379,7 @@ internal fun DoctorChatCardRow(m: Message) {
                     picking = null
                     if (what == "book") bookTarget = f to info
                     else {
-                        FolderDesk.word(ctx, f.id) { it.keepDoctor(f.id, info) }
+                        FolderDesk.word(ctx, f.id) { it.myDoctorFromChat(f.id, info) }
                         kept = kept + info.name
                         statusLine = ""
                     }
@@ -430,58 +433,31 @@ internal fun DoctorChatCardRow(m: Message) {
                 }
                 else -> {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Stencil(HealthWords.doctorsFound(state.cards.size), C.text2)
+                        Stencil(HealthWords.foundTitle(state.kind.let { HealthWords.kindKey(it) }, state.cards.size), C.text2)
                         Spacer(Modifier.weight(1f))
                     }
                     if (statusLine.isNotBlank()) Text(statusLine, style = T.small, color = C.text)
-                    state.cards.forEachIndexed { i, info ->
-                        if (i > 0) Rule()
-                        val rows = remember(info, i) { DoctorFind.card(info) }
-                        val blocked = remember(info) { DoctorFind.isExcluded(info) }
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text(rows.who, style = T.bold.copy(fontSize = 18.sp, lineHeight = 24.sp), color = C.text)
-                            if (rows.register.isNotBlank()) Text(rows.register, style = T.small, color = C.text2)
-                            CardFact(HealthWords.DISTANCE, rows.distance) {
-                                if (rows.distance != HealthWords.DISTANCE_UNKNOWN) CardAction(HealthWords.DIRECTIONS) { openMaps(ctx, info) }
-                            }
-                            CardFact(HealthWords.NEW_PATIENTS, rows.newPatients, flag = rows.rowFlags["new_patients"])
-                            CardFact(HealthWords.INSURANCE, rows.insurance, flag = rows.rowFlags["insurance"])
-                            CardFact(HealthWords.LANGUAGES, rows.languages, flag = rows.rowFlags["languages"])
-                            CardFact(HealthWords.HOW_TO_BOOK, rows.booking, flag = rows.rowFlags["booking"])
-                            CardFact(HealthWords.OPEN_HOURS, rows.hours, flag = rows.rowFlags["hours"])
-                            Stencil(HealthWords.REVIEWS)
-                            if (rows.reviews.firstOrNull() != HealthWords.NO_REVIEWS) Text(HealthWords.PEOPLE_REPORT, style = T.small, color = C.text2)
-                            rows.reviews.forEach { Text(it, style = T.body, color = C.text) }
-                            rows.themes.forEach { Text(it, style = T.small, color = C.text2) }
-                            if (rows.flags.isNotEmpty() || rows.flagsLine != null) {
-                                Stencil(HealthWords.RED_FLAGS)
-                                if (rows.flags.isEmpty()) rows.flagsLine?.let { Text(it, style = T.body, color = C.text) }
-                                else rows.flags.forEach { f ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-                                        Image(rememberVectorPainter(Ic.Warn), null, colorFilter = ColorFilter.tint(C.accentText), modifier = Modifier.padding(top = 3.dp).size(16.dp))
-                                        Text(f.title, style = T.bold, color = C.accentText)
-                                    }
-                                    if (f.detail.isNotBlank()) Text(f.detail, style = T.small, color = C.text2)
+                    val shown = remember(state.cards, notForMe) {
+                        DoctorFind.arrange(state.cards.mapIndexed { i, c -> FoundDoctor(i.toLong(), c) }, { it.info }, notForMe, emptyList(), null, false)
+                    }
+                    Column {
+                        FoundDoctorList(shown, null,
+                            onMyDoctor = { d -> pickFolder(d.info, false) },
+                            onBook = { d -> pickFolder(d.info, true) },
+                            onNotForMe = { d ->
+                                val p = DoctorFind.place(d.info)
+                                scope.launch {
+                                    val undo = app.caboose.notforme.NotSuggestedStore.add(ctx, p)
+                                    undoNote = app.caboose.notforme.NotForMe.note(p.name) to undo
                                 }
-                            }
-                            if (info.read.isNotBlank()) runCatching { LocalDate.parse(info.read) }.getOrNull()?.let { d ->
-                                Text(HealthWords.readOn(HealthDates.day(d)), style = T.small, color = C.text2)
-                            }
-                            if (info.name in kept) {
-                                Text(HealthWords.KEPT_DOCTOR, style = T.bold, color = C.text)
-                                if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickFolder(info, true) }
-                                else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickFolder(info, true) }
-                            } else if (big) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (blocked) OutlineButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickFolder(info, true) }
-                                    else PrimaryButton(HealthWords.BOOK, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickFolder(info, true) }
-                                    OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { pickFolder(info, false) }
-                                }
-                            } else ButtonPair {
-                                OutlineButton(HealthWords.KEEP_DOCTOR, Modifier.heightIn(min = 48.dp)) { pickFolder(info, false) }
-                                if (blocked) OutlineButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp)) { pickFolder(info, true) }
-                                else PrimaryButton(HealthWords.BOOK, Modifier.heightIn(min = 48.dp)) { pickFolder(info, true) }
-                            }
+                            },
+                            onSuggestAgain = { p -> scope.launch { app.caboose.notforme.NotSuggestedStore.remove(ctx, p) } },
+                            padding = 0.dp)
+                    }
+                    undoNote?.let { (said, undo) ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(said, style = T.small, color = C.text, modifier = Modifier.weight(1f))
+                            TextAction(app.caboose.notforme.NotForMe.UNDO, C.text, "${app.caboose.notforme.NotForMe.UNDO}: $said") { undoNote = null; scope.launch { undo() } }
                         }
                     }
                 }

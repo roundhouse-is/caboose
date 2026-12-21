@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.notforme.NotForMeChip
+import app.caboose.notforme.NotSuggestedStore
 import app.caboose.bills.BillNote
 import app.caboose.shop.ShopDesk
 import app.caboose.shop.SharedShopRow
@@ -415,7 +417,14 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
-                    if (hasAnswer) AnswerText(m.content, vm::sharing, search, vm::askAbout)
+                    if (hasAnswer) {
+                        val rowCtx = LocalContext.current
+                        val listed by remember(rowCtx) { NotSuggestedStore.live(rowCtx) }.collectAsStateWithLifecycle()
+                        val places = remember(m.content, steps, listed) {
+                            AnswerPlaces(m.content, steps.flatMap { it.sources }.map { NotForMeChip.Source(it.title, it.url) }.distinctBy { it.url }, listed)
+                        }
+                        CompositionLocalProvider(LocalAnswerPlaces provides places) { AnswerText(m.content, vm::sharing, search, vm::askAbout) }
+                    }
                     weather?.let { WeatherCardView(it, steps) }
                     SearchSourceLine(
                         steps,
@@ -842,6 +851,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     LaunchedEffect(Unit) { ComposerFocus.wanted.collect { if (it) { composed(); if (!vm.papers.covers) { typeHere.focusAndShow(window, kb); ComposerFocus.wanted.value = false } } } }
     // A reason takes longer to read than "Copied".
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    LaunchedEffect(Unit) { NotSuggestedStore.notes.collect { (said, undo) -> launch { if (snack.offerUndo(ctx, said)) undo() } } }
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
     val newestAnswerAt = if (messages.lastOrNull()?.role == "assistant") messages.lastIndex else -1

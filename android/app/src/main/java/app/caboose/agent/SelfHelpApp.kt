@@ -498,6 +498,7 @@ object SelfHelpApp {
 
     /** Takes back one app_change. Returns what changed back in a sentence, or null when it can no longer be done. */
     suspend fun undo(ctx: Context, u: SelfHelpUndo): String? {
+        app.caboose.notforme.NotForMeTool.undo(ctx, u)?.let { return it }
         return try {
         when (u.action) {
             "use_builtin_search" -> {

@@ -115,10 +115,11 @@ internal fun SearchSourceLine(
     val turnedAway = problem != null && found.isEmpty()
     val note = if (turnedAway) "" else searches.firstOrNull { it.searchNote.isNotBlank() }?.searchNote.orEmpty()
     val hosts = remember(reads) { reads.map { it.host } }
+    val leftOut = remember(searches) { searches.flatMap { it.leftOut }.distinct() }
     val readAddresses = remember(reads) { reads.map { sameAddress(it.url) }.toSet() }
     val alsoFound = remember(found, readAddresses) { found.filterNot { sameAddress(it.url) in readAddresses } }
     val shown = if (turnedAway) emptyList() else found
-    val hasLine = shown.isNotEmpty() || note.isNotBlank() || reads.isNotEmpty()
+    val hasLine = shown.isNotEmpty() || note.isNotBlank() || reads.isNotEmpty() || leftOut.isNotEmpty()
     // A read through another reader with nothing to open still says who read it.
     val noteOnly = !hasLine && searches.isEmpty() && readNote.isNotBlank()
     if (!turnedAway && !hasLine && !noteOnly) return
@@ -148,8 +149,9 @@ internal fun SearchSourceLine(
         }
         var open by remember { mutableStateOf(false) }
         // Several searches of one answer are summed up in one line.
-        val line = SearchLine.text(shown, note, hosts, readNote)
-        val spoken = SearchLine.spoken(shown, note, hosts, readNote)
+        val out = app.caboose.notforme.NotForMe.leftOutLine(leftOut.size).let { if (it.isEmpty()) "" else " · $it" }
+        val line = SearchLine.text(shown, note, hosts, readNote) + out
+        val spoken = SearchLine.spoken(shown, note, hosts, readNote) + out
         Column(Modifier.fillMaxWidth()) {
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = { open = !open })
                 .semantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
@@ -173,6 +175,10 @@ internal fun SearchSourceLine(
                         Rule()
                     }
                     if (shown.any { it.service == SearchKind.Brave.label }) Text("Powered by Brave", style = T.small, color = C.text3)
+                }
+                if (leftOut.isNotEmpty()) {
+                    Text(app.caboose.notforme.NotForMe.LEFT_OUT, style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2, modifier = Modifier.padding(top = 4.dp))
+                    leftOut.forEach { Text(it, style = T.small, color = C.text2) }
                 }
             }
         }

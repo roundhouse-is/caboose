@@ -66,6 +66,8 @@ data class PracticeInfo(
     val hours: String = "",
     /** The person's insurance answer from Find a doctor, kept once. */
     val insurance: String = "",
+    /** The street address, as the person typed it or a found result gave it. */
+    val address: String = "",
 )
 
 /** One notice read from the practice's page. [kind] is closed, away or offer. */
@@ -134,7 +136,7 @@ object HealthOrders {
             fault = o.str("fault"), faultSince = long("fault_since"), minute = int("minute"),
             etag = o.str("etag"), modified = o.str("modified"),
             app = o.str("app"), appName = o.str("app_name"), form = o.str("form"), hours = o.str("hours"),
-            insurance = o.str("insurance"),
+            insurance = o.str("insurance"), address = o.str("address"),
         )
     }
 
@@ -160,6 +162,7 @@ object HealthOrders {
             if (i.form.isNotBlank()) put("form", i.form)
             if (i.hours.isNotBlank()) put("hours", i.hours)
             if (i.insurance.isNotBlank()) put("insurance", i.insurance)
+            if (i.address.isNotBlank()) put("address", i.address)
         }
         return o.toString()
     }

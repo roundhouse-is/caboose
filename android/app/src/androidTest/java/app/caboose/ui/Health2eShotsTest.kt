@@ -239,7 +239,7 @@ class Health2eShotsTest {
             }
         }, also = { _, _ ->
             listOf(
-                "-cards" to { bringTop(HealthWords.KEEP_DOCTOR, inSheet = false) },
+                "-cards" to { bringTop(HealthWords.SORT_NEAREST, inSheet = false) },
                 "-end" to { scrollBottom() },
             )
         })

@@ -204,7 +204,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             .let { app.caboose.surfaces.RunTools.hold(it, only) }
         val usable = if (toolsState == Tri.No && !protocol) emptyList() else offered.filter { registry.enabled(it) && registry.perm(it) != "off" }
         val askMissingMail = !temporary && capsNow.tools && action == Action.Main && app.caboose.mail.MailHub.accounts(ctx).all.isEmpty() && app.caboose.suggestions.SuggestionRules.mayConsider(usual.suggestionLedger, app.caboose.suggestions.SuggestionKind.Mail, usual.suggestionsOn, System.currentTimeMillis())
-        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable), decider = decider, askMissingMail = askMissingMail, gated = gated)
+        // Only a list that has something in it is worth a question; its line rides in the tail, never in the prompt.
+        val notForMe = if (warm || temporary) emptyList() else withContext(Dispatchers.IO) { app.caboose.notforme.NotSuggestedStore.list(ctx) }
+        val sensed = if (usable.isEmpty() || warm && history.isEmpty()) SensorPlan.None else Sensor.planWithMail(if (warm) Sensor.ReadOnly(memo) else memo, usual, Catalog.models, conversationId, usable, userTexts, history.any { it.role == "assistant" }, budget, given = Modes.extra(history) + made.tools + only.orEmpty() + app.caboose.mail.MailTools.given(usable) + FolderTool.given(ctx, usable), decider = decider, askMissingMail = askMissingMail, gated = gated, askPlaces = notForMe.isNotEmpty())
         if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
         // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
         val overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
@@ -270,10 +272,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         var explainGuide: String? = null
+        val notForMeTail = if (sensed.places) app.caboose.notforme.NotForMe.tail(notForMe).let { if (it.isEmpty()) "" else "\n\n$it" } else ""
         suspend fun base(): List<JsonElement> = front(photos).request(lastUser) {
             val hinted = explainGuide ?: ExplainTail.consume(ctx, conversationId).also { explainGuide = it }
             val hint = if (skillRepo == null) "" else SkillText.hintLine(SkillText.hint(skillRepo.pool(), userTexts.lastOrNull().orEmpty(), skillSes.loaded.keys, skillBudget))
-            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + found.tail + wordsMore()).also(log::tail)
+            (engine.tail(conversationId, userTexts.lastOrNull().orEmpty(), sys, hint, spoken, guide = hinted) + Modes.hint(Modes.of(history.lastOrNull { it.role == "user" }?.mediaPath)) + made.tail(conversationId, log, kit, plain, history) + folders.of(log.rows.map { it.tail }) + SelfHelpTail.consume(ctx, conversationId) + app.caboose.shop.GiftTail.consume(ctx, conversationId) + notForMeTail + found.tail + wordsMore()).also(log::tail)
         }
         val msgs = base().toMutableList()
         var baseSize = msgs.size

@@ -70,6 +70,8 @@ data class BackupDoc(
     /** Quiet suggestions switch and offer ledger, so a restored phone does not re-offer kinds. */
     val suggestionsOn: Boolean? = null,
     val suggestionLedger: app.caboose.suggestions.SuggestionLedger? = null,
+    /** Places said not for the person, under the same rule as [bills]. */
+    val notSuggested: List<app.caboose.notforme.NotSuggested>? = null,
 )
 
 /** The chats to restore. A question keeps its folder only when the file holds that folder; otherwise it is a chat of Chats. */

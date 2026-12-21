@@ -79,6 +79,10 @@ internal const val CHIP_PAD = ' '
 internal val LocalWebSearch = staticCompositionLocalOf<((String) -> Unit)?> { null }
 internal val LocalChips = staticCompositionLocalOf<ChipState?> { null }
 
+/** The answer the chips stand in: its words and the pages found for it, for the Not for me row, and the places not for the person. */
+internal class AnswerPlaces(val answer: String, val sources: List<app.caboose.notforme.NotForMeChip.Source>, val notForMe: List<app.caboose.notforme.NotForMe.Place>)
+internal val LocalAnswerPlaces = staticCompositionLocalOf<AnswerPlaces?> { null }
+
 /** The chips of one answer: which was copied a moment ago, and which is held with its sheet open. A [key] is null for a screen reader's action. */
 @Stable
 internal class ChipState(private val ctx: Context, private val view: View, private val haptic: HapticFeedback, private val scope: CoroutineScope) {
@@ -201,6 +205,9 @@ internal fun ChipSheet(held: ChipState.Held, state: ChipState, onClose: () -> Un
     val words = remember(text) { TextFieldState(text) }
     val focus = remember { FocusRequester() }
     val rows = Chips.rows(found?.kind, found?.intent != null, search != null, ask != null)
+    val places = LocalAnswerPlaces.current
+    var source by remember(text) { mutableStateOf<app.caboose.notforme.NotForMeChip.Source?>(null) }
+    LaunchedEffect(text, places) { source = places?.let { p -> runCatching { app.caboose.notforme.NotForMeChip.find(ctx, text, p.answer, p.sources) }.getOrNull() } }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.surface, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             BasicTextField(words, readOnly = true, textStyle = T.mono.copy(fontSize = 20.sp, lineHeight = 28.sp, color = C.text), cursorBrush = SolidColor(C.accent),
@@ -216,6 +223,23 @@ internal fun ChipSheet(held: ChipState.Held, state: ChipState, onClose: () -> Un
                         Chips.Row.Search -> { onClose(); search?.invoke(text) }
                         Chips.Row.Ask -> { onClose(); ask?.ask?.invoke(text) }
                         Chips.Row.Select -> { words.edit { selectAll() }; focus.requestFocus() }
+                    }
+                }
+            }
+            source?.let { src ->
+                val place = src.place(text, found?.kind == Chips.Kind.Address, found?.kind == Chips.Kind.Phone)
+                Rule()
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) {
+                    onClose()
+                    app.caboose.agent.ContextEngine.scope.launch {
+                        val undo = app.caboose.notforme.NotSuggestedStore.add(ctx, place)
+                        app.caboose.notforme.NotSuggestedStore.notes.emit(app.caboose.notforme.NotForMe.note(place.name) to undo)
+                    }
+                }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Image(rememberVectorPainter(Ic.Close), null, colorFilter = ColorFilter.tint(C.text), modifier = Modifier.size(iconSize(20)))
+                    Column(Modifier.weight(1f)) {
+                        Text(app.caboose.notforme.NotForMe.NOT_FOR_ME, style = T.body, color = C.text)
+                        Text(app.caboose.notforme.NotForMe.sheetLine(place.name), style = T.small, color = C.text2)
                     }
                 }
             }

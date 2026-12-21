@@ -43,6 +43,8 @@ object DoctorFind {
         val read: String = "",
         @SerialName("register_url") val registerUrl: String = "",
         val pages: List<DoctorPageInfo> = emptyList(),
+        /** The kind key of the search that found it: gp, dentist and the others of Find a doctor. */
+        val searched: String = "",
     )
 
     data class Flag(val title: String = "", val detail: String = "")
@@ -371,6 +373,78 @@ object DoctorFind {
         list.withIndex().sortedWith(compareBy({ isExcluded(it.value) }, { it.value.soonestDays ?: Int.MAX_VALUE }, { it.index })).map { it.value }
 
     fun expired(at: Long, now: Long, kept: Boolean): Boolean = !kept && now - at > 30L * 86_400_000L
+
+    /** The found list as shown: own doctors and places not for the person left out, sorted, then folded. [hidden] are the places the list hid. */
+    data class Shown<T>(val rows: List<T>, val fold: app.caboose.notforme.NotForMe.Fold, val hidden: List<app.caboose.notforme.NotForMe.Place>)
+
+    fun <T> arrange(
+        items: List<T>, info: (T) -> CandidateInfo, notForMe: List<app.caboose.notforme.NotForMe.Place>, own: List<app.caboose.notforme.NotForMe.Place>,
+        origin: Spot?, soonest: Boolean, radiusKm: Double = app.caboose.notforme.NotForMe.RADIUS_KM,
+    ): Shown<T> {
+        val hidden = ArrayList<app.caboose.notforme.NotForMe.Place>()
+        val left = items.filter { t ->
+            val p = place(info(t))
+            if (app.caboose.notforme.NotForMe.find(p, own) != null) return@filter false
+            val n = app.caboose.notforme.NotForMe.find(p, notForMe)
+            if (n != null) { if (n !in hidden) hidden += n; false } else true
+        }
+        val infos = left.map(info)
+        val order = if (soonest) sortSoonest(infos) else sortNearest(infos, origin)
+        val used = BooleanArray(left.size)
+        val rows = order.map { o -> val i = infos.indices.first { !used[it] && infos[it] === o }; used[i] = true; left[i] }
+        return Shown(rows, app.caboose.notforme.NotForMe.fold(rows.map { km(info(it), origin) }, radiusKm), hidden)
+    }
+
+    /** The doctor by identity, for Not for me and for matching Your doctors. */
+    fun place(info: CandidateInfo): app.caboose.notforme.NotForMe.Place {
+        val site = pagesFor(info, "official").firstOrNull()?.let { hostOf(it) }.orEmpty()
+        return app.caboose.notforme.NotForMe.Place(info.name.trim().ifBlank { info.practice.trim() }, info.address.trim(), site, phone(info))
+    }
+
+    /** The official page of the doctor, for Your doctors. */
+    fun site(info: CandidateInfo): String = pagesFor(info, "official").firstOrNull()?.url.orEmpty()
+
+    /** Kilometres from where the search was made, null when not known. */
+    fun km(info: CandidateInfo, origin: Spot? = null): Double? = distanceTo(info, origin)?.let { it / 1000.0 }
+
+    /** A folded row: the name, one line of distance and known facts, and the first red flag. */
+    data class Folded(val name: String, val line: String, val flag: String)
+
+    fun folded(info: CandidateInfo, origin: Spot? = null): Folded {
+        val m = distanceTo(info, origin)
+        val facts = ArrayList<String>()
+        when (fact(info, "new_patients", "official", "register", "booking")?.first?.trim()?.lowercase()) {
+            "yes" -> facts += HealthWords.TAKES_NEW
+            "no" -> facts += HealthWords.NO_NEW
+        }
+        openNow(info).takeIf { it.isNotBlank() }?.let { facts += cap(it) }
+        info.soonestDays?.let { facts += HealthWords.soonestIn(it) }
+        val flag = flags(info).firstOrNull()?.title.orEmpty()
+        val name = info.name.trim().ifBlank { info.practice.trim() }
+        return Folded(name, app.caboose.notforme.NotForMe.foldedLine(m?.let { app.caboose.notforme.NotForMe.km(it) }.orEmpty(), facts, flag), flag)
+    }
+
+    /** The words of the fields an opened doctor has no fact for, in the card's order. */
+    fun missing(info: CandidateInfo, rows: CardRows): List<String> = buildList {
+        if (rows.newPatients == HealthWords.NEW_PATIENTS_UNKNOWN) add("new patients")
+        if (rows.insurance == HealthWords.NOT_STATED) add("insurance")
+        if (rows.languages == HealthWords.NOT_STATED) add("languages")
+        if (rows.booking == HealthWords.NOT_STATED) add("how to book")
+        if (rows.hours == HealthWords.HOURS_NOT_FOUND && openNow(info).isBlank()) add("hours")
+    }
+
+    /** The quiet line under an opened doctor's facts. */
+    fun notFound(info: CandidateInfo, rows: CardRows): String = app.caboose.notforme.NotForMe.notFoundLine(
+        missing(info, rows), info.pages.count { it.ok }, rows.flags.isNotEmpty() || rows.rowFlags.isNotEmpty(),
+        runCatching { java.time.LocalDate.parse(info.read) }.getOrNull(),
+    )
+
+    /** The opened doctor's kind line: "Family doctor, in the 116117 register". */
+    fun kindLine(info: CandidateInfo, rows: CardRows): String {
+        val kind = info.kind.trim().ifBlank { HealthWords.kindLabel(info.searched) }
+        val reg = if (rows.register.isNotBlank()) "in the 116117 register" else ""
+        return listOf(cap(kind), reg).filter { it.isNotEmpty() }.joinToString(", ")
+    }
 
     fun phone(info: CandidateInfo): String = fact(info, "phone", "official", "register", "booking")?.first.orEmpty().trim()
 

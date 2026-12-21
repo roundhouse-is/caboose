@@ -435,9 +435,10 @@ internal fun PracticePart(
         val page = HealthOrders.parsePractice(state.health.firstOrNull { it.id == practice.id } ?: practice).page
         if (page.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(page))) }
     }
+    // Your doctors shows the practice itself; this part is only for what its page says.
+    if (info.checked == 0L && info.fault.isBlank() && current.isEmpty() && past.isEmpty()) return
     Part(HealthWords.PRACTICE_PART) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(practice.value, style = T.bold, color = C.text)
             if (info.fault == HealthPage.ROBOTS) {
                 Text(HealthWords.ROBOTS_REFUSED, style = T.body, color = C.amberText)
                 OutlineButton(HealthWords.CHANGE_THE_PAGE, Modifier.heightIn(min = 48.dp), onClick = onChangePage)
@@ -506,6 +507,7 @@ internal fun PracticeSheet(
     var info by remember(current?.id) { mutableStateOf(initial) }
     var name by rememberSaveable(current?.id) { mutableStateOf(current?.value.orEmpty()) }
     var phone by rememberSaveable(current?.id) { mutableStateOf(initial.phone) }
+    var address by rememberSaveable(current?.id) { mutableStateOf(initial.address) }
     var pageText by rememberSaveable(current?.id) { mutableStateOf(initial.page) }
     var hits by remember(current?.id, seededHits) { mutableStateOf(seededHits) }
     var preview by remember(current?.id) { mutableStateOf<HealthPage.Preview?>(null) }
@@ -663,12 +665,13 @@ internal fun PracticeSheet(
                 }
                 Stencil(HealthWords.PRACTICE_PHONE); Field(phone, "0221 5550100", label = HealthWords.PRACTICE_PHONE) { phone = it.replace("\n", " ") }
                 if (info.phoneFromPage) Text(HealthWords.FROM_ITS_WEB_PAGE, style = T.small, color = C.text2)
+                Stencil(HealthWords.ADDRESS); Field(address, HealthWords.ADDRESS_HINT, label = HealthWords.ADDRESS) { address = it.replace("\n", ", ") }
             }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ButtonPair {
                     OutlineButton(HealthWords.CANCEL, Modifier.heightIn(min = 52.dp), onClick = onClose)
                     PrimaryButton(HealthWords.SAVE, Modifier.heightIn(min = 52.dp), enabled = name.isNotBlank() && (canSearch || phone.isNotBlank() || pageText.isNotBlank())) {
-                        var next = info.copy(phone = phone.trim())
+                        var next = info.copy(phone = phone.trim(), address = address.trim())
                         if (!canSearch) {
                             val p = pageText.trim().let { if (it.isEmpty()) "" else if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
                             next = next.copy(page = p, site = if (p == info.page) info.site else "", title = if (p == info.page) info.title else "")

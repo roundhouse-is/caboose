@@ -43,7 +43,7 @@ object HealthBuild {
 
     fun read(ctx: Context, intent: Intent, chat: ChatVm): Boolean {
         val mode = intent.getStringExtra("seed_health")?.trim()?.lowercase() ?: return false
-        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings", "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing")) return false
+        if (mode !in setOf("start", "card", "mail-step", "someone", "someone-order", "someone-start", "bring", "bring-first", "bring-busy", "missing", "page", "page-diagnoses", "check", "order", "order-form", "order-mail", "redeem", "covered", "turn", "explain", "locked", "locked-page", "lock-settings", "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing", "doctors", "doctors-add")) return false
         val theme = intent.getStringExtra("seed_health_theme")?.trim()?.lowercase()
         val region = intent.getStringExtra("seed_health_region")?.trim()?.uppercase()?.takeIf { it in setOf("DE", "GB") } ?: "DE"
         Locale.setDefault(Locale.Builder().setLanguage("en").setRegion(region).build())
@@ -152,6 +152,37 @@ object HealthBuild {
             }
 
             when (mode) {
+                "doctors", "doctors-add" -> {
+                    // Altbruck, Oberwiesen and everyone here are invented, as on the design page.
+                    AppDb.get(ctx).notSuggested().clear()
+                    fdao.allOnce().filter { it.name == HealthWords.TITLE || it.name == "Your health" }.forEach { fdao.drop(it.id) }
+                    val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))
+                    fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "person", label = "practice", value = "Hausarztpraxis Lind", words = "Dr Mara Lind, family doctor", quote = "",
+                        source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now,
+                        plan = HealthOrders.encodePractice(PracticeInfo(phone = "0555 2201 11", address = "Rosengasse 2, Altbruck", site = "https://praxis-lind.example/")))))
+                    fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "person", label = "doctor", value = "Dr Jonas Feld", words = "Zahnarztpraxis Feld", quote = "Added by you",
+                        source = FolderEntry.ADDED, sourceId = 0, at = now, confirmed = true, fix = FolderEntry.MINE, fixedAt = now,
+                        plan = HealthPeople.encode(HealthPeople.PersonInfo(role = "dentist", phone = "0555 2290 75", address = "Bahnhofstrasse 30, Altbruck")))))
+                    val oLat = 50.10; val oLon = 8.60
+                    fun page(host: String, facts: Map<String, String>, lists: Map<String, List<String>> = emptyMap(), reviews: DoctorFind.ReviewInfo? = null, themes: List<DoctorFind.ThemeInfo> = emptyList()) = docPage(host = host, facts = facts, lists = lists, reviews = reviews, themes = themes)
+                    val varga = DoctorFind.CandidateInfo(name = "Dr Ines Varga", kind = "Family doctor", address = "Lindenweg 4, Altbruck", lat = 50.1054, lon = 8.60, originLat = oLat, originLon = oLon,
+                        insurance = "public", read = today.toString(), registerUrl = "https://116117.example/varga", searched = "gp",
+                        pages = listOf(page("praxis-varga.example", mapOf("name" to "Dr Ines Varga", "address" to "Lindenweg 4, Altbruck", "new_patients" to "yes", "open_now" to "Open until 18:00", "hours" to "Open now until 18:00", "phone" to "0555 2201 40"),
+                            lists = mapOf("insurance" to listOf("public", "private"), "booking" to listOf("online", "phone")),
+                            reviews = DoctorFind.ReviewInfo("example-reviews.de", "4.5", "5", 41, 19), themes = listOf(DoctorFind.ThemeInfo("waiting", 6, "Man wartet."))),
+                            page("a.example", emptyMap()), page("b.example", emptyMap()), page("c.example", emptyMap()), page("d.example", emptyMap()), page("e.example", emptyMap()), page("f.example", emptyMap()), page("g.example", emptyMap()), page("h.example", emptyMap())))
+                    val markt = DoctorFind.CandidateInfo(name = "Marktplatz Practice", kind = "Family doctor", address = "Marktplatz 2, Altbruck", lat = 50.1099, lon = 8.60, originLat = oLat, originLon = oLon,
+                        insurance = "public", read = today.toString(), searched = "gp",
+                        pages = listOf(page("marktplatz-praxis.example", mapOf("name" to "Marktplatz Practice", "address" to "Marktplatz 2, Altbruck", "open_now" to "Open Saturday 09:00 to 12:00", "phone" to "0555 2201 77"))))
+                    val brenner = DoctorFind.CandidateInfo(name = "Dr Otto Brenner", kind = "Family doctor", address = "Kirchgasse 17, Oberwiesen", lat = 50.1612, lon = 8.60, originLat = oLat, originLon = oLon,
+                        insurance = "public", read = today.toString(), searched = "gp",
+                        pages = listOf(page("praxis-brenner.example", mapOf("name" to "Dr Otto Brenner", "address" to "Kirchgasse 17, Oberwiesen", "new_patients" to "no", "phone" to "0555 2290 11"))))
+                    val far = DoctorFind.CandidateInfo(name = "Praxis am Weiher", kind = "Family doctor", address = "Weiherweg 9, Seefeld-Nord", insurance = "public", read = today.toString(), searched = "gp",
+                        pages = listOf(page("praxis-weiher.example", mapOf("name" to "Praxis am Weiher", "address" to "Weiherweg 9, Seefeld-Nord"))))
+                    seedCard(fid, varga); seedCard(fid, markt); seedCard(fid, brenner); seedCard(fid, far)
+                    DoctorDesk.states.value = mapOf(fid to DoctorDesk.Status(running = false, done = 4, total = 4, spec = DoctorDesk.Spec(kind = "gp", town = "Altbruck", region = "DE", insurance = "public", depth = 6)))
+                    out = Opened(folderId = fid, at = if (mode == "doctors-add") "add-doctor" else "")
+                }
                 "people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper" -> {
                     fdao.allOnce().filter { it.name == HealthWords.TITLE || it.name == "Your health" }.forEach { fdao.drop(it.id) }
                     val fid = fdao.insert(Folder(name = HealthWords.TITLE, state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, kind = Folder.HEALTH))

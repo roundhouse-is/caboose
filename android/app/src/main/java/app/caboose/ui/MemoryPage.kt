@@ -33,6 +33,7 @@ fun MemoryPage(onBack: () -> Unit, onBackup: () -> Unit) {
     val mems by dao.memories().collectAsStateWithLifecycle(emptyList())
     val paid by remember { AppDb.get(ctx).bills().all() }.collectAsStateWithLifecycle(emptyList())
     val payees = remember(paid) { app.caboose.bills.BillMemory.payees(paid) }
+    val notSuggested by remember { app.caboose.notforme.NotSuggestedStore.places(ctx) }.collectAsStateWithLifecycle(emptyList())
     val s by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     var draft by remember { mutableStateOf("") }
@@ -71,6 +72,27 @@ fun MemoryPage(onBack: () -> Unit, onBackup: () -> Unit) {
                     Section("Kept payees \u00b7 ${payees.size}", modifier = Modifier.padding(top = 12.dp))
                     Text("Payees and accounts you chose to keep from bills. They warn you when an account changes. They stay on this phone and in a locked backup, and no server gets them.", style = T.small, color = C.text2)
                     payees.forEach { p -> key(p.name, p.account) { PayeeRow(p) { scope.launch { AppDb.get(ctx).bills().forget(p.name, p.account) } } } }
+                }
+                if (notSuggested.isNotEmpty()) {
+                    Section(app.caboose.notforme.NotForMe.partTitle(notSuggested.size), modifier = Modifier.padding(top = 12.dp))
+                    Text(app.caboose.notforme.NotForMe.PART_LINE, style = T.small, color = C.text2)
+                    Panel {
+                        notSuggested.forEachIndexed { i, p ->
+                            if (i > 0) Rule()
+                            key(p.id) {
+                                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(p.name, style = T.bold, color = C.text)
+                                    if (p.address.isNotBlank()) Text(p.address, style = T.small, color = C.text2)
+                                    if (p.reason.isNotBlank()) Text(p.reason, style = T.small, color = C.text2)
+                                    Box(Modifier.offset(x = (-2).dp)) {
+                                        TextAction(app.caboose.notforme.NotForMe.SUGGEST_AGAIN, C.text, "${app.caboose.notforme.NotForMe.SUGGEST_AGAIN}: ${p.name}") {
+                                            scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.remove(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.againNote(p.name))) undo() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 Panel(Modifier.padding(top = 6.dp).clickable(onClick = onBackup)) {
                     Column(Modifier.padding(14.dp)) {

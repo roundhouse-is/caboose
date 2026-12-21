@@ -103,6 +103,7 @@ object Backup {
                 shop = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).shop().copy(keptIds(AppDb.get(ctx).folders().copy())),
                 suggestionsOn = s.suggestionsOn,
                 suggestionLedger = s.suggestionLedger,
+                notSuggested = if (pass.isNullOrEmpty()) null else AppDb.get(ctx).notSuggested().once(),
             )
             // The papers that the person put into folders exist nowhere else.
             val papers = doc.folders?.takeIf { s.backupMedia }?.let { app.caboose.folders.FolderFiles.saved(ctx, it.files) }.orEmpty().map { (n, f) -> BackupCodec.Media(n, f.length()) { f.inputStream() } }
@@ -151,6 +152,7 @@ object Backup {
         d.bills?.let { l -> AppDb.get(ctx).bills().let { b -> b.clear(); l.forEach { b.insert(it) } } }
         d.folders?.let { app.caboose.folders.FolderDesk.replace(ctx, it) }
         d.shop?.let { app.caboose.shop.ShopDesk.replace(ctx, it) }
+        d.notSuggested?.let { AppDb.get(ctx).notSuggested().replace(it) }
         if (d.skillsIncluded) app.caboose.skills.SkillRuntime.repo(ctx).replaceAll(d.skills, d.skillVersions, d.skillFiles)
         onStage(RestoreStage.Automations)
         dao.clearAutomations(); dao.clearServers()

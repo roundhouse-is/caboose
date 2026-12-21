@@ -293,6 +293,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var diagnosisSheet by remember { mutableStateOf<List<FolderEntry>?>(null) }
     var addingPerson by rememberSaveable { mutableStateOf(false) }
     var rolePerson by remember { mutableStateOf<FolderEntry?>(null) }
+    var addingDoctor by rememberSaveable { mutableStateOf(false) }
+    var doctorEntry by remember { mutableStateOf<FolderEntry?>(null) }
+    var insteadOf by remember { mutableStateOf<Pair<FolderEntry, FolderEntry>?>(null) }
+    val notForMe by remember(ctx) { app.caboose.notforme.NotSuggestedStore.places(ctx) }.collectAsStateWithLifecycle(emptyList())
     var findDoctorSheet by rememberSaveable { mutableStateOf(false) }
     var bookingEntry by remember { mutableStateOf<FolderEntry?>(null) }
     var bookingStep by rememberSaveable { mutableStateOf("ways") }
@@ -313,6 +317,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 er.firstOrNull { it.id == target }?.let { ordering = it; atDone = at }
             }
             at == "add-person" -> { addingPerson = true; atDone = at }
+            at == "add-doctor" -> { addingDoctor = true; atDone = at }
             at == "find" -> { findInitialKind = ""; findDoctorSheet = true; atDone = at }
             at.startsWith("find:") -> { findInitialKind = at.removePrefix("find:"); findDoctorSheet = true; atDone = at }
             at.startsWith("book") -> {
@@ -534,6 +539,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             // What was asked here comes after what is the person's to do.
             workPart()
             if (isHealth) {
+                YourDoctorsPart(state, onPractice = { practiceSheet = true }, onDoctor = { doctorEntry = it }, onAdd = { addingDoctor = true })
                 CheckThesePart(state, region, onKeep = { e -> FolderDesk.word(ctx, id) { it.keepEntry(id, e.id) } },
                     onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
                     onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
@@ -559,8 +565,24 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     onAddPerson = { addingPerson = true },
                     onRole = { rolePerson = it },
                     onFind = { kind -> findInitialKind = kind; findDoctorSheet = true },
-                    onKeep = { e -> FolderDesk.word(ctx, id) { it.keepCandidate(id, e.id) } },
+                    notForMe = notForMe,
+                    onMyDoctor = { e ->
+                        val info = DoctorFind.decodeCandidate(e.plan)
+                        val kind = info.searched.ifBlank { HealthWords.kindKey(info.kind) }.ifBlank { "doctor" }
+                        scope.launch {
+                            val existing = FolderDesk.work(ctx).ownOfKind(id, kind)
+                            if (existing != null) insteadOf = e to existing
+                            else away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, e.id, false); { if (was != null) it.undoWas(id, was) } }
+                        }
+                    },
                     onBook = { e -> bookingEntry = e },
+                    onNotForMe = { info ->
+                        val p = DoctorFind.place(info)
+                        scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.add(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.note(p.name))) undo() }
+                    },
+                    onSuggestAgain = { p ->
+                        scope.launch { val undo = app.caboose.notforme.NotSuggestedStore.remove(ctx, p); if (snack.offerUndo(ctx, app.caboose.notforme.NotForMe.againNote(p.name))) undo() }
+                    },
                     onSearchFurther = { any ->
                         val st = findStatus?.spec
                         if (st != null) DoctorDesk.find(ctx, id, st.copy(insurance = if (any) "" else st.insurance, depth = (st.depth * 2).coerceAtMost(20)), null)
@@ -772,6 +794,22 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         AddPersonSheet(onClose = { addingPerson = false }) { name, what, phone ->
             addingPerson = false
             FolderDesk.word(ctx, id) { it.addPerson(id, name, what, phone) }
+        }
+    }
+    if (!healthLocked && (addingDoctor || doctorEntry != null)) {
+        val current = doctorEntry
+        DoctorSheet(current, onClose = { addingDoctor = false; doctorEntry = null },
+            onTakeOut = current?.let { e -> { doctorEntry = null; away(HealthWords.TAKE_OUT_DOCTOR) { w -> val old = w.takeOut(id, e.id); { it.undo(id, entries = old) } } } },
+            paste = { t -> FolderDesk.work(ctx).pasteDoctor(t) },
+        ) { d ->
+            addingDoctor = false; doctorEntry = null
+            away(if (current == null) HealthWords.ADDED_TO_HEALTH else HealthWords.MED_SAVED) { w -> val was = w.saveDoctor(id, current?.id, d.kind, d.name, d.words, d.address, d.phone, d.site); { it.undoWas(id, was) } }
+        }
+    }
+    if (!healthLocked) insteadOf?.let { (cand, existing) ->
+        PickSheet(HealthWords.insteadOf(existing.value), { insteadOf = null }, caps = false) {
+            SheetRow(HealthWords.KEEP_BOTH, "") { insteadOf = null; away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, cand.id, false); { if (was != null) it.undoWas(id, was) } } }
+            SheetRow(HealthWords.REPLACE, "") { insteadOf = null; away(HealthWords.ADDED_TO_HEALTH) { w -> val was = w.myDoctor(id, cand.id, true); { if (was != null) it.undoWas(id, was) } } }
         }
     }
     if (!healthLocked) rolePerson?.let { person ->

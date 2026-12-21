@@ -1,0 +1,105 @@
+{
+  "about": "Not for me: identity, search filter, tail line, fold, folded and Not found lines. Both phones run these. Every place is invented.",
+  "flat": [
+    { "in": "Dr. Otto BRENNER", "want": "dr otto brenner" },
+    { "in": "Kirchgasse 17, Oberwiesen", "want": "kirchgasse 17 oberwiesen" },
+    { "in": "Bahnhofstraße 30", "want": "bahnhofstrasse 30" },
+    { "in": "Bahnhofstr. 30", "want": "bahnhofstrasse 30" },
+    { "in": "Lindenweg 4 · Altbruck", "want": "lindenweg 4 altbruck" },
+    { "in": "Praxis Müller-Žák", "want": "praxis mueller zak" }
+  ],
+  "name": [
+    { "in": "Dr Otto Brenner", "want": "otto brenner" },
+    { "in": "Dr. med. Otto Brenner", "want": "otto brenner" },
+    { "in": "Prof. Dr. Ines Varga", "want": "ines varga" },
+    { "in": "Marktplatz Practice", "want": "marktplatz practice" }
+  ],
+  "host": [
+    { "in": "https://www.praxis-brenner.example/kontakt", "want": "praxis-brenner.example" },
+    { "in": "praxis-brenner.example", "want": "praxis-brenner.example" },
+    { "in": "HTTP://Praxis-Brenner.Example:8080?x=1", "want": "praxis-brenner.example" },
+    { "in": "", "want": "" }
+  ],
+  "phone": [
+    { "in": "0555 2290 75", "want": "555229075" },
+    { "in": "+49 555 229075", "want": "555229075" },
+    { "in": "12 34", "want": "" }
+  ],
+  "same": [
+    { "a": { "name": "Dr Otto Brenner", "address": "Kirchgasse 17, Oberwiesen" }, "b": { "name": "dr. otto brenner", "address": "Kirchgasse 17" }, "want": true, "why": "name and street, case, title and punctuation" },
+    { "a": { "name": "Dr Otto Brenner", "address": "Kirchgasse 17" }, "b": { "name": "Dr Otto Brenner", "address": "Kirchgasse 19" }, "want": false, "why": "another street number" },
+    { "a": { "name": "Dr Otto Brenner" }, "b": { "name": "Dr Otto Brenner" }, "want": false, "why": "a name alone is not enough" },
+    { "a": { "name": "Dr Otto Brenner", "phone": "0555 2290 75" }, "b": { "name": "Otto Brenner", "phone": "+49 555 229075" }, "want": true, "why": "name and number" },
+    { "a": { "name": "Praxis am Markt", "host": "https://www.praxis-markt.example/" }, "b": { "name": "Zahnarzt Kessler", "host": "praxis-markt.example" }, "want": true, "why": "the same site" },
+    { "a": { "name": "Ines Varga", "address": "Lindenweg 4" }, "b": { "name": "Otto Brenner", "address": "Lindenweg 4" }, "want": false, "why": "another person at the same address" },
+    { "a": { "name": "Brenner", "address": "Kirchgasse 17" }, "b": { "name": "Dr Otto Brenner", "address": "Kirchgasse 17" }, "want": false, "why": "one word is too little to match inside a longer name" },
+    { "a": { "name": "Otto Brenner", "address": "Kirchstr. 17" }, "b": { "name": "Dr Otto Brenner", "address": "Kirchstraße 17, Oberwiesen" }, "want": true, "why": "street spelled two ways" }
+  ],
+  "list": [
+    { "name": "Dr Otto Brenner", "address": "Kirchgasse 17, Oberwiesen", "host": "praxis-brenner.example", "phone": "0555 2290 75", "reason": "Too far", "at": 300 },
+    { "name": "Marktplatz Practice", "address": "Marktplatz 2, Altbruck", "at": 200 },
+    { "name": "Cafe Lumen", "host": "cafe-lumen.example", "at": 100 }
+  ],
+  "hits": [
+    { "title": "Praxis Dr. Brenner, Oberwiesen", "url": "https://praxis-brenner.example/", "snippet": "Hausarzt", "out": true, "why": "the host" },
+    { "title": "Dr Otto Brenner - Hausarzt", "url": "https://arztsuche.example/brenner", "snippet": "Kirchgasse 17, 55555 Oberwiesen", "out": true, "why": "name and street on another site" },
+    { "title": "Dr Otto Brenner - Hausarzt", "url": "https://arztsuche.example/brenner", "snippet": "Tel. 0555 / 2290 75", "out": true, "why": "name and number" },
+    { "title": "Dr Otto Brenner retires", "url": "https://news.example/a", "snippet": "A long career in Oberwiesen", "out": false, "why": "a name alone stays" },
+    { "title": "Hausarztpraxis Lind", "url": "https://praxis-lind.example/", "snippet": "Rosengasse 2, Altbruck", "out": false, "why": "another place" },
+    { "title": "Marktplatz Practice, Altbruck", "url": "https://www.example-reviews.de/marktplatz", "snippet": "Marktplatz 2 · open Saturday", "out": true, "why": "name and street" },
+    { "title": "Cafe Lumen menu", "url": "https://www.cafe-lumen.example/menu", "snippet": "", "out": true, "why": "host with www" }
+  ],
+  "chip_is": [
+    { "chip": "Kirchgasse 17, Oberwiesen", "want": true },
+    { "chip": "0555 2290 75", "want": true },
+    { "chip": "praxis-brenner.example", "want": true },
+    { "chip": "Rosengasse 2, Altbruck", "want": false },
+    { "chip": "IC 2417", "want": false }
+  ],
+  "sources": [
+    { "title": "Praxis Dr. Brenner | Hausarzt in Oberwiesen", "url": "https://praxis-brenner.example/" },
+    { "title": "Hausarztpraxis Lind - Rosengasse 2, Altbruck", "url": "https://praxis-lind.example/kontakt" }
+  ],
+  "chip_source": [
+    { "chip": "praxis-lind.example", "want": 1 },
+    { "chip": "Rosengasse 2, Altbruck", "want": 1 },
+    { "chip": "Kirchgasse 17", "want": null },
+    { "chip": "Lind", "want": null }
+  ],
+  "title_name": [
+    { "title": "Praxis Dr. Brenner | Hausarzt in Oberwiesen", "want": "Praxis Dr. Brenner" },
+    { "title": "Hausarztpraxis Lind - Rosengasse 2, Altbruck", "want": "Hausarztpraxis Lind" },
+    { "title": "Cafe Lumen", "want": "Cafe Lumen" }
+  ],
+  "left_out": ["Dr Otto Brenner", "Marktplatz Practice", "Cafe Lumen"],
+  "left_out_line": [ { "n": 0, "want": "" }, { "n": 3, "want": "3 left out" } ],
+  "tail": "Not suggested, the person said not for them: Dr Otto Brenner (Kirchgasse 17, Oberwiesen); Marktplatz Practice (Marktplatz 2, Altbruck); Cafe Lumen.",
+  "tail_empty": "",
+  "tail_max": 20,
+  "note": { "name": "Dr Otto Brenner", "want": "Dr Otto Brenner is not suggested again.", "sheet": "Dr Otto Brenner is not suggested again" },
+  "receipt": [
+    { "again": false, "want": "Not suggested again\nDr Otto Brenner, Kirchgasse 17, Oberwiesen\nToo far" },
+    { "again": true, "want": "Suggested again\nDr Otto Brenner, Kirchgasse 17, Oberwiesen" }
+  ],
+  "fold": [
+    { "km": [0.6, 1.1, 6.8, null], "radius": 20, "shown": [0, 1, 2], "rest": [3], "line": "1 more, distance not known" },
+    { "km": [0.6, 24.0, null, 31.5], "radius": 20, "shown": [0], "rest": [1, 3, 2], "line": "3 more, farther than 20 km or distance not known" },
+    { "km": [25.0, 22.0], "radius": 20, "shown": [], "rest": [1, 0], "line": "2 more, farther than 20 km" },
+    { "km": [24.0, 5.0], "radius": 30, "shown": [0, 1], "rest": [], "line": "" },
+    { "km": [], "radius": 20, "shown": [], "rest": [], "line": "" }
+  ],
+  "radius": [ { "search": null, "want": 20 }, { "search": 10, "want": 20 }, { "search": 30, "want": 30 } ],
+  "km": [ { "m": 600, "want": "0.6 km" }, { "m": 6830, "want": "6.8 km" } ],
+  "not_found": [
+    { "missing": ["languages", "hours"], "pages": 9, "flagged": false, "read": "2026-12-21", "want": "Not found: languages, hours. Nothing found against it in 9 pages. Read 21 Dec." },
+    { "missing": [], "pages": 1, "flagged": false, "read": null, "want": "Nothing found against it in 1 page." },
+    { "missing": ["insurance"], "pages": 4, "flagged": true, "read": "2026-12-20", "want": "Not found: insurance. Read 20 Dec." }
+  ],
+  "folded": [
+    { "distance": "0.6 km", "facts": ["Takes new patients", "Open until 18:00", "Soonest in 3 days"], "flag": "", "want": "0.6 km · Takes new patients · Open until 18:00" },
+    { "distance": "6.8 km", "facts": ["No new patients"], "flag": "No new patients", "want": "6.8 km" },
+    { "distance": "", "facts": ["", "Open Saturday 09:00 to 12:00"], "flag": "", "want": "Open Saturday 09:00 to 12:00" }
+  ],
+  "hidden_line": { "n": 1, "want": "1 not for you" },
+  "part_title": { "n": 3, "want": "Not suggested · 3" }
+}

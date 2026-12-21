@@ -192,12 +192,14 @@ object HealthWords {
         WHAT_KIND, WHERE, NEAR_HERE, NEAR_HOME, TOWN_HINT, TOWN_EXAMPLE, INSURANCE, INS_PUBLIC, INS_PRIVATE, INS_SELF, INS_NHS, LANGUAGES, LANGUAGES_HINT, HOW_MANY, QUICK, NORMAL, DEEP,
         SEARCH_FURTHER, ANY_INSURANCE, FINDING_DOCTORS, STOP_SEARCH, IN_REGISTER, DISTANCE_UNKNOWN, NEW_PATIENTS_UNKNOWN, TAKES_NEW, NO_NEW, NOT_STATED, HOURS_NOT_FOUND,
         DISTANCE, NEW_PATIENTS, OPEN_HOURS, HOW_TO_BOOK, REVIEWS, RED_FLAGS,
-        NO_REVIEWS, BOOK_ONLINE, BOOK_FORM, BOOK_MAIL, PEOPLE_REPORT, DIRECTIONS, KEEP_DOCTOR, KEPT_DOCTOR, SORT_NEAREST, SORT_SOONEST,
+        NO_REVIEWS, BOOK_ONLINE, BOOK_FORM, BOOK_MAIL, PEOPLE_REPORT, DIRECTIONS, SORT_NEAREST, SORT_SOONEST,
+        YOUR_DOCTORS, YOUR_PRACTICE, ADD_DOCTOR, EDIT_DOCTOR, PASTE_DETAILS, PASTE_DETAILS_LINE, WHAT_THEY_ARE, WHAT_THEY_ARE_HINT, DOCTOR_NAME, ADDRESS, ADDRESS_HINT, PHONE_NUMBER, WEB_PAGE, WEB_PAGE_HINT,
+        MY_DOCTOR, ADDED_TO_HEALTH, KEEP_BOTH, REPLACE, NOTHING_TO_PASTE, PASTE_FAILED, OPEN_NOW, TAKE_OUT_DOCTOR,
         KIND_GP, KIND_DERM, KIND_EYE, KIND_DENTIST, KIND_GYN, KIND_PSY, KIND_CARDIO, KIND_ORTHO, KIND_ENT, KIND_PAED, KIND_OTHER,
         WHAT_IS_RIGHT, ROLE_NONE, SET_ROLE,
         BOOK, ADD_REASON, REMOVE_REASON, OPEN_BOOKING, BOOK_116117, TITLE_116117, BOOK_116117_INFO, COPY_CODE, I_BOOKED, WHEN_APPOINTMENT, DAY, TIME, ADD_TIME, NO_TIME, SAVE_APPOINTMENT, APPOINTMENT_ADDED, WHICH_HEALTH, DOCTORS_TOOL, DOCTOR_TOOL_REFUSAL,
         NO_RESULTS_NEXT, SEARCH_STOPPED, YOUR_NAME, YOUR_NAME_HINT, ADD_NAME, EDIT_NAME, NAME_NOTE, NAME_WARNING,
-    ) + HealthHours.display("nach Absprache") + bookTitle("Dr Lena Beispiel") + appointmentWith("Dr Lena Beispiel") + doctorToolAnswer(3, "dermatologist", "Köln") + doctorPlanTitle("dermatologist", "Köln") + bringNotice("Example AI") + readingProgress(3, 50) + broughtIn(50, 2) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab") + fromLetter("3 Nov 2026") + findKind("Dermatologie") + findKind("Radiologie") + doctorsFound(1) + doctorsFound(3) + noDoctors("dermatologists", "public") + couldNotRead("example-reviews.de") + readOn("14 Dec 2026")
+    ) + HealthHours.display("nach Absprache") + bookTitle("Dr Lena Beispiel") + appointmentWith("Dr Lena Beispiel") + doctorToolAnswer(3, "dermatologist", "Köln") + doctorPlanTitle("dermatologist", "Köln") + bringNotice("Example AI") + readingProgress(3, 50) + broughtIn(50, 2) + someoneHealth("Mum") + orderTitle("Ramipril", "Mum") + orderAction("Ramipril", "Mum") + collectAction("Ramipril", "Mum") + redeemAction("Ramipril", "Mum") + explainAsk("Mum") + howYouRedeem("With your card") + openApp("Praxis Plus") + howYouOrder("By phone") + lockedLibrary("Your health") + lockedTitle("Your health") + lockedChat("Your health") + startLine("Example AI") + explainCard("DE").map { it.first } + listOf("Call 112", "Call 999", "Call 116117", "Call 111") + chronicLetter("3 Nov 2026") + yourPractice("Praxis Beispiel", "0221 5550100") + again("Ramipril", "letter", "3 Nov 2026") + explainTitle("Report") + closureLine(java.time.LocalDate.parse("2026-12-24"), java.time.LocalDate.parse("2027-01-02")) + pageReadLine("08:14") + pageFailLine("Tue 15 Dec") + noticeSeen("14 Dec") + offerStep("flu jab") + fromLetter("3 Nov 2026") + findKind("Dermatologie") + findKind("Radiologie") + doctorsFound(1) + doctorsFound(3) + foundTitle("gp", 4) + foundTitle("dentist", 1) + foundTitle("other", 2) + insteadOf("Hausarztpraxis Lind") + soonestIn(0) + soonestIn(1) + soonestIn(3) + kindLabel("gp") + kindLabel("dentist") + noDoctors("dermatologists", "public") + couldNotRead("example-reviews.de") + readOn("14 Dec 2026")
     /** Closure line after an order day moved: "the practice is closed 24 Dec to 2 Jan". */
     fun closureLine(from: java.time.LocalDate, to: java.time.LocalDate): String {
         val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
@@ -467,8 +469,61 @@ quote: the sentence each notice comes from, copied sign by sign."""
     const val BOOK_MAIL = "email"
     const val PEOPLE_REPORT = "People report"
     const val DIRECTIONS = "Directions"
-    const val KEEP_DOCTOR = "Keep"
-    const val KEPT_DOCTOR = "Kept"
+    const val YOUR_DOCTORS = "Your doctors"
+    const val YOUR_PRACTICE = "Your practice"
+    const val ADD_DOCTOR = "Add a doctor"
+    const val EDIT_DOCTOR = "Your doctor"
+    const val PASTE_DETAILS = "Paste their details"
+    const val PASTE_DETAILS_LINE = "From their page or a letter. Caboose fills the fields; you check them."
+    const val WHAT_THEY_ARE = "What they are"
+    const val WHAT_THEY_ARE_HINT = "Like: Dentist"
+    const val DOCTOR_NAME = "Name"
+    const val ADDRESS = "Address"
+    const val ADDRESS_HINT = "Like: Bahnhofstrasse 30, Altbruck"
+    const val PHONE_NUMBER = "Phone number"
+    const val WEB_PAGE = "Web page"
+    const val WEB_PAGE_HINT = "Like: praxis-feld.example"
+    const val MY_DOCTOR = "My doctor"
+    const val ADDED_TO_HEALTH = "Added to Your health"
+    const val KEEP_BOTH = "Keep both"
+    const val REPLACE = "Replace"
+    const val NOTHING_TO_PASTE = "Nothing to paste. Copy their details first."
+    const val PASTE_FAILED = "Their details could not be read. Type them in."
+    const val OPEN_NOW = "Open"
+    const val TAKE_OUT_DOCTOR = "Take out"
+    fun insteadOf(name: String) = "Instead of ${name.trim()}?"
+    fun soonestIn(days: Int) = when { days <= 0 -> "Soonest today"; days == 1 -> "Soonest tomorrow"; else -> "Soonest in $days days" }
+
+    /** What a kind key of Find a doctor is called on its own: "Family doctor", "Dentist". A role the person typed stays as typed. */
+    fun kindLabel(key: String): String = when (val k = key.trim().lowercase()) {
+        "" -> ""
+        "gp" -> "Family doctor"
+        "preferred" -> ROLE_PREFERRED
+        "pharmacy" -> ROLE_PHARMACY
+        "dermatologist" -> KIND_DERM; "eye_doctor" -> KIND_EYE; "dentist" -> KIND_DENTIST; "gynaecologist" -> KIND_GYN
+        "psychotherapist" -> KIND_PSY; "cardiologist" -> KIND_CARDIO; "orthopaedist" -> KIND_ORTHO; "ent_doctor" -> KIND_ENT
+        "paediatrician" -> KIND_PAED
+        else -> key.trim().replaceFirstChar { it.titlecase(java.util.Locale.ENGLISH) }
+    }
+
+    /** The key of a kind the person typed or the server named, by the labels of Find a doctor; else the words themselves. */
+    fun kindKey(words: String): String {
+        val w = words.trim()
+        if (w.isEmpty()) return ""
+        val known = listOf("gp", "dermatologist", "eye_doctor", "dentist", "gynaecologist", "psychotherapist", "cardiologist", "orthopaedist", "ent_doctor", "paediatrician", "preferred")
+        known.firstOrNull { kindLabel(it).equals(w, true) || it.equals(w, true) }?.let { return it }
+        if (w.equals(KIND_GP, true) || w.equals(ROLE_GP, true)) return "gp"
+        val r = referralKindKey(w)
+        return if (r != "other") r else w
+    }
+
+    /** The heading of the found list: the kind that was searched and how many. */
+    fun foundTitle(kind: String, count: Int): String {
+        val k = kind.trim().lowercase()
+        val label = if (k.isEmpty() || k == "other") "Doctor" else kindLabel(k)
+        val plural = if (label.endsWith("s")) label else "${label}s"
+        return "$plural found · $count"
+    }
     const val SORT_NEAREST = "Nearest first"
     const val SORT_SOONEST = "Soonest first"
     const val KIND_GP = "GP"

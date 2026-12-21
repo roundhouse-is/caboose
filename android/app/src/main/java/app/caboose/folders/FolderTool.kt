@@ -39,7 +39,7 @@ object FolderTool {
     /** The kind of the message that holds the card. */
     const val KIND = "folder"
     private const val READ = "read"; private const val NOTE = "note"; private const val ADD = "add"
-    private const val CHANGE = "change"; private const val REMOVE = "remove"; private const val START = "start"; private const val UNDO = "undo"; private const val MOVE = "move"; private const val TIDY = "tidy"
+    private const val CHANGE = "change"; private const val REMOVE = "remove"; private const val START = "start"; private const val UNDO = "undo"; private const val MOVE = "move"; private const val TIDY = "tidy"; private const val DOCTOR = "doctor"
     private const val RECEIPT_PREFIX = "r:"
     private const val MAX_ADD_MAILS = 5
     private const val RECENT = 10
@@ -49,7 +49,7 @@ object FolderTool {
         fun p(s: String, vararg of: String) = buildJsonObject { put("type", "string"); if (of.isNotEmpty()) put("enum", JsonArray(of.map(::JsonPrimitive))); put("description", s) }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", READ, NOTE, ADD, CHANGE, REMOVE, MOVE, TIDY, START, UNDO))
+            put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", READ, NOTE, ADD, CHANGE, REMOVE, MOVE, TIDY, START, UNDO, DOCTOR))
             put("name", p("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
             put("words", p("For note or change: the sentence of the user, copied sign by sign"))
@@ -57,6 +57,7 @@ object FolderTool {
             put("paper", p("For add: name of a file or photo in this chat, or a Library document"))
             put("entry", p("For change, remove or move: the entry id like e41 from read, or words naming it"))
             put("to", p("For move: where it goes: a folder name, new for a new folder, or none to take it out of every folder"))
+            put("doctor", p("For doctor: what they are; name; address; phone; web page, with semicolons, only what the user said"))
             put("all", buildJsonObject { put("type", "boolean"); put("description", "For tidy: true for all open folders, instead of the one in name") })
         })
         put("required", JsonArray(listOf(JsonPrimitive("action"))))
@@ -114,6 +115,7 @@ object FolderTool {
             MOVE -> move(s("name"), s("mail"), s("entry"), s("to"), env)
             TIDY -> tidy(s("name"), s("all"), env)
             READ -> read(s("name"), s("search"), env)
+            DOCTOR -> doctor(s("name"), s("doctor"), env)
             else -> when {
                 s("mail").isNotEmpty() || s("paper").isNotEmpty() -> add(s("name"), s("mail"), s("paper"), env)
                 s("entry").isNotEmpty() && s("words").isNotEmpty() -> change(s("name"), s("entry"), s("words"), env)
@@ -206,6 +208,25 @@ object FolderTool {
         env.progress("Writing it into $title")
         val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
         return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title." + StepText.forModel("If they said it in an earlier message, call this again and copy that sentence into words.")
+    }
+
+    /** Saves one of Your doctors from the user's words. A field the user's message does not hold is left empty, so nothing is made up. */
+    private suspend fun doctor(name: String, doctorArg: String, env: ToolEnv): String {
+        checkMutable(env)
+        val parts = doctorArg.split(';').map { it.trim() }
+        if (parts.getOrNull(1).isNullOrBlank()) return "Give the doctor as: what they are; name; address; phone; web page."
+        val said = lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }.takeLast(RECENT).joinToString("\n") { it.text }
+        val heard = " " + app.caboose.notforme.NotForMe.flat(said) + " "
+        fun held(v: String) = v.takeIf { val f = app.caboose.notforme.NotForMe.flat(it); f.isNotEmpty() && heard.contains(" $f ") }.orEmpty()
+        val work = FolderDesk.work(env.ctx)
+        val health = work.all().filter { isHealth(it.folder) }
+        val (hit, ask) = choose(name, health.ifEmpty { work.all() }, env); if (hit == null) return ask
+        val f = hit.folder; checkOpen(f, env)?.let { return it }
+        if (!isHealth(f)) return "Doctors are kept in a health folder, and ${MailText.header(f.shown)} is none."
+        val was = work.saveDoctor(f.id, null, parts[0], held(parts[1]).ifEmpty { parts[1] }, "", held(parts.getOrNull(2).orEmpty()), held(parts.getOrNull(3).orEmpty()), held(parts.getOrNull(4).orEmpty()), FolderEntry.SAID)
+        env.show(AgentEvent.Offer(card(f, was.added), call = env.call))
+        FolderDesk.word(env.ctx, f.id) {}
+        return "${HealthWords.ADDED_TO_HEALTH}: ${parts.filter { it.isNotBlank() }.joinToString(", ")}. A card with Undo is on the screen. Say in one short sentence what was added."
     }
 
     /** Shows what was [told] on a card with Undo, and gives the model its words. Null when nothing was. */

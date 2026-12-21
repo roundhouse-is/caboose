@@ -779,6 +779,100 @@ class FolderWork(
         person
     }
 
+    /** The own doctor My doctor would take the place of: Your practice for a family doctor, else the doctor with that role. */
+    suspend fun ownOfKind(id: Long, kind: String): FolderEntry? {
+        val all = dao.entriesOnce(id)
+        if (kind == "gp") all.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone && it.value.isNotBlank() }?.let { return it }
+        return all.firstOrNull { HealthPeople.isOwnDoctor(it) && HealthPeople.parse(it).role == kind }
+    }
+
+    /** What an undo of an own-doctor change needs: the entries as they were, and the ids it added. */
+    data class Was(val entries: List<FolderEntry>, val added: List<Long>)
+
+    /** Puts back what [w] took: the entries as they were, without what was added. */
+    suspend fun undoWas(id: Long, w: Was) = writing.withLock { dao.updateEntries(w.entries); if (w.added.isNotEmpty()) dao.dropEntries(w.added); settled(id) }
+
+    /**
+     * My doctor on a found doctor: it leaves the found list and becomes Your practice (a family doctor, when none is set or [replace]),
+     * or one of Your doctors of the searched kind. [replace] takes the place of [ownOfKind]; false keeps both.
+     */
+    suspend fun myDoctor(id: Long, entryId: Long, replace: Boolean): Was? = writing.withLock {
+        val all = dao.entriesOnce(id)
+        val cand = all.firstOrNull { it.id == entryId && it.kind == "candidate" && !it.gone } ?: return@withLock null
+        val info = DoctorFind.decodeCandidate(cand.plan)
+        val kind = info.searched.ifBlank { HealthWords.kindKey(info.kind) }.ifBlank { "doctor" }
+        val name = info.name.trim().ifBlank { info.practice.trim() }.ifBlank { cand.value.trim() }
+        val phone = DoctorFind.phone(info); val site = DoctorFind.site(info); val address = info.address.trim()
+        val now = clock()
+        val old = ArrayList<FolderEntry>(); val added = ArrayList<Long>()
+        old += cand
+        dao.updateEntries(listOf(cand.copy(fix = FolderEntry.GONE, fixedAt = now, confirmed = false)))
+        val practice = all.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        if (kind == "gp" && (practice == null || practice.value.isBlank() || replace)) {
+            val pname = info.practice.trim().ifBlank { name }
+            val under = if (info.practice.isNotBlank() && info.name.isNotBlank()) info.name.trim() else ""
+            if (practice != null) {
+                val pi = HealthOrders.parsePractice(practice)
+                old += practice
+                dao.updateEntries(listOf(practice.copy(value = pname, words = under, was = practice.value, fix = FolderEntry.MINE, fixedAt = now,
+                    plan = HealthOrders.encodePractice(PracticeInfo(phone = phone, address = address, site = site, insurance = pi.insurance)))))
+            } else {
+                val row = FolderEntry(folderId = id, kind = "person", label = "practice", words = under, value = pname, quote = "", source = FolderEntry.ADDED, sourceId = 0, at = now,
+                    fix = FolderEntry.MINE, fixedAt = now, plan = HealthOrders.encodePractice(PracticeInfo(phone = phone, address = address, site = site)))
+                added += dao.insertEntries(listOf(row)).single()
+            }
+            settled(id); return@withLock Was(old, added)
+        }
+        if (replace) {
+            all.firstOrNull { HealthPeople.isOwnDoctor(it) && HealthPeople.parse(it).role == kind }?.let { o ->
+                old += o
+                dao.updateEntries(listOf(o.copy(plan = HealthPeople.encode(HealthPeople.parse(o).copy(role = "")), fix = FolderEntry.MINE, fixedAt = now)))
+            }
+        }
+        val words = info.practice.trim().takeIf { it.isNotEmpty() && !it.equals(name, true) }.orEmpty()
+        val person = HealthPeople.PersonInfo(role = kind, phone = phone, address = address, site = site)
+        val same = all.firstOrNull { HealthPeople.isPersonRow(it) && it.label != "referral" && it.value.trim().equals(name, true) }
+        if (same != null) {
+            old += same
+            dao.updateEntries(listOf(same.copy(words = same.words.ifBlank { words }, plan = HealthPeople.encode(HealthPeople.parse(same).copy(role = kind, phone = phone, address = address, site = site)), fix = FolderEntry.MINE, fixedAt = now)))
+        } else {
+            val row = FolderEntry(folderId = id, kind = "person", label = "doctor", value = name, words = words, quote = "Added by you",
+                source = FolderEntry.ADDED, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true, plan = HealthPeople.encode(person))
+            added += dao.insertEntries(listOf(row)).single()
+        }
+        settled(id); Was(old, added)
+    }
+
+    /** My doctor on a doctor found in a chat: the same as on a found row of the folder, keeping both when one of that kind is set. */
+    suspend fun myDoctorFromChat(id: Long, info: DoctorFind.CandidateInfo): Was? {
+        val c = addCandidate(id, info)
+        return myDoctor(id, c.id, replace = false)?.let { it.copy(added = it.added + c.id) }
+    }
+
+    /** Adds one of Your doctors by hand or by words in a chat, or saves the one [entryId] names. [source] is [FolderEntry.ADDED] or [FolderEntry.SAID]. */
+    suspend fun saveDoctor(id: Long, entryId: Long?, kind: String, name: String, words: String, address: String, phone: String, site: String, source: String = FolderEntry.ADDED): Was = writing.withLock {
+        val now = clock()
+        val role = HealthWords.kindKey(kind).ifBlank { "doctor" }
+        val old = entryId?.let { e -> dao.entriesOnce(id).firstOrNull { it.id == e && !it.gone } }
+        val info = (old?.let { HealthPeople.parse(it) } ?: HealthPeople.PersonInfo()).copy(role = role, phone = phone.trim(), address = address.trim(), site = site.trim())
+        if (old != null) {
+            dao.updateEntries(listOf(old.copy(value = name.trim(), words = words.trim(), plan = HealthPeople.encode(info), fix = FolderEntry.MINE, fixedAt = now, was = old.was.ifEmpty { old.value })))
+            settled(id); return@withLock Was(listOf(old), emptyList())
+        }
+        val row = FolderEntry(folderId = id, kind = "person", label = "doctor", value = name.trim(), words = words.trim(), quote = if (source == FolderEntry.SAID) "Said in a chat" else "Added by you",
+            source = source, sourceId = 0, at = now, fix = FolderEntry.MINE, fixedAt = now, confirmed = true, plan = HealthPeople.encode(info))
+        val ins = dao.insertEntries(listOf(row)).single()
+        settled(id); Was(emptyList(), listOf(ins))
+    }
+
+    /** The fields of one doctor read from pasted text. Each value is one the text has, word for word; the kind is the server's reading. */
+    suspend fun pasteDoctor(text: String): HealthPeople.Pasted {
+        val t = text.trim().take(6_000)
+        if (t.isEmpty()) return HealthPeople.Pasted()
+        val m = model()
+        return HealthPeople.pasted(t, m.ask(HealthPeople.PASTE_SYSTEM, t))
+    }
+
     private suspend fun bookLocked(id: Long, info: DoctorFind.CandidateInfo, value: String, candidate: FolderEntry?): FolderEntry {
         val all = dao.entriesOnce(id)
         ensureDoctorLocked(id, all, info, candidate?.value.orEmpty())

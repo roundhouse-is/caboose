@@ -118,6 +118,7 @@ fun receiptText(label: String, decision: String, result: String = ""): String {
         "app.change", "app_change", "App change" -> app.caboose.agent.SelfHelp.receipt(result)
         "calendar.add" -> app.caboose.calendar.CalendarAdd.added(result) ?: "Event opened in your calendar app to save"
         "reminder.add" -> "Reminder set"
+        app.caboose.notforme.NotForMeTool.LABEL -> app.caboose.notforme.NotForMeTool.receipt(result)
         "alarm.set" -> "Alarm handed to the clock app"
         "timer.set" -> "Timer handed to the clock app"
         "message.draft" -> "Text drafted"
