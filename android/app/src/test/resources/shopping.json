@@ -394,7 +394,9 @@
      "dropped": [],
      "doubt": ""
     }
-   }
+   },
+   {"name": "a product title given as the order number is dropped", "sender": "service@paywell.example", "sentAt": "2026-12-14T18:40", "text": "Paywell\nYou paid 1.350,00 € to Marktfeld.\nLumen Kettle K2, condition: new\nQuantity: 1\nAmount: 1.350,00 €\n", "answer": {"kind": "payment", "order": "Lumen Kettle K2", "shop": "Marktfeld", "paid_with": "Paywell", "step": "paid", "words": "You paid 1.350,00 € to Marktfeld.", "items": [{"name": "Lumen Kettle K2", "qty": 1, "amount": "1.350,00 €"}], "paid": {"amount": "1.350,00 €", "method": ""}, "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "", "none": false}, "carrier": "", "parcel": "", "asks": ""}, "expect": {"kept": [{"kind": "stage", "label": "", "value": "paid", "quote": "You paid 1.350,00 € to Marktfeld."}, {"kind": "item", "label": "1", "value": "1.350,00 €", "words": "Lumen Kettle K2"}, {"kind": "money", "label": "paid", "value": "1.350,00 €", "words": "Paywell"}], "dropped": ["order"], "doubt": ""}},
+   {"name": "a transaction id stated in the mail is kept as the order number", "sender": "service@paywell.example", "sentAt": "2026-12-14T18:40", "text": "You paid 350,00 € to Marktfeld.\nTransaction ID: 4KX12345AB6789012\n", "answer": {"kind": "payment", "order": "4KX12345AB6789012", "shop": "Marktfeld", "paid_with": "Paywell", "step": "paid", "words": "You paid 350,00 € to Marktfeld.", "items": [], "paid": {"amount": "350,00 €", "method": ""}, "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "", "none": false}, "carrier": "", "parcel": "", "asks": ""}, "expect": {"kept": [{"kind": "number", "label": "order", "value": "4KX12345AB6789012"}, {"kind": "stage", "label": "", "value": "paid", "quote": "You paid 350,00 € to Marktfeld."}, {"kind": "money", "label": "paid", "value": "350,00 €", "words": "Paywell"}], "dropped": [], "doubt": ""}}
   ]
  },
  "orderReads2": {
@@ -805,7 +807,7 @@
   ]
  },
  "words": {
-  "about": "OrderWords.of(shop, carrier, step, stageAt, expected, arrived, lastReturnDay): the two sentences on top of an order page, written by the app. 'expected.by' is who said the day. Days in one month read 'Mon 21 and Wed 23 Dec', across months 'Thu 31 Dec and Mon 4 Jan'.",
+  "about": "OrderWords.of(shop, carrier, step, stageAt, expected, arrived, lastReturnDay): the two sentences on top of an order page, written by the app. 'expected.by' is who said the day. An empty shop is not known and reads 'the seller'. Before anything is sent and with no day given, the second sentence says whom the person waits for. Days in one month read 'Mon 21 and Wed 23 Dec', across months 'Thu 31 Dec and Mon 4 Jan'.",
   "cases": [
    {
     "name": "packed with a carrier named and a span",
@@ -831,7 +833,7 @@
     "expected": null,
     "arrived": null,
     "lastReturnDay": null,
-    "expect": "Ordered at Voltwerk. No delivery day given yet."
+    "expect": "Ordered on Tue 15 Dec. Waiting for Voltwerk to send it."
    },
    {
     "name": "with the carrier and one day",
@@ -895,7 +897,10 @@
     "arrived": null,
     "lastReturnDay": null,
     "expect": "Cancelled by Voltwerk on Fri 18 Dec."
-   }
+   },
+   {"name": "paid with no day given waits for the shop", "shop": "Voltwerk", "carrier": "", "step": "paid", "stageAt": "2026-12-15T09:20", "expected": null, "arrived": null, "lastReturnDay": null, "expect": "Paid on Tue 15 Dec. Waiting for Voltwerk to send it."},
+   {"name": "paid through a payment service with no shop named", "shop": "", "carrier": "", "step": "paid", "stageAt": "2026-12-14T18:40", "expected": null, "arrived": null, "lastReturnDay": null, "expect": "Paid on Mon 14 Dec. Waiting for the seller to send it."},
+   {"name": "paid with a day given by a seller not named", "shop": "", "carrier": "", "step": "paid", "stageAt": "2026-12-14T18:40", "expected": {"from": "2026-12-18", "to": "2026-12-18", "by": ""}, "arrived": null, "lastReturnDay": null, "expect": "Paid on Mon 14 Dec. The seller expects it Fri 18 Dec."}
   ]
  },
  "track": {
@@ -1026,7 +1031,8 @@
      "url": "",
      "source": ""
     }
-   }
+   },
+   {"name": "the table takes the number without its spaces", "links": [], "senderDomains": ["voltwerk.example"], "carrier": "UPS", "parcel": "1Z 999 AA1 01 2345 6784", "order": "", "expect": {"url": "https://www.ups.com/track?tracknum=1Z999AA10123456784", "source": "table"}}
   ]
  },
  "carrier": {
@@ -5169,6 +5175,113 @@
      "composerTextNotEmpty": false, "composerFocused": false, "chatId": "c1", "messageId": "m2", "alreadyHasCardOnAnswer": false
     },
     "expect": {"shown": false, "countsAsNewOffer": false}
+   }
+  ]
+ },
+ "orderIds": {
+  "about": "OrderRead.isId(value): whether a value can be an order or transaction number, so a product title the model gave as the number is never shown as one. Every part between spaces holds a digit, and the whole is at most 40 signs. The order page shows the Order number row only for such a value.",
+  "cases": [
+   {
+    "value": "VW-418833",
+    "expect": true
+   },
+   {
+    "value": "4KX12345AB6789012",
+    "expect": true
+   },
+   {
+    "value": "302-1234567-1234567",
+    "expect": true
+   },
+   {
+    "value": "#55102",
+    "expect": true
+   },
+   {
+    "value": "Lumen Kettle K2",
+    "expect": false
+   },
+   {
+    "value": "Neu",
+    "expect": false
+   },
+   {
+    "value": "Halden Arc 7700 16 GB",
+    "expect": false
+   },
+   {
+    "value": "",
+    "expect": false
+   }
+  ]
+ },
+ "carrierGuess": {
+  "about": "Tracking.guess(number): the carrier a parcel number typed by hand belongs to, from the formats of the app's carrier table. The number counts with its spaces taken out and must match one carrier's format as a whole. When no carrier or more than one matches, it is empty and the person picks.",
+  "cases": [
+   {
+    "number": "1Z999AA10123456784",
+    "expect": "UPS"
+   },
+   {
+    "number": "1Z 999 AA1 01 2345 6784",
+    "expect": "UPS"
+   },
+   {
+    "number": "JJD0001234567890123",
+    "expect": "DHL"
+   },
+   {
+    "number": "RR123456785DE",
+    "expect": "Deutsche Post"
+   },
+   {
+    "number": "01234567890123",
+    "expect": ""
+   },
+   {
+    "number": "PW 0148 2271 9935",
+    "expect": ""
+   },
+   {
+    "number": "",
+    "expect": ""
+   }
+  ]
+ },
+ "prices": {
+  "about": "ShopText.cents and ShopMoney.parseCents: an amount as a mail prints it, in cents. A dot or comma followed by exactly three digits and no other mark groups thousands; the last mark followed by one or two digits is the decimal mark.",
+  "cases": [
+   {
+    "amount": "1.350 €",
+    "expect": 135000
+   },
+   {
+    "amount": "1.350,00 €",
+    "expect": 135000
+   },
+   {
+    "amount": "1,350.00 EUR",
+    "expect": 135000
+   },
+   {
+    "amount": "350 €",
+    "expect": 35000
+   },
+   {
+    "amount": "84,90 €",
+    "expect": 8490
+   },
+   {
+    "amount": "84.90 EUR",
+    "expect": 8490
+   },
+   {
+    "amount": "1.350.000 €",
+    "expect": 135000000
+   },
+   {
+    "amount": "12.5 EUR",
+    "expect": 1250
    }
   ]
  }
