@@ -8,7 +8,8 @@ import Testing
 
     init() {
         RealtimeProbe.shared.forget()
-        RealtimeProbe.shared.timeout = .milliseconds(250)
+        // Long, because the stand-in answers at once and a busy machine does not. Only the test of the time limit waits for it.
+        RealtimeProbe.shared.timeout = .seconds(20)
         RealtimeProbe.shared.spread = .zero
         RealtimeProbe.shared.now = { .now }
     }
@@ -85,6 +86,7 @@ import Testing
     }
 
     @Test func aTimeoutIsUnknownAndTheNextListAsksAgain() async throws {
+        RealtimeProbe.shared.timeout = .seconds(2)
         let s = try server()
         s.hold("/v1/realtime")
         defer { s.release("/v1/realtime") }

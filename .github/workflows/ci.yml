@@ -185,7 +185,7 @@ jobs:
       # On a fresh machine the simulator can take a minute or more to be listed: xcodebuild waits for it up to
       # the destination timeout, then boots it. On a busy hosted Mac one test can take four times as long as on
       # our own Mac: three tests passed in under 80 s there and went past 180 s here on 21 December 2026.
-      # So one that runs for ten minutes is stuck and is stopped; a slow test is fixed in the test, not here. Four tests need Vision or a WebKit script room, which these machines
+      # So one that runs for ten minutes is stuck and is stopped; a slow test is fixed in the test, not here. Six tests need Vision or a WebKit script room, which these machines
       # cannot give (see docs/contribution/ci.md); their names end in (), so make's shell gets them quoted.
       - name: Build and test
         env:
@@ -205,6 +205,8 @@ jobs:
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/LetterCardTests/aPhotoOfALetterGetsItsCard()''' || '' }}
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/MailTests/aPhotoOfALetterIsRead()''' || '' }}
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/aPageOnItsSideIsFoundAndTurnedBack()''' || '' }}
+            ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/theUprightPageReadsWell()''' || '' }}
+            ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/aPageIsLookedAtUprightAndTheServerGetsThatPicture()''' || '' }}
         # Each stand-in server of the tests makes the network code of iOS log this line on a simulator, hundreds of times a run. It means nothing.
         shell: bash
         run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
