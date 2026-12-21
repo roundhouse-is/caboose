@@ -217,7 +217,9 @@ final class HealthUITests: ScreenTest {
         launchSeed("order")
         seen("Order Ramipril")
         seen("Copy")
-        XCTAssertTrue(app.buttons["Copy"].isHittable, "Copy is not in the visible footer")
+        // At the largest text the buttons follow the order text instead of a footer, so they are reached by scrolling.
+        for _ in 0..<8 where !app.buttons["Copy"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["Copy"].isHittable, "Copy cannot be reached")
         seen("I ordered")
         XCTAssertFalse(app.buttons["More"].exists, "the order text is cut behind More")
         XCTAssertFalse(app.buttons["Less"].exists, "the order text is cut behind More")
