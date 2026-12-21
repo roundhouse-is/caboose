@@ -59,7 +59,7 @@ extension ChatModel: Hashable {
     private(set) var returned = 0
     /// Keeps a chat whose answer began without being opened.
     func hold(_ c: ChatModel) { running.removeAll { !$0.busy }; if !running.contains(c) { running.append(c) } }
-    func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id }
+    func isViewing(_ id: UUID) -> Bool { now?.chat?.id == id || exchange?.chat?.id == id }
     func isWriting(_ chat: Chat) -> Bool { activeChats.contains { $0.chat?.id == chat.id && $0.busy && $0.work?.isCancelled != true } }
     func markReturned(_ mark: ReturnMark?) { lastLeft = mark; if mark != nil { returned += 1 } }
     func startLive(in chat: ChatModel, origin: LiveOrigin = .chat) {
@@ -114,6 +114,10 @@ extension ChatModel: Hashable {
     private(set) var granted = 0
     /// The router of the running app, for what starts outside its windows.
     private static weak var current: Router?
+    /// The chats that are open, held or answering, a question of a folder page included.
+    static var models: [ChatModel] { (current?.chats ?? []) + [current?.exchange].compactMap(\.self) }
+    /// The question of a folder page that its sheet shows, see `ExchangeSheet`.
+    var exchange: ChatModel?
 
     init(_ app: AppModel) {
         self.app = app; removal = Removal { app.store.delete($0) }

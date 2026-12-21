@@ -23,11 +23,22 @@ extension ChatModel {
                 waiting(nil)
             }
             if why == .named, !entries.contains(where: { $0.kind == .folder && FolderSlip($0.text)?.folder == id }) { named.append(FolderSlip(id)) }
-            let c = FolderTail.card(looks ? desk.folder(id).map { FolderWhole($0) } ?? w : w, why, news: news, window: window, tool: calls)
+            let whole = looks ? desk.folder(id).map { FolderWhole($0) } ?? w : w
+            // A question from the folder page carries what the person said and what still runs, as earlier questions are never sent.
+            let extras = exchange == id && why == .chat ? FolderTail.notes(whole) + [workLine(of: id)].filter { !$0.isEmpty } : []
+            let c = FolderTail.card(whole, why, news: news, window: window, tool: calls, extras: extras)
             if why != .shown { desk.saw(c.body) }
             cards.append(c)
         }
-        return (FolderTail(cards: cards, active: active).of(before), named)
+        return (FolderTail(cards: cards, active: active, exchange: exchange != nil).of(before), named)
+    }
+
+    /// What other questions of the folder `id` are still answering.
+    private func workLine(of id: UUID) -> String {
+        let busy = Router.models.filter { $0 !== self && $0.busy && $0.exchange == id }.compactMap { m in
+            m.chat.map { Exchanges.Row(id: $0.id.uuidString, title: $0.title, line: "", state: .working, at: m.began ?? $0.changed) }
+        }
+        return Exchanges.workLine(busy)
     }
 
     /// Looks at what the last answer was about, beside the screen. Whatever goes wrong only means that there is no line.

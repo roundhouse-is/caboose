@@ -27,13 +27,15 @@ enum FolderTool {
             ("all", .obj(("type", .string("boolean")), ("description", .string("For tidy: true for all open folders, instead of the one in name")))))),
         ("required", .array([.string("action")])))
 
+    /// A file or a fact that the person calls background is kept, and nothing is proposed for it. See docs/design/folder-work.md.
+    static let background = "When the user says a file or a fact is only background for a folder, such as \"that's just for the trip\", keep it in that folder, a file with add and a fact with note, and propose nothing for it."
     static let tool = Tool(name: MailTools.folder, label: "Use a folder", icon: "tray.full",
         description: "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
             "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one, also before any search in their mails. " +
             "If no folder clearly matches the matter, do not use this tool; search mail directly. " +
-            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached.",
+            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " + background,
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
     /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole

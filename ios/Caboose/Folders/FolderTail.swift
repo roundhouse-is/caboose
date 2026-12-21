@@ -61,6 +61,8 @@ struct FolderTail {
     struct Card { let w: FolderWhole, why: Why, head: String, body: String }
     let cards: [Card]
     var active: String? = nil
+    /// The chat is a question from the box of the folder page, see docs/design/folder-work.md.
+    var exchange = false
     static let none = FolderTail(cards: [])
     private static let most = 2
     /// Fixed guidance at the tail for every folder: name the source, never show an email, and never turn a missing fact into a "no".
@@ -76,7 +78,8 @@ struct FolderTail {
             return "\n\n[\(say) \(c.head)]\n\(c.body)"
         }.joined()
         if let active {
-            return joined + "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is \(active).]"
+            return joined + (exchange ? "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is \(active).]"
+                : "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is \(active).]")
         }
         return joined
     }
@@ -84,14 +87,25 @@ struct FolderTail {
     /// Characters of one card in a window of `window` tokens.
     static func room(_ window: Int) -> Int { window > 8_192 ? 1_200 : 600 }
 
-    /// `tool`: the chat can ask the folder for more.
-    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool) -> Card {
-        Card(w: w, why: why,
+    /// The person's standing notes, newest first: what they said in a chat and still holds.
+    static func notes(_ w: FolderWhole) -> [String] {
+        w.folder.entries.filter { $0.said && $0.current }.sorted { $0.at > $1.at }.map { e in
+            let v = FolderState.shown(e)
+            return "You said: " + MailText.header([e.words, v].filter { !$0.isEmpty }.joined(separator: ": "))
+        }
+    }
+
+    /// `tool`: the chat can ask the folder for more. `extras` are the standing notes and the work line, which go after the card, whole, in
+    /// its room, so that the card is sent again when they change.
+    static func card(_ w: FolderWhole, _ why: Why, news: String, window: Int, tool: Bool, extras: [String] = []) -> Card {
+        let r = room(window), more = Exchanges.extras(extras, room: r)
+        let used = more.reduce(0) { $0 + $1.count + 1 }
+        return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + " If the answer is in here, give it from this alone and name where it comes from. "
                 + termsRule + " "
                 + (tool ? "For anything else about it call \(MailTools.folder) with the name \(w.id)." : "If it is not, say so."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
-             body: Kept.result(MailTools.folder, FolderAsk.card(w, room: room(window))))
+             body: Kept.result(MailTools.folder, FolderAsk.card(w, room: r - used) + more.map { "\n" + $0 }.joined()))
     }
 
     /// The folder that the chat is about, `own`, and those that `text` names, at most two of them, and after them the others, which go out only

@@ -15,6 +15,10 @@ import SwiftData
     var part = ""
     /// The folder that this chat is about, from **Ask about this** on its page. See `FolderChats`.
     var about: UUID? { didSet { if let id = chat?.id, !temporary { FolderChats.mark(id, about, app.links) } } }
+    /// When the answer that is being written began.
+    @ObservationIgnored var began: Date?
+    /// The folder whose page this chat is a question from, see docs/design/folder-work.md. Its context is only the folder card and itself.
+    var exchange: UUID?
     /// What goes with the next message, see `attach`.
     var photos: [Data] = []
     private(set) var files = FileDrafts()
@@ -111,6 +115,7 @@ import SwiftData
         removal = Removal { store.delete($0) }
         entries = chat?.ordered ?? []
         about = FolderChats.of(chat?.id, app.links)
+        exchange = chat?.folder
         queue = chat?.waiting.sorted { $0.typed < $1.typed } ?? []
         app.research.opened(self)
     }
@@ -418,6 +423,7 @@ import SwiftData
         guard chat == nil else { return }
         let new = Chat(title: run?.title ?? chatTitle(first), system: given ?? system(first))
         new.scheduled = run != nil
+        new.folder = temporary ? nil : exchange
         store.context.insert(new)
         chat = new
         if let about, !temporary { FolderChats.mark(new.id, about, app.links) }
@@ -508,6 +514,7 @@ import SwiftData
         streaming = ""; full = ""; steps = []; looked = []; cards = []; papers = []; rounds = []; thought = ""; hint = nil; asking = another; askingAt = at; cut = nil; planned = nil; readBills = []; readLetters = []; readShopCards = []; slips = []
         let meter = CostMeter()
         self.meter = meter
+        began = .now
         work = Task {
             let stay = Stay(app.away, now: {
                 self.keepHalf(); self.askAway()

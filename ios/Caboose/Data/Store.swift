@@ -25,6 +25,10 @@ import SwiftData
     var scheduled = false
     /// An answer finished while this chat was not open on screen.
     var unseen = false
+    /// The folder whose page this chat was asked from, as a question that folds into Work. Such a chat has no row in Chats.
+    var folder: UUID?
+    /// When that question ended: Close, leaving the page, or a new one after 30 minutes of quiet.
+    var closed: Date?
     @Relationship(deleteRule: .cascade, inverse: \Entry.chat) var entries: [Entry] = []
     @Relationship(deleteRule: .cascade, inverse: \Waiting.chat) var waiting: [Waiting] = []
     @Relationship(deleteRule: .cascade, inverse: \Document.chat) var documents: [Document] = []
@@ -329,7 +333,13 @@ final class Store {
 
     /// The chat used last.
     func newest(but gone: Chat? = nil) -> Chat? {
-        (try? context.fetch(FetchDescriptor<Chat>(sortBy: [SortDescriptor(\.changed, order: .reverse)])))?.first { $0 != gone }
+        (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder == nil }, sortBy: [SortDescriptor(\.changed, order: .reverse)])))?.first { $0 != gone }
+    }
+
+    /// The questions asked from the page of the folder `id`, newest first.
+    func exchanges(_ id: UUID) -> [Chat] {
+        let of: UUID? = id
+        return (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder == of }, sortBy: [SortDescriptor(\.changed, order: .reverse)]))) ?? []
     }
 
     /// The chats whose title or messages hold the words, newest first.

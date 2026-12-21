@@ -41,7 +41,7 @@ struct ChatsView: View {
     private static let typing = Duration.milliseconds(600)
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @Query(sort: \Chat.changed, order: .reverse) private var chats: [Chat]
+    @Query(filter: #Predicate<Chat> { $0.folder == nil }, sort: \Chat.changed, order: .reverse) private var chats: [Chat]
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @Query private var documents: [Document]
     @Query(filter: #Predicate<Entry> { $0.file != nil }) private var pictures: [Entry]
