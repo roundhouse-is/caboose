@@ -114,6 +114,11 @@ object Position {
     suspend fun towns(ctx: Context, name: String): List<Town>? = lookup(ctx, { it.getFromLocationName(name, 1) }, { g, l -> g.getFromLocationName(name, 1, l) })
         ?.filter { it.hasLatitude() && it.hasLongitude() }?.map { a -> Town(Spot(a.latitude, a.longitude), town(a) ?: PlaceText.flat(name, 60), region(a)) }
 
+    /** Places of this name or postcode with their country codes, for a search about one. Null: no lookup. */
+    @Suppress("DEPRECATION")
+    suspend fun places(ctx: Context, words: String): List<app.caboose.agent.FoundPlace>? = lookup(ctx, { it.getFromLocationName(words, 5) }, { g, l -> g.getFromLocationName(words, 5, l) })
+        ?.map { a -> app.caboose.agent.FoundPlace(town(a).orEmpty(), a.countryCode.orEmpty()) }
+
     /** The town of a position, for the head of the weather card. Null when the phone cannot tell. */
     @Suppress("DEPRECATION")
     suspend fun town(ctx: Context, s: Spot): Town? = lookup(ctx, { it.getFromLocation(s.lat, s.lon, 1) }, { g, l -> g.getFromLocation(s.lat, s.lon, 1, l) })

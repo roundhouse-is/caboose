@@ -47,7 +47,7 @@ object WebSearch {
     internal const val OFFLINE = "The web cannot be reached from this phone right now. Check the connection."
 
     suspend fun hits(q: String): List<Builtins.Hit> = hits(q, "")
-    suspend fun hits(q: String, language: String): List<Builtins.Hit> = orWikipedia({ rest.ask { web(q) } }, { wikipedia(q, wikiLanguage(language)) }, rest::sure)
+    suspend fun hits(q: String, language: String): List<Builtins.Hit> = orWikipedia({ rest.ask { web(q, SearchWhere.phone(language)) } }, { wikipedia(q, wikiLanguage(language)) }, rest::sure)
     private val rest = Rest()
 
     internal fun wikiLanguage(setting: String, phone: String = java.util.Locale.getDefault().language): String =
@@ -78,8 +78,15 @@ object WebSearch {
         }
     }
 
-    internal suspend fun web(q: String): List<Builtins.Hit> {
-        val rq = Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).post(FormBody.Builder().add("q", q).build()).build()
+    /** The region of [where] in DuckDuckGo's own spelling; none when it has no such region. */
+    internal fun webRequest(q: String, where: SearchWhere): Request {
+        val form = FormBody.Builder().add("q", q)
+        SearchParams.duck(where).takeIf { it.isNotEmpty() }?.let { form.add("kl", it) }
+        return Request.Builder().url("https://html.duckduckgo.com/html/").header("User-Agent", AGENT).post(form.build()).build()
+    }
+
+    internal suspend fun web(q: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {
+        val rq = webRequest(q, where)
         return http.newCall(rq).whole { r ->
             if (r.code in 500..599) throw SearchRefused()
             val html = withContext(Dispatchers.IO) { r.body.string() }

@@ -118,12 +118,14 @@ fun withPartners(names: Collection<String>): Set<String> = names.flatMapTo(Linke
 /** Where the user lives and what is remembered about them else decide the language of a short message such as a row of numbers. Only words right behind the message keep a model from that, see docs/architecture/context-engine.md. */
 private const val TONGUE = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
-/** The volatile suffix for one user message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
-fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = ""): String {
+/** The volatile suffix for one user message: the time, the phone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday of a date wrong, or want to run code to find it. */
+fun buildTail(userText: String, system: String, memories: List<String>, now: ZonedDateTime, ranked: Boolean = false, skillHint: String = "", spoken: Boolean = false, guide: String = "", phone: SearchWhere? = null): String {
     val parts = mutableListOf<String>()
     parts += "Now: " + now.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)) + " " + now.zone.id +
         (if (now.zone.normalized() is ZoneOffset) "" else " (" + now.format(DateTimeFormatter.ofPattern("OOOO", Locale.ENGLISH)) + ")") +
         ". Next days: " + (1L..6L).joinToString(", ") { now.plusDays(it).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) } + "."
+    // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
+    phone?.let { SearchWhere.line(it) }?.takeIf { it.isNotEmpty() }?.let { parts += it }
     val tw = words(userText)
     if (tw.isNotEmpty() || ranked) {
         // [ranked] memories came from a search that already matched them to this message.

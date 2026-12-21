@@ -6,7 +6,7 @@ package app.caboose.agent
  */
 object ToolShort {
     private val written = mapOf(
-        "web_search" to "Search the web. Returns titles, links and snippets.",
+        "web_search" to "Search the web. A place in the message comes before the phone's country.",
         "web_fetch" to "Read a web page as text. A long page comes in parts.",
         "code_run" to "Run code for sums and data. No network, no charts.",
         "memory_save" to "Remember a lasting fact about the user, in one sentence.",

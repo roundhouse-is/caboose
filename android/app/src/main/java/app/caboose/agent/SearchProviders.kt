@@ -246,26 +246,16 @@ class SearchProvider(
     private val base: HttpUrl? = baseText.toHttpUrlOrNull()
     private val key = login.key.trim()
 
-    suspend fun hits(query: String, language: String = ""): List<Builtins.Hit> {
+    /** [where]: the country and language the search leans to, by default the phone's. */
+    suspend fun hits(query: String, where: SearchWhere = SearchWhere.phone()): List<Builtins.Hit> {
         val q = query.trim().take(MAX_QUERY)
         if (kind == SearchKind.Kagi && key.isEmpty() && bearer != null) return kagiMcp(q)
         if (kind.needsKey && key.isEmpty()) throw SearchFault("it needs a key", kind = SearchFaultKind.Other)
         if (key.any { it.code !in 33..126 }) throw SearchFault("the key has characters that cannot be sent", kind = SearchFaultKind.Other)
-        if (kind == SearchKind.DuckDuckGo) return duck(q)
-        if (kind == SearchKind.Wikipedia) return wiki(q, language)
+        if (kind == SearchKind.DuckDuckGo) return duck(q, where)
+        if (kind == SearchKind.Wikipedia) return wiki(q, where.language)
         if (kind == SearchKind.Parallel || kind == SearchKind.Exa) return mcp(q)
-        val b = base ?: throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
-        if (kind == SearchKind.Searxng && login.url.isBlank()) throw SearchFault("it needs an address", kind = SearchFaultKind.Other)
-        val rq = when (kind) {
-            SearchKind.Kagi -> post(b, buildJsonObject { put("query", q); put("limit", MAX) })
-            SearchKind.Tavily -> post(b, buildJsonObject { put("query", q); put("max_results", MAX); put("search_depth", "basic"); put("topic", "general") })
-            SearchKind.Firecrawl -> post(b, buildJsonObject { put("query", q); put("limit", MAX) }, path = "/v2/search")
-            SearchKind.Staan -> get(b, "search/web", "q" to q, "market" to market(Locale.getDefault().language), "offset" to "0")
-            SearchKind.Searxng -> get(b, "search", "q" to q, "format" to "json", "categories" to "general")
-            SearchKind.Brave -> get(b, "res/v1/web/search", "q" to q, "count" to "$MAX")
-            SearchKind.Mojeek -> get(b, "search", "q" to q, "fmt" to "json")
-            else -> throw SearchFault("it has no service", kind = SearchFaultKind.Other)
-        }
+        val rq = request(q, where)
         return try {
             http.newCall(rq).whole { r ->
                 val body = withContext(Dispatchers.IO) { r.body.string() }
@@ -280,8 +270,35 @@ class SearchProvider(
         } catch (e: IOException) { throw if (offline(e)) SearchFault("it could not be reached", kind = SearchFaultKind.Offline, offline = true) else SearchFault("it could not be reached", kind = SearchFaultKind.Fault) }
     }
 
-    private suspend fun duck(q: String): List<Builtins.Hit> = try {
-        WebSearch.web(q).map { it.copy(service = SearchKind.DuckDuckGo.label) }
+    /** The request to a service with a plain web interface. Country and language as each takes them, see [SearchParams]. */
+    internal fun request(q: String, where: SearchWhere): Request {
+        val b = base ?: throw SearchFault("its address is not valid", kind = SearchFaultKind.Other)
+        if (kind == SearchKind.Searxng && login.url.isBlank()) throw SearchFault("it needs an address", kind = SearchFaultKind.Other)
+        return when (kind) {
+            SearchKind.Kagi -> post(b, buildJsonObject {
+                put("query", q); put("limit", MAX)
+                if (where.country.isNotEmpty()) putJsonObject("filters") { put("region", where.country) }
+            })
+            SearchKind.Tavily -> post(b, buildJsonObject {
+                put("query", q); put("max_results", MAX); put("search_depth", "basic"); put("topic", "general")
+                SearchParams.tavilyCountry(where).takeIf { it.isNotEmpty() }?.let { put("country", it) }
+                if (where.language.isNotEmpty()) put("language", where.language)
+            })
+            SearchKind.Firecrawl -> post(b, buildJsonObject {
+                put("query", q); put("limit", MAX)
+                if (where.country.isNotEmpty()) put("country", where.country)
+                where.countryName.takeIf { it.isNotEmpty() }?.let { put("location", it) }
+            }, path = "/v2/search")
+            SearchKind.Staan -> get(b, "search/web", "q" to q, "market" to SearchParams.staan(where), "offset" to "0")
+            SearchKind.Searxng -> get(b, "search", "q" to q, "format" to "json", "categories" to "general", *listOfNotNull(SearchParams.searxng(where).takeIf { it.isNotEmpty() }?.let { "language" to it }).toTypedArray())
+            SearchKind.Brave -> get(b, "res/v1/web/search", "q" to q, "count" to "$MAX", *SearchParams.brave(where).toTypedArray())
+            SearchKind.Mojeek -> get(b, "search", "q" to q, "fmt" to "json", *SearchParams.mojeek(where).toTypedArray())
+            else -> throw SearchFault("it has no service", kind = SearchFaultKind.Other)
+        }
+    }
+
+    private suspend fun duck(q: String, where: SearchWhere): List<Builtins.Hit> = try {
+        WebSearch.web(q, where).map { it.copy(service = SearchKind.DuckDuckGo.label) }
     } catch (e: SearchRefused) { throw SearchFault("it turned the phone away", kind = SearchFaultKind.TurnedAway)
     } catch (e: CancellationException) { throw e
     } catch (e: InterruptedIOException) { throw SearchFault("it did not answer in time", kind = SearchFaultKind.Fault)
@@ -417,7 +434,7 @@ class SearchProvider(
         internal fun resetCache() { mcpCache.clear() }
 
         /** Staan searches one market at a time, and its own choice is the French one. */
-        internal fun market(language: String) = when (language) { "de" -> "de-de"; "fr" -> "fr-fr"; else -> "en-gb" }
+        internal fun market(language: String) = SearchParams.staan(SearchWhere("", language))
 
         internal fun offline(e: IOException): Boolean = e is UnknownHostException || e is ConnectException || e is NoRouteToHostException
 
@@ -634,7 +651,7 @@ class Searching(
     private val s: Settings,
     private val save: (Map<String, SearchRest>, Map<String, Long>) -> Unit = { _, _ -> },
     private val now: () -> Long = System::currentTimeMillis,
-    private val call: (suspend (SearchKind, SearchLogin, String, String) -> List<Builtins.Hit>)? = null,
+    private val call: (suspend (SearchKind, SearchLogin, String, SearchWhere) -> List<Builtins.Hit>)? = null,
     private val kagiBearer: McpBearer? = null,
     private val kagiMcpUrl: String = "",
 ) {
@@ -645,16 +662,17 @@ class Searching(
     private var last: MutableMap<String, Long> = s.searchLast.toMutableMap()
     private var answeredBy: String = ""
 
-    private suspend fun ask(k: SearchKind, q: String, language: String): List<Builtins.Hit> {
+    private suspend fun ask(k: SearchKind, q: String, where: SearchWhere): List<Builtins.Hit> {
         val login = s.searchLogin(k)
-        return call?.invoke(k, login, q, language)
-            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, language)
+        return call?.invoke(k, login, q, where)
+            ?: SearchProvider(k, login, bearer = if (k == SearchKind.Kagi) kagiBearer else null, kagiMcpUrl = kagiMcpUrl).hits(q, where)
     }
 
-    suspend fun hits(q: String): List<Builtins.Hit> {
+    /** [where]: by default the phone's region and the person's language. */
+    suspend fun hits(q: String, where: SearchWhere = SearchWhere.phone(s.language)): List<Builtins.Hit> {
         trace = null; answeredBy = ""
         val own = s.searchKind
-        val lang = s.language
+        val lang = where
         val query = q.trim().take(400)
         var ownFail: SearchFault? = null
         if (own != SearchKind.BuiltIn) {

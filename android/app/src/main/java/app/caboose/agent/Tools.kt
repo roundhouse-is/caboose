@@ -126,8 +126,15 @@ object Builtins {
 
     data class Hit(val title: String, val url: String, val snippet: String, val wikipediaOnly: Boolean = false, val date: String = "", val service: String = "")
 
-    internal suspend fun search(q: String, by: Searching, env: ToolEnv? = null): String {
-        val hits = try { by.hits(q) } catch (e: SearchRefused) {
+    /** Fixed, with no country in it: the phone's is in the tail of each message, see docs/architecture/search.md. The iPhone sends the same. */
+    internal const val SEARCH_TEXT = "Search the web. Returns titles, links and snippets. Results lean to the country of the user's phone, named in the background of their message. " +
+        "A place or postcode in the message comes first: put it in place as written, and give country when the message names one. " +
+        "When the user asks for a local service and names no place, search in the phone's country or ask where; never search the national services of another country."
+    internal const val SEARCH_PLACE = "Town, address or postcode the search is about, as written in the message"
+    internal const val SEARCH_COUNTRY = "Two-letter country code, only when the message names a country"
+
+    internal suspend fun search(q: String, by: Searching, env: ToolEnv? = null, where: SearchWhere? = null): String {
+        val hits = try { if (where == null) by.hits(q) else by.hits(q, where) } catch (e: SearchRefused) {
             if (env != null) {
                 env.step { it.copy(searchNote = e.problem?.words ?: e.message.orEmpty(), searchProblem = e.problem) }
                 SelfHelpFaults.record(env.ctx, "search", env.prefs.value.searchBy.ifEmpty { "builtin" }, e.problem?.why ?: "turned_away")
@@ -195,10 +202,11 @@ object Builtins {
     }
 
     val all: List<ToolDef> = listOf(
-        ToolDef("web_search", "web.search", "Search the web. Returns titles, links and snippets.",
-            obj("query" to "What to search for"), "read", "auto", "Built in") { a, env ->
+        ToolDef("web_search", "web.search", SEARCH_TEXT,
+            obj("query" to "What to search for", "place" to SEARCH_PLACE, "country" to SEARCH_COUNTRY, required = listOf("query")), "read", "auto", "Built in") { a, env ->
                 val by = Searching.of(env.prefs.value, { rests, last -> env.prefs.update { it.copy(searchRests = rests, searchLast = last) } })
-                search(a.str("query"), by, env)
+                val r = SearchPlace.resolve(a.str("query"), a.str("place"), a.str("country"), SearchWhere.phone(env.prefs.value.language)) { app.caboose.place.Position.places(env.ctx, it) }
+                search(r.query, by, env, r.where)
             },
         ToolDef(WebPages.NAME, "web.fetch", "Open and read a web page as text. A long page comes in parts: use search to find a place in it.",
             obj("url" to "Full https address", "search" to "Words to find on a long page, in its language", "parts" to "Parts to read, like 5 or 3-9", required = listOf("url")),
