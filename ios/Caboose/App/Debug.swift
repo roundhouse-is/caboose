@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import Network
 import SwiftData
+import SwiftUI
 import UIKit
 import UserNotifications
 import WebKit
@@ -36,7 +37,19 @@ enum Debug {
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
-    static var healthScrollToDiagnoses = false
+    /// Where a seeded screen opens (`CABOOSE_SEED_SCROLL`): the part with that id at the top, `<id>@end` with the end of the part at the bottom,
+    /// `end` at the end, or `top` at the start of a chat.
+    static var seedScroll: (id: String, anchor: UnitPoint)? {
+        guard let raw = env["CABOOSE_SEED_SCROLL"], !raw.isEmpty else { return nil }
+        if raw.hasSuffix("@end") { return (id: String(raw.dropLast(4)), anchor: .bottom) }
+        return (id: raw, anchor: raw == "end" ? .bottom : .top)
+    }
+    /// Where a seeded page or sheet opens: `seedScroll`, or Diagnoses for the seed `page-diagnoses`.
+    static var pageSpot: (id: String, anchor: UnitPoint)? {
+        if let s = seedScroll { return s }
+        if healthSeed == "page-diagnoses" { return (id: HealthWords.diagnosesTitle, anchor: .top) }
+        return nil
+    }
     /// Invented practice search results and preview for the practice-find screenshots and UI tests.
     static var practiceSeedHits: [HealthCheck.PracticeHit] = []
     static var practiceSeedPreview: HealthPage.Preview?
@@ -372,7 +385,6 @@ enum Debug {
             }
             if mode == "order" { healthOpenSheet = "order" }
             if mode == "medicine" { healthOpenSheet = "medicine" }
-            if mode == "page-diagnoses" { healthScrollToDiagnoses = true }
             router.path = [.folder(f.id)]
         case "check":
             let f = makeHealthFolder()
@@ -2847,5 +2859,26 @@ enum Debug {
         voices?.removeFirst()
         return try Data(contentsOf: next)
     }
+}
+
+/// Takes a seeded scroll view to `Debug.pageSpot`. It goes there again each time the content grows, as rows are laid out late, until a finger
+/// moves it. A part that is not in this scroll view is left alone, so a page and the sheet over it can both carry it.
+private struct SeedScroll: ViewModifier {
+    let reader: ScrollViewProxy
+    @State private var spot = Debug.pageSpot
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in go() }
+            .onScrollPhaseChange { _, now in if now == .interacting { spot = nil } }
+            .task { go() }
+    }
+
+    private func go() { if let spot { reader.scrollTo(spot.id, anchor: spot.anchor) } }
+}
+
+extension View {
+    /// Opens this scroll view where `CABOOSE_SEED_SCROLL` says. The parts it can name carry that id, and `end` is the id of the whole content.
+    func seedScroll() -> some View { ScrollViewReader { self.modifier(SeedScroll(reader: $0)) } }
 }
 #endif

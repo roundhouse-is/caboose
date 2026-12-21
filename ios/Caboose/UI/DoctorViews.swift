@@ -77,7 +77,7 @@ struct HealthPeoplePart: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 24)
             .accessibilityAddTraits(.isHeader)
-            .plainRow().listRowSeparator(.hidden)
+            .plainRow().listRowSeparator(.hidden).id(HealthWords.people)
 
         if people.isEmpty && candidates.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -107,13 +107,13 @@ struct HealthPeoplePart: View {
             .padding(.vertical, 8).padding(.trailing, 8)
             .plainRow().listRowSeparator(.hidden)
         } else {
-            ForEach(people) { e in personRow(e).plainRow().listRowSeparator(.hidden) }
+            ForEach(people) { e in personRow(e).plainRow().listRowSeparator(.hidden).id("person:\(e.value)") }
             if status?.running == true {
                 activeLine(status?.line ?? "")
-                    .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                    .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("doctor-search")
             } else if !(status?.fault ?? "").isEmpty {
                 Text(status!.fault).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                    .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("doctor-search")
             }
             candidateCards
             let noResults = status?.noResults ?? ""
@@ -125,7 +125,7 @@ struct HealthPeoplePart: View {
                         Button(HealthWords.anyInsurance) { onSearchFurther(true) }.buttonStyle(OutlineButton(fill: true))
                     }
                 }
-                .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("no-doctors")
                 Rule().padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
             if open {
@@ -197,7 +197,7 @@ struct HealthPeoplePart: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
                 .accessibilityAddTraits(.isHeader)
-                .plainRow().listRowSeparator(.hidden)
+                .plainRow().listRowSeparator(.hidden).id("doctors")
             if candidates.count > 1 {
                 Wrap(gap: 8) {
                     Chip(text: HealthWords.sortNearest, on: sort == "near", action: { sort = "near" })
@@ -269,7 +269,7 @@ struct HealthPeoplePart: View {
                         }
                     }
                 }
-                .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("doctor:\(info.name)")
             }
         }
     }
@@ -300,8 +300,11 @@ struct AddPersonSheet: View {
                     Stencil(HealthWords.personPhoneOptional, Ink.soft)
                     TextField(HealthWords.personPhoneOptional, text: $phone, prompt: Text("0221 5550100").foregroundStyle(Ink.faint)).voice(.body).keyboardType(.phonePad).padding(12).card(Ink.edge).accessibilityLabel(HealthWords.personPhoneOptional)
                     if type.isAccessibilitySize { buttons.padding(.top, 6) }
-                }.padding(20)
+                }.padding(20).id("end")
             }
+            #if DEBUG
+            .seedScroll()
+            #endif
             .grounded().navigationTitle(HealthWords.addPerson).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -339,8 +342,11 @@ struct PersonRoleSheet: View {
                         .buttonStyle(.plain)
                         .accessibilityValue(isCurrent ? "Current" : "")
                     }
-                }.padding(20)
+                }.padding(20).id("end")
             }
+            #if DEBUG
+            .seedScroll()
+            #endif
             .grounded().navigationTitle(HealthWords.setRole).toolbarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
         }
@@ -455,12 +461,16 @@ struct FindDoctorSheet: View {
                 Chip(text: HealthWords.deep, on: depth == "deep", action: { depth = "deep" })
             }
             if type.isAccessibilitySize { buttons }
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(20).frame(maxWidth: .infinity, alignment: .leading).id("end")
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView { fields }.grounded().navigationTitle(HealthWords.findADoctor).toolbarTitleDisplayMode(.inline)
+            ScrollView { fields }
+            #if DEBUG
+                .seedScroll()
+            #endif
+                .grounded().navigationTitle(HealthWords.findADoctor).toolbarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) } }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !type.isAccessibilitySize { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Ink.ground).overlay(alignment: .top) { Rule() } }

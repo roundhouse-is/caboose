@@ -86,7 +86,7 @@ struct FolderPaperPart: View {
                 }
             // When every paper has the same thing to say about why it is not here, it is said once above the list.
             if let said { Text(said).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
-            FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow() }
+            FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow().id("paper:\(g.first.subject)") }
             if waiting > 0 { Text(PaperWords.waitingLine(waiting)).voice(.body).padding(.vertical, 8).plainRow() }
             if let bring {
                 if bring.active {

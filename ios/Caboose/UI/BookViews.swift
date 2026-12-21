@@ -189,6 +189,7 @@ struct BookSheet: View {
             Stencil(label, Ink.soft)
             content()
         }
+        .id(label)
     }
 
     private var nameEditor: some View {
@@ -383,8 +384,11 @@ struct BookSheet: View {
                         if type.isAccessibilitySize { bottomButtons.padding(.top, 8) }
                     }
                 }
-                .padding(type.isAccessibilitySize ? 16 : 20).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(type.isAccessibilitySize ? 16 : 20).frame(maxWidth: .infinity, alignment: .leading).id("end")
             }
+            #if DEBUG
+            .seedScroll()
+            #endif
             .scrollIndicators(.visible)
             .scrollDismissesKeyboard(.interactively).grounded()
             .navigationTitle(step == "when" ? HealthWords.whenAppointment : title).toolbarTitleDisplayMode(.inline)
@@ -522,7 +526,7 @@ struct DoctorChatCardRow: View {
                         fact(HealthWords.insuranceQ, rows.insurance, flag: rows.rowFlags["insurance"])
                         fact(HealthWords.languagesQ, rows.languages, flag: rows.rowFlags["languages"])
                         fact(HealthWords.howToBook, rows.booking, flag: rows.rowFlags["booking"])
-                        fact(HealthWords.openHours, rows.hours, flag: rows.rowFlags["hours"])
+                        fact(HealthWords.openHours, rows.hours, flag: rows.rowFlags["hours"]).id("doctor:\(info.name):\(HealthWords.openHours)")
                         VStack(alignment: .leading, spacing: 3) {
                             Stencil(HealthWords.reviews, Ink.soft)
                             if rows.reviews.first != HealthWords.noReviews { Text(HealthWords.peopleReport).voice(.small, Ink.soft) }
@@ -540,7 +544,7 @@ struct DoctorChatCardRow: View {
                                     }
                                     if !f.detail.isEmpty { Text(f.detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                                 } }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            }.frame(maxWidth: .infinity, alignment: .leading).id("doctor:\(info.name):\(HealthWords.redFlags)")
                         }
                         if !info.read.isEmpty, let d = Day(info.read) {
                             Text(HealthWords.readOn(HealthDates.day(d))).voice(.small, Ink.soft)
@@ -562,6 +566,7 @@ struct DoctorChatCardRow: View {
                             }
                         }
                     }
+                    .id("doctor:\(info.name)")
                 }
             }
         }

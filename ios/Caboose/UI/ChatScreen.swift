@@ -27,6 +27,10 @@ struct ChatScreen: View {
     @State private var rests = true
     /// The card stands with its end, and so its buttons, above the composer: a tall one shows them and not its top.
     @State private var approvalAnchor: UUID?
+    #if DEBUG
+    /// Held like the approval card until a finger moves the thread (`CABOOSE_SEED_SCROLL`).
+    @State private var seedSpot = Debug.seedScroll
+    #endif
     @FocusState private var typing: Bool
     @Environment(\.webAuthenticationSession) private var web
     @State private var signingIn = false
@@ -385,11 +389,21 @@ struct ChatScreen: View {
             .onScrollPhaseChange { _, now, seen in
                 rests = now == .idle
                 if !rests { chat.place = nil }
+                #if DEBUG
+                if now == .interacting { seedSpot = nil }
+                #endif
                 if now == .interacting { approvalAnchor = nil; follows = false } else if rests, chat.place == nil, approvalAnchor == nil, end - seen.geometry.contentOffset.y < 60 { follows = true }
             }
             // Also when only the place changes, because iOS moves the thread once more after the keyboard has gone.
             .onScrollGeometryChange(for: [CGFloat].self) { [Self.end($0), $0.contentOffset.y, $0.contentInsets.top] } action: { old, now in
                 end = now[0]; bar = now[2]
+                #if DEBUG
+                if let s = seedSpot {
+                    follows = false
+                    Task { if seedSpot != nil { atOnce { toSeed(s, reader) } } }
+                    return
+                }
+                #endif
                 // The thread goes to its first place by itself, also after a jump that came too soon, so it is sent to this one until it scrolls.
                 if let a = approvalAnchor { follows = false; Task { if approvalAnchor == a { atOnce { reader.scrollTo(a, anchor: .bottom) } } } }
                 else if let p = chat.place {
@@ -440,6 +454,11 @@ struct ChatScreen: View {
         reader.scrollTo(e.flatMap { chat.takes($0).first?.id } ?? place, anchor: [.bill, .folder, .letter].contains(e?.kind) || parts ? .top : .center)
     }
     private func follow() { chat.place = nil; follows = true }
+    #if DEBUG
+    private func toSeed(_ s: (id: String, anchor: UnitPoint), _ reader: ScrollViewProxy) {
+        if s.id == "top" { position.scrollTo(edge: .top) } else if s.id == "end" { toEnd() } else { reader.scrollTo(s.id, anchor: s.anchor) }
+    }
+    #endif
     /// To a place and not to the edge, which also moves the thread sideways when rows above have grown. iOS puts the place below the top bar.
     private func toEnd() { position.scrollTo(point: CGPoint(x: 0, y: end + bar)) }
     /// Without an animation, so it does not cut into the one of the keyboard.

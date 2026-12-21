@@ -167,15 +167,7 @@ struct FolderPage: View {
                 router.spot = nil
             }
             #if DEBUG
-            .onAppear {
-                if Debug.healthScrollToDiagnoses {
-                    Debug.healthScrollToDiagnoses = false
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(450))
-                        withAnimation { reader.scrollTo(HealthWords.diagnosesTitle, anchor: .top) }
-                    }
-                }
-            }
+            .seedScroll()
             #endif
         }
     }
