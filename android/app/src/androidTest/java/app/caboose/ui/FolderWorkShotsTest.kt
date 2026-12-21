@@ -37,6 +37,7 @@ class FolderWorkShotsTest {
     private val theme = mutableStateOf("light")
 
     @After fun tidy() {
+        WorkBuild.stop()
         inst.runOnMainSync { store?.clear(); store = null }
         runBlocking {
             FolderDesk.dao(ctx).clear()
@@ -85,6 +86,9 @@ class FolderWorkShotsTest {
             seed("busy"); wait("Needs you · 1"); shot("work-android-page-$tag")
             page.onAllNodesWithText("Work", ignoreCase = true)[0].performScrollTo(); shot("work-android-page-work-$tag")
             page.onNode(hasContentDescription("Show all", substring = true)).performScrollTo(); shot("work-android-page-work-end-$tag")
+            page.onNode(hasContentDescription("Cheaper room for the second night", substring = true).and(hasClickAction())).performScrollTo(); shot("work-android-working-row-$tag")
+            page.onNode(hasContentDescription("Cheaper room for the second night", substring = true).and(hasClickAction())).performClick(); wait("Close this question"); shot("work-android-sheet-working-$tag")
+            page.onNodeWithContentDescription("Close this question").performClick(); page.waitUntil(10_000) { !has("Close this question") }
             seed("all"); wait("This week"); shot("work-android-show-all-$tag")
             page.onNodeWithContentDescription("Search the questions of this folder").performTextInput("glacier"); wait("No question has these words."); shot("work-android-show-all-none-$tag")
             seed("failed"); wait("Try again"); shot("work-android-failed-$tag")

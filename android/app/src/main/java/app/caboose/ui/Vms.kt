@@ -152,12 +152,14 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private var exchangeCard = ""
     /** When the sheet of the question was opened, for [app.caboose.folders.Exchanges.startsNew]. */
     private var sheetOpened = 0L
+    /** The clock of the sheet's quiet, which a test sets. */
+    internal var clock: () -> Long = System::currentTimeMillis
     /** The question that 30 minutes of quiet ended in this sheet, shown folded above the new one. */
     val folded = MutableStateFlow<String?>(null)
 
     /** Opens the sheet of a question of [f]: [chat] to go on with one, null for a new one. Nothing is sent. */
     fun openExchange(f: app.caboose.folders.Folder, chat: String?) {
-        exchangeFolder = f.id; exchangeCard = FolderTool.card(f); sheetOpened = System.currentTimeMillis(); folded.value = null
+        exchangeFolder = f.id; exchangeCard = FolderTool.card(f); sheetOpened = clock(); folded.value = null
         if (chat == null) { open(null); pickAbout(exchangeCard); show(drafts.of(draftKey(null))) } else open(chat)
     }
 
@@ -165,7 +167,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     fun closeExchange() {
         val id = convId.value ?: return
         if (exchangeFolder == 0L || temp != null) return
-        ContextEngine.scope.launch { saved.dao().close(id, System.currentTimeMillis()) }
+        val at = clock()
+        ContextEngine.scope.launch { saved.dao().close(id, at) }
     }
     /** The skill the next chat starts with, picked by its icon on the home screen. It goes with the new chat it was picked for. */
     val skill = MutableStateFlow<SkillFull?>(null)
@@ -530,7 +533,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     }
 
     private suspend fun ensureConversation(s: Here, first: String): String {
-        s.turn.chat?.let { return it }
+        // Typing in a closed question goes on with it, also when it waits for the server.
+        s.turn.chat?.let { if (exchangeFolder > 0 && !s.temp) s.dao.reopen(it); return it }
         val id = UUID.randomUUID().toString(); val now = System.currentTimeMillis()
         s.dao.upsert(Conversation(id, chatTitle(first), now, now, folder = if (s.temp) 0 else exchangeFolder))
         began(s.turn, id)
@@ -617,8 +621,6 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             // A drawing never goes on without the photo it was to be made from.
             val paths = savePhotos(typed, attach, mode, s) ?: return@start
             val id = ensureConversation(s, title ?: name)
-            // Typing in a closed question goes on with it.
-            if (exchangeFolder > 0 && !s.temp) s.dao.reopen(id)
             prepare?.invoke(id)
             turn(s, id, t, paths, tag, if (mode == "Image") count else 0)
         }
@@ -630,7 +632,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val id = convId.value ?: return
         if (exchangeFolder == 0L || temp != null) return
         val said = messages.value.lastOrNull { it.role == "user" }?.createdAt ?: 0
-        val now = System.currentTimeMillis()
+        val now = clock()
         if (!app.caboose.folders.Exchanges.startsNew(sheetOpened, said, now)) return
         closeExchange(); val text = draft.value; val how = mode.value; val files = attached.value
         open(null); pickAbout(exchangeCard); sheetOpened = now; folded.value = id

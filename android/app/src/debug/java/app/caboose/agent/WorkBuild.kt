@@ -11,7 +11,11 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderReceipt
 import app.caboose.folders.FolderTool
+import app.caboose.turns.Turn
+import app.caboose.turns.Turns
+import app.caboose.ui.LiveTurn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -20,6 +24,12 @@ import kotlinx.coroutines.runBlocking
  */
 object WorkBuild {
     private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none")
+
+    /** The answer that stands in for one still being written, see [stop]. */
+    private var standIn: Turn? = null
+
+    /** Ends the stand-in answer, so that no test leaves one running. */
+    fun stop() { standIn?.job?.cancel(); standIn = null }
 
     fun read(intent: Intent): Pair<String, String?>? =
         intent.getStringExtra("seed_work")?.trim()?.lowercase()?.takeIf { it in modes }
@@ -30,6 +40,7 @@ object WorkBuild {
             st.copy(servers = if (mode == "none") emptyList() else if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
                 onboarded = true, theme = theme ?: st.theme)
         }
+        stop()
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         fdao.allOnce().forEach { f -> dao.exchangesOnce(f.id).forEach { dao.deleteMessages(it.id); dao.deleteConversation(it.id) }; fdao.drop(f.id) }
         val now = System.currentTimeMillis(); val min = 60_000L; val hour = 60 * min; val day = 24 * hour
@@ -71,6 +82,12 @@ object WorkBuild {
                 for (i in 9 downTo 1) asked(f, listOf("Packing list", "Does the Pension take cards?", "Trains, not planes", "Ski hire prices", "Snow chains", "Late arrival", "Dinner near the station", "Lift pass days", "Luggage on the train")[i - 1],
                     "Question $i", listOf("Warm socks, the rail pass, a charger.", "Yes, cards and cash.", "Travel by train.", "About 30 EUR a day.", "Needed above 1,200 m.", "The desk is open until 22:00.", "Two places within 5 minutes.", "Three days are cheaper than two single days.", "One big bag and one small bag each.")[i - 1],
                     now - (4 + i) * day)
+                // An answer still being written after the sheet was closed: it stays open until the next seed or [stop].
+                val room = asked(f, "Cheaper room for the second night", "Find a cheaper room for the second night.", null, now - 19 * min)
+                standIn = Turn(chat = room).also { t ->
+                    t.live.value = LiveTurn(working = "Reading 3 of 5 hotel pages")
+                    Turns.start(t) { awaitCancellation() }
+                }
                 asked(f, "Late check-in mail to Pension Lind", "Write them that we come late.", null, now - 40 * min, fault = "Your server did not answer. Your question is kept.")
                 asked(f, "Snow on the pass road", "Is the pass road open?", "Road open, chains advised.", now - 26 * hour)
                 val trains = asked(f, "Trains back on Monday", "Which train back on Monday is quickest?", "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. The direct 09:15 takes 4 h 50 and costs 58 EUR.", now - 16 * min, seen = false, closed = false)
