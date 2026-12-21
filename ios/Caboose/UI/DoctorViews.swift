@@ -179,10 +179,10 @@ struct HealthPeoplePart: View {
 
     @ViewBuilder private func bookButton(_ e: FolderEntry, _ info: DoctorFind.CandidateInfo, blocked: Bool) -> some View {
         if blocked {
-            Button(HealthWords.book) { onBook(e) }.buttonStyle(OutlineButton(wrap: true))
+            Button(HealthWords.book) { onBook(e) }.buttonStyle(OutlineButton())
                 .accessibilityLabel("\(HealthWords.book) \(info.name)")
         } else {
-            Button(HealthWords.book) { onBook(e) }.buttonStyle(MainButton(wrap: true))
+            Button(HealthWords.book) { onBook(e) }.buttonStyle(MainButton())
                 .accessibilityLabel("\(HealthWords.book) \(info.name)")
         }
     }
@@ -257,12 +257,12 @@ struct HealthPeoplePart: View {
                         } else if type.isAccessibilitySize {
                             VStack(spacing: 8) {
                                 bookButton(e, info, blocked: blocked)
-                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton(wrap: true))
+                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton())
                                     .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
                             }
                         } else {
                             Pair {
-                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton(wrap: true))
+                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton())
                                     .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
                                 bookButton(e, info, blocked: blocked)
                             }

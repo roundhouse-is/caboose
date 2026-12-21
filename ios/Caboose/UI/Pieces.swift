@@ -48,8 +48,6 @@ struct Rule: View {
 }
 
 struct MainButton: ButtonStyle {
-    /// Wrap long labels across lines at largest text instead of shrinking them to fit on one line.
-    var wrap = false
     @Environment(\.isEnabled) private var on
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
@@ -65,8 +63,6 @@ struct OutlineButton: ButtonStyle {
     var fill = false
     /// Beside other words on one line, as an Undo beside what it takes back; full width elsewhere.
     var inline = false
-    /// Wrap long labels across lines at largest text instead of shrinking them to fit on one line.
-    var wrap = false
     @Environment(\.dynamicTypeSize) private var type
     /// A label of three lines does not fit a pill, so at the largest text the corners are smaller.
     private var radius: CGFloat { type.isAccessibilitySize ? 20 : 25 }

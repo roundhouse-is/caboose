@@ -140,7 +140,7 @@ struct SubscriptionRow: View {
             }
             .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton)
             if s.end == "End date not known", open {
-                Button("Add \(s.name) contract", action: addContract).buttonStyle(OutlineButton(wrap: true))
+                Button("Add \(s.name) contract", action: addContract).buttonStyle(OutlineButton())
             }
         }
     }
@@ -274,9 +274,9 @@ struct BillCasePage: View {
                     Text(c.again).voice(.body).fixedSize(horizontal: false, vertical: true)
                     if f.state == .kept {
                         ButtonPairView {
-                            Button("I paid, write to them") { writing = true }.buttonStyle(MainButton(wrap: true))
+                            Button("I paid, write to them") { writing = true }.buttonStyle(MainButton())
                             if let prior = earlierPaid(c, state) {
-                                Button("Not paid after all") { notPaidEntry(f, prior) }.buttonStyle(OutlineButton(wrap: true))
+                                Button("Not paid after all") { notPaidEntry(f, prior) }.buttonStyle(OutlineButton())
                             }
                         }
                     }
@@ -308,15 +308,15 @@ struct BillCasePage: View {
             }
             if f.state == .kept {
                 Button("Write to cancel") { if !sub.cancelUrl.isEmpty { Browser.shared.openForUser(sub.cancelUrl) } else { cancelSheet = true } }
-                    .buttonStyle(OutlineButton(wrap: true)).accessibilityLabel("Write to cancel \(c.name)")
+                    .buttonStyle(OutlineButton()).accessibilityLabel("Write to cancel \(c.name)")
                 if sub.end == "End date not known" {
-                    Button("Add \(sub.name) contract") { addContract = true }.buttonStyle(OutlineButton(wrap: true))
+                    Button("Add \(sub.name) contract") { addContract = true }.buttonStyle(OutlineButton())
                 }
             }
         }
         if f.state == .kept, let cmp = c.compare { compare(f, c, cmp, today) }
         if f.state == .kept {
-            Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton(wrap: true))
+            Button(moving ? "Keep it here" : "Move to another section") { moving.toggle() }.buttonStyle(OutlineButton())
         }
         if f.state == .kept, moving {
             VStack(alignment: .leading, spacing: 10) {

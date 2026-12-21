@@ -150,13 +150,13 @@ struct BookSheet: View {
             Group {
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) {
-                        Button(HealthWords.saveAppointment) { saveBooked() }.buttonStyle(MainButton(wrap: true))
-                        Button(HealthWords.back) { step = "ways" }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                        Button(HealthWords.saveAppointment) { saveBooked() }.buttonStyle(MainButton())
+                        Button(HealthWords.back) { step = "ways" }.buttonStyle(OutlineButton(fill: true))
                     }
                 } else {
                     ButtonPairView {
-                        Button(HealthWords.back) { step = "ways" }.buttonStyle(OutlineButton(fill: true, wrap: true))
-                        Button(HealthWords.saveAppointment) { saveBooked() }.buttonStyle(MainButton(wrap: true))
+                        Button(HealthWords.back) { step = "ways" }.buttonStyle(OutlineButton(fill: true))
+                        Button(HealthWords.saveAppointment) { saveBooked() }.buttonStyle(MainButton())
                     }
                 }
             }
@@ -164,13 +164,13 @@ struct BookSheet: View {
             Group {
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) {
-                        Button(HealthWords.iBooked) { step = "when" }.buttonStyle(MainButton(wrap: true))
-                        Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                        Button(HealthWords.iBooked) { step = "when" }.buttonStyle(MainButton())
+                        Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton(fill: true))
                     }
                 } else {
                     ButtonPairView {
-                        Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton(fill: true, wrap: true))
-                        Button(HealthWords.iBooked) { step = "when" }.buttonStyle(MainButton(wrap: true))
+                        Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton(fill: true))
+                        Button(HealthWords.iBooked) { step = "when" }.buttonStyle(MainButton())
                     }
                 }
             }
@@ -201,15 +201,15 @@ struct BookSheet: View {
                 VStack(spacing: 8) {
                     Button(HealthWords.save) {
                         name = nameInput.trimmingCharacters(in: .whitespacesAndNewlines); editingName = false
-                    }.buttonStyle(MainButton(wrap: true)).disabled(nameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button(HealthWords.cancel) { editingName = false }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                    }.buttonStyle(MainButton()).disabled(nameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button(HealthWords.cancel) { editingName = false }.buttonStyle(OutlineButton(fill: true))
                 }
             } else {
                 ButtonPairView {
-                    Button(HealthWords.cancel) { editingName = false }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                    Button(HealthWords.cancel) { editingName = false }.buttonStyle(OutlineButton(fill: true))
                     Button(HealthWords.save) {
                         name = nameInput.trimmingCharacters(in: .whitespacesAndNewlines); editingName = false
-                    }.buttonStyle(MainButton(wrap: true)).disabled(nameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }.buttonStyle(MainButton()).disabled(nameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -251,7 +251,7 @@ struct BookSheet: View {
                                 Text(WrapWords.tightPunctuation(draft.body)).voice(.body).fixedSize(horizontal: false, vertical: true)
                             }
                             Button(needsName ? HealthWords.addName : HealthWords.editName) { openNameEditor() }
-                                .buttonStyle(OutlineButton(fill: true, wrap: true))
+                                .buttonStyle(OutlineButton(fill: true))
                         }
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
 
@@ -273,19 +273,19 @@ struct BookSheet: View {
                             if type.isAccessibilitySize {
                                 VStack(spacing: 8) {
                                     if canSend {
-                                        Button(HealthWords.send) { sendMail(saveOnly: false) }.buttonStyle(MainButton(wrap: true)).disabled(busy)
+                                        Button(HealthWords.send) { sendMail(saveOnly: false) }.buttonStyle(MainButton()).disabled(busy)
                                     } else if canDraft {
-                                        Button(HealthWords.saveAsDraft) { sendMail(saveOnly: true) }.buttonStyle(MainButton(wrap: true)).disabled(busy)
+                                        Button(HealthWords.saveAsDraft) { sendMail(saveOnly: true) }.buttonStyle(MainButton()).disabled(busy)
                                     }
-                                    Button(HealthWords.notNow) { drafting = false }.buttonStyle(OutlineButton(fill: true, wrap: true)).disabled(busy)
+                                    Button(HealthWords.notNow) { drafting = false }.buttonStyle(OutlineButton(fill: true)).disabled(busy)
                                 }
                             } else {
                                 ButtonPairView {
-                                    Button(HealthWords.notNow) { drafting = false }.buttonStyle(OutlineButton(fill: true, wrap: true)).disabled(busy)
+                                    Button(HealthWords.notNow) { drafting = false }.buttonStyle(OutlineButton(fill: true)).disabled(busy)
                                     if canSend {
-                                        Button(HealthWords.send) { sendMail(saveOnly: false) }.buttonStyle(MainButton(wrap: true)).disabled(busy)
+                                        Button(HealthWords.send) { sendMail(saveOnly: false) }.buttonStyle(MainButton()).disabled(busy)
                                     } else if canDraft {
-                                        Button(HealthWords.saveAsDraft) { sendMail(saveOnly: true) }.buttonStyle(MainButton(wrap: true)).disabled(busy)
+                                        Button(HealthWords.saveAsDraft) { sendMail(saveOnly: true) }.buttonStyle(MainButton()).disabled(busy)
                                     }
                                 }
                             }
@@ -314,33 +314,33 @@ struct BookSheet: View {
                                 copied = true
                                 AccessibilityNotification.Announcement(HealthWords.copied).post()
                             }
-                            .buttonStyle(OutlineButton(fill: true, wrap: true))
+                            .buttonStyle(OutlineButton(fill: true))
                             if !referralReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 Button(addReason ? HealthWords.removeReason : HealthWords.addReason) { addReason.toggle() }
-                                    .buttonStyle(OutlineButton(fill: true, wrap: true))
+                                    .buttonStyle(OutlineButton(fill: true))
                             }
                         }
                         Button(needsName ? HealthWords.addName : HealthWords.editName) { openNameEditor() }
-                            .buttonStyle(OutlineButton(fill: true, wrap: true))
+                            .buttonStyle(OutlineButton(fill: true))
                         if !statusLine.isEmpty { Text(statusLine).voice(.small, Ink.text) }
                         if !faultLine.isEmpty { Text(faultLine).voice(.small, Ink.amberText) }
                         if let onlineUrl {
                             block(HealthWords.bookOnline) {
                                 Text(WrapWords.tightPunctuation(w.online)).voice(.body).fixedSize(horizontal: false, vertical: true)
-                                Button(HealthWords.openBooking) { openURL(onlineUrl) }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                                Button(HealthWords.openBooking) { openURL(onlineUrl) }.buttonStyle(OutlineButton(fill: true))
                             }
                         }
                         if !phone.isEmpty {
                             block(HealthWords.byPhone) {
                                 if !hours.isEmpty { Text(hours).voice(.body).fixedSize(horizontal: false, vertical: true) }
                                 if !openNow.isEmpty { Text(openNow).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                                if let telURL { Button(HealthWords.callThePractice) { openURL(telURL) }.buttonStyle(OutlineButton(fill: true, wrap: true)) }
+                                if let telURL { Button(HealthWords.callThePractice) { openURL(telURL) }.buttonStyle(OutlineButton(fill: true)) }
                                 else { Text(phone).voice(.body) }
                             }
                         }
                         if !mail.isEmpty {
                             block(HealthWords.byMail) {
-                                if hasMailbox { Button(HealthWords.writeToPractice) { drafting = true }.buttonStyle(OutlineButton(fill: true, wrap: true)) }
+                                if hasMailbox { Button(HealthWords.writeToPractice) { drafting = true }.buttonStyle(OutlineButton(fill: true)) }
                                 Button {
                                     UIPasteboard.general.string = mail
                                     AccessibilityNotification.Announcement(HealthWords.copied).post()
@@ -352,7 +352,7 @@ struct BookSheet: View {
                         }
                         if let formUrl {
                             block(HealthWords.bookForm) {
-                                Button(HealthWords.openTheForm) { openURL(formUrl) }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                                Button(HealthWords.openTheForm) { openURL(formUrl) }.buttonStyle(OutlineButton(fill: true))
                             }
                         }
                         if has116 {
@@ -362,20 +362,20 @@ struct BookSheet: View {
                                 if type.isAccessibilitySize {
                                     VStack(spacing: 8) {
                                         Button(HealthWords.book116117) { if let u = URL(string: "https://www.116117.de/") { openURL(u) } }
-                                            .buttonStyle(OutlineButton(fill: true, wrap: true))
+                                            .buttonStyle(OutlineButton(fill: true))
                                         Button(HealthWords.copyCode) {
                                             UIPasteboard.general.string = referralCode.trimmingCharacters(in: .whitespacesAndNewlines)
                                             AccessibilityNotification.Announcement(HealthWords.copied).post()
-                                        }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                                        }.buttonStyle(OutlineButton(fill: true))
                                     }
                                 } else {
                                     ButtonPairView {
                                         Button(HealthWords.copyCode) {
                                             UIPasteboard.general.string = referralCode.trimmingCharacters(in: .whitespacesAndNewlines)
                                             AccessibilityNotification.Announcement(HealthWords.copied).post()
-                                        }.buttonStyle(OutlineButton(fill: true, wrap: true))
+                                        }.buttonStyle(OutlineButton(fill: true))
                                         Button(HealthWords.book116117) { if let u = URL(string: "https://www.116117.de/") { openURL(u) } }
-                                            .buttonStyle(OutlineButton(fill: true, wrap: true))
+                                            .buttonStyle(OutlineButton(fill: true))
                                     }
                                 }
                             }
@@ -446,10 +446,10 @@ struct DoctorChatCardRow: View {
 
     @ViewBuilder private func bookButton(_ info: DoctorFind.CandidateInfo, blocked: Bool) -> some View {
         if blocked {
-            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(OutlineButton(wrap: true))
+            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(OutlineButton())
                 .accessibilityLabel("\(HealthWords.book) \(info.name)")
         } else {
-            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(MainButton(wrap: true))
+            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(MainButton())
                 .accessibilityLabel("\(HealthWords.book) \(info.name)")
         }
     }
@@ -488,7 +488,7 @@ struct DoctorChatCardRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(DoctorTool.planSummary(region: s.region, insurance: s.insurance, languages: s.languages))
                     .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                Button(HealthWords.start) { chat.doctorStart(entry) }.buttonStyle(MainButton(wrap: true))
+                Button(HealthWords.start) { chat.doctorStart(entry) }.buttonStyle(MainButton())
                 if !statusLine.isEmpty { Text(statusLine).voice(.small, Ink.text) }
             case DoctorTool.running:
                 Stencil(HealthWords.findDoctors, Ink.soft)
@@ -498,7 +498,7 @@ struct DoctorChatCardRow: View {
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
                 Button(HealthWords.stopSearch) { chat.doctorStop(entry) }
-                    .buttonStyle(OutlineButton(fill: true, wrap: true))
+                    .buttonStyle(OutlineButton(fill: true))
             case DoctorTool.noResults, DoctorTool.failed:
                 Stencil(HealthWords.findDoctors, Ink.soft)
                 Text(s.message.isEmpty ? HealthWords.findingDoctors : s.message)
@@ -551,12 +551,12 @@ struct DoctorChatCardRow: View {
                         } else if type.isAccessibilitySize {
                             VStack(spacing: 8) {
                                 bookButton(info, blocked: blocked)
-                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton(wrap: true))
+                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton())
                                     .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
                             }
                         } else {
                             ButtonPairView {
-                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton(wrap: true))
+                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton())
                                     .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
                                 bookButton(info, blocked: blocked)
                             }

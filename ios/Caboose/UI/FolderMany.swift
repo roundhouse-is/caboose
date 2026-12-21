@@ -797,8 +797,8 @@ struct NewFolderPage: View {
             Group {
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) {
-                        Button(mainLabel, action: go).buttonStyle(MainButton(wrap: true))
-                        Button("Back", action: back).buttonStyle(OutlineButton(wrap: true))
+                        Button(mainLabel, action: go).buttonStyle(MainButton())
+                        Button("Back", action: back).buttonStyle(OutlineButton())
                     }
                 } else {
                     HStack(spacing: 8) {

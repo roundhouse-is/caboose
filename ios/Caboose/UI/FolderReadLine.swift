@@ -64,7 +64,7 @@ struct FolderReadLine: View {
                 }
                 if !words.button.isEmpty {
                     Button(words.button) { act(words.button) }
-                        .buttonStyle(OutlineButton(inline: !type.isAccessibilitySize, wrap: true))
+                        .buttonStyle(OutlineButton(inline: !type.isAccessibilitySize))
                         .frame(maxWidth: type.isAccessibilitySize ? .infinity : nil, alignment: .leading)
                 }
             }

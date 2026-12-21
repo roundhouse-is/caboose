@@ -88,8 +88,8 @@ struct BillStatementSheet: View {
                     let label = chosen.count == 1 ? "Mark 1 bill paid" : "Mark \(chosen.count) bills paid"
                     if type.isAccessibilitySize {
                         VStack(spacing: 8) {
-                            Button(label) { onConfirm(chosen) }.buttonStyle(MainButton(wrap: true)).disabled(chosen.isEmpty)
-                            Button("Cancel") { dismiss() }.buttonStyle(OutlineButton(wrap: true))
+                            Button(label) { onConfirm(chosen) }.buttonStyle(MainButton()).disabled(chosen.isEmpty)
+                            Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
                         }
                     } else {
                         Pair {
@@ -165,8 +165,8 @@ struct BillPaidMailSheet: View {
                             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber)
                             if type.isAccessibilitySize {
                                 VStack(spacing: 8) {
-                                    Button(sending ? "Send it" : "Save draft") { execute(send: sending) }.buttonStyle(MainButton(wrap: true)).disabled(!line.isEmpty)
-                                    Button("Back") { confirmSend = nil }.buttonStyle(OutlineButton(wrap: true)).disabled(!line.isEmpty)
+                                    Button(sending ? "Send it" : "Save draft") { execute(send: sending) }.buttonStyle(MainButton()).disabled(!line.isEmpty)
+                                    Button("Back") { confirmSend = nil }.buttonStyle(OutlineButton()).disabled(!line.isEmpty)
                                 }
                             } else {
                                 Pair {
@@ -188,22 +188,22 @@ struct BillPaidMailSheet: View {
                                 if sendOff { Text("Sending is off for this mailbox. Turn it on in Connections.").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                                 if canSend {
                                     Button("Send mail") { confirmSend = true }
-                                        .buttonStyle(MainButton(wrap: true))
+                                        .buttonStyle(MainButton())
                                         .disabled(!line.isEmpty || to.isBlank || bodyText.isBlank)
                                 }
                                 if canSave {
                                     Button("Save as draft") { confirmSend = false }
-                                        .buttonStyle(OutlineButton(wrap: true))
+                                        .buttonStyle(OutlineButton())
                                         .disabled(!line.isEmpty || to.isBlank)
                                 }
-                                Button("Open in mail app") { openMailApp() }.buttonStyle(OutlineButton(wrap: true)).disabled(!line.isEmpty)
+                                Button("Open in mail app") { openMailApp() }.buttonStyle(OutlineButton()).disabled(!line.isEmpty)
                                 Button("Copy") {
                                     UIPasteboard.general.string = "Subject: \(subject.trimmingCharacters(in: .whitespacesAndNewlines))\n\n\(bodyText.trimmingCharacters(in: .whitespacesAndNewlines))"
                                     dismiss()
                                     onDone("Copied")
                                 }
-                                .buttonStyle(OutlineButton(wrap: true))
-                                Button("Cancel") { dismiss() }.buttonStyle(OutlineButton(wrap: true))
+                                .buttonStyle(OutlineButton())
+                                Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
                             }
                         }
                     }

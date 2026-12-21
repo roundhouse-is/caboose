@@ -427,7 +427,7 @@ private struct ReadyReadCard: View {
         } label: {
             Text("Open in browser").lineLimit(singleLine ? 1 : nil).fixedSize(horizontal: singleLine, vertical: false)
         }
-        .buttonStyle(OutlineButton(wrap: !singleLine))
+        .buttonStyle(OutlineButton())
         .disabled(decision == .invalid)
         .accessibilityHint("Opens \(card.host) in Caboose's browser")
     }
@@ -438,7 +438,7 @@ private struct ReadyReadCard: View {
         } label: {
             Text(copied ? "Copied" : "Copy link").lineLimit(singleLine ? 1 : nil).fixedSize(horizontal: singleLine, vertical: false)
         }
-        .buttonStyle(OutlineButton(wrap: !singleLine))
+        .buttonStyle(OutlineButton())
         .disabled(ReadCardActions.copyUrl(card) == nil)
         .accessibilityHint("Copies the link for \(card.host)")
     }
