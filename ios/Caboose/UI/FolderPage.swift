@@ -843,6 +843,11 @@ struct FolderPage: View {
         let acts = tripActs(folder?.state == .kept)
         var l: [Choice] = s.entry.said || s.entry.added ? [] : [Choice(label: state.mail(s.entry)?.isPaper == true ? "Open its paper" : "Open its mail", icon: "envelope") { read(s.entry) }]
         if !s.leg.booking.isEmpty { l.append(Choice(label: "Copy booking number", detail: s.leg.booking, icon: "doc.on.doc") { UIPasteboard.general.string = s.leg.booking }) }
+        // A rental shows no Call beside Directions, so the branch's phone is here. The menu does not know the row, so the pick-up branch comes first.
+        if s.leg.type == Leg.car, !s.leg.cancelled, let phone = [s.leg.branch().phone, s.leg.branch(true).phone].first(where: { !$0.isEmpty }),
+           let u = URL(string: "tel:" + phone.filter { $0.isASCII && $0.isNumber || $0 == "+" }) {
+            l.append(Choice(label: "Call the branch", detail: phone, icon: "phone") { UIApplication.shared.open(u) })
+        }
         if acts.calendar, !s.leg.cancelled { l.append(Choice(label: "Add to your calendar", detail: "It shows what goes in and asks first", icon: "calendar.badge.plus") { adding = TripAdd(stops: [s]) }) }
         if acts.open { l.append(Choice(label: "Edit", detail: "Correct it or take it out", icon: "pencil") { fixing = s.entry }) }
         return l

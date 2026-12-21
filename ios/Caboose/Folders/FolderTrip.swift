@@ -20,7 +20,8 @@ nonisolated struct Stop: Sendable {
 nonisolated struct TripRow: Sendable { let stop: Stop, ends: Bool, at: Date }
 nonisolated struct TripDay: Sendable { let day: Day, rows: [TripRow] }
 /// Something that the person has to be in time for. `at` puts it in order, and after `until` it is over.
-nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date }
+/// `ends`: the stay or the rental ends with it.
+nonisolated struct TripMoment: Sendable { let stop: Stop, words: String, day: Day, at: Date, until: Date; var ends = false }
 /// A change that leaves less time between two parts of the journey. `gap` is in minutes, below zero when the second leaves first.
 nonisolated struct Tight: Sendable { let words: String, arrives: Stop, leaves: Stop, gap: Int }
 
@@ -75,7 +76,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     private func moments(_ s: Stop) -> [TripMoment] {
         let l = s.leg, from = l.from.zone, start = begins(s), stop = s.time.map { " \(Self.shown($0))" } ?? ""
         func end(_ d: Day, _ zone: String) -> Date { at(Moment(d.plus(days: 1), 0), zone) }
-        func one(_ words: String, _ day: Day, _ at: Date, _ until: Date) -> TripMoment { TripMoment(stop: s, words: words, day: day, at: at, until: until) }
+        func one(_ words: String, _ day: Day, _ at: Date, _ until: Date, ends: Bool = false) -> TripMoment { TripMoment(stop: s, words: words, day: day, at: at, until: until, ends: ends) }
         if l.moves {
             let where_ = place(l.from, l.type == Leg.flight)
             var out: [TripMoment] = []
@@ -91,10 +92,10 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         }
         if l.type == Leg.stay || l.type == Leg.car {
             let name = l.name.isEmpty ? "your hotel" : l.name
-            var out = [one(l.type == Leg.car ? "Pick up the rental car\(stop)" : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from))]
+            var out = [one(l.type == Leg.car ? l.pickUp() + (s.time.map { ", \(Self.shown($0))" } ?? "") : "Check in at \(name)" + (s.time.map { " from \(Self.shown($0))" } ?? ""), s.day, start, end(s.day, from))]
             if let d = s.endDay, let a = lands(s) {
                 let t = s.endTime
-                out.append(one((l.type == Leg.car ? "Return the rental car" : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a))
+                out.append(one((l.type == Leg.car ? l.giveBack() : "Check out of \(name)") + (t.map { " by \(Self.shown($0))" } ?? ""), d, a, t == nil ? end(d, l.last.zone) : a, ends: true))
             }
             return out
         }
@@ -168,8 +169,12 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             let title = FolderPapers.title(m).map { "From the paper \"\($0)\"" } ?? "From a paper you added on \(TripFrame.monthDay(state.day(m.at)))"
             return title + "." + board
         }
-        return "From \(m.own ? "your own" : (m.name.isBlank ? Providers.domain(m.sender) : m.name) + "'s") mail of \(state.day(m.at).short)." + board
+        // A rental's mail often comes from a team name, so the company the booking names says better whose it is.
+        let who = s.leg.type == Leg.car && !s.leg.name.isEmpty ? s.leg.name : m.name.isBlank ? Providers.domain(m.sender) : m.name
+        return "From \(m.own ? "your own" : Self.whose(who)) mail of \(state.day(m.at).short)." + board
     }
+    /// "Kestrel Cars' mail", "Casa Azulina's mail".
+    static func whose(_ name: String) -> String { name.hasSuffix("s") || name.hasSuffix("S") ? "\(name)'" : "\(name)'s" }
 
     /// The bookings as `TripFrame` reads them, with the day of the mail each comes from.
     func booked() -> [TripBooking] {
@@ -231,10 +236,19 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             return s
         }
         return FolderTrip(state, stops.map { s in
-            var l = s.leg
+            var l = found(s.entry, s.leg)
             l.from = zoned(l.from, l.moves ? "" : l.name); l.to = zoned(l.to, "")
             return s.with(l)
         }, home)
+    }
+    /// A rental's branch with the address that `RentalBranch` found, while no mail gives one.
+    private static func found(_ e: FolderEntry, _ l: Leg) -> Leg {
+        guard l.type == Leg.car, l.from.address.isEmpty, let p = e.place, !p.address.isEmpty else { return l }
+        var l = l
+        l.from.name = l.from.name.isEmpty ? p.at : l.from.name
+        l.from.address = p.address; l.from.hours = l.from.hours.isEmpty ? p.hours : l.from.hours
+        l.from.site = p.site; l.from.seen = p.on; l.from.lat = p.lat; l.from.lon = p.lon
+        return l
     }
     /// "Lisbon Airport" is in Lisbon, so a hotel with that town in its address has the same clocks.
     private static func names(_ s: String) -> [String] {

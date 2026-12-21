@@ -25,6 +25,8 @@ private func was(_ old: String, _ day: Day) -> String {
     return [d.flatMap { $0 != day || t == nil ? $0.short : nil }, t.map(FolderTrip.shown)].compactMap(\.self).joined(separator: ", ")
 }
 private func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+/// "4\u{00a0}Harbour Road": a house number stays on the line of its street.
+private func street(_ s: String) -> String { s.replacing(#/\b(\d{1,5}[a-zA-Z]?) /#) { "\($0.1)\u{00a0}" } }
 
 /// What is next on the journey, and what a change did to it.
 struct TripTop: View {
@@ -57,16 +59,19 @@ struct TripTop: View {
         return VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Next: " + nextDay(first.day), Ink.text)
-                Text(first.words).voice(.lead).fontWeight(.bold)
+                Text(s.leg.type == Leg.car ? street(first.words) : first.words).voice(.lead).fontWeight(.bold)
                 if first.words.contains(where: \.isNumber), s.time != nil { Text(capital(zone)).voice(.small) }
                 if s.leg.moves, !first.words.contains(title) { Text(title).voice(.body) }
+                if s.leg.type == Leg.car { TripBranch(leg: s.leg, ends: first.ends) }
                 if let then {
                     let day = then.day == first.day ? "" : ", " + named(then.day, now).replacing("Today", with: "today").replacing("Tomorrow", with: "tomorrow")
                     Text("After that\(day): \(then.words)").voice(.body)
                 }
             }
+            // At the largest text the card is taller than the screen, and its lines must wrap rather than end in dots.
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
-            TripActions(trip: trip, stop: s, papers: trip.papers(s), opens: acts.paper, acts: acts, card: true)
+            TripActions(trip: trip, stop: s, ends: first.ends, papers: trip.papers(s), opens: acts.paper, acts: acts, card: true)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading).card(Ink.amber, fill: Ink.amberFill)
     }
@@ -185,8 +190,10 @@ private struct TripStopRow: View {
                     Text(zone).voice(.small, Ink.soft)
                 }
             }
-            Text(row.ends ? car ? "Return: \(title)" : "Check out: \(l.name.isEmpty ? title : l.name)" : car ? "Pick up: \(title)" : stay ? "Check in: \(l.name.isEmpty ? title : l.name)" : title).voice(.strong, ink)
-            if l.moves {
+            Text(row.ends ? car ? street(l.giveBack()) : "Check out: \(l.name.isEmpty ? title : l.name)" : car ? street(l.pickUp()) : stay ? "Check in: \(l.name.isEmpty ? title : l.name)" : title).voice(.strong, ink)
+            if car {
+                TripBranch(leg: l, ends: row.ends)
+            } else if l.moves {
                 let where_ = [l.from.known ? "From \(l.from.shown)" : "", more(l.from, l.type)].filter { !$0.isEmpty }.joined(separator: ", ")
                 if !where_.isEmpty { Text(capital(where_)).voice(.body) }
                 if !l.boards.isEmpty, !l.cancelled { Text("Boarding \(l.boards)").voice(.body) }
@@ -196,7 +203,7 @@ private struct TripStopRow: View {
                 if !l.from.shown.isEmpty, l.from.shown != l.name { Text(l.from.shown).voice(.body) }
                 if let t = s.endTime, !stay, !car { Text("Until \(FolderTrip.shown(t))").voice(.body) }
             }
-            if !l.moves { let a = row.ends && !l.last.address.isEmpty ? l.last.address : l.from.address; if !a.isEmpty { Text(a).voice(.body) } }
+            if !l.moves, !car { let a = row.ends && !l.last.address.isEmpty ? l.last.address : l.from.address; if !a.isEmpty { Text(a).voice(.body) } }
             if !row.ends {
                 if !l.booking.isEmpty { Text("Booking \(l.booking)").voice(.small, Ink.soft) }
                 let who = l.people.map { p in [p.name, p.seat.isEmpty ? "" : "seat\u{00a0}\(p.seat)"].filter { !$0.isEmpty }.joined(separator: ", ") }.joined(separator: "; ")
@@ -241,6 +248,9 @@ private struct TripActions: View {
     @Environment(\.openURL) private var open
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
+        if stop.leg.type == Leg.car { TripRentalActions(trip: trip, stop: stop, ends: ends, acts: acts, cancelled: cancelled, card: card) } else { places }
+    }
+    @ViewBuilder private var places: some View {
         let l = stop.leg, at = ends ? l.last : l.from
         let place = placeText(l, at)
         let canOpenChat = sHasChat && acts?.openChat != nil
@@ -303,6 +313,45 @@ private struct TripActions: View {
         return "Open " + title
     }
     private var sHasChat: Bool { stop.entry.message != nil }
+}
+
+/// A rental's opening hours, and where its address came from when no mail gave it. The street is in the line above.
+private struct TripBranch: View {
+    let leg: Leg, ends: Bool
+    var body: some View {
+        let b = leg.branch(ends), found = RentalBranch.found(b)
+        if !ends, !b.hours.isEmpty { Text("Opening hours: \(b.hours)").voice(.body).fixedSize(horizontal: false, vertical: true) }
+        if !found.isEmpty { Text(found).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
+    }
+}
+
+/// A rental has two actions: its mail on the left, and Directions to the branch's address on the right, the main one. No map of a town and no
+/// phone beside them: the phone of the branch is in the menu of the row.
+private struct TripRentalActions: View {
+    let trip: FolderTrip?, stop: Stop, ends: Bool, acts: TripActs?, cancelled: Bool, card: Bool
+    @Environment(\.openURL) private var open
+    var body: some View {
+        let to = cancelled ? "" : stop.leg.directions(ends), spoken = "Directions to \(stop.leg.desk(ends))"
+        let chat: (() -> Void)? = stop.entry.message.flatMap { id in acts?.openChat.map { o in { o(id) } } }
+        let mail: (() -> Void)? = !stop.entry.said && !stop.entry.added && stop.entry.mail > 0 ? acts.map { a in { a.read(stop.entry) } } : nil
+        let source = chat != nil ? "Open the chat" : mail != nil ? (trip?.paper(stop) == true ? "Open the paper" : "Open the mail") : ""
+        let go: () -> Void = { if let u = MapLink.directions(to, "drive") { open(u) } }
+        if card {
+            if !source.isEmpty || !to.isEmpty {
+                ActionPair {
+                    if let run = chat ?? mail { Button(source, action: run).buttonStyle(OutlineButton()) }
+                } main: {
+                    if !to.isEmpty { Button("Directions", action: go).buttonStyle(MainButton()).accessibilityLabel(spoken) }
+                }
+                .padding(.top, 4).padding(.bottom, 8)
+            }
+        } else if !source.isEmpty || !to.isEmpty {
+            Wrap(gap: 4) {
+                if let run = chat ?? mail { Button(source, action: run).buttonStyle(WordButton(color: Ink.text)).frame(minHeight: 48) }
+                if !to.isEmpty { Button("Directions", action: go).buttonStyle(WordButton(color: Ink.redText)).frame(minHeight: 48).accessibilityLabel(spoken) }
+            }
+        }
+    }
 }
 
 /// The bookings for the calendar: what goes in, with the same checks as the calendar tool of a chat, and one yes before anything is added.

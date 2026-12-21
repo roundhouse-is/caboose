@@ -13,6 +13,10 @@ struct Position {
     var find: (String) async -> [Target]? = { words in await first(within: .seconds(5)) { await Lookup.find(words) } ?? nil }
     /// The coordinates of an address the geocoder knows, or nil when it does not.
     var coords: (String) async -> Spot? = { address in await first(within: .seconds(5)) { await Lookup.coords(address) } ?? nil }
+    /// The country a town is in, as Apple Maps names it. Nil when it cannot tell.
+    var country: (String) async -> String? = { town in await first(within: .seconds(5)) { await Lookup.country(town) } ?? nil }
+    /// Places Apple Maps finds for `q`, with the name it gives each, such as a business, and its address.
+    var listings: (String) async -> [RentalBranch.Listing] = { q in await first(within: .seconds(5)) { await Lookup.listings(q) } ?? [] }
     /// Whether the geocoder finds `word` as a town, region or country by that name. False when it cannot tell.
     var isPlace: (String) async -> Bool = { word in await first(within: .seconds(5)) { await Lookup.isPlace(word) } ?? false }
     /// A rough position, which is enough for the weather: one iOS has from the last half hour, else the first within 3 km.
@@ -149,6 +153,19 @@ private enum Lookup {
     static func coords(_ address: String) async -> Spot? {
         guard let all = try? await MKGeocodingRequest(addressString: address)?.mapItems, let first = all.first else { return nil }
         return Spot(lat: first.location.coordinate.latitude, lon: first.location.coordinate.longitude)
+    }
+    static func country(_ town: String) async -> String? {
+        guard let i = try? await MKGeocodingRequest(addressString: town)?.mapItems.first, let c = i.addressRepresentations?.regionName, !c.isBlank else { return nil }
+        return c
+    }
+    static func listings(_ q: String) async -> [RentalBranch.Listing] {
+        let r = MKLocalSearch.Request()
+        r.naturalLanguageQuery = q
+        guard let all = try? await MKLocalSearch(request: r).start().mapItems else { return [] }
+        return all.prefix(5).compactMap { i in
+            guard let name = i.name, !name.isBlank else { return nil }
+            return RentalBranch.Listing(name: name, address: line(i), lat: i.location.coordinate.latitude, lon: i.location.coordinate.longitude)
+        }
     }
     static func isPlace(_ word: String) async -> Bool {
         guard let all = try? await MKGeocodingRequest(addressString: word)?.mapItems else { return false }

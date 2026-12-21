@@ -767,7 +767,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "terms", "termschat", "tripnumbers"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "triprental", "terms", "termschat", "tripnumbers"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1221,6 +1221,39 @@ enum Debug {
             var b = FolderEntry(id: f.numbered(), kind: .plan, words: "Flight NV421 to Kornmark", value: "2026-12-27T15:10", quote: "Flight NV421", mail: back.id, at: now)
             b.plan = home.text; b.doubt = .compare
             f.mails = [out, back]; f.entries = [a, b]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
+            return
+        }
+        // A Brightwater trip with a rental whose mail names only the town, the branch that the lookup found on the company's site, and the
+        // car terms of the mail, as Android's TripBuild rental.
+        if navSeed == "triprental" {
+            for old in app.store.everyFolder where old.name == "Brightwater trip" { ctx.delete(old) }
+            for b in app.mail.all { app.mail.remove(b) }
+            let now = Date.now, t = When.date("2026-12-21T09:00:00Z") ?? now
+            let f = Folder(name: "Brightwater trip", at: now)
+            f.given = "Brightwater trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind; f.checked = now
+            ctx.insert(f); app.store.number(f)
+            let quote = "Pick-up in Brightwater on 27 December 2026 at 10:00."
+            let text = "Thank you for booking with Kestrel Cars. Booking number KC-48213.\n\(quote) Return on 30 December 2026 at 18:00.\nPlease bring your driving licence and a credit card for the deposit.\nDeposit: 300.00 EUR, held on your card.\nFuel: full to full."
+            var m = FolderMail(); m.id = f.numbered(); m.box = 1; m.uid = 1; m.messageId = "<seed-rental-1@trip.example>"; m.sender = "infos@mail.kestrelcars.example"; m.name = "Kestrel Infos"
+            m.subject = "Your Kestrel Cars booking KC-48213"; m.at = t; m.text = text; m.fits = .yes; m.place = .inside; m.read = true; m.readAt = t; m.termsAt = now
+            let car = Leg(type: Leg.car, name: "Kestrel Cars", booking: "KC-48213", from: TripSpot(name: "Brightwater"), end: "2026-12-30T18:00")
+            var rental = FolderEntry(id: f.numbered(), kind: .plan, words: "Rental car", value: "2026-12-27T10:00", quote: quote, mail: m.id, at: t)
+            rental.plan = car.text
+            rental.place = TripPlace(at: "Kestrel Cars Brightwater Harbour", address: "4 Harbour Road, 7410 Brightwater", town: "Brightwater", lat: 54.3121, lon: 10.1204, hours: "Mon-Sat 08:00-18:00", site: "kestrelcars.example", on: "2026-12-21")
+            func term(_ n: Double, _ topic: String, _ label: String, _ summary: String, _ quote: String) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: quote, mail: m.id, at: t.addingTimeInterval(n))
+                e.plan = TermFact(agreementKind: "car", agreementId: "KC-48213", parties: "Kestrel Cars", topic: topic, label: label, summary: summary, quote: quote).text
+                return e
+            }
+            f.mails = [m]
+            f.entries = [
+                rental,
+                term(1, "bring", "What to bring", "Driving licence, credit card for the deposit", "Please bring your driving licence and a credit card for the deposit."),
+                term(2, "price.deposit", "Deposit", "300.00 EUR, held on your card", "Deposit: 300.00 EUR, held on your card."),
+                term(3, "allowance.fuel", "Fuel", "Full to full", "Fuel: full to full."),
+            ]
             try? ctx.save()
             router.path = [.folder(f.id)]
             return

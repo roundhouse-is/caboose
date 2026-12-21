@@ -1249,6 +1249,24 @@ struct FolderWork {
         return inserted
     }
 
+    /// Looks up the branch of each rental of a trip whose mails name the company and the town but no address, once per booking, and keeps what
+    /// it found on the booking's entry. A later mail with an address stands in its place, see `FolderTrip.of`.
+    func branches(_ id: UUID, _ web: some RentalBranch.Web) async {
+        guard let f = open(id), f.kindName == Folder.tripKind else { return }
+        let state = FolderState(f.mails, f.entries, zone: zone), today = Day(now(), zone)
+        var done = Set<Int>()
+        for st in FolderTrip.of(state, zone, least: 1)?.stops ?? [] where RentalBranch.wanted(st.leg, st.entry) && done.insert(st.entry.id).inserted {
+            let p = await RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), Providers.domain(state.mail(st.entry)?.sender ?? ""), today, web)
+            // The folder may have changed while the web was asked: only the same booking, as it was, takes the place.
+            guard let now = open(id) else { return }
+            var all = now.entries
+            guard let i = all.firstIndex(where: { $0.id == st.entry.id && $0.kind == .plan && $0.plan == st.entry.plan }) else { continue }
+            all[i].place = p
+            now.entries = all
+            save()
+        }
+    }
+
     /// Reads the terms of each agreement paper in a trip folder with the separate focused `TermsRead.ask` call, one paper at a time.
     /// A failure is recorded on that source and never hides the other papers; a paper that yields nothing stores nothing.
     func termsRead(_ id: UUID, onlyIds: Set<Int>? = nil) async {

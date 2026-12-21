@@ -28,8 +28,14 @@ nonisolated enum TermsView {
         return c.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: h, minute: m)) ?? .distantPast
     }
 
+    /// A ticket allows; a rental or a room asks the person to bring things and keep rules.
     static func title(_ kind: String) -> String {
-        ["flight", "train", "bus", "boat", "stay", "car", "event"].contains(kind) ? "What your ticket allows" : "What this commits you to"
+        switch kind {
+        case "flight", "train", "bus", "boat", "event": "What your ticket allows"
+        case "car": "What to bring and the rules"
+        case "stay": "What your booking allows"
+        default: "What this commits you to"
+        }
     }
 
     /// The adaptive key rows for each agreement kind, in the order of docs/design/terms-look.md.

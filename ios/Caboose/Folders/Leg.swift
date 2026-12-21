@@ -3,12 +3,20 @@ import Foundation
 /// A place of a trip. `zone` is the name of its time zone, or an offset like +01:00. Blank is "local time", and nothing is converted.
 nonisolated struct TripSpot: Hashable, Sendable {
     var name = "", code = "", terminal = "", gate = "", address = "", phone = "", zone = ""
+    /// The opening hours of a branch or desk, as written.
+    var hours = ""
+    /// Where `address` was found when no mail gave it, such as the company's own site, and on which day. Blank: from the mail. Never in the plan text.
+    var site = "", seen = ""
+    /// Where the phone's place lookup put `address`, 0 when it did not. Never in the plan text.
+    var lat = 0.0, lon = 0.0
     /// `o`, with what it leaves open from here. A newer word about the place itself counts for all of it.
     func with(_ o: TripSpot) -> TripSpot {
         func or(_ a: String, _ b: String) -> String { a.isEmpty ? b : a }
-        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, phone), zone: or(o.zone, zone))
+        return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, phone), zone: or(o.zone, zone), hours: or(o.hours, hours))
     }
     var known: Bool { !name.isEmpty || !code.isEmpty || !address.isEmpty }
+    /// The first line of `address`, which is the street in most of them.
+    var street: String { (address.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "").trimmingCharacters(in: .whitespaces) }
     /// `s` without a leading word terminal, which a model copies from "Terminal 1" and every line puts in front itself.
     static func terminal(_ s: String) -> String {
         guard s.lowercased().hasPrefix("terminal") else { return s }
@@ -20,14 +28,15 @@ nonisolated struct TripSpot: Hashable, Sendable {
     var shown: String { code.isEmpty || code == name ? (name.isEmpty ? code : name) : "\(name) (\(code))" }
 
     fileprivate var json: JSON {
-        .object([("name", name), ("code", code), ("terminal", terminal), ("gate", gate), ("address", address), ("phone", phone), ("zone", zone)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) })
+        .object([("name", name), ("code", code), ("terminal", terminal), ("gate", gate), ("address", address), ("phone", phone), ("zone", zone), ("hours", hours)].filter { !$0.1.isEmpty }.map { .init($0.0, .string($0.1)) })
     }
-    init(name: String = "", code: String = "", terminal: String = "", gate: String = "", address: String = "", phone: String = "", zone: String = "") {
+    init(name: String = "", code: String = "", terminal: String = "", gate: String = "", address: String = "", phone: String = "", zone: String = "", hours: String = "", site: String = "", seen: String = "", lat: Double = 0.0, lon: Double = 0.0) {
         self.name = name; self.code = code; self.terminal = terminal; self.gate = gate; self.address = address; self.phone = phone; self.zone = zone
+        self.hours = hours; self.site = site; self.seen = seen; self.lat = lat; self.lon = lon
     }
     fileprivate init(_ j: JSON?) {
         func s(_ k: String) -> String { j?[k]?.text ?? "" }
-        self.init(name: s("name"), code: s("code"), terminal: Self.terminal(s("terminal")), gate: s("gate"), address: s("address"), phone: s("phone"), zone: s("zone"))
+        self.init(name: s("name"), code: s("code"), terminal: Self.terminal(s("terminal")), gate: s("gate"), address: s("address"), phone: s("phone"), zone: s("zone"), hours: s("hours"))
     }
 }
 
@@ -111,6 +120,25 @@ nonisolated struct Leg: Hashable, Sendable {
         }
         guard moves else { return t }
         return [t, number, to.known ? "to \(or(to.name, to.code))" : ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// The branch of a rental where it is picked up, or with `end` where it goes back: a return branch of its own, else the same one.
+    func branch(_ end: Bool = false) -> TripSpot { end && (!to.address.isEmpty || !to.name.isEmpty && !Self.match(to.name, from.name)) ? to : from }
+
+    /// "Kestrel Cars, 4 Harbour Road": the company and the street of the branch, or its name when no address is known.
+    func desk(_ end: Bool = false) -> String {
+        let b = branch(end), place = b.street.isEmpty ? (Self.match(b.name, name) ? "" : b.name) : b.street
+        return [name, place].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// What the person does at the desk of a rental, without the time.
+    func pickUp() -> String { let d = desk(); return d.isEmpty ? "Pick up the rental car" : name.isEmpty ? "Pick up the rental car at \(d)" : "Pick up the car at \(d)" }
+    func giveBack() -> String { let d = desk(true); return d.isEmpty ? "Return the rental car" : name.isEmpty ? "Return the rental car at \(d)" : "Return the car to \(d)" }
+
+    /// Where Directions goes for a rental: the place found for the address, or the address itself. Blank when only a town or a name is known.
+    func directions(_ end: Bool = false) -> String {
+        let b = branch(end)
+        return b.address.isEmpty ? "" : b.lat != 0 || b.lon != 0 ? "\(b.lat),\(b.lon)" : b.address
     }
 
     /// When and what, on one line, for a booking that starts at `start`.

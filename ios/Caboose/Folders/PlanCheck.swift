@@ -32,6 +32,7 @@ nonisolated enum PlanCheck {
             s.terminal = kept(s.terminal); s.gate = kept(s.gate)
             if !stands(s.address) { s.address = "" }
             if !FolderCheck.has(text, s.phone) { s.phone = "" }
+            if !stands(s.hours) { s.hours = "" }
             return s
         }
         func there(_ s: TripSpot) -> Bool { !s.known || (s.code.isEmpty ? s.name.isEmpty || stands(s.name) : FolderCheck.has(text, s.code) || stands(s.name)) }

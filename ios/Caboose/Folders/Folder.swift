@@ -275,7 +275,20 @@ nonisolated struct ReplyOption: Codable, Equatable, Hashable, Sendable { var wor
 nonisolated struct TripPlace: Codable, Equatable, Hashable, Sendable {
     var at = "", address = "", town = ""
     var lat = 0.0, lon = 0.0
+    /// For the branch of a rental that no mail placed: its opening hours, the site it was found on, and the day it was looked for.
+    var hours = "", site = "", on = ""
     var empty: Bool { at.isEmpty && address.isEmpty && town.isEmpty }
+
+    init(at: String = "", address: String = "", town: String = "", lat: Double = 0.0, lon: Double = 0.0, hours: String = "", site: String = "", on: String = "") {
+        self.at = at; self.address = address; self.town = town; self.lat = lat; self.lon = lon; self.hours = hours; self.site = site; self.on = on
+    }
+    // Places stored before a field was added lack it, so every field may be missing.
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        func s(_ k: CodingKeys) -> String { (try? c.decodeIfPresent(String.self, forKey: k)) ?? "" }
+        func n(_ k: CodingKeys) -> Double { (try? c.decodeIfPresent(Double.self, forKey: k)) ?? 0 }
+        self.init(at: s(.at), address: s(.address), town: s(.town), lat: n(.lat), lon: n(.lon), hours: s(.hours), site: s(.site), on: s(.on))
+    }
 
     static func text(_ place: TripPlace?) -> String {
         guard let place, !place.empty, let data = try? JSONEncoder().encode(place) else { return "" }

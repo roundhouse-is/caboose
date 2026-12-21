@@ -436,6 +436,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
             do { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } } catch { try Task.checkCancellation(); away = error }
             if try await w.keepPapers(id, { busy[id] = Busy(papers: $0) }), away == nil { try await w.read(id) { done, of in busy[id] = Busy(done: done, of: of) } }
             if let away { throw away }
+            await RentalDesk.look(app, w, id)
             left = fault.isEmpty ? nil : Busy(fault: fault, mail: true)
             if app.store.folder(id)?.isBills == true { syncBillsReadStatus(id) }
         } catch { left = Task.isCancelled || error is CancellationError ? nil : Busy(fault: app.told(error, "The mails could not be read.")) }

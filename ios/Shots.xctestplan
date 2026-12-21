@@ -65,6 +65,7 @@
         "TripOutsideShotsUITests",
         "TripPassShotsUITests",
         "TripPlanShotsUITests",
+        "TripRentalShotsUITests",
         "TripSearchShotsUITests",
         "TripSetupShotsUITests",
         "VoiceWordsShotsUITests"
