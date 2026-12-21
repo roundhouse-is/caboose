@@ -573,8 +573,23 @@ struct CabooseApp: App {
                 .tint(Ink.redText)
                 .onChange(of: phase) { _, now in if now == .background { meanings.leave() } }
                 .preferredColorScheme(app.settings.look == .system ? nil : app.settings.look == .dark ? .dark : .light)
+                .onChange(of: app.settings.look) { _, look in OpenSheets.take(look) }
         }
         .backgroundTask(.urlSession(DriveSend.name)) { await Router.backups?.sent() }
+    }
+}
+
+/// `preferredColorScheme` gives a sheet the look of the moment it opens, and the sheet keeps that one. Settings is a sheet itself, so without
+/// this it stayed light under the person who picked Dark in it.
+enum OpenSheets {
+    static func take(_ look: Settings.Look) {
+        let style: UIUserInterfaceStyle = switch look { case .system: .unspecified; case .light: .light; case .dark: .dark }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                var sheet = window.rootViewController?.presentedViewController
+                while let open = sheet { open.overrideUserInterfaceStyle = style; sheet = open.presentedViewController }
+            }
+        }
     }
 }
 

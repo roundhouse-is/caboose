@@ -37,4 +37,18 @@ extension ScreenTest {
             last = now
         }
     }
+
+    /// That the ground low on the screen, at the left edge, is dark or light. A sheet can keep the old look while the page under it changes.
+    func ground(isDark: Bool, _ file: StaticString = #filePath, _ line: UInt = #line) {
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { (Self.groundLight() < 0.5) == isDark } }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: patience), .completed, "the ground is not \(isDark ? "dark" : "light")", file: file, line: line)
+    }
+    private static func groundLight() -> CGFloat {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+              let dot = image.cropping(to: CGRect(x: 12, y: Int(Double(image.height) * 0.8), width: 1, height: 1)) else { return 0.5 }
+        var rgba = [UInt8](repeating: 0, count: 4)
+        CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return CGFloat(rgba[0]) / 255
+    }
 }
