@@ -102,7 +102,7 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
                 }
             }
             // One thing asks at a time: the card below says what is needed.
-            ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) StateStrip(ui) else Unit
+            ui.turn?.let { TurnCard(it, ui.host) } ?: if (ui.approval == null) t.errand?.let { ErrandLine(it, ui) } ?: StateStrip(ui) else Unit
             val bigAsk = ui.approval != null && app.caboose.ui.bigText()
             if (!bigAsk) {
                 Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
@@ -121,7 +121,7 @@ private fun PagePanel(t: BrowserTask, up: Int, frame: Array<ViewGroup?>) {
                 // Where the window is too short for both, the question scrolls and Stop keeps its place.
                 ui.approval?.let { ApprovalCard(it, Modifier.weight(1f, fill = false)) { r -> t.answer(it, r) } }
                 // The page needs the room while the user types into it.
-                if (ui.mode != Mode.Yours && ui.approval == null) Trace(ui.trace)
+                if (ui.mode != Mode.Yours && ui.approval == null && t.errand == null) Trace(ui.trace)
                 Controls(t, ui)
             }
         }
@@ -155,6 +155,13 @@ private fun StateStrip(ui: BrowserUi) {
             Text(copy, style = T.small, color = C.text2, modifier = Modifier.weight(1f))
         }
     }
+}
+
+/** What the person came to the page for. Caboose does nothing here, so there is no lamp and no step. */
+@Composable
+private fun ErrandLine(e: Errand, ui: BrowserUi) {
+    Text(if (ui.mode == Mode.Stopped) "The page did not open." else e.what, style = T.body, color = C.text,
+        modifier = Modifier.fillMaxWidth().background(C.surface2).padding(horizontal = 14.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** Why the agent stopped and whose turn it is, in the app's own words. The page below is the user's until they tap Continue. */
@@ -206,7 +213,7 @@ private fun Controls(t: BrowserTask, ui: BrowserUi) {
         when (ui.mode) {
             Mode.Yours -> if (ui.turn != null) PrimaryButton("Continue") { t.handBack() } else OutlineButton("Hand back") { t.handBack() }
             Mode.Running -> OutlineButton("Take over") { t.takeOver() }
-            Mode.Idle, Mode.Stopped -> PrimaryButton("Back to the chat") { Browser.hide() }
+            Mode.Idle, Mode.Stopped -> PrimaryButton(t.errand?.back ?: "Back to the chat") { Browser.hide() }
             Mode.Waiting, Mode.Queued -> {}
         }
         // Stop is drawn for as long as there is something to stop, and always red. The agent has no way to hide or press it.

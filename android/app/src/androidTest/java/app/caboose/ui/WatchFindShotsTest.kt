@@ -6,6 +6,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.MockWebServer
+import app.caboose.browser.BrowserPanelHost
 import app.caboose.data.Prefs
 import app.caboose.data.SearchLogin
 import app.caboose.shop.PriceRead
@@ -46,9 +47,10 @@ class WatchFindShotsTest {
         server.shutdown()
     }
 
-    private fun shot(name: String) {
+    /** [on]: a text of the window to take, when the browser stands over the sheet. */
+    private fun shot(name: String, on: String? = null) {
         page.waitForIdle()
-        val b = page.onNode(isDialog()).captureToImage().asAndroidBitmap()
+        val b = page.onNode(if (on == null) isDialog() else isDialog() and hasAnyDescendant(hasText(on))).captureToImage().asAndroidBitmap()
         File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -62,7 +64,7 @@ class WatchFindShotsTest {
 
     private fun capture(theme: String, scale: Float, tag: String) {
         fontScale(scale)
-        page.setContent { CabooseTheme(theme) { ShopWatchHost() } }
+        page.setContent { CabooseTheme(theme) { ShopWatchHost(); BrowserPanelHost() } }
         ShopDesk.watchSheet.value = ShopDesk.WatchSheet(0, link = "Tern SO-DIMM 2x48 GB")
         await("Find it"); page.onNodeWithText("Find it").performClick()
         await("The web search does not answer"); shot("refused-$tag")
@@ -75,6 +77,13 @@ class WatchFindShotsTest {
         ShopDesk.watchSheet.value = ShopDesk.WatchSheet(0, link = "http://127.0.0.1:1/listing")
         await("Read the page"); page.onNodeWithText("Read the page").performClick()
         await("could not read this page"); shot("unread-$tag")
+        page.onNodeWithText("Open the page").performClick()
+        await("Do what the page asks, then go back."); shot("opened-$tag", on = "Back to the watch")
+        page.onNodeWithText("in the chat", substring = true).assertDoesNotExist()
+        page.onNodeWithText("Steps", ignoreCase = true).assertDoesNotExist()
+        // Coming back reads the page again by itself, so the same end offers the page once more.
+        page.onNodeWithText("Back to the watch").performClick()
+        await("could not read this page"); await("Open the page")
 
         fun pick(host: String, cents: Long, delivery: Long, doubt: Boolean = false, stock: String = "") = WatchPick(host, "https://$host/ram", "Tern SO-DIMM 96 GB", PriceRead.Price(cents, "EUR", delivery, -1, availability = stock), ticked = !doubt, doubt = doubt)
         val picks = listOf(pick("pixelmarkt.example", 18990, 490), pick("bytehaus.example", 19990, 0), pick("datamax.example", 21900, -1, stock = "OutOfStock"), pick("halden.example", 17900, -1, doubt = true))

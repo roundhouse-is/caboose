@@ -101,6 +101,11 @@ struct AddWatchSheet: View {
         }
         // A sheet covers what the app itself presents, so the browser comes up over this one.
         .modifier(BrowserPanelHost())
+        .onChange(of: Browser.shared.shown == nil) { _, back in
+            guard back, next == .opened else { return }
+            next = .none
+            Task { if groupId != nil { await addGroup() } else { await readPage() } }
+        }
     }
 
     private var groupForm: some View {
@@ -234,7 +239,7 @@ struct AddWatchSheet: View {
     }
 
     private func openPage() {
-        Browser.shared.openForUser(link.trimmingCharacters(in: .whitespacesAndNewlines), plainName: true)
+        Browser.shared.openForUser(link.trimmingCharacters(in: .whitespacesAndNewlines), plainName: true, errand: WatchFaults.errand)
         next = .opened
     }
 

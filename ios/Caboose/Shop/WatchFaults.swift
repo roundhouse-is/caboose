@@ -2,10 +2,11 @@ import SwiftUI
 
 /// The words of Add a watch when it ends without a draft, over the shops it found, and of a watch read in the browser. As on Android.
 nonisolated enum WatchFaults {
-    /// What the person can do next. `opened`: they opened the page in Caboose's browser, maybe to pass a check there; the same session
-    /// reads it again.
+    /// What the person can do next. `opened`: they are on the page in Caboose's browser, maybe to pass a check there. When they come
+    /// back, the same session reads it again.
     enum Next: Equatable, Sendable { case none, again, link, open, opened }
 
+    static let errand = Errand(what: "Do what the page asks, then go back.", back: "Back to the watch")
     static let browserWhere = "Where Caboose looks: this page, in its browser, when you open Your shopping, once a day at most"
     static func browserChecked(_ clock: String) -> String { "Checked \(clock) in Caboose's browser. It looks again when you open Your shopping, once a day at most." }
 
@@ -42,7 +43,7 @@ nonisolated enum WatchFaults {
     static func hint(_ next: Next) -> String? {
         switch next {
         case .link: "Paste the link of the product page at a shop, and Caboose watches that page."
-        case .open: "If the page asks you to show you are a person, open it in Caboose's browser and do that once. Then try again."
+        case .open: "If the page asks you to show you are a person, open it in Caboose's browser and do that once. When you come back, Caboose reads it again."
         default: nil
         }
     }

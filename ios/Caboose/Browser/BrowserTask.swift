@@ -31,6 +31,8 @@ import Observation
     var drawn = false
     var everUsed = false
     var openedByUser = false
+    /// Set when a screen other than a chat sent the person to this page.
+    @ObservationIgnored var errand: Errand?
     var blockedNote: String?
     @ObservationIgnored var decide: ([Question], JSON, Double) async -> Scored = { _, _, _ in .missing }
     @ObservationIgnored var autoMode: () -> Bool = { false }

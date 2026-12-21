@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 
+/// Why a screen of the app opened a page for the person: one line on what to do there, and the name of the way back.
+nonisolated struct Errand: Equatable, Sendable { let what: String, back: String }
+
 /// The browser tasks of the open chats, side by side. Each has a page of its own and they share the sign-ins. One page at a time is on the
 /// screen, and only the person puts it there.
 @Observable final class Browser {
@@ -75,8 +78,10 @@ import Observation
 
     /// Opens `raw` in the panel with the person driving, with an empty jar when private.
     /// `plainName`: under WebKit's own name, as `PageDrawer` reads. A site ties a passed check to the name it saw.
-    func openForUser(_ raw: String, privateTask: Bool = false, plainName: Bool = false) {
+    /// `errand`: when no chat sent the person.
+    func openForUser(_ raw: String, privateTask: Bool = false, plainName: Bool = false, errand: Errand? = nil) {
         let task = BrowserTask(privateTask: privateTask)
+        task.errand = errand
         if plainName { task.page.web.customUserAgent = nil }
         adopt(task)
         show(task)

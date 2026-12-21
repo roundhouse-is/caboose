@@ -37,6 +37,10 @@ private struct BrowserPanelPage: View {
                     approvalCard(approval)
                 } else if let turn = task.turn {
                     turnCard(turn)
+                } else if let errand = task.errand {
+                    // Caboose does nothing here, so there is no lamp and no step.
+                    Text(errand.what).voice(.body).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).background(Ink.surface)
                 } else {
                     strip
                 }
@@ -58,7 +62,7 @@ private struct BrowserPanelPage: View {
                             .frame(maxWidth: .infinity, alignment: .leading).background(Ink.raised)
                     }
                 }
-                if task.mode != .yours, task.approval == nil { trace }
+                if task.mode != .yours, task.approval == nil, task.errand == nil { trace }
             }
             controls
         }
@@ -236,7 +240,7 @@ private struct BrowserPanelPage: View {
             case .running:
                 Button("Take over") { task.takeOver() }.buttonStyle(OutlineButton())
             case .idle, .stopped:
-                Button("Back to the chat") { Browser.shared.hide() }.buttonStyle(MainButton())
+                Button(task.errand?.back ?? "Back to the chat") { Browser.shared.hide() }.buttonStyle(MainButton())
             case .waiting, .queued:
                 EmptyView()
             }

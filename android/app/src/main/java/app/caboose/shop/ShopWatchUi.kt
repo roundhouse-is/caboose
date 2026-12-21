@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.browser.Browser
+import app.caboose.browser.Errand
 import app.caboose.ui.*
 import kotlinx.coroutines.launch
 
@@ -98,6 +100,11 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
             }
         }
     }
+    fun openPage() { Browser.openForUser(ctx, "", faultUrl, errand = WatchFaults.ERRAND); next = Next.OPENED }
+    val away = Browser.shown.collectAsStateWithLifecycle().value != null
+    LaunchedEffect(away) {
+        if (!away && next == Next.OPENED) { next = Next.NONE; if (groupMode) addGroupShop() else readPage() }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -157,10 +164,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                     groupMode -> if (fault.isNotEmpty()) {
                         if (next == Next.OPEN) ButtonPair {
                             OutlineButton("Close", onClick = onClose)
-                            PrimaryButton("Open the page", onClick = { app.caboose.browser.Browser.openForUser(ctx, "", faultUrl); next = Next.OPENED })
-                        } else if (next == Next.OPENED) ButtonPair {
-                            OutlineButton("Close", onClick = onClose)
-                            PrimaryButton("Try again", onClick = { addGroupShop() })
+                            PrimaryButton("Open the page", onClick = { openPage() })
                         } else OutlineButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
                     } else PrimaryButton("Add the shop", Modifier.fillMaxWidth(), enabled = input.isNotBlank() && !reading, onClick = { addGroupShop() })
                     fault.isNotEmpty() && draft == null -> when (next) {
@@ -170,7 +174,7 @@ private fun AddWatchSheet(sheet: ShopDesk.WatchSheet, onClose: () -> Unit) {
                             when (next) {
                                 Next.AGAIN -> PrimaryButton("Try again", onClick = { readPage() })
                                 Next.LINK -> PrimaryButton("Add a link", onClick = { fault = ""; next = Next.NONE; input = "" })
-                                Next.OPEN -> PrimaryButton("Open the page", onClick = { app.caboose.browser.Browser.openForUser(ctx, "", faultUrl); next = Next.OPENED })
+                                Next.OPEN -> PrimaryButton("Open the page", onClick = { openPage() })
                                 else -> PrimaryButton("Try again", onClick = { readPage() })
                             }
                         }
@@ -352,11 +356,12 @@ private fun GroupWatchRow(ws: List<ShopWatch>, best: ShopWatch, latest: Map<Long
     }
 }
 
-/** OPENED: the person opened the page in Caboose's browser, maybe to pass a check there; the same session reads it again. */
+/** OPENED: the person is on the page in Caboose's browser, maybe to pass a check there. When they come back, the same session reads it again. */
 internal enum class Next { NONE, AGAIN, LINK, OPEN, OPENED }
 
 /** The words of Add a watch when it ends without a draft, and of a watch read in the browser. Both phones say the same. */
 internal object WatchFaults {
+    val ERRAND = Errand("Do what the page asks, then go back.", "Back to the watch")
     const val BROWSER_WHERE = "Where Caboose looks: this page, in its browser, when you open Your shopping, once a day at most"
     fun browserChecked(clock: String) = "Checked $clock in Caboose's browser. It looks again when you open Your shopping, once a day at most."
 
@@ -390,7 +395,7 @@ internal object WatchFaults {
 
     fun hint(next: Next): String? = when (next) {
         Next.LINK -> "Paste the link of the product page at a shop, and Caboose watches that page."
-        Next.OPEN -> "If the page asks you to show you are a person, open it in Caboose's browser and do that once. Then try again."
+        Next.OPEN -> "If the page asks you to show you are a person, open it in Caboose's browser and do that once. When you come back, Caboose reads it again."
         else -> null
     }
 }

@@ -245,21 +245,23 @@ final class ShopUITests: ScreenTest {
         type("Tern SO-DIMM 2x48 GB")
         tap("Find it")
         seen("The web search does not answer right now. Nothing was read.")
-        lightAndDark { shot("watch-refused-\($0)-\(size)") }
+        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-refused-\($0)-\(size)") }
         tap("Try again")
         seen("Caboose found no shop with a price for Tern SO-DIMM 2x48 GB.")
-        lightAndDark { shot("watch-nothing-\($0)-\(size)") }
+        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-nothing-\($0)-\(size)") }
         tap("Add a link")
         type("http://127.0.0.1:1/listing")
         tap("Read the page")
         seen("Caboose could not read this page, also not in its browser.")
-        lightAndDark { shot("watch-unread-\($0)-\(size)") }
+        lightAndDark { ground(isDark: $0 == "dark"); shot("watch-unread-\($0)-\(size)") }
         tap("Open the page")
         // The browser stands over the sheet, and closing it comes back to the sheet.
-        XCTAssert(button("Close the browser").waitForExistence(timeout: patience))
-        shot("watch-opened-\(size)")
-        tap("Close the browser")
-        XCTAssert(button("Try again").waitForExistence(timeout: patience))
+        seen("Do what the page asks, then go back.")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'in the chat' OR label ==[c] 'Steps'")).firstMatch.exists)
+        lightAndDark { shot("watch-opened-\($0)-\(size)") }
+        // Coming back reads the page again by itself, so the same end offers the page once more.
+        tap("Back to the watch")
+        XCTAssert(button("Open the page").waitForExistence(timeout: patience))
         app.terminate()
     }
     func testWatchEndsNormal() { captureWatchEnds(large: false) }

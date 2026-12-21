@@ -49,6 +49,9 @@ import java.io.ByteArrayInputStream
 import java.util.UUID
 import kotlin.coroutines.resume
 
+/** Why a screen of the app opened a page for the person: one line on [what] to do there, and the name of the way [back]. */
+internal data class Errand(val what: String, val back: String)
+
 /**
  * The browser of one reply: a page of its own, driven by the browser tools. It works without being on the screen. Stop, takeover and the
  * answer to a question are plain methods that the panel, the card and the notification call; nothing the page or the model says can reach
@@ -62,6 +65,9 @@ class BrowserTask internal constructor(
     val lane: PartLane? = null,
     val privateTask: Boolean = false,
 ) {
+    /** Set when a screen other than a chat sent the person to this page, before the page is shown. */
+    internal var errand: Errand? = null
+
     /** New in every process, so a notification that outlived its task leads to no other one. */
     val id: String = UUID.randomUUID().toString()
     private val _ui = MutableStateFlow(BrowserUi(privateTask = privateTask))

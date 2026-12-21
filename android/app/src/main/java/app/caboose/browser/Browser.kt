@@ -104,12 +104,13 @@ object Browser {
     /** Names of private profiles still held by live tasks. */
     internal fun activePrivateProfiles(): Set<String> = _tasks.value.mapNotNull { it.profileName }.toSet()
 
-    /** Opens [url] in Caboose's browser panel with the person driving, in an empty jar when private. */
-    fun openForUser(ctx: Context, chat: String, url: String, privateTask: Boolean = false) {
+    /** Opens [url] in Caboose's browser panel with the person driving, in an empty jar when private. [errand] when no chat sent them. */
+    internal fun openForUser(ctx: Context, chat: String, url: String, privateTask: Boolean = false, errand: Errand? = null) {
         val checked = BrowserUrl.check(url).toString()
         val appCtx = ctx.applicationContext
         val priv = privateTask || Prefs.get(appCtx).value.privateBrowser
         val t = BrowserTask(appCtx, chat, temporary = false, attended = true, lane = null, privateTask = priv)
+        t.errand = errand
         _tasks.update { it + t }
         show(t)
         scope.launch { runCatching { t.openAsUser(appCtx, checked) } }
