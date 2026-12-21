@@ -103,6 +103,8 @@ class FolderCorrectionsUiTest {
         // The complaint ID is corrected from its row menu.
         page.onNodeWithContentDescription("More for Complaint ID C-30117").performScrollTo().performClick()
         page.onNodeWithText("Not right").performClick()
+        // The row's sheet runs its action once it has gone down, so the next sheet comes a moment later.
+        page.waitUntil(5_000) { page.onAllNodesWithText("What is right?", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("What is right?", ignoreCase = true).assertExists(); page.onNodeWithContentDescription("Name").assertExists()
         shot("corr-$tag-2-name")
         page.onNodeWithContentDescription("Number").performTextReplacement("C-30118")
