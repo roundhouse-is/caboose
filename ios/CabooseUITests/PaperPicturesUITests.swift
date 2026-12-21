@@ -106,7 +106,7 @@ final class PaperPicturesUITests: ScreenTest {
         tapSheetDone(); seen("Connected")
         app.buttons["Done"].tap()
         tap("New folder"); seen("Step 1 of 3")
-        tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Next"); seen("Step 3 of 3"); tap("Gather")
+        tap("Take the example My laptop repair"); tap("Next"); seen("Step 2 of 3"); tap("Look in"); seen("Step 3 of 3"); tap("Gather")
         seen("Where it stands"); shot("gathered")
         reach("Invoice F-2208.pdf")
         find("Add a paper").tap(); tap("Camera")
