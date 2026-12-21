@@ -720,7 +720,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "terms", "termschat"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "terms", "termschat"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1115,6 +1115,36 @@ enum Debug {
             if withMail {
                 app.folders.seedBusy(f.id, FolderDesk.Busy(fault: "Your mailbox could not be reached.", mail: true))
             }
+            router.path = [.folder(f.id)]
+            return
+        }
+        // A Tindvik trip from two screenshots of boarding passes and no mailbox: one names its day and terminal, the other names no day,
+        // so its flight is doubtful and cannot be said to be right.
+        if navSeed == "trippass" {
+            for old in app.store.everyFolder where old.name == "Tindvik trip" { ctx.delete(old) }
+            for b in app.mail.all { app.mail.remove(b) }
+            let now = Date.now
+            let f = Folder(name: "Tindvik trip", at: now)
+            f.given = "Tindvik trip"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind; f.checked = Date(milliseconds: 0)
+            ctx.insert(f); app.store.number(f)
+            let outText = "BOARDING PASS\nNordvind Air\nFlight NV418\nMon 21 Dec 2026\nKornmark (KRM) Departs 11:15 Terminal 1\nTindvik (TDV) Arrives 12:50\nBooking QPL7RZ\nSeat 14C"
+            let backText = "BOARDING PASS\nNordvind Air\nFlight NV421\nTindvik (TDV) to Kornmark (KRM)\nBooking QPL7RZ\nSeat 9A"
+            let pdf = Data("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".utf8)
+            func paper(_ name: String, _ text: String) -> FolderMail {
+                var p = FolderPapers.added(.camera, name, try? FolderFiles.put(app.store, pdf, PaperFile.pdf), now: now, text: text)
+                p.id = f.numbered(); p.read = true; p.readAt = now; p.filed = now
+                return p
+            }
+            let out = paper("Boarding pass NV418", outText), back = paper("Boarding pass NV421", backText)
+            var there = Leg(type: Leg.flight, number: "NV418", name: "Nordvind Air", booking: "QPL7RZ", from: TripSpot(name: "Kornmark", code: "KRM", terminal: "Terminal 1"), to: TripSpot(name: "Tindvik", code: "TDV"))
+            there.end = "2026-12-21T12:50"; there.people = [Rider(name: "Alex Lund", seat: "14C")]
+            var a = FolderEntry(id: f.numbered(), kind: .plan, words: "Flight NV418 to Tindvik", value: "2026-12-21T11:15", quote: "Kornmark (KRM) Departs 11:15 Terminal 1", mail: out.id, at: now)
+            a.plan = there.text
+            let home = Leg(type: Leg.flight, number: "NV421", name: "Nordvind Air", booking: "QPL7RZ", from: TripSpot(name: "Tindvik", code: "TDV"), to: TripSpot(name: "Kornmark", code: "KRM"))
+            var b = FolderEntry(id: f.numbered(), kind: .plan, words: "Flight NV421 to Kornmark", value: "2026-12-27T15:10", quote: "Flight NV421", mail: back.id, at: now)
+            b.plan = home.text; b.doubt = .compare
+            f.mails = [out, back]; f.entries = [a, b]
+            try? ctx.save()
             router.path = [.folder(f.id)]
             return
         }

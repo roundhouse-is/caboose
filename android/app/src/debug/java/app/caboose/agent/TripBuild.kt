@@ -49,11 +49,14 @@ object TripBuild {
     const val BOARDING_TWO = "boarding_two"
     const val NOMAIL = "nomail"
     const val FAILMAIL = "failmail"
+    /** A Tindvik trip from two screenshots of boarding passes, one of which names no day. */
+    const val PASS = "pass"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
     private const val DRESDEN = "Dresden trip"
     private const val BERGEN = "Bergen trip"
+    private const val TINDVIK = "Tindvik trip"
 
     fun today(): LocalDate = todayOverride ?: LocalDate.now()
     fun now(): Instant = todayOverride?.atTime(10, 0)?.atZone(ZoneId.systemDefault())?.toInstant() ?: Instant.now()
@@ -318,6 +321,29 @@ object TripBuild {
         return id
     }
 
+    /** Two screenshots of boarding passes and no mailbox: one names its day and terminal, the other no day, so its flight is doubtful. */
+    private suspend fun passTrip(ctx: Context, now: Long): Long {
+        val fdao = AppDb.get(ctx).folders()
+        val id = fdao.insert(Folder(name = TINDVIK, given = TINDVIK, state = Folder.KEPT, createdAt = now, checkedAt = 0L, seenAt = now, said = Folder.NONE, kind = Folder.TRIP))
+        val pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n".toByteArray()
+        suspend fun paper(name: String, text: String): Long {
+            val pid = fdao.insertMail(FolderPapers.added(id, FolderMail.CAMERA, name, now, text).copy(readAt = now, filesAt = now))
+            val row = FolderFile(folderId = id, mailId = pid, name = "$name.pdf", mime = FolderFile.PDF, size = pdf.size.toLong())
+            val fileId = fdao.insertFile(row); fdao.setPaper(pid, fileId)
+            FolderFiles.file(ctx, row.copy(id = fileId)).apply { parentFile?.mkdirs(); writeBytes(pdf) }
+            return pid
+        }
+        val out = paper("Boarding pass NV418", "BOARDING PASS\nNordvind Air\nFlight NV418\nMon 21 Dec 2026\nKornmark (KRM) Departs 11:15 Terminal 1\nTindvik (TDV) Arrives 12:50\nBooking QPL7RZ\nSeat 14C")
+        val back = paper("Boarding pass NV421", "BOARDING PASS\nNordvind Air\nFlight NV421\nTindvik (TDV) to Kornmark (KRM)\nBooking QPL7RZ\nSeat 9A")
+        val there = Leg(Leg.FLIGHT, "NV418", "Nordvind Air", "QPL7RZ", Spot("Kornmark", "KRM", terminal = "Terminal 1"), Spot("Tindvik", "TDV"), end = "2026-12-21T12:50", people = listOf(Rider("Alex Lund", "14C")))
+        val home = Leg(Leg.FLIGHT, "NV421", "Nordvind Air", "QPL7RZ", Spot("Tindvik", "TDV"), Spot("Kornmark", "KRM"))
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = out, kind = Leg.KIND, words = "Flight NV418 to Tindvik", value = "2026-12-21T11:15", quote = "Kornmark (KRM) Departs 11:15 Terminal 1", at = now, plan = there.text),
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = back, kind = Leg.KIND, words = "Flight NV421 to Kornmark", value = "2026-12-27T15:10", quote = "Flight NV421", at = now, plan = home.text, doubt = FolderEntry.COMPARE),
+        ))
+        return id
+    }
+
     /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
     private suspend fun terms(ctx: Context, now: Long, withChat: Boolean): Long {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
@@ -372,7 +398,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, "terms", "terms_chat")
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, "terms", "terms_chat")
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -388,9 +414,10 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK }.forEach { fdao.drop(it.id) }
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)
+        if (mode == PASS) return@runBlocking passTrip(ctx, now)
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
