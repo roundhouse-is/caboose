@@ -52,6 +52,7 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 
 | Extra | Type | Effect |
 |---|---|---|
+| `seed_weather`, `seed_weather_theme` | string | With `card` (`WeatherBuild` in debug builds), opens an invented chat, Weather today, with a short answer and the weather card for Ostrelde. With `failed`, the same chat after MET Norway failed and the tool read the web itself, with no card. `seed_weather_theme=light` or `dark` sets the look. |
 | `seed_work`, `seed_work_theme` | string | With `new` (`WorkBuild` in debug builds), seeds an invented trip, Winter trip to Kornmark, with one Your turn step and nothing asked, and opens its page with the **Message** box and no Work. With `busy`, the same trip with questions asked from its page: one under **Needs you** whose answer failed, one under **Working** whose stand-in answer stays open until the next seed, two recent ones (one with a note and an answer not yet seen) and nine earlier ones. With `all`, the same, opened on **Show all**. With `failed`, opens Bike insurance claim with only a failed question. With `sheet`, opens the trip on the sheet of a question with a changed note, before and after, and an answer under the **New** line. With `closed`, the same question after it was closed, with the closed line. With `none`, the `new` trip with no server, so there is no box. `seed_work_theme=light` or `dark` sets the look. |
 
 ### Health

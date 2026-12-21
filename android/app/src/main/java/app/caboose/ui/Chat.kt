@@ -29,6 +29,7 @@ import app.caboose.mem.MemHub
 import app.caboose.mem.MemSpaces
 import app.caboose.browser.BrowserCard
 import app.caboose.browser.ReadCards
+import app.caboose.weather.WeatherTool
 import app.caboose.browser.ReadPageCard
 import app.caboose.browser.ReadStepActions
 import app.caboose.actions.ActionBoard
@@ -256,7 +257,7 @@ fun Receipt(step: ToolStep, onAskAgain: (() -> Unit)? = null, onUndo: (() -> Uni
 }
 
 /** What a finished step did, where that says more than its name and its result. */
-private fun stepTitle(s: ToolStep): String? = app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s) ?: app.caboose.automation.ScreenLane.stepTitle(s)
+private fun stepTitle(s: ToolStep): String? = app.caboose.weather.WeatherTool.title(s) ?: app.caboose.docs.DocTool.title(s) ?: PastChats.title(s) ?: CalendarAdd.title(s) ?: app.caboose.automation.ScreenLane.stepTitle(s)
 
 /** The way to a saved chat that a search found. Quiet, because it stands under an answer and is not a part of it. */
 @Composable
@@ -409,10 +410,13 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     val rowChat by vm.convId.collectAsStateWithLifecycle()
                     val rowTemp by vm.temporary.collectAsStateWithLifecycle()
                     val hasAnswer = m.content.isNotBlank()
-                    StepsView(steps, chat = rowChat, temporary = rowTemp)
+                    val weather = remember(steps) { weatherOf(steps) }
+                    // The card names its source and opens the step, so the weather alone needs no step line.
+                    if (!WeatherTool.alone(steps)) StepsView(steps, chat = rowChat, temporary = rowTemp)
                     steps.filter { it.decision.isNotBlank() }.forEach { st -> Receipt(st, if (st.decision == "skipped" && st.status == "denied" && KeepRules.whole(st)) ({ vm.askAgain(m, st) }) else null, if (st.undo.isNotBlank()) ({ vm.undoChange(m, st) }) else null) }
                     if (skills) SkillChat(steps, onSkills)
                     if (hasAnswer) AnswerText(m.content, vm::sharing, search, vm::askAbout)
+                    weather?.let { WeatherCardView(it, steps) }
                     SearchSourceLine(
                         steps,
                         onRetryNow = {
@@ -1107,9 +1111,11 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AnswerMark()
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
+                                val liveWeather = remember(lt.steps) { weatherOf(lt.steps) }
+                                if (liveWeather == null || !WeatherTool.alone(lt.steps)) StepsView(lt.steps, startOpen = true, live = true, chat = convId, temporary = temporary)
                                 lt.steps.filter { it.decision.isNotBlank() && it.status != "running" && it.status != "waiting" }.forEach { step -> Receipt(step, onUndo = if (step.undo.isNotBlank()) ({ vm.undoChange(null, step) }) else null) }
                                 remember(lt.text) { CalendarText.shown(CardText.soFar(lt.text)) }.let { if (it.isNotBlank()) Markdown(it) }
+                                liveWeather?.let { WeatherCardView(it, lt.steps, live = true) }
                                 val liveHasAnswer = lt.text.isNotBlank()
                                 val liveReadUrls = remember(lt.steps, liveHasAnswer) { ReadPageCard.shownUrls(lt.steps, hasAnswer = liveHasAnswer, finished = false) }
                                 ReadCards(lt.steps, convId, temporary, hasAnswer = liveHasAnswer, finished = false)

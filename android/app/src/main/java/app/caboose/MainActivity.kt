@@ -68,6 +68,7 @@ import app.caboose.bills.BillBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
 import app.caboose.contacts.ContactsBuild
+import app.caboose.weather.WeatherBuild
 import app.caboose.agent.HealthBuild
 import app.caboose.agent.TripBuild
 import app.caboose.agent.TidyBuild
@@ -193,6 +194,7 @@ class MainActivity : ComponentActivity() {
         var connScreen: String? = null
         var selfHelpSeed: String? = null
         var contactsSeed: String? = null
+        var weatherSeed: String? = null
         var probeSeed: String? = null
         var probeTheme: String? = null
         var messagesChat: String? = null
@@ -244,6 +246,7 @@ class MainActivity : ComponentActivity() {
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
             contactsSeed = ContactsBuild.prep(this, i)
+            weatherSeed = WeatherBuild.prep(this, i)
             probeSeed = i.getStringExtra("seed_probe")?.takeIf { it.isNotBlank() }
             probeTheme = i.getStringExtra("seed_probe_theme")?.takeIf { it.isNotBlank() }
             if (probeSeed != null) ProbeBuild.apply(this, probeSeed!!, probeTheme)
@@ -471,6 +474,7 @@ class MainActivity : ComponentActivity() {
                         SelfHelpBuild.read(this@MainActivity, intent, chat)
                         goChat()
                     } }
+                    weatherSeed?.let { seedKind -> LaunchedEffect(seedKind) { WeatherBuild.read(this@MainActivity, intent, chat); goChat() } }
                     contactsSeed?.let { seedKind -> LaunchedEffect(seedKind) {
                         val id = ContactsBuild.read(this@MainActivity, intent, chat)
                         goChat()

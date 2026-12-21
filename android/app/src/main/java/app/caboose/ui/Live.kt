@@ -299,7 +299,10 @@ fun LiveScreen(vm: LiveVm, look: Boolean = true, /** Adds a server that can list
             if (wait.isNotBlank()) Text(wait, style = T.small, color = DarkC.text2, textAlign = TextAlign.Center, modifier = Told.padding(top = 10.dp))
             if (failed) CompositionLocalProvider(LocalC provides DarkC) { TextAction("Try again") { begin() } }
             if (heard.isNotBlank() && said.isNotBlank()) Text("“$heard”", style = T.small, color = DarkC.text3, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
-            if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
+            val weather = remember(steps) { weatherOf(steps).takeIf { steps.none { it.status == "running" || it.status == "waiting" } } }
+            // The card takes the place of the finished steps.
+            if (weather != null) CompositionLocalProvider(LocalC provides DarkC) { WeatherCardView(weather, steps, live = true, modifier = Modifier.padding(top = 14.dp)) }
+            else if (steps.isNotEmpty()) CompositionLocalProvider(LocalC provides DarkC) {
                 // The last three calls, oldest first, so the newest sits nearest the caption.
                 Track(Modifier.padding(top = 14.dp, start = 8.dp).fillMaxWidth()) {
                     steps.takeLast(3).forEach { st ->
