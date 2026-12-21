@@ -22,10 +22,25 @@ data class ShopPage(
     @ColumnInfo(defaultValue = "0") val trackId: Long = 0,
     @ColumnInfo(defaultValue = "0") val missingAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val lateAt: Long = 0,
+    /** [ORDER], [FOOD] or [RIDE]: what [Spend.of] or the person made of the purchase. */
+    @ColumnInfo(defaultValue = "order") val kind: String = ORDER,
+    /** Who set [kind]: blank for code, [BY_PERSON], [BY_PARCEL] when a carrier's mail moved it, [BY_KEPT] after Undo of the re-sort. */
+    @ColumnInfo(defaultValue = "") val kindBy: String = "",
+    @ColumnInfo(defaultValue = "0") val kindAt: Long = 0,
+    /** The mail domain of the purchase's first mail, so the person's word follows its sender. */
+    @ColumnInfo(defaultValue = "") val sender: String = "",
+    /** On the shopping page: when the orders kept before food and rides were sorted once. */
+    @ColumnInfo(defaultValue = "0") val sortedAt: Long = 0,
 ) {
+    val spend: Boolean get() = kind == FOOD || kind == RIDE
     companion object {
         const val SHOPPING = "shopping"
         const val ORDER = "order"
+        const val FOOD = "food"
+        const val RIDE = "ride"
+        const val BY_PERSON = "person"
+        const val BY_PARCEL = "parcel"
+        const val BY_KEPT = "kept"
         const val ASK_NOT = 0
         const val ASK_YES = 1
         const val ASK_NO = 2
@@ -173,13 +188,23 @@ interface ShopDao {
     @Query("SELECT f.* FROM folders f JOIN shop_pages p ON p.folderId = f.id WHERE p.role = 'shopping' AND f.state != 'removed' ORDER BY f.id DESC LIMIT 1")
     suspend fun shoppingOnce(): Folder?
     @Query("SELECT folderId FROM shop_pages WHERE role = 'shopping'") fun shoppingFolderIds(): Flow<List<Long>>
-    @Query("SELECT parentId FROM shop_pages WHERE role = 'order'") fun orderParents(): Flow<List<Long>>
-    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
+    @Query("SELECT parentId FROM shop_pages WHERE role = 'order' AND kind = 'order'") fun orderParents(): Flow<List<Long>>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.kind = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
     fun ordersFlow(parentId: Long): Flow<List<ShopPage>>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.kind != 'order' AND f.state != 'removed' ORDER BY f.createdAt DESC")
+    fun spendFlow(): Flow<List<ShopPage>>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.kindBy = 'person' AND p.sender = :sender AND f.state != 'removed'")
+    suspend fun wordsOnce(sender: String): List<ShopPage>
+    @Query("UPDATE shop_pages SET kind = :kind, kindBy = :by, kindAt = :at WHERE folderId = :folderId") suspend fun setKind(folderId: Long, kind: String, by: String, at: Long)
+    @Query("UPDATE shop_pages SET sortedAt = :at WHERE folderId = :folderId") suspend fun setSortedAt(folderId: Long, at: Long)
+    @Query("UPDATE shop_pages SET sender = :sender WHERE folderId = :folderId") suspend fun setSender(folderId: Long, sender: String)
     @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.parentId = :parentId AND f.state != 'removed' ORDER BY f.createdAt DESC")
     suspend fun ordersOnce(parentId: Long): List<ShopPage>
-    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.folderId != :skip AND f.state != 'removed' AND (p.number != '' OR p.parentId != 0)")
-    suspend fun allOrderPagesOnce(skip: Long = -1): List<ShopPage>
+    /** Orders that are parcels: food and rides never reach Your turn, notices or the widget. */
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND p.kind = 'order' AND f.state != 'removed' AND (p.number != '' OR p.parentId != 0)")
+    suspend fun parcelPagesOnce(): List<ShopPage>
+    @Query("SELECT p.* FROM shop_pages p JOIN folders f ON f.id = p.folderId WHERE p.role = 'order' AND f.state != 'removed'")
+    suspend fun keptPagesOnce(): List<ShopPage>
     @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") fun pageFlow(folderId: Long): Flow<ShopPage?>
     @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") suspend fun page(folderId: Long): ShopPage?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPage(p: ShopPage)
@@ -321,6 +346,14 @@ internal val MIGRATION_SHOP_1B = listOf(
     "ALTER TABLE `shop_prices` ADD COLUMN `ref` TEXT NOT NULL DEFAULT ''",
     "CREATE TABLE IF NOT EXISTS `shop_alerts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `watchId` INTEGER NOT NULL, `mailKey` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `currency` TEXT NOT NULL, `state` TEXT NOT NULL, `cents` INTEGER NOT NULL, `at` INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS `index_shop_alerts_watchId` ON `shop_alerts` (`watchId`)",
+)
+
+internal val MIGRATION_SHOP_SPEND = listOf(
+    "ALTER TABLE `shop_pages` ADD COLUMN `kind` TEXT NOT NULL DEFAULT 'order'",
+    "ALTER TABLE `shop_pages` ADD COLUMN `kindBy` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `shop_pages` ADD COLUMN `kindAt` INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE `shop_pages` ADD COLUMN `sender` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `shop_pages` ADD COLUMN `sortedAt` INTEGER NOT NULL DEFAULT 0",
 )
 
 internal val MIGRATION_SHOP_GIFTS = listOf(

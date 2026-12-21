@@ -56,6 +56,8 @@ object ShopBuild {
         ShopDesk.returnOrder.value = null
         ShopDesk.watchSheet.value = null
         OrderParcelUi.open.value = null
+        ShopSpend.listOpen.value = false
+        ShopSpend.moved.value = emptyMap()
         FolderDesk.start.value = null
         clear(ctx)
         val db = AppDb.get(ctx)
@@ -366,6 +368,32 @@ object ShopBuild {
                 ShopDesk.dealOpen.value = deal
                 "folder:$id"
             }
+            // Food and rides (docs/design/shopping.md): the folder with three orders after the row fixes and the quiet part, the list, a meal, a ride,
+            // the receipt of the once re-sort, an order fixed, and a trip that links the food and rides of its days.
+            "food", "food_list", "food_page", "ride_page", "food_moved", "order_fixed", "food_trip" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                ShopDesk.dao(ctx).setSortedAt(id, System.currentTimeMillis())
+                val boltbox = seedFoodOrders(ctx, id)
+                val spends = seedFoodRides(ctx, id)
+                when (mode) {
+                    "food_list" -> { ShopSpend.listOpen.value = true; "folder:$id" }
+                    "food_page" -> "folder:${spends.first()}"
+                    "ride_page" -> "folder:${spends[1]}"
+                    "food_moved" -> { ShopSpend.moved.value = mapOf(id to spends.take(4)); "folder:$id" }
+                    "order_fixed" -> "folder:$boltbox"
+                    "food_trip" -> {
+                        listOf(Triple("2027-03-18", "Bairro Kitchen", "Bacalhau box"), Triple("2027-03-19", "Tuktuk Go", ""), Triple("2027-03-20", "Bairro Kitchen", "Pastel box")).forEachIndexed { i, (day, shop, item) ->
+                            val d = LocalDate.parse(day)
+                            if (item.isEmpty()) seedSpend(ctx, id, ShopPage.RIDE, shop, "rides@tuktukgo.example", shop, d, 21, 5, emptyList(), "14.20 EUR", "card ending 4417", from = "Rua das Flores 14", to = "Alfama Viewpoint")
+                            else seedSpend(ctx, id, ShopPage.FOOD, shop, "orders@dashly.example", "Dashly", d, 19, 10 + i, listOf(item to "18.40 EUR"), "21.30 EUR", "Google Pay")
+                        }
+                        "folder:${app.caboose.agent.TripBuild.apply(ctx, "", theme)}"
+                    }
+                    else -> "folder:$id"
+                }
+            }
             "turn" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)
@@ -639,6 +667,71 @@ object ShopBuild {
         val id = dao.insertWatch(ShopWatch(folderId = folderId, url = "https://$host/p/tern-nv2-2tb", host = host, title = title, currency = "EUR", markCents = 9000, state = ShopWatch.ON, createdAt = at(d.minusDays(14 - daysAgo.toLong()), 8, 0), checkedAt = checked, groupId = groupId, pieces = 1, unit = ""))
         dao.insertPrice(ShopPrice(watchId = id, at = checked, cents = cents, deliveryCents = delivery, listCents = -1, currency = "EUR", source = ShopPrice.PAGE))
         return id
+    }
+
+    /** Three orders as the design draws them after the row fixes: a title and a step, an order with only a number, one paid with a card and no shop. */
+    private suspend fun seedFoodOrders(ctx: Context, shoppingId: Long): Long {
+        ctxRef = ctx
+        val d = today()
+        val kestrelAt = at(d.minusDays(5), 10, 0)
+        val kestrel = newOrderFolder(ctx, shoppingId, ShopOrders.UNKNOWN, "Kestrel 2 TB SSD", "", "", kestrelAt)
+        val km = addMail(ctx, kestrel, "service@mcard.example", "MCARD", "Your payment", kestrelAt, "You paid 89.00 EUR with MCARD x-4417.\nKestrel 2 TB SSD\n", "mcard.example")
+        entry(kestrel, "money", label = "paid", words = "MCARD x-4417", value = "89.00 EUR", quote = "You paid 89.00 EUR with MCARD x-4417.", sourceId = km, at = kestrelAt)
+        entry(kestrel, "stage", value = "delivered", quote = "You paid 89.00 EUR with MCARD x-4417.", sourceId = km, at = at(d.minusDays(3), 11, 0))
+        val boltAt = at(d.minusDays(11), 9, 0)
+        val bolt = newOrderFolder(ctx, shoppingId, "Boltbox", "01a297a3c9e4f7b2", "01a297a3c9e4f7b2", "boltbox.example", boltAt)
+        val bm = addMail(ctx, bolt, "orders@boltbox.example", "Boltbox", "Order 01a297a3c9e4f7b2", boltAt, "Order 01a297a3c9e4f7b2\nTotal: 64.80 EUR, MCARD x-4417\n", "boltbox.example", "01a297a3c9e4f7b2")
+        entry(bolt, "number", label = "order", value = "01a297a3c9e4f7b2", quote = "Order 01a297a3c9e4f7b2", sourceId = bm, at = boltAt)
+        entry(bolt, "money", label = "paid", words = "MCARD x-4417", value = "64.80 EUR", quote = "Total: 64.80 EUR, MCARD x-4417", sourceId = bm, at = boltAt)
+        entry(bolt, "stage", value = "ordered", quote = "Order 01a297a3c9e4f7b2", sourceId = bm, at = boltAt)
+        ShopDesk.dao(ctx).setReceivedAt(bolt, at(d.minusDays(4), 12, 0))
+        val nimbusAt = at(d.minusDays(1), 9, 0)
+        val nimbus = newOrderFolder(ctx, shoppingId, "Voltwerk", "Nimbus mini PC N5", "VW-418840", "voltwerk.example", nimbusAt)
+        val nm = addMail(ctx, nimbus, "orders@voltwerk.example", "Voltwerk", "Your Voltwerk order VW-418840", nimbusAt, "Thank you for your order at Voltwerk.\nOrder number: VW-418840\nNimbus mini PC N5, 1 x 399.00 EUR\nExpected delivery: ${ShopText.day(d.plusDays(2).toString())}\n", "voltwerk.example", "VW-418840")
+        entry(nimbus, "number", label = "order", value = "VW-418840", quote = "Order number: VW-418840", sourceId = nm, at = nimbusAt)
+        entry(nimbus, "item", label = "1", words = "Nimbus mini PC N5", value = "399.00 EUR", quote = "Nimbus mini PC N5, 1 x 399.00 EUR", sourceId = nm, at = nimbusAt)
+        entry(nimbus, "expect", value = d.plusDays(2).toString(), due = d.plusDays(2).toString(), quote = "Expected delivery", sourceId = nm, at = nimbusAt)
+        entry(nimbus, "stage", value = "ordered", words = "Thank you for your order at Voltwerk.", quote = "Thank you for your order at Voltwerk.", sourceId = nm, at = nimbusAt)
+        seedSecondWatch(ctx, shoppingId)
+        return bolt
+    }
+
+    /** One food delivery or ride as its mails left it: marked by the read, with its items or route and what was paid. */
+    private suspend fun seedSpend(ctx: Context, shoppingId: Long, kind: String, shop: String, sender: String, senderName: String, day: LocalDate, h: Int, m: Int,
+                                  items: List<Pair<String, String>>, paid: String, method: String, from: String = "", to: String = "", number: String = ""): Long {
+        ctxRef = ctx
+        val start = at(day, h, m); val end = start + 19 * 60_000L
+        val title = items.firstOrNull()?.first ?: to
+        val id = newOrderFolder(ctx, shoppingId, shop, title, number, if (senderName == shop) sender.substringAfter('@') else "", start)
+        ShopDesk.dao(ctx).putPage(ShopDesk.dao(ctx).page(id)!!.copy(kind = kind, sender = sender.substringAfter('@'), findAsked = ShopPage.ASK_YES))
+        val lines = items.joinToString("\n") { (n, a) -> "$n, $a" }
+        val text = "Thank you for your order with $shop.\n" + (if (number.isNotEmpty()) "Order $number\n" else "") + lines + (if (from.isNotEmpty()) "\nFrom: $from\nTo: $to" else "") + "\nTotal: $paid, $method\n"
+        val m1 = addMail(ctx, id, sender, senderName, "Your receipt from $senderName", start, text, sender.substringAfter('@'), number)
+        if (kind == ShopPage.RIDE || items.size > 1) addMail(ctx, id, sender, senderName, if (kind == ShopPage.RIDE) "Your ride has ended" else "Your food is here", end, "Thank you.\nTotal: $paid\n", sender.substringAfter('@'), number)
+        entry(id, Spend.KIND, value = kind, quote = kind, sourceId = m1, at = start)
+        if (number.isNotEmpty()) entry(id, "number", label = "order", value = number, quote = "Order $number", sourceId = m1, at = start)
+        items.forEach { (n, a) -> entry(id, "item", label = "1", words = n, value = a, quote = "$n, $a", sourceId = m1, at = start) }
+        if (from.isNotEmpty()) entry(id, "route", label = "from", value = from, quote = from, sourceId = m1, at = start)
+        if (to.isNotEmpty()) entry(id, "route", label = "to", value = to, quote = to, sourceId = m1, at = start)
+        entry(id, "money", label = "paid", words = method, value = paid, quote = "Total: $paid, $method", sourceId = m1, at = start)
+        return id
+    }
+
+    /** The design's December list and a November month. The first is the meal, the second the ride. */
+    private suspend fun seedFoodRides(ctx: Context, shoppingId: Long): List<Long> {
+        val d = today()
+        val out = ArrayList<Long>()
+        out += seedSpend(ctx, shoppingId, ShopPage.FOOD, "Lotus Kitchen", "orders@dashly.example", "Dashly", d, 17, 32, listOf("Pad Thai Box" to "13.90 EUR", "Fried egg" to "1.50 EUR", "Delivery and fees" to "3.73 EUR"), "19.13 EUR", "Google Pay", number = "4")
+        out += seedSpend(ctx, shoppingId, ShopPage.RIDE, "Kwikride", "trips@kwikride.example", "Kwikride", d, 8, 12, listOf("Ride" to "11.40 EUR"), "11.40 EUR", "card ending 4417", from = "Lindenplatz 4", to = "Westpark Station")
+        out += seedSpend(ctx, shoppingId, ShopPage.RIDE, "Zipp", "rides@zipp.example", "Zipp", d.minusDays(2), 12, 4, listOf("Scooter, 14 min" to "3.85 EUR"), "3.85 EUR", "card ending 4417")
+        out += seedSpend(ctx, shoppingId, ShopPage.FOOD, "Lotus Kitchen", "orders@dashly.example", "Dashly", d.minusDays(3), 19, 10, listOf("Green curry" to "16.60 EUR", "2 spring rolls" to "8.00 EUR"), "24.60 EUR", "Google Pay")
+        out += seedSpend(ctx, shoppingId, ShopPage.FOOD, "Kornkiste", "shop@kornkiste.example", "Kornkiste", d.minusDays(5), 10, 2, listOf("Groceries, 11 items" to "38.72 EUR"), "38.72 EUR", "card ending 4417")
+        out += seedSpend(ctx, shoppingId, ShopPage.RIDE, "Velmora Transit", "tickets@velmora.example", "Velmora Transit", d.minusDays(6), 7, 50, listOf("Day ticket, zone A" to "7.90 EUR"), "7.90 EUR", "card ending 4417")
+        out += seedSpend(ctx, shoppingId, ShopPage.FOOD, "Lotus Kitchen", "orders@dashly.example", "Dashly", d.minusDays(7), 20, 15, listOf("Pad Thai Box" to "13.90 EUR"), "17.63 EUR", "Google Pay")
+        val nov = d.withDayOfMonth(1).minusMonths(1)
+        out += seedSpend(ctx, shoppingId, ShopPage.FOOD, "Lotus Kitchen", "orders@dashly.example", "Dashly", nov.plusDays(27), 19, 0, listOf("Green curry" to "16.60 EUR"), "20.00 EUR", "Google Pay")
+        out += seedSpend(ctx, shoppingId, ShopPage.RIDE, "Kwikride", "trips@kwikride.example", "Kwikride", nov.plusDays(2), 22, 40, listOf("Ride" to "9.00 EUR"), "9.00 EUR", "card ending 4417", from = "Westpark Station", to = "Lindenplatz 4")
+        return out
     }
 
     private suspend fun seedSecondWatch(ctx: Context, shoppingId: Long) {

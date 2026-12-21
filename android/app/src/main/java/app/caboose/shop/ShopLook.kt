@@ -78,7 +78,9 @@ object ShopLook {
             }
             val own = news.filter { it.kind != "carrier" }
             if (own.isEmpty()) continue
-            if (g.number.isBlank()) { own.forEach { addUnsure(app, shopping.id, it.mail, FolderFit.UNSURE, now) }; continue }
+            // A meal or a ride often has no order number; the model's mark is enough for it to be kept, and Spend.of checks it after the read.
+            val spend = own.all { it.accepted.mark == ShopPage.FOOD || it.accepted.mark == ShopPage.RIDE }
+            if (g.number.isBlank() && !spend) { own.forEach { addUnsure(app, shopping.id, it.mail, FolderFit.UNSURE, now) }; continue }
             val first = own.first()
             val id = ShopOrders.create(app, shopping.id, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
                 news.map { it.mail }, foundAt = now, itemName = g.item)

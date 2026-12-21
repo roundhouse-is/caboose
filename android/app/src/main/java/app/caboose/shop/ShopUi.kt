@@ -110,6 +110,10 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
     LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) } }
+    LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) } }
+    val foodRides = rememberFoodRides()
+    val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
+    FoodRidesMoved(id)
     val todayDeals = deals.filter { ShopText.dateMs(it.at) == java.time.LocalDate.now().toString() }
     if (todayDeals.isNotEmpty()) {
         val watchTitles = allWatches.associate { it.id to it.title }
@@ -126,7 +130,9 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     ShopOrdersPart(id, closed, orders, onOpenOrder, canFurther = hasMailbox && p.findAsked != ShopPage.ASK_NOT)
     ShopWatchesPart(id, closed, p, watches, hasMailbox, orders.isNotEmpty(), onOpenDeal, onSnack)
     if (!closed || gifts.any { it.state != ShopGift.SKIP && it.idea.isNotBlank() }) ShopGiftsPart(id, closed, gifts, snack)
-    if (!hasMailbox && orders.isEmpty() && watches.isEmpty()) {
+    FoodRidesPart(foodRides) { ShopSpend.listOpen.value = true }
+    if (foodOpen) FoodRidesScreen(foodRides, onOpen = { oid -> ShopSpend.listOpen.value = false; onOpenOrder(oid) }) { ShopSpend.listOpen.value = false }
+    if (!hasMailbox && orders.isEmpty() && watches.isEmpty() && foodRides.isNullOrEmpty()) {
         Panel {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Add a watch to hear when a price drops.", style = T.body, color = C.text)
@@ -235,11 +241,17 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
         ret.line.isNotEmpty() -> ret.line
         else -> ""
     }
+    val title = f?.given?.ifBlank { null } ?: ShopOrders.title(entries.firstOrNull { it.kind == "item" && !it.gone }?.words ?: item, page.number, shop,
+        (orderedEntry?.at ?: mails.minOfOrNull { it.at } ?: f?.createdAt)?.let { ShopText.dateMs(it) }.orEmpty())
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the order", role = Role.Button) { onOpenOrder(page.folderId) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(item, style = T.bold, color = C.text)
-        val stepLabel = step.label.ifEmpty { "Ordered" }
-        val paidWith = entries.lastOrNull { it.kind == "money" && it.label == "paid" && !it.gone }?.words.orEmpty().trim()
-        Text(ShopOrders.rowLine(shop, stepLabel, paidWith), style = T.small, color = C.text2)
+        Text(title, style = T.bold, color = C.text)
+        val stepDay = when (step.step) {
+            "received" -> if (page.receivedAt > 0) ShopText.day(ShopText.dateMs(page.receivedAt)) else stages.lastOrNull { it.step == "received" }?.let { ShopText.day(it.at) }.orEmpty()
+            "delivered" -> deliveredEntry?.let { ShopText.day(ShopText.dateMs(it.at)) }.orEmpty()
+            else -> ""
+        }
+        val stepLabel = listOf(step.label.ifEmpty { "Ordered" }, stepDay).filter { it.isNotEmpty() }.joinToString(" ")
+        Text(ShopOrders.rowLine(shop, stepLabel, title), style = T.small, color = C.text2)
         if (next.isNotBlank()) Text(next, style = T.small, color = C.text2)
     }
 }

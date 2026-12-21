@@ -356,7 +356,7 @@ object ActionsStore {
         fun iso(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime().toString().take(16)
         fun dateOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
         fun linksOf(mails: List<app.caboose.folders.FolderMail>) = mails.flatMap { m -> Regex("https?://[^\\s<>\"']+").findAll(m.text).map { it.value.trimEnd('.', ',', ';', ')', ']') }.toList() }
-        for (page in shopDao.allOrderPagesOnce()) {
+        for (page in shopDao.parcelPagesOnce()) {
             val folder = keptFolders[page.folderId] ?: continue
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
             val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
@@ -392,6 +392,7 @@ object ActionsStore {
                         fromName = folder.shown,
                         at = expected.at,
                         dueDay = today,
+                        snoozedUntil = LaterStore.get(ctx, "shop:parcel:${folder.id}", today),
                         target = ActionTarget.ParcelToday(folder.id, trackingUrl),
                     )
                 }
@@ -650,7 +651,7 @@ object ActionsStore {
         // The last day to return and open deals join the morning notice when they are due.
         val shopMorning = db.shop()
         fun dateOfMorning(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate().toString()
-        for (page in shopMorning.allOrderPagesOnce()) {
+        for (page in shopMorning.parcelPagesOnce()) {
             val folder = keptFolders[page.folderId] ?: continue
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
             val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
@@ -932,9 +933,13 @@ object ActionsStore {
                 }
             }
             is ActionTarget.ParcelToday -> {
-                val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.receivedAt ?: return@withContext null
-                app.caboose.shop.ShopDesk.dao(ctx).setReceivedAt(t.orderId, System.currentTimeMillis())
-                suspend { app.caboose.shop.ShopDesk.dao(ctx).setReceivedAt(t.orderId, old); bump() }
+                // Clearing the row only ends it, past the last expected day. Received comes only from I have it.
+                val key = "shop:parcel:${t.orderId}"
+                val expected = FolderDesk.dao(ctx).entriesOnce(t.orderId).filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
+                val last = app.caboose.shop.ShopText.date(expected?.due?.ifBlank { null } ?: expected?.value) ?: today
+                val prev = LaterStore.get(ctx, key, today)
+                LaterStore.set(ctx, key, maxOf(last, today).plusDays(1))
+                suspend { LaterStore.set(ctx, key, prev); bump() }
             }
             is ActionTarget.ReturnDay -> {
                 val old = app.caboose.shop.ShopDesk.dao(ctx).page(t.orderId)?.keepingAt ?: return@withContext null

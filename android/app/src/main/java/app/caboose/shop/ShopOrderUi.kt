@@ -136,10 +136,11 @@ internal fun ShopOrderTop(
             Panel {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("New: ${named.ifBlank { "an" }} order, from a mail of ${ShopText.day(ShopText.dateMs(p.foundAt))}", style = T.bold, color = C.text)
-                    OutlineButton("Not an order", onClick = onNotOrder)
+                    OutlineButton("Not bought by me", onClick = onNotOrder)
                 }
             }
         }
+        if (p.kindBy == ShopPage.BY_PARCEL) Text("Moved to Orders: ${carrier.ifBlank { "The carrier" }}'s mail names a parcel.", style = T.small, color = C.text2)
         if (where.isNotBlank()) Text(where, style = T.body, color = C.text)
         if (!closed && p.lateAt > 0L) {
             Row(

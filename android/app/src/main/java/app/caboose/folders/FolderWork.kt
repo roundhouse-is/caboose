@@ -109,6 +109,8 @@ class FolderWork(
     internal val isShopping: suspend (Long) -> Boolean = { false },
     /** True when a mail of an order is from a carrier of that order and holds its parcel number. */
     internal val isCheckedCarrier: suspend (orderId: Long, sender: String, text: String) -> Boolean = { _, _, _ -> false },
+    /** After an order page's mails are read: whether it is an order, food or a ride, see [app.caboose.shop.Spend]. */
+    internal val orderRead: suspend (Long) -> Unit = { },
     /** Where each folder's mailbox cursors are kept, when they are stored on the phone. */
     internal val cursors: MailReadDao? = null,
     /** Polite reading shares the shop's robots cache when the app gives one. */
@@ -1511,6 +1513,7 @@ class FolderWork(
                         val got = app.caboose.shop.OrderRead.accept(cur.text, view.sender, sent, o, id, cur.id, cur.at, carrierChecked)
                         judged++; if (got.rejected) refused++
                         entries += got.entries
+                        if (got.mark.isNotEmpty()) entries += FolderEntry(folderId = id, kind = app.caboose.shop.Spend.KIND, value = got.mark, quote = got.mark, source = FolderEntry.MAIL, sourceId = cur.id, at = cur.at)
                     }
                 }
                 progress(i + 1, todo.size)
@@ -1522,6 +1525,7 @@ class FolderWork(
                 dao.updateMails(dao.mailsOnce(id).filter { it.id in readIds }.map { it.copy(readAt = clock()) })
                 if (entries.isNotEmpty()) dao.setSaid(id, "") else if (dao.one(id)?.said.isNullOrEmpty()) dao.setSaid(id, Folder.NONE)
             }
+            orderRead(id)
         } else if (dao.one(id)?.said.isNullOrEmpty()) dao.setSaid(id, Folder.NONE)
     }
 

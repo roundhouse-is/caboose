@@ -696,7 +696,7 @@
     "expect": {
      "step": "received",
      "label": "Received",
-     "line": "You said so, Fri 18 Dec",
+     "line": "You tapped I have it, Fri 18 Dec",
      "reached": [
       "carrier",
       "delivered"
@@ -1270,7 +1270,7 @@
   ]
  },
  "mailDrafts": {
-  "about": "OrderMailDraft.of(facts, kind): the mail draft for a late or missing order, written by code. kind is late or missing. facts are shop, orderNumber, orderedDay, expectedFrom, expectedTo, carrier, parcel, deliveredDay, replyTo and sender. 'to' is the newest shop Reply-To, else the sender, unless its local part is noreply or similar, then empty with 'note' asking for the shop's address. Subject is 'Order <number>'. The body says the order has not arrived, adds the carrier's delivered sentence for missing when a day is known, the expected day or span, the carrier's parcel number and asks where it is. Lines with no fact are left out.",
+  "about": "OrderMailDraft.of(facts, kind): the mail draft for a late or missing order, written by code. kind is late or missing, or about for a question about food or a ride: then the body only says which order it is about, and the person writes the rest. facts are shop, orderNumber, orderedDay, expectedFrom, expectedTo, carrier, parcel, deliveredDay, replyTo and sender. 'to' is the newest shop Reply-To, else the sender, unless its local part is noreply or similar, then empty with 'note' asking for the shop's address. Subject is 'Order <number>'. The body says the order has not arrived, adds the carrier's delivered sentence for missing when a day is known, the expected day or span, the carrier's parcel number and asks where it is. Lines with no fact are left out.",
   "cases": [
    {
     "name": "a late order with every fact",
@@ -1379,6 +1379,28 @@
      "to": "help@voltwerk.example",
      "subject": "Order VW-418833",
      "body": "Hello, my order VW-418833 of Tue 15 Dec has not arrived. Please tell me where it is. Thank you.",
+     "note": ""
+    }
+   },
+   {
+    "name": "a question about food or a ride",
+    "kind": "about",
+    "facts": {
+     "shop": "Dashly",
+     "orderNumber": "4",
+     "orderedDay": "2026-12-21",
+     "expectedFrom": "",
+     "expectedTo": "",
+     "carrier": "",
+     "parcel": "",
+     "deliveredDay": "",
+     "replyTo": "",
+     "sender": "orders@dashly.example"
+    },
+    "expect": {
+     "to": "orders@dashly.example",
+     "subject": "Order 4",
+     "body": "Hello, I write about my order 4 of Mon 21 Dec.",
      "note": ""
     }
    }
@@ -3537,11 +3559,44 @@
   ]
  },
  "orderRow": {
-  "about": "The second line of an order row on Your shopping. shop is the shop the model named, or empty; step the label of the latest step; paidWith the payment service the model gave. With a shop the line is the shop and the step. Without one it never shows an address or the sender: it says how it was paid, or only the step.",
+  "about": "The second line of an order row on Your shopping: ShopOrders.rowLine(shop, step, title). shop is the shop the model named, or empty; step the label of the latest step, with its day where the row gives one; title the row's first line. The shop stands in front of the step only when the title does not name it already. How it was paid is never on the row, only on the page.",
   "cases": [
-   {"name": "a named shop", "shop": "Gamma Store", "step": "Paid", "paidWith": "PayPal", "expect": {"line": "Gamma Store, Paid"}},
-   {"name": "no shop, paid with PayPal", "shop": "", "step": "Paid", "paidWith": "PayPal", "expect": {"line": "Paid with PayPal"}},
-   {"name": "no shop, nothing about payment", "shop": "", "step": "Ordered", "paidWith": "", "expect": {"line": "Ordered"}}
+   {
+    "name": "a named shop that the title does not name",
+    "shop": "Voltwerk",
+    "step": "Ordered",
+    "title": "Nimbus mini PC N5",
+    "expect": {
+     "line": "Voltwerk, Ordered"
+    }
+   },
+   {
+    "name": "the title names the shop already",
+    "shop": "Boltbox",
+    "step": "Received Thu 17 Dec",
+    "title": "Order from Boltbox",
+    "expect": {
+     "line": "Received Thu 17 Dec"
+    }
+   },
+   {
+    "name": "no shop, only the step",
+    "shop": "",
+    "step": "Delivered Fri 18 Dec",
+    "title": "Kestrel 2 TB SSD",
+    "expect": {
+     "line": "Delivered Fri 18 Dec"
+    }
+   },
+   {
+    "name": "no shop, paid with a card: the card is not the status",
+    "shop": "",
+    "step": "Paid",
+    "title": "Kestrel 2 TB SSD",
+    "expect": {
+     "line": "Paid"
+    }
+   }
   ]
  },
  "orderGate": {
@@ -5282,6 +5337,932 @@
    {
     "amount": "12.5 EUR",
     "expect": 1250
+   }
+  ]
+ },
+ "spendMarks": {
+  "about": "OrderRead.mark(answer): what one accepted order mail says of its purchase, for Spend.of. parcel when a carrier sent it (kind carrier or booking parcel) or the answer names a carrier or a parcel number; food or ride when booking says so; else order. A mail the read rejects (travel, event, subscription, person, kind none) has no mark: empty.",
+  "cases": [
+   {
+    "name": "a delivery app receipt",
+    "answer": {
+     "kind": "order",
+     "booking": "food",
+     "carrier": "",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": "food"
+    }
+   },
+   {
+    "name": "a ride receipt",
+    "answer": {
+     "kind": "payment",
+     "booking": "ride",
+     "carrier": "",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": "ride"
+    }
+   },
+   {
+    "name": "a meal kit that names a carrier and a parcel",
+    "answer": {
+     "kind": "dispatch",
+     "booking": "food",
+     "carrier": "Parcelway",
+     "parcel": "PW 0148 2271 9935"
+    },
+    "expect": {
+     "mark": "parcel"
+    }
+   },
+   {
+    "name": "a carrier's notice",
+    "answer": {
+     "kind": "carrier",
+     "booking": "parcel",
+     "carrier": "Parcelway",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": "parcel"
+    }
+   },
+   {
+    "name": "a graphics card order",
+    "answer": {
+     "kind": "order",
+     "booking": "none",
+     "carrier": "",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": "order"
+    }
+   },
+   {
+    "name": "a train ticket for next week stays travel",
+    "answer": {
+     "kind": "none",
+     "booking": "travel",
+     "carrier": "",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": ""
+    }
+   },
+   {
+    "name": "a streaming renewal is no order",
+    "answer": {
+     "kind": "none",
+     "booking": "subscription",
+     "carrier": "",
+     "parcel": ""
+    },
+    "expect": {
+     "mark": ""
+    }
+   }
+  ]
+ },
+ "spendKinds": {
+  "about": "Spend.of(marks, times, expected, returnDays, word): whether a kept purchase is an order, food or a ride. marks are OrderRead.mark of each mail read; times the mails' own times; expected the latest expected delivery day or empty; returnDays the longest return time stated, 0 when none (cannot be returned is 0); word the person's word for this purchase or its sender, or empty. The person's word wins (why person). Without a food or ride mark it is an order. A parcel mark makes it an order (why parcel), so does a return time (why returns), and mails or an expected day that pass one day (why days). Else food, or ride when rides outnumber food.",
+  "cases": [
+   {
+    "name": "a delivery app receipt",
+    "marks": [
+     "food",
+     "food"
+    ],
+    "times": [
+     "2026-12-21T17:32",
+     "2026-12-21T18:00"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "food",
+     "why": ""
+    }
+   },
+   {
+    "name": "a ride receipt",
+    "marks": [
+     "ride"
+    ],
+    "times": [
+     "2026-12-21T08:31"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "ride",
+     "why": ""
+    }
+   },
+   {
+    "name": "a rented scooter",
+    "marks": [
+     "ride"
+    ],
+    "times": [
+     "2026-12-19T12:04"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "ride",
+     "why": ""
+    }
+   },
+   {
+    "name": "a local day ticket",
+    "marks": [
+     "ride"
+    ],
+    "times": [
+     "2026-12-15T07:50"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "ride",
+     "why": ""
+    }
+   },
+   {
+    "name": "groceries brought the same day are food",
+    "marks": [
+     "food",
+     "food"
+    ],
+    "times": [
+     "2026-12-16T10:02",
+     "2026-12-16T13:40"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "food",
+     "why": ""
+    }
+   },
+   {
+    "name": "a payment mail beside a meal does not change it",
+    "marks": [
+     "food",
+     "order"
+    ],
+    "times": [
+     "2026-12-18T19:10",
+     "2026-12-18T19:11"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "food",
+     "why": ""
+    }
+   },
+   {
+    "name": "more rides than food is a ride",
+    "marks": [
+     "ride",
+     "ride",
+     "food"
+    ],
+    "times": [
+     "2026-12-20T22:10",
+     "2026-12-20T22:40",
+     "2026-12-20T22:41"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "ride",
+     "why": ""
+    }
+   },
+   {
+    "name": "a meal kit sent by a carrier stays an order",
+    "marks": [
+     "food",
+     "parcel"
+    ],
+    "times": [
+     "2026-12-15T09:00",
+     "2026-12-17T14:02"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": "parcel"
+    }
+   },
+   {
+    "name": "no decision model: nothing read, an order",
+    "marks": [],
+    "times": [],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": ""
+    }
+   },
+   {
+    "name": "a graphics card is an order",
+    "marks": [
+     "order",
+     "parcel"
+    ],
+    "times": [
+     "2026-12-15T09:12",
+     "2026-12-17T14:02"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": ""
+    }
+   },
+   {
+    "name": "a return time makes it an order",
+    "marks": [
+     "food"
+    ],
+    "times": [
+     "2026-12-16T10:02"
+    ],
+    "expected": "",
+    "returnDays": 14,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": "returns"
+    }
+   },
+   {
+    "name": "mails over more than a day make it an order",
+    "marks": [
+     "food",
+     "food"
+    ],
+    "times": [
+     "2026-12-18T10:00",
+     "2026-12-20T09:00"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": "days"
+    }
+   },
+   {
+    "name": "a delivery day later than the order makes it an order",
+    "marks": [
+     "ride"
+    ],
+    "times": [
+     "2026-12-21T08:00"
+    ],
+    "expected": "2026-12-28",
+    "returnDays": 0,
+    "word": "",
+    "expect": {
+     "kind": "order",
+     "why": "days"
+    }
+   },
+   {
+    "name": "the person's word wins: an order",
+    "marks": [
+     "food"
+    ],
+    "times": [
+     "2026-12-21T17:32"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "order",
+    "expect": {
+     "kind": "order",
+     "why": "person"
+    }
+   },
+   {
+    "name": "the person's word wins over a parcel",
+    "marks": [
+     "food",
+     "parcel"
+    ],
+    "times": [
+     "2026-12-15T09:00",
+     "2026-12-17T14:02"
+    ],
+    "expected": "",
+    "returnDays": 0,
+    "word": "food",
+    "expect": {
+     "kind": "food",
+     "why": "person"
+    }
+   }
+  ]
+ },
+ "spendWord": {
+  "about": "Spend.word(pages, sender): the person's word for a new purchase from sender, a mail domain. pages are kept purchases with sender, kind, by (person when the person set the kind) and at, the time the word was given. The newest word of that sender wins; a kind set by code is no word. Empty when there is none.",
+  "cases": [
+   {
+    "name": "the person said a Dashly meal is a parcel",
+    "sender": "dashly.example",
+    "pages": [
+     {
+      "sender": "dashly.example",
+      "kind": "order",
+      "by": "person",
+      "at": 1000
+     },
+     {
+      "sender": "dashly.example",
+      "kind": "food",
+      "by": "",
+      "at": 2000
+     }
+    ],
+    "expect": {
+     "word": "order"
+    }
+   },
+   {
+    "name": "the newest word wins",
+    "sender": "kwikride.example",
+    "pages": [
+     {
+      "sender": "kwikride.example",
+      "kind": "order",
+      "by": "person",
+      "at": 1000
+     },
+     {
+      "sender": "kwikride.example",
+      "kind": "ride",
+      "by": "person",
+      "at": 3000
+     }
+    ],
+    "expect": {
+     "word": "ride"
+    }
+   },
+   {
+    "name": "another sender's word does not count",
+    "sender": "zipp.example",
+    "pages": [
+     {
+      "sender": "dashly.example",
+      "kind": "order",
+      "by": "person",
+      "at": 1000
+     }
+    ],
+    "expect": {
+     "word": ""
+    }
+   },
+   {
+    "name": "no sender, no word",
+    "sender": "",
+    "pages": [
+     {
+      "sender": "",
+      "kind": "food",
+      "by": "person",
+      "at": 1000
+     }
+    ],
+    "expect": {
+     "word": ""
+    }
+   }
+  ]
+ },
+ "orderTitle": {
+  "about": "ShopOrders.title(item, number, shop, day): the first line of an order row and the order page's title. The items as the model read them; an item that is only the order number is no item. Without one: Order from the shop; without a shop either: Order of the day it was ordered. Never a number.",
+  "cases": [
+   {
+    "name": "an item",
+    "item": "Nimbus mini PC N5",
+    "number": "VW-418833",
+    "shop": "Voltwerk",
+    "day": "2026-12-15",
+    "expect": {
+     "title": "Nimbus mini PC N5"
+    }
+   },
+   {
+    "name": "no item, a shop",
+    "item": "",
+    "number": "",
+    "shop": "Boltbox",
+    "day": "2026-12-10",
+    "expect": {
+     "title": "Order from Boltbox"
+    }
+   },
+   {
+    "name": "the number kept as the item is no title",
+    "item": "01a297a3c9e4f7b2",
+    "number": "01a297a3c9e4f7b2",
+    "shop": "Boltbox",
+    "day": "2026-12-10",
+    "expect": {
+     "title": "Order from Boltbox"
+    }
+   },
+   {
+    "name": "no item, no shop",
+    "item": "",
+    "number": "",
+    "shop": "",
+    "day": "2026-12-10",
+    "expect": {
+     "title": "Order of Thu 10 Dec"
+    }
+   },
+   {
+    "name": "only a number, no shop",
+    "item": "VW-418833",
+    "number": "VW-418833",
+    "shop": "",
+    "day": "2026-12-10",
+    "expect": {
+     "title": "Order of Thu 10 Dec"
+    }
+   }
+  ]
+ },
+ "spendTitle": {
+  "about": "FoodRides.title(kind, items, to, shop): the title of a food or ride page and its row. A ride with a drop-off: Ride to it. Else the items as the mail names them, a count in front when more than one, at most two and then and N more. Without items: Food from the shop, Ride with the shop, else Food delivery or Ride.",
+  "cases": [
+   {
+    "name": "one dish",
+    "kind": "food",
+    "items": [
+     {
+      "name": "Pad Thai Box",
+      "qty": 1
+     }
+    ],
+    "to": "",
+    "shop": "Lotus Kitchen",
+    "expect": {
+     "title": "Pad Thai Box"
+    }
+   },
+   {
+    "name": "two dishes",
+    "kind": "food",
+    "items": [
+     {
+      "name": "Green curry",
+      "qty": 1
+     },
+     {
+      "name": "spring rolls",
+      "qty": 2
+     }
+    ],
+    "to": "",
+    "shop": "Lotus Kitchen",
+    "expect": {
+     "title": "Green curry, 2 spring rolls"
+    }
+   },
+   {
+    "name": "four dishes",
+    "kind": "food",
+    "items": [
+     {
+      "name": "Green curry",
+      "qty": 1
+     },
+     {
+      "name": "Pad Thai Box",
+      "qty": 1
+     },
+     {
+      "name": "Fried egg",
+      "qty": 1
+     },
+     {
+      "name": "Mango drink",
+      "qty": 1
+     }
+    ],
+    "to": "",
+    "shop": "Lotus Kitchen",
+    "expect": {
+     "title": "Green curry, Pad Thai Box and 2 more"
+    }
+   },
+   {
+    "name": "a ride with a drop-off",
+    "kind": "ride",
+    "items": [
+     {
+      "name": "Ride",
+      "qty": 1
+     }
+    ],
+    "to": "Westpark Station",
+    "shop": "Kwikride",
+    "expect": {
+     "title": "Ride to Westpark Station"
+    }
+   },
+   {
+    "name": "a scooter",
+    "kind": "ride",
+    "items": [
+     {
+      "name": "Scooter, 14 min",
+      "qty": 1
+     }
+    ],
+    "to": "",
+    "shop": "Zipp",
+    "expect": {
+     "title": "Scooter, 14 min"
+    }
+   },
+   {
+    "name": "food without items",
+    "kind": "food",
+    "items": [],
+    "to": "",
+    "shop": "Lotus Kitchen",
+    "expect": {
+     "title": "Food from Lotus Kitchen"
+    }
+   },
+   {
+    "name": "a ride without items",
+    "kind": "ride",
+    "items": [],
+    "to": "",
+    "shop": "Kwikride",
+    "expect": {
+     "title": "Ride with Kwikride"
+    }
+   },
+   {
+    "name": "nothing known",
+    "kind": "food",
+    "items": [],
+    "to": "",
+    "shop": "",
+    "expect": {
+     "title": "Food delivery"
+    }
+   }
+  ]
+ },
+ "spendMonths": {
+  "about": "FoodRides.months(items, today) and FoodRides.row(items, today). items are food and rides with kind, day, cents (-1 when the mails state no amount) and currency. Months newest first, each with its label (the year only when it is not today's), its counts and its total per currency, each purchase once and only stated amounts. The row on Your shopping is this month, else the newest month: title label: counts, line the total, with so far for this month. No items, no row.",
+  "cases": [
+   {
+    "name": "this month and the last",
+    "today": "2026-12-21",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-21",
+      "cents": 1913,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-21",
+      "cents": 1140,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-19",
+      "cents": 385,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-18",
+      "cents": 2460,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-16",
+      "cents": 3872,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-11-28",
+      "cents": 2000,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-11-12",
+      "cents": 1550,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-11-03",
+      "cents": 900,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "months": [
+      {
+       "label": "December",
+       "counts": "3 food deliveries, 2 rides",
+       "total": "97.70 €"
+      },
+      {
+       "label": "November",
+       "counts": "2 food deliveries, 1 ride",
+       "total": "44.50 €"
+      }
+     ],
+     "row": {
+      "title": "December: 3 food deliveries, 2 rides",
+      "line": "97.70 € so far"
+     }
+    }
+   },
+   {
+    "name": "early in a month with none yet",
+    "today": "2027-01-02",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-21",
+      "cents": 1913,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-21",
+      "cents": 1140,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-19",
+      "cents": 385,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-18",
+      "cents": 2460,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-16",
+      "cents": 3872,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "months": [
+      {
+       "label": "December 2026",
+       "counts": "3 food deliveries, 2 rides",
+       "total": "97.70 €"
+      }
+     ],
+     "row": {
+      "title": "December 2026: 3 food deliveries, 2 rides",
+      "line": "97.70 €"
+     }
+    }
+   },
+   {
+    "name": "one ride with no amount",
+    "today": "2026-12-21",
+    "items": [
+     {
+      "kind": "ride",
+      "day": "2026-12-20",
+      "cents": -1,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "months": [
+      {
+       "label": "December",
+       "counts": "1 ride",
+       "total": ""
+      }
+     ],
+     "row": {
+      "title": "December: 1 ride",
+      "line": ""
+     }
+    }
+   },
+   {
+    "name": "one food delivery",
+    "today": "2026-12-21",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-20",
+      "cents": 1000,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "months": [
+      {
+       "label": "December",
+       "counts": "1 food delivery",
+       "total": "10 €"
+      }
+     ],
+     "row": {
+      "title": "December: 1 food delivery",
+      "line": "10 € so far"
+     }
+    }
+   },
+   {
+    "name": "two currencies are two totals",
+    "today": "2026-12-21",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-20",
+      "cents": 1000,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-19",
+      "cents": 2050,
+      "currency": "GBP"
+     }
+    ],
+    "expect": {
+     "months": [
+      {
+       "label": "December",
+       "counts": "1 food delivery, 1 ride",
+       "total": "10 €, 20.50 £"
+      }
+     ],
+     "row": {
+      "title": "December: 1 food delivery, 1 ride",
+      "line": "10 €, 20.50 £ so far"
+     }
+    }
+   },
+   {
+    "name": "none",
+    "today": "2026-12-21",
+    "items": [],
+    "expect": {
+     "months": [],
+     "row": null
+    }
+   }
+  ]
+ },
+ "spendTrip": {
+  "about": "FoodRides.trip(items, from, to): the one row a trip folder shows for the food and rides of its days, from and to included, linked and never copied. Null when there are none.",
+  "cases": [
+   {
+    "name": "three within the trip",
+    "from": "2026-12-16",
+    "to": "2026-12-19",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-21",
+      "cents": 1913,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-21",
+      "cents": 1140,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-19",
+      "cents": 385,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-18",
+      "cents": 2460,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-16",
+      "cents": 3872,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "line": "Food and rides on this trip: 3, 67.17 €"
+    }
+   },
+   {
+    "name": "none within the trip",
+    "from": "2026-12-01",
+    "to": "2026-12-05",
+    "items": [
+     {
+      "kind": "food",
+      "day": "2026-12-21",
+      "cents": 1913,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-21",
+      "cents": 1140,
+      "currency": "EUR"
+     },
+     {
+      "kind": "ride",
+      "day": "2026-12-19",
+      "cents": 385,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-18",
+      "cents": 2460,
+      "currency": "EUR"
+     },
+     {
+      "kind": "food",
+      "day": "2026-12-16",
+      "cents": 3872,
+      "currency": "EUR"
+     }
+    ],
+    "expect": {
+     "line": null
+    }
+   }
+  ]
+ },
+ "spendMoved": {
+  "about": "FoodRides.moved(n): the receipt line after the once re-sort of orders already kept, and after a correction.",
+  "cases": [
+   {
+    "name": "four",
+    "n": 4,
+    "expect": {
+     "line": "4 moved to Food and rides"
+    }
+   },
+   {
+    "name": "one",
+    "n": 1,
+    "expect": {
+     "line": "1 moved to Food and rides"
+    }
    }
   ]
  }

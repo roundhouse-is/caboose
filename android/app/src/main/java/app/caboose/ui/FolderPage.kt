@@ -93,6 +93,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val shopPage by remember(id) { shopDao.pageFlow(id) }.collectAsStateWithLifecycle(null)
     val shopRole = shopPage?.role
     val shopTrackId = shopPage?.trackId ?: 0L
+    val spend = shopRole == app.caboose.shop.ShopPage.ORDER && shopPage?.spend == true
     // The mail accounts are unsealed from disk and the keystore, so they are read on IO and the page draws first. Null until read.
     val mailRead by produceState<Pair<Boolean, Boolean>?>(null, ctx) {
         val accounts = withContext(Dispatchers.IO) { MailHub.accounts(ctx) }
@@ -361,8 +362,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize().then(if (underneath) Modifier.clearAndSetSemantics { } else Modifier)) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
-        ScreenBar(f?.shown ?: "Folder", calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
-            if (!gone) SheetMoreMenu(listOfNotNull(
+        val shopActs = remember(id) { FolderShopActs(ctx, id, scope, snack) }
+        ScreenBar(folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
+            if (!gone && spend) shopPage?.let { SpendMenu(f, it, mails, shopActs) }
+            else if (!gone) SheetMoreMenu(listOfNotNull(
                 if (shopRole == app.caboose.shop.ShopPage.ORDER && shopTrackId > 0L) MsgAction("Open its folder", note = "The folder of its own in Library") { Links.wanted.value = Place.Folder(shopTrackId) }
                 else if (shopRole == app.caboose.shop.ShopPage.ORDER && hasMailbox) MsgAction("Keep track of this", note = "A folder of its own in Library") {
                     scope.launch {
@@ -385,6 +388,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                         snack.showSnackbar("It did not come")
                     }
                 } else null,
+                shopActs.foodRow(shopRole), shopActs.notMineRow(shopRole),
                 if (isHealth && !lockGate && f.state != Folder.CLOSED) MsgAction(HealthWords.LOOK_IN_MAIL_MENU, note = "Search your mailboxes for health mails") {
                     if (f.boxIds().isNotEmpty()) { FolderDesk.look(ctx, id, now = true); scope.launch { scroll.scrollTo(0) } }
                     else if (hasMail) { where = true }
@@ -445,13 +449,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val trip = if (f.kind == Folder.TRIP) state.dayTrip else state.trip
             val inside = remember(state) { Conversations.of(state.inside) }
             val groups = remember(state, files) { FolderPapers.groups(state.papers, files) }
-            if (shopRole == app.caboose.shop.ShopPage.SHOPPING) app.caboose.shop.ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { app.caboose.shop.ShopDesk.dealOpen.value = it }, onSnack = { scope.launch { snack.showSnackbar(it) } }, snack = snack)
-            if (shopRole == app.caboose.shop.ShopPage.ORDER) app.caboose.shop.ShopOrderTop(id, f, state.mails, entries, files, closed, onOpenMail = { open = it to "" }, onOpenFile = { viewed.value = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }, onNotOrder = {
-                scope.launch {
-                    dao.setState(id, Folder.REMOVED)
-                    if (snack.offerUndo(ctx, "Not an order. Taken out of Your shopping.")) dao.setState(id, Folder.KEPT)
-                }
-            })
+            FolderShopTop(shopPage, id, f, state.mails, entries, files, closed, shopActs, snack, onOpenMail = { open = it to "" }, onOpenFile = { viewed.value = it.id })
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
             if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAddBill = { addingAt = AddChoice.Photo to null },
                     onOpenPaper = { open = it to "" }, onPay = onPay,
@@ -615,6 +613,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
             if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()
+            if (trip != null && shopRole == null) TripSpend(trip)
             val old = !closed && f.checkedAt > 0L && System.currentTimeMillis() - f.checkedAt > 86_400_000L
             // A folder of papers only looks in no mailbox, so it has no line about mail; nor has a bill that no mailbox of its own is read for.
             val emptyWithoutMail = mailRead?.first == false && mails.isEmpty() && entries.isEmpty() && groups.isEmpty() && trip == null && !isHealth

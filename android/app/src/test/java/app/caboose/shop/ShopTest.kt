@@ -70,9 +70,96 @@ class ShopTest {
         }
     }
 
-    @Test fun anOrderRowNeverShowsTheSenderAndSaysHowItWasPaidWithoutAShop() {
+    @Test fun rowLineNeverShowsPayment() {
         for (c in doc.cases("orderRow")) {
-            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("line"), ShopOrders.rowLine(c.s("shop"), c.s("step"), c.s("paidWith")))
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("line"), ShopOrders.rowLine(c.s("shop"), c.s("step"), c.s("title")))
+        }
+    }
+
+    @Test fun titleIsNeverTheOrderNumber() {
+        for (c in doc.cases("orderTitle")) {
+            val got = ShopOrders.title(c.s("item"), c.s("number"), c.s("shop"), c.s("day"))
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("title"), got)
+            assertFalse(c.s("name"), c.s("number").isNotEmpty() && got.contains(c.s("number")))
+        }
+    }
+
+    @Test fun eachMailMarksItsPurchase() {
+        for (c in doc.cases("spendMarks")) {
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("mark"), OrderRead.mark(c.getValue("answer").jsonObject))
+        }
+    }
+
+    @Test fun spendKindsFollowTheModelAndTheStructure() {
+        for (c in doc.cases("spendKinds")) {
+            val got = Spend.of(c.strs("marks"), c.strs("times"), c.s("expected"), c.getValue("returnDays").jsonPrimitive.int, c.s("word"))
+            val e = c.getValue("expect").jsonObject
+            assertEquals(c.s("name"), e.s("kind"), got.kind)
+            assertEquals(c.s("name") + " why", e.s("why"), got.why)
+        }
+    }
+
+    @Test fun foodNeverGetsReturnOrSteps() {
+        // A purchase the model calls food stays food only without a return time; one with a return time is an order with its steps.
+        assertEquals(ShopPage.FOOD, Spend.of(listOf("food"), listOf("2026-12-21T17:32"), "", 0, "").kind)
+        assertEquals(ShopPage.ORDER, Spend.of(listOf("food"), listOf("2026-12-21T17:32"), "", 14, "").kind)
+        // An order page's timeline never shows the marks or the route as lines of their own.
+        val marks = listOf(FolderEntry(kind = Spend.KIND, value = "food", quote = "food"), FolderEntry(kind = "route", label = "to", value = "Westpark Station", quote = "Westpark Station"))
+        assertTrue(OrderLines.newLines(marks).isEmpty())
+    }
+
+    @Test fun parcelNumberMakesItAnOrder() {
+        val before = Spend.of(listOf("food"), listOf("2026-12-15T09:00"), "", 0, "")
+        assertEquals(ShopPage.FOOD, before.kind)
+        val after = Spend.of(listOf("food", OrderRead.mark(buildJsonObject { put("kind", "carrier"); put("booking", "parcel"); put("parcel", "PW 0148 2271 9935") })), listOf("2026-12-15T09:00", "2026-12-15T15:00"), "", 0, "")
+        assertEquals(ShopPage.ORDER, after.kind)
+        assertEquals(Spend.PARCEL, after.why)
+    }
+
+    @Test fun personsWordFollowsSender() {
+        for (c in doc.cases("spendWord")) {
+            val pages = c.arr("pages").map { it.jsonObject }.map { Spend.Word(it.s("sender"), it.s("kind"), it.s("by"), it.getValue("at").jsonPrimitive.long) }
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("word"), Spend.word(pages, c.s("sender")))
+        }
+        // The word wins over what the model and the structure say.
+        assertEquals(ShopPage.ORDER, Spend.of(listOf("food"), listOf("2026-12-21T17:32"), "", 0, "order").kind)
+    }
+
+    @Test fun foodAndRideTitles() {
+        for (c in doc.cases("spendTitle")) {
+            val items = c.arr("items").map { it.jsonObject }.map { FoodRides.Line(it.s("name"), it.getValue("qty").jsonPrimitive.int) }
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("title"), FoodRides.title(c.s("kind"), items, c.s("to"), c.s("shop")))
+        }
+    }
+
+    private fun spendItems(c: JsonObject) = c.arr("items").map { it.jsonObject }.map { FoodRides.Item(it.s("kind"), it.s("day"), it.getValue("cents").jsonPrimitive.long, it.s("currency")) }
+
+    @Test fun foodAndRidesFoldIntoMonths() {
+        for (c in doc.cases("spendMonths")) {
+            val name = c.s("name"); val e = c.getValue("expect").jsonObject
+            val got = FoodRides.months(spendItems(c), c.s("today"))
+            val want = e.arr("months").map { it.jsonObject }
+            assertEquals(name, want.size, got.size)
+            want.zip(got).forEach { (w, g) ->
+                assertEquals("$name label", w.s("label"), g.label)
+                assertEquals("$name counts", w.s("counts"), g.counts)
+                assertEquals("$name total", w.s("total"), plain(g.total))
+            }
+            val row = FoodRides.row(spendItems(c), c.s("today"))
+            val wr = e.obj("row")
+            if (wr == null) assertNull(name, row) else {
+                assertEquals("$name row title", wr.s("title"), row?.title)
+                assertEquals("$name row line", wr.s("line"), row?.line?.let(::plain))
+            }
+        }
+    }
+
+    @Test fun aTripLinksItsFoodAndRides() {
+        for (c in doc.cases("spendTrip")) {
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.text("line"), FoodRides.trip(spendItems(c), c.s("from"), c.s("to"))?.let(::plain))
+        }
+        for (c in doc.cases("spendMoved")) {
+            assertEquals(c.s("name"), c.getValue("expect").jsonObject.s("line"), FoodRides.moved(c.getValue("n").jsonPrimitive.int))
         }
     }
 

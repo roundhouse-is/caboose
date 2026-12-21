@@ -68,6 +68,7 @@ class MigrationTest {
         val made = (app.caboose.shop.MIGRATION_22_23 + app.caboose.shop.MIGRATION_SHOP_1B.filter { it.startsWith("CREATE") } + app.caboose.shop.MIGRATION_SHOP_GIFTS).toMutableList()
         applyAlters(made, app.caboose.shop.MIGRATION_SHOP_1A)
         applyAlters(made, app.caboose.shop.MIGRATION_SHOP_1B)
+        applyAlters(made, app.caboose.shop.MIGRATION_SHOP_SPEND)
         assertEquals(want, made.toSet())
     }
     @Test fun theShop1AColumnsAreTheOnesRoomExpects() {
@@ -77,7 +78,7 @@ class MigrationTest {
             "ALTER TABLE `shop_pages` ADD COLUMN `lateAt` INTEGER NOT NULL DEFAULT 0",
         ), app.caboose.shop.MIGRATION_SHOP_1A)
         val pages = created().single { it.startsWith("CREATE TABLE IF NOT EXISTS `shop_pages`") }
-        assertTrue(pages.contains(", `trackId` INTEGER NOT NULL DEFAULT 0, `missingAt` INTEGER NOT NULL DEFAULT 0, `lateAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`folderId`)"))
+        assertTrue(pages.contains(", `trackId` INTEGER NOT NULL DEFAULT 0, `missingAt` INTEGER NOT NULL DEFAULT 0, `lateAt` INTEGER NOT NULL DEFAULT 0, "))
     }
     @Test fun theShop1BColumnsAreTheOnesRoomExpects() {
         for (a in app.caboose.shop.MIGRATION_SHOP_1B.filter { it.startsWith("ALTER") }) {
@@ -98,7 +99,8 @@ class MigrationTest {
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(36, 37\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*MIGRATION_EXCHANGES""").containsMatchIn(src))
         assertTrue(Regex("""Migration\(38, 39\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app.caboose.notforme.MIGRATION_NOT_SUGGESTED""").containsMatchIn(src))
-        assertTrue(src.contains("version = 39,"))
+        assertTrue(Regex("""Migration\(39, 40\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app.caboose.shop.MIGRATION_SHOP_SPEND""").containsMatchIn(src))
+        assertTrue(src.contains("version = 40,"))
     }
     @Test fun theFoldersAreTheOnesRoomExpects() {
         val want = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
@@ -121,13 +123,13 @@ class MigrationTest {
         val at24 = at22.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_23_24) }
         val at25 = at23.toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_1A) }
         val at30 = (at25 + app.caboose.shop.MIGRATION_SHOP_1B.filter { it.startsWith("CREATE") }).toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_1B) }
-        val at36 = (at30 + app.caboose.shop.MIGRATION_SHOP_GIFTS).toMutableList()
+        val at40 = (at30 + app.caboose.shop.MIGRATION_SHOP_GIFTS).toMutableList().also { applyAlters(it, app.caboose.shop.MIGRATION_SHOP_SPEND) }
         val at26 = at24.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_25_26) }
         val at27 = at26.toMutableList().also { applyAlters(it, app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.folders.MIGRATION_30_31 + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35) }
         val folders = created().filter { ("`folders`" in it || "`folder_" in it) && "`shop_" !in it }.toSet()
         val shops = created().filter { "`shop_" in it }.toSet()
         assertEquals(folders, at27.toSet())
-        assertEquals(shops, at36.filter { "`shop_" in it }.toSet())
+        assertEquals(shops, at40.filter { "`shop_" in it }.toSet())
         assertTrue((app.caboose.folders.MIGRATION_21_22 + app.caboose.folders.MIGRATION_23_24 + app.caboose.folders.MIGRATION_25_26 + app.caboose.folders.MIGRATION_PAPER_READER + app.caboose.folders.MIGRATION_28_29 + app.caboose.shop.MIGRATION_22_23 + app.caboose.shop.MIGRATION_SHOP_1A + app.caboose.shop.MIGRATION_SHOP_1B + app.caboose.shop.MIGRATION_SHOP_GIFTS + app.caboose.folders.MIGRATION_RECIPE + app.caboose.folders.MIGRATION_32_33 + app.caboose.folders.MIGRATION_33_34 + app.caboose.folders.MIGRATION_34_35).none { "DROP" in it || "DELETE FROM" in it })
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(21, 22\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_21_22""").containsMatchIn(src))

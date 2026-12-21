@@ -21,9 +21,18 @@ object ShopOrders {
     /** The shop a folder name part stands for, or blank when it is the placeholder or an address. */
     fun named(shop: String): String = shop.takeUnless { it == UNKNOWN || '@' in it }.orEmpty()
 
-    /** The second line of an order row: the shop and the step, or without a shop how it was paid. Shared cases: `orderRow`. */
-    fun rowLine(shop: String, step: String, paidWith: String): String =
-        if (shop.isNotEmpty()) "$shop, $step" else if (paidWith.isNotEmpty()) "Paid with $paidWith" else step
+    /** The second line of an order row: the step, with the shop in front when [title] does not name it. Never how it was paid. Shared cases: `orderRow`. */
+    fun rowLine(shop: String, step: String, title: String): String =
+        if (shop.isNotEmpty() && !title.contains(shop, ignoreCase = true)) "$shop, $step" else step
+
+    /** The first line of an order row and its page: the items, else Order from the shop, else Order of the day. Never a number. Shared cases: `orderTitle`. */
+    fun title(item: String, number: String, shop: String, day: String): String {
+        val i = item.trim()
+        if (i.isNotEmpty() && i != UNKNOWN && !(number.isNotBlank() && i.equals(number.trim(), ignoreCase = true))) return i
+        val s = named(shop.trim())
+        if (s.isNotEmpty()) return "Order from $s"
+        return ShopText.date(day)?.let { "Order of ${ShopText.day(it)}" } ?: "Order"
+    }
 
     /** A sender's display name for a person to read, never an address. */
     fun byName(m: FolderMail?, shop: String): String = m?.senderName?.takeIf { it.isNotBlank() && '@' !in it } ?: shop
@@ -32,10 +41,15 @@ object ShopOrders {
     suspend fun create(ctx: Context, shoppingId: Long, shop: String, senderDomain: String, number: String, mails: List<FolderMail>, foundAt: Long = 0, itemName: String = "", wait: Boolean = true): Long {
         val now = System.currentTimeMillis()
         val item = itemName.takeIf { it.isNotBlank() } ?: mails.firstNotNullOfOrNull { m -> m.text.lines().firstOrNull { it.contains("1 x ") }?.substringAfter("1 x ")?.trim() }?.take(60)
+        // The name keeps the shop and the item, or the number, for grouping. A row and the page show [title], never the number.
         val name = listOf(shop.ifBlank { UNKNOWN }, item ?: number.ifBlank { "Order" }).joinToString(": ").take(120)
         val folderDao = FolderDesk.dao(ctx)
         val id = folderDao.insert(Folder(name = name, state = Folder.KEPT, createdAt = now, checkedAt = now))
-        ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = senderDomain, foundAt = foundAt))
+        val first = mails.filter { !it.isPaper }.minByOrNull { it.at }
+        val sender = first?.let { Mime.domain(ShopGate.view(it.subject, it.sender, it.senderName, it.text).sender).lowercase() }.orEmpty()
+        val word = ShopSpend.word(ctx, sender)
+        ShopDesk.dao(ctx).putPage(ShopPage(folderId = id, role = ShopPage.ORDER, parentId = shoppingId, number = number, shop = senderDomain,
+            foundAt = if (word == ShopPage.FOOD || word == ShopPage.RIDE) 0 else foundAt, sender = sender, kind = word.ifBlank { ShopPage.ORDER }))
         val rows = mails.map { m -> m.copy(id = 0, folderId = id, place = FolderMail.IN, fits = "yes", byPerson = true, why = "", number = number, foundAt = now, readAt = 0) }
         folderDao.insertMails(rows)
         val read = FolderDesk.rest(ctx, id)
@@ -53,7 +67,9 @@ object ShopOrders {
         val at = dao.mailsOnce(page.folderId).minOfOrNull { it.at } ?: f?.createdAt ?: 0L
         val parcel = dao.entriesOnce(page.folderId).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
-        return OrderGroup.Piece(page.folderId.toString(), name.substringBefore(":").trim(), page.number, name.substringAfter(": ", "").trim(), day, parcel)
+        // The same dish or ride is bought again within days: food and rides join only by their number, never by shop and item.
+        val item = if (page.spend) "" else name.substringAfter(": ", "").trim()
+        return OrderGroup.Piece(page.folderId.toString(), name.substringBefore(":").trim(), page.number, item, day, parcel)
     }
 
     /** The kept order that [p] is part of, or null. */

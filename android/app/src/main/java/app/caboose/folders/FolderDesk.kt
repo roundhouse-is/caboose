@@ -110,6 +110,7 @@ object FolderDesk {
             sameMatter = { q, st -> when (val s = note(Decide.of(prefs()).score(q, st, WAIT_MS, "background"))) { is Scored.Of -> s.p()?.let { it >= FolderRead.TIDY_ENOUGH }; else -> null } },
             isOrder = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.ORDER },
             isShopping = { fid -> AppDb.get(ctx).shop().page(fid)?.role == app.caboose.shop.ShopPage.SHOPPING },
+            orderRead = { fid -> app.caboose.shop.ShopSpend.settle(ctx, fid) },
             isCheckedCarrier = { fid, sender, text ->
                 val db = AppDb.get(ctx)
                 val page = db.shop().page(fid) ?: return@FolderWork false
