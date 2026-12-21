@@ -15,10 +15,12 @@ nonisolated struct BillPlace: Hashable { let folder: UUID, step: Int }
 
 /// A folder drawn by its kept recipe, block by block, see docs/design/generated-folders.md. It has no summary and no Your turn on top unless its
 /// recipe has them. The rows of the list stay those of the folder page, which brings its title, its papers and its mails.
-struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
+struct FolderRecipe<Head: View, Work: View, Papers: View, Mails: View>: View {
     let folder: Folder, parts: [RecipeParts.Part], open: Bool
     let head: () -> Head
-    let ask: () -> Void, add: () -> Void, addBill: () -> Void
+    let add: () -> Void, addBill: () -> Void
+    /// Work, the questions asked from the box at the foot of the page.
+    let work: () -> Work
     let papers: (_ showAdd: Bool) -> Papers
     let mails: () -> Mails
     @Environment(Router.self) private var router
@@ -26,25 +28,16 @@ struct FolderRecipe<Head: View, Papers: View, Mails: View>: View {
     @State private var all = Set<String>()
     @State private var month = false
 
-    init(folder: Folder, parts: [RecipeParts.Part], open: Bool, @ViewBuilder head: @escaping () -> Head, ask: @escaping () -> Void, add: @escaping () -> Void,
+    init(folder: Folder, parts: [RecipeParts.Part], open: Bool, @ViewBuilder head: @escaping () -> Head, @ViewBuilder work: @escaping () -> Work, add: @escaping () -> Void,
          addBill: @escaping () -> Void, @ViewBuilder papers: @escaping (_ showAdd: Bool) -> Papers, @ViewBuilder mails: @escaping () -> Mails) {
-        self.folder = folder; self.parts = parts; self.open = open; self.head = head; self.ask = ask; self.add = add; self.addBill = addBill
+        self.folder = folder; self.parts = parts; self.open = open; self.head = head; self.work = work; self.add = add; self.addBill = addBill
         self.papers = papers; self.mails = mails
     }
 
     var body: some View {
         head()
-        Group {
-            if open {
-                Pair {
-                    Button("Ask about this", action: ask).buttonStyle(OutlineButton())
-                    Button("Add", action: add).buttonStyle(OutlineButton())
-                }
-            } else {
-                Button("Ask about this", action: ask).buttonStyle(OutlineButton())
-            }
-        }
-        .padding(.top, 8).plainRow().listRowSeparator(.hidden)
+        if open { Button("Add", action: add).buttonStyle(OutlineButton()).padding(.top, 8).plainRow().listRowSeparator(.hidden) }
+        work()
         .sheet(isPresented: $month) {
             if let m = parts.compactMap({ if case .totals(let m) = $0 { m } else { nil } }).first {
                 BillMonthSheet(month: m) { c in month = false; router.path.append(.bill(BillPlace(folder: folder.id, step: c.id))) }

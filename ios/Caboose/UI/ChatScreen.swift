@@ -4,6 +4,8 @@ import SwiftUI
 
 struct ChatScreen: View {
     @Bindable var chat: ChatModel
+    /// Set when the chat is the sheet of a question on a folder page, see `ExchangeSheet`.
+    var sheet: SheetWays? = nil
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var aloud = ReadAloud()
@@ -55,7 +57,7 @@ struct ChatScreen: View {
             if let locked = lockedHealthFolder {
                 lockedChatView(locked)
             } else if chat.empty {
-                start
+                if let sheet { sheetStart(sheet) } else { start }
             } else {
                 thread
             }
@@ -65,6 +67,10 @@ struct ChatScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
             .navigationBarTitleDisplayMode(.inline).navigationTitle(shownTitle)
             .toolbar {
+              if let sheet {
+                ToolbarItem(placement: .principal) { Text(chat.empty || shownTitle.isEmpty ? "New question" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader) }
+                ToolbarItem(placement: .topBarTrailing) { Button("Close", action: sheet.close).tint(Ink.text).accessibilityHint("Closes this question").accessibilityIdentifier("exchange-close") }
+              } else {
                 ToolbarItem(placement: .principal) { Text(chat.empty ? "" : shownTitle).voice(.smallStrong).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader).accessibilityHidden(chat.empty) }
                 if chat.empty {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -79,6 +85,7 @@ struct ChatScreen: View {
                 if !chatMenuChoices.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) { Button("Chat menu", systemImage: "ellipsis.circle") { chatMenu = true }.tint(Ink.text) }
                 }
+              }
             }
             .choices($chatMenu, chat.empty || shownTitle.isEmpty ? "Chat" : shownTitle) { chatMenuChoices }
             .sheet(item: $picture, content: opened)
@@ -161,6 +168,12 @@ struct ChatScreen: View {
         if app.caps.tools { all.append(Choice(label: "Auto mode", detail: "Runs every tool without asking", icon: "checkmark.circle", on: app.settings.autoMode) { app.settings.autoMode.toggle() }) }
         if app.caps.aloud { all.append(Choice(label: "Read answers aloud", detail: "Speaks each new answer", icon: "speaker.wave.2", on: app.settings.readAnswers) { app.settings.readAnswers.toggle() }) }
         return all
+    }
+
+    /// A new question on a folder page, before its first message.
+    private func sheetStart(_ s: SheetWays) -> some View {
+        ScrollView { Text("Ask about \(s.folder).").voice(.body, Ink.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 24) }
+            .scrollDismissesKeyboard(.interactively)
     }
 
     /// What was asked for outside the app.
@@ -350,6 +363,7 @@ struct ChatScreen: View {
                     if let line = chat.scanning { working(line) }
                     ForEach(chat.queue) { WaitingRow(w: $0, chat: chat) }
                     if let spareAsk { spareAsk }
+                    if sheet != nil, let at = chat.chat?.closed, !chat.busy, chat.queue.isEmpty { ClosedLine(at: at) }
                 }
                 // Leaves room for the floating way to the end only while it stands over the thread.
                 .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, follows || chat.empty || approvalAnchor != nil ? 16 : 56)
@@ -408,6 +422,7 @@ struct ChatScreen: View {
         ForEach(some.filter { chat.takes($0).first === $0 }) { e in
             VStack(alignment: .leading, spacing: 20) {
                 if e.id == chat.resumes { SummedUp() }
+                if e.id == sheet?.newAt { NewLine() }
                 EntryView(entry: e, chat: chat, aloud: aloud, newest: chat.takes(e).last?.id == chat.entries.last { !$0.beside }?.id, composerFocused: typing) { picture = $0 }
             }
         }

@@ -141,6 +141,8 @@ struct FolderPage: View {
     @State private var scrollTop = 0
 
     init(id: UUID) { self.id = id; _found = Query(filter: #Predicate { $0.id == id }) }
+    /// The questions asked from the box at the foot, see docs/design/folder-work.md.
+    private var asking: FolderAsking { router.asking(id) }
     private var folder: Folder? { found.first }
     private var desk: FolderDesk { app.folders }
     private var hasMail: Bool { !app.mail.all.isEmpty }
@@ -275,7 +277,7 @@ struct FolderPage: View {
                               }
                           },
                           onCompare: { c in DispatchQueue.main.async { termCompare = TermCompareTarget(conflict: c) } },
-                          onAsk: folder.map { f in { ask(f) } },
+                          onAsk: folder.map { f in { DispatchQueue.main.async { ask(f) } } },
                           onRetry: { mid in Task { if let f = folder { await desk.work.retryTerms(f.id, mailId: mid); show() } } })
         }
         .sheet(item: $termCompare) { t in
@@ -296,6 +298,7 @@ struct FolderPage: View {
                 UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
             }
         }
+            .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking) { addRequest = AddRequest(choice: .menu) })
             .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
             .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
@@ -933,7 +936,7 @@ struct FolderPage: View {
     /// A folder with a kept recipe that passes is drawn by it; any other is the general folder.
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
-            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, ask: { ask(f) }, add: { addRequest = AddRequest(choice: .menu) },
+            FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, add: { addRequest = AddRequest(choice: .menu) },
                          addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil) })
         } else {
             general(f)
@@ -1051,14 +1054,9 @@ struct FolderPage: View {
         } else {
             top(f, threads).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(compactTitle ? AnyHashable(Self.top) : AnyHashable("top-body"))
             if open {
-                Pair {
-                    Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton())
-                    Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton())
-                }
-                .padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            } else {
-                Button("Ask about this") { ask(f) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+                Button("Add") { addRequest = AddRequest(choice: .menu) }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
             }
+            FolderWorkPart(asking)
             if open {
                 if let remind {
                     FolderOpen(folder: f, remind: remind, quiet: quiet, later: later) { writes = quiet }.padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id(FolderSpot.Part.quiet)
@@ -1390,11 +1388,12 @@ struct FolderPage: View {
             }
         }
     }
-    /// A new chat about the folder. Nothing is sent.
-    private func ask(_ f: Folder) {
-        let c = ChatModel(app)
-        c.about = f.id
-        router.path.append(.chat(c))
+    /// A new question about the folder, in the sheet over the page. Nothing is sent.
+    private func ask(_ f: Folder) { asking.ask(app, router) }
+    /// The box is there for a folder that a server can answer about. Nothing is hidden while the model list has not loaded.
+    private func asks(_ f: Folder?) -> Bool {
+        guard let f, f.state == .kept || f.state == .closed, !isHealthLocked else { return false }
+        return app.list == nil || !app.model(.chat).isEmpty
     }
     private func canExplain(_ p: FolderMail) -> Bool {
         if app.list != nil, app.model(.chat).isEmpty { return false }

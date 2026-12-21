@@ -27,7 +27,7 @@ struct FolderStrip: View {
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        if let id = chat.about, let f = chat.app.folders.folder(id), f.state == .kept || f.state == .closed {
+        if chat.exchange == nil, let id = chat.about, let f = chat.app.folders.folder(id), f.state == .kept || f.state == .closed {
             HStack(spacing: 0) {
                 Button { router.path.append(.folder(f.id)) } label: {
                     VStack(alignment: .leading, spacing: 4) {

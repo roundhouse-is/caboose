@@ -171,14 +171,50 @@ struct FirstFew<Row: Identifiable, Content: View>: View {
 /// An entry that the person said, with the sentence it is from.
 private struct SaidLines: View {
     let entry: FolderEntry
+    /// The sentence it is from. In the sheet of a question it was just said, so it is left out.
+    var quote = true
     var body: some View {
         let known = entry.kind == .number || entry.kind == .person, value = FolderWords.value(entry)
         VStack(alignment: .leading, spacing: 3) {
             if known { Text(FolderWords.label(entry)).voice(.small, Ink.soft) } else { Text(entry.words).voice(.strong) }
             if !value.isEmpty { Text(value).voice(known ? .strong : .body) }
-            Text(FolderWords.said(entry)).voice(.small, Ink.soft)
+            if quote { Text(FolderWords.said(entry)).voice(.small, Ink.soft) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The lines of a receipt. Three or more fold into one line that opens them.
+private struct Folded: View {
+    let entries: [FolderEntry]
+    var quote = true
+    @State private var open = false
+    var body: some View {
+        if entries.count < 3 || open {
+            ForEach(entries) { SaidLines(entry: $0, quote: quote).accessibilityElement(children: .combine) }
+        } else {
+            Button { open = true } label: {
+                HStack(spacing: 8) {
+                    Text("Noted \(entries.count) things in the folder").voice(.strong).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.soft)
+                }
+                .frame(minHeight: 48).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityHint("Shows them")
+        }
+    }
+}
+
+/// One side of a change, with its mark in front, so that colour is never the only sign.
+private struct Changed: View {
+    let mark: String, text: String, color: Color, said: String
+    var struck = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(mark).voice(.strong, color)
+            Text(text).voice(.body, color).strikethrough(struck, color: color).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(said)
     }
 }
 
@@ -196,9 +232,11 @@ struct FolderCard: View {
     @State private var without: Set<Int> = []
     @State private var showCalendar = false
     private let slip: FolderSlip?, noted: Set<Int>, undo: () -> Void
+    /// The sheet of a question on the folder's own page, where a row that leads to the folder would lead nowhere.
+    private let here: Bool
 
-    init(_ slip: FolderSlip?, undo: @escaping () -> Void) {
-        self.slip = slip
+    init(_ slip: FolderSlip?, here: Bool = false, undo: @escaping () -> Void) {
+        self.slip = slip; self.here = here
         noted = Set(slip?.noted ?? []); self.undo = undo
         let id = slip?.folder ?? UUID()
         _found = Query(filter: #Predicate { $0.id == id })
@@ -213,7 +251,7 @@ struct FolderCard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if let receipt = slip?.receipt { receiptPanel(folder, receipt) }
                         else if !noted.isEmpty { told(folder) }
-                        FolderRow(folder: folder) { router.path.append(.folder(folder.id)) }
+                        if !here { FolderRow(folder: folder) { router.path.append(.folder(folder.id)) } }
                     }
                 }
             case .offer: if let folder { offer(folder) }
@@ -279,18 +317,13 @@ struct FolderCard: View {
                         }
                     }
                 case "change":
-                    Text("Changed in \(f.shown)").voice(.small, Ink.soft)
+                    Text(here ? "Changed in the folder" : "Changed in \(f.shown)").voice(.small, Ink.soft)
                     if let target = liveEntries.first {
-                        Text(target.words).voice(.strong)
                         let oldVal = r.oldEntries.first.map { let v = FolderWords.value($0); return v.isEmpty ? ($0.value.isEmpty ? $0.words : $0.value) : v } ?? ""
                         let newVal = { let v = FolderWords.value(target); return v.isEmpty ? (target.value.isEmpty ? target.words : target.value) : v }()
-                        if !oldVal.isEmpty, oldVal != newVal { Text(oldVal).voice(.small, Ink.soft).strikethrough() }
-                        if !newVal.isEmpty {
-                            HStack(spacing: 6) {
-                                Text("New").voice(.small, Ink.redText).fontWeight(.bold)
-                                Text(newVal).voice(.body)
-                            }
-                        }
+                        let named = { (v: String) in v == target.words ? v : "\(target.words) \(v)" }
+                        if !oldVal.isEmpty, oldVal != newVal { Changed(mark: "−", text: named(oldVal), color: Ink.redText, said: "Before: \(named(oldVal))", struck: true) }
+                        if !newVal.isEmpty { Changed(mark: "+", text: named(newVal), color: Ink.green, said: "Now: \(named(newVal))") }
                     }
                 case "remove":
                     Text("Taken out of \(f.shown)").voice(.small, Ink.soft)
@@ -300,7 +333,7 @@ struct FolderCard: View {
                     Text(r.mailTitle.isEmpty ? "Kept in Your shopping" : r.mailTitle).voice(.small, Ink.soft)
                 default:
                     Text(liveEntries.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
-                    ForEach(liveEntries) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
+                    Folded(entries: liveEntries, quote: !here)
                 }
             }
             if !r.undone, f.state == .kept {
@@ -326,7 +359,7 @@ struct FolderCard: View {
         let stops = calendarStops(for: said)
         return VStack(alignment: .leading, spacing: 10) {
             Text(said.isEmpty ? "Taken out again" : "Noted").voice(.small, Ink.soft)
-            ForEach(said) { SaidLines(entry: $0).accessibilityElement(children: .combine) }
+            Folded(entries: said, quote: !here)
             if !said.isEmpty, f.state == .kept {
                 receiptButtons(f, stops: stops)
             }
