@@ -173,6 +173,22 @@ Tap **Add** near the top of an open folder (or beside a day on a trip) to add an
 
 Events, places, expenses and notes work without a connection and need no model. Everything you add can be changed or taken out later from its menu, with **Undo** when taken out.
 
+### Add a medicine in Your health
+
+**Add a medicine** under **Medicines** offers three ways:
+
+| Choice | What it does |
+|---|---|
+| **Take a photo** | Opens the camera for the pack or the prescription. The camera permission is asked the first time you tap it |
+| **Choose a picture or file** | A photo or a PDF from your phone |
+| **Type it** | The form, filled in by hand |
+
+A picture is kept in **Papers** like any paper of the folder and read by your server. The sheet **Check what was read** then shows one form for each medicine on it: name, strength, how many a day, only when needed, the pack size, the day the pack began, and for a prescription who wrote it and on which day. Check every field, then tap **Save**, or **Save 2 medicines** for a prescription with two. **Leave this one out** drops one of several.
+
+A number counts only when your server and your phone read the same. When they do not, its field stays empty and says "Check this on the paper. It was read as 2,5 mg." Type the number from the paper. When you close the sheet first, what was found waits in **Check these**.
+
+The two picture choices are shown only when your server has a model that reads pictures, or while its model list has not loaded. **Type it** is always there; without the others, **Add a medicine** opens the form at once.
+
 ## Expenses
 
 Trips group their expenses by day and show a **Total** box with one line per currency.
