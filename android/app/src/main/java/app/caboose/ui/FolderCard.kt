@@ -433,7 +433,11 @@ private fun Tick(on: Boolean, onTurn: () -> Unit, what: @Composable (Modifier) -
 /** Who wrote a mail, what about and when. A doubtful one shows the address, since anybody can take any name. */
 @Composable
 internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier) = Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    val name = if (m.isPaper) FolderPapers.title(m) ?: "a paper you added on ${FolderTrip.dayShort(Instant.ofEpochMilli(m.at).atZone(ZoneId.systemDefault()).toLocalDate())}" else Conversations.subject(m.subject).ifBlank { "No subject" }
+    val name = if (m.isPaper) {
+        FolderPapers.title(m)
+            ?: if (m.paper == FolderMail.SHARED) "Paper you added on ${FolderTrip.dayShort(Instant.ofEpochMilli(m.at).atZone(ZoneId.systemDefault()).toLocalDate())}"
+            else m.subject.ifBlank { "Paper" }
+    } else Conversations.subject(m.subject).ifBlank { "No subject" }
     Text(name, style = T.bold, color = C.text)
     // A mail under Not sure about is never named by its address: its name, or only its day.
     Text(if (why.isEmpty()) "${FolderWords.from(m)}, ${FolderWords.day(m.at)}" else listOf(if (m.own) "You" else m.senderName, FolderWords.day(m.at)).filter { it.isNotBlank() }.joinToString(", "), style = T.small, color = C.text2)

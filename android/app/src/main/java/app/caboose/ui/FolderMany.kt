@@ -98,7 +98,7 @@ internal object ManyWords {
     fun title(g: FolderPapers.Group): String {
         val p = g.first; val k = g.file?.let { kind(g, it) } ?: "Paper"
         FolderPapers.title(p)?.let { return it }
-        if (p.isPaper && p.paper != FolderMail.ATTACHED) return "a paper you added on " + FolderTrip.dayShort(java.time.Instant.ofEpochMilli(p.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+        if (p.isPaper && p.paper == FolderMail.SHARED) return "Paper you added on " + FolderTrip.dayShort(java.time.Instant.ofEpochMilli(p.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) displayName(p.subject).ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
     }
     /** A PDF that the camera made is a scan. */

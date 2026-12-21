@@ -108,7 +108,7 @@ enum FolderWords {
     static func subject(_ m: FolderMail) -> String {
         if m.isPaper {
             if let title = FolderPapers.title(m) { return title }
-            if m.paper != .mail { return "a paper you added on \(TripFrame.monthDay(Day(m.at, .current)))" }
+            if m.paper == .shared { return "Paper you added on \(TripFrame.monthDay(Day(m.at, .current)))" }
         }
         return m.subject.isBlank ? "No subject" : m.subject
     }

@@ -64,7 +64,7 @@ enum ManyWords {
     static func title(_ g: PaperGroup) -> String {
         let p = g.first, k = g.file.map { kind(g, $0) } ?? "Paper"
         if let title = FolderPapers.title(p) { return title }
-        if p.isPaper, p.paper != .mail { return "a paper you added on \(TripFrame.monthDay(Day(p.at, .current)))" }
+        if p.isPaper, p.paper == .shared { return "Paper you added on \(TripFrame.monthDay(Day(p.at, .current)))" }
         if FolderPapers.named(p.subject) || p.paper != .mail {
             let clean = displayName(p.subject)
             return clean.isBlank ? k : clean
