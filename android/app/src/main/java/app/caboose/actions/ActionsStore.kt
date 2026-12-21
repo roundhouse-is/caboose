@@ -676,6 +676,7 @@ object ActionsStore {
                     ownTime = false,
                     done = false,
                     snoozedUntil = LaterStore.get(ctx, id, today),
+                    again = lastDay,
                 )
             }
             val mails = mailsByFolder[page.folderId].orEmpty()
@@ -770,6 +771,7 @@ object ActionsStore {
                     overdue = false,
                     ownTime = false,
                     done = false,
+                    again = day.minusDays(3),
                 )
             }
         }

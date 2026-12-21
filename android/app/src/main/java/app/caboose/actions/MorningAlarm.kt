@@ -7,6 +7,7 @@ import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderRemind
 import app.caboose.folders.Nudge
 import app.caboose.remind.Reminders
 import app.caboose.surfaces.Links
@@ -14,6 +15,8 @@ import app.caboose.surfaces.NoticeText
 import app.caboose.surfaces.Pile
 import app.caboose.surfaces.Shade
 import app.caboose.work.Notif
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.ZonedDateTime
 
 /** Gathers the day's morning reminders into one notification ("3 things for you"), keeping timed reminders separate. */
@@ -38,14 +41,17 @@ object MorningAlarm {
             .setContentIntent(Links.timetable(ctx, ID))
     }
 
-    /** Posts one gathered morning notice if 2+ morning items are due today, returning folder IDs whose morning nudges were gathered. */
+    /** Posts one gathered morning notice if 2+ morning items are due today and one of them is news, once a day and never in the quiet hours, returning folder IDs whose morning nudges were gathered. */
     suspend fun gatherForFolders(ctx: Context, open: List<Folder>, looked: Set<Long>, outIds: List<Int>): Set<Long> {
         if (!Reminders.canShow(ctx)) return emptySet()
         val now = ZonedDateTime.now()
+        val said = said(ctx)
+        if (FolderRemind.asleep(now) || said.day == now.toLocalDate().toString()) return emptySet()
         val db = AppDb.get(ctx)
         val candidates = ActionsStore.morningCandidates(ctx, db, now)
         val plan = MorningNotice.plan(candidates, now.toLocalDate())
         val g = plan.gathered ?: return emptySet()
+        if (!MorningNotice.speaks(g, said, now.toLocalDate())) return emptySet()
         val care = FolderCare(FolderDesk.work(ctx))
         val gatheredFolders = HashSet<Long>()
         val inMorning = g.items.map { it.id }.toSet()
@@ -57,9 +63,13 @@ object MorningAlarm {
                 gatheredFolders += f.id
             }
         }
-        Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)
+        if (Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)) keep(ctx, MorningNotice.said(g, now.toLocalDate()))
         return gatheredFolders
     }
+
+    private fun kv(ctx: Context) = ctx.applicationContext.getSharedPreferences("morning_said", Context.MODE_PRIVATE)
+    private fun said(ctx: Context): MorningSaid = kv(ctx).getString("said", null)?.let { runCatching { Json.decodeFromString<MorningSaid>(it) }.getOrNull() } ?: MorningSaid()
+    private fun keep(ctx: Context, said: MorningSaid) = kv(ctx).edit().putString("said", Json.encodeToString(said)).apply()
 
     fun clear(ctx: Context) {
         Shade.cancel(ctx, pile(), ID, TAG)

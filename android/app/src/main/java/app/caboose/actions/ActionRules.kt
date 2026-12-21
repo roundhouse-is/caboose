@@ -125,7 +125,13 @@ data class MorningCandidate(
     val ownTime: Boolean,
     val done: Boolean = false,
     val snoozedUntil: LocalDate? = null,
+    /** The day from which it is worth saying once more. Null when once is enough. */
+    val again: LocalDate? = null,
 )
+
+/** What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString]. */
+@kotlinx.serialization.Serializable
+data class MorningSaid(val day: String = "", val items: Map<String, String> = emptyMap())
 
 data class MorningGathered(
     val title: String,
@@ -377,6 +383,18 @@ object ActionRules {
 object MorningNotice {
     const val LOCKED_TITLE = "Reminder"
     const val LOCKED_BODY = "Unlock to read it"
+
+    /**
+     * True when [g] tells the person something new. It speaks once a day at most, and only for a thing that was not said yet or whose
+     * [MorningCandidate.again] has come since. The mail is checked many times a day, and without this each check would ring.
+     */
+    fun speaks(g: MorningGathered, said: MorningSaid, today: LocalDate): Boolean = said.day != today.toString() && g.items.any { c ->
+        val last = said.items[c.id] ?: return@any true
+        c.again != null && c.again <= today && last < c.again.toString()
+    }
+
+    /** What is kept once [g] was said. A thing that is no longer there is forgotten. */
+    fun said(g: MorningGathered, today: LocalDate) = MorningSaid(today.toString(), g.items.associate { it.id to today.toString() })
 
     fun plan(candidates: List<MorningCandidate>, today: LocalDate): MorningPlan {
         val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }

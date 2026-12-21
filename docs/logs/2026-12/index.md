@@ -106,3 +106,4 @@ Entries from December 2026.
 - [Add a watch finds shops](21-watch-finds-shops.md)
 - [Trust stated vision on pool aliases](21-pool-alias-vision.md)
 - [First screens as a step of their own in CI](21-first-screens-in-ci.md)
+- [The gathered notice comes once](22-gathered-notice-once.md)

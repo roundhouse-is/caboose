@@ -276,4 +276,24 @@ class ActionRulesTest {
         assertEquals("Your turn: 3 for today", ActionRules.nudgeSpoken(3, 0))
         assertEquals("Your turn: 3 for today, 1 overdue", ActionRules.nudgeSpoken(3, 1))
     }
+
+    /** The mail is checked many times a day. The gathered notice speaks once, and on later days only when there is news. */
+    @Test fun theGatheredNoticeIsSaidOnce() {
+        fun day(d: Int) = LocalDate.of(2026, 12, d)
+        fun gift(id: String, due: LocalDate) = MorningCandidate(id, "A gift", due.atTime(9, 0), overdue = false, ownTime = false, again = due.minusDays(3))
+        val gifts = listOf(gift("end", day(25)), gift("mia", LocalDate.of(2027, 1, 5)))
+        var said = MorningSaid()
+        fun rings(d: LocalDate, l: List<MorningCandidate>): Int = (1..10).count {
+            val g = MorningNotice.plan(l, d).gathered ?: return@count false
+            MorningNotice.speaks(g, said, d).also { if (it) said = MorningNotice.said(g, d) }
+        }
+        assertEquals("the day they come up", 1, rings(day(20), gifts))
+        assertEquals("nothing new", 0, rings(day(21), gifts))
+        assertEquals("three days before the first", 1, rings(day(22), gifts))
+        assertEquals("and not on each day until it", 0, rings(day(23), gifts) + rings(day(24), gifts) + rings(day(25), gifts))
+        val step = MorningCandidate("step", "Send the form", day(26).atTime(9, 0), overdue = false, ownTime = false)
+        assertEquals("a new thing", 1, rings(day(26), gifts.drop(1) + step))
+        assertEquals("it stays and is not said again", 0, rings(day(27), gifts.drop(1) + step))
+        assertEquals("one that went is forgotten", setOf("mia", "step"), said.items.keys)
+    }
 }
