@@ -19,6 +19,8 @@ struct Position {
     var rough: () async throws -> Got = { try await Looking(rough: true).run() }
     /// Towns of this name, the first the likeliest, with their time zones. Empty when none has it, nil when iOS could not look.
     var town: (String) async -> [Weather.Town]? = { words in await first(within: .seconds(5)) { await Lookup.towns(words) } ?? nil }
+    /// Places of this name or postcode with their country codes, for a search about one. Nil when iOS could not look.
+    var places: (String) async -> [FoundPlace]? = { words in await first(within: .seconds(5)) { await Lookup.places(words) } ?? nil }
     /// The town at a spot, for the head of the weather card.
     var townAt: (Spot) async -> Weather.Town? = { s in await first(within: .seconds(5)) { await Lookup.town(at: s) } ?? nil }
 }
@@ -156,6 +158,13 @@ private enum Lookup {
     static func towns(_ words: String) async -> [Weather.Town]? {
         do {
             return (try await MKGeocodingRequest(addressString: words)?.mapItems ?? []).map { town($0, words) }
+        } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    static func places(_ words: String) async -> [FoundPlace]? {
+        do {
+            return (try await MKGeocodingRequest(addressString: words)?.mapItems ?? []).map {
+                FoundPlace(town: PlaceText.flat($0.addressRepresentations?.cityName ?? ""), country: $0.addressRepresentations?.region?.identifier ?? "")
+            }
         } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
     }
     static func town(at s: Spot) async -> Weather.Town? {

@@ -211,10 +211,11 @@ struct Tool: Identifiable {
 enum Tools {
     /// The order is part of the prompt. A new tool goes at the end.
     static let all: [Tool] = [
-        Tool(name: "web_search", label: "Search the web", icon: "magnifyingglass", description: "Search the web. Returns titles, links and snippets.", usual: .auto,
-             parameters: [("query", "What to search for", true)], ask: { "Search for \"\($0.text("query"))\"" },
+        Tool(name: "web_search", label: "Search the web", icon: "magnifyingglass", description: SearchPlace.text, usual: .auto,
+             parameters: [("query", "What to search for", true), ("place", SearchPlace.placeText, false), ("country", SearchPlace.countryText, false)], ask: { "Search for \"\($0.text("query"))\"" },
              check: { a in guard !a.text("query").isEmpty else { throw ToolFault("There was nothing to search for.") } }) { a, c in
-            let out = try await c.search(a.text("query"))
+            let r = await SearchPlace.resolve(a.text("query"), place: a.text("place"), country: a.text("country"), phone: .phone(), lookup: c.position.places)
+            let out = try await SearchWhere.$asked.withValue(r.where.country) { try await c.search(r.query) }
             let (trace, problem) = c.searchNotice()
             c.onSearch(trace, problem)
             return out

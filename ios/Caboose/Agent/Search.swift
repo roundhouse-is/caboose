@@ -230,10 +230,11 @@ nonisolated struct SearchProvider: Sendable {
         if kind == .kagi, key.isEmpty, let kagiBearer { return try await kagiMcp(q, kagiBearer) }
         if kind.needsKey, key.isEmpty { throw SearchFault(why: "it needs a key", kind: .other) }
         if key.unicodeScalars.contains(where: { !(33...126).contains($0.value) }) { throw SearchFault(why: "the key has a character that does not belong there", kind: .other) }
-        if kind == .duckduckgo { return try await duck(q) }
-        if kind == .wikipedia { return try await wiki(q, language: language) }
+        let w = SearchWhere.now(language)
+        if kind == .duckduckgo { return try await duck(q, w) }
+        if kind == .wikipedia { return try await wiki(q, language: w.language) }
         if kind == .parallel || kind == .exa { return try await mcp(q) }
-        let r = try request(query)
+        let r = try request(query, where: w)
         let data: Data, resp: URLResponse
         do { (data, resp) = try await Self.session.data(for: r) } catch {
             try Task.checkCancellation()
@@ -251,9 +252,9 @@ nonisolated struct SearchProvider: Sendable {
         return try Self.parseText(kind, text)
     }
 
-    private func duck(_ q: String) async throws -> [WebHit] {
+    private func duck(_ q: String, _ w: SearchWhere) async throws -> [WebHit] {
         do {
-            let (code, html) = try await Web.duckPage(q)
+            let (code, html) = try await Web.duckPage(q, where: w)
             if code >= 500 { throw SearchFault(why: "it has a fault of its own (\(code))", kind: .fault) }
             if Web.refused(code, html) || code == 202 || (400..<500).contains(code) { throw SearchFault(why: "it turned the phone away", kind: .turnedAway) }
             return Web.results(html).map { WebHit(title: $0.title, url: $0.url, snippet: $0.snippet, date: "", service: SearchKind.duckduckgo.label) }
@@ -277,15 +278,16 @@ nonisolated struct SearchProvider: Sendable {
         } catch { throw SearchFault(why: "it has a fault of its own", kind: .fault) }
     }
 
-    func request(_ query: String) throws -> URLRequest {
+    /// Country and language as each service takes them, see `SearchParams`.
+    func request(_ query: String, where w: SearchWhere = .phone()) throws -> URLRequest {
         let q = String(query.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
         var base = url.isEmpty ? kind.base : url
         while base.hasSuffix("/") { base.removeLast() }
         guard Address.whole(base), let at = URL(string: base) else { throw SearchFault(why: "its address is not valid", kind: .other) }
         if kind == .searxng && url.isEmpty { throw SearchFault(why: "it needs an address", kind: .other) }
-        func get(_ path: String, _ items: KeyValuePairs<String, String>) -> URLRequest {
+        func get(_ path: String, _ items: [(String, String)]) -> URLRequest {
             var c = URLComponents(url: at.appending(path: path), resolvingAgainstBaseURL: false)!
-            c.queryItems = items.map { URLQueryItem(name: $0.key, value: $0.value) }
+            c.queryItems = items.map { URLQueryItem(name: $0.0, value: $0.1) }
             return URLRequest(url: c.url!)
         }
         func post(_ path: String, _ body: JSON) -> URLRequest {
@@ -296,13 +298,18 @@ nonisolated struct SearchProvider: Sendable {
             return r
         }
         var r = switch kind {
-        case .kagi: post("search", .obj(("query", .string(q)), ("limit", .int(Self.most))))
-        case .tavily: post("search", .obj(("query", .string(q)), ("max_results", .int(Self.most)), ("search_depth", .string("basic")), ("topic", .string("general"))))
-        case .firecrawl: post("v2/search", .obj(("query", .string(q)), ("limit", .int(Self.most))))
-        case .staan: get("search/web", ["q": q, "market": Self.market(Locale.current.language.languageCode?.identifier ?? ""), "offset": "0"])
-        case .searxng: get("search", ["q": q, "format": "json", "categories": "general"])
-        case .brave: get("res/v1/web/search", ["q": q, "count": "\(Self.most)"])
-        case .mojeek: get("search", ["q": q, "fmt": "json"])
+        case .kagi: post("search", .object([JSON.Field("query", .string(q)), JSON.Field("limit", .int(Self.most))]
+            + (w.country.isEmpty ? [] : [JSON.Field("filters", .obj(("region", .string(w.country))))])))
+        case .tavily: post("search", .object([JSON.Field("query", .string(q)), JSON.Field("max_results", .int(Self.most)), JSON.Field("search_depth", .string("basic")), JSON.Field("topic", .string("general"))]
+            + (SearchParams.tavilyCountry(w).isEmpty ? [] : [JSON.Field("country", .string(SearchParams.tavilyCountry(w)))])
+            + (w.language.isEmpty ? [] : [JSON.Field("language", .string(w.language))])))
+        case .firecrawl: post("v2/search", .object([JSON.Field("query", .string(q)), JSON.Field("limit", .int(Self.most))]
+            + (w.country.isEmpty ? [] : [JSON.Field("country", .string(w.country))])
+            + (w.countryName.isEmpty ? [] : [JSON.Field("location", .string(w.countryName))])))
+        case .staan: get("search/web", [("q", q), ("market", SearchParams.staan(w)), ("offset", "0")])
+        case .searxng: get("search", [("q", q), ("format", "json"), ("categories", "general")] + (SearchParams.searxng(w).isEmpty ? [] : [("language", SearchParams.searxng(w))]))
+        case .brave: get("res/v1/web/search", [("q", q), ("count", "\(Self.most)")] + SearchParams.brave(w))
+        case .mojeek: get("search", [("q", q), ("fmt", "json")] + SearchParams.mojeek(w))
         case .builtIn, .parallel, .exa, .duckduckgo, .wikipedia: throw SearchFault(why: "it has no service", kind: .other)
         }
         r.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -313,7 +320,7 @@ nonisolated struct SearchProvider: Sendable {
     }
 
     /// Staan searches one market at a time, and its own choice is the French one.
-    static func market(_ language: String) -> String { switch language { case "de": "de-de"; case "fr": "fr-fr"; default: "en-gb" } }
+    static func market(_ language: String) -> String { SearchParams.staan(SearchWhere(country: "", language: language)) }
 
     static func reason(_ kind: SearchKind, _ code: Int) -> String {
         switch code {

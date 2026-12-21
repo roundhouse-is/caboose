@@ -659,7 +659,7 @@ import SwiftData
             if above.isEmpty {
                 let matches = !temporary && app.mem.active && !app.mem.sync.offline(chat) ? await app.mem.matches(question) : nil
                 try Task.checkCancellation()
-                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn)
+                let tail = Prompt.tail(question, system: sent, memories: matches ?? (temporary ? [] : app.memories.all.map(\.text)), ranked: matches != nil, now: .now, spoken: spokenTurn, phone: .phone(app.settings.language))
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))

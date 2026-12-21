@@ -100,7 +100,7 @@ nonisolated enum Web {
         guard !q.isEmpty else { throw ToolFault("There was nothing to search for.") }
         if rest.away { throw SearchRefused() }
         rest.begin()
-        let (code, html) = try await duckPage(q)
+        let (code, html) = try await duckPage(q, where: .now(language))
         if code >= 500 { throw ToolFault("The search does not answer now (\(code)). Try again later.") }
         if !refused(code, html) { return WebFound(hits: results(html)) }
         rest.refused()
@@ -115,14 +115,20 @@ nonisolated enum Web {
     }
 
     /// One DuckDuckGo HTML search, asked as Caboose. A refusal is the status code the caller reads with `refused`.
-    @concurrent static func duckPage(_ q: String) async throws -> (code: Int, html: String) {
+    @concurrent static func duckPage(_ q: String, where w: SearchWhere) async throws -> (code: Int, html: String) {
+        let (data, resp) = try await fetch(duckRequest(q, where: w))
+        return (resp.statusCode, String(decoding: data, as: UTF8.self))
+    }
+
+    /// The region of `w` in DuckDuckGo's own spelling; none when it has no such region.
+    static func duckRequest(_ q: String, where w: SearchWhere) -> URLRequest {
         var r = URLRequest(url: URL(string: "https://html.duckduckgo.com/html/")!)
         r.httpMethod = "POST"
         r.setValue(appAgent, forHTTPHeaderField: "User-Agent")
         r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        r.httpBody = Data("q=\(escape(q))".utf8)
-        let (data, resp) = try await fetch(r)
-        return (resp.statusCode, String(decoding: data, as: UTF8.self))
+        let kl = SearchParams.duck(w)
+        r.httpBody = Data(("q=\(escape(q))" + (kl.isEmpty ? "" : "&kl=\(kl)")).utf8)
+        return r
     }
 
     /// The code of the person's language: the setting, else the iPhone's first language, else English.

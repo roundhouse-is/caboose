@@ -4,7 +4,7 @@ import Foundation
 /// a server's own text is cut at the end of a sentence. Fixed text, so the tool block keeps its bytes.
 nonisolated enum ToolShort {
     private static let written: [String: String] = [
-        "web_search": "Search the web. Returns titles, links and snippets.",
+        "web_search": "Search the web. A place in the message comes before the phone's country.",
         "web_fetch": "Read a web page as text. A long page comes in parts.",
         "code_run": "Run code for sums and data. No network, no charts.",
         "memory_save": "Remember a lasting fact about the user, in one sentence.",

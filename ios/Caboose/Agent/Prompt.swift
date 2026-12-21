@@ -133,15 +133,17 @@ nonisolated enum Prompt {
     /// right behind the message keep a model from that, see docs/architecture/context-engine.md.
     private static let tongue = "Write the reply, cards and documents in the language of the user's words above, not in the one of their home, memories or files, unless they ask for another."
 
-    /// The volatile part of one message: the time, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
+    /// The volatile part of one message: the time, the iPhone's country and language, up to three memories it mentions, and which language to write in. Every message has the time: "the next train" needs it
     /// in any language. The offset is there because models get it wrong from the name of the zone, and the next days because they get the weekday
     /// of a date wrong. `ranked` memories come from a search that already matched them to this message.
-    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false) -> String {
+    static func tail(_ text: String, system: String, memories: [String], ranked: Bool = false, now: Date, zone: TimeZone = .current, spoken: Bool = false, phone: SearchWhere? = nil) -> String {
         let place = zone.identifier == "GMT" ? "Z" : zone.identifier == "UTC" ? "UTC" : "\(zone.identifier) (\(stamp(now, "OOOO", zone)))"
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let days = (1...6).compactMap { calendar.date(byAdding: .day, value: $0, to: now) }.map { stamp($0, "EEE d MMM", zone) }.joined(separator: ", ")
         var parts = ["Now: \(stamp(now, "EEE d MMM yyyy, HH:mm", zone)) \(place). Next days: \(days)."]
+        // Without it a postcode reads as a US ZIP and a doctor is looked for in another country's health service.
+        if let phone, case let line = SearchWhere.line(phone), !line.isEmpty { parts.append(line) }
         let said = words(text)
         let hits = memories.filter { !system.contains($0) && (ranked || !words($0).isDisjoint(with: said)) }.prefix(3)
         if !hits.isEmpty { parts.append("Also known: " + hits.map { m in
