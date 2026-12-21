@@ -98,7 +98,8 @@ final class PowerUITests: ScreenTest {
         seen("Connected to Mammouth.")
         tap("What works")
         seen("Caboose uses Mammouth.")
-        seen("Not from this server.")
+        // Mammouth names its models without what each does.
+        seen("Your server does not say which model does this.")
         tap("Done")
     }
     /// Keeps a picture of the screen. `CABOOSE_TEXT_SIZE` in the runner, as `TEST_RUNNER_CABOOSE_TEXT_SIZE` to xcodebuild, starts the app at that text size.
