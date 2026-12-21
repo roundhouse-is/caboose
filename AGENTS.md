@@ -19,7 +19,8 @@ Caboose is a mobile agent for an OpenAI-compatible gateway: a native Android app
 
 | Need | Read |
 |---|---|
-| Code style, build, tests | `.agents/rules/code.md` |
+| Code style, build | `.agents/rules/code.md` |
+| Writing tests: unit or UI, shots, waits, data | `.agents/rules/tests.md` |
 | Docs and the OKF bundle | `.agents/rules/docs.md` |
 | Commits, branches, history | `.agents/rules/commits.md` |
 | Reviewing screens, buttons and UX before a change lands | `.agents/skills/ux-review/SKILL.md` |
