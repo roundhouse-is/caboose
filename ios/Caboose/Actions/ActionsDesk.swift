@@ -349,7 +349,7 @@ final class ActionsDesk {
 
         let region = Locale.current.region?.identifier ?? ""
         let mailApp = OrderMailDraft.hasMailApp
-        for (folder, page) in store.orderPages() where folder.state == .kept {
+        for (folder, page) in store.parcelPages() where folder.state == .kept {
             let state = FolderState(folder.mails, folder.entries, zone: zone)
             let summary = OrderSummary.build(folder: folder, page: page, state: state, zone: zone)
             let copyButton = mailApp ? "" : "Copy the mail"
@@ -425,14 +425,16 @@ final class ActionsDesk {
             if page.receivedAt == nil, !OrderStep.terminal.contains(summary.step.step),
                let exp = summary.expected, exp.from <= today, today <= exp.to {
                 let trackUrl = summary.parcels.first(where: { !$0.track.url.isEmpty })?.track.url ?? ""
+                let rowId = "shop:parcel:\(folder.id.uuidString)"
                 out.append(ActionInput(
-                    id: "shop:parcel:\(folder.id.uuidString)",
+                    id: rowId,
                     kind: .parcelToday,
                     title: "Parcel from \(summary.shopName) today",
                     fromKind: "Order",
                     fromName: folder.shown,
                     at: Int64((summary.step.stageAt ?? folder.created).timeIntervalSince1970 * 1000),
                     dueDay: today,
+                    snoozedUntil: laterStore.get(rowId, today: today),
                     target: .shopParcel(folderId: folder.id, trackUrl: trackUrl)
                 ))
             }
@@ -556,6 +558,16 @@ final class ActionsDesk {
                     }
                     self?.bump()
                 }
+            }
+        case .shopParcel(let fid, _):
+            // Clearing a day row only ends the row: received comes only from I have it.
+            guard let f = store.folder(fid), let page = store.shopPage(for: fid) else { return nil }
+            let summary = OrderSummary.build(folder: f, page: page, state: FolderState(f.mails, f.entries))
+            let last = summary.expected?.to ?? today
+            laterStore.set(row.id, until: last.plus(days: 1))
+            undo = { [weak self] in
+                self?.laterStore.set(row.id, until: nil)
+                self?.bump()
             }
         case .folderSilence(let fid, let about):
             guard let f = store.folder(fid) else { return nil }

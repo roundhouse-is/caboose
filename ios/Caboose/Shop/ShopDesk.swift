@@ -19,6 +19,9 @@ import SwiftData
     var showGiftCalendars = false
     /// The order page whose Add tracking sheet is open.
     var tracking: UUID?
+    /// The orders the once re-sort moved to Food and rides, for its receipt and Undo.
+    var sortedMoved: [UUID] = []
+    var sorting = false
     #if DEBUG
     var seedWatchDraft: AddWatchSheet.Draft?
     #endif
@@ -130,7 +133,7 @@ import SwiftData
                 firstItem: g.item.isBlank && g.number.isBlank ? own[0].mail.subject : g.item,
                 orderedDay: Day(g.day),
                 mails: mails,
-                entries: rs.flatMap(\.accepted.kept),
+                entries: rs.flatMap(\.accepted.stored),
                 sure: !g.doubt
             )
         }
@@ -286,6 +289,7 @@ import SwiftData
             foundAt: foundAt
         )
         app.store.context.insert(page)
+        app.store.settleSpend(f)
         try? app.store.context.save()
         bump()
         return f
@@ -456,7 +460,7 @@ import SwiftData
         bump()
     }
 
-    /// Removes an auto-found order page (**Not an order**) and returns an Undo closure.
+    /// Removes an auto-found order page (**Not bought by me**) and returns an Undo closure.
     @discardableResult
     func removeOrder(_ folder: Folder) -> (() -> Void) {
         let wasState = folder.state

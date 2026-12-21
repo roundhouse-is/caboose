@@ -86,7 +86,7 @@ nonisolated enum FolderCheck {
         case .deadline, .appointment: named(e.value, e.quote, sent, e.said)
         case .step: e.due.isEmpty || named(e.due, e.quote, sent, e.said)
         case .number: has(e.quote, e.value)
-        case .person: e.quote.range(of: e.value, options: .caseInsensitive) != nil
+        case .person, .route: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
         case .bill:
             if BillJoin.amounts.contains(e.label) || e.label == "paid" { amount(e.value).map { amounts(e.quote).contains($0) } ?? false }
@@ -94,7 +94,7 @@ nonisolated enum FolderCheck {
             else if e.label == "paid_day" { named(e.value, e.quote, sent, e.said) }
             else { e.quote.range(of: e.value, options: .caseInsensitive) != nil }
         case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said) : true
-        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term: true
+        case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term, .spend: true
         }
         if right, runs(e.words).isSubset(of: runs(e.quote)) { e.doubt = nil }
         return e

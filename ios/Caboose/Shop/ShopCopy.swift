@@ -17,6 +17,11 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var trackId: Int? = nil
         var missingAt: Int? = nil
         var lateAt: Int? = nil
+        var kind: String? = nil
+        var kindBy: String? = nil
+        var kindAt: Int? = nil
+        var sender: String? = nil
+        var sortedAt: Int? = nil
     }
 
     struct Watch: Codable, Sendable {
@@ -127,7 +132,12 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 foundAt: p.foundAt?.milliseconds ?? 0,
                 trackId: p.trackId.flatMap { codeOf[$0] },
                 missingAt: p.missingAt?.milliseconds,
-                lateAt: p.lateAt?.milliseconds
+                lateAt: p.lateAt?.milliseconds,
+                kind: p.kind,
+                kindBy: p.kindBy,
+                kindAt: p.kindAt?.milliseconds ?? 0,
+                sender: p.sender,
+                sortedAt: p.sortedAt?.milliseconds ?? 0
             ))
         }
 
@@ -240,7 +250,12 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 foundAt: p.foundAt > 0 ? Date(milliseconds: p.foundAt) : nil,
                 trackId: p.trackId.flatMap { byCode[$0] },
                 missingAt: p.missingAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
-                lateAt: p.lateAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }
+                lateAt: p.lateAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
+                kind: p.kind ?? "order",
+                kindBy: p.kindBy ?? "",
+                kindAt: p.kindAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
+                sender: p.sender ?? "",
+                sortedAt: p.sortedAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }
             ))
         }
 

@@ -433,7 +433,7 @@ nonisolated struct FolderState: Sendable {
             case .number, .person:
                 let same = sure.filter { $0.kind == e.kind && FolderState.same($0, e) }
                 return (same.first(where: \.mine) ?? same.first).flatMap { $0.id == e.id ? nil : $0.id }
-            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term: return nil
+            case .event, .money, .plan, .stage, .item, .act, .invoice, .medicine, .diagnosis, .bill, .subscription, .candidate, .term, .spend, .route: return nil
             }
         }
 

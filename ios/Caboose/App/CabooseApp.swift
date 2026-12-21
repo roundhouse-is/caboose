@@ -210,7 +210,7 @@ extension ChatModel: Hashable {
             return MorningBell.wrap(p, label: label.isEmpty ? "Folder reminder" : label)
         }
         let region = Locale.current.region?.identifier ?? ""
-        let returns: [MorningBell.SourceItem] = a.store.orderPages().compactMap { f, page -> MorningBell.SourceItem? in
+        let returns: [MorningBell.SourceItem] = a.store.parcelPages().compactMap { f, page -> MorningBell.SourceItem? in
             guard f.state == .kept, page.keepingAt == nil else { return nil }
             let summary = OrderSummary.build(folder: f, page: page, state: FolderState(f.mails, f.entries))
             guard !summary.isReceipt else { return nil }

@@ -60,6 +60,8 @@ enum ShopDebug {
             return
         }
 
+        if ShopDebugFood.apply(mode, app, router: router) { return }
+
         switch mode {
         case "start":
             router.path = [.newFolder]

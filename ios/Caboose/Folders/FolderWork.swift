@@ -2045,7 +2045,7 @@ struct FolderWork {
                 let checked = OrderFit.carrierChecked(sender: mailRow.sender, text: mailRow.text, failed: mailRow.failed, orders: orders)
                 let accepted = OrderRead.accept(text: mailRow.text, sender: seen.sender, sentAt: mailRow.at, answer: answer, mailId: mailRow.id, carrierChecked: checked)
                 judged += 1; if accepted.rejected { refused += 1 }
-                cur.entries += accepted.kept.map { e in var e = e; e.id = cur.numbered(); return e }
+                cur.entries += accepted.stored.map { e in var e = e; e.id = cur.numbered(); return e }
             }
             let at = now()
             cur.mails = cur.mails.map { old in var o = old; if o.id == mailRow.id { o.read = true; o.readAt = at }; return o }
@@ -2056,6 +2056,7 @@ struct FolderWork {
         }
         // A page whose every mail is no order (a booking of travel or an event) leaves Your shopping. Its mails stay where they are.
         if judged > 0, refused == judged, let f = open(id), f.state != .removed { f.state = .removed; save() }
+        else if judged > 0, let f = open(id) { store.settleSpend(f, zone: zone); save() }
     }
 
     /// Asks for the sentences, and once more when they hold something that no entry has. After that the app's own words stand.

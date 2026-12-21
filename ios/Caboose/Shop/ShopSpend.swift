@@ -1,0 +1,139 @@
+import Foundation
+
+/// What a food or ride page shows, drawn from its entries and mails. Never steps, a return day, Track or the order number on the page.
+nonisolated struct SpendSummary: Sendable {
+    var kind: String
+    var title: String
+    /// "Mon 21 Dec, 17:32", or for a ride with two mail times "Mon 21 Dec, 08:12 to 08:31".
+    var when: String
+    /// "Lotus Kitchen, through Dashly" when another app sent the mail.
+    var from: String
+    var shop: String
+    /// The app or company that sent the mail, by its name.
+    var app: String
+    var items: [(name: String, qty: Int, amount: String)]
+    var routeFrom: String
+    var routeTo: String
+    var paid: String
+    var method: String
+    var receipt: String
+    var receiptMailId: Int
+    var orderNumber: String
+    var day: Day
+    var cents: Int
+    var currency: String
+    /// The receipt PDF that came with the mail, when there is one.
+    var paper: FolderMail?
+
+    static func shopOf(_ folder: Folder) -> String {
+        guard let colon = folder.shown.firstIndex(of: ":") else { return folder.shown == ShopName.unknown ? "" : folder.shown }
+        let prefix = String(folder.shown[..<colon]).trimmingCharacters(in: .whitespaces)
+        return prefix == ShopName.unknown || prefix.contains("@") ? "" : prefix
+    }
+
+    static func currency(_ amount: String) -> String {
+        let u = amount.uppercased()
+        if u.contains("GBP") || amount.contains("£") { return "GBP" }
+        if u.contains("USD") || amount.contains("$") { return "USD" }
+        if let m = u.firstMatch(of: /\b([A-Z]{3})\b/) { return String(m.1) }
+        return "EUR"
+    }
+
+    static func build(folder: Folder, page: ShopPage, zone: TimeZone = .current) -> SpendSummary {
+        let live = folder.entries.filter { !$0.gone }
+        let mails = folder.mails.filter { $0.place == .inside && !$0.isPaper }.sorted { $0.at < $1.at }
+        let shop = shopOf(folder)
+        let first = mails.first
+        let appName: String = {
+            guard let m = first else { return shop }
+            let n = m.name.trimmingCharacters(in: .whitespaces)
+            return n.isEmpty || n.contains("@") ? ShopName.ofSender(m.sender) : n
+        }()
+        let items = live.filter { $0.kind == .item }.sorted { $0.id < $1.id }.map { (name: $0.words, qty: max(1, Int($0.label) ?? 1), amount: $0.value) }
+        // The read keeps the delivery cost apart from the items; the page lists it after them.
+        let delivery = live.last { $0.kind == .money && $0.label == "delivery" }.map { [(name: "Delivery", qty: 1, amount: $0.value)] } ?? []
+        let to = live.last { $0.kind == .route && $0.label == "to" }?.value ?? ""
+        let fromPlace = live.last { $0.kind == .route && $0.label == "from" }?.value ?? ""
+        let title = FoodRides.title(kind: page.kind, items: items.map { ($0.name, $0.qty) }, to: to, shop: shop.isEmpty ? appName : shop)
+        let start = first.map { Moment($0.at, zone) } ?? Moment(folder.created, zone)
+        var when = "\(ActionRules.dayText(start.day)), \(ActionRules.timeText(start.minute))"
+        if page.kind == Spend.ride, let last = mails.last, mails.count > 1 {
+            let end = Moment(last.at, zone)
+            if end.day == start.day, end.minute != start.minute { when += " to \(ActionRules.timeText(end.minute))" }
+        }
+        let shown = shop.isEmpty ? appName : shop
+        let from = !shop.isEmpty && !appName.isEmpty && appName.lowercased() != shop.lowercased() ? "\(shop), through \(appName)" : shown
+        let paidEntry = live.filter { $0.kind == .money && $0.label == "paid" }.max { $0.at < $1.at }
+        // Only a total the mail states counts; a sum of the items would leave out fees and tips.
+        let cents: Int = paidEntry.flatMap { ShopMoney.parseCents($0.value) } ?? -1
+        let currency = currency(paidEntry?.value ?? items.first?.amount ?? "")
+        let receipt = mails.last.map { m in
+            let t = Moment(m.at, zone)
+            return "\(appName)'s mail, \(ActionRules.dayText(t.day)) \(ActionRules.timeText(t.minute))"
+        } ?? ""
+        let number = page.number.isEmpty ? (live.first { $0.kind == .number && $0.label == "order" }?.value ?? "") : page.number
+        let paper = folder.mails.first { $0.place == .inside && $0.isPaper && ($0.file?.kind == PaperFile.pdf || $0.subject.lowercased().hasSuffix(".pdf")) }
+        return SpendSummary(
+            kind: page.kind, title: title, when: when, from: from, shop: shown, app: appName, items: items + delivery,
+            routeFrom: fromPlace, routeTo: to,
+            paid: paidEntry.map { ShopMoney.display($0.value) } ?? (cents >= 0 ? FoodRides.money(cents, currency) : ""),
+            method: paidEntry?.words.trimmingCharacters(in: .whitespaces) ?? "",
+            receipt: receipt, receiptMailId: mails.last?.id ?? 0, orderNumber: number,
+            day: start.day, cents: cents, currency: currency, paper: paper
+        )
+    }
+
+    var item: FoodRides.Item { FoodRides.Item(kind: kind, day: day, cents: cents, currency: currency) }
+
+    /// "Pad Thai Box, Lotus Kitchen, Monday 21 December, 19 euros 13."
+    var spoken: String {
+        let money: String = {
+            guard cents >= 0 else { return "" }
+            let unit = currency == "EUR" ? "euros" : currency == "GBP" ? "pounds" : currency == "USD" ? "dollars" : currency
+            return cents % 100 == 0 ? ", \(cents / 100) \(unit)" : ", \(cents / 100) \(unit) \(cents % 100)"
+        }()
+        return "\(title), \(shop), \(day.full.replacingOccurrences(of: " \(day.year)", with: ""))\(money)."
+    }
+}
+
+extension Store {
+    /// Kept order pages that are parcel orders: what Orders, All orders, Your turn and notices see.
+    func parcelPages(parent: UUID? = nil) -> [(Folder, ShopPage)] { orderPages(parent: parent).filter { $0.1.isParcel } }
+
+    /// Kept food and rides.
+    func spendPages(parent: UUID? = nil) -> [(Folder, ShopPage)] { orderPages(parent: parent).filter { $0.1.isSpend } }
+
+    func spendItems(parent: UUID? = nil) -> [(Folder, ShopPage, SpendSummary)] {
+        spendPages(parent: parent).map { ($0.0, $0.1, SpendSummary.build(folder: $0.0, page: $0.1)) }
+    }
+
+    /// The marks, times, expected day and return time of a page, for `Spend.of`.
+    static func spendFacts(_ f: Folder, zone: TimeZone) -> (marks: [String], times: [Moment], expected: Day?, returnDays: Int) {
+        let live = f.entries.filter { !$0.gone }
+        let marks = live.filter { $0.kind == .spend }.map(\.value)
+        let times = f.mails.filter { $0.place == .inside && !$0.isPaper && !$0.own }.map { Moment($0.at, zone) }
+        let expected = live.filter { $0.kind == .expect }.compactMap { Day($0.due) ?? Day($0.value) }.max()
+        let returnDays = live.filter { $0.kind == .returns && $0.label != "none" }.compactMap { Int($0.value) }.max() ?? 0
+        return (marks, times, expected, returnDays)
+    }
+
+    /// Sets an order page's kind from its marks, the person's word and the structure checks. True when it became food or a ride.
+    @discardableResult
+    func settleSpend(_ f: Folder, zone: TimeZone = .current) -> Bool {
+        guard let page = shopPage(for: f.id), page.isOrder else { return false }
+        if page.sender.isEmpty, let m = f.mails.filter({ $0.place == .inside && !$0.isPaper }).min(by: { $0.at < $1.at }) {
+            page.sender = Providers.domain(ShopGate.judged(m).sender).lowercased()
+        }
+        if page.kindBy == Spend.kept { return false }
+        let word = page.kindBy == Spend.person ? page.kind
+            : Spend.word(pages: shopPages.filter { $0.folderId != page.folderId }.map { Spend.Page(sender: $0.sender, kind: $0.kind, by: $0.kindBy, at: Int64(($0.kindAt ?? .distantPast).timeIntervalSince1970)) }, sender: page.sender)
+        let facts = Self.spendFacts(f, zone: zone)
+        let r = Spend.of(marks: facts.marks, times: facts.times, expected: facts.expected, returnDays: facts.returnDays, word: word)
+        guard r.kind != page.kind else { return false }
+        let was = page.kind
+        page.kind = r.kind
+        if page.kindBy != Spend.person { page.kindBy = r.why == "parcel" && was != Spend.order ? Spend.byParcel : "" }
+        if r.kind != Spend.order { page.foundAt = nil }
+        return r.kind != Spend.order
+    }
+}

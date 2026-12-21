@@ -34,13 +34,14 @@ struct ShopFolderPart: View {
     var onOpenDeal: (ShopWatch, ShopDeal) -> Void = { _, _ in }
     var onAddReceipt: () -> Void = {}
     var onUndo: (String, @escaping () -> Void) -> Void = { _, _ in }
+    var onFoodRides: () -> Void = {}
 
     @Environment(AppModel.self) private var app
     @State private var adding = false
 
     private var hasMailbox: Bool { app.shop.hasMailbox }
     private var canFind: Bool { app.shop.canFindOrders }
-    private var orders: [(Folder, ShopPage)] { app.store.orderPages(parent: folder.id) }
+    private var orders: [(Folder, ShopPage)] { app.store.parcelPages(parent: folder.id) }
     private var watches: [ShopWatch] { app.store.shopWatches(for: folder.id).filter(\.isOn) }
     private var openDeals: [(ShopWatch, ShopDeal)] {
         let byId = Dictionary(uniqueKeysWithValues: watches.map { ($0.id, $0) })
@@ -66,6 +67,24 @@ struct ShopFolderPart: View {
                              Choice(label: "A watch", detail: "A product page whose price you want to follow", icon: "tag") { onAddWatch() }]
                         }
                     }
+            }
+
+            if !app.shop.sortedMoved.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(FoodRides.moved(app.shop.sortedMoved.count))
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ActionPair {
+                        Button("Undo") { app.shop.undoSort() }
+                            .buttonStyle(OutlineButton())
+                    } main: {
+                        Button("Done") { app.shop.sortedMoved = [] }
+                            .buttonStyle(MainButton())
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
             }
 
             if app.shop.finding {
@@ -135,10 +154,13 @@ struct ShopFolderPart: View {
             if !gifts.isEmpty || open {
                 GiftListsSection(folderId: folder.id, open: open, gifts: gifts, onUndo: onUndo)
             }
+
+            foodRidesSection
         }
         .task {
             app.shop.mergeSameOrders()
             await app.shop.checkWatchesIfStale()
+            await app.shop.sortOnce()
         }
     }
 
@@ -237,6 +259,34 @@ struct ShopFolderPart: View {
         }
     }
 
+    @ViewBuilder private var foodRidesSection: some View {
+        let items = app.store.spendItems(parent: folder.id).map(\.2.item)
+        if let row = FoodRides.row(items, today: Day(.now, .current)) {
+            VStack(alignment: .leading, spacing: 8) {
+                Stencil("Food and rides", Ink.soft).accessibilityAddTraits(.isHeader)
+                Button(action: onFoodRides) {
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(row.title).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                            if !row.line.isEmpty {
+                                Text(row.line).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                    .multilineTextAlignment(.leading)
+                    .padding(14)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .card(Ink.edge)
+            }
+        }
+    }
+
     private var dealsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Stencil(openDeals.count == 1 ? "A deal came in today" : "\(openDeals.count) deals came in today", Ink.green)
@@ -277,7 +327,7 @@ struct ShopFolderPart: View {
                     if idx > 0 { Rule() }
                     let (f, p) = pair
                     let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
-                    let sub = OrderSummary.rowLine(shop: summary.named, step: summary.step.label, paidWith: summary.paidWith)
+                    let sub = OrderSummary.rowLine(shop: summary.named, step: summary.rowStep, title: summary.rowTitle)
                     let dayLine: String = {
                         if summary.isReceipt {
                             return ""
@@ -301,7 +351,7 @@ struct ShopFolderPart: View {
                     }()
                     Button { onOpenOrder(f.id) } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(summary.firstItemName.isEmpty ? f.shown : summary.firstItemName).voice(.strong)
+                            Text(summary.rowTitle).voice(.strong)
                             Text(sub).voice(.small, Ink.soft)
                             if !dayLine.isEmpty {
                                 Text(dayLine).voice(.small, Ink.soft)

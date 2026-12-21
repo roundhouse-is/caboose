@@ -244,7 +244,7 @@ enum FolderTool {
             guard accepted.doubt.isEmpty,
                   let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
                   !orderNo.isEmpty else { continue }
-            rows.append((fm, accepted.kept))
+            rows.append((fm, accepted.stored))
             shops[fm.id] = ShopGate.shop(answer: answer.shop, mail: fm)
         }
         guard !rows.isEmpty else { return nil }

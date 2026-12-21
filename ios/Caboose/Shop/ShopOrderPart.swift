@@ -48,12 +48,31 @@ nonisolated struct OrderSummary: Sendable {
     var timeline: [FolderEntry]
     var asked: Bool
 
-    private static let onPage: Set<FolderEntry.Kind> = [.stage, .item, .money, .expect, .returns, .invoice, .number, .person]
+    private static let onPage: Set<FolderEntry.Kind> = [.stage, .item, .money, .expect, .returns, .invoice, .number, .person, .spend, .route]
 
-    /// The second line of an order row: the shop and the step, or without a shop how it was paid. Shared cases: `orderRow`.
-    static func rowLine(shop: String, step: String, paidWith: String) -> String {
-        if !shop.isEmpty { return [shop, step].filter { !$0.isEmpty }.joined(separator: ", ") }
-        return paidWith.isEmpty ? step : "Paid with \(paidWith)"
+    /// The second line of an order row: the step, with the shop in front when the title does not name it. How it was paid is only on the
+    /// page. Shared cases: `orderRow`.
+    static func rowLine(shop: String, step: String, title: String) -> String {
+        guard !shop.isEmpty, !title.contains(shop) else { return step }
+        return [shop, step].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The title of an order row and page: the items, else Order from the shop, else Order of the day. Never a number. Shared cases: `orderTitle`.
+    static func title(item: String, number: String, shop: String, day: Day?) -> String {
+        let item = item.trimmingCharacters(in: .whitespaces)
+        if !item.isEmpty, item != number.trimmingCharacters(in: .whitespaces) { return item }
+        if !shop.isEmpty { return "Order from \(shop)" }
+        return day.map { "Order of \(ActionRules.dayText($0))" } ?? "Order"
+    }
+
+    /// The row's title, see `title(item:number:shop:day:)`.
+    var rowTitle: String { Self.title(item: firstItemName, number: orderNumber, shop: named, day: orderedDay) }
+
+    /// The row's step, with its day for a parcel that arrived: "Received Thu 17 Dec".
+    var rowStep: String {
+        let label = step.label.isEmpty ? "Ordered" : step.label
+        guard isDeliveredOrReceived, label == "Received" || label == "Delivered", let d = arrivedDay else { return label }
+        return "\(label) \(ActionRules.dayText(d))"
     }
 
     /// The Shop row: the shop a mail named, with its domain only when a mail came from the shop itself. Never a payment service.
@@ -92,10 +111,10 @@ nonisolated struct OrderSummary: Sendable {
 
         let items = sureEntries.filter { $0.kind == .item }
         let firstItemName = items.first?.words ?? {
-            if let colon = folder.shown.firstIndex(of: ":") {
-                return String(folder.shown[folder.shown.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            }
-            return folder.shown
+            // A page kept before titles were fixed may carry its order number as the item: that is no item.
+            guard let colon = folder.shown.firstIndex(of: ":") else { return "" }
+            let named = String(folder.shown[folder.shown.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+            return named == orderNumber || named == page.number ? "" : named
         }()
 
         let paidEntry = sureEntries.filter { $0.kind == .money && $0.label == "paid" }.max { $0.at < $1.at }
@@ -315,6 +334,12 @@ struct ShopOrderPart: View {
                 .card(Ink.edge)
             }
 
+            if page.kindBy == Spend.byParcel {
+                Text("Moved to Orders: \(summary.carrier.isEmpty ? "a carrier" : summary.carrier)'s mail names a parcel.")
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if summary.hasAskWarning {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("New. Check it").voice(.strong, Ink.redText)
@@ -334,7 +359,7 @@ struct ShopOrderPart: View {
                         .voice(.body)
                         .fixedSize(horizontal: false, vertical: true)
                     if open {
-                        Button("Not an order", action: onNotAnOrder)
+                        Button("Not bought by me", action: onNotAnOrder)
                             .buttonStyle(OutlineButton())
                     }
                 }

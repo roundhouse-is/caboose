@@ -115,6 +115,10 @@ struct FolderPage: View {
     @State private var adding: TripAdd?
     private struct TripAdd: Identifiable { let id = UUID(), stops: [Stop] }
     @State private var showAllOrders = false
+    @Environment(\.openURL) private var openURL
+    /// The Food and rides screen, all of Your shopping or, from a trip, only that trip's days.
+    @State private var foodRides: FoodRidesSpan?
+    private struct FoodRidesSpan: Hashable { var from: Day?, to: Day? }
     @State private var bringingNotice = false
     @State private var bringingFiles = false
     @State private var showAddWatch = false
@@ -325,7 +329,7 @@ struct FolderPage: View {
             }
         }
             .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking) { addRequest = AddRequest(choice: .menu) })
-            .navigationTitle(isHealthLocked ? (folder?.shown ?? "Folder") : (folder?.shown ?? "Folder")).toolbarTitleDisplayMode(.inline).toolbar { bar }
+            .navigationTitle(folder.map(pageTitle) ?? "Folder").toolbarTitleDisplayMode(.inline).toolbar { bar }
             .toolbarBackground(Ink.ground, for: .navigationBar).toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .background(Ink.ground.ignoresSafeArea(edges: .bottom))
             .onAppear(perform: appeared)
@@ -364,6 +368,9 @@ struct FolderPage: View {
             }
             .navigationDestination(isPresented: $showAllOrders) {
                 if let folder { ShopAllOrdersView(parentId: folder.id) }
+            }
+            .navigationDestination(item: $foodRides) { span in
+                FoodRidesView(parentId: shopPage?.isShopping == true ? folder?.id : nil, from: span.from, to: span.to)
             }
             .sheet(isPresented: $showAddWatch) {
                 AddWatchSheet { draft in
@@ -749,7 +756,7 @@ struct FolderPage: View {
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         if picking || titleHidden, let folder {
             ToolbarItem(placement: .principal) {
-                Text(folder.shown).voice(.strong).lineLimit(1)
+                Text(pageTitle(folder)).voice(.strong).lineLimit(1)
             }
         } else if !(type.isAccessibilitySize && folder.flatMap(boardingDeck)?.visible == true) {
             ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) }
@@ -784,9 +791,16 @@ struct FolderPage: View {
         .grounded()
     }
     private func title(_ f: Folder) -> some View {
-        VStack(alignment: .leading, spacing: 10) { Text(f.shown).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }
+        VStack(alignment: .leading, spacing: 10) { Text(pageTitle(f)).voice(.title).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Rule(heavy: true) }
             .onAppear { titleHidden = false }.onDisappear { titleHidden = true }
             .plainRow().listRowSeparator(.hidden).id(Self.top)
+    }
+
+    /// An order page is named by what was bought, never by its number.
+    private func pageTitle(_ f: Folder) -> String {
+        guard f.given.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let sp = app.store.shopPage(for: f.id), sp.isOrder else { return f.shown }
+        if sp.isSpend { return SpendSummary.build(folder: f, page: sp).title }
+        return OrderSummary.build(folder: f, page: sp, state: FolderState(f.mails, f.entries)).rowTitle
     }
 
     // MARK: What can be done
@@ -797,6 +811,19 @@ struct FolderPage: View {
         let turn = f.state == .closed ? Choice(label: "Open again", detail: "New mail comes in again", icon: "tray.full") { desk.open(f) }
             : Choice(label: closeLabel, detail: closeDetail, icon: "archivebox") { desk.close(f) }
         var orderChoices: [Choice] = []
+        if let sp = app.store.shopPage(for: f.id), sp.isSpend {
+            let s = SpendSummary.build(folder: f, page: sp)
+            let notBought = Choice(label: "Not bought by me", icon: "xmark.circle") {
+                back = Back(said: "Not bought by you. Taken out of Your shopping.", undo: app.shop.removeOrder(f))
+            }
+            var spend = [Choice(label: "This is a parcel", detail: "Gets steps, tracking and a return day", icon: "shippingbox") {
+                if let undo = app.shop.setKind(f, to: Spend.order) { back = Back(said: "Moved to Orders", undo: undo) }
+            }]
+            if f.mails.contains(where: { !$0.isPaper && !$0.own }) {
+                spend.append(Choice(label: "Write to \(s.app) about it", detail: "A draft with the order number", icon: "envelope") { writeAbout(f, sp) })
+            }
+            return spend + [notBought]
+        }
         if let sp = app.store.shopPage(for: f.id), sp.isOrder {
             if let tid = sp.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
                 orderChoices.append(Choice(label: "Open its folder", detail: tracked.shown, icon: "folder") { router.path.append(.folder(tid)) })
@@ -816,6 +843,14 @@ struct FolderPage: View {
                         }
                     })
                 }
+            }
+            if f.state == .kept {
+                orderChoices.append(Choice(label: "Food or a ride", detail: "Leaves Orders for Food and rides", icon: "fork.knife") {
+                    if let undo = app.shop.setKind(f, to: ShopDesk.spendKind(f)) { back = Back(said: "Moved to Food and rides", undo: undo) }
+                })
+                orderChoices.append(Choice(label: "Not bought by me", icon: "xmark.circle") {
+                    back = Back(said: "Not bought by you. Taken out of Your shopping.", undo: app.shop.removeOrder(f))
+                })
             }
         }
         var kindChoice: [Choice] = []
@@ -849,6 +884,14 @@ struct FolderPage: View {
         let tidy = app.store.shopPage(for: f.id) == nil && !f.isHealth && tidyAvailable(app) ? [Choice(label: "Tidy up this folder", detail: "Caboose reads it again and shows what to change", icon: "wand.and.stars") { tidyOpen = true }] : []
         let moveSome = app.store.shopPage(for: f.id) == nil && !f.isHealth ? [Choice(label: "Move some to another folder", detail: "Pick some to move or split", icon: "checklist") { picking = true; picked = [] }, Choice(label: "Put together with another folder", detail: "Combine both into one folder", icon: "arrow.triangle.merge") { joinPick = true }] : []
         return orderChoices + healthMailChoice + whereChoice + statementChoice + tidy + moveSome + [Choice(label: "Rename", detail: "Give it a name of your own", icon: "pencil", spoken: "Rename folder \(f.shown)") { renaming = true }] + kindChoice + [Choice(label: "Share as PDF", detail: "One document. You see it first", icon: "square.and.arrow.up") { sharing = true }] + [turn, Choice(label: "Delete folder", detail: "Your mailbox and chats stay as they are", icon: "trash", red: true) { desk.remove(f) }]
+    }
+    /// A draft to the app or shop about food or a ride, with the order number. The person sends it from Mail.
+    private func writeAbout(_ f: Folder, _ sp: ShopPage) {
+        let s = SpendSummary.build(folder: f, page: sp)
+        let newest = f.mails.filter { !$0.isPaper && !$0.own && !$0.failed }.max { $0.at < $1.at }
+        let order = OrderMailDraft.Order(shopName: s.app, number: s.orderNumber, ordered: s.day, replyTo: newest?.replyTo ?? "", sender: newest?.sender ?? "")
+        let draft = OrderMailDraft.of(order, .about)
+        if let url = draft.url { openURL(url) }
     }
     private func keepTrack(_ f: Folder) {
         Task {
@@ -1121,9 +1164,14 @@ struct FolderPage: View {
                 onOpenWatch: { openCard = OpenShopCard(watch: $0, deal: nil) },
                 onOpenDeal: { w, d in openCard = OpenShopCard(watch: w, deal: d) },
                 onAddReceipt: { addReceipt = true },
-                onUndo: { said, undo in back = Back(said: said, undo: undo) }
+                onUndo: { said, undo in back = Back(said: said, undo: undo) },
+                onFoodRides: { foodRides = FoodRidesSpan() }
             )
             .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        } else if let sp, sp.isSpend {
+            if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+            SpendPart(folder: f, page: sp, onOpenMail: { mailId in router.path.append(.mail(FolderPlace(folder: f.id, mail: mailId, quote: ""))) })
+                .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
             let summary = OrderSummary.build(folder: f, page: sp, state: state)
@@ -1145,7 +1193,7 @@ struct FolderPage: View {
                 onOpenMail: { mailId, quote in router.path.append(.mail(FolderPlace(folder: f.id, mail: mailId, quote: quote))) },
                 onNotAnOrder: {
                     let undo = app.shop.removeOrder(f)
-                    back = Back(said: "Removed order", undo: undo)
+                    back = Back(said: "Not bought by you. Taken out of Your shopping.", undo: undo)
                 },
                 onOpenReturnChat: { orderFolder in
                     let c = ChatModel(app)
@@ -1171,6 +1219,7 @@ struct FolderPage: View {
                 asked(acts); news(acts)
             }
             if let trip = trip(f) {
+                tripFoodRides(trip)
                 if let p = tripPlan(f), !p.plan.sections.isEmpty {
                     if p.phase.name == TripPhase.after { expenses(f, open) }
                     planDays(trip, p, tripActs(open))
@@ -1335,6 +1384,26 @@ struct FolderPage: View {
         var d = f.trip; d.hidden.append(g.key)
         let old = app.folders.setTrip(f, d)
         back = Back(said: "Noted. It is out of Not booked yet.") { app.folders.setTrip(f, old) }
+    }
+    /// Food and rides within the trip's days: one row that opens them, linked and never copied.
+    @ViewBuilder private func tripFoodRides(_ trip: FolderTrip) -> some View {
+        if let from = trip.days.first?.day, let to = trip.days.last?.day,
+           let line = FoodRides.trip(app.store.spendItems().map(\.2.item), from: from, to: to) {
+            Button { foodRides = FoodRidesSpan(from: from, to: to) } label: {
+                HStack(spacing: 8) {
+                    Text(line).voice(.body).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.soft).accessibilityHidden(true)
+                }
+                .multilineTextAlignment(.leading)
+                .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .card(Ink.edge)
+            .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        }
     }
     @ViewBuilder private func expenses(_ f: Folder, _ open: Bool) -> some View {
         FolderExpensesView(folder: f, state: state, open: open, onAddExpense: { addRequest = AddRequest(choice: .expense) }) { fixing = $0 }

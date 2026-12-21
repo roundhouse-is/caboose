@@ -28,6 +28,16 @@ import SwiftData
     var missingAt: Date?
     /// When the person wrote to the shop about a late order, or said Not now.
     var lateAt: Date?
+    /// `order`, `food` or `ride` (`Spend`). An order page with no decision model stays an order.
+    var kind = "order"
+    /// Who set `kind`: empty for code, `person`, `parcel` when a parcel mail moved it, `kept` after Undo of the once re-sort.
+    var kindBy = ""
+    /// When the person gave their word on `kind`.
+    var kindAt: Date?
+    /// The mail domain of the purchase's first mail, so the person's word follows later mails of that sender.
+    var sender = ""
+    /// Of the shopping page: when orders already kept were sorted once into food and rides.
+    var sortedAt: Date?
 
     init(
         folderId: UUID,
@@ -42,7 +52,12 @@ import SwiftData
         foundAt: Date? = nil,
         trackId: UUID? = nil,
         missingAt: Date? = nil,
-        lateAt: Date? = nil
+        lateAt: Date? = nil,
+        kind: String = "order",
+        kindBy: String = "",
+        kindAt: Date? = nil,
+        sender: String = "",
+        sortedAt: Date? = nil
     ) {
         self.folderId = folderId
         self.role = role
@@ -57,10 +72,18 @@ import SwiftData
         self.trackId = trackId
         self.missingAt = missingAt
         self.lateAt = lateAt
+        self.kind = kind
+        self.kindBy = kindBy
+        self.kindAt = kindAt
+        self.sender = sender
+        self.sortedAt = sortedAt
     }
 
     var isShopping: Bool { role == "shopping" }
     var isOrder: Bool { role == "order" }
+    /// An order page that is a parcel order, not food or a ride.
+    var isParcel: Bool { isOrder && kind == Spend.order }
+    var isSpend: Bool { isOrder && kind != Spend.order }
 }
 
 /// One recorded price check on a watch. Stored as JSON in `ShopWatch.priceData`.

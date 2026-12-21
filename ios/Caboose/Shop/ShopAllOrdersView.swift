@@ -10,7 +10,7 @@ struct ShopAllOrdersView: View {
     @State private var back: Back?
 
     private var allOrders: [(Folder, ShopPage)] {
-        app.store.orderPages(parent: parentId)
+        app.store.parcelPages(parent: parentId)
     }
 
     private var filtered: [(Folder, ShopPage)] {
@@ -54,8 +54,8 @@ struct ShopAllOrdersView: View {
                             router.path.append(.folder(f.id))
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(summary.firstItemName.isEmpty ? f.shown : summary.firstItemName).voice(.strong)
-                                Text("\(summary.shopName) · \(summary.step.label)").voice(.small, Ink.soft)
+                                Text(summary.rowTitle).voice(.strong)
+                                Text(OrderSummary.rowLine(shop: summary.named, step: summary.rowStep, title: summary.rowTitle)).voice(.small, Ink.soft)
                                 if let exp = summary.expected {
                                     Text(OrderWords.expectedText(exp, fallbackShop: summary.shopName)).voice(.small, Ink.soft)
                                 }

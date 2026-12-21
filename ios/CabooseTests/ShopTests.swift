@@ -455,11 +455,11 @@ import Testing
         }
     }
 
-    @Test func anOrderRowNeverShowsTheSenderAndSaysHowItWasPaidWithoutAShop() throws {
+    @Test func rowLineNeverShowsPayment() throws {
         let cases = try #require(try vectors("shopping")["orderRow"]?["cases"]?.items)
-        #expect(cases.count == 3)
+        #expect(cases.count == 4)
         for c in cases {
-            let line = OrderSummary.rowLine(shop: c["shop"]?.text ?? "", step: c["step"]?.text ?? "", paidWith: c["paidWith"]?.text ?? "")
+            let line = OrderSummary.rowLine(shop: c["shop"]?.text ?? "", step: c["step"]?.text ?? "", title: c["title"]?.text ?? "")
             #expect(line == (c["expect"]?["line"]?.text ?? ""), Comment(rawValue: "\(c["name"]?.text ?? ""): \(line)"))
         }
     }
@@ -559,7 +559,7 @@ import Testing
         for c in cases {
             let name = c["name"]?.text ?? ""
             let kindText = c["kind"]?.text ?? "late"
-            let kind: OrderMailDraft.Kind = kindText == "missing" ? .missing : .late
+            let kind = OrderMailDraft.Kind(rawValue: kindText) ?? .late
             let f = try #require(c["facts"])
             let expected: OrderWords.Expected? = {
                 guard let from = f["expectedFrom"]?.text.flatMap(Day.init), let to = f["expectedTo"]?.text.flatMap(Day.init) else { return nil }

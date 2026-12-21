@@ -3,7 +3,8 @@ import UIKit
 
 /// Writes the mail about a late or missing order from the facts, with no model.
 nonisolated enum OrderMailDraft {
-    enum Kind: String, Sendable { case late, missing }
+    /// `about` is a question about food or a ride: the body says which order, and the person writes the rest.
+    enum Kind: String, Sendable { case late, missing, about }
 
     struct Order: Equatable, Sendable {
         var shopName = ""
@@ -59,6 +60,9 @@ nonisolated enum OrderMailDraft {
         var lines: [String] = []
         let numberPart = number.isEmpty ? "" : " \(number)"
         let dayPart = order.ordered.map { " of \(ActionRules.dayText($0))" } ?? ""
+        if kind == .about {
+            return Draft(address: to, subject: subject, body: "Hello, I write about my order\(numberPart)\(dayPart).", note: note)
+        }
         lines.append("Hello, my order\(numberPart)\(dayPart) has not arrived.")
         if kind == .missing, let delivered = order.delivered {
             if order.carrier.isEmpty {

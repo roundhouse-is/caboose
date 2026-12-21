@@ -1,0 +1,73 @@
+import Foundation
+
+/// Food and rides on the desk: the once re-sort of orders already kept, and the person's corrections with Undo.
+extension ShopDesk {
+    /// Reads the first mail of every kept order once more with the order question, so orders kept before food and rides were known
+    /// are sorted, by themselves and once. Without a decision model nothing is guessed and it waits for the next time.
+    func sortOnce() async {
+        guard !sorting, !skipAutoCheck, let (shopping, sp) = app.store.shoppingFolder(), sp.sortedAt == nil, shopping.state == .kept else { return }
+        let todo = app.store.parcelPages(parent: shopping.id).filter { f, p in p.kindBy.isEmpty && !f.entries.contains { $0.kind == .spend } }
+        if todo.isEmpty { sp.sortedAt = .now; try? app.store.context.save(); return }
+        guard let list = app.list, !list.models(for: .chat).isEmpty else { return }
+        sorting = true
+        defer { sorting = false }
+        let modelName = list.helper ?? app.model(.chat)
+        guard (try? await app.startModel(modelName) { _ in }) != nil else { return }
+        let server = app.server
+        let budget = app.budget(of: modelName)
+        let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+        var moved: [UUID] = []
+        for (f, _) in todo {
+            guard !Task.isCancelled else { return }
+            guard let m = f.mails.filter({ $0.place == .inside && !$0.isPaper && !$0.own }).min(by: { $0.at < $1.at }) else { continue }
+            let seen = ShopGate.judged(m)
+            let input = MailText.wrap(id: "m", from: seen.name.isBlank ? seen.sender : seen.name, subject: seen.subject, date: Day(m.at, .current).iso, body: String(m.text.prefix(4_000)))
+            guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-sort", maxOut: maxOut, intent: "background").text else { return }
+            guard let answer = OrderRead.decode(raw) else { continue }
+            let accepted = OrderRead.accept(text: m.text, sender: seen.sender, sentAt: m.at, answer: answer, mailId: m.id)
+            guard !accepted.rejected, let spend = accepted.spend else { continue }
+            f.entries += ([spend] + accepted.kept.filter { $0.kind == .route }).map { e in var e = e; e.id = f.numbered(); return e }
+            if app.store.settleSpend(f) { moved.append(f.id) }
+        }
+        sp.sortedAt = .now
+        try? app.store.context.save()
+        if !moved.isEmpty { sortedMoved = moved }
+        bump()
+    }
+
+    /// Undo of the once re-sort: they are orders again, and code does not move them again.
+    func undoSort() {
+        for id in sortedMoved {
+            guard let p = app.store.shopPage(for: id) else { continue }
+            p.kind = Spend.order
+            p.kindBy = Spend.kept
+        }
+        sortedMoved = []
+        try? app.store.context.save()
+        bump()
+    }
+
+    /// The person's word on one purchase: it is a parcel order, or food or a ride. Later mails of that sender follow it. Returns Undo.
+    func setKind(_ folder: Folder, to kind: String) -> (() -> Void)? {
+        guard let page = app.store.shopPage(for: folder.id), page.isOrder else { return nil }
+        let old = (page.kind, page.kindBy, page.kindAt, page.foundAt)
+        page.kind = kind
+        page.kindBy = Spend.person
+        page.kindAt = .now
+        if kind != Spend.order { page.foundAt = nil }
+        try? app.store.context.save()
+        bump()
+        return { [weak self] in
+            guard let self, let p = app.store.shopPage(for: folder.id) else { return }
+            (p.kind, p.kindBy, p.kindAt, p.foundAt) = old
+            try? app.store.context.save()
+            bump()
+        }
+    }
+
+    /// Food or a ride, from what the mails of the purchase said: a ride when rides outnumber food.
+    static func spendKind(_ folder: Folder) -> String {
+        let marks = folder.entries.filter { $0.kind == .spend && !$0.gone }.map(\.value)
+        return marks.filter { $0 == Spend.ride }.count > marks.filter { $0 == Spend.food }.count ? Spend.ride : Spend.food
+    }
+}

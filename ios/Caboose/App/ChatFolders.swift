@@ -116,7 +116,7 @@ extension ChatModel {
             orderNumber: orderNo,
             firstItem: firstItem,
             mails: matching.isEmpty ? [newest] : matching,
-            entries: accepted.kept,
+            entries: accepted.stored,
             existingFolderId: existingId
         )
         return true

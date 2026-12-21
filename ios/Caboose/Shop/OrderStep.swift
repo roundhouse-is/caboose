@@ -89,7 +89,7 @@ nonisolated enum OrderStep {
                 step: "received",
                 label: "Received",
                 words: "",
-                line: "You said so, \(ActionRules.dayText(d))",
+                line: "You tapped I have it, \(ActionRules.dayText(d))",
                 furthest: furthestKey,
                 reached: reached,
                 stageAt: receivedAt,
