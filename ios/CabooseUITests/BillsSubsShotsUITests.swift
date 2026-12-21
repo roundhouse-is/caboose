@@ -151,6 +151,8 @@ final class BillsSubsShotsUITests: ScreenTest {
         } else {
             XCTAssertLessThan(keep.frame.midX, write.frame.midX, "Keep it sits left of Write to cancel")
         }
+        // At the largest text the stacked pair ends below the screen.
+        bring(keep)
         keep.tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: patience), "the Undo bar shows after Keep it")
         XCTAssertFalse(row.exists, "Keep it ends the row")

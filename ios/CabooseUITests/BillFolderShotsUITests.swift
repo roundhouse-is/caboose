@@ -23,6 +23,10 @@ final class BillFolderShotsUITests: ScreenTest {
         try? image.pngRepresentation.write(to: folder.appending(path: "\(name).png"))
     }
 
+    /// The bill's step, which names whom and how much. The sentence on top that said the same is left out while the step is open.
+    private var step: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pay Abrechnungsstelle Nord GmbH, 189.90 EUR")).firstMatch }
+    private var top: XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A bill from Abrechnungsstelle Nord GmbH")).firstMatch }
+
     private func run(theme: String, size: String) {
         app.terminate()
         XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
@@ -30,8 +34,8 @@ final class BillFolderShotsUITests: ScreenTest {
         // The stand-in server of ScreenTest stays, so the page is drawn as with a server.
         app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_BILL"] = "folder"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
-        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "A bill from Abrechnungsstelle Nord GmbH")).firstMatch
-        XCTAssertTrue(line.waitForExistence(timeout: patience), "the sentence is drawn from the bill")
+        XCTAssertTrue(step.waitForExistence(timeout: patience), "the step is drawn from the bill")
+        XCTAssertFalse(top.exists, "while the step is open the top says nothing the step says")
         XCTAssertFalse(app.buttons["Look for new mails now"].exists, "a folder of papers has no mail line")
         let tag = "\(theme)-\(size)"
         shot("iphone-\(tag)-0")
@@ -47,7 +51,8 @@ final class BillFolderShotsUITests: ScreenTest {
         app.launchEnvironment["CABOOSE_FRESH"] = "1"; app.launchEnvironment["CABOOSE_SEED_BILL"] = "changed"; app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
         XCTAssertTrue(app.staticTexts["New account. Check before paying."].waitForExistence(timeout: patience), "the changed account is a warning on top")
-        XCTAssertTrue(app.staticTexts["A bill from Abrechnungsstelle Nord GmbH, 189.90 EUR, to pay by Wed 30 Dec."].exists, "the sentence names the bill, not the turn")
+        XCTAssertTrue(step.waitForExistence(timeout: patience), "the step names the bill")
+        XCTAssertFalse(top.exists, "while the step is open the top says nothing the step says")
         let tag = "changed-\(theme)-\(size)"
         shot("iphone-\(tag)-0")
         for i in 1...2 { app.swipeUp(); shot("iphone-\(tag)-\(i)") }

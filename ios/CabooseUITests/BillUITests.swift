@@ -4,6 +4,11 @@ import XCTest
 
 /// A bill from the camera to the share list. Drawn pages stand in for the camera, which a simulator does not have.
 final class BillUITests: ScreenTest {
+    override func setUp() async throws {
+        try await super.setUp()
+        // Text-only models, so the phone reads the drawn page and nothing goes to the server, which would answer it with words of its own.
+        server.models(StandIn.models.replacing(#","image""#, with: ""))
+    }
     private func shot(_ name: String) {
         let image = XCUIScreen.main.screenshot()
         let a = XCTAttachment(screenshot: image); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -184,6 +189,7 @@ final class BillUITests: ScreenTest {
         turnOn("Scan a bill or letter"); tap("Take a photo")
         seen("Compare the amber lines with your bill."); shot("compare")
         tap("They match"); XCTAssert(button("Open in my bank app").waitForExistence(timeout: patience)); shot("matched")
-        tap("Show the code"); XCTAssert(app.images["Payment code"].waitForExistence(timeout: patience)); shot("code")
+        // The card has grown past the message box, which would take a tap at its bottom.
+        bring("Show the code"); tap("Show the code"); XCTAssert(app.images["Payment code"].waitForExistence(timeout: patience)); shot("code")
     }
 }

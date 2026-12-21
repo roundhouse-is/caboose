@@ -41,6 +41,19 @@ final class BillsJoinShotsUITests: ScreenTest {
         for _ in 0..<12 where !(e.exists && e.isHittable && e.frame.maxY < app.frame.height - 120) { app.swipeUp() }
         XCTAssert(e.exists && e.isHittable, "\(e) is not on the screen")
     }
+    /// Brings a row wholly between the bar and the bottom edge, in slow drags either way. A row whose middle is under the bottom edge counts as
+    /// hittable, and a tap there opens nothing.
+    private func whole(_ e: XCUIElement) {
+        let origin = app.coordinate(withNormalizedOffset: .zero), h = app.frame.height
+        func drag(_ from: CGFloat, _ to: CGFloat) {
+            origin.withOffset(CGVector(dx: app.frame.midX, dy: h * from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: h * to)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        for _ in 0..<24 {
+            if e.exists, e.isHittable, e.frame.minY >= barBottom, e.frame.maxY <= h - 40 { return }
+            if e.exists, e.frame.minY < barBottom { drag(0.40, 0.60) } else { drag(0.72, 0.42) }
+        }
+        XCTAssert(e.exists && e.isHittable, "\(e) is not on the screen")
+    }
     /// The bottom of the bar on top, under which nothing is read.
     private var barBottom: CGFloat { max(app.navigationBars.firstMatch.frame.maxY, 110) }
     /// Puts the start of a section just under the bar, in slow drags that stop before they let go, so that the list does not run on. False when
@@ -97,8 +110,7 @@ final class BillsJoinShotsUITests: ScreenTest {
             launch(theme, size, ["CABOOSE_SEED_BILL": "join", "CABOOSE_SERVER_URL": server.url])
             XCTAssertTrue(app.staticTexts["To pay next"].waitForExistence(timeout: patience))
             let row = label(prefix)
-            for _ in 0..<12 where !(row.exists && row.isHittable) { app.swipeUp() }
-            XCTAssert(row.exists && row.isHittable, "\(prefix) is not on the screen")
+            whole(row)
             row.tap()
             XCTAssertTrue(app.buttons["Paid, mark it paid"].waitForExistence(timeout: patience) || label("Amount now").exists, "the case page opens")
             pages(name, tag, headings)

@@ -96,7 +96,8 @@ final class BillsSectionsShotsUITests: ScreenTest {
         pages("yours", tag, ["To pay next", "Medical", "Fines and fees", "Taxes"])
         // The month, from its line under To pay next.
         for _ in 0..<14 { app.swipeDown() }
-        let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", " EUR due")).firstMatch
+        // The amount and its currency are kept together by a no-break space, see BillCasePage.keep.
+        let line = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "EUR due")).firstMatch
         bring(line)
         line.tap()
         XCTAssertTrue(app.staticTexts["Not counted: check the amount"].waitForExistence(timeout: patience), "the month opens")

@@ -6,6 +6,11 @@ import XCTest
 /// the row of New folder that starts it, the folder of one scanned bill with and without a changed account, and a scanned bill that goes into
 /// Your bills by itself.
 final class BillsYoursShotsUITests: ScreenTest {
+    override func setUp() async throws {
+        try await super.setUp()
+        // Text-only models, so the phone reads the drawn bill and the server does not answer it with words of its own.
+        server.models(StandIn.models.replacing(#","image""#, with: ""))
+    }
     private var folder: URL {
         let path = ProcessInfo.processInfo.environment["SHOTS_DIR"] ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "bills3-iphone-shots").path
         let url = URL(filePath: path, directoryHint: .isDirectory)
@@ -54,15 +59,27 @@ final class BillsYoursShotsUITests: ScreenTest {
 
     private func label(_ start: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     private func bring(_ e: XCUIElement) {
-        for _ in 0..<12 where !(e.exists && e.isHittable && e.frame.maxY < app.frame.height - 120) { app.swipeUp() }
+        into(e, 120)
         XCTAssert(e.exists && e.isHittable, "\(e) is not on the screen")
+    }
+    /// Brings `e` between the bar and `room` above the bottom edge in slow drags, either way. A swipe moves a page of the largest text further
+    /// than one row, so it can pass a row by, and a row that has gone off the top is no longer there to be found.
+    private func into(_ e: XCUIElement, _ room: CGFloat) {
+        let origin = app.coordinate(withNormalizedOffset: .zero), h = app.frame.height
+        func drag(_ from: CGFloat, _ to: CGFloat) {
+            origin.withOffset(CGVector(dx: app.frame.midX, dy: h * from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: app.frame.midX, dy: h * to)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        }
+        for _ in 0..<24 {
+            if e.exists, e.isHittable, e.frame.minY >= barBottom, e.frame.maxY < h - room { return }
+            if e.exists, e.frame.minY < barBottom { drag(0.40, 0.60) } else { drag(0.72, 0.42) }
+        }
     }
     /// The bottom of the bar on top, under which nothing is read.
     private var barBottom: CGFloat { max(app.navigationBars.firstMatch.frame.maxY, 110) }
     /// Puts the start of a section just under the bar, in slow drags that stop before they let go, so that the list does not run on. False when
     /// the page ends before it gets there.
     @discardableResult private func toTop(_ e: XCUIElement) -> Bool {
-        for _ in 0..<12 where !(e.exists && e.isHittable && e.frame.maxY < app.frame.height - 140) { app.swipeUp() }
+        into(e, 140)
         XCTAssert(e.exists, "\(e) is not on the page")
         let target = barBottom + 4, origin = app.coordinate(withNormalizedOffset: .zero)
         // The list moves only once the finger has gone some way, so each drag goes that much further than the list has to.
@@ -112,7 +129,9 @@ final class BillsYoursShotsUITests: ScreenTest {
         XCTAssertFalse(label("Your turn").exists, "Your bills has no Your turn on top")
         pages("yours", tag, ["To pay next", "Bills", "Papers"])
         // The case of the bill due soon, then Paid.
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
+        // Back to the top, where the case is: at the largest text the page is long, and a row far above is not there to be found.
+        let next = app.staticTexts["To pay next"].firstMatch
+        for _ in 0..<14 where !(next.exists && next.isHittable) { app.swipeDown() }
         let soon = label("Stromwerk Beispiel. ")
         bring(soon)
         soon.tap()
