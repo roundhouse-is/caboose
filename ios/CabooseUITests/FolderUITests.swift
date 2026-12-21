@@ -233,7 +233,11 @@ final class FolderUITests: ScreenTest {
         find("More for the conversation").tap(); tap("Not this")
         seen("Taken out of this folder"); shot("undo"); tap("Undo")
         // Pulled down, the page looks again.
-        for _ in 0..<8 where !app.staticTexts["Laptop repair"].firstMatch.isHittable { app.swipeDown(velocity: .fast) }
+        let header = app.scrollViews.firstMatch.staticTexts["Laptop repair"].firstMatch
+        for _ in 0..<8 where !(header.exists && header.isHittable && header.frame.minY >= 90) {
+            let from = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.35))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.75)))
+        }
         let searches = mail.commands.count { $0.contains("SEARCH") }
         let top = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
         top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.9)))
@@ -1059,7 +1063,7 @@ final class FolderUITests: ScreenTest {
         app.launch()
         seen("Townname Trip December 2026")
         let row = app.staticTexts["Your booking 4400112233 is confirmed"].firstMatch
-        for _ in 0..<12 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<14 where !(row.isHittable && row.frame.midY < app.frame.height * 0.8) { app.swipeUp() }
         row.tap()
         XCTAssert(app.navigationBars["Mail"].waitForExistence(timeout: patience))
         let subject = app.staticTexts["Your booking 4400112233 is confirmed"].firstMatch
