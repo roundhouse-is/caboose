@@ -1247,6 +1247,14 @@ struct FolderPage: View {
         let hideNumbers = trip(f) != nil || f.isHealth || sp?.isShopping == true || sp?.isOrder == true
         let shown = hideNumbers ? [] : Set(ManyWords.key(state.numbers).map(\.id))
         let more = sp?.isShopping == true || sp?.isOrder == true ? [] : state.numbers.filter { !shown.contains($0.id) && !(f.isHealth && $0.kind == .person) }
+        // Said once for each paper whose reading went across its columns, in place of Compare on each of its rows.
+        ForEach(state.scrambled, id: \.paper.id) { s in
+            VStack(alignment: .leading, spacing: 6) {
+                Text(FolderWords.scrambled(s.paper, s.entries.count)).voice(.small, Ink.amberText).fixedSize(horizontal: false, vertical: true)
+                Button("Open the paper") { acts.read(s.entries[0]) }.buttonStyle(OutlineButton()).accessibilityLabel("Open \(s.paper.subject)")
+            }
+            .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        }
         if !more.isEmpty { part("Numbers and people") { FirstFew(all: more, first: 8) { FolderNumberRow(state: state, entry: $0, acts: acts).plainRow() } } }
         // The bookings of a trip have their days above.
         // In a folder of a bill, an open step that the Your turn card shows is not in the timeline again.
@@ -1705,7 +1713,7 @@ struct FolderMailPage: View {
             }
             Text(FolderWords.day(m.at)).voice(.small, Ink.soft)
             if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
-            if !cut.found { Text("The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(place.quote)\"").voice(.body, Ink.amberText).padding(.top, 8) }
+            if !cut.found { Text(FolderWords.missing(m, place.quote)).voice(.body, Ink.amberText).padding(.top, 8) }
         }
     }
     private func look(_ m: FolderMail) -> some View {

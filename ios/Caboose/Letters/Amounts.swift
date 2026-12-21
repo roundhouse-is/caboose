@@ -12,6 +12,8 @@ nonisolated enum Amounts {
     private static func currency(_ s: String?) -> String? {
         switch (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() { case "€", "eur", "euro": "EUR"; case "chf", "fr.": "CHF"; case "usd", "$": "USD"; case "gbp", "£": "GBP"; default: nil }
     }
+    /// True when `value` holds an amount with its currency, such as EUR 99.00: money, never a number of a matter.
+    static func money(_ value: String) -> Bool { of(value).contains { $0.currency != nil } }
     static func of(_ line: String) -> [Priced] {
         amount.all(in: line).compactMap { at, m in
             let after = (line as NSString).substring(from: at.upperBound), raw = m[2] ?? ""

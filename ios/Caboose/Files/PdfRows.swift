@@ -56,6 +56,52 @@ nonisolated enum PdfRows {
             bottom += 12
             return Piece(text: p.text, box: PdfRowBox(left: 0, top: bottom - 10, right: 0, bottom: bottom), order: p.order)
         }
+        return columns(placed).map(rows).joined(separator: "\n").trimmingCharacters(in: CharacterSet(charactersIn: "\n"))
+    }
+
+    /// The pieces of a page in the order of its columns. A page set in two columns of running text, such as terms and conditions, is read
+    /// down the left column and then down the right one, between the lines that run across both, such as a heading. A table, or labels with
+    /// their values, are no such columns: their cells are short, so they stay in rows.
+    private static func columns(_ pieces: [Piece]) -> [[Piece]] {
+        guard pieces.count >= 2 * minLines else { return [pieces] }
+        let left = pieces.map { $0.box!.left }.min()!, right = pieces.map { $0.box!.right }.max()!, width = right - left
+        guard width > 0 else { return [pieces] }
+        // Where a gap runs down the middle of the page that only a few lines cross.
+        func crossing(_ x: CGFloat) -> Int { pieces.filter { $0.box!.left < x && $0.box!.right > x }.count }
+        let middle = (left + right) / 2
+        let low: CGFloat = left + width * 0.3, high: CGFloat = left + width * 0.7
+        let edges: [CGFloat] = pieces.flatMap { p -> [CGFloat] in [p.box!.right, p.box!.left] }.filter { x in x > low && x < high }
+        guard let gutter = edges.min(by: { a, b in
+            let ca = crossing(a), cb = crossing(b)
+            return ca != cb ? ca < cb : abs(a - middle) < abs(b - middle)
+        }) else { return [pieces] }
+        let across = pieces.filter { $0.box!.left < gutter && $0.box!.right > gutter }
+        let a = pieces.filter { $0.box!.right <= gutter }, b = pieces.filter { $0.box!.left >= gutter }
+        guard across.count * 4 <= pieces.count, prose(a), prose(b) else { return [pieces] }
+        // The lines across both columns part the page into bands, each read left column first.
+        let cuts = across.map { $0.box!.top }.sorted(), heads = across.sorted { $0.box!.top < $1.box!.top }
+        func band(_ p: Piece) -> Int { cuts.filter { $0 <= p.box!.top }.count }
+        var out: [[Piece]] = []
+        for i in 0...cuts.count {
+            if i > 0 { out.append([heads[i - 1]]) }
+            out.append(a.filter { band($0) == i }); out.append(b.filter { band($0) == i })
+        }
+        return out.filter { !$0.isEmpty }
+    }
+
+    private static let minLines = 3, lineWords = 4
+
+    /// Lines of running text: enough of them, with several words each, that fill most of the width of their column.
+    private static func prose(_ l: [Piece]) -> Bool {
+        guard l.count >= minLines else { return false }
+        let from = l.map { $0.box!.left }.min()!, to = l.map { $0.box!.right }.max()!
+        let count: Int = l.map { p -> Int in p.text.split(separator: " ").filter { !$0.allSatisfy(\.isWhitespace) }.count }.reduce(0, +)
+        let wide: CGFloat = l.map { p -> CGFloat in p.box!.right - p.box!.left }.reduce(0, +)
+        let words = Double(count) / Double(l.count), filled = Double(wide) / Double(l.count) / Double(max(to - from, 1))
+        return words >= Double(lineWords) && filled >= 0.6
+    }
+
+    private static func rows(_ placed: [Piece]) -> String {
         var rows: [Row] = []
         for p in placed.sorted(by: { a, b in
             let x = a.box!, y = b.box!

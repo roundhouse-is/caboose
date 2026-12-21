@@ -83,6 +83,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
         func note(_ r: Scored) -> Scored { if r == .silent { down.value = true }; return r }
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
+        w.generic = { [app] state in await app.decide([FolderRead.generic], state, seconds: FolderDesk.wait).chance(FolderRead.generic.name).map { $0 >= FolderRead.genericEnough } }
+        w.personal = { [app] state in await app.decide([FolderRead.personal], state, seconds: FolderDesk.wait).chance(FolderRead.personal.name).map { $0 >= FolderRead.personalEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
         w.creditor = { [app] facts in
             guard let q = BillVisit.question(facts) else { return nil }

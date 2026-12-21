@@ -5,6 +5,15 @@ import SwiftUI
 enum FolderWords {
     /// What is wrong with a doubtful entry of the paper, letter or mail `from`.
     nonisolated static func compare(_ from: String, dayless: Bool) -> String { dayless ? "The \(from) does not name this day." : "It does not agree with its sentence in the \(from)." }
+    /// A paper whose reading went across its columns, so that `n` entries could not be held against their sentences.
+    static func scrambled(_ p: FolderMail, _ n: Int) -> String {
+        "Caboose read the columns of \(p.subject.isBlank ? "a paper" : p.subject) out of order, so it could not check \(n == 1 ? "1 entry" : "\(n) entries") against it."
+    }
+    /// Why the sentence `quote` of an entry is not marked in `m`.
+    static func missing(_ m: FolderMail, _ quote: String) -> String {
+        m.isPaper && FolderCheck.scattered(m.text, quote) ? "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"\(quote)\""
+            : "The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(quote)\""
+    }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(n) mails" }
     static func why(_ m: FolderMail) -> String {
         switch m.why {

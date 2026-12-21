@@ -767,7 +767,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "terms", "termschat"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "terms", "termschat", "tripnumbers"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1049,6 +1049,36 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if navSeed == "tripreceipts" {
             seedTripReceipts(app, router: router)
+            return
+        }
+        // The invented Nordhafen car hire with its booking mail, read before numbers were held to the person's own matter. Its rental
+        // agreement was read across its two columns, so the page says so once for that paper. As seed_trip=numbers on Android.
+        if navSeed == "tripnumbers" {
+            let ctx = app.store.context
+            for f in app.store.everyFolder where f.name == "Nordhafen car hire" { ctx.delete(f) }
+            let f = Folder(name: "Nordhafen car hire", at: .now)
+            f.given = "Nordhafen car hire"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            ctx.insert(f); app.store.number(f)
+            let t = When.date("2027-04-02T09:00:00Z") ?? .now
+            var mail = FolderMail(); mail.id = f.numbered(); mail.box = 1; mail.uid = 1; mail.messageId = "<seed-numbers-1@hire.example>"; mail.sender = "bookings@hire.example"; mail.name = "Larkspur Car Hire"
+            mail.subject = "Your booking LK-58213"; mail.at = t; mail.fits = .yes; mail.place = .inside; mail.read = true; mail.readAt = t
+            mail.text = "Dear Mira Okafor,\nThank you for your booking LK-58213 with Larkspur Car Hire.\nPick-up: Nordhafen Airport, 14 May 2027 at 10:00.\nFor questions about your booking call +49 30 5550 7788.\nYour voucher VC-4410 is attached.\nLarkspur Car Hire GmbH, HRB 123456, Nordhafen register court."
+            var paper = mail; paper.id = f.numbered(); paper.uid = 2; paper.messageId = "<seed-numbers-2@hire.example>"; paper.subject = "Rental agreement.pdf"; paper.paper = .mail; paper.part = mail.id; paper.filed = t
+            paper.text = "Rental agreement Larkspur Car Hire\nYour rental agreement number is Pick-up at the Nordhafen Airport desk,\nRA-77120 for the car below. open from 7:00 to 22:00 every day."
+            func number(_ source: Int, _ label: String, _ words: String, _ value: String, _ quote: String, doubt: FolderEntry.Doubt? = nil, _ n: Double) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .number, label: label, words: words, value: value, quote: quote, mail: source, at: t.addingTimeInterval(n))
+                e.doubt = doubt
+                return e
+            }
+            f.mails = [mail, paper]
+            f.entries = [
+                number(mail.id, "booking", "Booking number", "LK-58213", "Thank you for your booking LK-58213 with Larkspur Car Hire.", 0),
+                number(mail.id, "phone", "Larkspur Car Hire", "+49 30 5550 7788", "For questions about your booking call +49 30 5550 7788.", 1),
+                number(mail.id, "other", "Voucher", "VC-4410", "Your voucher VC-4410 is attached.", 2),
+                number(paper.id, "other", "Rental agreement", "RA-77120", "Your rental agreement number is RA-77120 for the car below.", doubt: .compare, 3),
+            ]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
             return
         }
         if navSeed == "terms" || navSeed == "termschat" {

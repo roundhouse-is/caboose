@@ -62,6 +62,10 @@ struct FolderWork {
     var language: String
     /// Whether the owner has to do a step the reading put on the other side, by the decision model. Nil when it has no answer.
     var owner: (_ line: String, _ task: String) async -> Bool? = { _, _ in nil }
+    /// Whether a paper is one that every customer gets alike, such as general terms, by the decision model, see `FolderRead.generic`. Nil when it has no answer.
+    var generic: (_ state: JSON) async -> Bool? = { _ in nil }
+    /// Whether a number is about the person's own matter, by the decision model, see `FolderRead.personal`. Nil when it has no answer.
+    var personal: (_ state: JSON) async -> Bool? = { _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
@@ -1886,7 +1890,8 @@ struct FolderWork {
             try Task.checkCancellation()
             for p in batch { open[p.mail.id, default: 1] -= 1 }
             if let got {
-                let turned = await FolderRead.turned(got) { line, task in await owner(line, task) }
+                let turned = await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, batch,
+                                                  generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(name, e)) })
                 for e in turned { found[e.mail, default: []].append(e) }
             } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }

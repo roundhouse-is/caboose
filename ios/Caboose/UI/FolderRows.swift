@@ -111,7 +111,8 @@ private struct FolderDoubt: View {
             if entry.said { Text(FolderWords.said(entry)).voice(.small, Ink.soft) }
             if entry.mine, !entry.said || !(entry.was ?? "").isEmpty { Text("You wrote this").voice(.small, Ink.soft) }
             // A number warned about on top has its warning and its This is right there only.
-            if !entry.sure, !RowKinds.warned(state.numbers).contains(where: { $0.id == entry.id }) {
+            // A paper read across its columns is spoken of once above, not on each of its rows.
+            if !entry.sure, !state.unchecked(entry), !RowKinds.warned(state.numbers).contains(where: { $0.id == entry.id }) {
                 Text(entry.doubt == .new ? "New. Check it" : "Compare").voice(.smallStrong, Ink.amberText)
                 Text(advice).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 // A day that stands nowhere in the source is a guess, so it is put right, not confirmed.
