@@ -123,7 +123,7 @@ struct LevelRow: View {
 struct ToolGroupDef { let name: String; let names: [String] }
 enum ToolGroups {
     static let builtin = [
-        ToolGroupDef(name: "Search and read the web", names: ["web_search", "web_fetch", "open_url"]),
+        ToolGroupDef(name: "Search and read the web", names: ["web_search", "web_fetch", "open_url", "weather"]),
         ToolGroupDef(name: "Use web pages", names: ["browser_open", "browser_read", "browser_click", "browser_type"]),
         ToolGroupDef(name: "Read files and calculate", names: ["document_read", "code_run"]),
         ToolGroupDef(name: "Memory and past chats", names: ["memory_save", "memory_search", "chats_search"]),

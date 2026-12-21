@@ -52,6 +52,7 @@ nonisolated enum ToolShort {
         "nowledge_mem__search": "Search the user's Nowledge Mem for memories, decisions and notes.",
         "nowledge_mem__save": "Save one lasting fact or decision to the user's Nowledge Mem.",
         "contacts_read": "Look up up to 10 phone contacts by name, nickname or relation; try calendar_read too.",
+        "weather": "The weather forecast from MET Norway for a place, or where the user is.",
     ]
 
     /// The written short text of a tool of the app, nil for a server's tool.

@@ -34,7 +34,7 @@ struct NeedTests {
     }
     @Test func onlyWhatTheChatCanDoIsAsked() {
         let tools = Tools.all
-        #expect(Need.able(tools, photo: false) == [.picture, .report, .search])
+        #expect(Need.able(tools, photo: false) == [.picture, .report, .weather, .search])
         #expect(Need.able(tools, photo: true) == [.picture] && Need.able([], photo: false).isEmpty, "a photo can only be changed")
     }
 

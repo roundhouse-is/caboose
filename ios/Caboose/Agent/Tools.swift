@@ -33,6 +33,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var parts: [Part]?
     /// What a quiet read or a page fetch found, for the read card in chat.
     var readPage: ReadPageCard?
+    /// The forecast of a `weather` call, for its card.
+    var weather: WeatherCard?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -123,6 +125,15 @@ struct ToolContext {
     var reply = UUID()
     /// Whether this reply already uses the browser.
     var browserInUse: @MainActor () -> Bool = { false }
+    /// A run on the timetable, which has no position.
+    var scheduled = false
+    /// Where the weather is asked, empty for MET Norway itself. One setting, so that a service of one's own can come later.
+    var weatherBase = ""
+    var met = Met.shared
+    var weatherNow: () -> Date = { .now }
+    var weatherUnits: () -> WeatherCard.Units = { Weather.units() }
+    /// Records the card of the weather step that runs.
+    var onWeather: @MainActor (WeatherCard) -> Void = { _ in }
 }
 
 /// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
@@ -345,6 +356,7 @@ enum Tools {
         },
         ShopTool.tool,
         ContactsRead.tool,
+        WeatherTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }

@@ -15,6 +15,12 @@ struct Position {
     var coords: (String) async -> Spot? = { address in await first(within: .seconds(5)) { await Lookup.coords(address) } ?? nil }
     /// Whether the geocoder finds `word` as a town, region or country by that name. False when it cannot tell.
     var isPlace: (String) async -> Bool = { word in await first(within: .seconds(5)) { await Lookup.isPlace(word) } ?? false }
+    /// A rough position, which is enough for the weather: one iOS has from the last half hour, else the first within 3 km.
+    var rough: () async throws -> Got = { try await Looking(rough: true).run() }
+    /// Towns of this name, the first the likeliest, with their time zones. Empty when none has it, nil when iOS could not look.
+    var town: (String) async -> [Weather.Town]? = { words in await first(within: .seconds(5)) { await Lookup.towns(words) } ?? nil }
+    /// The town at a spot, for the head of the weather card.
+    var townAt: (Spot) async -> Weather.Town? = { s in await first(within: .seconds(5)) { await Lookup.town(at: s) } ?? nil }
 }
 
 /// The tool. Its text is fixed: a position is only ever a result.
@@ -60,11 +66,17 @@ private final class Looking: NSObject, CLLocationManagerDelegate {
     static let limit = 20.0
     private var best: CLLocation?, since: Date?, asked: CheckedContinuation<Void, Never>?
     private let manager = CLLocationManager()
+    private let rough: Bool
+    /// How old and how far off a rough position may be.
+    static let roughAge = 1_800.0, roughWithin = 3_000.0
 
-    override init() { super.init(); manager.delegate = self }
+    init(rough: Bool = false) { self.rough = rough; super.init(); manager.delegate = self }
 
     func run() async throws -> Position.Got {
         guard UIApplication.shared.applicationState != .background else { throw WhereTool.notShown }
+        if rough, manager.authorizationStatus != .notDetermined, let l = manager.location, -l.timestamp.timeIntervalSinceNow < Self.roughAge, l.horizontalAccuracy >= 0, l.horizontalAccuracy <= Self.roughWithin {
+            return .init(at: Self.fix(l), precise: manager.accuracyAuthorization == .fullAccuracy)
+        }
         // iOS asks its question for as long as this is held.
         let session = CLServiceSession(authorization: .whenInUse)
         defer { session.invalidate() }
@@ -102,7 +114,8 @@ private final class Looking: NSObject, CLLocationManagerDelegate {
             if u.insufficientlyInUse { throw WhereTool.notShown }
             let precise = manager.accuracyAuthorization == .fullAccuracy
             // iOS may first hand out what it still had. It renews an approximate one only now and then.
-            guard let l = u.location, !precise || -l.timestamp.timeIntervalSinceNow < 15 else { continue }
+            guard let l = u.location, !precise || rough || -l.timestamp.timeIntervalSinceNow < 15 else { continue }
+            if rough, -l.timestamp.timeIntervalSinceNow < Self.roughAge, l.horizontalAccuracy >= 0, l.horizontalAccuracy <= Self.roughWithin { best = l; return }
             if since == nil { since = .now }
             if best.map({ l.horizontalAccuracy <= $0.horizontalAccuracy || -$0.timestamp.timeIntervalSinceNow > 5 }) ?? true { best = l }
             if PlaceText.enough(l.horizontalAccuracy, waited: Date.now.timeIntervalSince(since ?? .now), precise: precise) { return }
@@ -138,6 +151,23 @@ private enum Lookup {
     static func isPlace(_ word: String) async -> Bool {
         guard let all = try? await MKGeocodingRequest(addressString: word)?.mapItems else { return false }
         return all.contains { i in [i.addressRepresentations?.cityName, i.addressRepresentations?.regionName, i.name].contains { $0?.caseInsensitiveCompare(word) == .orderedSame } }
+    }
+    /// The geocoder of Apple Maps, which also gives the time zone of a place.
+    static func towns(_ words: String) async -> [Weather.Town]? {
+        do {
+            return (try await MKGeocodingRequest(addressString: words)?.mapItems ?? []).map { town($0, words) }
+        } catch let e as MKError where e.code == .placemarkNotFound { return [] } catch { return nil }
+    }
+    static func town(at s: Spot) async -> Weather.Town? {
+        guard let item = try? await MKReverseGeocodingRequest(location: CLLocation(latitude: s.lat, longitude: s.lon))?.mapItems.first else { return nil }
+        let t = town(item, "")
+        return t.name.isEmpty ? nil : t
+    }
+    /// "Ostrelde" and "Nordmark" from "Ostrelde, Nordmark", which says the region or the country as fits the place.
+    private static func town(_ i: MKMapItem, _ words: String) -> Weather.Town {
+        let parts = (i.addressRepresentations?.cityWithContext(.automatic) ?? "").split(separator: ",", maxSplits: 1).map { PlaceText.flat($0.trimmingCharacters(in: .whitespaces)) }
+        let name = [parts.first ?? "", i.addressRepresentations?.cityName ?? "", i.name ?? "", words].map { PlaceText.flat($0) }.first { !$0.isEmpty } ?? ""
+        return Weather.Town(spot: Spot(lat: i.location.coordinate.latitude, lon: i.location.coordinate.longitude), name: name, region: parts.count > 1 ? parts[1] : "", zone: i.timeZone)
     }
     private static func line(_ i: MKMapItem) -> String { PlaceText.flat(i.addressRepresentations?.fullAddress(includingRegion: true, singleLine: true) ?? i.address?.fullAddress ?? "") }
 }

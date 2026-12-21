@@ -342,7 +342,7 @@ nonisolated enum PartTask {
     static let closed: Set<String> = [
         "memory_save", MemTools.save, "image_generate", Clip.name, ReadOut.name, "calendar_add", "reminder_add", "alarm_set", "timer_set",
         "maps_open", "trip_follow", "location_read", "document_read", "document_write", "bill_read", "letter_read", "delegate", Research.name,
-        Cards.name, MailTools.draft, MailTools.send, MailTools.folder, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name,
+        Cards.name, MailTools.draft, MailTools.send, MailTools.folder, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, WeatherTool.name,
     ]
 
     private static let helper = Tool(name: SkillTool.name, label: "Use skills", icon: "list.bullet.clipboard", description: SkillTool.helperDescription, usual: .auto,

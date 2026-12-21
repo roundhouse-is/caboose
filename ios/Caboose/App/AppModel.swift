@@ -71,6 +71,8 @@ nonisolated struct Settings: Codable, Equatable {
     var shopGifts = false
     /// Calendars picked for birthday and Christmas steps.
     var giftCalendars: Set<String> = []
+    /// Where the weather is asked, empty for MET Norway. No screen sets it yet.
+    var weatherAddress = ""
 
     mutating func recordResearchMinutes(_ depth: ResearchDepth, _ sv: ModelServer, _ model: String, _ mins: Int) {
         let k = ResearchDepth.historyKey(depth, server: sv, model: model)
@@ -105,6 +107,7 @@ nonisolated struct Settings: Codable, Equatable {
         bringServer = read(.bringServer, usual.bringServer)
         shopGifts = read(.shopGifts, usual.shopGifts)
         giftCalendars = read(.giftCalendars, usual.giftCalendars)
+        weatherAddress = read(.weatherAddress, usual.weatherAddress)
         if servers.isEmpty { try adopt(decoder) }
     }
     private enum Old: CodingKey { case url, models, lastURL }

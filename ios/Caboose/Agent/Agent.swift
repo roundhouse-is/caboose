@@ -314,8 +314,8 @@ struct Agent {
             }
         }
         var alarm: UUID?
-        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, context = context { alarm = $0 }
-        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }
+        var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, context = context { alarm = $0 }
+        context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }
@@ -361,7 +361,7 @@ struct Agent {
             let result = try await tool.run(args, context)
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
-            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage
+            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result

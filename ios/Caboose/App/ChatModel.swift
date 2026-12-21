@@ -735,6 +735,8 @@ import SwiftData
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
                     c.reply = replyToken
+                    c.scheduled = self.run != nil
+                    c.weatherBase = app.settings.weatherAddress
                     let provider = on ?? app.settings.of(.chat), serverList = app.states[provider.url].list
                     let short = serverList?.helper ?? model
                     let helperModel = serverList?.models.first { $0.id == short }?.tools == false ? model : short
@@ -1172,6 +1174,8 @@ import SwiftData
             return switch wish {
             case .picture: .obj(("prompt", .string(text)))
             case .search: .obj(("query", .string(await query(model, on))))
+            // The tool reads the position, or says that the message names a place, and the model calls it again with that place.
+            case .weather: .obj()
             case .report: .obj(("question", .string(await query(model, on, SearchCheck.ask))))
             }
         }

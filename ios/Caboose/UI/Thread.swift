@@ -4,7 +4,7 @@ extension Step {
     /// The tool in words. A server's tool also says where it is.
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
     /// What it did, where that is known, else the tool.
-    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? label }
+    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? label }
     /// What the call was for.
     var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
