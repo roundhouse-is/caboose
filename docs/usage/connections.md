@@ -27,6 +27,7 @@ On Android the **Tools** heading counts only rows in `Needs you` (`Tools · 2 ne
 | Action | Result |
 |---|---|
 | Add | Paste an address, with **Paste** next to the field. An open server ends READY with its tool count. A server that needs sign-in shows a sign-in step first, then opens a Custom Tab. A server with no automatic registration asks for a client id. Advanced takes a key for servers that want one, and the name of the header it goes in. With no name the key is sent as `Authorization: Bearer`. With a name it is sent in that header exactly as typed. |
+| From a link | Send a page and ask to be set up from it. A card offers the service the page names, after Caboose has checked that it answers, see [Skills](skills.md#set-up-from-a-link). |
 | Suggested | alphaXiv and Readwise, filled with their public addresses. No key or client id ships in the app. Search services such as Kagi are not servers here, see [web search](web-search.md). |
 | Row | Lamp and state: `On`, `Off`, `Needs you`, `Not working` or `Set up`, with one line of reason and an action button (`Fix the key`, `Sign in`, `Sign in again`, `Add mail`, `Use Nowledge Mem`) when an action fixes it. A failed add stays in the list. |
 | Detail | Switch, refresh, sign in or sign out, a level for all tools and, behind **More**, the list of tools with a level for each. Remove asks once and deletes the sign-in. |

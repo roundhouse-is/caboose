@@ -16,6 +16,19 @@ Finish a task and say "make this a skill", or open **More** under an answer and 
 
 Now and then Caboose asks by itself, when an answer did several things for you or you asked for much the same before. It does not ask after looking something up.
 
+## Set up from a link
+
+Send a link to a page and ask to be set up from it, in any words: "Set me up as my personal shopper by reading korbwerk.example/skill.md". Caboose reads the page and shows one card under its answer with what the page offers: a skill, a service, or both.
+
+| On the card | What happens |
+|---|---|
+| **Set up** (or **Add skill**) | The service is added as under Tools, Services. The skill is saved off, with the files the page links in its folder |
+| **Not now** | Nothing is added |
+| **Read it** | Opens the skill's review. It runs only after **I read it. Enable.** |
+| **Undo** | Takes both away again |
+
+A skill from a page is never on before you read it, also in auto mode. In auto mode the service is added at once and the card shows what was done, with **Undo**. A service that this version of Caboose cannot use yet is not offered; the card says so. Caboose never runs install commands from a page. Design: [Set up from a link](../design/set-up-from-link.md).
+
 ## Test one
 
 **Test** on a skill, or **Test run** on a draft, opens a scratch chat with the steps already loaded.
@@ -66,7 +79,7 @@ Skills are in Settings, under More. They are the same files, so a skill that you
 | Thing | On iPhone |
 |---|---|
 | Make one | Say "make this a skill", or tap **More** under the newest answer and **Save this as a skill**. **Read and save** on the card shows the whole text, which you can change first. |
-| Write or open one | **Write a skill** and **Open a skill file** in Skills. A file is a zip or a `SKILL.md`. What came from a file is off until you tap **I have read it. Use it.** |
+| Write or open one | **Write a skill** and **Open a skill file** in Skills. A file is a zip or a `SKILL.md`. What came from a file is off until you tap **I read it. Enable.** |
 | A name that is taken | **Replace it** keeps the old text under Versions. **Keep both** gives the new one another name. |
 | Change one | Ask in a chat, then **See the change** shows the old and new lines. Switch off what you do not want and save. Or tap **Edit**. |
 | Go back | Tap an older one under **Versions**. |
