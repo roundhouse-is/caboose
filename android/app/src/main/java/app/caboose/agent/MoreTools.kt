@@ -113,7 +113,9 @@ class ToolKit(
 
     /** Whether a new chat, with the base and this tool alone, has room for it. */
     private fun fits(t: ToolDef) = fits(t.name)
-    private fun fits(n: String) = planTools(all, b, withPartners(setOf(n)), reserve).any { it.name == n }
+    /** The shape of a new chat does not depend on the tool, and a page asks for every tool of a group, so it is made once. */
+    private val fresh by lazy { ToolShape.of(all, b) }
+    private fun fits(n: String) = planTools(all, b, withPartners(setOf(n)), reserve, shape = fresh).any { it.name == n }
 
     /** Adds what a call asked for and returns the text for the model. */
     fun answer(name: String, args: String): String {

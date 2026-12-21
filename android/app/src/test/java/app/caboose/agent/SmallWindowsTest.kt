@@ -94,7 +94,8 @@ class SmallWindowsTest {
                 if (!r.contains("Tracker page ${page + 1}")) break
                 page++
             }
-            val fits = big.filter { t -> planTools(all, b, setOf(t.name), ToolRoom.margin(all, b)).any { it.name == t.name } }
+            val fresh = ToolShape.of(all, b)
+            val fits = big.filter { t -> planTools(all, b, setOf(t.name), ToolRoom.margin(all, b), shape = fresh).any { it.name == t.name } }
             assertEquals("$w", fits.map { it.name }.toSet(), seen)
         }
     }

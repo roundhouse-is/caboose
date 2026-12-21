@@ -90,8 +90,7 @@ fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = when {
  * grows, and each tool is taken or left by what came before it, so a later one can only add and never pushes out one already
  * carried. The result is in registry order, so the tool block, at the head of the prompt, does not change between turns.
  */
-fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySet(), reserve: Int = ToolRoom.margin(all, b), kept: Set<String> = emptySet()): List<ToolDef> {
-    val shape = ToolShape.of(all, b)
+fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySet(), reserve: Int = ToolRoom.margin(all, b), kept: Set<String> = emptySet(), shape: ToolShape = ToolShape.of(all, b)): List<ToolDef> {
     val base = shape.tools
     val keep = base.map { it.name }.toMutableSet()
     // The tool for more and what the template adds count too. What the chat carried already needs no [reserve]: it found room under an earlier one.
