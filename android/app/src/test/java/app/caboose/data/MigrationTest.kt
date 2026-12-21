@@ -167,6 +167,7 @@ class MigrationTest {
         assertTrue(app.caboose.shop.MIGRATION_SHOP_GIFTS.contains("CREATE INDEX IF NOT EXISTS `index_shop_gifts_folderId` ON `shop_gifts` (`folderId`)"))
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(35, 36\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.shop\.MIGRATION_SHOP_GIFTS""").containsMatchIn(src))
+        assertTrue(src.contains("version = 36,"))
     }
     @Test fun theMailLookComesWithVersion33() {
         assertEquals(listOf("ALTER TABLE `folder_mails` ADD COLUMN `look` TEXT NOT NULL DEFAULT ''"), app.caboose.folders.MIGRATION_32_33)
@@ -189,7 +190,6 @@ class MigrationTest {
         assertTrue(mails.contains(", `title` TEXT NOT NULL DEFAULT '', `termsAt` INTEGER NOT NULL DEFAULT 0, `termsWhy` TEXT NOT NULL DEFAULT '', FOREIGN KEY(`folderId`)"))
         val src = java.io.File("src/main/java/app/caboose/data/Db.kt").readText()
         assertTrue(Regex("""Migration\(34, 35\)\s*\{\s*override fun migrate\([^)]*\)\s*\{\s*app\.caboose\.folders\.MIGRATION_34_35""").containsMatchIn(src))
-        assertTrue(src.contains("version = 35,"))
     }
     @Test fun nothingExistingIsDropped() = assertTrue((MIGRATION_4_5 + MIGRATION_5_6 + MIGRATION_6_7 + MIGRATION_7_8 + MIGRATION_8_9 + MIGRATION_9_10 + MIGRATION_10_11).none { "DROP" in it || "DELETE FROM" in it })
 }
