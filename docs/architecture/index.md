@@ -17,6 +17,7 @@
 - [Research and sub-agents](research-and-subagents.md) - How web_fetch, delegate and research work, what helpers may touch and what they may spend.
 - [Service sign-in and plans](service-sign-in.md) - How Caboose signs in to OpenRouter, takes the key of a plan, tells limit, credit and a lost sign-in apart, and what it sends differently to a known service.
 - [MCP sign-in](mcp-auth.md) - How the app signs in to MCP servers with OAuth and keeps the tokens on the phone.
+- [MCP client and protocol versions](mcp-client.md) - How both phones speak MCP 2026-07-28 without a session, fall back to 2025-03-26, and list and verify skills a server serves.
 - [Nowledge Mem source](memory-source.md) - How the app reads and writes one shared Nowledge Mem and keeps its content out of the stable prompt prefix.
 - [Storage](storage.md) - What is stored on the phone, how secrets are sealed, and the backup file format.
 - [Drive backup](drive-backup.md) - How backups reach Google Drive: sign-in, resumable upload, what is deleted when, faults and the Google Cloud project.

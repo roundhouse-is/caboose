@@ -99,3 +99,4 @@ Entries from December 2026.
 - [Tap to copy](21-tap-to-copy.md)
 - [How late background work runs on iPhone](21-run-timing.md)
 - [Weather in one step, with a card](21-weather.md)
+- [MCP 2026-07-28 on both phones](21-mcp-2026-07-28.md)

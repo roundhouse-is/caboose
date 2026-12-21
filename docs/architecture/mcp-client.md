@@ -1,0 +1,80 @@
+---
+type: Architecture
+title: "MCP client and protocol versions"
+description: "How both phones speak MCP 2026-07-28 without a session, fall back to 2025-03-26, mirror headers, and list and verify skills a server serves."
+status: draft
+tags: [mcp, protocol, skills, android, ios]
+---
+
+# MCP client and protocol versions
+
+Each phone has one MCP client over Streamable HTTP: `net/Mcp.kt` (`McpClient`) on Android and `Net/MCP.swift` (`MCPClient`) on iPhone. It speaks two versions and picks one per server.
+
+| Version | Shape |
+|---|---|
+| `2026-07-28` (modern) | No session and no `initialize`. Every request carries `_meta` with the version, `clientInfo` and empty `clientCapabilities`, and the headers `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call` and `resources/read`, `Mcp-Name`. |
+| `2025-03-26` (legacy) | `initialize`, `notifications/initialized`, then `Mcp-Session-Id` on each request. A session the server lost (404, or 400 that names the session) is opened again once. |
+
+## Choosing the version
+
+```mermaid
+sequenceDiagram
+    participant A as Caboose
+    participant M as MCP server
+    A->>M: server/discover (2026-07-28, no session)
+    alt result lists 2026-07-28
+        M-->>A: supportedVersions, capabilities
+        Note over A: modern, capabilities kept
+    else any other answer
+        M-->>A: 4xx, an older error, or a result without versions
+        A->>M: initialize (2025-03-26)
+        Note over A: legacy, with its session
+    end
+```
+
+| Answer to `server/discover` | Version |
+|---|---|
+| A result whose `supportedVersions` has `2026-07-28` | modern |
+| A result that lists only older versions, or none | legacy |
+| An error in the range the specification keeps (-32020 to -32099) | modern, except `UnsupportedProtocolVersion` (-32022), which picks from its `supported` list |
+| Any other error, or a 4xx without such an error | legacy |
+| 401 | the sign-in flow, see [MCP sign-in](mcp-auth.md); no version is chosen |
+| 403, a redirect not followed, or 5xx | an error; nothing is remembered |
+| Only versions newer than the app knows | "This service speaks a newer kind of MCP than Caboose knows." |
+
+The choice is kept per server address while the app runs, so a client made again for a search does not ask again. A modern server that later answers `UnsupportedProtocolVersion` is asked `server/discover` once more and the request is sent again.
+
+## Modern requests
+
+| Rule | Behaviour |
+|---|---|
+| Header values | Plain visible ASCII as is; anything else, leading or trailing blanks, or a value that looks like the marker, as `=?base64?...?=` of its UTF-8. |
+| `x-mcp-header` | An argument marked in a tool's `inputSchema` goes out as `Mcp-Param-{Name}`. A mark that breaks a rule (not a token, a repeated name, not a string, integer or boolean, or not reached only through `properties`) leaves that tool out of the list. |
+| Header mismatch (-32020) on `tools/call` | The tool list is read again and the call is sent once more. |
+| `resultType: "input_required"` | The app offers no elicitation or sampling, so the request fails with a plain reason. |
+
+## Skills a server serves
+
+A modern server that names `io.modelcontextprotocol/skills` in its capabilities serves skills. Otherwise `skills()` is empty and no request is sent.
+
+| Call | Does |
+|---|---|
+| `skills()` | `skills/list`, every page. An entry without `frontmatter`, or whose `resources` is neither a file list nor `"dynamic"`, is dropped. |
+| `skill(uri)` | `skills/get`, also for a skill the list leaves out. |
+| `file(f)` | `resources/read` of one listed file. The bytes are used only when their length and SHA-256 equal the listing's `size` and `digest`. |
+
+Loading a skill into a chat, approval and the frontmatter check belong to the skill path, see [Skills](skills.md).
+
+## Setting up from a link
+
+`probe()` on either client is the one look the set-up uses. It lists the tools and calls none.
+
+| Field | Meaning |
+|---|---|
+| `version` | `2026-07-28` or `2025-03-26`; null when the server wanted a sign-in before it said |
+| `signIn` | The server answered 401 |
+| `skills` | The server declared the skills extension |
+
+## Tests
+
+Both phones run the cases of `android/app/src/test/resources/mcp-versions.json` (invented data): the answers to `server/discover`, header values, `x-mcp-header` rules and a recorded modern server with tools and skills. `McpVersionsTest` on Android and `MCPVersionsTests` on iPhone also run a legacy server, a sign-in, a header mismatch, a dropped version and a changed skill file.

@@ -72,7 +72,7 @@ Dynamic registration as a public client (`token_endpoint_auth_method: none`, red
 
 `ToolRegistry.all()` skips a `NeedsSignIn` server, so a signed-out server adds nothing to the tool block. The state changes the tool list only when it changes, not per turn.
 
-`agent/ServerTools.kt` holds the connections and tool lists for all chats and screens. A chat keeps the list each server gave it, so its prompt prefix stays the same, until `forget` is called for that server: on refresh, sign in, sign out and edit. `net/Mcp.kt` reads every page of a tool list, up to 50 pages, and opens a new session when the server answers 404, or 400 with a word about the session.
+`agent/ServerTools.kt` holds the connections and tool lists for all chats and screens. A chat keeps the list each server gave it, so its prompt prefix stays the same, until `forget` is called for that server: on refresh, sign in, sign out and edit. `net/Mcp.kt` reads every page of a tool list, up to 50 pages. Which MCP version it speaks to a server, and how a lost session is opened again, is in [MCP client and protocol versions](mcp-client.md).
 
 ## API
 
