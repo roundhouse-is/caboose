@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -173,6 +175,24 @@ class LiveChatTest {
         error("Timed out waiting for $what")
     }
 
+    /** The app opens on the chat list; a new chat is one tap away, and Live and Settings are on the list. */
+    private fun newChatButton() = rule.onAllNodes(hasText("New chat", ignoreCase = true) or hasContentDescription("New chat"))
+    private fun openNewChat() {
+        // At large text the list keeps New chat in its menu.
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() || menu.fetchSemanticsNodes().isNotEmpty() }
+        if (newChatButton().fetchSemanticsNodes().isEmpty()) {
+            menu.onFirst().performClick()
+            rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() }
+        }
+        newChatButton().onFirst().performClick()
+    }
+    private fun backToChats() {
+        val back = rule.onAllNodesWithContentDescription("Back to chats")
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isNotEmpty() }
+        back.onFirst().performClick()
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isEmpty() && (newChatButton().fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().isNotEmpty()) }
+    }
     private fun waitText(text: String, substring: Boolean = false, ignoreCase: Boolean = true, timeout: Long = 30_000) =
         waitFor("text $text", timeout) { rule.onAllNodesWithText(text, substring = substring, ignoreCase = ignoreCase).fetchSemanticsNodes().isNotEmpty() }
     private fun waitDesc(desc: String, timeout: Long = 30_000) =
@@ -197,7 +217,9 @@ class LiveChatTest {
             runCatching { current?.onActivity { a -> on = a.hasWindowFocus() && a.window.decorView.isShown } }
             on
         }
+        openNewChat()
         waitDesc("Dictate")
+        backToChats()
         waitFor("Live tab") { tab("Live").fetchSemanticsNodes().isNotEmpty() }
         tab("Live").onFirst().performClick()
         // The ear is not downloaded yet, so its download is offered, with the other way beside it.

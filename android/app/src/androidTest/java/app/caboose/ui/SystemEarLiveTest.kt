@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasText
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -151,6 +153,24 @@ class SystemEarLiveTest {
         return s
     }
 
+    /** The app opens on the chat list; a new chat is one tap away, and Live and Settings are on the list. */
+    private fun newChatButton() = rule.onAllNodes(hasText("New chat", ignoreCase = true) or hasContentDescription("New chat"))
+    private fun openNewChat() {
+        // At large text the list keeps New chat in its menu.
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() || menu.fetchSemanticsNodes().isNotEmpty() }
+        if (newChatButton().fetchSemanticsNodes().isEmpty()) {
+            menu.onFirst().performClick()
+            rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() }
+        }
+        newChatButton().onFirst().performClick()
+    }
+    private fun backToChats() {
+        val back = rule.onAllNodesWithContentDescription("Back to chats")
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isNotEmpty() }
+        back.onFirst().performClick()
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isEmpty() && (newChatButton().fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().isNotEmpty()) }
+    }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 15_000) =
         rule.waitUntil(timeout) { rule.onAllNodesWithText(text, substring = substring, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -159,6 +179,13 @@ class SystemEarLiveTest {
         val desc = n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
         role == Role.Tab && (desc == label || desc.startsWith("$label,") || desc.startsWith("$label "))
     })
+
+    /** Settings is beside New chat on the chat list, or in its menu at large text. */
+    private fun openSettings() {
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(10_000) { menu.fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+        if (menu.fetchSemanticsNodes().isNotEmpty()) { menu.onFirst().performClick(); clickText("Settings") } else clickDesc("Settings")
+    }
 
     private fun clickTab(label: String) {
         rule.waitUntil(10_000) { tabNodes(label).fetchSemanticsNodes().isNotEmpty() }
@@ -203,7 +230,9 @@ class SystemEarLiveTest {
     @Test fun liveShowsAndHearsOnAChatOnlyServerWithTheSystemRecognizer() {
         seed("light")
         launch("ear_unfit" to "1", "system_ear_words" to words, "mic_wav" to "ear-live.wav").use {
+            openNewChat()
             waitText("What are we working on?")
+            backToChats()
             assertTrue("Live tab is shown", tabNodes("Live").fetchSemanticsNodes().isNotEmpty())
             clickTab("Live")
             waitText("Say something")
@@ -219,14 +248,15 @@ class SystemEarLiveTest {
         setSystem(fontScale, density, true)
         seed(theme)
         launch("ear_unfit" to "1", "system_ear_words" to words).use {
+            openNewChat()
             waitText("What are we working on?")
+            backToChats()
             clickTab("Live")
             waitText("Your phone's speech recognition (Google)", substring = true)
             shot("android-live-$theme-$size")
             clickDesc("End live session")
             rule.waitForIdle()
-            clickTab("Tools")
-            clickDesc("Settings")
+            openSettings()
             waitText("SETTINGS", substring = true)
             clickText("Voice")
             waitText("WHO LISTENS", substring = true)

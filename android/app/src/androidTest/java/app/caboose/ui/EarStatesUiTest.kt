@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -110,6 +112,24 @@ class EarStatesUiTest {
     }
 
     private fun texts(text: String, substring: Boolean = false) = rule.onAllNodesWithText(text, substring = substring, ignoreCase = true)
+    /** The app opens on the chat list; a new chat is one tap away, and Live and Settings are on the list. */
+    private fun newChatButton() = rule.onAllNodes(hasText("New chat", ignoreCase = true) or hasContentDescription("New chat"))
+    private fun openNewChat() {
+        // At large text the list keeps New chat in its menu.
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() || menu.fetchSemanticsNodes().isNotEmpty() }
+        if (newChatButton().fetchSemanticsNodes().isEmpty()) {
+            menu.onFirst().performClick()
+            rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() }
+        }
+        newChatButton().onFirst().performClick()
+    }
+    private fun backToChats() {
+        val back = rule.onAllNodesWithContentDescription("Back to chats")
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isNotEmpty() }
+        back.onFirst().performClick()
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isEmpty() && (newChatButton().fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().isNotEmpty()) }
+    }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) = waitFor("text $text", timeout) { texts(text, substring).fetchSemanticsNodes().isNotEmpty() }
     private fun waitNoText(text: String, substring: Boolean = false, timeout: Long = 10_000) = waitFor("no text $text", timeout) { texts(text, substring).fetchSemanticsNodes().isEmpty() }
     private fun waitDesc(desc: String, timeout: Long = 30_000) = waitFor("description $desc", timeout) { rule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty() }
@@ -133,7 +153,9 @@ class EarStatesUiTest {
         val url = server.url("/").toString().trimEnd('/')
         seed(url)
         launch(url, "ear_fit" to "ok", "ear_url" to "$url/m/")
+        openNewChat()
         waitDesc("Dictate")
+        backToChats()
         waitFor("Live tab") { tab("Live").fetchSemanticsNodes().isNotEmpty() }
         tab("Live").onFirst().performClick()
         waitText("How should Caboose listen?")
@@ -160,8 +182,10 @@ class EarStatesUiTest {
         val url = server.url("/").toString().trimEnd('/')
         seed(url)
         launch(url, "ear_fit" to "memory", "system_ear_none" to "true")
+        openNewChat()
         waitText("What are we working on?")
         assertTrue("the microphone is hidden when nothing can hear", rule.onAllNodesWithContentDescription("Dictate").fetchSemanticsNodes().isEmpty())
+        backToChats()
         assertTrue("Live is hidden when nothing can hear", tab("Live").fetchSemanticsNodes().isEmpty())
         rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
         waitText("SETTINGS")

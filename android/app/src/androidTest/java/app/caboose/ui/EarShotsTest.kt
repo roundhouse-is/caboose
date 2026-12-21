@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import android.Manifest
 import android.app.Application
 import android.content.Context
@@ -103,6 +105,24 @@ class EarShotsTest {
     }
 
     private fun texts(text: String, substring: Boolean = false) = rule.onAllNodesWithText(text, substring = substring, ignoreCase = true)
+    /** The app opens on the chat list; a new chat is one tap away, and Live and Settings are on the list. */
+    private fun newChatButton() = rule.onAllNodes(hasText("New chat", ignoreCase = true) or hasContentDescription("New chat"))
+    private fun openNewChat() {
+        // At large text the list keeps New chat in its menu.
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() || menu.fetchSemanticsNodes().isNotEmpty() }
+        if (newChatButton().fetchSemanticsNodes().isEmpty()) {
+            menu.onFirst().performClick()
+            rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() }
+        }
+        newChatButton().onFirst().performClick()
+    }
+    private fun backToChats() {
+        val back = rule.onAllNodesWithContentDescription("Back to chats")
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isNotEmpty() }
+        back.onFirst().performClick()
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isEmpty() && (newChatButton().fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().isNotEmpty()) }
+    }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) = waitFor("text $text", timeout) { texts(text, substring).fetchSemanticsNodes().isNotEmpty() }
     private fun waitDesc(desc: String, timeout: Long = 30_000) = waitFor("description $desc", timeout) { rule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().isNotEmpty() }
     private fun tab(label: String) = rule.onAllNodes(SemanticsMatcher("tab $label") { n ->
@@ -175,7 +195,9 @@ class EarShotsTest {
             // Ear not downloaded yet: the download is offered, with the other way beside it.
             close(); cleanEar(); seed(theme, url)
             launch(url, "ear_fit" to "ok")
+            openNewChat()
             waitDesc("Dictate")
+            backToChats()
             waitFor("Live tab") { tab("Live").fetchSemanticsNodes().isNotEmpty() }
             tab("Live").onFirst().performClick()
             waitText("How should Caboose listen?")
@@ -199,8 +221,15 @@ class EarShotsTest {
             // Below the memory limit: Live and the microphone are hidden, and Voice says what to do.
             close(); cleanEar(); seed(theme, url)
             launch(url, "ear_fit" to "memory", "system_ear_none" to "true")
+            openNewChat()
             waitText("What are we working on?")
-            rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
+            backToChats()
+            // At large text Settings is in the list's menu too.
+            rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
+                rule.onAllNodesWithContentDescription("More for Chats").onFirst().performClick()
+                waitText("Settings")
+                texts("Settings").onFirst().performClick()
+            } ?: rule.onAllNodesWithContentDescription("Settings").onFirst().performClick()
             waitText("SETTINGS")
             waitText("Voice")
             texts("Voice").onFirst().performClick()

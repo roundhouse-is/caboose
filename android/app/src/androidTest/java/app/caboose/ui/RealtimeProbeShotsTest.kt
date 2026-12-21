@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasText
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -154,6 +156,24 @@ class RealtimeProbeShotsTest {
         }
         error("Timed out waiting for $what")
     }
+    /** The app opens on the chat list; a new chat is one tap away, and Live and Settings are on the list. */
+    private fun newChatButton() = rule.onAllNodes(hasText("New chat", ignoreCase = true) or hasContentDescription("New chat"))
+    private fun openNewChat() {
+        // At large text the list keeps New chat in its menu.
+        val menu = rule.onAllNodesWithContentDescription("More for Chats")
+        rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() || menu.fetchSemanticsNodes().isNotEmpty() }
+        if (newChatButton().fetchSemanticsNodes().isEmpty()) {
+            menu.onFirst().performClick()
+            rule.waitUntil(30_000) { newChatButton().fetchSemanticsNodes().isNotEmpty() }
+        }
+        newChatButton().onFirst().performClick()
+    }
+    private fun backToChats() {
+        val back = rule.onAllNodesWithContentDescription("Back to chats")
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isNotEmpty() }
+        back.onFirst().performClick()
+        rule.waitUntil(30_000) { back.fetchSemanticsNodes().isEmpty() && (newChatButton().fetchSemanticsNodes().isNotEmpty() || rule.onAllNodesWithContentDescription("More for Chats").fetchSemanticsNodes().isNotEmpty()) }
+    }
     private fun waitText(text: String, substring: Boolean = false, timeout: Long = 30_000) =
         waitFor("text $text", timeout) { rule.onAllNodesWithText(text, substring = substring, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
     private fun waitDesc(desc: String, timeout: Long = 30_000) =
@@ -190,7 +210,9 @@ class RealtimeProbeShotsTest {
         val url = server.url("/").toString().trimEnd('/')
         seed(theme, url)
         launch().use {
+            openNewChat()
             waitText("What are we working on?")
+            backToChats()
             clickTab("Live")
             waitDesc("Voice: Talk anytime, model Talk 2B")
             waitText("LISTENING")
