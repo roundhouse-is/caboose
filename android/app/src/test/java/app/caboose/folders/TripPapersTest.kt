@@ -14,6 +14,22 @@ class TripPapersTest {
     private fun JsonObject.l(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
     private val zone = ZoneId.of("Europe/Berlin")
 
+    private fun row(c: JsonObject): FolderMail {
+        val at = OffsetDateTime.parse(c.s("at")).toInstant().toEpochMilli()
+        val m = if (c.b("added")) FolderPapers.added(1, FolderMail.CAMERA, "Screenshot", at, c.s("text"))
+        else FolderMail(folderId = 1, account = "1", box = "all", uid = 1, sender = "trips@nordvind.example", senderName = "Nordvind Air", subject = "Your booking", at = at, text = c.s("text"), place = FolderMail.IN, readAt = 1)
+        return m.copy(id = 1)
+    }
+    @Test fun aPaperGoesInWithTheDayItWasAddedAndNoOtherDay() {
+        for (c in doc.l("papers")) {
+            val r = row(c); val text = FolderRead.input("Trip", listOf(FolderRead.Piece(r, r.text)), zone)
+            val head = text.lines().takeWhile { it != "---" }
+            assertTrue("${c.s("id")}: $head", c.s("header") in head)
+            assertEquals(c.s("id"), !c.b("added"), head.any { it.startsWith("date: ") })
+        }
+        assertTrue(FolderRead.entries("English").contains("The day on which the person added a paper is never the day of a booking, a journey or a stay."))
+    }
+
     @Test fun aTerminalIsReadWithoutItsWord() {
         for (pair in doc["terminals"]!!.jsonArray) {
             val (written, want) = pair.jsonArray.map { it.jsonPrimitive.content }

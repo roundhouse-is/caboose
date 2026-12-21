@@ -79,7 +79,7 @@ struct FolderDaysTests {
     @Test func aRowSaysWhereItsDayComesFrom() {
         let now = date("2026-12-16T12:00:00+01:00")
         #expect(FolderWords.came(pickup, paper: false, now: now, zone: zone) == "Mail of 15 Dec")
-        #expect(FolderWords.came(pickup, paper: true, now: now, zone: zone) == "Paper of 15 Dec")
+        #expect(FolderWords.came(pickup, paper: true, now: now, zone: zone) == "Paper added 15 Dec")
         #expect(FolderWords.came(did, paper: false, now: now, zone: zone) == "Said on 16 Dec")
         var letter = pickup
         letter.mail = -3

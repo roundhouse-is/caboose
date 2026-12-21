@@ -87,7 +87,7 @@ enum FolderWords {
     }
     /// What gave an entry, and on which day, so that the day is not taken for the day that the entry is about.
     static func came(_ e: FolderEntry, paper: Bool, now: Date = .now, zone: TimeZone = .current) -> String {
-        (e.said ? "Said on" : e.added ? "Added on" : e.posted ? "Letter of" : paper ? "Paper of" : "Mail of") + " " + day(e.at, now: now, zone: zone)
+        (e.said ? "Said on" : e.added ? "Added on" : e.posted ? "Letter of" : paper ? "Paper added" : "Mail of") + " " + day(e.at, now: now, zone: zone)
     }
     /// Where an entry comes from that the person said in a chat.
     static func said(_ e: FolderEntry) -> String { "You said this on \(day(e.at)): \"\(e.quote)\"" }

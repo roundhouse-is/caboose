@@ -57,7 +57,7 @@ import Testing
             self.box = box
             model = FolderTests.Model([]) { system, user in
                 guard system.hasPrefix("You read mails") else { return "" }
-                let all = Finder(#"<email_data id="(\d+)"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\ndate: \w+ (\d+)"#).groups(user).flatMap { g in
+                let all = Finder(#"<email_data id="(\d+)"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\n(?:date|added on): \w+ (\d+)"#).groups(user).flatMap { g in
                     thread.first { Day(When.date($0.at) ?? .distantPast, zone).day == Int(g[2] ?? "") }?.answer.map { JSON.object(($0.fields ?? []) + [.init("mail", .string(g[1] ?? ""))]) } ?? []
                 }
                 return JSON.obj(("entries", .array(all))).encoded

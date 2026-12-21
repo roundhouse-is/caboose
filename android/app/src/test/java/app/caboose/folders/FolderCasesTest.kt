@@ -487,7 +487,7 @@ class FolderCasesTest {
             if (system == FolderFollow.ASK) return says.removeFirstOrNull().orEmpty()
             if (system.startsWith("You read what")) { last = user; return answer(heard) }
             if (system.startsWith("You tell")) return says.removeFirstOrNull() ?: "Pay 17 euros."
-            val shown = Regex("<email_data id=\"\\d+\"[^\n]*\n[^\n]*\nfrom: .*\nsubject: (.*)\ndate: (.*)").findAll(user).map { f -> all.first { m -> m.s("subject") == f.groupValues[1] && OffsetDateTime.parse(m.s("date")).dayOfMonth.toString() == f.groupValues[2].split(' ')[1] } }.toList()
+            val shown = Regex("<email_data id=\"\\d+\"[^\n]*\n[^\n]*\nfrom: .*\nsubject: (.*)\n(?:date|added on): (.*)").findAll(user).map { f -> all.first { m -> m.s("subject") == f.groupValues[1] && OffsetDateTime.parse(m.s("date")).dayOfMonth.toString() == f.groupValues[2].split(' ')[1] } }.toList()
             return if (system == FolderRead.SORT) "```json\n" + buildJsonObject { put("mails", JsonArray(shown.mapIndexed { i, m -> JsonObject(m["sort"]!!.jsonObject + ("mail" to JsonPrimitive("${i + 1}"))) })) } + "\n```" else answer(shown)
         }
     }

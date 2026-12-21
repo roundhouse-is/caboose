@@ -339,7 +339,7 @@ import Testing
     func model(_ says: String...) -> Model { model(says, ten) }
     func model(_ says: [String], _ all: [JSON]) -> Model {
         Model(says) { system, user in
-            let shown = Finder(#"subject: (.*)\ndate: \w+ (\d+)"#).groups(user).compactMap { g in all.first { m in s(m, "subject") == g[1] && Day(date(s(m, "date")), zone).day == Int(g[2] ?? "") } }
+            let shown = Finder(#"subject: (.*)\n(?:date|added on): \w+ (\d+)"#).groups(user).compactMap { g in all.first { m in s(m, "subject") == g[1] && Day(date(s(m, "date")), zone).day == Int(g[2] ?? "") } }
             if system != FolderRead.sort { return answer(shown) }
             let said = shown.enumerated().map { i, m in JSON.object((m["sort"]?.fields ?? []) + [.init("mail", .string("\(i + 1)"))]) }
             return "```json\n\(JSON.obj(("mails", .array(said))).encoded)\n```"

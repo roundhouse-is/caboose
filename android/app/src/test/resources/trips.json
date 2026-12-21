@@ -1,5 +1,5 @@
 {
- "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it. gaps: TripPlan.of from the same input as frames and the keys the person hid, to sections (title and days with the ids of their rows, the hop's way, the gaps' words) and all gaps. phases: TripPlan.phase on each day today. day_words: the words on a day button of Change the trip, from its word, the words when no day is set and the day ('' for none). closes: whether a folder closes by itself, from the last day, today, the days of what is open ('' for one with no day) and whether receipts wait. terminals: a terminal as written and as Leg reads it.",
+ "about": "Shared cases of trip folders, read by TripFrameTest on Android and TripFrameTests on the iPhone. Every place, person and date is invented. frames: TripFrame.of from what the person or the line stated, the bookings, the line and the calendar, on the day today. added: stops that bookings brought in since the person last had the page, as its receipt says it. kinds: a line, the kind it has, a tap on A trip or This is a trip, Not a trip, the place the model said, the places the geocoder finds, the travel score of the decision model (null without one) and the count of bookings that hold, to the kind and the place. setup: the card on top of a trip after the first look, from the same input as a frame and whether the first look is done, to none, when or known and its words. steps: the steps of a new trip, from the place found in the line. search: TripSearch for a frame built as in frames: from and until of the mail window ('' for none), the words, the receipts window on the day receiptsOn (null for none); a case with booked asks outside for a booking of that place and days, and expects the question or '', and start, the line of Start a folder for it. gaps: TripPlan.of from the same input as frames and the keys the person hid, to sections (title and days with the ids of their rows, the hop's way, the gaps' words) and all gaps. phases: TripPlan.phase on each day today. day_words: the words on a day button of Change the trip, from its word, the words when no day is set and the day ('' for none). closes: whether a folder closes by itself, from the last day, today, the days of what is open ('' for one with no day) and whether receipts wait. papers: what FolderRead.parsed keeps from a model's answer about one paper the person added (added true) or one mail, received at at: one plan per booking, its start, its check, the terminal as Leg reads it and whether its day stands in the text, and the header line with the day of that paper in the request. terminals: a terminal as written and as Leg reads it.",
  "frames": [
   {
    "id": "one-rental",
@@ -3475,6 +3475,129 @@
    "open": [],
    "receipts": false,
    "closes": false
+  }
+ ],
+ "papers": [
+  {
+   "id": "a-pass-with-its-day",
+   "about": "A boarding pass the person added on 20 Dec. The model read one flight twice, once on the day the paper was added. Only the flight the pass names stays.",
+   "added": true,
+   "at": "2026-12-20T15:12:00+01:00",
+   "text": "15:10\nBOARDING PASS\nNordvind Air\nFlight NV418\nMon 21 Dec 2026\nKornmark (KRM) Departs 11:15 Terminal 1\nTindvik (TDV) Arrives 12:50\nBooking QPL7RZ\nSeat 14C",
+   "entries": [
+    {
+     "kind": "plan",
+     "type": "flight",
+     "number": "NV418",
+     "from": "Kornmark",
+     "to": "Tindvik",
+     "start": "2026-12-20T15:10",
+     "terminal": "1",
+     "booking": "QPL7RZ",
+     "words": "Flight to Tindvik",
+     "quote": "15:10"
+    },
+    {
+     "kind": "plan",
+     "type": "flight",
+     "number": "NV418",
+     "from": "Kornmark (KRM)",
+     "to": "Tindvik (TDV)",
+     "start": "2026-12-21T11:15",
+     "until": "2026-12-21T12:50",
+     "terminal": "Terminal 1",
+     "booking": "QPL7RZ",
+     "words": "Flight to Tindvik",
+     "quote": "Kornmark (KRM) Departs 11:15 Terminal 1"
+    }
+   ],
+   "header": "added on: Sunday 20 December 2026",
+   "expect": [
+    {
+     "start": "2026-12-21T11:15",
+     "check": "",
+     "terminal": "1",
+     "day_named": true
+    }
+   ]
+  },
+  {
+   "id": "a-pass-without-a-day",
+   "about": "The pass names no day, so the one the model gave stays doubtful, and the person cannot say that it is right.",
+   "added": true,
+   "at": "2026-12-20T15:12:00+01:00",
+   "text": "15:10\nBOARDING PASS\nNordvind Air\nFlight NV418\nKornmark (KRM) to Tindvik (TDV)\nBooking QPL7RZ\nSeat 14C",
+   "entries": [
+    {
+     "kind": "plan",
+     "type": "flight",
+     "number": "NV418",
+     "from": "Kornmark",
+     "to": "Tindvik",
+     "start": "2026-12-20T15:10",
+     "terminal": "1",
+     "booking": "QPL7RZ",
+     "words": "Flight to Tindvik",
+     "quote": "15:10"
+    }
+   ],
+   "header": "added on: Sunday 20 December 2026",
+   "expect": [
+    {
+     "start": "2026-12-20T15:10",
+     "check": "compare",
+     "terminal": "1",
+     "day_named": false
+    }
+   ]
+  },
+  {
+   "id": "way-out-and-back",
+   "about": "One booking with a way out and a way back. The way back is doubtful and stays: it is another flight.",
+   "added": false,
+   "at": "2026-12-01T09:30:00+01:00",
+   "text": "Your booking QPL7RZ is confirmed.\nSat 9 Jan 2027 Flight NV418 Kornmark (KRM) Departs 11:15, Tindvik (TDV) Arrives 12:50\nSat 16 Jan 2027 Flight NV419 Tindvik (TDV) Departs 14:05, Kornmark (KRM) Arrives 15:40",
+   "entries": [
+    {
+     "kind": "plan",
+     "type": "flight",
+     "number": "NV418",
+     "from": "Kornmark (KRM)",
+     "to": "Tindvik (TDV)",
+     "start": "2027-01-09T11:15",
+     "until": "2027-01-09T12:50",
+     "booking": "QPL7RZ",
+     "words": "Flight to Tindvik",
+     "quote": "Sat 9 Jan 2027 Flight NV418 Kornmark (KRM) Departs 11:15, Tindvik (TDV) Arrives 12:50"
+    },
+    {
+     "kind": "plan",
+     "type": "flight",
+     "number": "NV419",
+     "from": "Tindvik (TDV)",
+     "to": "Kornmark (KRM)",
+     "start": "2027-01-16T14:50",
+     "until": "2027-01-16T15:40",
+     "booking": "QPL7RZ",
+     "words": "Flight to Kornmark",
+     "quote": "Sat 16 Jan 2027 Flight NV419 Tindvik (TDV) Departs 14:05, Kornmark (KRM) Arrives 15:40"
+    }
+   ],
+   "header": "date: Tuesday 1 December 2026",
+   "expect": [
+    {
+     "start": "2027-01-09T11:15",
+     "check": "",
+     "terminal": "",
+     "day_named": true
+    },
+    {
+     "start": "2027-01-16T14:50",
+     "check": "compare",
+     "terminal": "",
+     "day_named": true
+    }
+   ]
   }
  ],
  "terminals": [

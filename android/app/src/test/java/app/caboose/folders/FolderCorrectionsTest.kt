@@ -64,7 +64,7 @@ class FolderCorrectionsTest {
         fun reply(system: String, user: String): String {
             asked += system to user
             if (!system.startsWith("You read mails")) return ""
-            val dates = Regex("<email_data id=\"(\\d+)\"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\ndate: ([^\n]*)").findAll(user).map { it.groupValues[1] to it.groupValues[2] }.toList()
+            val dates = Regex("<email_data id=\"(\\d+)\"[^\n]*\n[^\n]*\nfrom: [^\n]*\nsubject: [^\n]*\n(?:date|added on): ([^\n]*)").findAll(user).map { it.groupValues[1] to it.groupValues[2] }.toList()
             return buildJsonObject { put("entries", JsonArray(dates.flatMap { (i, d) -> came.first { m -> OffsetDateTime.parse(m.at).dayOfMonth.toString() == d.split(' ')[1] }.answer.map { JsonObject(it + ("mail" to JsonPrimitive(i))) } })) }.toString()
         }
         val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { box }) }, { FolderModel(8_000, ::reply) }, { time }, zone, "English", owner = { line, task -> owned += line to task; owner(line, task) }, same = same)

@@ -38,6 +38,7 @@ nonisolated enum FolderRead {
             "A mail marked by=\"person\" was written by the owner of the folder.\n",
             "files: the names of the files that came with that mail, from the one who wrote it. They are there already: a mail that names them or says that they are attached asks nobody to send them. ",
             "A mail marked file=\"attached\" is the words read from such a file: from is who sent the file, subject is its name.\n",
+            "A paper of the person has added on in place of date. The day on which the person added a paper is never the day of a booking, a journey or a stay. Take those days only from the words of the paper.\n",
             "A paper of the person or a file attached to a mail may have a title on it or a title a person would give it, such as Train ticket, Hamburg to Munich. Also answer with \"titles\":[{\"mail\":\"1\",\"title\":\"\"}] for every such paper, in \(language), at most 8 words. Leave out an ordinary mail, and never copy its file name as the title.\n",
             "After the mails can come what the folder knows already, one JSON object a line. owner set: the owner put it right, so it holds; give the same number or person the same label and words. ",
             "owner not so: the owner said that it is not so; leave it out. owner done: the owner did it; a mail that asks for it again is no new todo, unless it says that it did not arrive or has to be done once more, and then the words say so, like: Send the photos again. Take nothing from it that the mails do not say. ",
@@ -188,7 +189,7 @@ nonisolated enum FolderRead {
     static func input(_ name: String, _ pieces: [Piece], zone: TimeZone = .current, files: [Int: [String]] = [:], known: String = "") -> String {
         let mails = pieces.enumerated().map { i, p in
             MailText.wrap(id: "\(i + 1)", from: p.mail.added ? "a paper of the person" : "\(p.mail.name) <\(p.mail.sender)>".trimmingCharacters(in: .whitespaces), subject: p.mail.subject, date: Day(p.mail.at, zone).full, body: p.text,
-                          by: p.mail.own ? "person" : "", attached: p.mail.isPaper && !p.mail.added, files: p.mail.isPaper ? [] : files[p.mail.id] ?? [])
+                          by: p.mail.own ? "person" : "", attached: p.mail.isPaper && !p.mail.added, files: p.mail.isPaper ? [] : files[p.mail.id] ?? [], dated: p.mail.added ? "added on" : "date")
         }
         return "The matter: \(MailText.header(name))\n\n" + mails.joined(separator: "\n") + (known.isEmpty ? "" : "\n" + known)
     }

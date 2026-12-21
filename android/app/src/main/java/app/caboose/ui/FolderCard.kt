@@ -107,7 +107,7 @@ object FolderWords {
         (if (x.kind == "step" && !alike(x.words, e.words)) x.words else value(x)).takeIf { it.isNotBlank() && !alike(it, e.words) && !alike(it, value(e)) }
     private fun alike(a: String, b: String) = a.filter(Char::isLetterOrDigit).equals(b.filter(Char::isLetterOrDigit), true)
     /** What gave an entry, and on which day, so that the day is not taken for the day that the entry is about. */
-    fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.added -> "Added on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper of"; else -> "Mail of" } + " " + day(e.at, now)
+    fun came(e: FolderEntry, paper: Boolean, now: Long = System.currentTimeMillis()) = when { e.said -> "Said on"; e.added -> "Added on"; e.source == FolderEntry.LETTER -> "Letter of"; paper -> "Paper added"; else -> "Mail of" } + " " + day(e.at, now)
     /** Where an entry comes from that the person said in a chat. */
     fun said(e: FolderEntry) = "You said this on ${day(e.at)}: \"${e.quote}\""
     private val short = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
