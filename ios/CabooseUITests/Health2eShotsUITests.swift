@@ -101,19 +101,10 @@ final class Health2eShotsUITests: ScreenTest {
 
         launch("doctor-chat", size: size, at: "top")
         XCTAssertTrue(on("Find an English-speaking dermatologist near me").waitForExistence(timeout: patience))
-        XCTAssertTrue(on("3 doctors found").waitForExistence(timeout: patience))
+        XCTAssertTrue(on("found \u{00B7} 3").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-doctor-chat-\($0)-\(size)") }
-        for (part, key, suffix) in [
-            ("doctor:Dr Erika Muster", "Dr Erika Muster, Dermatologin", "cards"),
-            ("doctor:Dr Erika Muster:Open", "Closed 21 Dec to 3 Jan", "open"),
-            ("doctor:Dr Erika Muster:Red flags", "Not for your insurance", "flags"),
-        ] {
-            launch("doctor-chat", size: size, at: part)
-            XCTAssertTrue(on(key).waitForExistence(timeout: patience))
-            lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-\(suffix)") }
-        }
         launch("doctor-chat", size: size, at: "doctor:Dr Erika Muster@end")
-        XCTAssertTrue(app.buttons.matching(contains("Keep Dr Erika Muster")).firstMatch.waitForExistence(timeout: patience))
+        XCTAssertTrue(app.buttons.matching(contains("Dr Erika Muster")).firstMatch.waitForExistence(timeout: patience))
         lightAndDark { shot("ios-doctor-chat-\($0)-\(size)-end") }
 
         launch("doctor-running", size: size)

@@ -56,6 +56,7 @@ struct FolderPage: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var type
     @Query private var found: [Folder]
+    @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
     @State private var state = FolderState([], [])
     @State private var more = false
     /// The letter that was tapped is gone.
@@ -130,6 +131,12 @@ struct FolderPage: View {
     @State private var bookingEntry: FolderEntry?
     @State private var findDoctorTarget: FindDoctorTarget?
     private struct FindDoctorTarget: Identifiable { let id = UUID(); var kind = "" }
+    /// Add a doctor, or one of Your doctors to change.
+    private struct DoctorTarget: Identifiable { let id = UUID(); var entry: FolderEntry? }
+    @State private var doctorTarget: DoctorTarget?
+    /// My doctor on a found doctor when one of that kind is set already: Keep both or Replace.
+    private struct Instead: Identifiable { let id = UUID(), entry: FolderEntry, name: String }
+    @State private var instead: Instead?
     @State private var promptedLock = false
     @State private var addReceipt = false
     @State private var screenToken = UUID()
@@ -376,6 +383,20 @@ struct FolderPage: View {
                     back = Back(said: "Saved", undo: nil)
                 } }
             }
+            .sheet(item: $doctorTarget) { t in
+                if let folder {
+                    DoctorSheet(current: t.entry, paste: { try await desk.work.pasteDoctor($0) },
+                                onTakeOut: t.entry.map { e in { takeOut(e, "Taken out") } }) { d in
+                        let was = desk.word(folder) { $0.saveDoctor(folder, entryId: t.entry?.id, kind: d.kind, name: d.name, words: d.words, address: d.address, phone: d.phone, site: d.site) }
+                        back = Back(said: t.entry == nil ? HealthWords.addedToHealth : "Saved") { desk.word(folder) { $0.undoWas(folder, was) } }
+                    }
+                }
+            }
+            .alert(instead.map { HealthWords.insteadOf($0.name) } ?? "", isPresented: Binding(get: { instead != nil }, set: { if !$0 { instead = nil } }), presenting: instead) { i in
+                Button(HealthWords.keepBoth) { myDoctor(i.entry, replace: false) }
+                Button(HealthWords.replace) { myDoctor(i.entry, replace: true) }
+                Button(HealthWords.cancel, role: .cancel) {}
+            }
             .sheet(item: $rolePerson) { person in
                 if let folder { PersonRoleSheet(person: person) { role in
                     let old = desk.word(folder) { $0.setPersonRole(folder, entryId: person.id, role: role) }
@@ -489,6 +510,8 @@ struct FolderPage: View {
                     try? await Task.sleep(for: .milliseconds(350))
                     bringingNotice = true
                 }
+            } else if sheet == "add-doctor" {
+                Task { try? await Task.sleep(for: .milliseconds(350)); doctorTarget = DoctorTarget(entry: nil) }
             } else if sheet == "add-person" {
                 Task { try? await Task.sleep(for: .milliseconds(350)); addingPerson = true }
             } else if sheet == "role" {
@@ -1062,6 +1085,8 @@ struct FolderPage: View {
                 } else { days(trip, tripActs(open)) }
             }
             if f.isHealth {
+                YourDoctorsPart(folder: f, open: open, onPractice: { editingPractice = true }, onDoctor: { doctorTarget = DoctorTarget(entry: $0) },
+                                onAdd: { doctorTarget = DoctorTarget(entry: nil) })
                 if open {
                     HealthCheckPart(
                         folder: f,
@@ -1103,11 +1128,24 @@ struct FolderPage: View {
                     onAddPerson: { addingPerson = true },
                     onRole: { rolePerson = $0 },
                     onFind: { kind in findDoctorTarget = FindDoctorTarget(kind: kind) },
-                    onKeep: { e in
-                        let old = desk.word(f) { $0.keepCandidate(f, entryId: e.id) }
-                        back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+                    notForMe: notSuggested.map(\.place),
+                    onMyDoctor: { e in
+                        let info = DoctorFind.decodeCandidate(e.plan ?? "")
+                        let kind = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
+                        if let own = desk.work.ownOfKind(f, kind.isBlank ? "doctor" : kind) {
+                            instead = Instead(entry: e, name: own.value)
+                        } else { myDoctor(e, replace: false) }
                     },
                     onBook: { e in bookingEntry = e },
+                    onNotForMe: { info in
+                        let p = DoctorFind.place(info)
+                        let undo = NotSuggestedStore(context: app.store.context).add(p)
+                        back = Back(said: NotForMe.note(p.name), undo: undo)
+                    },
+                    onSuggestAgain: { p in
+                        let undo = NotSuggestedStore(context: app.store.context).remove(p)
+                        back = Back(said: "\(NotForMe.suggestAgain): \(p.name)", undo: undo)
+                    },
                     onSearchFurther: { any in
                         if let spec = app.folders.doctorSpec(f.id) {
                             let next = DoctorDesk.Spec(kind: spec.kind, custom: spec.custom, town: spec.town, region: spec.region,
@@ -1170,6 +1208,10 @@ struct FolderPage: View {
         mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
+    }
+    private func myDoctor(_ e: FolderEntry, replace: Bool) {
+        guard let folder, let was = desk.word(folder, { $0.myDoctor(folder, entryId: e.id, replace: replace) }) else { return }
+        back = Back(said: HealthWords.addedToHealth) { desk.word(folder) { $0.undoWas(folder, was) } }
     }
     /// The title is a row like the others. One that stays at the top takes a third of the screen in large text.
     @ViewBuilder private func part(_ name: String, at spot: FolderSpot.Part? = nil, @ViewBuilder _ rows: () -> some View) -> some View {

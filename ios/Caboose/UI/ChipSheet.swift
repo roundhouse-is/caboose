@@ -160,6 +160,8 @@ struct ChipHeld: Identifiable {
     let id = UUID()
     let words: String, parts: Parts, part: Int
     let found: Chips.Found?
+    /// The answer's pages and the places not for the person, when the chip stands in an answer.
+    var places: AnswerPlaces? = nil
     /// Where the chip stands in all the words, for Select text.
     var at: NSRange {
         let p = parts.at.indices.contains(part) ? parts.at[part] : NSRange(location: 0, length: 0)
@@ -172,8 +174,10 @@ struct ChipHeld: Identifiable {
 struct ChipSheet: View {
     let held: ChipHeld, ask: String?, searches: Bool
     let done: (ChipSheet.Act) -> Void
-    enum Act { case copy, open(URL), search, ask, select }
+    enum Act { case copy, open(URL), search, ask, select, notForMe(String, () -> Void) }
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
+    @State private var source: (title: String, url: String)?
     @Environment(\.dynamicTypeSize) private var type
     @State private var high: CGFloat = 320
     @ScaledMetric(relativeTo: .title3) private var head = 22
@@ -199,12 +203,25 @@ struct ChipSheet: View {
                 }
                 .padding(.horizontal, 20).padding(.bottom, 14)
                 ForEach(rows, id: \.self) { r in Rule(); row(r) }
+                if let source {
+                    let place = NotForMeChip.place(held.words, source, kind: held.found?.kind)
+                    Rule()
+                    Button {
+                        let undo = NotSuggestedStore(context: app.store.context).add(place)
+                        done(.notForMe(NotForMe.note(place.name), undo)); dismiss()
+                    } label: {
+                        ChoiceLine(choice: Choice(label: NotForMe.notForMe, detail: NotForMe.sheetLine(place.name), icon: "hand.raised"))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chip-notForMe")
+                }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { high = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         .grounded()
         .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(high + 12)]).presentationBackground(Ink.ground).presentationDragIndicator(.hidden)
+        .task(id: held.id) { if let p = held.places { source = await NotForMeChip.find(app, held.words, p) } }
         .sheet(item: $event) { e in EventEditor(start: e.start, duration: e.duration) { event = nil; dismiss() }.ignoresSafeArea() }
     }
 

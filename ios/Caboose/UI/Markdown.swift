@@ -228,6 +228,7 @@ struct MarkdownView: View {
     @Environment(Router.self) private var router: Router?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.partUse) private var use
+    @Environment(\.answerPlaces) private var places
     @State private var own = ChipState()
     /// Shared with the screen when its parts can be held, so a tap and a hold anywhere on it show on the chip.
     private var chips: ChipState { use?.picker.chips ?? own }
@@ -275,7 +276,7 @@ struct MarkdownView: View {
     }
     @ViewBuilder private func row(_ b: Block, box n: Int) -> some View {
         switch b {
-        case .paragraph(let t): line(t)
+        case .paragraph(let t): if places?.greys(t) == true { NotForMeItem { line(t) } } else { line(t) }
         case .picture(let alt, let src):
             if let page { DocumentPicture(alt: alt, src: src, store: page.store, load: page.load) }
             else if PageReading.picture(src) != nil { AnswerPicture(alt: alt, src: src) }
@@ -300,7 +301,7 @@ struct MarkdownView: View {
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(mark).font(Face.text(size)).foregroundStyle(Ink.faint).frame(minWidth: indent * 0.7, alignment: .leading)
-                        line(t)
+                        if places?.greys(t) == true { NotForMeItem { line(t) } } else { line(t) }
                     }
                     .accessibilityElement(children: .combine)
                 }

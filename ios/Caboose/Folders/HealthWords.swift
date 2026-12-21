@@ -404,8 +404,72 @@ nonisolated enum HealthWords {
     static let bookMail = "email"
     static let peopleReport = "People report"
     static let directions = "Directions"
-    static let keepDoctor = "Keep"
-    static let keptDoctor = "Kept"
+    static let yourDoctors = "Your doctors"
+    static let yourPractice = "Your practice"
+    static let addDoctor = "Add a doctor"
+    static let editDoctor = "Your doctor"
+    static let pasteDetails = "Paste their details"
+    static let pasteDetailsLine = "From their page or a letter. Caboose fills the fields; you check them."
+    static let whatTheyAre = "What they are"
+    static let whatTheyAreHint = "Like: Dentist"
+    static let doctorName = "Name"
+    static let address = "Address"
+    static let addressHint = "Like: Bahnhofstrasse 30, Altbruck"
+    static let phoneNumber = "Phone number"
+    static let webPage = "Web page"
+    static let webPageHint = "Like: praxis-feld.example"
+    static let myDoctor = "My doctor"
+    static let addedToHealth = "Added to Your health"
+    static let keepBoth = "Keep both"
+    static let replace = "Replace"
+    static let nothingToPaste = "Nothing to paste. Copy their details first."
+    static let pasteFailed = "Their details could not be read. Type them in."
+    static let openNow = "Open"
+    static let takeOutDoctor = "Take out"
+    static func insteadOf(_ name: String) -> String { "Instead of \(name.trimmingCharacters(in: .whitespacesAndNewlines))?" }
+    static func soonestIn(_ days: Int) -> String { days <= 0 ? "Soonest today" : days == 1 ? "Soonest tomorrow" : "Soonest in \(days) days" }
+
+    /// What a kind key of Find a doctor is called on its own: "Family doctor", "Dentist". A role the person typed stays as typed.
+    static func kindLabel(_ key: String) -> String {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch k {
+        case "": return ""
+        case "gp": return "Family doctor"
+        case "preferred": return rolePreferred
+        case "pharmacy": return rolePharmacy
+        case "dermatologist": return kindDerm
+        case "eye_doctor": return kindEye
+        case "dentist": return kindDentist
+        case "gynaecologist": return kindGyn
+        case "psychotherapist": return kindPsy
+        case "cardiologist": return kindCardio
+        case "orthopaedist": return kindOrtho
+        case "ent_doctor": return kindEnt
+        case "paediatrician": return kindPaed
+        default:
+            let t = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.prefix(1).uppercased() + t.dropFirst()
+        }
+    }
+
+    /// The key of a kind the person typed or the server named, by the labels of Find a doctor; else the words themselves.
+    static func kindKey(_ words: String) -> String {
+        let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        if w.isEmpty { return "" }
+        let known = ["gp", "dermatologist", "eye_doctor", "dentist", "gynaecologist", "psychotherapist", "cardiologist", "orthopaedist", "ent_doctor", "paediatrician", "preferred"]
+        if let k = known.first(where: { kindLabel($0).caseInsensitiveCompare(w) == .orderedSame || $0.caseInsensitiveCompare(w) == .orderedSame }) { return k }
+        if w.caseInsensitiveCompare(kindGP) == .orderedSame || w.caseInsensitiveCompare(roleGP) == .orderedSame { return "gp" }
+        let r = referralKindKey(w)
+        return r != "other" ? r : w
+    }
+
+    /// The heading of the found list: the kind that was searched and how many.
+    static func foundTitle(_ kind: String, _ count: Int) -> String {
+        let k = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let label = k.isEmpty || k == "other" ? "Doctor" : kindLabel(k)
+        let plural = label.hasSuffix("s") ? label : "\(label)s"
+        return "\(plural) found \u{00B7} \(count)"
+    }
     static let sortNearest = "Nearest first"
     static let sortSoonest = "Soonest first"
     static let kindGP = "GP"
@@ -637,11 +701,15 @@ nonisolated enum HealthWords {
             whatKind, whereQ, nearHere, nearHome, townHint, insuranceQ, insPublic, insPrivate, insSelf, insNHS, languagesQ, languagesHint, howMany, quick, normal, deep,
             searchFurther, anyInsurance, findingDoctors, stopSearch, inRegister, distance, newPatients, openHours, howToBook, reviews, redFlags,
             distanceUnknown, newPatientsUnknown, takesNew, noNew, notStated, hoursNotFound, noReviews, bookOnline, bookForm, bookMail,
-            peopleReport, directions, keepDoctor, keptDoctor, sortNearest, sortSoonest, kindGP, kindDerm, kindEye, kindDentist, kindGyn, kindPsy,
+            peopleReport, directions, sortNearest, sortSoonest, kindGP, kindDerm, kindEye, kindDentist, kindGyn, kindPsy,
             kindCardio, kindOrtho, kindEnt, kindPaed, kindOther, noDoctors("dermatologists", "public"), couldNotRead("example-reviews.de"), readOn("14 Dec 2026"),
             book, bookTitle("Dr Lena Beispiel"), addReason, removeReason, openBooking, book116117, title116117, book116117Info, copyCode, iBooked,
             whenAppointment, dayLabel, timeLabel, addTime, noTime, saveAppointment, appointmentAdded, appointmentWith("Dr Lena Beispiel"), whichHealth,
             doctorsTool, doctorToolRefusal, doctorToolAnswer(3, "dermatologist", "Köln"), doctorPlanTitle("dermatologist", "Köln"),
+            yourDoctors, yourPractice, addDoctor, editDoctor, pasteDetails, pasteDetailsLine, whatTheyAre, whatTheyAreHint, doctorName, address, addressHint, phoneNumber, webPage, webPageHint,
+            myDoctor, addedToHealth, keepBoth, replace, nothingToPaste, pasteFailed, openNow, takeOutDoctor,
+            foundTitle("gp", 4), foundTitle("dentist", 1), foundTitle("other", 2), insteadOf("Hausarztpraxis Lind"), soonestIn(0), soonestIn(1), soonestIn(3), kindLabel("gp"), kindLabel("dentist"),
+            NotForMe.notForMe, NotForMe.leftOut, NotForMe.suggestAgain, NotForMe.partTitle(3), NotForMe.partLine, NotForMe.note("Dr Otto Brenner"), NotForMe.hiddenLine(1),
             noResultsNext, searchStopped, yourName, yourNameHint, addName, editName, nameNote, nameWarning, HealthHours.display("nach Absprache"),
         ]
     }

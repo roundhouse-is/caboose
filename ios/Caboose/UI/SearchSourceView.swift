@@ -14,12 +14,13 @@ struct SearchSourceLine: View {
     private var readNote: String { steps.compactMap(\.readNote).first { !$0.isEmpty } ?? "" }
     private var found: [SearchSource] { searches.flatMap { $0.sources ?? [] } }
     private var problem: SearchProblem? { searches.compactMap { $0.searchProblem }.first }
+    private var leftOut: [String] { searches.flatMap { $0.leftOut ?? [] }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } } }
 
     var body: some View {
         let found = found, reads = ReadPageCard.sources(steps)
         let turnedAway = problem != nil && found.isEmpty
         let note = turnedAway ? "" : (searches.compactMap { $0.searchNote }.first { !$0.isEmpty } ?? "")
-        let hasLine = !found.isEmpty || !note.isEmpty || !reads.isEmpty
+        let hasLine = !found.isEmpty || !note.isEmpty || !reads.isEmpty || !leftOut.isEmpty
         if turnedAway || hasLine || (searches.isEmpty && !readNote.isEmpty) {
             VStack(alignment: .leading, spacing: 8) {
                 if let p = problem, turnedAway {
@@ -47,8 +48,9 @@ struct SearchSourceLine: View {
 
     private func sourceLine(found: [SearchSource], note: String, reads: [ReadPageCard]) -> some View {
         let hosts = reads.map(\.host)
-        let line = SearchLine.text(found, note: note, reads: hosts, readNote: readNote)
-        let spoken = SearchLine.spoken(found, note: note, reads: hosts, readNote: readNote)
+        let out = leftOut
+        let line = SearchLine.text(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count)
+        let spoken = SearchLine.spoken(found, note: note, reads: hosts, readNote: readNote, leftOut: out.count)
         let readAddresses = Set(reads.map { same($0.url) })
         let alsoFound = found.filter { !readAddresses.contains(same($0.url)) }
         return VStack(alignment: .leading, spacing: 0) {
@@ -76,6 +78,12 @@ struct SearchSourceLine: View {
                     ForEach(Array(alsoFound.enumerated()), id: \.offset) { _, s in
                         SourceRow(url: s.url, title: s.title.isEmpty ? host(s.url) : s.title, line: "\(host(s.url)) · \(day(s.date))", privateTask: temporary || privateBrowser)
                         Rule()
+                    }
+                    if !out.isEmpty {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(NotForMe.leftOut).voice(.smallStrong, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                            Text(out.joined(separator: ", ")).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                        }.padding(.top, 8)
                     }
                     if found.contains(where: { $0.service == SearchKind.brave.label }) { Text("Powered by Brave").voice(.small, Ink.faint) }
                 }.padding(.bottom, 6)

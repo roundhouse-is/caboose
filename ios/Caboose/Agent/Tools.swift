@@ -25,6 +25,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var sources: [SearchSource]?
     /// The source line when it is not just the service and count, such as a fallback or only Wikipedia.
     var searchNote: String?
+    /// The places a search left out because the person said they were not for them.
+    var leftOut: [String]?
     /// Who read a page when it was not the phone: "Read through Parallel", or Kagi with its price.
     var readNote: String?
     /// Words for the fault card when no service answered.
@@ -51,6 +53,8 @@ struct ToolContext {
     var onRead: @MainActor (String) -> Void = { _ in }
     /// Agent attaches the trace to the step that ran the search.
     var onSearch: @MainActor (SearchTrace?, SearchProblem?) -> Void = { _, _ in }
+    /// The places the person said were not for them, which searches leave out.
+    var notForMe: @MainActor () -> [NotForMe.Place] = { [] }
     /// Characters of one read of a page.
     var room = 3_000
     /// Looks in the saved chats for words, from a first to a last day.
@@ -218,8 +222,9 @@ enum Tools {
             let r = await SearchPlace.resolve(a.text("query"), place: a.text("place"), country: a.text("country"), phone: .phone(), lookup: c.position.places)
             let out = try await SearchWhere.$asked.withValue(r.where.country) { try await c.search(r.query) }
             let (trace, problem) = c.searchNotice()
-            c.onSearch(trace, problem)
-            return out
+            let kept = NotForMeSearch.apply(out, trace, c.notForMe())
+            c.onSearch(kept.trace, problem)
+            return kept.text
         },
         Tool(name: WebPages.name, label: "Read a web page", icon: "doc.text", description: "Open and read a web page as text. A long page comes in parts: use search to find a place in it.", usual: .auto,
              parameters: [("url", "Full https address", true), ("search", "Words to find on a long page, in its language", false), ("parts", "Parts to read, like 5 or 3-9", false)],
@@ -365,11 +370,12 @@ enum Tools {
         ShopTool.tool,
         ContactsRead.tool,
         WeatherTool.tool,
+        NotForMeTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }
     /// What a temporary chat does not get.
-    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", PastChats.name, SkillTool.name, Research.name])
+    static let saved: Set<String> = MailTools.names.union([NearTool.name, "memory_save", "memory_search", NotForMeTool.name, PastChats.name, SkillTool.name, Research.name])
 
     /// What a chat carries. It follows the server and the user's switches and never the message, so it is the same on every turn. `mail` is
     /// what the mailboxes allow.

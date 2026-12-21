@@ -33,6 +33,11 @@ nonisolated enum Sensor {
         if let any = said.chance(needs), any < needsAt { return [] }
         return tools.filter { (said.chance(name($0)) ?? 0) >= addAt }
     }
+    static let places = "places"
+    /// Asked only when the person has said some places are not for them, so their list rides in the tail when it can matter.
+    static let placesQuestion = Question(name: places, words: "Could the answer to this message suggest places, businesses or people to go to, such as doctors, shops, restaurants or services?")
+    /// Whether the decision model says the answer could suggest places to go to.
+    static func wantsPlaces(_ said: Scored) -> Bool { (said.chance(places) ?? 0) >= addAt }
     /// Whether the decision model says answering needs a mail connection that is missing.
     static func wantsMailOffer(_ said: Scored) -> Bool {
         if let any = said.chance(needs), any < needsAt { return false }

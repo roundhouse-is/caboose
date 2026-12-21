@@ -87,9 +87,11 @@ nonisolated struct PracticeInfo: Codable, Equatable, Sendable {
     var form = ""
     var hours = ""
     var insurance = ""
+    /// The street address, as the person typed it or a found result gave it.
+    var address = ""
 
     enum CodingKeys: String, CodingKey {
-        case phone, page, site, title, ways, mail, checked, fault, minute, etag, modified, app, form, hours, insurance
+        case phone, page, site, title, ways, mail, checked, fault, minute, etag, modified, app, form, hours, insurance, address
         case phoneFromPage = "phone_from_page"
         case wayQuote = "way_quote"
         case faultSince = "fault_since"
@@ -120,6 +122,7 @@ nonisolated struct PracticeInfo: Codable, Equatable, Sendable {
         form = (try? c.decodeIfPresent(String.self, forKey: .form)) ?? ""
         hours = (try? c.decodeIfPresent(String.self, forKey: .hours)) ?? ""
         insurance = (try? c.decodeIfPresent(String.self, forKey: .insurance)) ?? ""
+        address = (try? c.decodeIfPresent(String.self, forKey: .address)) ?? ""
     }
 }
 

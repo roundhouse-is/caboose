@@ -1685,6 +1685,104 @@ struct FolderWork {
         return [old]
     }
 
+    /// The own doctor My doctor would take the place of: Your practice for a family doctor, else the doctor with that role.
+    func ownOfKind(_ f: Folder, _ kind: String) -> FolderEntry? {
+        if kind == "gp", let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) { return p }
+        return f.entries.first { HealthPeople.isOwnDoctor($0) && HealthPeople.parse($0).role == kind }
+    }
+
+    /// What an undo of an own-doctor change needs: the entries as they were, and the ids it added.
+    struct Was { var entries: [FolderEntry] = [], added: [Int] = [] }
+
+    /// Puts back what `w` took: the entries as they were, without what was added.
+    func undoWas(_ f: Folder, _ w: Was) {
+        let drop = Set(w.added)
+        f.entries = f.entries.filter { !drop.contains($0.id) }.map { e in w.entries.first { $0.id == e.id } ?? e }
+        settle(f)
+    }
+
+    /// My doctor on a found doctor: it leaves the found list and becomes Your practice (a family doctor, when none is set or `replace`),
+    /// or one of Your doctors of the searched kind. `replace` takes the place of `ownOfKind`; false keeps both.
+    @discardableResult func myDoctor(_ f: Folder, entryId: Int, replace: Bool) -> Was? {
+        var all = f.entries
+        guard let ci = all.firstIndex(where: { $0.id == entryId && $0.kind == .candidate && !$0.gone }) else { return nil }
+        let cand = all[ci]
+        let info = DoctorFind.decodeCandidate(cand.plan ?? "")
+        let k = info.searched.isBlank ? HealthWords.kindKey(info.kind) : info.searched
+        let kind = k.isBlank ? "doctor" : k
+        let trimmed = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let name = [info.name, info.practice, cand.value].map(trimmed).first { !$0.isEmpty } ?? ""
+        let phone = DoctorFind.phone(info), site = DoctorFind.site(info), address = trimmed(info.address)
+        let t = now()
+        var was = Was(entries: [cand])
+        all[ci].fix = .gone; all[ci].fixed = t; all[ci].confirmed = false
+        let pi = all.firstIndex { $0.kind == .person && $0.label == "practice" && !$0.gone }
+        if kind == "gp", pi == nil || all[pi!].value.isBlank || replace {
+            let pname = trimmed(info.practice).isEmpty ? name : trimmed(info.practice)
+            let under = !info.practice.isBlank && !info.name.isBlank ? trimmed(info.name) : ""
+            if let pi {
+                let old = HealthOrders.parsePractice(all[pi])
+                was.entries.append(all[pi])
+                var p = PracticeInfo(phone: phone); p.address = address; p.site = site; p.insurance = old.insurance
+                all[pi].was = all[pi].value; all[pi].value = pname; all[pi].words = under; all[pi].fix = .mine; all[pi].fixed = t
+                all[pi].plan = HealthOrders.encodePractice(p)
+            } else {
+                var p = PracticeInfo(phone: phone); p.address = address; p.site = site
+                let row = FolderEntry(id: f.numbered(), kind: .person, label: "practice", words: under, value: pname, quote: "", mail: 0, at: t, fix: .mine, fixed: t, plan: HealthOrders.encodePractice(p))
+                all.append(row); was.added.append(row.id)
+            }
+            f.entries = all; settle(f)
+            return was
+        }
+        if replace, let oi = all.firstIndex(where: { HealthPeople.isOwnDoctor($0) && HealthPeople.parse($0).role == kind }) {
+            was.entries.append(all[oi])
+            var i = HealthPeople.parse(all[oi]); i.role = ""
+            all[oi].plan = HealthPeople.encode(i); all[oi].fix = .mine; all[oi].fixed = t
+        }
+        let words = !info.practice.isBlank && trimmed(info.practice).caseInsensitiveCompare(name) != .orderedSame ? trimmed(info.practice) : ""
+        if let si = all.firstIndex(where: { HealthPeople.isPersonRow($0) && $0.label != "referral" && trimmed($0.value).caseInsensitiveCompare(name) == .orderedSame }) {
+            was.entries.append(all[si])
+            var i = HealthPeople.parse(all[si]); i.role = kind; i.phone = phone; i.address = address; i.site = site
+            if all[si].words.isBlank { all[si].words = words }
+            all[si].plan = HealthPeople.encode(i); all[si].fix = .mine; all[si].fixed = t
+        } else {
+            let row = FolderEntry(id: f.numbered(), kind: .person, label: "doctor", words: words, value: name, quote: "Added by you", mail: 0, at: t, confirmed: true, fix: .mine, fixed: t,
+                                  plan: HealthPeople.encode(PersonInfo(role: kind, phone: phone, address: address, site: site)))
+            all.append(row); was.added.append(row.id)
+        }
+        f.entries = all; settle(f)
+        return was
+    }
+
+    /// Adds one of Your doctors by hand or by words in a chat, or saves the one `entryId` names. `said` is the chat message it was said in.
+    @discardableResult func saveDoctor(_ f: Folder, entryId: Int?, kind: String, name: String, words: String, address: String, phone: String, site: String, said: UUID? = nil) -> Was {
+        let t = now()
+        let k = HealthWords.kindKey(kind)
+        let role = k.isEmpty ? "doctor" : k
+        let trimmed = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let entryId, let i = f.entries.firstIndex(where: { $0.id == entryId && !$0.gone }) {
+            let old = f.entries[i]
+            var info = HealthPeople.parse(old); info.role = role; info.phone = trimmed(phone); info.address = trimmed(address); info.site = trimmed(site)
+            var e = old
+            if e.was == nil || e.was!.isEmpty { e.was = old.value }
+            e.value = trimmed(name); e.words = trimmed(words); e.plan = HealthPeople.encode(info); e.fix = .mine; e.fixed = t
+            f.entries[i] = e; settle(f)
+            return Was(entries: [old])
+        }
+        var row = FolderEntry(id: f.numbered(), kind: .person, label: "doctor", words: trimmed(words), value: trimmed(name), quote: said == nil ? "Added by you" : "Said in a chat", mail: 0, at: t, confirmed: true, fix: .mine, fixed: t,
+                              plan: HealthPeople.encode(PersonInfo(role: role, phone: trimmed(phone), address: trimmed(address), site: trimmed(site))))
+        row.message = said
+        f.entries.append(row); settle(f)
+        return Was(added: [row.id])
+    }
+
+    /// The fields of one doctor read from pasted text. Each value is one the text has, word for word; the kind is the server's reading.
+    func pasteDoctor(_ text: String) async throws -> HealthPeople.Pasted {
+        let t = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(6_000))
+        if t.isEmpty { return HealthPeople.Pasted() }
+        return HealthPeople.pasted(t, try await model().ask(HealthPeople.pasteSystem, t))
+    }
+
     /// Keeps a doctor found in a chat in People, once.
     @discardableResult func keepDoctor(_ f: Folder, _ info: DoctorFind.CandidateInfo) -> FolderEntry? {
         let all = f.entries

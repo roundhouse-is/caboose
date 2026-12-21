@@ -195,7 +195,7 @@ enum Debug {
             FolderEntry(id: f.numbered(), kind: kind, label: label, words: words, value: value, quote: quote, mail: mailId, at: .now, confirmed: true,
                         fix: added || mailId == 0 ? .mine : nil, fixed: added || mailId == 0 ? .now : nil, plan: plan)
         }
-        let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing"]
+        let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing", "doctors", "add-doctor"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
         switch mode {
@@ -270,6 +270,39 @@ enum Debug {
                 app.folders.doctorStates[f.id] = DoctorDesk.Status(running: false, noResults: HealthWords.noDoctors("dermatologists", "public"), spec: DoctorDesk.Spec(kind: "dermatologist", town: "Köln", region: "DE", insurance: "public", depth: 6))
             }
             _ = preferred
+            router.path = [.folder(f.id)]
+        case "doctors", "add-doctor":
+            let f = makeHealthFolder()
+            for old in (try? ctx.fetch(FetchDescriptor<NotSuggested>())) ?? [] { ctx.delete(old) }
+            var lind = PracticeInfo(phone: "0555 2201 11"); lind.address = "Rosengasse 2, Altbruck"; lind.site = "praxis-lind.example"
+            var entries = [entry(f, .person, label: "practice", words: "Dr Mara Lind, family doctor", value: "Hausarztpraxis Lind", plan: HealthOrders.encodePractice(lind))]
+            entries.append(entry(f, .person, label: "doctor", words: "Zahnarztpraxis Feld", value: "Dr Jonas Feld", quote: "Added by you",
+                                 plan: HealthPeople.encode(PersonInfo(role: "dentist", phone: "0555 2290 75", address: "Bahnhofstrasse 30, Altbruck")), added: true))
+            func pg(_ host: String, _ facts: [String: String], _ lists: [String: [String]] = [:], _ reviews: DoctorFind.ReviewInfo? = nil) -> DoctorFind.DoctorPageInfo {
+                DoctorFind.DoctorPageInfo(url: "https://\(host)/", host: host, kind: "official", read: today.iso, ok: true, facts: facts, lists: lists, quotes: [:], reviews: reviews)
+            }
+            func doctor(_ name: String, _ address: String, north km: Double?, _ host: String, _ facts: [String: String], _ lists: [String: [String]] = [:], _ reviews: DoctorFind.ReviewInfo? = nil) -> DoctorFind.CandidateInfo {
+                var d = DoctorFind.CandidateInfo(); d.name = name; d.address = address; d.searched = "gp"; d.insurance = "public"; d.read = today.iso
+                d.originLat = 50.0; d.originLon = 8.0
+                if let km { d.lat = 50.0 + km / 111.2; d.lon = 8.0 }
+                var all = facts; all["name"] = name; all["address"] = address
+                d.pages = [pg(host, all, lists, reviews)]
+                return d
+            }
+            let found = [
+                doctor("Dr Ines Varga", "Lindenweg 4, Altbruck", north: 0.6, "praxis-varga.example", ["new_patients": "yes", "open_now": "open until 18:00", "hours": "Mo bis Fr 8 bis 18", "phone": "0555 2203 18"],
+                       ["insurance": ["public", "private"], "booking": ["online https://praxis-varga.example/termine", "phone"]], DoctorFind.ReviewInfo(site: "example-reviews.de", stars: "4.5", of: "5", count: 41, recent: 19)),
+                doctor("Marktplatz Practice", "Marktplatz 9, Altbruck", north: 1.1, "marktplatz-practice.example", ["open_now": "open Saturday 09:00 to 12:00", "phone": "0555 2207 40"]),
+                doctor("Dr Otto Brenner", "Kirchgasse 17, Oberwiesen", north: 6.8, "praxis-brenner.example", ["new_patients": "no", "phone": "0555 3140 02"]),
+                doctor("Praxis am Bach", "Bachweg 5, Altbruck", north: nil, "praxis-bach.example", ["phone": "0555 2210 07"]),
+            ]
+            for info in found {
+                entries.append(FolderEntry(id: f.numbered(), kind: .candidate, words: info.address, value: info.name, quote: "", mail: 0, at: .now, confirmed: true, plan: DoctorFind.encodeCandidate(info)))
+            }
+            f.entries = entries
+            f.settle(zone)
+            try? ctx.save()
+            if mode == "add-doctor" { healthOpenSheet = "add-doctor" }
             router.path = [.folder(f.id)]
         case "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing":
             let f = makeHealthFolder()

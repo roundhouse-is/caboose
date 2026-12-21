@@ -13,6 +13,7 @@ extension FolderAsk {
         let numbers = s.numbers.filter(\.sure).prefix(6).map { e in MailText.header([e.label.isEmpty ? e.words : e.label, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: " ")) }.joined(separator: "; ")
         let unsure = (s.timeline + s.numbers + s.asks).count { !$0.sure }
         let lines = top(w) + termCardLines(w) + [
+            w.folder.isHealth ? HealthPeople.cardLine(w.folder.entries) : nil,
             numbers.isEmpty ? nil : "Numbers and people: \(numbers)",
             change.map { "Last change: \(MailText.header($0.new.words)): \(MailText.header(FolderState.shown($0.new))), before \(MailText.header(FolderState.shown($0.old))) [\(source(w, $0.new))]" },
             last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },

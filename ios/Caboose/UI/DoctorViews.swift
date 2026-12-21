@@ -10,13 +10,15 @@ struct HealthPeoplePart: View {
     let onAddPerson: () -> Void
     let onRole: (FolderEntry) -> Void
     let onFind: (String) -> Void
-    let onKeep: (FolderEntry) -> Void
+    let notForMe: [NotForMe.Place]
+    let onMyDoctor: (FolderEntry) -> Void
     let onBook: (FolderEntry) -> Void
+    let onNotForMe: (DoctorFind.CandidateInfo) -> Void
+    let onSuggestAgain: (NotForMe.Place) -> Void
     let onSearchFurther: (Bool) -> Void
     let onStopSearch: () -> Void
 
     @Environment(AppModel.self) private var app
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var type
     @State private var sort = "near"
 
@@ -29,37 +31,15 @@ struct HealthPeoplePart: View {
         if info.role == "pharmacy" { return 4 }
         return 3
     }
-    private var people: [FolderEntry] { state.people.filter { HealthPeople.isPersonRow($0) && $0.sure }.sorted { a, b in personRank(a) == personRank(b) ? a.id < b.id : personRank(a) < personRank(b) } }
+    private var people: [FolderEntry] { state.people.filter { HealthPeople.isPersonRow($0) && $0.sure && !HealthPeople.isOwnDoctor($0) }.sorted { a, b in personRank(a) == personRank(b) ? a.id < b.id : personRank(a) < personRank(b) } }
     private var candidates: [FolderEntry] { state.candidates.filter { !$0.gone } }
+    private var shown: DoctorFind.Shown<FoundDoctor> {
+        DoctorFind.arrange(candidates.map { FoundDoctor(key: $0.id, info: DoctorFind.decodeCandidate($0.plan ?? "")) }, info: \.info, notForMe: notForMe,
+                           own: HealthPeople.ownPlaces(folder.entries), origin: nil, soonest: sort == "soon")
+    }
 
     private func dayText(_ d: Date) -> String {
         HealthDates.day(Day(d, .current))
-    }
-
-    private func openMaps(_ info: DoctorFind.CandidateInfo) {
-        let q = (info.lat != nil && info.lon != nil) ? "\(info.lat!),\(info.lon!)" : info.address
-        guard !q.isEmpty else { return }
-        let encoded = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
-        if let u = URL(string: "http://maps.apple.com/?daddr=\(encoded)") { openURL(u) }
-    }
-
-    @ViewBuilder private func fact(_ label: String, _ value: String, flag: DoctorFind.Flag? = nil, action: (() -> Void)? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Stencil(label, Ink.soft)
-            if let flag {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.redText).accessibilityHidden(true)
-                    Text(value).voice(.strong, Ink.redText).fixedSize(horizontal: false, vertical: true)
-                }
-                if !flag.detail.isEmpty { Text(flag.detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-            } else {
-                Text(value).voice(.body).fixedSize(horizontal: false, vertical: true)
-            }
-            if let action {
-                Button(HealthWords.directions, action: action).buttonStyle(WordButton(color: Ink.redText))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func activeLine(_ raw: String) -> some View {
@@ -79,7 +59,9 @@ struct HealthPeoplePart: View {
             .accessibilityAddTraits(.isHeader)
             .plainRow().listRowSeparator(.hidden).id(HealthWords.people)
 
-        if people.isEmpty && candidates.isEmpty {
+        let arranged = shown
+        let found = !arranged.rows.isEmpty || !arranged.hidden.isEmpty
+        if people.isEmpty && !found {
             VStack(alignment: .leading, spacing: 10) {
                 if status?.running == true {
                     activeLine(status?.line ?? "")
@@ -115,9 +97,9 @@ struct HealthPeoplePart: View {
                 Text(status!.fault).voice(.body, Ink.amberText).fixedSize(horizontal: false, vertical: true)
                     .padding(.vertical, 6).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("doctor-search")
             }
-            candidateCards
+            if found { foundList(arranged) }
             let noResults = status?.noResults ?? ""
-            if status?.running != true, !noResults.isEmpty, candidates.isEmpty {
+            if status?.running != true, !noResults.isEmpty, arranged.rows.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(noResults).voice(.body).fixedSize(horizontal: false, vertical: true)
                     ButtonPairView {
@@ -177,101 +159,30 @@ struct HealthPeoplePart: View {
         .padding(.vertical, 6).padding(.trailing, 8)
     }
 
-    @ViewBuilder private func bookButton(_ e: FolderEntry, _ info: DoctorFind.CandidateInfo, blocked: Bool) -> some View {
-        if blocked {
-            Button(HealthWords.book) { onBook(e) }.buttonStyle(OutlineButton())
-                .accessibilityLabel("\(HealthWords.book) \(info.name)")
-        } else {
-            Button(HealthWords.book) { onBook(e) }.buttonStyle(MainButton())
-                .accessibilityLabel("\(HealthWords.book) \(info.name)")
+    @ViewBuilder private func foundList(_ shown: DoctorFind.Shown<FoundDoctor>) -> some View {
+        if !people.isEmpty {
+            Rule().padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
-    }
-
-    @ViewBuilder private var candidateCards: some View {
-        let parsed = candidates.map { ($0, DoctorFind.decodeCandidate($0.plan ?? "")) }
-        if !candidates.isEmpty {
-            if !people.isEmpty {
-                Rule().padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
+        let kind = status?.spec?.kind ?? shown.rows.first?.info.searched ?? ""
+        Stencil(HealthWords.foundTitle(kind, shown.rows.count), Ink.soft)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 10)
+            .accessibilityAddTraits(.isHeader)
+            .plainRow().listRowSeparator(.hidden).id("doctors")
+        if shown.rows.count > 1 {
+            Wrap(gap: 8) {
+                Chip(text: HealthWords.sortNearest, on: sort == "near", action: { sort = "near" })
+                Chip(text: HealthWords.sortSoonest, on: sort == "soon", action: { sort = "soon" })
             }
-            Stencil(HealthWords.doctorsFound(candidates.count), Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 10)
-                .accessibilityAddTraits(.isHeader)
-                .plainRow().listRowSeparator(.hidden).id("doctors")
-            if candidates.count > 1 {
-                Wrap(gap: 8) {
-                    Chip(text: HealthWords.sortNearest, on: sort == "near", action: { sort = "near" })
-                    Chip(text: HealthWords.sortSoonest, on: sort == "soon", action: { sort = "soon" })
-                }
-                .padding(.vertical, 4).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
-            }
-            let ordered: [(FolderEntry, DoctorFind.CandidateInfo)] = {
-                if sort == "soon" {
-                    let sorted = DoctorFind.sortSoonest(parsed.map(\.1))
-                    return parsed.sorted { a, b in (sorted.firstIndex { $0.name == a.1.name && $0.address == a.1.address } ?? 0) < (sorted.firstIndex { $0.name == b.1.name && $0.address == b.1.address } ?? 0) }
-                }
-                let sorted = DoctorFind.sortNearest(parsed.map(\.1), nil)
-                return parsed.sorted { a, b in (sorted.firstIndex { $0.name == a.1.name && $0.address == a.1.address } ?? 0) < (sorted.firstIndex { $0.name == b.1.name && $0.address == b.1.address } ?? 0) }
-            }()
-            ForEach(ordered.indices, id: \.self) { i in
-                let (e, info) = ordered[i]
-                let rows = DoctorFind.card(info)
-                VStack(alignment: .leading, spacing: 8) {
-                    if i > 0 { Rule().padding(.bottom, 6) }
-                    Text(rows.who).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    if !rows.register.isEmpty { Text(rows.register).voice(.small, Ink.soft) }
-                    fact(HealthWords.distance, rows.distance, action: rows.distance == HealthWords.distanceUnknown ? nil : { openMaps(info) })
-                    fact(HealthWords.newPatients, rows.newPatients, flag: rows.rowFlags["new_patients"])
-                    fact(HealthWords.insuranceQ, rows.insurance, flag: rows.rowFlags["insurance"])
-                    fact(HealthWords.languagesQ, rows.languages, flag: rows.rowFlags["languages"])
-                    fact(HealthWords.howToBook, rows.booking, flag: rows.rowFlags["booking"])
-                    fact(HealthWords.openHours, rows.hours, flag: rows.rowFlags["hours"])
-                    VStack(alignment: .leading, spacing: 3) {
-                        Stencil(HealthWords.reviews, Ink.soft)
-                        if rows.reviews.first != HealthWords.noReviews { Text(HealthWords.peopleReport).voice(.small, Ink.soft) }
-                        ForEach(rows.reviews, id: \.self) { Text($0).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                        ForEach(rows.themes, id: \.self) { Text($0).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    if !rows.flags.isEmpty || rows.flagsLine != nil {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Stencil(HealthWords.redFlags, Ink.soft)
-                            if rows.flags.isEmpty, let line = rows.flagsLine { Text(line).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                            else { ForEach(rows.flags, id: \.title) { f in
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.redText).accessibilityHidden(true)
-                                    Text(f.title).voice(.smallStrong, Ink.redText).fixedSize(horizontal: false, vertical: true)
-                                }
-                                if !f.detail.isEmpty { Text(f.detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                            } }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if !rows.notKnown.isEmpty { Text(rows.notKnown).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                    if !info.read.isEmpty, let d = Day(info.read) {
-                        Text(HealthWords.readOn(HealthDates.day(d))).voice(.small, Ink.soft)
-                    }
-                    if open {
-                        let blocked = DoctorFind.isExcluded(info)
-                        if e.mine {
-                            Text(HealthWords.keptDoctor).voice(.smallStrong)
-                            bookButton(e, info, blocked: blocked)
-                        } else if type.isAccessibilitySize {
-                            VStack(spacing: 8) {
-                                bookButton(e, info, blocked: blocked)
-                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton())
-                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
-                            }
-                        } else {
-                            Pair {
-                                Button(HealthWords.keepDoctor) { onKeep(e) }.buttonStyle(OutlineButton())
-                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
-                                bookButton(e, info, blocked: blocked)
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden).id("doctor:\(info.name)")
-            }
+            .padding(.vertical, 4).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         }
+        let byKey = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, $0) })
+        FoundDoctorList(shown: shown, origin: nil, open: open,
+                        onMyDoctor: { d in byKey[d.key].map(onMyDoctor) },
+                        onBook: { d in byKey[d.key].map(onBook) },
+                        onNotForMe: { d in onNotForMe(d.info) },
+                        onSuggestAgain: onSuggestAgain)
+            .padding(.vertical, 4).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
     }
 }
 

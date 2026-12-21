@@ -6,7 +6,7 @@ import Foundation
 enum FolderTool {
     private static let readAction = "read", noteAction = "note", addAction = "add"
     private static let changeAction = "change", removeAction = "remove", startAction = "start", undoAction = "undo"
-    private static let moveAction = "move", tidyAction = "tidy"
+    private static let moveAction = "move", tidyAction = "tidy", doctorAction = "doctor"
     private static let maxAddMails = 5
     private static let recent = 10
 
@@ -16,7 +16,7 @@ enum FolderTool {
     static let schema = JSON.obj(
         ("type", .string("object")),
         ("properties", .obj(
-            ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat", of: [readAction, noteAction, addAction, changeAction, removeAction, moveAction, tidyAction, startAction, undoAction])),
+            ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", of: [readAction, noteAction, addAction, changeAction, removeAction, moveAction, tidyAction, startAction, undoAction, doctorAction])),
             ("name", field("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
             ("words", field("For note or change: the sentence of the user, copied sign by sign")),
@@ -24,6 +24,7 @@ enum FolderTool {
             ("paper", field("For add: name of a file or photo in this chat, or a Library document")),
             ("entry", field("For change, remove or move: the entry id like e41 from read, or words naming it")),
             ("to", field("For move: where it goes: a folder name, new for a new folder, or none to take it out of every folder")),
+            ("doctor", field("For doctor: what they are; name; address; phone; web page, with semicolons, only what the user said")),
             ("all", .obj(("type", .string("boolean")), ("description", .string("For tidy: true for all open folders, instead of the one in name")))))),
         ("required", .array([.string("action")])))
 
@@ -69,6 +70,7 @@ enum FolderTool {
         case tidyAction: return try await tidy(s("name"), a.yes("all") || s("all").lowercased() == "yes", c, desk)
         case undoAction: return undo(c, desk)
         case readAction: return try await read(s("name"), s("search"), c, desk)
+        case doctorAction: return doctor(s("name"), s("doctor"), c, desk)
         default:
             if !s("mail").isEmpty || !s("paper").isEmpty { return try await add(s("name"), s("mail"), s("paper"), c, desk) }
             if !s("entry").isEmpty, !s("words").isEmpty { return try await change(s("name"), s("entry"), s("words"), c, desk) }
@@ -141,6 +143,28 @@ enum FolderTool {
     }
 
     /// Shows what was told on a card with Undo, and gives the model its words. Nil when nothing was.
+    /// Saves one of Your doctors from the user's words. A field the user's messages do not hold is left empty, so nothing is made up.
+    private static func doctor(_ name: String, _ arg: String, _ c: Chat, _ desk: FolderDesk) -> String {
+        let parts = arg.split(separator: ";", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count > 1, !parts[1].isEmpty else { return "Give the doctor as: what they are; name; address; phone; web page." }
+        let heard = " " + NotForMe.flat(c.lines.filter(\.mine).suffix(recent).map(\.text).joined(separator: "\n")) + " "
+        func held(_ i: Int) -> String {
+            guard parts.indices.contains(i) else { return "" }
+            let f = NotForMe.flat(parts[i])
+            return !f.isEmpty && heard.contains(" \(f) ") ? parts[i] : ""
+        }
+        let all = desk.work.all, health = all.filter { $0.folder.isHealth }
+        let (hit, ask) = choose(name, health.isEmpty ? all : health, c)
+        guard let f = hit?.folder else { return ask }
+        if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
+        if f.state == .closed { return closedReply(f, c, verb: "saved") }
+        guard f.isHealth else { return "Doctors are kept in a health folder, and \(MailText.header(f.shown)) is none." }
+        let name = held(1).isEmpty ? parts[1] : held(1)
+        let was = desk.word(f) { $0.saveDoctor(f, entryId: nil, kind: parts[0], name: name, words: "", address: held(2), phone: held(3), site: held(4), said: c.lines.last(where: \.mine)?.id) }
+        c.show(FolderSlip(f.id, was.added, call: c.call))
+        return "\(HealthWords.addedToHealth): \(parts.filter { !$0.isEmpty }.joined(separator: ", ")). A card with Undo is on the screen. Say in one short sentence what was added."
+    }
+
     private static func noted(_ id: UUID, _ told: FolderRead.Told, _ c: Chat, _ desk: FolderDesk) -> String? {
         guard !told.entries.isEmpty, let f = desk.folder(id) else { return nil }
         let unclear = told.unclear ? " No day was noted, because the user's words do not name one for sure. Ask them for the date." : ""

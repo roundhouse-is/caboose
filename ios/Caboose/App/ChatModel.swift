@@ -668,7 +668,8 @@ import SwiftData
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)
                 try Task.checkCancellation()
-                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed + explainTail
+                let notForMe = asked.map { suggestsPlaces.contains($0.id) } == true ? NotForMe.tail(NotSuggestedStore(context: app.store.context).all) : ""
+                asked?.tail = places + tail + (skill?.hint(question) ?? "") + written + folders + (searches ? Prompt.searchHint : "") + more + changed + explainTail + (notForMe.isEmpty ? "" : "\n\n" + notForMe)
             }
             // Of one moment, because a summary can be written while the answer comes.
             var turns = another == nil ? live.compactMap(\.turn) : self.turns(to: at, budget), system = sent
@@ -738,6 +739,7 @@ import SwiftData
                     c.scheduled = self.run != nil
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
+                    c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
                     #if DEBUG
                     if Debug.weatherSeed { c.weatherSources = [.init(name: "MET Norway") { _ in let w = Debug.seededWeather; return .init(text: w.text, card: w) }] }
                     #endif
@@ -1015,6 +1017,8 @@ import SwiftData
     }
     /// The questions that the decision model was asked about. One that is answered again has what it got then.
     @ObservationIgnored private var sensed: Set<UUID> = []
+    /// The questions the decision model said could be answered with places to go to, see `NotForMe.tail`.
+    @ObservationIgnored private var suggestsPlaces: Set<UUID> = []
     private(set) var mailOfferEntries: Set<UUID> = []
     @ObservationIgnored private var pendingMailOfferForAsked: UUID?
 
@@ -1042,7 +1046,8 @@ import SwiftData
     private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false) async {
         guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return }
         let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
-        guard !missing.isEmpty else { return }
+        let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
+        guard !missing.isEmpty || askPlaces else { return }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
             && SuggestionRules.mayConsider(
@@ -1051,8 +1056,9 @@ import SwiftData
                 suggestionsEnabled: app.settings.suggestionsOn,
                 nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
             )
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail), Sensor.state(asked.text), seconds: Sensor.seconds)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail) + (askPlaces ? [Sensor.placesQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
+            if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
             carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name))))
             if checkMail, Sensor.wantsMailOffer(said) { pendingMailOfferForAsked = asked.id }

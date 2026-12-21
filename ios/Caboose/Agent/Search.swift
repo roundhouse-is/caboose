@@ -89,6 +89,8 @@ nonisolated struct SearchSource: Codable, Equatable, Sendable {
 
 nonisolated struct SearchTrace: Equatable, Sendable {
     var sources: [SearchSource], note: String = "", services: [String] = []
+    /// The names of places the person said were not for them, left out of the results.
+    var leftOut: [String] = []
 }
 
 nonisolated struct SearchRest: Codable, Equatable, Sendable {
@@ -137,7 +139,13 @@ nonisolated enum SearchLine {
     }
     /// The one source line under an answer. `reads` are the hosts of the pages read for it, in read order; `readNote` says
     /// when another reader read them. Reads alone name the site, or two; three or more are counted.
-    static func text(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "") -> String {
+    /// `leftOut` counts results left out because the person said they were not for them.
+    static func text(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0) -> String {
+        let out = NotForMe.leftOutLine(leftOut)
+        let line = plain(sources, note: note, reads: reads, readNote: readNote)
+        return out.isEmpty ? line : line.isEmpty ? out : "\(line) \u{00B7} \(out)"
+    }
+    private static func plain(_ sources: [SearchSource], note: String, reads: [String], readNote: String) -> String {
         let searched = searchPart(sources, note: note)
         if reads.isEmpty { return searched ?? readNote.trimmingCharacters(in: .whitespaces) }
         let by = through(readNote)
@@ -152,10 +160,11 @@ nonisolated enum SearchLine {
         default: return "Read \(pages(reads.count))\(by)"
         }
     }
-    static func spoken(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "") -> String {
-        if !note.isEmpty && reads.isEmpty { return note }
-        if sources.isEmpty && note.isEmpty && reads.isEmpty { return readNote.trimmingCharacters(in: .whitespaces) }
-        var t = text(sources, note: note, reads: reads, readNote: readNote).replacingOccurrences(of: " · ", with: ", ")
+    static func spoken(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "", leftOut: Int = 0) -> String {
+        let out = NotForMe.leftOutLine(leftOut), more = out.isEmpty ? "" : ", \(out)"
+        if !note.isEmpty && reads.isEmpty { return note + more }
+        if sources.isEmpty && note.isEmpty && reads.isEmpty { return readNote.trimmingCharacters(in: .whitespaces) + more }
+        var t = text(sources, note: note, reads: reads, readNote: readNote, leftOut: leftOut).replacingOccurrences(of: " · ", with: ", ")
         if t.hasSuffix(".") { t.removeLast() }
         return t + ", opens the sources"
     }

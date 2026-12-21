@@ -55,9 +55,11 @@ nonisolated enum DoctorFind {
         var read = ""
         var registerUrl = ""
         var pages: [DoctorPageInfo] = []
+        /// The kind key of the search that found it: gp, dentist and the others of Find a doctor.
+        var searched = ""
 
         enum CodingKeys: String, CodingKey {
-            case name, kind, practice, address, lat, lon, insurance, read, pages
+            case name, kind, practice, address, lat, lon, insurance, read, pages, searched
             case originLat = "origin_lat"
             case originLon = "origin_lon"
             case soonestDays = "soonest_days"
@@ -80,6 +82,7 @@ nonisolated enum DoctorFind {
             read = (try? c.decodeIfPresent(String.self, forKey: .read)) ?? ""
             registerUrl = (try? c.decodeIfPresent(String.self, forKey: .registerUrl)) ?? ""
             pages = (try? c.decodeIfPresent([DoctorPageInfo].self, forKey: .pages)) ?? []
+            searched = (try? c.decodeIfPresent(String.self, forKey: .searched)) ?? ""
         }
     }
 
@@ -445,6 +448,87 @@ nonisolated enum DoctorFind {
 
     static func expired(at: Date, now: Date, kept: Bool) -> Bool {
         !kept && now.timeIntervalSince(at) > 30 * 86_400
+    }
+
+    /// The found doctors as a list shows them: those not for the person and Your doctors left out, the rest in order and folded.
+    struct Shown<T> { let rows: [T]; let fold: NotForMe.Fold; let hidden: [NotForMe.Place] }
+
+    static func arrange<T>(_ items: [T], info: (T) -> CandidateInfo, notForMe: [NotForMe.Place], own: [NotForMe.Place], origin: Spot?, soonest: Bool, radiusKm: Double = NotForMe.radiusKm) -> Shown<T> {
+        var hidden: [NotForMe.Place] = []
+        let left = items.filter { t in
+            let p = place(info(t))
+            if NotForMe.find(p, own) != nil { return false }
+            guard let n = NotForMe.find(p, notForMe) else { return true }
+            if !hidden.contains(n) { hidden.append(n) }
+            return false
+        }
+        let infos = left.map(info)
+        let order = soonest ? sortSoonest(infos) : sortNearest(infos, origin)
+        var used = Array(repeating: false, count: left.count)
+        let rows: [T] = order.compactMap { o in
+            guard let i = infos.indices.first(where: { !used[$0] && infos[$0] == o }) else { return nil }
+            used[i] = true
+            return left[i]
+        }
+        return Shown(rows: rows, fold: NotForMe.fold(rows.map { km(info($0), origin) }, radiusKm: radiusKm), hidden: hidden)
+    }
+
+    /// The doctor by identity, for Not for me and for matching Your doctors.
+    static func place(_ info: CandidateInfo) -> NotForMe.Place {
+        let site = pagesFor(info, ["official"]).first.map(hostOf) ?? ""
+        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return NotForMe.Place(name: name.isEmpty ? info.practice.trimmingCharacters(in: .whitespacesAndNewlines) : name, address: info.address.trimmingCharacters(in: .whitespacesAndNewlines), host: site, phone: phone(info))
+    }
+
+    /// The official page of the doctor, for Your doctors.
+    static func site(_ info: CandidateInfo) -> String { pagesFor(info, ["official"]).first?.url ?? "" }
+
+    /// Kilometres from where the search was made, nil when not known.
+    static func km(_ info: CandidateInfo, _ origin: Spot? = nil) -> Double? { distanceTo(info, origin).map { $0 / 1000 } }
+
+    /// A folded row: the name, one line of distance and known facts, and the first red flag.
+    struct Folded: Equatable, Sendable { let name: String, line: String, flag: String }
+
+    static func folded(_ info: CandidateInfo, _ origin: Spot? = nil) -> Folded {
+        let m = distanceTo(info, origin)
+        var facts: [String] = []
+        switch fact(info, "new_patients", ["official", "register", "booking"])?.0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "yes": facts.append(HealthWords.takesNew)
+        case "no": facts.append(HealthWords.noNew)
+        default: break
+        }
+        let open = openNow(info)
+        if !open.isEmpty { facts.append(cap(open)) }
+        if let d = info.soonestDays { facts.append(HealthWords.soonestIn(d)) }
+        let flag = flags(info).first?.title ?? ""
+        let name = info.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Folded(name: name.isEmpty ? info.practice.trimmingCharacters(in: .whitespacesAndNewlines) : name,
+                      line: NotForMe.foldedLine(distance: m.map(NotForMe.km) ?? "", facts: facts, flag: flag), flag: flag)
+    }
+
+    /// The words of the fields an opened doctor has no fact for, in the card's order.
+    static func missing(_ rows: CardRows) -> [String] {
+        var out: [String] = []
+        if rows.newPatients == HealthWords.newPatientsUnknown { out.append("new patients") }
+        if rows.insurance == HealthWords.notStated { out.append("insurance") }
+        if rows.languages == HealthWords.notStated { out.append("languages") }
+        if rows.booking == HealthWords.notStated { out.append("how to book") }
+        if rows.hours == HealthWords.hoursNotFound { out.append("hours") }
+        return out
+    }
+
+    /// The quiet line under an opened doctor's facts.
+    static func notFound(_ info: CandidateInfo, _ rows: CardRows) -> String {
+        NotForMe.notFoundLine(missing: missing(rows), pages: info.pages.filter(\.ok).count, flagged: !rows.flags.isEmpty || !rows.rowFlags.isEmpty,
+                              read: Day(info.read).map { Moment($0, 720).date(.current) })
+    }
+
+    /// The opened doctor's kind line: "Family doctor, in the 116117 register".
+    static func kindLine(_ info: CandidateInfo, _ rows: CardRows) -> String {
+        let k = info.kind.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind = k.isEmpty ? HealthWords.kindLabel(info.searched) : k
+        let reg = rows.register.isEmpty ? "" : "in the 116117 register"
+        return [cap(kind), reg].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func phone(_ info: CandidateInfo) -> String {

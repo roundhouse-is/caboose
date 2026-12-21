@@ -98,12 +98,15 @@ enum DoctorDeskRun {
         let total = min(hits.count, spec.depth * 2)
         var cards: [DoctorFind.CandidateInfo] = []
         var seenNames = Set<String>()
+        let notForMe = NotSuggestedStore(context: app.store.context).all
         let m: FolderModel
         do { m = try await w.model() } catch { return DoctorDesk.Status(running: false, fault: HealthWords.findingDoctors, spec: spec) }
         for (i, pair) in hits.enumerated() {
             if Task.isCancelled { return DoctorDesk.Status(running: false, spec: spec) }
             if cards.count >= spec.depth { break }
             let (hit, sourceKind) = pair
+            // A place the person said is not for them is not read again.
+            if notForMe.contains(where: { NotForMe.hitIs(title: hit.title, url: hit.url, snippet: hit.snippet, $0) }) { continue }
             let host = URL(string: hit.url)?.host?.lowercased().replacingOccurrences(of: "www.", with: "", options: .anchored) ?? ""
             report(DoctorDesk.Status(running: true, done: i + 1, total: total, line: "Reading \(host)...", spec: spec))
             guard let url = URL(string: hit.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
@@ -125,7 +128,9 @@ enum DoctorDeskRun {
             info.insurance = spec.insurance
             info.originLat = origin?.lat
             info.originLon = origin?.lon
+            info.searched = spec.kind
             info = DoctorFind.merge(info, page)
+            if NotForMe.find(DoctorFind.place(info), notForMe) != nil { continue }
             let addr = info.address.trimmingCharacters(in: .whitespacesAndNewlines)
             if !addr.isEmpty, let spot = await app.position.coords(addr) {
                 info.lat = spot.lat

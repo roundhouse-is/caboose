@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// One line with an email address that breaks after "@" only when the address itself would overflow the line.
@@ -405,7 +406,7 @@ struct BookSheet: View {
     }
 }
 
-/// The doctors tool's card in a chat: plan with Start, running, then one card per doctor with Keep and Book.
+/// The doctors tool's card in a chat: plan with Start, running, then the found doctors folded, as in the folder.
 struct DoctorChatCardRow: View {
     let entry: Entry
     let chat: ChatModel
@@ -416,7 +417,7 @@ struct DoctorChatCardRow: View {
     private struct PickerTarget: Identifiable { let id = UUID(); let book: Bool; let info: DoctorFind.CandidateInfo }
     private struct BookTarget: Identifiable { let id = UUID(); let folder: Folder; let info: DoctorFind.CandidateInfo }
 
-    @State private var kept: Set<String> = []
+    @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
     @State private var statusLine = ""
     @State private var picker: PickerTarget?
     @State private var bookTarget: BookTarget?
@@ -438,47 +439,12 @@ struct DoctorChatCardRow: View {
 
     private func keep(_ info: DoctorFind.CandidateInfo, in folder: Folder) {
         _ = app.folders.work.keepDoctor(folder, info)
-        kept.insert(info.name)
-        statusLine = ""
+        statusLine = HealthWords.addedToHealth
     }
 
     private func book(_ info: DoctorFind.CandidateInfo, in folder: Folder, value: String) {
         _ = app.folders.work.bookDoctor(folder, info, value: value)
-        kept.insert(info.name)
         statusLine = HealthWords.appointmentAdded
-    }
-
-    @ViewBuilder private func bookButton(_ info: DoctorFind.CandidateInfo, blocked: Bool) -> some View {
-        if blocked {
-            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(OutlineButton())
-                .accessibilityLabel("\(HealthWords.book) \(info.name)")
-        } else {
-            Button(HealthWords.book) { pick(info, book: true) }.buttonStyle(MainButton())
-                .accessibilityLabel("\(HealthWords.book) \(info.name)")
-        }
-    }
-
-    private func openMaps(_ info: DoctorFind.CandidateInfo) {
-        let q = (info.lat != nil && info.lon != nil) ? "\(info.lat!),\(info.lon!)" : info.address
-        guard !q.isEmpty else { return }
-        let encoded = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
-        if let u = URL(string: "http://maps.apple.com/?daddr=\(encoded)") { openURL(u) }
-    }
-
-    @ViewBuilder private func fact(_ label: String, _ value: String, flag: DoctorFind.Flag? = nil, action: (() -> Void)? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Stencil(label, Ink.soft)
-            if let flag {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.redText).accessibilityHidden(true)
-                    Text(value).voice(.strong, Ink.redText).fixedSize(horizontal: false, vertical: true)
-                }
-                if !flag.detail.isEmpty { Text(flag.detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-            } else {
-                Text(value).voice(.body).fixedSize(horizontal: false, vertical: true)
-            }
-            if let action { Button(HealthWords.directions, action: action).buttonStyle(WordButton(color: Ink.redText)) }
-        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     var body: some View {
@@ -512,62 +478,22 @@ struct DoctorChatCardRow: View {
                     Text(HealthWords.noResultsNext).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
             default:
-                Stencil(HealthWords.doctorsFound(s.cards.count), Ink.soft)
+                let shown = DoctorFind.arrange(s.cards.enumerated().map { FoundDoctor(key: $0.offset, info: $0.element) }, info: \.info,
+                                               notForMe: notSuggested.map(\.place), own: [], origin: nil, soonest: false)
+                Stencil(HealthWords.foundTitle(s.kind, shown.rows.count), Ink.soft)
                 if !statusLine.isEmpty { Text(statusLine).voice(.small, Ink.text) }
-                ForEach(Array(s.cards.enumerated()), id: \.offset) { i, info in
-                    if i > 0 { Rule() }
-                    let rows = DoctorFind.card(info)
-                    let blocked = DoctorFind.isExcluded(info)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(rows.who).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                        if !rows.register.isEmpty { Text(rows.register).voice(.small, Ink.soft) }
-                        fact(HealthWords.distance, rows.distance, action: rows.distance == HealthWords.distanceUnknown ? nil : { openMaps(info) })
-                        fact(HealthWords.newPatients, rows.newPatients, flag: rows.rowFlags["new_patients"])
-                        fact(HealthWords.insuranceQ, rows.insurance, flag: rows.rowFlags["insurance"])
-                        fact(HealthWords.languagesQ, rows.languages, flag: rows.rowFlags["languages"])
-                        fact(HealthWords.howToBook, rows.booking, flag: rows.rowFlags["booking"])
-                        fact(HealthWords.openHours, rows.hours, flag: rows.rowFlags["hours"]).id("doctor:\(info.name):\(HealthWords.openHours)")
-                        VStack(alignment: .leading, spacing: 3) {
-                            Stencil(HealthWords.reviews, Ink.soft)
-                            if rows.reviews.first != HealthWords.noReviews { Text(HealthWords.peopleReport).voice(.small, Ink.soft) }
-                            ForEach(rows.reviews, id: \.self) { Text($0).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                            ForEach(rows.themes, id: \.self) { Text($0).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                        if !rows.flags.isEmpty || rows.flagsLine != nil {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Stencil(HealthWords.redFlags, Ink.soft)
-                                if rows.flags.isEmpty, let line = rows.flagsLine { Text(line).voice(.body).fixedSize(horizontal: false, vertical: true) }
-                                else { ForEach(rows.flags, id: \.title) { f in
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.redText).accessibilityHidden(true)
-                                        Text(f.title).voice(.smallStrong, Ink.redText).fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    if !f.detail.isEmpty { Text(f.detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                                } }
-                            }.frame(maxWidth: .infinity, alignment: .leading).id("doctor:\(info.name):\(HealthWords.redFlags)")
-                        }
-                        if !info.read.isEmpty, let d = Day(info.read) {
-                            Text(HealthWords.readOn(HealthDates.day(d))).voice(.small, Ink.soft)
-                        }
-                        if kept.contains(info.name) {
-                            Text(HealthWords.keptDoctor).voice(.smallStrong)
-                            bookButton(info, blocked: blocked)
-                        } else if type.isAccessibilitySize {
-                            VStack(spacing: 8) {
-                                bookButton(info, blocked: blocked)
-                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton())
-                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
-                            }
-                        } else {
-                            ButtonPairView {
-                                Button(HealthWords.keepDoctor) { pick(info, book: false) }.buttonStyle(OutlineButton())
-                                    .accessibilityLabel("\(HealthWords.keepDoctor) \(info.name)")
-                                bookButton(info, blocked: blocked)
-                            }
-                        }
-                    }
-                    .id("doctor:\(info.name)")
-                }
+                FoundDoctorList(shown: shown, origin: nil, open: true, boxed: false,
+                                onMyDoctor: { pick($0.info, book: false) },
+                                onBook: { pick($0.info, book: true) },
+                                onNotForMe: { d in
+                                    let p = DoctorFind.place(d.info)
+                                    NotSuggestedStore(context: app.store.context).add(p)
+                                    statusLine = NotForMe.note(p.name)
+                                },
+                                onSuggestAgain: { p in
+                                    NotSuggestedStore(context: app.store.context).remove(p)
+                                    statusLine = NotForMe.againNote(p.name)
+                                })
             }
         }
         .padding(type.isAccessibilitySize ? 10 : 14).frame(maxWidth: .infinity, alignment: .leading).card()

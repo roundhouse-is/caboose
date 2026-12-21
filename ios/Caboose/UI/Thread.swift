@@ -228,7 +228,7 @@ private struct PlainReceipt: View {
             .padding(.vertical, 10)
             if step.settings == true { OpenSettings().buttonStyle(WordButton()) }
             if set, let id = step.alarm { Button("Cancel") { Phone.cancel(id); set = Phone.stillSet(id) }.buttonStyle(WordButton()).accessibilityLabel("Cancel \(step.label.lowercased())") }
-            if step.tool == SelfHelp.changeName, step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
+            if [SelfHelp.changeName, NotForMeTool.name].contains(step.tool), step.undo != nil, let change { Button("Undo") { takeBackChange(change) }.buttonStyle(WordButton()).accessibilityLabel("Undo, take back this change") }
             else if ReceiptView.offers(answer), undo != nil { Button("Undo", action: takeBack).buttonStyle(WordButton()).accessibilityLabel("Undo, take out of the calendar") }
             if step.events?.isEmpty == false, let folder, let addToFolder {
                 Button("Also add to \(folder.shown)") { addToFolder(step, folder) }.buttonStyle(WordButton(color: Ink.redText))
@@ -256,6 +256,7 @@ private struct PlainReceipt: View {
     private var words: String {
         if step.state == .skipped { return "Skipped. \(step.label)" }
         if step.tool == SelfHelp.changeName { return SelfHelp.receipt(step.result) }
+        if step.tool == NotForMeTool.name, step.state == .done { return NotForMeTool.receipt(step.result) }
         // Why a script failed is for the model. The steps above the answer have it.
         if step.state == .failed && step.settings == true { return step.result }
         if step.state == .failed { return "\(step.label): failed." + (step.tool == CodeRun.name ? "" : " \(step.result)") }
@@ -432,7 +433,7 @@ struct EntryView: View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
             receipts(gone: false)
-            if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
+            if !entry.text.isEmpty { WithAnswerPlaces(answer: entry.text, steps: entry.steps) { MarkdownView(text: CalendarText.shown(entry.text), charts: true) } }
             if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
             ReadCards(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)

@@ -361,7 +361,7 @@ struct Agent {
             let result = try await tool.run(args, context)
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start); step.alarm = alarm; step.events = events; step.undo = undo
-            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather
+            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage; step.weather = weather
             end(.done, result)
             if tool.name == "memory_save" { emit(.remembered(args.text("text"))) }
             return result
@@ -371,7 +371,7 @@ struct Agent {
             try Task.checkCancellation()
             step.seconds = Date.now.timeIntervalSince(start)
             if (error as? ToolFault)?.settings == true { step.settings = true }
-            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage
+            step.sources = foundTrace?.sources; step.searchNote = foundTrace?.note; step.leftOut = foundTrace.flatMap { $0.leftOut.isEmpty ? nil : $0.leftOut }; step.searchProblem = foundProblem; step.readNote = readNote; step.readPage = readPage
             // The model gets the whole reason and puts it into words.
             let said = (error as? Told)?.said ?? "", why = error.told("It did not work.")
             end(.failed, why)

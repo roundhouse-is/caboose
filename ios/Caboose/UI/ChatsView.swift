@@ -431,6 +431,8 @@ struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Memory.created, order: .reverse) private var memories: [Memory]
     @Query(filter: #Predicate<Entry> { $0.kindName == "bill" }, sort: \Entry.created, order: .reverse) private var bills: [Entry]
+    @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
+    @State private var again: (said: String, undo: () -> Void)?
     @State private var new = ""
     @State private var backup = false
     @FocusState private var typing: Bool
@@ -477,6 +479,24 @@ struct MemoryView: View {
                     ForEach(payees) { PayeeRow(payee: $0) }
                 } header: { PlainSectionHeader("Kept payees") }
             }
+            if !notSuggested.isEmpty {
+                Section {
+                    Text(NotForMe.partLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden)
+                    ForEach(notSuggested) { p in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                            if !p.address.isBlank { Text(p.address).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                            if !p.reason.isBlank { Text(p.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                            Button(NotForMe.suggestAgain) {
+                                let place = p.place, undo = NotSuggestedStore(context: app.store.context).remove(place)
+                                again = (NotForMe.againNote(place.name), undo)
+                            }
+                            .buttonStyle(WordButton()).frame(minHeight: 44).accessibilityLabel("\(NotForMe.suggestAgain): \(p.name)")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6).plainRow()
+                    }
+                } header: { PlainSectionHeader(NotForMe.partTitle(notSuggested.count)) }
+            }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     Image(systemName: "lock").foregroundStyle(Ink.text).frame(minWidth: 24).accessibilityHidden(true)
@@ -494,6 +514,8 @@ struct MemoryView: View {
             .plainRow().listRowSeparator(.hidden)
         }
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let again { UndoBar(said: again.said, undo: { again.undo(); self.again = nil }) } }
+        .task(id: again?.said) { if again != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { again = nil } }
         .navigationTitle("Memory").toolbarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
         .sheet(isPresented: $backup) {
             NavigationStack { BackupView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { backup = false }.tint(Ink.text) } } }

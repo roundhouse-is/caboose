@@ -6,19 +6,21 @@ nonisolated struct PersonInfo: Codable, Equatable, Sendable {
     var phone = ""
     var place = ""
     var code = ""
+    var address = ""
+    var site = ""
 
     func encoded() -> String {
         if self == PersonInfo() { return "" }
         var parts: [String] = []
         func add(_ k: String, _ v: String) { if !v.isEmpty { parts.append("\"\(k)\":\(JSON.string(v).encoded)") } }
-        add("role", role); add("phone", phone); add("place", place); add("code", code)
+        add("role", role); add("phone", phone); add("place", place); add("code", code); add("address", address); add("site", site)
         return "{" + parts.joined(separator: ",") + "}"
     }
 
-    enum CodingKeys: String, CodingKey { case role, phone, place, code }
+    enum CodingKeys: String, CodingKey { case role, phone, place, code, address, site }
 
-    init(role: String = "", phone: String = "", place: String = "", code: String = "") {
-        self.role = role; self.phone = phone; self.place = place; self.code = code
+    init(role: String = "", phone: String = "", place: String = "", code: String = "", address: String = "", site: String = "") {
+        self.role = role; self.phone = phone; self.place = place; self.code = code; self.address = address; self.site = site
     }
 
     init(from decoder: Decoder) throws {
@@ -27,6 +29,8 @@ nonisolated struct PersonInfo: Codable, Equatable, Sendable {
         phone = (try? c.decodeIfPresent(String.self, forKey: .phone)) ?? ""
         place = (try? c.decodeIfPresent(String.self, forKey: .place)) ?? ""
         code = (try? c.decodeIfPresent(String.self, forKey: .code)) ?? ""
+        address = (try? c.decodeIfPresent(String.self, forKey: .address)) ?? ""
+        site = (try? c.decodeIfPresent(String.self, forKey: .site)) ?? ""
     }
 
     func encode(to encoder: Encoder) throws {
@@ -35,6 +39,8 @@ nonisolated struct PersonInfo: Codable, Equatable, Sendable {
         if !phone.isEmpty { try c.encode(phone, forKey: .phone) }
         if !place.isEmpty { try c.encode(place, forKey: .place) }
         if !code.isEmpty { try c.encode(code, forKey: .code) }
+        if !address.isEmpty { try c.encode(address, forKey: .address) }
+        if !site.isEmpty { try c.encode(site, forKey: .site) }
     }
 }
 
@@ -54,7 +60,7 @@ nonisolated enum HealthPeople {
         case "gp": HealthWords.roleGP
         case "preferred": HealthWords.rolePreferred
         case "pharmacy": HealthWords.rolePharmacy
-        default: ""
+        default: HealthWords.kindLabel(role)
         }
     }
 
@@ -101,6 +107,58 @@ nonisolated enum HealthPeople {
     static func placeLine(words: String, place: String) -> String {
         let p = place.trimmingCharacters(in: .whitespacesAndNewlines)
         return p.isEmpty || words.lowercased().contains(p.lowercased()) ? "" : p
+    }
+
+    /// A person the person set as one of their doctors: any role but pharmacy.
+    static func isOwnDoctor(_ e: FolderEntry) -> Bool {
+        let role = parse(e).role.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isPersonRow(e) && e.label != "referral" && !role.isEmpty && role != "pharmacy"
+    }
+
+    /// Your practice, then the own doctors, by identity: for leaving them out of found lists.
+    static func ownPlaces(_ entries: [FolderEntry]) -> [NotForMe.Place] {
+        entries.compactMap { e in
+            if e.kind == .person, e.label == "practice", !e.gone, !e.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let p = HealthOrders.parsePractice(e)
+                return NotForMe.Place(name: e.value, address: p.address, host: p.site.isEmpty ? p.page : p.site, phone: p.phone)
+            }
+            guard isOwnDoctor(e) else { return nil }
+            let i = parse(e)
+            return NotForMe.Place(name: e.value, address: i.address, host: i.site, phone: i.phone)
+        }
+    }
+
+    /// Your practice and own doctors, one line for the folder card, so the model knows them by identity. Nil when there are none.
+    static func cardLine(_ entries: [FolderEntry]) -> String? {
+        var seen = Set<Int>()
+        let rows: [String] = entries.filter { seen.insert($0.id).inserted }.compactMap { e in
+            let parts: [String]
+            if e.kind == .person, e.label == "practice", !e.gone, !e.value.isBlank {
+                let p = HealthOrders.parsePractice(e)
+                parts = [HealthWords.yourPractice + ": " + e.value, e.words, p.address, p.phone, NotForMe.host(p.site.isEmpty ? p.page : p.site)]
+            } else if isOwnDoctor(e) {
+                let i = parse(e)
+                parts = [roleLabel(i.role) + ": " + e.value, e.words, i.address, i.phone, NotForMe.host(i.site)]
+            } else { return nil }
+            return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        return rows.isEmpty ? nil : "Your doctors: " + rows.joined(separator: "; ")
+    }
+
+    /// The fields Paste their details fills. Empty where the text has none.
+    struct Pasted: Equatable, Sendable { var kind = "", name = "", practice = "", address = "", phone = "", site = "" }
+
+    static let pasteSystem = """
+    Read the details of one doctor or practice from the text: a page, a letter or a signature. Answer with one JSON object and nothing else: {"kind":"","name":"","practice":"","address":"","phone":"","site":""}. kind is what they are, in English, like Dentist or Family doctor. name is the doctor's name, practice the practice's name, address the street and town, phone one number, site the web address. Copy each value as the text writes it. Leave out what the text does not say.
+    """
+
+    /// Reads the server's answer. A value the text does not hold word for word is dropped, so nothing is made up.
+    static func pasted(_ text: String, _ answer: String) -> Pasted {
+        guard let a = answer.firstIndex(of: "{"), let b = answer.lastIndex(of: "}"), a < b, let o = JSON.parse(String(answer[a...b])), o.fields != nil else { return Pasted() }
+        func v(_ k: String) -> String { (o[k]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let flatText = " " + NotForMe.flat(text) + " "
+        func held(_ k: String) -> String { let f = NotForMe.flat(v(k)); return !f.isEmpty && flatText.contains(" \(f) ") ? v(k) : "" }
+        return Pasted(kind: v("kind"), name: held("name"), practice: held("practice"), address: held("address"), phone: held("phone"), site: held("site"))
     }
 
     static func isPersonRow(_ e: FolderEntry) -> Bool {

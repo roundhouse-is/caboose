@@ -78,33 +78,12 @@ final class Health2dShotsUITests: ScreenTest {
         lightAndDark { shot("ios-find-running-\($0)-\(size)") }
 
         launch("cards", size: size, at: "doctors")
-        XCTAssertTrue(on("3 doctors found").waitForExistence(timeout: patience))
+        XCTAssertTrue(on("found \u{00B7} 3").waitForExistence(timeout: patience))
         lightAndDark { shot("ios-cards-sort-\($0)-\(size)") }
-        launch("cards", size: size, at: "doctor:Dr Lena Haut")
-        XCTAssertTrue(on("Dr Lena Haut, Dermatologin").waitForExistence(timeout: patience))
-        lightAndDark { shot("ios-cards-\($0)-\(size)") }
-        if size == "largest" {
-            launch("cards", size: size, at: "doctor:Dr Lena Haut@end")
-            XCTAssertTrue(app.buttons.matching(contains("Keep Dr Lena Haut")).firstMatch.waitForExistence(timeout: patience))
-            lightAndDark { shot("ios-cards-\($0)-\(size)-end") }
-        }
-        launch("cards", size: size, at: "doctor:Dr Max Muster")
-        XCTAssertTrue(on("Musterweg 2, 12345 Musterstadt").waitForExistence(timeout: patience))
-        lightAndDark { shot("ios-cards-unknown-\($0)-\(size)") }
-        if size == "largest" {
-            launch("cards", size: size, at: "doctor:Dr Max Muster@end")
-            XCTAssertTrue(app.staticTexts.matching(contains("Identity unclear")).firstMatch.waitForExistence(timeout: patience))
-            XCTAssertTrue(app.buttons.matching(contains("Keep Dr Max Muster")).firstMatch.waitForExistence(timeout: patience))
-            lightAndDark { shot("ios-cards-unknown-\($0)-\(size)-end") }
-        }
-        launch("cards", size: size, at: "doctor:Dr Erika Muster")
-        XCTAssertTrue(app.staticTexts.matching(contains("Dr Erika Muster, Dermatologin")).firstMatch.waitForExistence(timeout: patience))
-        lightAndDark { shot("ios-cards-closed-\($0)-\(size)") }
-        if size == "largest" {
-            launch("cards", size: size, at: "doctor:Dr Erika Muster@end")
-            XCTAssertTrue(app.staticTexts.matching(contains("Not for your insurance")).firstMatch.waitForExistence(timeout: patience))
-            lightAndDark { shot("ios-cards-closed-\($0)-\(size)-end") }
-        }
+        // A found doctor is a folded row now; DoctorsNotForMeUITests opens one.
+        launch("cards", size: size, at: "doctors@end")
+        XCTAssertTrue(app.buttons.matching(contains("Dr Erika Muster")).firstMatch.waitForExistence(timeout: patience))
+        lightAndDark { shot("ios-cards-\($0)-\(size)-end") }
 
         launch("no-results", size: size, at: "no-doctors@end")
         XCTAssertTrue(on("No dermatologists found").waitForExistence(timeout: patience))

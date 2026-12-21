@@ -767,19 +767,18 @@ struct HealthPracticePart: View {
     }
 
     var body: some View {
-        if let practice {
-            let info = HealthOrders.parsePractice(practice)
-            let today = Day(.now, .current)
-            let current = HealthPage.currentNotices(folder.entries, today: today)
-            let past = HealthPage.pastNotices(folder.entries, today: today)
+        // Your doctors names the practice; this part says only what its page says.
+        if let practice, case let info = HealthOrders.parsePractice(practice), case let today = Day(.now, .current),
+           case let current = HealthPage.currentNotices(folder.entries, today: today), case let past = HealthPage.pastNotices(folder.entries, today: today),
+           info.checked > 0 || !info.fault.isEmpty || !current.isEmpty || !past.isEmpty {
             Stencil(HealthWords.practicePart)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 24)
                 .accessibilityAddTraits(.isHeader)
                 .plainRow()
                 .listRowSeparator(.hidden)
+            if info.fault == HealthPage.robots || !info.fault.isEmpty || info.checked > 0 {
             VStack(alignment: .leading, spacing: 4) {
-                Text(practice.value).voice(.strong)
                 if info.fault == HealthPage.robots {
                     Text(HealthWords.robotsRefused).voice(.body, Ink.amberText)
                     if open { Button(HealthWords.changeThePage) { onChangePage() }.buttonStyle(OutlineButton()) }
@@ -795,6 +794,7 @@ struct HealthPracticePart: View {
             .padding(.trailing, 8)
             .plainRow()
             .listRowSeparator(.hidden)
+            }
             if info.fault != HealthPage.robots {
                 ForEach(current) { e in
                     let n = HealthOrders.parseNotice(e)
@@ -890,6 +890,7 @@ struct PracticeEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var phone: String
+    @State private var address: String
     @State private var pageText: String
     @State private var info: PracticeInfo
     @State private var hits: [HealthCheck.PracticeHit]
@@ -920,6 +921,7 @@ struct PracticeEditSheet: View {
         self.seededHits = seededHits
         _name = State(initialValue: existingName)
         _phone = State(initialValue: existingPhone.isEmpty ? existingInfo.phone : existingPhone)
+        _address = State(initialValue: existingInfo.address)
         _pageText = State(initialValue: existingInfo.page)
         _info = State(initialValue: existingInfo)
         _hits = State(initialValue: seededHits)
@@ -1056,11 +1058,13 @@ struct PracticeEditSheet: View {
             }
             field(HealthWords.fieldPracticePhone, "0221 5550100", $phone, label: HealthWords.fieldPracticePhone, phone: true)
             if info.phoneFromPage { Text(HealthWords.fromItsWebPage).voice(.small, Ink.soft) }
+            field(HealthWords.address, HealthWords.addressHint, $address, label: HealthWords.address)
             Pair {
                 Button(HealthWords.cancel) { dismiss() }.buttonStyle(OutlineButton())
                 Button(HealthWords.save) {
                     var next = info
                     next.phone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+                    next.address = address.replacingOccurrences(of: "\n", with: ", ").trimmingCharacters(in: .whitespacesAndNewlines)
                     if !canSearch {
                         let raw = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
                         let p = raw.isEmpty ? "" : (raw.hasPrefix("http://") || raw.hasPrefix("https://") ? raw : "https://\(raw)")

@@ -40,6 +40,16 @@ nonisolated struct BackupDoc: Codable, Sendable {
     /// A step under an answer.
     struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String? }
     struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
+    /// A place said not for the person. `at` is milliseconds.
+    struct Unsuggested: Codable {
+        var id: Int?
+        var name: String
+        var address: String?
+        var host: String?
+        var phone: String?
+        var reason: String?
+        var at: Int
+    }
 
     var version = 1, createdAt: Int
     var conversations: [Talk], messages: [Message], memories: [Fact], automations: [Plan], servers: [Service]
@@ -63,6 +73,8 @@ nonisolated struct BackupDoc: Codable, Sendable {
     var shop: ShopCopy?
     var suggestionsOn: Bool?
     var suggestionLedger: SuggestionLedger?
+    /// Places said not for the person, under the same rule as `shop`.
+    var notSuggested: [Unsuggested]?
     /// The app that made it, since a tool can do more on one phone than on the other. Android writes none.
     var app: String?
     static let iPhone = "iphone"

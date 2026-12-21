@@ -8,6 +8,8 @@ import SwiftUI
     /// The chip whose sheet is open.
     var chip: ChipHeld?
     let chips = ChipState()
+    /// What the Not for me row of a chip just did, and the way back.
+    var notForMe: (said: String, undo: () -> Void)?
     @ObservationIgnored fileprivate var ask: (String) -> Void = { _ in }
     @ObservationIgnored fileprivate var asked = ""
     /// Sends a web search about the words, when the chat has a working one.
@@ -31,6 +33,8 @@ extension View {
             .onAppear { picker.ask = ask }
             .onChange(of: search == nil, initial: true) { picker.search = search }
             .overlay(alignment: .bottom) { CopiedNote(state: picker.chips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
+            .overlay(alignment: .bottom) { if let n = picker.notForMe { UndoBar(said: n.said, undo: { n.undo(); picker.notForMe = nil }) } }
+            .task(id: picker.notForMe?.said) { if picker.notForMe != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { picker.notForMe = nil } }
             .background {
                 @Bindable var picker = picker
                 Color.clear.sheet(item: $picker.held, onDismiss: { if !picker.asked.isEmpty { ask(picker.asked); picker.asked = "" } }) { PartSheet(held: $0, label: label ?? "") { picker.asked = $0 } }
@@ -45,6 +49,7 @@ extension View {
                         case .search: picker.then = { picker.search?(held.words) }
                         case .ask: picker.then = { ask(held.words) }
                         case .select: picker.then = { picker.held = .init(parts: held.parts, part: held.part, at: held.at) }
+                        case .notForMe(let said, let undo): picker.then = { picker.notForMe = (said, undo) }
                         }
                     }
                 }
@@ -59,6 +64,7 @@ private struct Holds: ViewModifier {
     let i: Int, chips: [String], parts: () -> Parts
     @Environment(\.partUse) private var use
     @Environment(\.chipState) private var state
+    @Environment(\.answerPlaces) private var places
     @State private var held = 0
     @State private var spots = ChipSpots()
     func body(content: Content) -> some View {
@@ -68,7 +74,7 @@ private struct Holds: ViewModifier {
                     held += 1
                     if let w = spots.chip(at: at) {
                         use.picker.chips.held = w
-                        use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w))
+                        use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w), places: places)
                     } else { use.picker.held = .init(parts: parts(), part: i) }
                 })
                 .coordinateSpace(.named(spots.space))
@@ -77,7 +83,7 @@ private struct Holds: ViewModifier {
                 .accessibilityActions {
                     ForEach(chips, id: \.self) { w in
                         Button(Chips.copy(w)) { use.picker.chips.copy(w) }
-                        Button(Chips.more(w)) { use.picker.chips.held = w; use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w)) }
+                        Button(Chips.more(w)) { use.picker.chips.held = w; use.picker.chip = ChipHeld(words: w, parts: parts(), part: i, found: Chips.detect(w), places: places) }
                     }
                 }
         } else {
