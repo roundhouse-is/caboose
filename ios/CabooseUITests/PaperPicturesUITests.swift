@@ -110,7 +110,8 @@ final class PaperPicturesUITests: ScreenTest {
         seen("Where it stands"); shot("gathered")
         reach("Invoice F-2208.pdf")
         find("Add a paper").tap(); tap("Camera")
-        XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: patience * 2))
+        // Vision reads the photo on the phone first.
+        XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: slowPatience))
         top(); reach("Scan of"); app.swipeUp(velocity: .slow)
         // The pages are known once the first page is drawn.
         seen("Scan, 1 page"); seen("PDF, 1 page, ")

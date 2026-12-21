@@ -4,8 +4,11 @@ import XCTest
 @MainActor class ScreenTest: XCTestCase {
     private(set) var app: XCUIApplication!
     private(set) var server: StandIn!
-    /// How long a test waits for what has to come, in seconds. A wait ends as soon as it is there, so only a slow machine takes longer.
-    let patience = 30.0
+    /// How long a test waits for what has to come, in seconds. A wait ends as soon as it is there, so the bound only matters when it fails.
+    /// The stand-in server answers at once, so a screen that has not come in 10 s is not coming.
+    let patience = 10.0
+    /// The bound of a wait with real work of the phone in the path, such as Vision reading a page or the speech engine. Each use says which.
+    let slowPatience = 60.0
 
     override func setUp() async throws {
         continueAfterFailure = false

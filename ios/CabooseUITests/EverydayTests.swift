@@ -9,7 +9,7 @@ final class EverydayTests: ScreenTest {
         turnOn("Photo")
         // The picker is a program of its own, which can take long to show its photos.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
-        XCTAssert(photos.element(boundBy: 1).waitForExistence(timeout: 30))
+        XCTAssert(photos.element(boundBy: 1).waitForExistence(timeout: slowPatience))
         // On iOS 26 none of them counts as one that can be touched, so the touch goes to its place.
         for i in 0...1 { photos.element(boundBy: i).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         app.buttons["Add"].tap()
@@ -311,7 +311,8 @@ final class EverydayTests: ScreenTest {
         open()
         say("What is near me?")
         allow("Allow While Using App")
-        XCTAssert(app.staticTexts["You are in town."].waitForExistence(timeout: 60))
+        // Core Location finds the place of the simulator before the turn goes on.
+        XCTAssert(app.staticTexts["You are in town."].waitForExistence(timeout: slowPatience))
         XCTAssertFalse(app.staticTexts["Needs your OK"].exists, "the permission of iOS is the consent")
         let read = server.chats[1].body
         XCTAssert(read.contains("Position: ") || read.contains("No position after"), read)

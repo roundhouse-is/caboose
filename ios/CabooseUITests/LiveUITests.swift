@@ -12,7 +12,8 @@ final class LiveUITests: ScreenTest {
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
         if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
         let said = XCTNSPredicateExpectation(predicate: NSPredicate { [unowned self] _, _ in spoken.contains("It has a roof.") }, object: nil)
-        _ = XCTWaiter.wait(for: [said], timeout: 30)
+        // The speech engine of the phone listens and writes the words down.
+        _ = XCTWaiter.wait(for: [said], timeout: slowPatience)
         let first = spoken.firstIndex(of: "The platform is long.") ?? 0
         XCTAssertFalse(spoken.isEmpty, "nothing was spoken")
         XCTAssert(spoken.first == "Thought 1 is here." && first < 8, "the voice stopped early: \(spoken)")

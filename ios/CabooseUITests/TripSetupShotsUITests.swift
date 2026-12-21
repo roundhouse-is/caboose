@@ -27,7 +27,7 @@ final class TripSetupShotsUITests: ScreenTest {
         lightAndDark { shot("where-typed-\(tag($0))") }
         tap("Make the folder")
         lightAndDark { shot("working-\(tag($0))") }
-        _ = app.staticTexts["Selvhaven"].firstMatch.waitForExistence(timeout: 20)
+        _ = app.staticTexts["Selvhaven"].firstMatch.waitForExistence(timeout: patience)
         lightAndDark { shot("done-\(tag($0))") }
         app.terminate()
 

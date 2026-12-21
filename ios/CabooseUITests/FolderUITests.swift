@@ -888,7 +888,8 @@ final class FolderUITests: ScreenTest {
         find("Keep this folder").tap()
         seen("The screen is late.")
         let asked = expectation(for: NSPredicate { _, _ in self.server.chats.contains { $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") } }, evaluatedWith: nil)
-        wait(for: [asked], timeout: patience * 3)
+        // The PDF is read on the phone before its words go to the server.
+        wait(for: [asked], timeout: slowPatience)
         reach("offer")
         shot("papers")
         XCTAssert(server.chats.contains { $0.body.contains(#"file=\"attached\""#) && $0.body.contains("subject: offer.pdf") && $0.body.contains("Offer 2027-118") }, "the server reads the words of the paper")
@@ -901,7 +902,7 @@ final class FolderUITests: ScreenTest {
         shot("paper-add")
         tap("Camera")
         // The iPhone reads the photo first, which a slow machine takes a while for.
-        XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: patience * 2))
+        XCTAssert(app.staticTexts["Putting the paper in"].firstMatch.waitForNonExistence(timeout: slowPatience))
         reach("Scan of")
         shot("paper-scan")
         tap("More for this folder"); tap("Share as PDF")
