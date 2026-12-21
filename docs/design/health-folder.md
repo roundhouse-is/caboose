@@ -1047,7 +1047,7 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 |---|---|---|
 | Library row | "{name}, locked", no line, no news, spoken the same. A long press offers only **Unlock** and **Delete**; **Delete** asks for the screen lock first | As any folder |
 | Library search | The name matches; nothing inside the folder does | As any folder |
-| Folder tool | A health folder named in any chat, or meant by "this folder" in a chat begun on it, gets the fixed reply "The folder is locked. Tell the user to open it in Library and use Ask about this there." Nothing else of it, not even its count of papers | In a chat begun on it: as any folder. In any other chat: the same fixed reply, also while open |
+| Folder tool | A health folder named in any chat, or meant by "this folder" in a chat begun on it, gets the fixed reply "The folder is locked. Tell the user to open it in Library and ask in the box on its page." Nothing else of it, not even its count of papers | In a chat begun on it: as any folder. In any other chat: the same fixed reply, also while open |
 | The tail | Never joins | Joins only in a chat begun on it, as phase 1 |
 | A chat on it | Phase 1's "This chat is locked with Your health." screen with **Unlock**; a message cannot be sent, and a running answer still ends | As any chat |
 | The notice of a finished answer (`turns/Away.kt`, iPhone `App/Away.swift`) | For a chat under the lock: "Your answer is ready", no text, on every screen | The same: the notice never carries a health chat's words |
@@ -1091,7 +1091,7 @@ New strings, in `HealthWords` (both phones; the lock's own words move with it to
 | Under it | "For Your health. It stays open for 5 minutes after you leave it." |
 | Start card | "Your health asks for your screen lock. Change it in Settings, Lock." |
 | Start card, no screen lock | "Set a screen lock on this phone to lock Your health." |
-| Tool | "The folder is locked. Tell the user to open it in Library and use Ask about this there." |
+| Tool | "The folder is locked. Tell the user to open it in Library and ask in the box on its page." |
 | Notice | "Your answer is ready" |
 | Turning off | "Turn off the lock" |
 

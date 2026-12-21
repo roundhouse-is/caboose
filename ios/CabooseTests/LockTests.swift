@@ -216,7 +216,7 @@ import Testing
         _ = work.addTyped(f, FolderEntry(kind: .medicine, words: "5 mg", value: "Ramipril", quote: "Added by you", mail: 0, at: .now))
         _ = work.addTyped(f, FolderEntry(kind: .event, words: "Check Ramipril", quote: "Added by you", mail: 0, at: .now))
         try app.store.context.save()
-        let fixed = "The folder is locked. Tell the user to open it in Library and use Ask about this there."
+        let fixed = "The folder is locked. Tell the user to open it in Library and ask in the box on its page."
         #expect(HealthWords.folderIsLockedTool == fixed)
 
         var shown: [FolderSlip] = []

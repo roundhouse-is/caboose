@@ -47,7 +47,7 @@ class AppLockVectorsTest {
     }
 
     @Test fun lockedToolReplyAndLibraryRowUseTheSpecWords() {
-        assertEquals("The folder is locked. Tell the user to open it in Library and use Ask about this there.", HealthWords.LOCKED_TOOL)
+        assertEquals("The folder is locked. Tell the user to open it in Library and ask in the box on its page.", HealthWords.LOCKED_TOOL)
         assertEquals("Your health, locked", HealthWords.lockedLibrary("Your health"))
         assertEquals("Mum's health, locked", HealthWords.lockedLibrary("Mum's health"))
     }

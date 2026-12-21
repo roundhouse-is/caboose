@@ -120,7 +120,7 @@ object HealthWords {
     const val LOCK_STATE_ON = "On"
     const val LOCK_STATE_OFF = "Off"
     const val LOCK_STATE_NO_SCREEN = "No screen lock"
-    const val LOCKED_TOOL = "The folder is locked. Tell the user to open it in Library and use Ask about this there."
+    const val LOCKED_TOOL = "The folder is locked. Tell the user to open it in Library and ask in the box on its page."
     const val ANSWER_READY = "Your answer is ready"
     const val EXPLAIN_PLACEHOLDER = "Explain: locked report"
 

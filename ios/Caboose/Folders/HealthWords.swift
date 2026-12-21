@@ -142,7 +142,7 @@ nonisolated enum HealthWords {
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
     static let lockReason = "Unlock Your health"
-    static let folderIsLockedTool = "The folder is locked. Tell the user to open it in Library and use Ask about this there."
+    static let folderIsLockedTool = "The folder is locked. Tell the user to open it in Library and ask in the box on its page."
 
     /// Exact prompt guide from `health.json` `explain.guide`. Sent only in the first user message tail, never shown as UI chrome.
     static let explainGuide = """
