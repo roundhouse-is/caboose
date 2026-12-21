@@ -67,7 +67,7 @@ object FolderTool {
         NAME, NAME,
         "The user's folders, one for each matter that goes on for a while, like a repair, a claim or a trip. " +
             "When the user asks to add something to a folder or a trip, or to change or remove something in it, use this and not the calendar. " +
-            "A found mail goes in with add. Add it to the calendar as well only when they name the calendar. " +
+            "A found mail goes in with add. A parcel number for an order goes in with the shop tool's track, never with note. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
             "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " +
@@ -236,8 +236,10 @@ object FolderTool {
         env.show(AgentEvent.Offer(card(f, told.entries.map { it.id }), call = env.call))
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
+        val order = AppDb.get(env.ctx).shop().page(f.id)?.role.let { it == app.caboose.shop.ShopPage.ORDER || it == app.caboose.shop.ShopPage.SHOPPING }
+        val orderLine = if (order) " This note sets no parcel number, step or link; a parcel number goes in with the shop tool's track." else ""
         return "Noted in the folder ${MailText.header(f.shown)}: " + words(told.entries) +
-            ". A card with Undo is on the screen. Say in one short sentence what was noted.$unclear It is in the folder, not in the calendar."
+            ". Nothing else in the folder changed. A card with Undo is on the screen. Say in one short sentence what was noted, and claim nothing more.$unclear It is in the folder, not in the calendar.$orderLine"
     }
 
     private suspend fun add(name: String, mailArg: String, paperArg: String, env: ToolEnv): String {

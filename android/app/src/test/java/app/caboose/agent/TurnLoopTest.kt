@@ -306,6 +306,42 @@ class TurnLoopTest {
         } finally { dao.drop(id) }
     }
 
+    /**
+     * A parcel number the person shares in a chat goes on the kept order through the shop tool, and the answer reads only what the tool
+     * did: the order has the number, its carrier and the carrier's own link, so its page shows Track the parcel.
+     */
+    @Test fun aSharedParcelNumberGoesOnTheOrderThroughTheShopTool() = runBlocking {
+        val folders = FolderDesk.dao(ctx); val shop = app.caboose.shop.ShopDesk.dao(ctx)
+        val shoppingId = app.caboose.shop.ShopDesk.start(ctx)
+        val now = System.currentTimeMillis()
+        val orderId = folders.insert(Folder(name = "Marktfeld: Lumen Kettle K2", state = Folder.KEPT, createdAt = now, checkedAt = now))
+        shop.putPage(app.caboose.shop.ShopPage(folderId = orderId, role = app.caboose.shop.ShopPage.ORDER, parentId = shoppingId, number = "", shop = ""))
+        val link = "https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161234567890"
+        try {
+            serve("schema", SCHEMA)
+            chat = { body, n ->
+                when (n) {
+                    0 -> calls(call("call_1", "shop", buildJsonObject { put("action", "track"); put("order", "Lumen Kettle K2"); put("parcel", "00340434161234567890"); put("carrier", "DHL"); put("link", link) }.toString()))
+                    1, 3 -> words(body.messages().last().str("content"))
+                    2 -> calls(call("call_2", "shop", buildJsonObject { put("action", "track"); put("order", "Lumen Kettle K2"); put("parcel", "1Z999AA10123456784") }.toString()))
+                    else -> none(n)
+                }
+            }
+            val t = say("parcel-chat", "The Lumen Kettle K2 I bought has a tracking number now, can you update my shopping folder?\nDHL parcel 00340434161234567890\n$link")
+            assertEquals(app.caboose.shop.ShopTool.LABEL, t.steps.single().name)
+            assertTrue(t.text, t.text.startsWith("Parcel 00340434161234567890 with DHL is now on the order Marktfeld: Lumen Kettle K2."))
+            val e = app.caboose.shop.OrderParcel.given(folders.entriesOnce(orderId))
+            assertNotNull("the order has the parcel number", e)
+            assertEquals("DHL", e!!.who)
+            assertEquals(link, app.caboose.shop.OrderParcel.url(e, emptyList(), emptyList(), ""))
+            assertTrue("no note of what the person said", folders.entriesOnce(orderId).none { it.said })
+            // A number the person never gave is not set, and the result says so.
+            val other = say("parcel-chat-2", "Did it ship?")
+            assertTrue(other.text, other.text.startsWith("Nothing was set"))
+            assertEquals("00340434161234567890", app.caboose.shop.OrderParcel.given(folders.entriesOnce(orderId))!!.value)
+        } finally { folders.drop(orderId); folders.drop(shoppingId) }
+    }
+
     /** Reading mail runs at once with no question, and the prompt head and tool block stay the same bytes. */
     @Test fun mailReadsNeedNoAskAndThePrefixStays() = runBlocking {
         mailAccount = MailHub.accounts(ctx).save(MailAccount(address = "order.loop@example.test", imapHost = "127.0.0.1", imapPort = closedPort(), smtpHost = "127.0.0.1", smtpPort = closedPort(), secret = "x"), "", System.currentTimeMillis()).id

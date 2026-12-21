@@ -79,6 +79,8 @@ class FolderWork(
     internal val cards: suspend (Long) -> Set<String> = { emptySet() },
     /** Whether the owner has to do a step the reading put on the other side, by the decision model. Null when it has no answer. */
     internal val owner: suspend (line: String, task: String) -> Boolean? = { _, _ -> null },
+    /** Whether a sentence of the person asks the assistant to do something rather than say what goes on, by the decision model. Null when it has no answer. */
+    internal val request: suspend (line: String) -> Boolean? = { null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
     /** Whether a candidate mail is a cost of this trip, by the decision model. Null when it has no answer. */
@@ -425,10 +427,11 @@ class FolderWork(
         val mine = chat.filter { it.mine && it.text.any(Char::isLetterOrDigit) }.takeLast(SAID_MOST).ifEmpty { return none }
             .map { FolderMail(id = it.id, account = "", box = "", uid = 0, sender = "", senderName = "The person", subject = "", at = it.at, text = MailText.clean(it.text), own = true) }
         val m = model(); val system = FolderRead.heard(language)
-        return FolderRead.batches(mine, m.room).fold(none) { all, b ->
+        val told = FolderRead.batches(mine, m.room).fold(none) { all, b ->
             val input = FolderRead.input(name, b, zone) + if (open.isEmpty()) "" else "\n" + MailText.wrap(MailView("open", "The folder", "What the person still has to do", "", open))
             all + (FolderRead.told(m.ask(system, input), b, zone) ?: FolderRead.told(m.ask(system, input), b, zone) ?: throw RhException("Your server's answer could not be read. Try again."))
         }
+        return FolderRead.Told(FolderRead.unasked(told.entries, request), told.unclear)
     }
 
     /**

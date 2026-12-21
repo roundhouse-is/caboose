@@ -82,8 +82,12 @@ object ShopTool {
         }
         put("type", "object")
         put("properties", buildJsonObject {
-            put("action", s("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card", "watch", "check", "ideas"))
-            put("link", s("The product page or listing link the user gave or shared"))
+            put("action", s("watch: draft a price watch for one product from its page link or its name. check: check a listing link for warning signs. ideas: show gift ideas for one person as a card. track: set, change or remove the parcel number and carrier of a kept order, when the user gives one", "watch", "check", "ideas", "track"))
+            put("order", s("For track: the kept order, by its product or shop as the user said it"))
+            put("parcel", s("For track: the parcel number, copied sign by sign from the user's message"))
+            put("carrier", s("For track: the carrier the user or their message names, like DHL"))
+            put("remove", buildJsonObject { put("type", "boolean"); put("description", "For track: true to take out the parcel number the user gave") })
+            put("link", s("The product page or listing link the user gave or shared. For track: the carrier's tracking link the user shared"))
             put("name", s("A product's name, for watch when the user named the product without a link"))
             put("mark", s("The price the user named, like 90 EUR"))
             put("for", s("Who the gift is for, as the user said it"))
@@ -107,7 +111,8 @@ object ShopTool {
         NAME, LABEL,
         "Shopping help. watch: draft a price watch for one product from its page link or its name; the app shows the draft and the user starts it with a tap. " +
             "check: check a listing link from a marketplace or a shop for warning signs; the app shows the facts as a card. " +
-            "ideas: show gift ideas for one person as a card, each with a price range and a link from a web search; the user keeps the ones they like. Never use it to buy, pay or write to a seller.",
+            "ideas: show gift ideas for one person as a card, each with a price range and a link from a web search; the user keeps the ones they like. " +
+            "track: put the parcel number the user gives on a kept order in Your shopping, so its page can track the parcel; also to change or remove it. Never use it to buy, pay or write to a seller.",
         schema, "read", "auto", GROUP
     ) { a, env -> run(a, env) }
 
@@ -151,8 +156,33 @@ object ShopTool {
             "watch" -> watch(a, env)
             "check" -> app.caboose.shop.ShopListingTool.check(a, env)
             "ideas" -> ideas(a, env)
-            else -> throw app.caboose.net.RhException("Use watch, check or ideas.")
+            "track" -> track(a, env)
+            else -> throw app.caboose.net.RhException("Use watch, check, ideas or track.")
         }
+    }
+
+    /** The result says exactly what was set, or why nothing was, so the answer cannot claim a change that did not happen. */
+    private suspend fun track(a: JsonObject, env: ToolEnv): String {
+        val remove = (a["remove"] as? JsonPrimitive)?.booleanOrNull == true
+        val found = OrderParcel.find(env.ctx, a.str("order"))
+        if (found.isEmpty()) return "Nothing was set: no kept order in Your shopping matches \"${a.str("order")}\". Ask the user which order it is."
+        if (found.size > 1) return "Nothing was set: several kept orders could be meant: " + found.joinToString("; ") { it.second } + ". Ask the user which one, then call again with order set to its name."
+        val (id, name) = found.single()
+        if (remove) {
+            return if (OrderParcel.remove(env.ctx, id)) "The parcel number the user gave is taken out of the order $name." else "Nothing was taken out: the order $name has no parcel number the user gave."
+        }
+        val parcel = a.str("parcel")
+        if (parcel.isEmpty()) return "Nothing was set: give the parcel number, copied from the user's message."
+        val said = app.caboose.folders.FolderTool.lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }.takeLast(10)
+        val flat = parcel.filterNot(Char::isWhitespace)
+        if (said.none { it.text.filterNot(Char::isWhitespace).contains(flat, ignoreCase = true) }) return "Nothing was set: the parcel number $parcel is not in the user's messages. Ask them for it."
+        val link = a.str("link")
+        val carrier = OrderParcel.carrier(a.str("carrier"), parcel, link)
+        val e = OrderParcel.set(env.ctx, id, parcel, carrier, link)
+        val kept = e.words.isNotEmpty()
+        val linkLine = if (link.isNotEmpty() && !kept) " The shared link was not kept: it is not the carrier's own tracking page for this number." else ""
+        val track = if (kept || carrier.isNotEmpty()) " The order page shows Track the parcel." else " No carrier is known, so the page shows the number to copy and no Track button."
+        return "Parcel $parcel${if (carrier.isNotEmpty()) " with $carrier" else ""} is now on the order $name.$track$linkLine"
     }
 
     private suspend fun ideas(a: JsonObject, env: ToolEnv): String {
