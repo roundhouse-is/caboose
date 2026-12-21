@@ -22,7 +22,11 @@ final class MemUITests: ScreenTest {
         shot("sync")
         app.buttons["BackButton"].firstMatch.tap(); reach("Add a service")
         shot("services")
-        tap("More"); tap("Skills"); reach("harbour-report")
+        // Skills are under More, on the Settings page before Connections, since Tools moved into Settings.
+        app.buttons["BackButton"].firstMatch.tap()
+        let more = app.buttons.matching(NSPredicate(format: "label == 'More' OR label BEGINSWITH 'More,'")).firstMatch
+        XCTAssert(more.waitForExistence(timeout: patience), "Settings has its More row")
+        more.tap(); tap("Skills"); reach("harbour-report")
         tap("harbour-report"); reach("Name the crane.")
         shot("skill")
         app.terminate()
