@@ -1,5 +1,8 @@
 package app.caboose.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -19,12 +22,14 @@ class ChatNavTest {
 
     @get:Rule val rule = createComposeRule()
     private lateinit var nav: NavController
+    private lateinit var back: OnBackPressedDispatcher
 
     @Before fun setUp() {
         rule.setContent {
             CabooseTheme("light") {
                 val navController = rememberNavController()
-                SideEffect { nav = navController }
+                val owner = LocalOnBackPressedDispatcherOwner.current
+                SideEffect { nav = navController; back = owner!!.onBackPressedDispatcher }
                 CabooseNavHost(navController, startDestination = ChatNav.CHATS) {
                     composable(ChatNav.CHATS) { Text("Chats") }
                     composable(ChatNav.CHAT) { Text("Chat") }
@@ -162,6 +167,24 @@ class ChatNavTest {
             ChatNav.toChatList(nav)
         }
         rule.waitForIdle()
+        assertEquals(listOf(ChatNav.CHATS), routes())
+    }
+
+    @Test fun aBackSwipeLetGoTakesTheFolderAwayAtOnce() {
+        rule.runOnIdle { ChatNav.openFolder(nav, 1, "") }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            back.dispatchOnBackStarted(BackEventCompat(1000f, 1300f, 0f, BackEventCompat.EDGE_RIGHT))
+            back.dispatchOnBackProgressed(BackEventCompat(600f, 1300f, 0.5f, BackEventCompat.EDGE_RIGHT))
+        }
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("Folder").assertExists()
+        rule.runOnUiThread { back.onBackPressed() }
+        // Material lets an in-app back finish within about 300 ms of the release; the half not yet swiped takes less.
+        rule.mainClock.advanceTimeBy(200)
+        rule.onNodeWithText("Folder").assertDoesNotExist()
+        rule.mainClock.autoAdvance = true
         assertEquals(listOf(ChatNav.CHATS), routes())
     }
 }

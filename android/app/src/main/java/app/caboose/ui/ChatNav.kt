@@ -2,9 +2,11 @@ package app.caboose.ui
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavController
@@ -18,6 +20,12 @@ object ChatNav {
 
     /** NavHost fades screens over 700 ms by default, which holds the old screen on show for most of a second on back. */
     const val FADE_MS = 120
+
+    /**
+     * A back swipe plays this transition at the pace of the finger, and on release the rest of it. Navigation's own default shrinks
+     * the page with a spring and never fades it, so after the release the shrunk page stays on show for about 300 ms and is then cut.
+     */
+    const val SWIPE_MS = 200
 
     fun current(nav: NavController): String = nav.currentDestination?.route ?: CHATS
 
@@ -76,9 +84,13 @@ object ChatNav {
     }
 }
 
-/** The app's NavHost: screens swap with a short fade, forward and back alike. */
+/** The app's NavHost: screens swap with a short fade, forward and back alike; a back swipe shrinks the page and fades it out. */
 @Composable
 fun CabooseNavHost(nav: androidx.navigation.NavHostController, startDestination: String, modifier: Modifier = Modifier, builder: NavGraphBuilder.() -> Unit) {
     val into: EnterTransition = fadeIn(tween(ChatNav.FADE_MS)); val out: ExitTransition = fadeOut(tween(ChatNav.FADE_MS))
-    NavHost(nav, startDestination, modifier, enterTransition = { into }, exitTransition = { out }, popEnterTransition = { into }, popExitTransition = { out }, builder = builder)
+    // The page keeps most of its colour while the finger moves, and fades only on the way out.
+    val swipeOut: ExitTransition = scaleOut(tween(ChatNav.SWIPE_MS), targetScale = 0.9f) + fadeOut(tween(ChatNav.SWIPE_MS, easing = CubicBezierEasing(0.7f, 0f, 1f, 1f)))
+    val swipeIn: EnterTransition = fadeIn(tween(ChatNav.SWIPE_MS))
+    NavHost(nav, startDestination, modifier, enterTransition = { into }, exitTransition = { out }, popEnterTransition = { into }, popExitTransition = { out },
+        predictivePopEnterTransition = { swipeIn }, predictivePopExitTransition = { swipeOut }, builder = builder)
 }
