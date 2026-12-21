@@ -12,6 +12,8 @@ enum ConnectionsFocus: Hashable {
     case browser
     case shopping
     case server
+    /// The timing record of scheduled work, under About.
+    case runTimes
 }
 
 private struct GroupLabel: View {

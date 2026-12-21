@@ -4,8 +4,9 @@ import SwiftData
 /// The scheduled runs: which one is due, what starts it, and how it ended. iOS does not promise to start an app at a time, so there are several
 /// ways in, and whichever comes first runs the entry.
 @Observable final class Timetable: Woken {
-    /// `time`: nobody asked for it, so it waits for the server. `shortcut` comes at the time that the person set in Shortcuts.
-    enum Way { case time, person, shortcut }
+    /// `time`: nobody asked for it, so it waits for the server. `notice`: a person tapped its notice. `shortcut` comes at the time that the
+    /// person set in Shortcuts.
+    enum Way { case time, person, notice, shortcut }
     private let app: AppModel
     private weak var router: Router?
     private var context: ModelContext { app.store.context }
@@ -17,6 +18,8 @@ import SwiftData
     @ObservationIgnored private var timer: Task<Void, Never>?
     /// The approval that a notice was shown for.
     @ObservationIgnored private var told: UUID?
+    /// The number in the timing record of each run that began for its time.
+    @ObservationIgnored private var timing: [UUID: Int] = [:]
     static let most = 60
 
     init(_ router: Router) { self.router = router; app = router.app }
@@ -84,10 +87,19 @@ import SwiftData
         let r = AutomationRun(at: now, .running, slot: slot)
         context.insert(r); r.automation = a
         if let slot { a.due = nil; a.exact = way == .shortcut; a.due = a.next(after: max(now, slot)); phone.drop(name(a, slot), false) }
+        if let slot { timing[r.id] = phone.times.begin(.timetable, planned: slot, way: began(way), now: now) }
         prune(a)
         let c = ChatModel(app)
         answer(r, of: a, in: c) { c.submit(a.prompt, waits: false) }
         return c
+    }
+    private func began(_ way: Way) -> RunTimes.Way {
+        switch way {
+        case .time: app.away.open() ? .app : .background
+        case .person: .app
+        case .notice: .notice
+        case .shortcut: .shortcut
+        }
     }
     /// Goes on with a run that had to wait for a person, when its chat is opened.
     func opened(_ c: ChatModel) {
@@ -113,7 +125,7 @@ import SwiftData
         guard p.count == 2, let a = self[p[0]] else { return false }
         if let r = a.runs.first(where: { Int($0.key.timeIntervalSince1970) == p[1] && $0.end != .missed }), let id = r.chat, router?.open(ref: id.uuidString) == true { return true }
         catchUp(a)
-        if late(a) || running(a) != nil, let c = start(a, .person) { router?.open(c) } else { router?.path = [.timetable, .run(a.number)] }
+        if late(a) || running(a) != nil, let c = start(a, .notice) { router?.open(c) } else { router?.path = [.timetable, .run(a.number)] }
         return true
     }
     /// **Reply** on the notice of a run: the words go on in the chat of the run, as if typed there. A run whose chat is gone gets one that
@@ -167,6 +179,7 @@ import SwiftData
 
     private func ended(_ r: AutomationRun, _ c: ChatModel, once: Date?) async {
         live[r.id] = nil
+        let timed = timing.removeValue(forKey: r.id)
         // The entry may have been deleted in the meantime.
         guard r.modelContext != nil, let a = r.automation else { return }
         var title = a.name, text = ""
@@ -178,6 +191,7 @@ import SwiftData
         }
         if text.isEmpty { text = "The run ended without an answer." }
         r.text = NoticeText.plain(text, most: AutomationRun.most)
+        if let timed { phone.times.end(timed, r.end == .ok ? .done : r.end == .fault ? .failed : c.cut == .approval ? .waiting : .cut, now: phone.now()) }
         // One that comes once is over when its own time came, and not when it was moved or only tried.
         if r.slot != nil, a.times == .once, a.once == once { a.on = false }
         save()
@@ -201,7 +215,7 @@ import SwiftData
         // The time zone may be another one now.
         guard first <= now else { a.due = a.next(after: now); return }
         var due = first, last: Date?, count = 0
-        while let n = a.times.next(a.hour, a.minute, once: a.once, after: due), n <= now { last = due; due = n; count += 1 }
+        while let n = a.times.next(a.hour, a.minute, once: a.once, after: due), n <= now { phone.times.missed(.timetable, planned: due, now: now); last = due; due = n; count += 1 }
         guard let last else { return }
         a.due = due
         if let r = a.history.first, r.end == .missed { r.at = last; r.times += count } else {

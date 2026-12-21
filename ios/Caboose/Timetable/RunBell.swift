@@ -14,6 +14,8 @@ struct RunPhone {
     var drop: @MainActor (_ id: String, _ shown: Bool) -> Void = RunBell.drop
     /// Asks iOS to start Caboose at this time or later. Nil takes the wish back.
     var wake: @MainActor (Date?) -> Void = RunWake.ask
+    /// Where each time is kept: when it was due, when its run began and how.
+    var times: RunLog = .shared
 }
 
 /// The notices of scheduled runs, as iOS keeps them.

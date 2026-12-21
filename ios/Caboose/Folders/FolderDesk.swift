@@ -565,10 +565,13 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         let start = Date.now
         let regular = app.store.folders.filter { app.store.shopPage(for: $0.id)?.isShopping != true }
         if looks, regular.contains(where: { work.due($0) }) {
+            let timed = RunLog.shared.took(.mail, way: app.away.open() ? .app : .background, now: start)
             // iOS may have started the app for this, and then nothing is known of the server yet.
             if app.link != .ok { await app.refresh(quiet: true) }
             for id in regular.map(\.id) where !Task.isCancelled { await look(id).value }
-        }
+            if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
+            RunLog.shared.ask(.mail, at: start + Self.every)
+        } else if !looks { RunLog.shared.forget(.mail) }
         // Two bookings that hold make a trip folder, also of folders from before the update.
         work.trips(regular)
         work.closeAfterTrips(regular)

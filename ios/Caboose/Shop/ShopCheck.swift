@@ -221,6 +221,7 @@ final class ShopCheck {
         let req = BGAppRefreshTaskRequest(identifier: wakeId)
         req.earliestBeginDate = Moment(tomorrow, minute).date(zone)
         try? BGTaskScheduler.shared.submit(req)
+        if let at = req.earliestBeginDate { RunLog.shared.ask(.watch, at: at, now: now) }
     }
 
     private func setFault(_ watch: ShopWatch, _ fault: String, at now: Date) {

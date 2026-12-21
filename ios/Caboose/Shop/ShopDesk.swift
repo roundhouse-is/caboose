@@ -525,7 +525,7 @@ import SwiftData
         try? app.store.context.save()
         if !page.paused {
             ShopCheck.scheduleNext()
-        }
+        } else { RunLog.shared.forget(.watch) }
         bump()
     }
 
@@ -572,14 +572,18 @@ import SwiftData
             return now.timeIntervalSince(last) > ShopCheck.staleSeconds
         }
         guard !stale.isEmpty else { return }
+        let timed = RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
         await checkWatches(stale, now: now)
+        if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
     }
 
     func checkAllWatches(now: Date = .now) async {
         guard let (folder, page) = app.store.shoppingFolder(), folder.state == .kept, !page.paused else { return }
         let active = app.store.shopWatches(for: folder.id).filter(\.isOn)
         guard !active.isEmpty else { return }
+        let timed = RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
         await checkWatches(active, now: now)
+        if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
         ShopCheck.scheduleNext(now: now)
     }
 

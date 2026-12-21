@@ -1439,6 +1439,7 @@ enum Debug {
     static var contactsSeed: String? { env["CABOOSE_SEED_CONTACTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeSeed: String? { env["CABOOSE_SEED_PROBE"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeBusy: Bool { env["CABOOSE_SEED_PROBE"] == "running" }
+    static var runTimesSeed: String? { env["CABOOSE_SEED_RUN_TIMES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var messagesSeed: String? { env["CABOOSE_SEED_MESSAGES"].flatMap { $0.isEmpty ? nil : $0 } }
     static var searchSeed: String? { env["CABOOSE_SEARCH_SEED"].flatMap { $0.isEmpty ? nil : $0 } }
     static var pagesSeed: String? { env["CABOOSE_SEED_PAGES"].flatMap { $0.isEmpty ? nil : $0 } }
@@ -2460,6 +2461,30 @@ enum Debug {
         app.states.set(url, list: list)
         app.states.set(url, link: .ok)
         router.settingsFocus = nil
+        router.showSettings = true
+    }
+
+    /// With `CABOOSE_SEED_RUN_TIMES=demo`: an invented timing record of the last weeks, of every kind and way. With `empty`, none. Opens
+    /// Background runs under About.
+    static func seedRunTimes(app: AppModel, router: Router) {
+        guard let mode = runTimesSeed else { return }
+        let now = Date.now, h = 3_600.0, d = 86_400.0
+        func run(_ k: RunTimes.Kind, _ ago: Double, late: Double?, _ way: RunTimes.Way = .background, _ end: RunTimes.End = .done) -> RunTimes.Run {
+            .init(kind: k, planned: now - ago, started: late.map { now - ago + $0 }, way: late == nil ? nil : way, end: late == nil ? nil : end)
+        }
+        var runs: [RunTimes.Run] = []
+        if mode == "demo" {
+            // Minutes after the time, a day apart; the two opened ones began when the app was opened.
+            for (day, minutes) in [2, 3, 40, 1, 95, 4, 25, 2, 3, 70, 1, 2, 130, 3].enumerated() {
+                runs.append(run(.timetable, Double(day + 1) * d, late: Double(minutes) * 60, [95, 70].contains(minutes) ? .app : .background))
+            }
+            runs += [run(.timetable, 15 * d, late: nil), run(.timetable, 16 * d, late: 20 * 60, .background, .cut), run(.timetable, 17 * d, late: 5 * 60, .shortcut, .failed)]
+            for i in 1...30 { runs.append(run(.mail, Double(i) * 3 * h, late: i % 4 == 0 ? 2.5 * h : 8 * 60, i % 4 == 0 ? .notice : .background)) }
+            runs += [run(.watch, 1 * d, late: 10 * 60), run(.watch, 2 * d, late: 15.5 * 60), run(.watch, 3 * d, late: nil), run(.watch, 4 * d, late: 26 * h, .app)]
+        }
+        RunLog.shared.seed(runs)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        router.settingsFocus = .runTimes
         router.showSettings = true
     }
 

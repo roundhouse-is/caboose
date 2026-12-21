@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: Hashable {
-    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping
+    case server, connections, search, mayDo, instructions, voice, look, backup, more, skills, suggestions, browser, lock, about, shopping, runTimes
 }
 
 /// The top of Settings: the same eight rows on both phones. Each row opens a page.
@@ -115,6 +115,7 @@ struct SettingsView: View {
                     case .lock: LockPage()
                     case .about: AboutPage()
                     case .shopping: ShoppingSettingsPage()
+                    case .runTimes: RunTimesPage()
                     }
                 }
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.tint(Ink.text) } }
@@ -144,12 +145,13 @@ struct SettingsView: View {
                 case .browser: path = [.more, .browser]
                 case .shopping: path = [.shopping]
                 case .server: path = [.server]
+                case .runTimes: path = [.more, .about, .runTimes]
                 }
             }
         }
         .task {
             #if DEBUG
-            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.probeSeed != nil || Debug.shellSeed != nil { return }
+            if Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.probeSeed != nil || Debug.shellSeed != nil || Debug.runTimesSeed != nil { return }
             #endif
             await app.refresh()
         }
@@ -430,6 +432,7 @@ private struct LockPage: View {
 
 private struct AboutPage: View {
     @Environment(AppModel.self) private var app
+    @State private var tester = false
     var body: some View {
         List {
             Section {
@@ -439,12 +442,14 @@ private struct AboutPage: View {
                     valueRow("Read by the server", "\(l.usage.prompt) tokens" + (l.usage.prompt > 0 ? ", \(l.usage.cached * 100 / l.usage.prompt)% from its cache" : ""))
                 }
                 if app.ear.can != .no { NavigationLink { EarCredits() } label: { Text("Credits").voice(.body) } }
+                if tester { NavigationLink(value: SettingsPage.runTimes) { Text("Background runs").voice(.body) } }
                 Link("Privacy policy", destination: SettingsView.privacy).voice(.body, Ink.redText)
             } header: { head("About") }
             .listRowBackground(Ink.surface)
         }
         .listStyle(.plain).scrollContentBackground(.hidden).groundedFlush()
         .settingsPage("About")
+        .task { tester = await RunTimesPage.tester() }
     }
 }
 

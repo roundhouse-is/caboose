@@ -101,11 +101,12 @@ import UserNotifications
     private final class Seen {
         var now = When.date("2026-12-14T06:00")!, open = true
         var planned: [RunPhone.Timed] = [], keep: Set<String> = [], posted: [(id: String, title: String, text: String, reply: Bool)] = [], dropped: [String] = [], wake: Date?
+        let log = RunLog(file: nil)
     }
     private func table(_ s: StandIn) throws -> (Router, Timetable, Seen) {
         let (a, _) = try saved(s), r = Router(a), seen = Seen()
         a.away = Away(beat: .milliseconds(20), open: { seen.open }, longer: { _, _, _ in nil }, tell: { n, _ in Issue.record("a run has its own notices, not \(n)"); return true })
-        r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text, reply in seen.posted.append((id, title, text, reply)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 })
+        r.timetable.phone = RunPhone(now: { seen.now }, plan: { seen.planned = $0; seen.keep = $1 }, post: { id, _, title, text, reply in seen.posted.append((id, title, text, reply)) }, drop: { id, _ in seen.dropped.append(id) }, wake: { seen.wake = $0 }, times: seen.log)
         return (r, r.timetable, seen)
     }
     private func draft(_ times: Repeat = .daily, _ hour: Int = 7, day: Date? = nil, tools: Set<String>? = []) -> RunDraft { RunDraft(name: "Morning", prompt: "Brief me", times: times, hour: hour, minute: 0, day: day, tools: tools) }
@@ -207,6 +208,19 @@ import UserNotifications
         await t.serve()
         #expect(Set(a.runs.map(\.end)) == [.missed, .ok] && a.due == at("2026-12-20T07:00") && s.chats.count == 1)
     }
+    /// For the timing record: when each time was due, when its run began, what began it and how it ended. Numbers only.
+    @Test func eachTimeKeepsWhenItWasDueAndHowItBegan() async throws {
+        // The 14th is late from the background, the 15th and 16th are missed, the 17th begins in the open app, and a start by hand has no time.
+        let s = try StandIn(.words("Yes."), .words("Again."), .words("Early.")), (_, t, seen) = try table(s), a = t.keep(draft())
+        seen.now = at("2026-12-14T07:20"); seen.open = false; await t.serve()
+        seen.now = at("2026-12-17T09:00"); seen.open = true; await t.wake()
+        try await until { t.running(a) == nil && seen.log.runs.last?.end != nil }
+        await t.start(a, .person)?.wait()
+        let got = seen.log.runs.map { [$0.planned, $0.started, $0.way?.rawValue, $0.end?.rawValue] as [AnyHashable?] }
+        #expect(got == [[at("2026-12-14T07:00"), at("2026-12-14T07:20"), "background", "done"], [at("2026-12-15T07:00"), nil, nil, nil], [at("2026-12-16T07:00"), nil, nil, nil],
+                        [at("2026-12-17T07:00"), at("2026-12-17T09:00"), "app", "done"]], "a start between the times has no time to be late for")
+        #expect(Set(seen.log.runs.map(\.kind)) == [.timetable] && Set(seen.log.runs.map(\.n)).count == 4)
+    }
     @Test func aPausedRunMissesNothing() async throws {
         let s = try StandIn(.words("Yes.")), (_, t, seen) = try table(s), a = t.keep(draft())
         t.turn(a, on: false); seen.now = at("2026-12-20T08:00"); await t.serve()
@@ -243,10 +257,12 @@ import UserNotifications
         try await until { r.app.store.chats == 1 && t.running(a)?.chat.chat?.half?.hasPrefix("slow") == true }
         t.timeUp(); await ios
         #expect(a.last?.end == .open && seen.posted.map(\.text) == ["iOS ended it before it was finished. Open it to go on."])
+        #expect(seen.log.runs.map(\.end) == [.cut] && seen.log.runs[0].way == .background)
         seen.open = true
         #expect(t.tapped(id("2026-12-14T07:00")))
         await r.now?.wait(); await t.serve()
         #expect(a.last?.end == .ok && a.last?.text == "And so on." && a.runs.count == 1 && s.chats.count == 2)
+        #expect(seen.log.runs.count == 1, "going on is no new start")
     }
     @Test func oneThatStillWaitsEndsWithTheNextTime() async throws {
         let s = try StandIn(.call("reminder_add", #"{"title":"Water the plants"}"#), .words("Yes.")), (_, t, seen) = try table(s), a = t.keep(draft(tools: ["reminder_add"]))

@@ -144,4 +144,18 @@ The chat of a run carries `ChatModel.Run`: its title, its tools, and what to do 
 
 A run may begin while the iPhone is locked. The keys in the Keychain can therefore be read from the first unlock after a restart, on this device only.
 
+### How late it runs
+
+iOS does not say when it will start the app, so the iPhone keeps a record of it. It shows how much a run on time from somewhere else would be worth. Code: `Timetable/RunTimes.swift`, `UI/RunTimesPage.swift`.
+
+| Kind | Planned time | Written by |
+|---|---|---|
+| Timetable run | The time of the run (`slot`) | `Timetable.start`, `ended`, and `catchUp` for a time that never ran |
+| Look for new mail | 15 minutes after the last look of the folders | `FolderDesk.once`, when it looks |
+| Price watch | The `earliestBeginDate` of the daily check | `ShopCheck.scheduleNext`, `ShopDesk.checkAllWatches` and `checkWatchesIfStale` |
+
+Each planned time is one row: the kind, the planned time, when it began (none when it was missed), what began it (`background`, `app`, `notice`, `shortcut`) and how it ended (`done`, `cut` by iOS, `failed`, `waiting` for an OK). There are no names, no text and no ids but a counter. It is a file, `run-times.json`, beside the store, left out of iCloud and of Caboose's own backups, kept for 30 days and at most 4,000 rows, and never sent. A wish for a mail look or a price check that passes more than 15 minutes without a start, and is then asked again, is a miss.
+
+**Background runs** under Settings, More settings, About sums it up per kind: on time, late, only when opened, missed, how late (median and worst), cut short by iOS and failed. On time is a start at most 15 minutes after the planned time: the folders look every 15 minutes, and iOS does not start an app for a refresh more often than that, so a closer bar would count the platform's own spacing as late. Late began later in the background or by Shortcuts; only when opened began later because the app was opened or its notice tapped. The row is in debug builds and in builds from TestFlight (`AppTransaction` in the sandbox), not in the App Store. To read it, a tester leaves the build installed with a few runs set up for some days, then opens the page; a screenshot of it is the whole report. The rules are in `android/app/src/test/resources/run-times.json`, which `RunTimesTests` reads. Android keeps no such record yet: there a run starts by an exact alarm when the phone allows them, see [Firing](#firing), and the shared vectors are ready for it.
+
 `TimetableTests` covers the starts, the notices and the ends with a stand-in for iOS. `ActionsTests` tests `ActionRules`, `MorningNotice`, `MorningBell`, `TurnBadge` and pointer mutations against `actions.json`. The simulator starts no background task, so when iOS does it is only seen on a real iPhone.

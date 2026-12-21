@@ -476,6 +476,9 @@ struct CabooseApp: App {
         if Debug.probeSeed != nil {
             Debug.seedProbe(app: app, router: router)
         }
+        if Debug.runTimesSeed != nil {
+            Debug.seedRunTimes(app: app, router: router)
+        }
         if Debug.messagesSeed != nil {
             Debug.seedMessages(app, router: router)
         }
