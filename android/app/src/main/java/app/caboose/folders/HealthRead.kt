@@ -42,6 +42,8 @@ object HealthRead {
         val pack: String?,
         val links: List<Int>,
         val quote: String,
+        /** The dose as printed, like 1-0-1, when it stands in the quote. */
+        val doseWords: String = "",
     )
 
     data class ReadReferral(val kind: String, val reason: String, val code: String, val quote: String)
@@ -51,6 +53,8 @@ object HealthRead {
         val medicines: List<ReadMedicine>,
         val diagnoses: List<ReadDiagnosis>,
         val referrals: List<ReadReferral> = emptyList(),
+        /** Who wrote a prescription, when it stands on the paper. */
+        val prescriber: String = "",
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -189,7 +193,8 @@ object HealthRead {
             val strengthRaw = str(m, "strength")
             val strength = if (strengthRaw.isNotEmpty() && stands(quote, strengthRaw)) strengthRaw else ""
             val doseRaw = str(m, "dose_words")
-            val doseSum = doseRaw.takeIf { it.isNotEmpty() && stands(quote, it) }?.let(::doseSum)
+            val doseKept = doseRaw.takeIf { it.isNotEmpty() && stands(quote, it) }.orEmpty()
+            val doseSum = doseKept.takeIf { it.isNotEmpty() }?.let(::doseSum)
             val modelPer = str(m, "per_day")
             val perDay = when {
                 doseSum != null -> doseSum
@@ -206,7 +211,7 @@ object HealthRead {
             if (forN != null && forQuote.isNotEmpty() && FolderCheck.find(quote, forQuote) != null) {
                 keptByRaw[forN]?.let { links += it }
             }
-            medicines += ReadMedicine(name, strength, perDay, asNeeded, pack, links, quote)
+            medicines += ReadMedicine(name, strength, perDay, asNeeded, pack, links, quote, doseKept)
         }
         val referrals = ArrayList<ReadReferral>()
         val digits12 = Regex("^\\d{12}$")
@@ -221,7 +226,8 @@ object HealthRead {
             val reason = if (reasonRaw.isNotEmpty() && FolderCheck.find(page, reasonRaw) != null) reasonRaw else ""
             referrals += ReadReferral(kindRaw, reason, code, quote)
         }
-        return Read(date, medicines, diagnoses, referrals)
+        val prescriber = str(o, "prescriber").takeIf { it.isNotEmpty() && FolderCheck.find(page, it) != null }.orEmpty()
+        return Read(date, medicines, diagnoses, referrals, prescriber)
     }
 
     /** The rows of the Diagnoses part from kept diagnosis entries. */

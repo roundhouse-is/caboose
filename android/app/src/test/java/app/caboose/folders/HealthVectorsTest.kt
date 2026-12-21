@@ -118,6 +118,32 @@ class HealthVectorsTest {
         }
     }
 
+    @Test fun aPictureMakesOneWaitingEntryPerMedicineAndChecksItsNumbers() {
+        for (c in doc.o("photo").a("cases")) {
+            val n = c.s("name")
+            val read = HealthCheck.of(c.s("page"), c.o("said").toString(), LocalDate.parse("2026-12-01"), "DE")
+            assertNotNull(n, read)
+            val phone = (c["phone"] as? JsonPrimitive)?.contentOrNull
+            val got = HealthPhoto.medicines(read!!, 7L, 9L, 1_000L, phone)
+            val want = c.o("expect").a("medicines")
+            assertEquals("$n count", want.size, got.size)
+            want.zip(got).forEach { (w, e) ->
+                val info = HealthOrders.parseInfo(e)
+                assertEquals("$n name", w.s("name"), e.value)
+                assertEquals("$n strength", w.s("strength"), e.words)
+                assertEquals("$n per_day", w.s("per_day"), info.per_day)
+                assertEquals("$n as_needed", w.boolean("as_needed"), info.as_needed)
+                assertEquals("$n pack", w.s("pack"), info.pack)
+                assertEquals("$n prescriber", w.s("prescriber"), info.prescriber)
+                assertEquals("$n written", w.s("written"), info.written)
+                assertEquals("$n unsure", w.o("unsure").mapValues { it.value.jsonPrimitive.content }, info.unsure)
+                assertEquals("$n waits", FolderEntry.AWAITS, e.doubt)
+                assertEquals("$n paper", 9L, e.sourceId)
+                assertEquals("$n folder", 7L, e.folderId)
+            }
+        }
+    }
+
     @Test fun instructionsAreTheFixedTextWithTheLanguageLine() {
         val text = HealthRead.instructions("German")
         assertTrue(text, text.contains("""translation: the same in German, in plain words."""))

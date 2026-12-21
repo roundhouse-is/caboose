@@ -1395,8 +1395,11 @@ class FolderWork(
         old
     }
 
-    /** Reads the words of papers and mails of a health folder once for medicines and diagnoses. */
-    internal suspend fun healthRead(id: Long, onlyIds: Set<Long>? = null) {
+    /**
+     * Reads the words of papers and mails of a health folder once for medicines and diagnoses. [phone] holds, by paper, the phone's own
+     * reading of a picture whose words the server read, so that the numbers of its medicines are read twice.
+     */
+    internal suspend fun healthRead(id: Long, onlyIds: Set<Long>? = null, phone: Map<Long, String> = emptyMap()) {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return
         val told = FolderTold.of(f)
         val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
@@ -1437,17 +1440,9 @@ class FolderWork(
                     newRefs += FolderEntry(folderId = id, kind = "person", label = "referral", value = ref.kind, words = ref.reason, quote = ref.quote,
                         source = FolderEntry.MAIL, sourceId = p.id, at = p.at, confirmed = true, plan = HealthPeople.encode(HealthPeople.PersonInfo(code = ref.code)))
                 }
-                val newMeds = ArrayList<FolderEntry>()
-                got.medicines.forEach { med ->
-                    if (existing.any { it.kind == "medicine" && it.quote == med.quote && it.sourceId == p.id }) return@forEach
-                    val links = med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", got.date?.toString() ?: Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate().toString()) }
-                    val plan = HealthOrders.encodeInfo(MedicineInfo(
-                        per_day = med.perDay?.stripTrailingZeros()?.toPlainString().orEmpty(),
-                        as_needed = med.asNeeded, pack = med.pack.orEmpty(), stage = "order", links = links,
-                    ))
-                    newMeds += FolderEntry(folderId = id, kind = "medicine", value = med.name, words = med.strength, quote = med.quote,
-                        source = FolderEntry.MAIL, sourceId = p.id, at = p.at, doubt = FolderEntry.AWAITS, plan = plan)
-                }
+                val fresh = got.copy(medicines = got.medicines.filterNot { med -> existing.any { it.kind == "medicine" && it.quote == med.quote && it.sourceId == p.id } })
+                val linkDay = got.date?.toString() ?: Instant.ofEpochMilli(p.at).atZone(zone).toLocalDate().toString()
+                val newMeds = HealthPhoto.medicines(fresh, id, p.id, p.at, phone[p.id]) { med -> med.links.mapNotNull { idx -> diagIds.getOrNull(idx)?.takeIf { it > 0L } }.map { MedLink(it, "letter", linkDay) } }
                 if (newMeds.isNotEmpty()) dao.insertEntries(newMeds)
                 if (newRefs.isNotEmpty()) dao.insertEntries(newRefs)
                 val cur = dao.one(id) ?: return@withLock

@@ -3414,5 +3414,222 @@
         "expect": "11 Dec"
       }
     ]
+  },
+  "photo": {
+    "how": "Add a medicine from a picture. page: the words the server read. phone: the phone's own reading of the same picture, null when the words are the paper's own and are not read twice, empty when the phone read nothing. said: what the model answered. expect.medicines: one entry per medicine, each waiting for the person. A number of strength, per_day or pack that does not stand in phone as a number of its own (a decimal comma equal to a point) is left empty, and unsure holds what was read for it. per_day is checked by the dose as printed when there is one. prescriber and written come from the paper.",
+    "cases": [
+      {
+        "name": "one medicine on a pack",
+        "page": "Lorvatan 10 mg, 30 Filmtabletten, 1-0-0\nZum Einnehmen",
+        "phone": "Lorvatan 10 mg, 30 Filmtabletten, 1-0-0\nZum Einnehmen",
+        "said": {
+          "medicines": [
+            {
+              "name": "Lorvatan",
+              "strength": "10 mg",
+              "dose_words": "1-0-0",
+              "per_day": "1",
+              "pack": "30",
+              "quote": "Lorvatan 10 mg, 30 Filmtabletten, 1-0-0"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Lorvatan",
+              "strength": "10 mg",
+              "per_day": "1",
+              "as_needed": false,
+              "pack": "30",
+              "prescriber": "",
+              "written": "",
+              "unsure": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "a prescription with two medicines",
+        "page": "Praxis Dr. Mira Feldkamp\nRezept vom 02.12.2026\nVelomir 2,5 mg N2 50 St. 1-0-1\nSortalin 20 mg N1 20 St. 0-0-1\nDr. Mira Feldkamp",
+        "phone": "Praxis Dr. Mira Feldkamp\nRezept vom 02.12.2026\nVelomir 2,5 mg N2 50 St. 1-0-1\nSortalin 20 mg N1 20 St. 0-0-1",
+        "said": {
+          "letter_date": "2026-12-02",
+          "date_quote": "Rezept vom 02.12.2026",
+          "prescriber": "Dr. Mira Feldkamp",
+          "medicines": [
+            {
+              "name": "Velomir",
+              "strength": "2,5 mg",
+              "dose_words": "1-0-1",
+              "per_day": "2",
+              "pack": "50",
+              "quote": "Velomir 2,5 mg N2 50 St. 1-0-1"
+            },
+            {
+              "name": "Sortalin",
+              "strength": "20 mg",
+              "dose_words": "0-0-1",
+              "per_day": "1",
+              "pack": "20",
+              "quote": "Sortalin 20 mg N1 20 St. 0-0-1"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Velomir",
+              "strength": "2,5 mg",
+              "per_day": "2",
+              "as_needed": false,
+              "pack": "50",
+              "prescriber": "Dr. Mira Feldkamp",
+              "written": "2026-12-02",
+              "unsure": {}
+            },
+            {
+              "name": "Sortalin",
+              "strength": "20 mg",
+              "per_day": "1",
+              "as_needed": false,
+              "pack": "20",
+              "prescriber": "Dr. Mira Feldkamp",
+              "written": "2026-12-02",
+              "unsure": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "a number the two readings do not agree on",
+        "page": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0",
+        "phone": "Tamoxa 25 mg, 28 Tabletten, 1-0-0",
+        "said": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "2.5 mg",
+              "dose_words": "1-0-0",
+              "per_day": "1",
+              "pack": "28",
+              "quote": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "",
+              "per_day": "1",
+              "as_needed": false,
+              "pack": "28",
+              "prescriber": "",
+              "written": "",
+              "unsure": {
+                "strength": "2.5 mg"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "the phone read nothing",
+        "page": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0",
+        "phone": "",
+        "said": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "2.5 mg",
+              "dose_words": "1-0-0",
+              "per_day": "1",
+              "pack": "28",
+              "quote": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "",
+              "per_day": "",
+              "as_needed": false,
+              "pack": "",
+              "prescriber": "",
+              "written": "",
+              "unsure": {
+                "strength": "2.5 mg",
+                "per_day": "1-0-0",
+                "pack": "28"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "words of a PDF are not read twice",
+        "page": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0",
+        "phone": null,
+        "said": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "2.5 mg",
+              "dose_words": "1-0-0",
+              "per_day": "1",
+              "pack": "28",
+              "quote": "Tamoxa 2.5 mg, 28 Tabletten, 1-0-0"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Tamoxa",
+              "strength": "2.5 mg",
+              "per_day": "1",
+              "as_needed": false,
+              "pack": "28",
+              "prescriber": "",
+              "written": "",
+              "unsure": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "a prescriber not on the paper is dropped",
+        "page": "Velomir 5 mg 1-0-0",
+        "phone": "Velomir 5 mg 1-0-0",
+        "said": {
+          "prescriber": "Dr. Nobody Here",
+          "medicines": [
+            {
+              "name": "Velomir",
+              "strength": "5 mg",
+              "dose_words": "1-0-0",
+              "quote": "Velomir 5 mg 1-0-0"
+            }
+          ]
+        },
+        "expect": {
+          "medicines": [
+            {
+              "name": "Velomir",
+              "strength": "5 mg",
+              "per_day": "1",
+              "as_needed": false,
+              "pack": "",
+              "prescriber": "",
+              "written": "",
+              "unsure": {}
+            }
+          ]
+        }
+      }
+    ]
   }
 }

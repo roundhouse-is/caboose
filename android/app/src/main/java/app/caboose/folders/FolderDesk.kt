@@ -401,6 +401,54 @@ object FolderDesk {
         if (prefs.value.saidIn != now) { w.unsay(); prefs.update { it.copy(saidIn = now) } }
     }
 
+    /** **Add a medicine** from a picture: reading, then the paper it became, or why it could not. */
+    data class MedRead(val reading: Boolean = false, val paper: Long = 0L, val fault: String = "")
+    val medRead = MutableStateFlow<Map<Long, MedRead>>(emptyMap())
+
+    /** Puts a picture or file into the health folder [id] and gives its paper's id. Throws [PaperFault] with what to tell the person. */
+    fun interface MedReader { suspend fun read(ctx: Context, id: Long, how: String, uri: android.net.Uri, name: String): Long }
+
+    /** The paper is kept like any other, read at once, and read for medicines with the numbers read twice when the server read a picture. */
+    val medReader = MedReader { ctx, id, how, uri, name ->
+        val dao = dao(ctx)
+        turns.getOrPut(id) { Mutex() }.withLock {
+            val before = dao.mailsOnce(id).map { it.id }.toSet()
+            FolderFiles.add(ctx, id, how, listOf(uri), name)
+            val p = dao.mailsOnce(id).firstOrNull { it.id !in before && it.isPaper } ?: throw PaperFault(HealthWords.MED_NOT_KEPT)
+            FolderFiles.readOne(ctx, dao, id, p.id)
+            val read = dao.mailsOnce(id).first { it.id == p.id }
+            val phone = when (read.reader) {
+                app.caboose.scan.Reader.SERVER -> mapOf(p.id to phoneWords(ctx, dao, read))
+                app.caboose.scan.Reader.PHONE, app.caboose.scan.Reader.POOR -> mapOf(p.id to "")
+                else -> emptyMap()
+            }
+            val w = work(ctx); spoken(ctx, w)
+            w.healthRead(id, onlyIds = setOf(p.id), phone = phone)
+            p.id
+        }
+    }
+
+    /** The words this phone reads in the picture of [paper] by itself, the second reading of its numbers. Empty when it reads nothing well. */
+    private suspend fun phoneWords(ctx: Context, dao: FolderDao, paper: FolderMail): String = withContext(Dispatchers.IO) {
+        val f = dao.allFiles().firstOrNull { it.id == paper.file } ?: return@withContext ""
+        try {
+            app.caboose.scan.PaperRead.words(app.caboose.scan.PaperPages.read(ctx, FolderFiles.file(ctx, f), f.mime == FolderFile.PDF)) { app.caboose.mail.MailText.clean(it).trim() }
+                .takeIf { it.by != app.caboose.scan.Reader.POOR }?.text.orEmpty()
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { "" }
+    }
+
+    /** Reads [uri] for medicines with [reader]. Outlives the sheet: what is found waits in **Check these** when the sheet was closed. */
+    fun readMedicines(ctx: Context, id: Long, how: String, uri: android.net.Uri, name: String, reader: MedReader = medReader) {
+        val app = ctx.applicationContext
+        medRead.update { it + (id to MedRead(reading = true)) }
+        ContextEngine.scope.launch(jobs) {
+            val got = try { MedRead(paper = reader.read(app, id, how, uri, name)) }
+                catch (e: CancellationException) { medRead.update { it - id }; throw e }
+                catch (e: Exception) { MedRead(fault = e.told(HealthWords.MED_NOT_READ)) }
+            medRead.update { it + (id to got) }
+        }
+    }
+
     /** Live progress or end summary for **Bring in papers** on a health folder. */
     data class BringState(val reading: Int = 0, val total: Int = 0, val endLine: String = "") {
         val active: Boolean get() = total > 0 && reading > 0

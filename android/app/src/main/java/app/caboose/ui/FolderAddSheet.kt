@@ -44,6 +44,29 @@ import java.util.Locale
 internal enum class AddChoice { Menu, Mail, Photo, Event, Place, Expense, Note }
 
 /**
+ * The phone's camera app for one picture, which [onShot] gets as a file. The permission is asked only when it is called, and
+ * only when it was not given before.
+ */
+@Composable
+internal fun rememberCamera(onShot: (File) -> Unit, onFault: (String) -> Unit): () -> Unit {
+    val ctx = LocalContext.current
+    var next by rememberSaveable { mutableStateOf("") }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok && next.isNotEmpty()) onShot(File(next)) }
+    fun camera() {
+        val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("page-${System.nanoTime()}.jpg")
+        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); next = f.path
+        try { take.launch(u) } catch (_: ActivityNotFoundException) { onFault(HealthWords.MED_NO_CAMERA) }
+    }
+    val allow = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) camera() else onFault(HealthWords.MED_CAMERA_BLOCKED)
+    }
+    return {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera()
+        else allow.launch(Manifest.permission.CAMERA)
+    }
+}
+
+/**
  * Unified Add sheet for a folder: mail (when a mailbox is configured), photo/file,
  * event/appointment, place, expense (typed or receipt photo), and note.
  * Typed forms work completely offline with no model.
@@ -70,7 +93,6 @@ internal fun FolderAddSheet(
 
     // Camera / photo / file launchers reused across PhotoOrFile and Expense receipt photo.
     var pages by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var nextPhoto by rememberSaveable { mutableStateOf("") }
     fun addPaper(how: String, from: List<Uri>, name: String = "", after: () -> Unit = {}) {
         if (from.isEmpty()) return
         scope.launch {
@@ -82,22 +104,10 @@ internal fun FolderAddSheet(
             } finally { busy = false }
         }
     }
-    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pages = pages + nextPhoto }
-    fun camera() {
-        val f = File(ctx.cacheDir, "camera").apply { mkdirs() }.resolve("page-${System.nanoTime()}.jpg")
-        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f); nextPhoto = f.path
-        try { take.launch(u) } catch (_: ActivityNotFoundException) { onFault("No camera app found.") }
-    }
-    val allowCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) camera() else onFault("Camera is blocked. You can allow it in the settings of Android.")
-    }
-    fun shootPlain() {
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) camera()
-        else allowCamera.launch(Manifest.permission.CAMERA)
-    }
+    val shootPlain = rememberCamera({ pages = pages + it.path }, onFault)
     val scanPaper = rememberPaperScanner(
         onDelivered = { res -> addPaper(FolderMail.CAMERA, ScanPlan.paperInputs(res.pdf, res.pages, FolderPapers.PER_MAIL)) },
-        onFallback = ::shootPlain,
+        onFallback = shootPlain,
     )
     fun shoot() = scanPaper(ScanPlan.requestForPaper(FolderPapers.PER_MAIL))
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FolderPapers.PER_MAIL)) { l ->

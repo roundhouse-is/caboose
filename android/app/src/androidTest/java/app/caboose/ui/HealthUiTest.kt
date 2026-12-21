@@ -128,6 +128,11 @@ class HealthUiTest {
         show("light", 1f) { FolderPage(id) {} }
         page.waitUntil(5_000) { page.onAllNodesWithText("Add a medicine").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithText("Add a medicine").performScrollTo().performClick()
+        // The model list is not loaded here, so reading a picture is offered too.
+        page.waitUntil(5_000) { page.onAllNodesWithText(HealthWords.MED_TYPE).fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText(HealthWords.MED_TAKE_PHOTO).assertExists()
+        page.onNodeWithText(HealthWords.MED_CHOOSE).assertExists()
+        page.onNodeWithText(HealthWords.MED_TYPE).performClick()
         page.waitUntil(5_000) { page.onAllNodesWithContentDescription("Name").fetchSemanticsNodes().isNotEmpty() }
         page.onNodeWithContentDescription("Name").performTextReplacement("Ramipril")
         page.onNodeWithContentDescription("Strength").performTextReplacement("5 mg")

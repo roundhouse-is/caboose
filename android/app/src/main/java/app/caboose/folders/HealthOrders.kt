@@ -30,6 +30,12 @@ data class MedicineInfo(
     val earliest: String = "",
     /** Optional override for how this medicine is ordered: phone, form, app, mail, or in_person. */
     val way: String = "",
+    /** Who wrote the prescription it was read from, as printed. */
+    val prescriber: String = "",
+    /** YYYY-MM-DD the paper it was read from was written. */
+    val written: String = "",
+    /** Numbers whose two readings of a picture did not agree, by field (strength, per_day, pack): what was read. The field stays empty until the person fills it. */
+    val unsure: Map<String, String> = emptyMap(),
 )
 
 /** The health fields of a diagnosis entry, kept in [FolderEntry.plan]. */
@@ -106,6 +112,8 @@ object HealthOrders {
             per_day = s("per_day"), as_needed = b("as_needed"), pack = s("pack"), began = s("began"),
             left = s("left"), counted = s("counted"), needs = s("needs"),
             stage = s("stage").ifBlank { "order" }, ordered = s("ordered"), links = links, earliest = s("earliest"), way = s("way"),
+            prescriber = s("prescriber"), written = s("written"),
+            unsure = (o["unsure"] as? JsonObject).orEmpty().mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap(),
         )
     }
 

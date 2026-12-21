@@ -287,6 +287,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     var termAll by remember { mutableStateOf<AgreementTerms.Agreement?>(null) }
     var termCompare by remember { mutableStateOf<AgreementTerms.TermConflict?>(null) }
     var medSheet by rememberSaveable { mutableStateOf<Long?>(null) }
+    var medAdd by rememberSaveable { mutableStateOf(false) }
     var linking by remember { mutableStateOf<FolderEntry?>(null) }
     var ordering by remember { mutableStateOf<FolderEntry?>(null) }
     var practiceSheet by rememberSaveable { mutableStateOf(false) }
@@ -544,7 +545,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     onNotRight = { e -> away(HealthWords.NOT_RIGHT) { w -> val old = w.notRightEntry(id, e.id); { it.undo(id, entries = old) } } },
                     onOpenPaper = { e -> if (e.sourceId > 0) open = e.sourceId to "" })
                 MedicinesPart(state, region, today,
-                    onAdd = { medSheet = 0L },
+                    onAdd = { if (readsMedicinePictures(ctx)) medAdd = true else medSheet = 0L },
                     onEdit = { medSheet = it.id },
                     onOrderNow = { ordering = it },
                     onCollected = { e -> away(HealthWords.COLLECTED_SNACK) { w -> val old = w.medicineCollected(id, e.id)?.let { listOf(it) } ?: emptyList(); { it.undo(id, entries = old) } } },
@@ -737,6 +738,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
         TermsCompareSheet(c, onClose = { termCompare = null },
             onUse = { keep -> termCompare = null; val drop = listOf(c.first, c.second).first { it.entry.id != keep.entry.id }.entry.id; scope.launch { FolderDesk.work(ctx).chooseTerm(id, keep.entry.id, drop) } },
             onKeepBoth = { termCompare = null; scope.launch { FolderDesk.work(ctx).keepBothTerms(id, c.first.entry.id, c.second.entry.id) } })
+    }
+    if (!healthLocked && medAdd) {
+        MedicineAddFlow(id, state, today, onType = { medSheet = 0L }, onClose = { medAdd = false },
+            onFault = { scope.launch { snack.showSnackbar(it) } },
+            onSaved = { scope.launch { snack.showSnackbar(HealthWords.MED_SAVED) } })
     }
     if (!healthLocked) medSheet?.let { sid ->
         val initial = if (sid > 0L) entries.firstOrNull { it.id == sid } else null
