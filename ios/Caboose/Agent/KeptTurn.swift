@@ -8,21 +8,25 @@ nonisolated struct KeptRound: Codable, Equatable {
     var calls: [KeptCall]
     /// The reasoning_content of this round, sent back as it came.
     var thought = ""
-    private enum CodingKeys: String, CodingKey { case text, calls, thought }
+    /// Those words went to the step list, so the thread does not have them.
+    var aside = false
+    private enum CodingKeys: String, CodingKey { case text, calls, thought, aside }
     static let notRun = "[Not run. The answer was stopped before this.]"
 
     init(_ text: String, _ calls: [KeptCall], thought: String = "") { self.text = text; self.calls = calls; self.thought = thought }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""; calls = try c.decode([KeptCall].self, forKey: .calls); thought = try c.decodeIfPresent(String.self, forKey: .thought) ?? ""
+        aside = try c.decodeIfPresent(Bool.self, forKey: .aside) ?? false
     }
     func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(text, forKey: .text); try c.encode(calls, forKey: .calls)
         if !thought.isEmpty { try c.encode(thought, forKey: .thought) }
+        if aside { try c.encode(aside, forKey: .aside) }
     }
     /// The results come later. A call that never ran keeps a fixed line, because a call without a result is refused.
-    init(_ text: String, asking calls: [ToolCall], thought: String = "") { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }, thought: thought) }
+    init(_ text: String, asking calls: [ToolCall], thought: String = "", aside: Bool = false) { self.init(text, calls.map { KeptCall(id: $0.id, name: $0.name, arguments: Kept.arguments($0.name, $0.arguments), result: Self.notRun) }, thought: thought); self.aside = aside }
 
     var wire: [JSON] { [Prompt.calls(text, calls.map { ToolCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, thought: thought)] + calls.map { Prompt.result($0.id, $0.result) } }
     var tokens: Int { Budget.tokens(text) + Budget.tokens(thought) + calls.reduce(0) { $0 + Budget.tokens($1.arguments) + Budget.tokens($1.result) + 20 } }
@@ -60,7 +64,7 @@ nonisolated struct KeptTurn: Codable, Equatable {
     func rest(_ answer: String) -> String {
         let all = answer.unicodeScalars
         var i = all.startIndex
-        for c in ([lead] + rounds.map(\.text)).joined().unicodeScalars where !c.properties.isWhitespace {
+        for c in ([lead] + rounds.filter { !$0.aside }.map(\.text)).joined().unicodeScalars where !c.properties.isWhitespace {
             while i < all.endIndex, all[i].properties.isWhitespace { i = all.index(after: i) }
             guard i < all.endIndex, all[i] == c else { return answer }
             i = all.index(after: i)
@@ -72,7 +76,7 @@ nonisolated struct KeptTurn: Codable, Equatable {
     func last(_ room: Int) -> KeptTurn? {
         var left = room
         let keep = rounds.reversed().prefix { left -= $0.tokens; return left >= 0 }.count
-        return keep == 0 && thought.isEmpty ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).map(\.text).joined(), rounds: Array(rounds.suffix(keep)), thought: thought)
+        return keep == 0 && thought.isEmpty ? nil : KeptTurn(lead: lead + rounds.dropLast(keep).filter { !$0.aside }.map(\.text).joined(), rounds: Array(rounds.suffix(keep)), thought: thought)
     }
 
     /// How much of what tools said stays in a chat: `Budget.part`, so that one long page does not push out what people said.

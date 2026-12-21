@@ -121,7 +121,7 @@ struct KeptTurnTests {
         let s = try StandIn(.tokens(["I look ", "it up."], call: "memory_search"), .words("Two were found."), .words("The second."), .words("Yes."))
         let (_, c) = try saved(s)
         c.submit("What do you know today?"); await c.wait()
-        #expect(c.entries.last?.text == "I look it up.\n\nTwo were found.")
+        #expect(c.entries.last?.text == "Two were found." && c.entries.last?.steps.first?.said == "I look it up.")
         c.submit("Which one is better now?"); await c.wait()
         c.submit("Sure?"); await c.wait()
         #expect(s.chats.count == 4 && grows(s))

@@ -78,9 +78,10 @@ struct FolderTail {
             let say = last != nil ? "This folder of the user has changed since its card above." : c.why == .chat ? "The user is asking about this folder of theirs." : "The message may be about this folder of the user."
             return "\n\n[\(say) \(c.head)]\n\(c.body)"
         }.joined()
-        if let active {
-            return joined + (exchange ? "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is \(active).]"
-                : "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is \(active).]")
+        // No id: the folder tool takes this folder by itself, and an id the model has is an id it may write into the answer.
+        if active != nil {
+            return joined + (exchange ? "\n\n[The user is asking from the page of this folder. This trip, this folder and here mean it.]"
+                : "\n\n[The user is in a chat about this folder. This trip, this folder and here mean it.]")
         }
         return joined
     }
@@ -104,7 +105,7 @@ struct FolderTail {
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + " If the answer is in here, give it from this alone and name where it comes from. "
                 + termsRule + " "
-                + (tool ? "For anything else about it call \(MailTools.folder) with the name \(w.id)." : "If it is not, say so."),
+                + (!tool ? "If it is not, say so." : why == .chat ? "For anything else about it call \(MailTools.folder) with no name." : "For anything else about it call \(MailTools.folder) with the name \(w.id)."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
              body: Kept.result(MailTools.folder, FolderAsk.card(w, room: r - used) + more.map { "\n" + $0 }.joined()))
     }

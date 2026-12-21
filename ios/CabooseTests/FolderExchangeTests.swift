@@ -16,9 +16,21 @@ import Testing
         let w = FolderWhole(trip(12, "Lisbon trip"), zone: zone)
         let card = FolderTail.card(w, .chat, news: "", window: 32_768, tool: true)
         let asked = FolderTail(cards: [card], active: w.id, exchange: true).of([])
-        #expect(asked.hasSuffix("[The user is asking from the page of this folder. This trip, this folder and here mean it. Its id is f12.]"))
+        #expect(asked.hasSuffix("[The user is asking from the page of this folder. This trip, this folder and here mean it.]"))
         let old = FolderTail(cards: [card], active: w.id).of([])
-        #expect(old.hasSuffix("[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is f12.]"))
+        #expect(old.hasSuffix("[The user is in a chat about this folder. This trip, this folder and here mean it.]"))
+    }
+
+    @Test func aQuestionAskedInAFolderNeedsNoNameForIt() {
+        let trip = FolderWhole(self.trip(17, "Trip to Ostrelde in January"), zone: zone), car = FolderWhole(self.trip(4, "Car service"), zone: zone), all = [trip, car]
+        for name in ["", "Ostrelde Trip", "f99", "this trip", "folder"] { #expect(FolderTool.meant(name, all, active: trip)?.folder.code == 17, "\(name)") }
+        #expect(FolderTool.meant("Car service", all, active: trip)?.folder.code == 4)
+        #expect(FolderTool.meant("f4", all, active: trip)?.folder.code == 4)
+        #expect(FolderTool.meant("", all, active: nil) == nil)
+        #expect(FolderTool.meant("Ostrelde Trip", all, active: nil) == nil)
+        #expect(FolderTool.tool.schema?.encoded.contains("Leave it out when the user asks from a folder or a chat about one: that folder is used.") == true)
+        let card = FolderTail.card(trip, .chat, news: "", window: 32_768, tool: true)
+        #expect(card.head.contains("call folder with no name"))
     }
 
     @Test func theCardCarriesWhatThePersonSaidAndWhatRuns() {

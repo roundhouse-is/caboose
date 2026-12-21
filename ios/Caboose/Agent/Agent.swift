@@ -205,9 +205,14 @@ struct Agent {
                 if !thought.isEmpty { emit(.thought(thought)) }
                 break
             }
+            // The model still sees what it wrote, see Prompt.calls below; the person sees it under the step it came before. A card is a part of
+            // the answer, so the words with it stay.
+            var between = ""
+            if !calls.allSatisfy({ $0.name == Cards.name }) { let a = said.aside(); if a.bytes > 0 { emit(.unsay(a.bytes)) }; between = a.words }
+            func led(_ i: Int) -> String? { i == 0 && !between.isEmpty ? between : nil }
             let sent = calls.map(DocWrite.sent)
             messages.append(inWords ? ToolProtocol.callsMessage(penned, sent, thought: thought) : Prompt.calls(text, sent, thought: thought))
-            log.append(KeptRound(text, asking: sent, thought: thought)); emit(.rounds(log))
+            log.append(KeptRound(text, asking: sent, thought: thought, aside: !between.isEmpty)); emit(.rounds(log))
             // In words, what the tools said goes back as one message of the user, after the last call.
             var told: [String] = []
             for (i, c) in calls.enumerated() {
@@ -233,12 +238,12 @@ struct Agent {
                 if c.name == DocWrite.name, let documents, let tool = kit.find(c.name), level(tool) != .off {
                     let out = documents.handle(i, c.arguments)
                     emit(.document(out.live))
-                    steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)))); emit(.steps(steps))
+                    steps.append(Step(id: c.id, tool: c.name, arguments: DocWrite.shown(c.arguments), state: out.ok ? .done : .failed, result: String(out.result.prefix(400)), said: led(i))); emit(.steps(steps))
                     answer(out.result)
                     rounds = max(rounds, DocWrite.rounds(c.name, budget))
                     continue
                 }
-                let result = try await perform(c, kit.find(c.name), &steps, emit)
+                let result = try await perform(c, kit.find(c.name), &steps, said: led(i), emit)
                 let printed = net.printed(c.name, c.arguments, result, Cards.Trust(steps))
                 printed.cards.forEach { emit(.card($0)) }
                 answer(c.name == SkillTool.name ? result : Web.fenced(c.name, Prompt.cap(result, [WebPages.name, DocRead.name].contains(c.name) || MailTools.opens(c) ? budget.pageChars : budget.resultChars), server: kit.find(c.name)?.server ?? "") + printed.line)
@@ -294,8 +299,8 @@ struct Agent {
     }
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
-    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
-        var step = Step(id: c.id, tool: c.name, arguments: c.arguments)
+    func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
+        var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
         var live = steps

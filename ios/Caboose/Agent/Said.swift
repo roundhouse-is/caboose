@@ -1,6 +1,6 @@
-/// The words of one answer, across its rounds. The model writes something, calls a tool and goes on, and it does not see that both stand in
-/// one answer. So a paragraph break goes between them. Only what is shown and stored has it: a `KeptRound` stays as it came. The cases are
-/// those of the Android app.
+/// The words of one answer, across its rounds. Words followed by more calls are taken back with `aside` and go to the step list, so mostly the
+/// last round is the answer. Where a round is added to what stands, a paragraph break goes between them. Only what is shown and stored has it:
+/// a `KeptRound` stays as it came. The cases are those of the Android app.
 nonisolated struct Said {
     /// All that is shown so far.
     private(set) var text = ""
@@ -33,5 +33,11 @@ nonisolated struct Said {
         text.takeBack(out)
         defer { any = anyBefore; ends = endsBefore; out = 0; begun = false }
         return out
+    }
+
+    /// More calls follow the words of this round, so they are the model at work and leave the answer. Returns them, and how many bytes to take back.
+    mutating func aside() -> (words: String, bytes: Int) {
+        let words = String(decoding: text.utf8.suffix(out), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (words, unsay())
     }
 }

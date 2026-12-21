@@ -156,12 +156,13 @@ struct ThinkingTests {
         await c.wait()
         #expect(c.entries.last?.text == Recorded.answer)
     }
-    /// What an earlier round said stays.
+    /// What an earlier round said goes under its step, and thinking goes nowhere.
     @Test func onlyTheWordsOfItsOwnRoundAreTakenBack() async throws {
         let s = try StandIn(.tokens(["I will look.\u{E9}"], call: "memory_search"), .tokens(["I need it again", ".\n", "</think>", "\n\n"], call: "memory_search"), .tokens(Recorded.closing))
         let (_, c) = try saved(s)
         c.submit("Say hi"); await c.wait()
-        #expect(c.entries.last?.text.hasPrefix("I will look.\u{E9}\n\n") == true && c.entries.last?.text.hasSuffix("\n" + Recorded.answer) == true && c.entries.last?.text.contains("need") == false)
+        #expect(c.entries.last?.text.contains("I will look") == false && c.entries.last?.text.hasSuffix(Recorded.answer) == true && c.entries.last?.text.contains("need") == false)
+        #expect(c.entries.last?.steps.first?.said == "I will look.\u{E9}")
         #expect(s.chats[2].body.contains(#"{"role":"assistant","content":null,"tool_calls""#))
     }
     /// The last request of a turn says what it knows when only thinking came.

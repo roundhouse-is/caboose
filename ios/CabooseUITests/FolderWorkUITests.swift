@@ -91,6 +91,30 @@ final class FolderWorkUITests: ScreenTest {
         seen("No question has these words.")
     }
 
+    /// The words the model writes before a call are not the answer: they stand in the steps. While the answer is written the sheet says once that
+    /// closing it is fine. Shots at normal text in light and at the largest in dark.
+    func testTheAnswerIsTheLastWordsAndTheStepsKeepTheRest() {
+        for (theme, largest) in [("light", false), ("dark", true)] {
+            launch("empty", theme: theme, largest: largest)
+            seen("Trip to Lyon")
+            server.hold("/v1/chat/completions")
+            server.add(.tokens(["I will look in the folder first."], call: "folder", finish: "tool_calls"), .words("Hotel Rivage takes guests until midnight."))
+            tapFirst(box, until: app.buttons["exchange-close"])
+            say("Can we check in late?")
+            seen(Self.keepsGoing)
+            shot("steps-going")
+            server.release("/v1/chat/completions")
+            seen("Hotel Rivage takes guests until midnight.")
+            XCTAssert(app.staticTexts[Self.keepsGoing].waitForNonExistence(timeout: patience), "done, so nothing keeps going")
+            XCTAssertFalse(app.staticTexts["I will look in the folder first."].exists, "words before a call are not the answer")
+            shot("steps-done")
+            tap("Use a folder")
+            seen("I will look in the folder first.")
+            shot("steps-done-open")
+        }
+    }
+    private static let keepsGoing = "Keeps going if you close this."
+
     func testShotsOfEveryState() {
         for theme in ["light", "dark"] {
             for largest in [false, true] {

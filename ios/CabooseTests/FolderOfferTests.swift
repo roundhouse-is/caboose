@@ -145,7 +145,7 @@ extension FolderTests {
     @Test func theCardGoesOutOnceAndAgainAfterAChange() throws {
         func tail(_ w: FolderWhole, _ why: FolderTail.Why, news: String = "", tool: Bool = true) -> FolderTail { FolderTail(cards: [FolderTail.card(w, why, news: news, window: 32_000, tool: tool)]) }
         let w = try whole(), first = tail(w, .chat).of([])
-        #expect(first.contains("The user is asking about this folder of theirs.") && first.contains("call folder with the name f3"))
+        #expect(first.contains("The user is asking about this folder of theirs.") && first.contains("call folder with no name"))
         #expect(Kept.result(MailTools.folder, first) == first, "the same bytes as they are kept")
         #expect(tail(w, .named, news: "New mails are still being looked for, so the newest may be missing.").of(["x", first, "y"]).isEmpty, "nothing new")
         #expect(tail(w, .shown).of([first]).isEmpty, "an earlier message had it and nothing changed")

@@ -10,6 +10,8 @@ nonisolated enum Exchanges {
     static let recentRows = 2
     private static let week: TimeInterval = 7 * 86_400
     static let noted = "Noted in the folder"
+    /// Under Close while an answer is written: closing does not stop it.
+    static let keepsGoing = "Keeps going if you close this."
 
     enum State: String, Sendable { case done, working, waiting, failed }
     /// One exchange as Work shows it. `at` is its newest moment; `unseen` has a dot until it is opened.

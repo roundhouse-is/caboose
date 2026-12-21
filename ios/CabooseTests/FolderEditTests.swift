@@ -105,7 +105,7 @@ import Testing
 
         let w = FolderWhole(trip, zone: zone)
         let tail = FolderTail(cards: [FolderTail.card(w, .chat, news: "", window: 32_768, tool: true)], active: w.id).of([])
-        #expect(tail.contains("[The user is in a chat about this folder. This trip, this folder and here mean it. Its id is \(w.id).]"))
+        #expect(tail.contains("[The user is in a chat about this folder. This trip, this folder and here mean it.]"))
 
         let (calls, action) = replayToolCalls(prompt: prompt, tail: tail)
         let expectCalls = c["expectCalls"]?.items?.compactMap(\.text) ?? []

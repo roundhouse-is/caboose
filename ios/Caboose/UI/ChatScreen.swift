@@ -202,6 +202,10 @@ struct ChatScreen: View {
 
     @ViewBuilder private var notices: some View {
         VStack(spacing: 0) {
+            // A question asked from a folder page goes on after Close, see docs/design/folder-work.md. Said once, under Close.
+            if sheet != nil, chat.busy, chat.approval == nil {
+                Text(Exchanges.keepsGoing).voice(.small, Ink.soft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 6).background(Ink.ground)
+            }
             if chat.temporary { notice(Ink.amber, "Temporary chat. Nothing is saved, and it is gone when you close the app or start another chat.") }
             if showNoticeOffer, !chat.temporary {
                 let answerId = chat.entries.last(where: { $0.role == .assistant })?.id
@@ -471,7 +475,7 @@ struct ChatScreen: View {
     private var running: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let by = chat.asking, chat.entries.last?.another != by || chat.entries.last?.place != chat.askingAt?.id { AnotherAnswer(model: chat.who(by, chat.askingAt)) }
-            if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser) }
+            if !(chat.looked + chat.steps).isEmpty { TrackView(steps: chat.looked + chat.steps, live: true, folders: chat.temporary ? [] : app.store.folders, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser) }
             ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
             if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming)) }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }

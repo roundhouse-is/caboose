@@ -39,6 +39,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var weather: WeatherCard?
     /// What a `set_up_from_link` call offers, for its card.
     var setUp: SetUpOffer?
+    /// What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not.
+    var said: String?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.

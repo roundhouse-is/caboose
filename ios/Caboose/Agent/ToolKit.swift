@@ -198,10 +198,23 @@ nonisolated enum ToolWords {
     }
     /// One line for each value of a call.
     static func values(_ a: JSON) -> String {
-        (a.fields ?? []).map { f in
+        given(a).map { f in
             let v = f.value.text.map { time(line($0)) } ?? f.value.encoded, k = split(f.key)
             return "\(k.prefix(1).uppercased() + k.dropFirst()): \(v.count > 200 ? v.prefix(200) + "…" : v)"
         }.joined(separator: "\n")
+    }
+    /// The values that say something: an empty text, an empty list and a switch left off are what the call does without them.
+    static func given(_ a: JSON) -> [JSON.Field] {
+        (a.fields ?? []).filter { f in
+            switch f.value {
+            case .null: false
+            case .bool(let b): b
+            case .string(let s): !s.allSatisfy(\.isWhitespace)
+            case .array(let l): !l.isEmpty
+            case .object(let o): !o.isEmpty
+            default: true
+            }
+        }
     }
     private static func time(_ s: String) -> String { s.wholeMatch(of: /\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?/) == nil ? s : When.words(s) }
     private static func line(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }

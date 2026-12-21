@@ -19,6 +19,19 @@ extension Step {
     }
 }
 
+extension IdWords {
+    /// The names for the ids that `text` or the words and values of `steps` hold. Empty while none is there, so most answers look nothing up.
+    static func names(_ text: String, _ steps: [Step], _ folders: [Folder]) -> [String: String] {
+        guard any(text) || steps.contains(where: { any($0.said ?? "") || any($0.arguments) }) else { return [:] }
+        var out = subjects(steps.map(\.result))
+        for f in folders {
+            out["f\(f.code)"] = f.shown
+            for m in f.mails where !m.subject.isEmpty { out[MailId(box: m.box, all: true, uid: m.uid).text] = m.subject }
+        }
+        return out
+    }
+}
+
 /// The steps of a turn as a track: one line when closed, a stop for each call when open.
 struct TrackView: View {
     let steps: [Step]
@@ -71,12 +84,14 @@ struct TrackView: View {
                                 Text(s.heading).voice(.smallStrong)
                                 Text(failedRead != nil ? "failed" : s.word).voice(.small, Ink.faint)
                             }
+                            // What the model wrote before this call: the model at work, quiet and under the step it led to.
+                            if let said = s.said, !said.isEmpty { Text(IdWords.plain(said, IdWords.names("", shown, folders))).voice(.small, Ink.soft).lineLimit(4) }
                             if let failedRead {
                                 Text(failedRead.host).voice(.mono, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
                                 Text(failedRead.reason.isEmpty ? "Could not read this page." : failedRead.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                                 ReadStepActions(card: failedRead, temporary: temporary, privateBrowser: privateBrowser)
                             } else {
-                                if let a = s.about, !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
+                                if let a = s.about.map({ IdWords.plain($0, IdWords.names("", shown, folders), values: true) }), !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
                                 let ways = PastChats.ways(s)
                                 // What such a search found is words for the model. The chats are what a person can use.
                                 if ways.isEmpty, case let (warns, shown) = StepText.warned(StepText.shown(s.tool, s.result)) {
@@ -433,7 +448,7 @@ struct EntryView: View {
         VStack(alignment: .leading, spacing: 8) {
             if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
             receipts(gone: false)
-            if !entry.text.isEmpty { WithAnswerPlaces(answer: entry.text, steps: entry.steps) { MarkdownView(text: CalendarText.shown(entry.text), charts: true) } }
+            if !entry.text.isEmpty { let shown = IdWords.plain(entry.text, IdWords.names(entry.text, entry.steps, chat.app.store.folders)); WithAnswerPlaces(answer: shown, steps: entry.steps) { MarkdownView(text: CalendarText.shown(shown), charts: true) } }
             if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
             ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)

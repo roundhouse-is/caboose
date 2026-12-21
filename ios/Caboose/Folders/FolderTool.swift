@@ -17,7 +17,7 @@ enum FolderTool {
         ("type", .string("object")),
         ("properties", .obj(
             ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", of: [readAction, noteAction, addAction, changeAction, removeAction, moveAction, tidyAction, startAction, undoAction, doctorAction])),
-            ("name", field("The folder: its name, its id or a case number. Leave it out in a folder chat or to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
+            ("name", field("The folder: its name, its id or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
             ("words", field("For note or change: the sentence of the user, copied sign by sign")),
             ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7")),
@@ -86,15 +86,21 @@ enum FolderTool {
     }
     private static func activeInChat(_ all: [FolderWhole], _ c: Chat) -> FolderWhole? { active(c.about, all) }
 
+    /// The folder a call means: a name that picks one folder picks it, and in a chat bound to a folder every other name means that folder, so
+    /// the model never has to name it. Nil when the model has to be shown the list.
+    static func meant(_ name: String, _ all: [FolderWhole], active: FolderWhole?) -> FolderWhole? {
+        let hit = FolderAsk.pick(name, all)
+        if hit.count == 1 { return hit[0] }
+        guard let active, hit.isEmpty || deictic.contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) else { return nil }
+        return active
+    }
+
     /// The folder that is meant, or what the model gets to find it out.
     private static func choose(_ name: String, _ all: [FolderWhole], _ c: Chat) -> (hit: FolderWhole?, ask: String) {
         if all.isEmpty { return (nil, "No folders yet.") }
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let active = activeInChat(all, c)
-        if (key.isEmpty || deictic.contains(key.lowercased())), let active { return (active, "") }
+        if let w = meant(key, all, active: activeInChat(all, c)) { return (w, "") }
         let hit = FolderAsk.pick(name, all)
-        if hit.count == 1 { return (hit[0], "") }
-        if hit.isEmpty, let active, ["trip", "folder"].contains(key.lowercased()) { return (active, "") }
         if !hit.isEmpty { return (nil, "\(hit.count) folders fit:\n" + FolderAsk.names(hit) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")) }
         return (nil, (key.isBlank ? "These are the user's folders:" : "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(all)
             + StepText.forModel("If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it."))

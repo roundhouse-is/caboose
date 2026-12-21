@@ -45,6 +45,24 @@ private nonisolated final class Script: ChatBackend, @unchecked Sendable {
     }
 }
 
+/// Writes words before each of its first two calls, then answers.
+private nonisolated final class Talker: ChatBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var sent: [ChatRequest] = []
+    var requests: [ChatRequest] { lock.withLock { sent } }
+    func chat(_ r: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+        let n = lock.withLock { sent.append(r); return sent.count }
+        return AsyncThrowingStream { c in
+            switch n {
+            case 1: c.yield(.text("I will now look.")); c.yield(.calls([ToolCall(id: "c1", name: "look", arguments: "{}")]))
+            case 2: c.yield(.text("Let me look once more.")); c.yield(.calls([ToolCall(id: "c2", name: "look", arguments: "{}")]))
+            default: c.yield(.text("It is A."))
+            }
+            c.yield(.done(finish: "stop", model: nil)); c.finish()
+        }
+    }
+}
+
 /// What iOS says about the calendar: not asked yet, and no once the person answers its question.
 private nonisolated final class Refusing: @unchecked Sendable {
     private let lock = NSLock()
@@ -137,5 +155,27 @@ struct AgentLoopTests {
         let s = Rule(toolless: true)
         let (_, told) = try await turn(agent(s), [Prompt.message(.user, "Hi")])
         #expect(told == [false] && s.requests.map(\.tools.isEmpty) == [false, true])
+    }
+
+    @Test func wordsBeforeMoreCallsGoUnderTheStepAndOnlyTheLastAreTheAnswer() async throws {
+        let t = Talker()
+        let a = Agent(backend: t, model: "m", session: "s", budget: .of(window: 131_072), tools: [look], context: { _ in ToolContext(draw: { _, _ in "" }, alarm: { _ in }, search: { _ in "" }) },
+                      level: { _ in .auto }, autoMode: { true }, ask: { _ in .once })
+        var text = "", steps: [Step] = [], rounds: [KeptRound] = []
+        try await a.run([Prompt.message(.user, "What is it?")]) { e in
+            switch e {
+            case .text(let d): text += d
+            case .unsay(let n): text.takeBack(n)
+            case .steps(let s): steps = s
+            case .rounds(let r): rounds = r
+            default: break
+            }
+        }
+        #expect(text == "It is A.")
+        #expect(steps.map(\.said) == ["I will now look.", "Let me look once more."])
+        #expect(rounds.map(\.aside) == [true, true])
+        #expect(KeptTurn(rounds: rounds).rest("It is A.") == "It is A.")
+        let sent = t.requests.last?.messages.filter { $0["role"]?.text == "assistant" }.compactMap { $0["content"]?.text }
+        #expect(sent == ["I will now look.", "Let me look once more."], "the model still sees what it wrote")
     }
 }
