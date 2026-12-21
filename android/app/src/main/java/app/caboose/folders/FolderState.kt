@@ -28,6 +28,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val patient: String = health.firstOrNull { it.kind == "person" && it.label == "patient" && !it.gone }?.value?.trim().orEmpty()
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     fun mail(e: FolderEntry): FolderMail? = mails.firstOrNull { e.source == FolderEntry.MAIL && it.id == e.sourceId }
+    /** What [e] came from, in a word: paper, letter or mail. */
+    fun from(e: FolderEntry) = if (e.source == FolderEntry.LETTER) "letter" else if (mail(e)?.isPaper == true) "paper" else "mail"
     /** True for a booking whose day stands nowhere in the paper or mail it came from. */
     fun dayless(e: FolderEntry) = e.kind == Leg.KIND && mail(e)?.let { !PlanCheck.dayIn(e.value, it.text) } == true
 

@@ -960,7 +960,7 @@ private fun Doubt(state: FolderState, e: FolderEntry, does: RowActs) {
     val new = e.doubt == FolderEntry.NEW
     Text(if (new) "New. Check it" else "Compare", style = T.small.copy(fontWeight = FontWeight.Bold), color = C.amberText)
     val dayless = !new && state.dayless(e)
-    Text(if (!new) "It does not agree with its sentence in the mail." else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: app.caboose.folders.RowKinds.CHECK, style = T.small, color = C.text2)
+    Text(if (!new) FolderWords.compare(state.from(e), dayless) else state.known(e)?.let { "Anybody can ask for this in a mail. Call them on the number from ${FolderWords.day(it.at)}: ${it.value}" } ?: app.caboose.folders.RowKinds.CHECK, style = T.small, color = C.text2)
     // A day that stands nowhere in the source is a guess, so it is put right, not confirmed.
     if (does.open && !dayless) OutlineButton("This is right", Modifier.padding(top = 4.dp), spoken = "This is right: ${e.words} ${FolderState.shown(e)}") { does.sure(e) }
 }

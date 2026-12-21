@@ -2,6 +2,7 @@ package app.caboose.folders
 
 import app.caboose.mail.MailText
 import app.caboose.mail.MailView
+import app.caboose.ui.FolderWords
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -109,7 +110,7 @@ object FolderAsk {
         if (!e.sure) append(when (e.doubt) {
             FolderEntry.NEW -> " NOT CHECKED: anybody can ask for this in a mail."
             FolderEntry.ASKS -> " UNDECIDED: it speaks against what the user said, and they have not decided."
-            else -> " NOT CONFIRMED: it does not agree with its sentence in the mail."
+            else -> " NOT CONFIRMED: " + FolderWords.compare(s.from(e), s.dayless(e)).replaceFirstChar(Char::lowercaseChar)
         })
         if (quotes && e.kind != "person" && e.quote.isNotEmpty()) append(" Sentence: \"").append(MailText.header(e.quote)).append('"')
     }

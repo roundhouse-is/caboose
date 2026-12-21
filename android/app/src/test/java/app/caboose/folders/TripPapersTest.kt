@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import app.caboose.ui.FolderWords
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -55,5 +56,21 @@ class TripPapersTest {
             assertEquals(written, want, leg.from.terminal)
             if (want.isNotEmpty()) assertTrue(leg.line("2026-12-21T11:15"), leg.line("2026-12-21T11:15").contains("terminal $want"))
         }
+    }
+
+    @Test fun aDoubtNamesItsSource() {
+        for (c in doc.l("doubts")) assertEquals(c.toString(), c.s("expect"), FolderWords.compare(c.s("source"), c.b("dayless")))
+    }
+
+    @Test fun theFolderNamesTheSourceOfAnEntryAndWhetherItsDayStandsThere() {
+        val c = doc.l("papers").first { it.s("id") == "a-pass-without-a-day" }
+        val p = row(c); val e = plans(c).single().copy(id = 7)
+        val mail = FolderMail(id = 2, folderId = 1, account = "1", box = "all", uid = 1, sender = "trips@nordvind.example", subject = "Your booking", at = p.at, text = "Your flight NV418 leaves on Mon 21 Dec 2026 at 11:15.", place = FolderMail.IN, readAt = 1)
+        val state = FolderState(listOf(p, mail), listOf(e))
+        assertEquals("paper", state.from(e)); assertTrue(state.dayless(e))
+        val fromMail = e.copy(id = 8, sourceId = 2, value = "2026-12-21T11:15")
+        val other = FolderState(listOf(p, mail), listOf(fromMail))
+        assertEquals("mail", other.from(fromMail)); assertFalse(other.dayless(fromMail))
+        assertEquals("letter", other.from(fromMail.copy(source = FolderEntry.LETTER)))
     }
 }

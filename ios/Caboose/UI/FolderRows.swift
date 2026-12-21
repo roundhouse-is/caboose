@@ -124,8 +124,8 @@ private struct FolderDoubt: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     private var advice: String {
+        if entry.doubt != .new { return FolderWords.compare(state.from(entry), dayless: state.dayless(entry)) }
         let paper = entry.posted ? "letter" : "mail"
-        if entry.doubt != .new { return "It does not agree with its sentence in the \(paper)." }
         guard let old = state.known(entry) else { return RowKinds.check }
         return "Anybody can ask for this in a \(paper). Call them on the number from \(FolderWords.day(old.at)): \(old.value)"
     }

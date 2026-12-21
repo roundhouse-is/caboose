@@ -57,4 +57,23 @@ struct TripPapersTests {
             if !want.isEmpty { #expect(leg.line("2026-12-21T11:15").contains("terminal \(want)"), "\(leg.line("2026-12-21T11:15"))") }
         }
     }
+
+    @Test func aDoubtNamesItsSource() {
+        for c in list(doc, "doubts") { #expect(FolderWords.compare(s(c, "source"), dayless: b(c, "dayless")) == s(c, "expect"), "\(c.encoded)") }
+    }
+
+    @Test func theFolderNamesTheSourceOfAnEntryAndWhetherItsDayStandsThere() throws {
+        let c = try #require(list(doc, "papers").first { s($0, "id") == "a-pass-without-a-day" })
+        let p = row(c)
+        var e = try #require(try plans(c).first); e.id = 7
+        var mail = FolderMail(); mail.id = 2; mail.box = 1; mail.uid = 1; mail.sender = "trips@nordvind.example"; mail.subject = "Your booking"; mail.at = p.at
+        mail.text = "Your flight NV418 leaves on Mon 21 Dec 2026 at 11:15."; mail.place = .inside; mail.read = true
+        let state = FolderState([p, mail], [e], zone: zone)
+        #expect(state.from(e) == "paper"); #expect(state.dayless(e))
+        var fromMail = e; fromMail.id = 8; fromMail.mail = 2; fromMail.value = "2026-12-21T11:15"
+        let other = FolderState([p, mail], [fromMail], zone: zone)
+        #expect(other.from(fromMail) == "mail"); #expect(!other.dayless(fromMail))
+        var letter = fromMail; letter.mail = -1
+        #expect(other.from(letter) == "letter")
+    }
 }

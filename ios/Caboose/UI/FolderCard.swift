@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The words on the card and the pages of a folder.
 enum FolderWords {
+    /// What is wrong with a doubtful entry of the paper, letter or mail `from`.
+    nonisolated static func compare(_ from: String, dayless: Bool) -> String { dayless ? "The \(from) does not name this day." : "It does not agree with its sentence in the \(from)." }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(n) mails" }
     static func why(_ m: FolderMail) -> String {
         switch m.why {

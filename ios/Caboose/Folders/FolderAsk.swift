@@ -111,10 +111,11 @@ enum FolderAsk {
         if e.mine, !e.said || !(e.was ?? "").isEmpty { out += " CORRECTED BY THE USER" }
         if e.kind != .step, let old = w.state.before(e) { out += " Before: \(MailText.header(FolderState.shown(old)))." }
         if !e.sure {
+            let why = FolderWords.compare(w.state.from(e), dayless: w.state.dayless(e))
             let mark = switch e.doubt {
             case .new: " NOT CHECKED: anybody can ask for this in a mail."
             case .asks: " UNDECIDED: it speaks against what the user said, and they have not decided."
-            default: " NOT CONFIRMED: it does not agree with its sentence in the mail."
+            default: " NOT CONFIRMED: " + why.prefix(1).lowercased() + why.dropFirst()
             }
             out += mark
         }

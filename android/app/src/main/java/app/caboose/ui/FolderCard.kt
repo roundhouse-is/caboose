@@ -49,6 +49,8 @@ import java.util.Locale
 
 /** The words on the card and the page of a folder. */
 object FolderWords {
+    /** What is wrong with a doubtful entry of the paper, letter or mail [from]. */
+    fun compare(from: String, dayless: Boolean) = if (dayless) "The $from does not name this day." else "It does not agree with its sentence in the $from."
     fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
     /** A mail that was too large or too strange to read. */
     const val UNREADABLE = "Caboose could not read this mail, so nothing in the folder comes from it. Open it in your mail app."

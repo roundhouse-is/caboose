@@ -66,6 +66,8 @@ nonisolated struct FolderState: Sendable {
 
     func day(_ d: Date) -> Day { Day(d, zone) }
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
+    /// What `e` came from, in a word: paper, letter or mail.
+    func from(_ e: FolderEntry) -> String { e.posted ? "letter" : mail(e)?.isPaper == true ? "paper" : "mail" }
     /// True for a booking whose day stands nowhere in the paper or mail it came from.
     func dayless(_ e: FolderEntry) -> Bool { e.kind == .plan && mail(e).map { !PlanCheck.dayIn(e.value, $0.text) } == true }
     var empty: Bool { newest.isEmpty }
