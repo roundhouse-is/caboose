@@ -274,7 +274,8 @@ struct LiveView: View {
             // every layout, so the same is a button too.
             if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) }
             words.multilineTextAlignment(.center)
-            if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
+            // The forecast stands in for the steps once they are done.
+            if let w = weather { WeatherCardView(card: w) } else if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
             if waitingApprovalHidden {
                 Button { hiddenApproval = nil } label: {
                     HStack(spacing: 8) {
@@ -292,6 +293,13 @@ struct LiveView: View {
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
             if type.isAccessibilitySize, live.note == nil, live.said.isEmpty || live.muted { note }
         }
+    }
+    /// The weather of the turn, from its steps while it runs, then from the answer that it made in this call.
+    private var weather: WeatherCard? {
+        let steps = live.chat.steps
+        if !steps.isEmpty { return steps.contains { $0.state == .running || $0.state == .waiting } ? nil : WeatherTool.card(steps) }
+        guard let last = live.chat.entries.last, last.role == .assistant, last.created >= live.started else { return nil }
+        return WeatherTool.card(last.steps)
     }
     /// The largest text has room for it only when nobody is talking.
     private var note: some View { Text("Goes on with the screen off. Ends after 5 minutes without a word.").voice(.small, Ink.faint).multilineTextAlignment(.center) }

@@ -2136,7 +2136,7 @@ enum Debug {
             seedBrowserTasks(app, router)
             return
         }
-        if ["readcard", "private", "recovered", "noanswer", "sites"].contains(mode) {
+        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
         }
@@ -2232,6 +2232,22 @@ enum Debug {
         }
     }
 
+    /// An invented forecast for Ostrelde, as of now, for the weather card shots.
+    static var seededWeather: WeatherCard {
+        let now = Date.now, zone = TimeZone(identifier: "Europe/Oslo") ?? .gmt
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
+        let top = cal.dateInterval(of: .hour, for: now)?.start ?? now
+        func hour(_ n: Int, _ t: Double, _ sky: String, _ p: Int) -> WeatherCard.Hour { .init(at: top.addingTimeInterval(Double(n) * 3_600), temp: t, sky: sky, chance: p, mm: 0) }
+        func day(_ n: Int, _ sky: String, _ hi: Double, _ lo: Double, _ p: Int, _ w: Double) -> WeatherCard.Day {
+            let d = cal.date(byAdding: .day, value: n, to: now) ?? now, c = cal.dateComponents([.year, .month, .day], from: d)
+            return .init(date: String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0), sky: sky, high: hi, low: lo, rain: .init(chance: p, mm: 0), wind: w)
+        }
+        return WeatherCard(place: "Ostrelde", region: "Nordmark", near: false, zone: zone.identifier, units: .metric, at: now, temp: 4.2, feels: 0.8, sky: "lightrain", wind: 5, gust: 9.4,
+                           high: 6.1, low: 0.9, rain: .init(chance: 70, mm: 0),
+                           hours: [hour(1, 4.4, "lightrain", 70), hour(2, 5.1, "lightrain", 60), hour(3, 5.8, "cloudy", 40), hour(4, 6.1, "cloudy", 20), hour(5, 4.9, "partlycloudy_day", 10), hour(6, 3.2, "fair_night", 10)],
+                           days: [day(1, "cloudy", 5, 0.2, 20, 3.9), day(2, "snowshowers_day", 2, -3, 60, 7.2), day(3, "clearsky_day", 1, -5, 0, 2.2), day(4, "partlycloudy_day", 3, -2, 10, 3.1), day(5, "rain", 7, 2, 80, 8.3), day(6, "fair_day", 4, 1, 10, 4)])
+    }
+
     @MainActor
     private static func seedBrowserGap(_ app: AppModel, _ router: Router, _ mode: String) {
         let offline = "http://127.0.0.1:1/"
@@ -2243,6 +2259,28 @@ enum Debug {
         let ctx = app.store.context
         for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
         switch mode {
+        case "weather", "weatherfail":
+            let chat = Chat(title: "Weather today", system: "")
+            ctx.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "What is the weather today?")
+            ctx.insert(user); user.chat = chat
+            if mode == "weather" {
+                let answer = Entry(order: 1, role: .assistant, text: "Light rain in Ostrelde until about 14:00, then dry and colder tonight, down to 1°. Take a jacket.")
+                var step = Step(id: "seed-weather", tool: WeatherTool.name, arguments: #"{"place":"Ostrelde"}"#, state: .done, result: "Weather for Ostrelde, from MET Norway.", seconds: 0.4)
+                step.weather = seededWeather
+                answer.steps = [step]
+                ctx.insert(answer); answer.chat = chat
+            } else {
+                let answer = Entry(order: 1, role: .assistant, text: "Light rain in Ostrelde this morning, about 4°, then dry after 14:00. High of 6°, low of 1°.")
+                answer.steps = [
+                    Step(id: "seed-weather", tool: WeatherTool.name, arguments: #"{"place":"Ostrelde"}"#, state: .failed, result: WeatherTool.unanswered, seconds: 10),
+                    Step(id: "seed-search", tool: "web_search", arguments: #"{"query":"Ostrelde weather today"}"#, state: .done, result: "Ostrelde forecast: light rain, 4 degrees.", seconds: 2.1),
+                    Step(id: "seed-fetch", tool: "web_fetch", arguments: #"{"url":"https://weather.example/ostrelde"}"#, state: .done, result: "Light rain until 14:00.", seconds: 0.9),
+                ]
+                ctx.insert(answer); answer.chat = chat
+            }
+            try? ctx.save()
+            router.open(router.model(chat))
         case "readcard":
             let chat = Chat(title: "Line 4 fares", system: "")
             ctx.insert(chat)

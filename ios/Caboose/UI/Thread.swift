@@ -430,9 +430,10 @@ struct EntryView: View {
     }
     private var answer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !entry.steps.isEmpty { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
+            if !entry.steps.isEmpty, !WeatherTool.alone(entry.steps) { TrackView(steps: entry.steps, track: chat.tracks ? { chat.keepTrack(of: $0) } : nil, folders: chat.temporary ? [] : chat.app.store.folders, add: { chat.add($0, to: $1) }, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser) }
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
+            if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
             ReadCards(steps: entry.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
             SearchSourceLine(steps: entry.steps)
             receipts(gone: true)

@@ -1,0 +1,161 @@
+import SwiftUI
+
+/// The forecast of a weather step: now, today, and on a tap the next hours and the coming days. VoiceOver reads the card as one sentence.
+/// The foot names MET Norway and opens the step, which the chat does not show when the weather was the only step.
+struct WeatherCardView: View {
+    let card: WeatherCard
+    /// The steps of the answer, shown under the foot on a tap. None in Live.
+    var steps: [Step] = []
+    @State private var more = false
+    @State private var details = false
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let s = card.shown(seen: .now)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 10) {
+                head(s)
+                now(s)
+                VStack(spacing: 0) {
+                    row("Today", s.today)
+                    row(s.rainLabel, s.rain)
+                    row("Wind", s.wind)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(card.spoken(seen: .now))
+            .accessibilityIdentifier("weather-card")
+            Button { withAnimation(.snappy(duration: 0.22)) { more.toggle() } } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(s.more).voice(.strong).multilineTextAlignment(.leading)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.soft).rotationEffect(.degrees(more ? 90 : 0))
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(s.more), \(more ? "expanded" : "collapsed")")
+            .accessibilityIdentifier("weather-more")
+            .overlay(alignment: .top) { rule }
+            if more { coming(s) }
+            Button { withAnimation(.snappy(duration: 0.22)) { details.toggle() } } label: {
+                Text(s.credit).voice(.small, Ink.soft).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(steps.isEmpty)
+            .accessibilityHint(steps.isEmpty ? "" : "Shows the step that read the forecast")
+            .overlay(alignment: .top) { rule }
+            if details, !steps.isEmpty { TrackView(steps: steps, open: true).padding(.bottom, 8) }
+        }
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private var rule: some View { Rectangle().fill(Ink.line).frame(height: 1) }
+
+    @ViewBuilder private func head(_ s: WeatherCard.Shown) -> some View {
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        l {
+            Stencil(s.head, Ink.soft)
+            if !type.isAccessibilitySize { Spacer(minLength: 0) }
+            Text(s.asOf).voice(.small, Ink.soft)
+        }
+    }
+
+    private func now(_ s: WeatherCard.Shown) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: Self.icon(card.sky)).font(.system(size: 30)).symbolRenderingMode(.monochrome).foregroundStyle(Ink.text).accessibilityHidden(true)
+            Text(s.temp).voice(.display(44)).fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                if !s.sky.isEmpty { Text(s.sky).voice(.title) }
+                if !s.feels.isEmpty { Text(s.feels).voice(.small, Ink.soft) }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ label: String, _ value: String) -> some View {
+        let l = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        l {
+            Text(label).voice(.small, Ink.soft).frame(minWidth: type.isAccessibilitySize ? nil : 52, alignment: .leading)
+            Text(value).voice(.strong)
+        }
+        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+        .overlay(alignment: .top) { rule }
+    }
+
+    @ViewBuilder private func coming(_ s: WeatherCard.Shown) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !s.hours.isEmpty {
+                Stencil(s.hoursLabel, Ink.soft).padding(.top, 10)
+                if type.isAccessibilitySize {
+                    ForEach(s.hours, id: \.time) { h in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(h.time)  \(h.temp)").voice(.strong)
+                            Text(h.rain).voice(.small, Ink.soft)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } else {
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(s.hours, id: \.time) { h in
+                            VStack(spacing: 2) {
+                                Text(h.time).voice(.small, Ink.soft)
+                                Text(h.temp).voice(.strong)
+                                Text(h.rain).voice(.small, Ink.soft)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+            if !s.days.isEmpty {
+                Stencil("Coming days", Ink.soft).padding(.top, 6)
+                ForEach(s.days, id: \.day) { d in day(d) }
+            }
+        }
+        .padding(.bottom, 10)
+    }
+
+    @ViewBuilder private func day(_ d: WeatherCard.Shown.Day) -> some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(d.day)  \(d.temps)").voice(.strong)
+                if !d.sky.isEmpty { Text(d.sky).voice(.small) }
+                Text(d.more).voice(.small, Ink.soft)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(d.day).voice(.smallStrong).frame(minWidth: 52, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    if !d.sky.isEmpty { Text(d.sky).voice(.small) }
+                    Text(d.more).voice(.label, Ink.soft).fontWeight(.regular)
+                }
+                Spacer(minLength: 4)
+                Text(d.temps).voice(.smallStrong)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// A picture of the sky, by MET's code. It is only decoration: the words say the same.
+    static func icon(_ code: String?) -> String {
+        let c = code ?? "", base = String(c.split(separator: "_").first ?? ""), night = c.hasSuffix("_night")
+        if base.contains("thunder") { return base.contains("snow") ? "cloud.bolt" : "cloud.bolt.rain" }
+        if base.contains("snow") { return "cloud.snow" }
+        if base.contains("sleet") { return "cloud.sleet" }
+        if base.contains("showers") { return night ? "cloud.moon.rain" : "cloud.sun.rain" }
+        if base.contains("heavyrain") { return "cloud.heavyrain" }
+        if base.contains("lightrain") { return "cloud.drizzle" }
+        if base.contains("rain") { return "cloud.rain" }
+        switch base {
+        case "clearsky": return night ? "moon.stars" : "sun.max"
+        case "fair", "partlycloudy": return night ? "cloud.moon" : "cloud.sun"
+        case "fog": return "cloud.fog"
+        default: return "cloud"
+        }
+    }
+}
