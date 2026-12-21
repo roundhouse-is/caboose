@@ -3,6 +3,12 @@ import XCTest
 
 /// On-screen tests for the health folder, phase 1 + lock.
 final class HealthUITests: ScreenTest {
+    /// The Lock page, a row of Settings since Tools moved into Settings.
+    private func openLock() {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: patience), "Settings has no Lock row")
+        row.tap()
+    }
     private func launchSeed(_ seed: String, region: String = "DE") {
         app.launchEnvironment["CABOOSE_SEED_HEALTH"] = seed
         app.launchEnvironment["CABOOSE_SEED_REGION"] = region
@@ -52,6 +58,7 @@ final class HealthUITests: ScreenTest {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         seen("Your health")
         app.buttons["Settings"].tap()
+        openLock()
         for _ in 0..<10 where !app.switches["Ask for the screen lock"].exists { app.swipeUp() }
         seen("Lock")
         seen("Ask for the screen lock")
@@ -65,6 +72,7 @@ final class HealthUITests: ScreenTest {
         launchSeed("locked")
         XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: patience))
         app.buttons["Settings"].firstMatch.tap()
+        openLock()
         for _ in 0..<10 where !app.staticTexts["Set a screen lock on this phone first"].exists { app.swipeUp() }
         seen("Set a screen lock on this phone first")
         for _ in 0..<3 where !app.buttons["Open settings"].isHittable { app.swipeUp() }

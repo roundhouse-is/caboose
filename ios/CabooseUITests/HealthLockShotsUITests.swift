@@ -40,12 +40,16 @@ final class HealthLockShotsUITests: ScreenTest {
         let settings = app.buttons["Settings"].firstMatch
         XCTAssert(settings.waitForExistence(timeout: patience), "Settings is not on the screen")
         settings.tap()
+        // The lock section is the Lock page, a row of Settings since Tools moved into Settings.
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lock")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: patience), "Settings has no Lock row")
+        row.tap()
         let label = state == "on" ? "On" : state == "off" ? "Off" : "No screen lock"
         let stateText = app.staticTexts["Lock: \(label)"].firstMatch
         for _ in 0..<40 {
             if stateText.exists {
                 let y = stateText.frame.minY, height = app.frame.height
-                if y >= 200 && y <= 300 { break }
+                if y <= 300 { break }
                 let target: CGFloat = y > 300 ? 250 : 260
                 let amount = min(0.32, max(0.04, abs(y - target) / height + 0.02))
                 drag(y > 300 ? amount : -amount)
