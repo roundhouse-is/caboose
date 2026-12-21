@@ -37,6 +37,8 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var readPage: ReadPageCard?
     /// The forecast of a `weather` call, for its card.
     var weather: WeatherCard?
+    /// What a `set_up_from_link` call offers, for its card.
+    var setUp: SetUpOffer?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -145,6 +147,10 @@ struct ToolContext {
     var weatherPage: @MainActor (String) async throws -> String = { try await WebPages.read($0, search: "weather forecast today", parts: "", room: 4_000) }
     /// Records the card of the weather step that runs.
     var onWeather: @MainActor (WeatherCard) -> Void = { _ in }
+    /// What `set_up_from_link` reaches.
+    var setUpLink = SetUpLinkTool.Reach()
+    /// Records the offer of the set up step that runs.
+    var onSetUp: @MainActor (SetUpOffer) -> Void = { _ in }
 }
 
 /// What a sound is made of: the source of `read_out`, or the words of `clip_make`.
@@ -371,6 +377,7 @@ enum Tools {
         ContactsRead.tool,
         WeatherTool.tool,
         NotForMeTool.tool,
+        SetUpLinkTool.tool,
     ]
     private static let byName = Dictionary(uniqueKeysWithValues: all.map { ($0.name, $0) })
     static func named(_ name: String) -> Tool? { byName[name] ?? MemTools.named(name) ?? byName[name.replacingOccurrences(of: ".", with: "_")] }

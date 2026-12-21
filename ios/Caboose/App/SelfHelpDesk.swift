@@ -285,7 +285,7 @@ extension AppModel {
     private nonisolated static func sahHelpGroups() -> [(String, [String])] {
         // Kept in a function so the main actor isolated list is built where it is read.
         [
-            ("Search and read the web", ["web_search", "web_fetch", "open_url", "weather"]),
+            ("Search and read the web", ["web_search", "web_fetch", "open_url", "weather", "set_up_from_link"]),
             ("Use web pages", ["browser_open", "browser_read", "browser_click", "browser_type"]),
             ("Read files and calculate", ["document_read", "code_run"]),
             ("Memory and past chats", ["memory_save", "memory_search", "chats_search", NotForMeTool.name]),

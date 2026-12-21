@@ -78,6 +78,8 @@ final class MCPClient {
     nonisolated static let modern = "2026-07-28", legacy = "2025-03-26"
     private static let pages = 50, skillsKey = "io.modelcontextprotocol/skills", mismatch = -32020
     nonisolated private static let unsupported = -32022
+    /// What a server that speaks only a newer version than this app is told with.
+    nonisolated static let newer = "This service speaks a newer kind of MCP than Caboose knows."
     /// The older versions a server may name: each still opens with `initialize`, which `legacy` does.
     nonisolated private static let older: Set<String> = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
     private static let info = JSON.obj(("name", .string("caboose")), ("version", .string("0.1")))
@@ -101,6 +103,8 @@ final class MCPClient {
     /// Calls from several chats share one session, so one of them opens it and the others wait.
     private var opening: Task<Void, Error>?
     private var count = 0
+    /// What the server said of itself when it was first asked: its `serverInfo` and `instructions`. Nil before that.
+    private(set) var said: JSON?
     /// Per tool, the arguments a `modern` server wants mirrored into headers.
     private var mirrors: [String: [MCPMirror]] = [:]
 
@@ -251,7 +255,7 @@ final class MCPClient {
         let t = opening ?? Task {
             if seen == nil { learn(try await discover()) }
             guard seen?.version == Self.legacy else { return }
-            _ = try await rpc("initialize", .obj(("protocolVersion", .string(Self.legacy)), ("capabilities", .object([])), ("clientInfo", Self.info)))
+            said = try await rpc("initialize", .obj(("protocolVersion", .string(Self.legacy)), ("capabilities", .object([])), ("clientInfo", Self.info)))
             let a = try await post(.obj(("jsonrpc", .string("2.0")), ("method", .string("notifications/initialized"))), version: Self.legacy, heads: [], want: nil)
             guard (200..<300).contains(a.code) else { throw MCPFault("This service answered with an error (\(a.code)).", a.code) }
         }
@@ -270,7 +274,8 @@ final class MCPClient {
         // Only an answer or a refusal tells the version; a redirect not followed, a ban or a fault says nothing about it.
         if a.code == 403 || !(200..<300).contains(a.code) && !(400..<500).contains(a.code) { throw MCPFault("This service answered with an error (\(a.code)).", a.code) }
         let msg = (200..<300).contains(a.code) ? a.body : JSON.parse(a.words)
-        guard let v = Self.era(a.code, msg) else { throw MCPFault("This service speaks a newer kind of MCP than Caboose knows.") }
+        guard let v = Self.era(a.code, msg) else { throw MCPFault(Self.newer) }
+        if v == Self.modern { said = msg?["result"] }
         return Seen(version: v, caps: v == Self.modern ? msg?["result"]?["capabilities"] ?? .object([]) : .object([]))
     }
 

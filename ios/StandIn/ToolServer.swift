@@ -11,6 +11,8 @@ import Foundation
         /// Looks at each request with its method first.
         var own: ((String, StandIn.Request) -> StandIn.Reply?)?
         var methods: [String] = []
+        /// The result of `initialize`: what the server says of itself.
+        var hello = "{}"
 
         // MARK: Sign-in
         /// The `Authorization` values it takes. Nil means that it is open.
@@ -71,7 +73,7 @@ import Foundation
             return no
         }
         if method == "initialize" {
-            var hello = Self.reply(r, "{}")
+            var hello = Self.reply(r, self.hello)
             hello.headers["Mcp-Session-Id"] = session
             return hello
         }

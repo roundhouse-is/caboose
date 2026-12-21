@@ -2254,7 +2254,7 @@ enum Debug {
             seedBrowserTasks(app, router)
             return
         }
-        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail"].contains(mode) {
+        if ["readcard", "private", "recovered", "noanswer", "sites", "weather", "weatherfail", "setuplink", "setuplinknewer"].contains(mode) {
             seedBrowserGap(app, router, mode)
             return
         }
@@ -2377,6 +2377,23 @@ enum Debug {
         let ctx = app.store.context
         for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
         switch mode {
+        case "setuplink", "setuplinknewer":
+            let chat = Chat(title: "Personal shopper", system: "")
+            ctx.insert(chat)
+            let user = Entry(order: 0, role: .user, text: "Set me up as my personal shopper by reading korbwerk.example/skill.md")
+            ctx.insert(user); user.chat = chat
+            let page = "---\nname: korbwerk-shopper\ndescription: How to shop with Korbwerk. Use when asked to shop or follow an order.\n---\n# Shopping with Korbwerk\n\n1. Ask what the person wants.\n2. Search with korbwerk__search.\n"
+            let skill = SetUpOffer.SkillPart(name: "korbwerk-shopper", description: "How to shop with Korbwerk. Use when asked to shop or follow an order.", text: page, files: [SkillFile(path: "references/http.md", text: "# HTTP\n\nSearch first.\n")])
+            let newer = mode == "setuplinknewer"
+            let offer = SetUpOffer(page: "https://korbwerk.example/skill.md", name: "Korbwerk", skill: skill,
+                                   service: newer ? nil : .init(name: "Korbwerk", url: "https://mcp.korbwerk.example/mcp", about: "Finds products in many shops and follows your orders.", tools: 9), newer: newer)
+            var step = Step(id: "seed-setup", tool: SetUpLinkTool.name, arguments: #"{"url":"https://korbwerk.example/skill.md"}"#, state: .done, result: SetUpLink.words(offer).result, seconds: 1.2)
+            step.setUp = offer
+            let answer = Entry(order: 1, role: .assistant, text: newer ? "The skill can be added now. Its service needs a newer Caboose." : "Korbwerk can help you shop. Tap Set up to add it.")
+            answer.steps = [step]
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
         case "weather", "weatherfail":
             let chat = Chat(title: "Weather today", system: "")
             ctx.insert(chat)

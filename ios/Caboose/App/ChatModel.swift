@@ -740,6 +740,7 @@ import SwiftData
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
+                    c.setUpLink = app.setUpReach
                     #if DEBUG
                     if Debug.weatherSeed { c.weatherSources = [.init(name: "MET Norway") { _ in let w = Debug.seededWeather; return .init(text: w.text, card: w) }] }
                     #endif

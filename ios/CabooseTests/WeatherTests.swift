@@ -163,8 +163,10 @@ struct WeatherTests {
         await #expect { try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Nowhere at all"}"#)), c) } throws: { ($0 as? ToolFault)?.errorDescription == #"The address lookup of this phone does not know "Nowhere at all", and no other source answered. Ask the user for the town and its country."# }
         #expect(asked(s).isEmpty)
     }
-    @Test func theToolIsLastInTheBlockAndKeptAsTheOthers() {
-        #expect(Tools.all.last?.name == WeatherTool.name)
+    @Test func theToolFollowsContactsAndIsKeptAsTheOthers() {
+        // Newer tools come after it, so its place is checked against the one before it, not the end.
+        let names = Tools.all.map(\.name)
+        #expect(names.firstIndex(of: WeatherTool.name) == names.firstIndex(of: ContactsRead.name).map { $0 + 1 })
         #expect(Kept.whole.contains(WeatherTool.name) && RunTools.may(WeatherTool.tool))
         #expect(WeatherTool.tool.description == "The weather forecast from MET Norway: now, the next hours and the coming days, for a place or, without one, where the user is. The person sees the numbers on a card, so answer in one or two sentences.")
     }

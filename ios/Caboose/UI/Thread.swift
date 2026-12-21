@@ -4,7 +4,7 @@ extension Step {
     /// The tool in words. A server's tool also says where it is.
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
     /// What it did, where that is known, else the tool.
-    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? label }
+    var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? SetUpLinkTool.title(self) ?? label }
     /// What the call was for.
     var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
@@ -435,6 +435,7 @@ struct EntryView: View {
             receipts(gone: false)
             if !entry.text.isEmpty { WithAnswerPlaces(answer: entry.text, steps: entry.steps) { MarkdownView(text: CalendarText.shown(entry.text), charts: true) } }
             if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
+            ForEach(SetUpLinkTool.offers(entry.steps)) { s in if let o = s.setUp { SetUpCardView(step: s, offer: o, chat: chat, entry: entry).padding(.vertical, 4) } }
             SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
             ReadCards(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
             receipts(gone: true)

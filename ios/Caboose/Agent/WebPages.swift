@@ -34,7 +34,9 @@ enum WebPages {
         keep(url, p)
         if !p.readBy.isEmpty { onRead(PageReading.sourceLine(p.readBy)) }
         onPage(p)
-        return await withLooks(p, search, parts, room, host: host)
+        let shown = await withLooks(p, search, parts, room, host: host)
+        // The same parser as import decides; no words are matched.
+        return (search + parts).isEmpty && SetUpLink.skillName(p.text) != nil ? shown + "\n\n" + SetUpLink.pageLine : shown
     }
 
     @MainActor private static func withLooks(_ p: Web.Page, _ search: String, _ parts: String, _ room: Int, host h: PageReadingHost?) async -> String {

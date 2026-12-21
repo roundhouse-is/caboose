@@ -124,7 +124,7 @@ struct SkillView: View {
                     if !skill.reviewed {
                         Section {
                             Text("This skill came from a file. Read it before Caboose can use it.").voice(.body)
-                            Button("I have read it. Use it.") { app.skills.allow(skill) }.voice(.strong, Ink.redText)
+                            Button("I read it. Enable.") { app.skills.allow(skill) }.voice(.strong, Ink.redText)
                         }
                     }
                     Section { Text(t.about).voice(.body).textSelection(.enabled) } header: { head("When to use it") } footer: { if t.about.count > SkillLimits.trigger { foot("A model with little room sees only the first 100 letters.") } }
