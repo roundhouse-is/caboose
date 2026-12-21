@@ -45,7 +45,7 @@ Sign in yourself in the panel. Caboose never reads a password, one-time code or 
 
 On the iPhone, Settings has a Browser section with **Private tasks** and the sites whose sign-ins the browser holds, with **Sign out** per site and **Clear all sign-ins**. A private task starts with no saved sign-ins and keeps nothing after: "No saved sign-ins. Nothing is kept after." You can also ask for a private page with the `private` option on `browser_open`, or use a temporary chat.
 
-When a page is only read, the chat shows a read card with its title, site, a short summary, **Open in browser** and **Copy link**.
+When a page is only read, it joins the source line under the answer: "Read railnorth.example", or "Searched with Brave · 6 results · read 2 pages" after a search. Tap the line to see the pages read for the answer first, then what else was found. Tap a page to open it in Caboose's browser, or hold it for **Open in browser** and **Copy link**. Only a page that could not be read, with nothing else to go on, gets a card with the reason.
 
 ## What is not built yet
 

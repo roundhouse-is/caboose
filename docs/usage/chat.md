@@ -30,7 +30,7 @@ The first time a chat needs Python to calculate, the same kind of card offers th
 
 | You want | What happens |
 |---|---|
-| To know what a page says | The answer. A read card under it shows the title, host, word count and a short excerpt, with **Open in browser** and **Copy link** |
+| To know what a page says | The answer. The source line under it names the page; tap it to see the page, then tap the page to open it or hold it to copy the link |
 | To see the page: "Open youtube.com" | A button. One tap opens it in your own browser, or in the app of that site |
 | Something done there: sign in, fill in, press | Caboose uses its own browser, and asks first when the site is not on your list |
 | A page that shows nothing without a browser or a sign-in | The same question, then the browser |

@@ -195,6 +195,7 @@ MCP answers come as text. Each is read with its own small reader, tested on stor
 | Own service failed | "Brave had no credit left, so Parallel answered." The reason is one of the rows of Rests in plain words |
 | Only Wikipedia | "Only Wikipedia answered. The web searches are resting." |
 | Several searches in one answer | "Searched with Parallel and Tavily · 14 results" |
+| Pages read for the answer | "Searched with Brave · 6 results · read 2 pages"; the pages read come first when it opens, see [Browser and automation 2.1](browser-and-automation.md#21-pages-read-for-an-answer-phase-1) |
 
 Today's `PartReads.line()` and the iPhone step list say "Searched the web"; they take the service name from the hits.
 

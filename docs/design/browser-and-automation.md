@@ -30,32 +30,31 @@ Two lanes, one safety model. Visual language and the gate rule come from [Design
 
 ## 2. Browser lane
 
-### 2.1 Fetch-and-read card (phase 1)
+### 2.1 Pages read for an answer (phase 1)
 
-**Not built:** the "Used N of them" count. On Android the read card is shown under the answer with up to 3 cleaned lines from the page.
+A one-shot read gets no card. The page joins the one source line under the answer, the same line web search uses, and the step list keeps every read. Approved by the owner on 21 December 2026 after a tester found two read cards filled the screen under a short answer, with adverts as their excerpts.
 
-A one-shot read. The card sits in the thread under the answer, as a `card` with a stencil header.
+| What ran | Line |
+|---|---|
+| Search and reads | `Searched with Brave · 6 results · read 2 pages` |
+| Reads only, one page | `Read railnorth.example` |
+| Reads only, two pages | `Read 2 pages: railnorth.example, valeweather.example` |
+| Reads only, three or more | `Read 3 pages` |
+| Read through another reader | The read note joins the line: `Read railnorth.example through Kagi` |
 
-```
-+--------------------------------------------+
-| READ A PAGE                         [green]|
-| Departures and fares, Line 4               |
-| example.org/line-4/fares        mono, 13px |
-| ------------------------------------------ |
-| Read 2,310 words. Used 3 of them below.    |
-| "Day pass is 9.50. Evening pass is 6.00."  |
-| ------------------------------------------ |
-| [Open in browser]            [Copy link]   |
-+--------------------------------------------+
-```
+Opened, the line shows a 2 px rule, then **READ FOR THIS ANSWER** with one row per page read, in read order: the title in bold, red link colour (up to 2 lines, 3 at the largest text; the host when there is no title), and the host, with `· private` for a private read. Then **ALSO FOUND** with the search results that were not read: title, host and date.
 
 | Part | Rule |
 |---|---|
-| Header lamp | amber while fetching, green done, red if failed |
-| Title and host | Page title, then host only (no query string, no path secrets) |
-| Excerpt | Up to 3 lines the answer relied on. The text alone carries the meaning. |
-| *Open in browser* | Opens the page in the browser panel, user driving |
-| Failure | Shown as a failure card only when the turn ended without an answer, or when no other page read or successful web search with sources happened in the turn. Otherwise it stays quiet in the turn's step list with its host, reason, *Open in browser* and *Copy link*. |
+| Tap a row | Opens the page in Caboose's browser with the person driving, private when the read was private or the chat temporary. A plain address opens at once; any other asks first in a dialog with the full address. Search rows work the same way |
+| Hold a row | A menu with **Open in browser** and **Copy link** (iPhone context menu, Android dropdown). A screen reader gets both as actions. **Copy link** is there only when there is an address to copy. A row with an address that cannot be opened is plain text |
+| Excerpt and word count | Not in the chat. The step detail behind the steps line keeps the full step result |
+| A page being read | No card. The steps line shows it while it runs; the source line comes with the answer |
+| Full browser used | Nothing: the browser card takes over |
+| Failure | A failed read the person is left with keeps its card with the reason, see 2.5. A recovered one stays quiet in the step list |
+| Screen reader | The line is one button: "Searched with Brave, 6 results, read 2 pages, opens the sources" |
+
+The words are fixed by the shared vectors in `android/app/src/test/resources/read-cards.json` (`lines`).
 
 ### 2.2 Browser panel (phase 2)
 
@@ -192,15 +191,15 @@ Rules for all variants:
 - **Visibility**: The chat card header reads `PRIVATE BROWSER` with the line `"No saved sign-ins. Nothing is kept after."`. The browser panel state strip shows `PRIVATE`.
 - **Approvals and tool bytes**: Approvals follow [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) unchanged. The optional `private` field on `browser_open` is fixed at compile time (Invariant 1).
 
-#### Read card in chat
+#### Failed read card in chat
 
-Shown under an answer for read-only `browser_open` quiet reads and `web_fetch` reads when the full browser panel was not used (up to 3 unique pages).
+A page that was read joins the source line under the answer (2.1). Only a failed read the person is left with gets a card, up to 3, red-bordered:
 
 | Part | Rule |
 |---|---|
-| Header | Lamp and stencil tag: `READING` (amber), `DONE` (green), `FAILED` (red); plus `PRIVATE` when private. |
-| Title and host | Page title when present, then host only (no path secrets, query string, or credentials). |
-| Summary | Word count (plus reader source note when another reader read it) and up to 3 cleaned lines from the page, or one plain failure line such as `"Could not read this page. It needs a sign-in."`. |
+| Header | Lamp and stencil `READ A PAGE` with `FAILED` (red); plus `PRIVATE` when private. |
+| Host | Host only (no path secrets, query string, or credentials). |
+| Reason | One plain line: the status in words ("It needs a sign-in.", "The address was not found.", "The site turned the phone away.", "The site had a fault."), or the app's own sentence, such as "Could not read this page. There is no site at this address, or the phone has no connection." The shared vectors (`reasons`) fix it. |
 | **Open in browser** | Opens the page in Caboose's browser panel with the person driving (in a private jar when private or temporary). Non-plain addresses ask first in a dialog showing the full address. |
 | **Copy link** | Copies the page address to the clipboard. |
 
@@ -215,7 +214,7 @@ A failed `browser_open` quiet read or `web_fetch` read shows a red-bordered `FAI
 | Turn ended with an answer, and no other page read succeeded and no `web_search` succeeded with sources and without a search problem | Failure card under the answer |
 | Turn ended with an answer, and another page read succeeded or a `web_search` succeeded with sources and without a search problem | Quiet in the turn's step list, with its host, plain failure reason, **Open in browser** and **Copy link** inside the step detail (and in Details on Android) |
 
-Quieted failures do not take one of the 3 read card slots. Approvals, refusals and permission asks are unchanged and keep their own cards and receipts.
+Approvals, refusals and permission asks are unchanged and keep their own cards and receipts.
 
 ## 3. Screen lane (`full` flavor only)
 
@@ -417,7 +416,7 @@ Each step sends the screen text to the model and waits for the next move. Copy o
 
 **Browser task**
 ```
-user asks -> track: read page -> (enough?) yes -> answer + Read card
+user asks -> track: read page -> (enough?) yes -> answer + source line
                                    no -> panel opens, agent drives
 panel: step, step, step -> [approval card] -> allow once -> step -> finished
        any time: Take over | Stop
