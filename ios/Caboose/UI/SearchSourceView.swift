@@ -1,59 +1,94 @@
 import SwiftUI
 
-/// The source line under an answer, and what it opens: titles, sites and dates.
+/// The one source line under an answer: what was searched and the pages read for it. It opens the pages read first, then the
+/// results that were not read, with titles, sites and dates. A search that was turned away keeps its card above.
 struct SearchSourceLine: View {
     let steps: [Step]
+    var temporary = false
+    var privateBrowser = false
     @Environment(AppModel.self) private var app
     @State private var open = false
     @State private var askKey = false
 
     private var searches: [Step] { steps.filter { $0.tool == "web_search" || $0.tool == "web.search" } }
     private var readNote: String { steps.compactMap(\.readNote).first { !$0.isEmpty } ?? "" }
-    private var sources: [SearchSource] { searches.flatMap { $0.sources ?? [] } }
-    private var note: String { searches.compactMap { $0.searchNote }.first { !$0.isEmpty } ?? "" }
+    private var found: [SearchSource] { searches.flatMap { $0.sources ?? [] } }
     private var problem: SearchProblem? { searches.compactMap { $0.searchProblem }.first }
 
     var body: some View {
-        let src = sources, line = SearchLine.text(src, note: note), spoken = SearchLine.spoken(src, note: note)
-        if let p = problem, src.isEmpty {
-            SearchToneCard(tone: p.action == "Paste key" || p.action == "Open Brave" ? "red" : "amber", title: p.title, words: p.words, children: AnyView(
-                HStack(spacing: 12) {
-                    if p.action == "Try again now" || p.action == "Try again" { Button(p.action) { app.clearSearchRests() }.buttonStyle(WordButton()) }
-                    else if p.action == "Paste key" { Button("Paste key") { askKey = true }.buttonStyle(WordButton()) }
+        let found = found, reads = ReadPageCard.sources(steps)
+        let turnedAway = problem != nil && found.isEmpty
+        let note = turnedAway ? "" : (searches.compactMap { $0.searchNote }.first { !$0.isEmpty } ?? "")
+        let hasLine = !found.isEmpty || !note.isEmpty || !reads.isEmpty
+        if turnedAway || hasLine || (searches.isEmpty && !readNote.isEmpty) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let p = problem, turnedAway {
+                    SearchToneCard(tone: p.action == "Paste key" || p.action == "Open Brave" ? "red" : "amber", title: p.title, words: p.words, children: AnyView(
+                        HStack(spacing: 12) {
+                            if p.action == "Try again now" || p.action == "Try again" { Button(p.action) { app.clearSearchRests() }.buttonStyle(WordButton()) }
+                            else if p.action == "Paste key" { Button("Paste key") { askKey = true }.buttonStyle(WordButton()) }
+                        }
+                    ))
+                    .sheet(isPresented: $askKey) { NavigationStack { SearchView() } }
                 }
-            ))
-            .sheet(isPresented: $askKey) { NavigationStack { SearchView() } }
-        } else if searches.isEmpty, !readNote.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).firstLine(of: .smallStrong).accessibilityHidden(true)
-                Text(readNote).voice(.smallStrong, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }.frame(minHeight: 48)
-        } else if !src.isEmpty || !note.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Button { open.toggle() } label: {
+                if hasLine {
+                    sourceLine(found: found, note: note, reads: reads)
+                } else if searches.isEmpty, !readNote.isEmpty {
+                    // A read through another reader with nothing to open still says who read it.
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).firstLine(of: .smallStrong).accessibilityHidden(true)
-                        Text(line).voice(.smallStrong, Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Text(readNote).voice(.smallStrong, Ink.soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .smallStrong).accessibilityHidden(true)
-                    }.frame(minHeight: 48).contentShape(.rect)
-                }
-                .buttonStyle(.plain).accessibilityLabel(spoken).accessibilityHint("Opens the sources")
-                if open {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(src.enumerated()), id: \.offset) { _, s in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(s.title.isEmpty ? host(s.url) : s.title).voice(.smallStrong, Ink.redText).fixedSize(horizontal: false, vertical: true)
-                                Text("\(host(s.url)) · \(day(s.date))").voice(.small, Ink.faint)
-                            }
-                        }
-                        if src.contains(where: { $0.service == SearchKind.brave.label }) { Text("Powered by Brave").voice(.small, Ink.faint) }
-                    }.padding(.bottom, 6)
+                    }.frame(minHeight: 48)
                 }
             }
         }
     }
+
+    private func sourceLine(found: [SearchSource], note: String, reads: [ReadPageCard]) -> some View {
+        let hosts = reads.map(\.host)
+        let line = SearchLine.text(found, note: note, reads: hosts, readNote: readNote)
+        let spoken = SearchLine.spoken(found, note: note, reads: hosts, readNote: readNote)
+        let readAddresses = Set(reads.map { same($0.url) })
+        let alsoFound = found.filter { !readAddresses.contains(same($0.url)) }
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { open.toggle() } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "globe").font(.subheadline).foregroundStyle(Ink.soft).firstLine(of: .smallStrong).accessibilityHidden(true)
+                    Text(line).voice(.smallStrong, Ink.soft).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Ink.faint).rotationEffect(.degrees(open ? 90 : 0)).firstLine(of: .smallStrong).accessibilityHidden(true)
+                }.frame(minHeight: 48).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel(spoken).accessibilityHint("Opens the sources")
+            if open {
+                Rectangle().fill(Ink.text).frame(height: 2).padding(.top, 6).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !reads.isEmpty {
+                        Stencil("READ FOR THIS ANSWER", Ink.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                        ForEach(Array(reads.enumerated()), id: \.offset) { _, r in
+                            let host = bare(r.host)
+                            SourceRow(url: r.url, title: r.title.isEmpty ? host : r.title, line: host + (r.privateTask ? " · private" : ""), privateTask: r.privateTask || temporary || privateBrowser)
+                            Rule()
+                        }
+                        if !alsoFound.isEmpty { Stencil("ALSO FOUND", Ink.faint).fixedSize(horizontal: false, vertical: true).padding(.top, 8) }
+                    }
+                    ForEach(Array(alsoFound.enumerated()), id: \.offset) { _, s in
+                        SourceRow(url: s.url, title: s.title.isEmpty ? host(s.url) : s.title, line: "\(host(s.url)) · \(day(s.date))", privateTask: temporary || privateBrowser)
+                        Rule()
+                    }
+                    if found.contains(where: { $0.service == SearchKind.brave.label }) { Text("Powered by Brave").voice(.small, Ink.faint) }
+                }.padding(.bottom, 6)
+            }
+        }
+    }
+    /// Search results and pages kept apart by address, whatever the case or a closing slash.
+    private func same(_ url: String) -> String {
+        var s = String(url.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first ?? "").lowercased()
+        while s.hasSuffix("/") { s.removeLast() }
+        return s
+    }
+    private func bare(_ host: String) -> String { host.hasPrefix("www.") ? String(host.dropFirst(4)) : host }
     private func host(_ url: String) -> String {
         Address.host(url).replacingOccurrences(of: "www.", with: "")
     }

@@ -22,21 +22,23 @@ import Testing
         #expect(!card.failed && card.privateTask == false && card.readBy == "Read through Parallel")
 
         let step = Step(id: "1", tool: "browser_open", arguments: #"{"url":"https://example.org/line-4/fares"}"#, state: .done, result: QuietRead.READ + "...", readPage: card)
-        let items = ReadPageCard.fromSteps([step])
-        #expect(items == [.ready(card)])
+        // A page that was read joins the source line, never a card.
+        #expect(ReadPageCard.sources([step]) == [card])
+        #expect(ReadPageCard.fromSteps([step], hasAnswer: true).isEmpty)
     }
 
-    @Test func readCardShowsReadingFailedAndHidesOnceBrowserIsUsed() {
+    @Test func onlyAFailedReadGetsACardAndNothingOnceBrowserIsUsed() {
         let url = "https://example.org/line-4/fares"
-        let reading = ReadPageCard.fromSteps([Step(id: "1", tool: "browser_open", arguments: #"{"url":"\#(url)","private":true}"#, state: .running)])
-        #expect(reading == [.reading(url: url, host: "example.org", privateTask: true)])
-        #expect(ReadPageCard.fromSteps([Step(id: "1", tool: "browser_open", arguments: #"{"url":"\#(url)"}"#, state: .running)], browserActive: true).isEmpty)
+        // A page being read shows in the steps only.
+        let reading = [Step(id: "1", tool: "browser_open", arguments: #"{"url":"\#(url)","private":true}"#, state: .running)]
+        #expect(ReadPageCard.fromSteps(reading, finished: false).isEmpty)
+        #expect(ReadPageCard.sources(reading).isEmpty)
 
         let failedCard = ReadPageCard.failed(url, status: 403, privateTask: true)
         #expect(failedCard.failed && failedCard.reason == "Could not read this page. It needs a sign-in.")
         let failedStep = Step(id: "1", tool: "web_fetch", arguments: #"{"url":"\#(url)"}"#, state: .failed, result: "needs sign-in", readPage: failedCard)
         let failedItems = ReadPageCard.fromSteps([failedStep])
-        #expect(failedItems == [.ready(failedCard)])
+        #expect(failedItems == [failedCard])
 
         let doneCard = ReadPageCard.done(Web.Page(url: url, title: "Fares", text: "Day pass 9.50."))
         let afterBrowser = ReadPageCard.fromSteps([
@@ -44,6 +46,10 @@ import Testing
             Step(id: "2", tool: "browser_read", arguments: "{}", state: .done, result: "Page")
         ])
         #expect(afterBrowser.isEmpty)
+        #expect(ReadPageCard.sources([
+            Step(id: "1", tool: "browser_open", arguments: #"{"url":"\#(url)"}"#, state: .done, result: QuietRead.READ + "...", readPage: doneCard),
+            Step(id: "2", tool: "browser_read", arguments: "{}", state: .done, result: "Page")
+        ]).isEmpty)
     }
 
     @Test func readCardButtonsDecideDirectVsConfirmCopyAndShownUrls() {
@@ -149,16 +155,15 @@ import Testing
                     readPage: card
                 ))
             }
-            let got = ReadPageCard.fromSteps(steps, hasAnswer: hasAnswer, finished: finished).compactMap { item -> (String, Bool)? in
-                guard case .ready(let card) = item else { return nil }
-                return (card.url, card.failed)
-            }
+            let got = ReadPageCard.fromSteps(steps, hasAnswer: hasAnswer, finished: finished).map { ($0.url, $0.failed) }
             let want = (c["expected"]?.items ?? []).compactMap { o -> (String, Bool)? in
                 guard let url = o["url"]?.text, let failed = o["failed"]?.flag else { return nil }
                 return (url, failed)
             }
             #expect(got.map(\.0) == want.map(\.0), "urls mismatch for \(id)")
             #expect(got.map(\.1) == want.map(\.1), "failed flags mismatch for \(id)")
+            let wantReads = (c["reads"]?.items ?? []).compactMap(\.text)
+            #expect(ReadPageCard.sources(steps).map(\.url) == wantReads, "source line reads mismatch for \(id)")
 
             if let wantFailed = c["failedSteps"]?.items {
                 var byId: [String: (String, String)] = [:]
@@ -184,5 +189,29 @@ import Testing
         ]
         #expect(ReadPageCard.fromSteps(snakeSteps, hasAnswer: true, finished: true).isEmpty)
         #expect(ReadPageCard.failedCard(snakeSteps[1])?.host == "noodle-zone.example")
+    }
+
+    @Test func sourceLineWordsFollowSharedVectors() throws {
+        let lines = try #require(vectors("read-cards")["lines"]?.items)
+        #expect(lines.count >= 10)
+        for c in lines {
+            let id = c["id"]?.text ?? ""
+            let services = (c["services"]?.items ?? []).compactMap(\.text)
+            let results = c["results"]?.count ?? 0
+            let sources = (0..<results).map { i in SearchSource(title: "Result \(i)", url: "https://found.example/\(i)", date: "2026-12-0\(i % 9 + 1)", service: services[i % services.count]) }
+            let note = c["note"]?.text ?? ""
+            let reads = (c["reads"]?.items ?? []).compactMap(\.text)
+            let readNote = c["readNote"]?.text ?? ""
+            #expect(SearchLine.text(sources, note: note, reads: reads, readNote: readNote) == c["text"]?.text, "text for \(id)")
+            #expect(SearchLine.spoken(sources, note: note, reads: reads, readNote: readNote) == c["spoken"]?.text, "spoken for \(id)")
+        }
+    }
+
+    @Test func aFailedReadSaysWhyFollowingSharedVectors() throws {
+        let reasons = try #require(vectors("read-cards")["reasons"]?.items)
+        for o in reasons {
+            let status = o["status"]?.count ?? 0, detail = o["detail"]?.text ?? ""
+            #expect(ReadPageCard.failureLine(status, detail: detail) == o["reason"]?.text, "reason for \(status) '\(detail)'")
+        }
     }
 }

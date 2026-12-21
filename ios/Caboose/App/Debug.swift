@@ -2142,7 +2142,7 @@ enum Debug {
     }
 
     /// Seeds the visible browser panel for screenshots (`CABOOSE_SEED_BROWSER=read|send|buy|signin`) against a local fixture URL, and the
-    /// read card, private task and signed-in sites list with `readcard`, `private` and `sites`.
+    /// an answer with pages read and its source line, a private task and the signed-in sites list with `readcard`, `private` and `sites`.
     @MainActor
     static func seedBrowser(_ app: AppModel, router: Router) {
         guard let mode = browserSeed else { return }
@@ -2292,19 +2292,29 @@ enum Debug {
             try? ctx.save()
             router.open(router.model(chat))
         case "readcard":
-            let chat = Chat(title: "Line 4 fares", system: "")
+            // A search with Brave and two pages read for the answer. Invented sites.
+            let chat = Chat(title: "Train to Lower Wenvale", system: "")
             ctx.insert(chat)
-            let user = Entry(order: 0, role: .user, text: "Check the Line 4 fares on example.org")
+            let user = Entry(order: 0, role: .user, text: "When is the next train from Ashcombe to Lower Wenvale, and will it be dry when I get there?")
             ctx.insert(user); user.chat = chat
-            let card = ReadPageCard(
-                url: "https://example.org/line-4/fares",
-                host: "example.org",
-                title: "Departures and fares, Line 4",
-                words: 2310,
-                excerpt: "Day pass is 9.50. Evening pass is 6.00.\nTrains run every 15 minutes from Harbour Gate."
-            )
-            let answer = Entry(order: 1, role: .assistant, text: "Day pass is 9.50, and an evening pass is 6.00.")
-            answer.steps = [Step(id: "seed-read-card", tool: "browser_open", arguments: #"{"url":"https://example.org/line-4/fares"}"#, state: .done, result: "Read only: Departures and fares, Line 4", seconds: 0.42, readPage: card)]
+            let timetable = "https://railnorth.example/line-4/ashcombe-lower-wenvale", forecast = "https://valeweather.example/lower-wenvale/hourly"
+            let sources = [
+                SearchSource(title: "Line 4 timetable: Ashcombe to Lower Wenvale", url: timetable, date: "2026-12-19", service: "Brave"),
+                SearchSource(title: "Lower Wenvale hourly forecast", url: forecast, date: "2026-12-21", service: "Brave"),
+                SearchSource(title: "Ashcombe station: platforms and step-free access", url: "https://railnorth.example/stations/ashcombe", date: "2026-12-02", service: "Brave"),
+                SearchSource(title: "Wenvale valley weather this week", url: "https://dalesforecast.example/wenvale", date: "2026-12-20", service: "Brave"),
+                SearchSource(title: "Line 4 engineering works", url: "https://railnorth.example/line-4/works", date: "2026-12-18", service: "Brave"),
+                SearchSource(title: "Lower Wenvale visitor guide", url: "https://wenvale-guide.example/visit", date: "2026-11-14", service: "Brave"),
+            ]
+            func read(_ id: String, _ url: String, _ title: String, _ words: Int) -> Step {
+                Step(id: id, tool: "web_fetch", arguments: #"{"url":"\#(url)"}"#, state: .done, result: title, seconds: 0.61, readPage: ReadPageCard(url: url, host: ReadPageCard.hostOf(url), title: title, words: words))
+            }
+            let answer = Entry(order: 1, role: .assistant, text: "The next train leaves Ashcombe at **14:52** from platform 2 and reaches Lower Wenvale at **15:31**. Light showers are likely until about 15:00, then it should stay dry through the afternoon.")
+            answer.steps = [
+                Step(id: "seed-search", tool: "web_search", arguments: #"{"query":"next train Ashcombe to Lower Wenvale"}"#, state: .done, result: "6 results", seconds: 0.42, sources: sources),
+                read("seed-read-timetable", timetable, "Line 4 timetable: Ashcombe to Lower Wenvale", 1240),
+                read("seed-read-forecast", forecast, "Lower Wenvale hourly forecast", 860),
+            ]
             ctx.insert(answer); answer.chat = chat
             try? ctx.save()
             router.open(router.model(chat))

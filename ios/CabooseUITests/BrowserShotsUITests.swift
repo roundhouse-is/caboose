@@ -92,7 +92,7 @@ final class BrowserShotsUITests: ScreenTest {
             if tag != "signin" { _ = app.buttons["Stop Caboose"].waitForExistence(timeout: patience) }
             lightAndDark { shot("browser-\(size)-\($0)-\(tag)") }
         }
-        let cards: [(String, String)] = [("readcard", "Departures and fares, Line 4"), ("private", "No saved sign-ins. Nothing is kept after."), ("sites", "fares.example")]
+        let cards: [(String, String)] = [("readcard", "Searched with Brave, 6 results, read 2 pages"), ("private", "No saved sign-ins. Nothing is kept after."), ("sites", "fares.example")]
         for (tag, ready) in cards {
             app.terminate()
             app.launchArguments = textSize(size)
@@ -143,18 +143,55 @@ final class BrowserShotsUITests: ScreenTest {
         XCTAssertTrue(allow.waitForNonExistence(timeout: patience))
     }
 
-    /// Copy link on the read card copies the address and says so.
-    func testReadCardCopyLink() {
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+    private func launchRead(_ type: String, theme: String = "light") {
+        XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
+        app.terminate()
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", type]
         app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment.removeValue(forKey: "CABOOSE_BROWSER_URL")
         app.launchEnvironment["CABOOSE_SEED_BROWSER"] = "readcard"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = theme
         app.launch()
-        seen("Departures and fares, Line 4")
-        seen("Open a page")
-        XCTAssertFalse(app.staticTexts["browser.open"].exists)
-        seen("Open in browser")
-        tap("Copy link")
-        seen("Copied")
+    }
+
+    /// Pages read for the answer join the one source line: no card, the line opens them first, and holding a row offers Open in
+    /// browser and Copy link.
+    func testReadPagesJoinTheSourceLine() {
+        launchRead("UICTContentSizeCategoryL")
+        seen("Searched with Brave, 6 results, read 2 pages")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Read a page")).firstMatch.exists)
+        tap("Searched with Brave, 6 results, read 2 pages")
+        seen("READ FOR THIS ANSWER")
+        seen("ALSO FOUND")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Line 4 timetable")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: patience))
+        row.press(forDuration: 1.2)
+        let copy = app.buttons["Copy link"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10), "holding a row offers Copy link")
+        XCTAssertTrue(app.buttons["Open in browser"].exists)
+        copy.tap()
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 10))
+    }
+
+    /// The answer with its source line, closed and open: normal text in light, the largest text in dark.
+    func testReadSourcesShots() {
+        for (theme, size) in [("light", "normal"), ("dark", "largest")] {
+            launchRead(size == "largest" ? "UICTContentSizeCategoryAccessibilityXXXL" : "UICTContentSizeCategoryL", theme: theme)
+            seen("Searched with Brave, 6 results, read 2 pages")
+            let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Searched with Brave")).firstMatch
+            for _ in 0..<8 where !(line.exists && line.isHittable) { app.swipeUp() }
+            // At the largest text the line wraps; one more swipe brings all of it above the message box.
+            if size == "largest" { app.swipeUp() }
+            shot("readsources-\(size)-\(theme)-closed")
+            line.tap()
+            seen("READ FOR THIS ANSWER")
+            // The thread keeps its end in view, so the start of the list is brought back for the shot.
+            let head = app.staticTexts["READ FOR THIS ANSWER"]
+            for _ in 0..<8 where !(head.exists && head.isHittable) { app.swipeDown() }
+            shot("readsources-\(size)-\(theme)-open")
+            app.swipeUp()
+            shot("readsources-\(size)-\(theme)-open-more")
+        }
     }
 
     /// The panel switches to another task, and Stop all ends every task.

@@ -51,13 +51,36 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         return joined.count <= excerptChars ? joined : String(joined.prefix(excerptChars)).trimmingCharacters(in: .whitespaces) + "..."
     }
 
+    private static let answered = Pattern(#"The page (?:answered |could not be opened \()(\d{3})"#)
+    /// Lines of the agent itself, not of the read: they say nothing about the page.
+    private static let agentLines: Set<String> = ["Bad arguments.", "Tool is not available.", "It did not work."]
+    private static let browserHint = "If you have browser_open, it can read this page."
+
+    /// The reason a read failed, in words. The code's own message is shown when no status says more.
     static func failureLine(_ status: Int, detail: String = "") -> String {
-        if status == 401 || status == 403 { return "Could not read this page. It needs a sign-in." }
-        if status == 404 || status == 410 { return "Could not read this page. The address was not found." }
-        if status == 429 || status == 503 { return "Could not read this page. The site turned the phone away." }
+        let code = status > 0 ? status : (answered.first(detail).flatMap { Int($0.groups[1]) } ?? 0)
         let lower = detail.lowercased()
+        let said = ownWords(detail)
+        if code == 401 || code == 403 { return "Could not read this page. It needs a sign-in." }
+        if code == 404 || code == 410 { return "Could not read this page. The address was not found." }
+        if code == 429 || code == 503 { return "Could not read this page. The site turned the phone away." }
+        if (500...599).contains(code) { return "Could not read this page. The site had a fault." }
         if lower.contains("sign in") || lower.contains("sign-in") { return "Could not read this page. It needs a sign-in." }
+        if !said.isEmpty { return "Could not read this page. \(said)" }
         return "Could not read this page."
+    }
+
+    /// One plain sentence of the app's own message, without the error mark or the hint meant for the model.
+    private static func ownWords(_ detail: String) -> String {
+        var line = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line.hasPrefix("Error:") { line = String(line.dropFirst("Error:".count)) }
+        if let r = line.range(of: browserHint) { line = String(line[..<r.lowerBound]) }
+        line = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if line.isEmpty || answered.matches(line) || line.count > 140 || line.contains("\n") { return "" }
+        // A sentence of the app's own, not a bare code or word.
+        if !(line.first?.isUppercase ?? false) || !line.contains(" ") || line.contains("{") || line.contains("<") { return "" }
+        if line.lowercased().hasPrefix("http ") || agentLines.contains(line) { return "" }
+        return line.hasSuffix(".") ? line : line + "."
     }
 
     static func done(_ page: Web.Page, readBy: String = "", privateTask: Bool = false) -> ReadPageCard {
@@ -145,79 +168,56 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         return card.flatMap { $0.host.isEmpty ? nil : $0 }
     }
 
-    /// Cards to show under an answer or live turn; empty when the full browser took over.
-    static func fromSteps(_ steps: [Step], browserActive: Bool = false, hasAnswer: Bool = false, finished: Bool = true) -> [ReadCardItem] {
-        let usedBrowser = steps.contains { s in
+    private static func usedBrowser(_ steps: [Step]) -> Bool {
+        steps.contains { s in
             guard s.state == .done else { return false }
             let n = name(s.tool)
             if n == "browser_read" || n == "browser_click" || n == "browser_type" { return true }
             return n == "browser_open" && s.readPage == nil && !s.result.hasPrefix(QuietRead.READ)
         }
-        if usedBrowser { return [] }
-        var byUrl: [String: ReadCardItem] = [:]
+    }
+
+    /// The last outcome of each address read in the turn, in the order they were read; empty when the full browser took over.
+    private static func outcomes(_ steps: [Step]) -> [ReadPageCard] {
+        if usedBrowser(steps) { return [] }
+        var byUrl: [String: ReadPageCard] = [:]
         var order: [String] = []
-        func put(_ key: String, _ item: ReadCardItem) {
-            order.removeAll { $0 == key }
-            order.append(key)
-            byUrl[key] = item
+        func put(_ card: ReadPageCard) {
+            order.removeAll { $0 == card.url }
+            order.append(card.url)
+            byUrl[card.url] = card
         }
         for step in steps {
             let tool = name(step.tool)
             guard tool == "browser_open" || tool == "web_fetch" else { continue }
             switch step.state {
-            case .running, .waiting:
-                guard tool == "browser_open", !browserActive, let parsed = parseArgs(step) else { continue }
-                let host = hostOf(parsed.url)
-                guard !host.isEmpty else { continue }
-                put(parsed.url, .reading(url: parsed.url, host: host, privateTask: parsed.privateTask))
             case .done:
                 let card = step.readPage ?? (tool == "browser_open" && step.result.hasPrefix(QuietRead.READ) ? legacy(step) : nil)
-                if let card, !card.host.isEmpty { put(card.url, .ready(card)) }
+                if let card, !card.host.isEmpty { put(card) }
             case .failed:
-                if let card = failedCard(step) { put(card.url, .ready(card)) }
-            case .skipped:
+                if let card = failedCard(step) { put(card) }
+            case .running, .waiting, .skipped:
                 break
             }
         }
-        let quietFailures = !finished || (hasAnswer && hasRecovery(steps))
         return order.compactMap { byUrl[$0] }
-            .filter { item in
-                guard quietFailures, case .ready(let card) = item else { return true }
-                return !card.failed
-            }
-            .prefix(3)
-            .map { $0 }
     }
 
-    static func shownUrls(_ steps: [Step], browserActive: Bool = false, hasAnswer: Bool = false, finished: Bool = true) -> Set<String> {
-        Set(fromSteps(steps, browserActive: browserActive, hasAnswer: hasAnswer, finished: finished).compactMap { item in
-            if case .ready(let card) = item { return card.url }
-            return nil
-        })
+    /// Pages read for the answer, in read order. They join the source line under the answer, never a card.
+    static func sources(_ steps: [Step]) -> [ReadPageCard] {
+        outcomes(steps).filter { !$0.failed }
     }
-}
 
-nonisolated enum ReadCardItem: Equatable, Sendable {
-    case reading(url: String, host: String, privateTask: Bool)
-    case ready(ReadPageCard)
+    /// Cards under an answer: only a failed read the person is left with. While the turn runs, or once an answer
+    /// came after another read or search worked, the failure stays quiet in the step list.
+    static func fromSteps(_ steps: [Step], hasAnswer: Bool = false, finished: Bool = true) -> [ReadPageCard] {
+        if !finished || (hasAnswer && hasRecovery(steps)) { return [] }
+        return Array(outcomes(steps).filter(\.failed).prefix(3))
+    }
 
-    var url: String {
-        switch self {
-        case .reading(let url, _, _): return url
-        case .ready(let card): return card.url
-        }
-    }
-    var host: String {
-        switch self {
-        case .reading(_, let host, _): return host
-        case .ready(let card): return card.host
-        }
-    }
-    var privateTask: Bool {
-        switch self {
-        case .reading(_, _, let privateTask): return privateTask
-        case .ready(let card): return card.privateTask
-        }
+    /// Addresses already offered by the source line or a card.
+    static func shownUrls(_ steps: [Step], hasAnswer: Bool = false, finished: Bool = true) -> Set<String> {
+        Set((sources(steps) + fromSteps(steps, hasAnswer: hasAnswer, finished: finished)).map(\.url))
     }
 }
 
@@ -245,29 +245,75 @@ nonisolated enum ReadCardActions {
     }
 }
 
-/// Compact cards in the chat for pages that were only read, without opening the browser panel.
+/// The card of a failed read the person is left with, with its reason. A page that was read joins the source line instead.
 struct ReadCards: View {
     let steps: [Step]
-    var browserActive = false
     var temporary = false
     var privateBrowser = false
     var hasAnswer = false
     var finished = true
 
     var body: some View {
-        let items = ReadPageCard.fromSteps(steps, browserActive: browserActive, hasAnswer: hasAnswer, finished: finished)
-        if !items.isEmpty {
+        let cards = ReadPageCard.fromSteps(steps, hasAnswer: hasAnswer, finished: finished)
+        if !cards.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .reading(let url, let host, let privateTask):
-                        ReadingReadCard(url: url, host: host, privateTask: privateTask)
-                    case .ready(let card):
-                        ReadyReadCard(card: card, temporary: temporary, privateBrowser: privateBrowser)
-                    }
+                ForEach(Array(cards.enumerated()), id: \.offset) { _, card in
+                    FailedReadCard(card: card, temporary: temporary, privateBrowser: privateBrowser)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// One row of the sources under an answer: a page read for it or a search result. Tap opens it in Caboose's browser with the
+/// person driving; hold gives Open in browser and Copy link, which VoiceOver gets as actions. An address that cannot be opened
+/// is plain text.
+struct SourceRow: View {
+    let url: String
+    let title: String
+    let line: String
+    var privateTask = false
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var confirm = false
+
+    var body: some View {
+        let decision = ReadCardActions.openDecision(url)
+        let copyTarget = (try? BrowserUrl.check(url))?.absoluteString
+        let host = ReadPageCard.hostOf(url)
+        if decision == .invalid {
+            words.frame(minHeight: 48, alignment: .leading)
+        } else {
+            Button { open(decision) } label: {
+                words.frame(minHeight: 48, alignment: .leading).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button { open(decision) } label: { Label("Open in browser", systemImage: "safari") }
+                if let copyTarget { Button { UIPasteboard.general.string = copyTarget } label: { Label("Copy link", systemImage: "link") } }
+            }
+            .accessibilityHint("Opens in Caboose's browser")
+            .accessibilityAction(named: "Copy link") { if let copyTarget { UIPasteboard.general.string = copyTarget } }
+            .choices($confirm, "Open \(host) in browser?", note: url) {
+                [Choice(label: "Open in browser", icon: "safari") { Browser.shared.openForUser(url, privateTask: privateTask) }]
+            }
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).voice(.smallStrong, Ink.redText).lineLimit(type.isAccessibilitySize ? 3 : 2).fixedSize(horizontal: false, vertical: true)
+            Text(line).voice(.small, Ink.faint).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func open(_ decision: ReadCardActions.OpenDecision) {
+        switch decision {
+        case .direct: Browser.shared.openForUser(url, privateTask: privateTask)
+        case .confirm: confirm = true
+        case .invalid: break
         }
     }
 }
@@ -318,7 +364,6 @@ struct ReadStepActions: View {
 
 private struct ReadHeader: View {
     let lamp: Color
-    var pulse = false
     let tag: String
     let privateTask: Bool
     @Environment(\.dynamicTypeSize) private var type
@@ -327,7 +372,7 @@ private struct ReadHeader: View {
         if type.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Lamp(color: lamp, pulse: pulse)
+                    Lamp(color: lamp)
                     Stencil("READ A PAGE", Ink.text).fixedSize(horizontal: false, vertical: true)
                 }
                 if privateTask { Stencil("PRIVATE", Ink.soft).fixedSize(horizontal: false, vertical: true) }
@@ -335,7 +380,7 @@ private struct ReadHeader: View {
             }
         } else {
             HStack(spacing: 8) {
-                Lamp(color: lamp, pulse: pulse)
+                Lamp(color: lamp)
                 Stencil("READ A PAGE", Ink.text)
                 if privateTask { Stencil("PRIVATE", Ink.soft) }
                 Spacer(minLength: 0)
@@ -345,24 +390,7 @@ private struct ReadHeader: View {
     }
 }
 
-private struct ReadingReadCard: View {
-    let url: String, host: String, privateTask: Bool
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ReadHeader(lamp: Ink.amber, pulse: true, tag: "READING", privateTask: privateTask)
-            Text(host).voice(.mono, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
-            Text("Reading the page.").voice(.small, Ink.soft)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .card(Ink.amber)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Reading \(host)" + (privateTask ? ", private" : ""))
-    }
-}
-
-private struct ReadyReadCard: View {
+private struct FailedReadCard: View {
     let card: ReadPageCard
     let temporary: Bool
     let privateBrowser: Bool
@@ -371,37 +399,18 @@ private struct ReadyReadCard: View {
     @State private var confirm = false
 
     private var privateTask: Bool { card.privateTask || temporary || privateBrowser }
-    private var tag: String { card.failed ? "FAILED" : "DONE" }
-    private var wordLine: String {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.locale = Locale(identifier: "en_US")
-        let count = card.words > 0 ? "Read \(f.string(from: NSNumber(value: card.words)) ?? "\(card.words)") word\(card.words == 1 ? "" : "s")." : ""
-        return [count, card.readBy.isEmpty ? "" : "\(card.readBy)."].filter { !$0.isEmpty }.joined(separator: " ")
-    }
-
     var body: some View {
         let decision = ReadCardActions.openDecision(card.url)
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                ReadHeader(lamp: card.failed ? Ink.red : Ink.green, tag: tag, privateTask: card.privateTask)
-                if !card.title.isEmpty {
-                    Text(card.title).voice(.strong).lineLimit(type.isAccessibilitySize ? 3 : 2).fixedSize(horizontal: false, vertical: true)
-                }
+                ReadHeader(lamp: Ink.red, tag: "FAILED", privateTask: card.privateTask)
                 Text(card.host).voice(.mono, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Read a page, \(tag.lowercased())" + (card.privateTask ? ", private" : "") + (card.title.isEmpty ? "" : ". \(card.title)") + ". \(card.host)")
+            .accessibilityLabel("Read a page, failed" + (card.privateTask ? ", private" : "") + ". \(card.host)")
             Rule()
-            if card.failed {
-                Text(card.reason.isEmpty ? "Could not read this page." : card.reason).voice(.small).fixedSize(horizontal: false, vertical: true)
-            } else {
-                if !wordLine.isEmpty { Text(wordLine).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
-                if !card.excerpt.isEmpty {
-                    Text(card.excerpt).voice(.small).lineLimit(type.isAccessibilitySize ? 5 : 3).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            Text(card.reason.isEmpty ? "Could not read this page." : card.reason).voice(.small).fixedSize(horizontal: false, vertical: true)
             Rule()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
@@ -415,7 +424,7 @@ private struct ReadyReadCard: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .card(card.failed ? Ink.red : Ink.line)
+        .card(Ink.red)
         .choices($confirm, "Open \(card.host) in browser?", note: card.url) {
             [Choice(label: "Open in browser", icon: "safari") { Browser.shared.openForUser(card.url, privateTask: privateTask) }]
         }

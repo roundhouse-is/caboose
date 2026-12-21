@@ -475,7 +475,6 @@ struct ChatScreen: View {
             ForEach(chat.steps.filter { $0.receipted && $0.state != .running && $0.state != .waiting }) { s in ReceiptView(step: s, change: { await chat.takeBackChange($0) }) }
             if !chat.streaming.isEmpty { MarkdownView(text: CalendarText.shown(chat.streaming)) }
             if let w = WeatherTool.card(chat.steps) { WeatherCardView(card: w).padding(.vertical, 4) }
-            ReadCards(steps: chat.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: app.settings.privateBrowser, hasAnswer: !chat.streaming.isBlank, finished: false)
             ForEach(chat.cards, id: \.self) { CardView(kept: $0) }
             ForEach(chat.papers, id: \.key) { d in DocumentCard(name: d.name, line: d.line, busy: d.busy) { chat.reading = .init(doc: d.doc, key: d.key) } }
             if let task = chat.browserTask, task.everUsed { BrowserCard(task: task) }

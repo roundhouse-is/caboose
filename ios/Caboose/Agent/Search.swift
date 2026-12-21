@@ -135,19 +135,45 @@ nonisolated enum SearchLine {
     static func joined(_ names: [String]) -> String {
         switch names.count { case 0: ""; case 1: names[0]; case 2: "\(names[0]) and \(names[1])"; default: names.dropLast().joined(separator: ", ") + " and " + names.last! }
     }
-    static func text(_ sources: [SearchSource], note: String = "") -> String {
+    /// The one source line under an answer. `reads` are the hosts of the pages read for it, in read order; `readNote` says
+    /// when another reader read them. Reads alone name the site, or two; three or more are counted.
+    static func text(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "") -> String {
+        let searched = searchPart(sources, note: note)
+        if reads.isEmpty { return searched ?? readNote.trimmingCharacters(in: .whitespaces) }
+        let by = through(readNote)
+        if let searched {
+            return searched.hasSuffix(".") ? "\(searched) Read \(pages(reads.count))\(by)." : "\(searched) · read \(pages(reads.count))\(by)"
+        }
+        var hosts: [String] = []
+        for h in reads.map({ $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }) where !hosts.contains(h) { hosts.append(h) }
+        switch reads.count {
+        case 1: return "Read \(hosts[0])\(by)"
+        case 2: return "Read 2 pages: \(hosts.joined(separator: ", "))\(by)"
+        default: return "Read \(pages(reads.count))\(by)"
+        }
+    }
+    static func spoken(_ sources: [SearchSource], note: String = "", reads: [String] = [], readNote: String = "") -> String {
+        if !note.isEmpty && reads.isEmpty { return note }
+        if sources.isEmpty && note.isEmpty && reads.isEmpty { return readNote.trimmingCharacters(in: .whitespaces) }
+        var t = text(sources, note: note, reads: reads, readNote: readNote).replacingOccurrences(of: " · ", with: ", ")
+        if t.hasSuffix(".") { t.removeLast() }
+        return t + ", opens the sources"
+    }
+    private static func searchPart(_ sources: [SearchSource], note: String) -> String? {
         if !note.isEmpty { return note }
+        if sources.isEmpty { return nil }
         let names = services(sources)
         if names.isEmpty { return "Searched the web" }
         let n = sources.count
         return "Searched with \(joined(names)) · \(n) \(n == 1 ? "result" : "results")"
     }
-    static func spoken(_ sources: [SearchSource], note: String = "") -> String {
-        if !note.isEmpty { return note }
-        let names = services(sources)
-        if names.isEmpty { return "Searched the web" }
-        let n = sources.count
-        return "Searched with \(joined(names)), \(n) \(n == 1 ? "result" : "results"), opens the sources"
+    private static func pages(_ n: Int) -> String { n == 1 ? "1 page" : "\(n) pages" }
+    /// "Read through Kagi · about 0.4 cents" joins the line as " through Kagi · about 0.4 cents".
+    private static func through(_ readNote: String) -> String {
+        let n = readNote.trimmingCharacters(in: .whitespaces)
+        if n.isEmpty { return "" }
+        if n.hasPrefix("Read through ") { return " " + n.dropFirst("Read ".count) }
+        return " · \(n)"
     }
 }
 

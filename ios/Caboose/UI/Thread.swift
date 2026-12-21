@@ -434,8 +434,8 @@ struct EntryView: View {
             receipts(gone: false)
             if !entry.text.isEmpty { MarkdownView(text: CalendarText.shown(entry.text), charts: true) }
             if let w = WeatherTool.card(entry.steps) { WeatherCardView(card: w, steps: entry.steps).padding(.vertical, 4) }
-            ReadCards(steps: entry.steps, browserActive: chat.browserTask.map { $0.everUsed && $0.mode.active } ?? false, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
-            SearchSourceLine(steps: entry.steps)
+            SearchSourceLine(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser)
+            ReadCards(steps: entry.steps, temporary: chat.temporary, privateBrowser: chat.app.settings.privateBrowser, hasAnswer: !entry.text.isBlank, finished: true)
             receipts(gone: true)
             ChatLinks(ways: PastChats.unlinked(entry.text, entry.steps))
             ForEach(entry.steps) { s in if let d = SkillTool.draft(s) { SkillDraft(text: d.text, why: d.why, app: chat.app) } }
