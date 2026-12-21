@@ -219,7 +219,8 @@ struct ShopFolderPart: View {
         let statusLine: String = {
             if !faultLine.isEmpty { return faultLine }
             guard let at = best.checkedAt else { return "Not checked yet" }
-            return "Checked \(ActionRules.timeText(Moment(at, .current).minute))"
+            let clock = ActionRules.timeText(Moment(at, .current).minute)
+            return latest?.source == "browser" ? WatchFaults.browserChecked(clock) : "Checked \(clock)"
         }()
         let ids = Set(group.map(\.id))
         let asked = app.store.allShopAlerts.filter { $0.state == "asked" && ($0.watchId.map { ids.contains($0) } ?? false) }

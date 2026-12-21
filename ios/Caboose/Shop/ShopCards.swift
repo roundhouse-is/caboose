@@ -47,6 +47,11 @@ struct ShopDraftCardRow: View {
         _started = State(initialValue: note.state == "watching")
     }
 
+    private func row(_ p: ShopDraftNote.Pick) -> some View {
+        ShopPickRow(host: p.host, cents: p.cents, deliveryCents: p.deliveryCents,
+            on: Binding(get: { ticked.contains(p.url) }, set: { if $0 { ticked.insert(p.url) } else { ticked.remove(p.url) } }))
+    }
+
     private var watching: Bool { started || note.state == "watching" }
     private var cancelled: Bool { note.state == "cancelled" }
 
@@ -58,7 +63,7 @@ struct ShopDraftCardRow: View {
         var d = note.draft
         d.markCents = note.markCents
         if d.picks.count > 1 || d.picks.contains(where: \.doubt) {
-            d.picks = d.picks.map { p in var p = p; p.ticked = p.doubt ? false : ticked.contains(p.url); return p }
+            d.picks = d.picks.map { p in var p = p; p.ticked = ticked.contains(p.url); p.doubt = p.doubt && !p.ticked; return p }
         }
         if let n = Int(pieces.trimmingCharacters(in: .whitespaces)), n > 0, note.orderId != nil { d.pieces = n }
         _ = app.shop.addWatch(from: d)
@@ -85,36 +90,17 @@ struct ShopDraftCardRow: View {
             } else if cancelled {
                 Text("Not watching \(note.title.isEmpty ? note.product : note.title).").voice(.body, Ink.soft)
             } else {
-                let multi = note.picks.count > 1
+                let multi = note.picks.count > 1 || note.picks.contains(where: \.doubt)
+                let none = note.picks.contains(where: \.doubt) && ticked.isEmpty
                 Text(multi ? note.product : (note.title.isEmpty ? note.product : note.title)).voice(.title).fixedSize(horizontal: false, vertical: true)
                 if multi {
-                    let visible = note.picks.filter { !$0.doubt }
-                    Text("Caboose found \(visible.count) shops with a price for \(note.product). Untick any that is not the same product.")
+                    let visible = note.picks.filter { !$0.doubt }, doubts = note.picks.filter(\.doubt)
+                    Text(WatchFaults.found(visible.map(\.cents), note.product))
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    ForEach(visible, id: \.url) { p in
-                        let on = ticked.contains(p.url)
-                        Button { if on { ticked.remove(p.url) } else { ticked.insert(p.url) } } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(Ink.text).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(ShopMoney.euro(p.cents)) at \(p.host)" + (p.deliveryCents < 0 ? ", delivery not stated" : ""))
-                                        .voice(.strong).multilineTextAlignment(.leading)
-                                    if p.deliveryCents == 0 { Text("Free delivery").voice(.small, Ink.soft) }
-                                    else if p.deliveryCents > 0 { Text("Delivery: \(ShopMoney.euro(p.deliveryCents))").voice(.small, Ink.soft) }
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
-                        }.buttonStyle(.plain).accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
-                    }
-                    let doubts = note.picks.filter(\.doubt)
+                    ForEach(visible, id: \.url) { row($0) }
                     if !doubts.isEmpty {
                         Stencil("Not sure about", Ink.soft)
-                        ForEach(doubts, id: \.url) { p in
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: "square").foregroundStyle(Ink.soft).accessibilityHidden(true)
-                                Text("\(ShopMoney.euro(p.cents)) at \(p.host)" + (p.deliveryCents < 0 ? ", delivery not stated" : "")).voice(.small, Ink.soft)
-                            }
-                        }
+                        ForEach(doubts, id: \.url) { row($0) }
                     }
                 } else if let p = note.picks.first {
                     Text("Today: \(ShopMoney.euro(p.cents)) at \(p.host)").voice(.body)
@@ -126,17 +112,17 @@ struct ShopDraftCardRow: View {
                 }
                 Text(note.markCents >= 0 ? "Tell me when: it costs \(ShopMoney.euro(note.markCents)) or less with delivery" : "Tell me when: it is the lowest Caboose has seen")
                     .voice(.body).fixedSize(horizontal: false, vertical: true)
-                Text("Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft)
+                Text(!multi && note.picks.first?.source == "browser" ? WatchFaults.browserWhere : "Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 Text("Until: you stop it").voice(.small, Ink.soft)
                 if type.isAccessibilitySize {
                     VStack(spacing: 8) {
-                        Button("Watch it", action: watchIt).buttonStyle(MainButton())
+                        Button("Watch it", action: watchIt).buttonStyle(MainButton()).disabled(none)
                         Button("Cancel") { save(note.with(state: "cancelled")) }.buttonStyle(OutlineButton())
                     }
                 } else {
                     Pair {
                         Button("Cancel") { save(note.with(state: "cancelled")) }.buttonStyle(OutlineButton())
-                        Button("Watch it", action: watchIt).buttonStyle(MainButton())
+                        Button("Watch it", action: watchIt).buttonStyle(MainButton()).disabled(none)
                     }
                 }
             }

@@ -58,10 +58,11 @@ extension ChatModel {
             switch result {
             case .failure(let f):
                 switch f {
-                case .robots: return "Its site asks apps not to read it."
-                case .noPrice: return isLink ? "Caboose cannot read a price on this page yet." : "Caboose found no shop with a price for \(name)."
+                case .gone: return "The page says this is no longer listed. Tell the user; no watch was drafted."
+                case .noPrice: return isLink ? "Caboose cannot read a price on this page, also not in its browser. The user can open the page and look." : "Caboose found no shop with a price for \(name). Ask the user for the product's link."
+                case .search: return "The web search does not answer right now. Ask the user for the product's link."
                 case .server: return isLink ? "Waiting for your server to read this page." : "The web search does not answer right now. Ask the user for the product's link."
-                case .failed: return "Could not open this page."
+                case .failed, .robots, .same: return "Caboose could not read this page, also not in its browser. The user can open the page and look."
                 }
             case .success(let d):
                 let note = ShopDraftNote.watch(title: d.title, product: d.name.isEmpty ? d.title : d.name, url: d.url, host: d.host, offer: d.offer, markCents: d.markCents,

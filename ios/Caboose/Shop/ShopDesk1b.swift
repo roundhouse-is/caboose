@@ -16,7 +16,7 @@ extension ShopDesk {
     }
 
     func fetchDraft(urlString: String, markCents: Int, orderId: UUID? = nil, pieces: Int = 1, piecesKnown: Bool = false, unit: String = "", progress: (String) -> Void = { _ in }) async -> Result<AddWatchSheet.Draft, ShopCheck.PageFault> {
-        switch await checker.fetchPage(urlString: urlString, read: { [app] text in await ShopReads.pageRead(app, text: text) }) {
+        switch await checker.fetchPage(urlString: urlString, read: { [app] text in await ShopReads.pageRead(app, text: text) }, draw: draw) {
         case .failure(let f): return .failure(f)
         case .success(let p):
             let pick = AddWatchSheet.Draft.Pick(host: p.host, url: p.url, title: p.title, offer: p.offer, etag: p.etag, modified: p.modified, ticked: true, doubt: false, source: p.source, stated30Cents: p.stated30Cents)
@@ -27,29 +27,27 @@ extension ShopDesk {
         }
     }
 
-    @MainActor private func scoreName(_ product: String, _ title: String) async -> Double? {
-        let q = Question(name: "same", words: "Is the page title the same product as the product the person named? Two names that differ only in brand punctuation, storage size written another way, or a short model suffix still count as the same product. Answer yes or no.")
-        let state = JSON.obj(("product", .string(String(product.prefix(200)))), ("title", .string(String(title.prefix(200)))))
-        let said = await app.decide([q], state, seconds: 3)
-        return said.chance("same")
-    }
+    /// Also in ShopTool.kt. The person may write a full product name or only what they want, like a type, a size and an amount.
+    static let matchQuestion = "Is the page title a product that the person's words describe? The words may be a full product name, or only a kind of product with its size, amount or other details; " +
+        "then a product of any brand that fits all of them counts. When the words name a brand or a model, only that one counts. Sizes and amounts written another way, like 96 GB for 2x48GB, still count. Answer yes or no."
+    /// One slow shop must not hold up the others: what is not read by then is left out.
+    private static let readTime: Duration = .seconds(45)
 
     func searchName(_ name: String, markCents: Int, progress: @escaping (String) -> Void = { _ in }) async -> Result<AddWatchSheet.Draft, ShopCheck.PageFault> {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failure(.failed) }
         guard canSearch else { return .failure(.server) }
         progress("Searching the web")
-        let found: WebFound
-        do { found = try await app.find(name) } catch { return .failure(.failed) }
-        progress("Reading the shops")
-        let checker = self.checker, app = self.app
-        let draft = await ShopNameSearch.run(name: name, hits: found.hits, read: { url in
-            await checker.fetchPage(urlString: url, read: { text in await ShopReads.pageRead(app, text: text) })
+        let checker = self.checker, app = self.app, place = SearchWhere.phone(app.settings.language)
+        let got = await ShopNameSearch.find(name: name, language: place.language, home: .of(place.country), search: { try await app.find($0) }, read: { url in
+            progress("Reading the shops")
+            return await first(within: Self.readTime) { @MainActor in
+                await checker.fetchPage(urlString: url, search: true, read: { await ShopReads.pageRead(app, text: $0) }, draw: { await app.shop.draw($0) })
+            } ?? .failure(.failed)
         }, score: { title in
-            let q = Question(name: "same", words: "Is the page title the same product as the product the person named? Two names that differ only in brand punctuation, storage size written another way, or a short model suffix still count as the same product. Answer yes or no.")
             let state = JSON.obj(("product", .string(String(name.prefix(200)))), ("title", .string(String(title.prefix(200)))))
-            return await app.decide([q], state, seconds: 3).chance("same")
+            return await app.decide([Question(name: "same", words: Self.matchQuestion)], state, seconds: 3).chance("same")
         })
-        if draft.all.isEmpty { return .failure(.noPrice) }
+        guard case .found(let draft) = got else { return .failure(got == .refused ? .search : .noPrice) }
         let picks = draft.all.map { p in AddWatchSheet.Draft.Pick(host: p.host, url: p.url, title: p.title, offer: p.offer, etag: p.etag, modified: p.modified, ticked: p.ticked, doubt: p.doubt, source: p.source, stated30Cents: p.stated30Cents) }
         let first = draft.all[0]
         let d = AddWatchSheet.Draft(title: name, host: first.host, url: first.url, offer: first.offer, markCents: markCents, picks: picks, name: name)
@@ -108,7 +106,7 @@ extension ShopDesk {
             if case .failure(let f) = res { return .failure(f) }
             return .failure(.failed)
         }
-        if existing.contains(where: { $0.url == p.url || $0.host == p.host }) { return .failure(.failed) }
+        if existing.contains(where: { $0.url == p.url || $0.host == p.host }) { return .failure(.same) }
         let first = existing.first
         let cur = p.offer.currency.isEmpty ? "EUR" : p.offer.currency
         let watch = ShopWatch(folderId: shopping.id, url: p.url, host: p.host, title: first?.title ?? p.title, currency: cur, markCents: markCents >= 0 ? markCents : (first?.markCents ?? -1), state: "on", createdAt: now, checkedAt: now, etag: p.etag, modified: p.modified, groupId: groupId,

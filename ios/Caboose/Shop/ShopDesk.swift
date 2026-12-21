@@ -12,6 +12,8 @@ import SwiftData
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     var revision = 0
     var skipAutoCheck = false
+    /// The page as the browser draws it, up to the moment its structured data has the price. Tests put their own.
+    @ObservationIgnored var draw: (URL) async -> String? = { url in await PageDrawer.html(url) { PriceRead.of(html: $0, pageUrl: url.absoluteString) != nil } }
     /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
     var giftEvents: [GiftDays.Event] = []
     var giftCalendars: [GiftCalendarInfo] = []
@@ -575,11 +577,11 @@ import SwiftData
         let stale = app.store.shopWatches(for: folder.id).filter { w in
             guard w.isOn else { return false }
             guard let last = w.checkedAt else { return true }
-            return now.timeIntervalSince(last) > ShopCheck.staleSeconds
+            return now.timeIntervalSince(last) > (ShopCheck.byVisit(w) ? ShopCheck.daySeconds : ShopCheck.staleSeconds)
         }
         guard !stale.isEmpty else { return }
         let timed = RunLog.shared.took(.watch, way: app.away.open() ? .app : .background, now: now)
-        await checkWatches(stale, now: now)
+        await checkWatches(stale, now: now, open: true)
         if let timed { RunLog.shared.end(timed, Task.isCancelled ? .cut : .done) }
     }
 
@@ -593,12 +595,16 @@ import SwiftData
         ShopCheck.scheduleNext(now: now)
     }
 
-    func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current) async {
+    /// `open`: the person has Your shopping open. Only then is a page read in the browser: a watch that was read there before, or on a site
+    /// whose terms forbid background reads, at most once a day, and one the plain check could not read. The background never does.
+    func checkWatches(_ watches: [ShopWatch], now: Date = .now, zone: TimeZone = .current, open: Bool = false) async {
         var newDeals: [(deal: ShopDeal, watchTitle: String)] = []
         for watch in watches where !Task.isCancelled {
-            let changed = await checker.check(watch, now: now, zone: zone) { [app] text in
-                await ShopReads.pageRead(app, text: text)
-            }
+            let visit = ShopCheck.byVisit(watch)
+            if visit, !open { continue }
+            let read: (String) async -> String? = { [app] text in await ShopReads.pageRead(app, text: text) }
+            var changed = visit ? false : await checker.check(watch, now: now, zone: zone, read: read)
+            if visit || (open && !changed && ShopCheck.browserFaults.contains(watch.fault)) { changed = await checker.visit(watch, now: now, read: read, draw: draw) }
             guard changed, let latest = watch.latestPrice else { continue }
             let total = latest.totalCents
             let existingDeals = app.store.shopDeals(for: watch.id)

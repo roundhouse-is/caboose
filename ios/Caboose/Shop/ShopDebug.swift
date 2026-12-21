@@ -99,7 +99,13 @@ enum ShopDebug {
             }
             router.path = [.folder(shopping.id)]
 
-        case "paypal":
+        case "paypal", "watch_ends":
+            if ProcessInfo.processInfo.environment["CABOOSE_SEED_SHOP"] == "watch_ends" {
+                var asked = 0
+                // Both searches of the first try are refused; after that nothing is found. No page can be drawn.
+                app.find = { _ in asked += 1; if asked <= 2 { throw SearchRefused() }; return WebFound(hits: []) }
+                app.shop.draw = { _ in nil }
+            }
             let shopping = app.shop.openOrCreateShopping()
             if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
             let at = now.addingTimeInterval(-86_400)

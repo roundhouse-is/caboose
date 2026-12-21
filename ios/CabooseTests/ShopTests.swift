@@ -1112,8 +1112,53 @@ import Testing
                 #expect(offer.currency == (exp?["currency"]?.text ?? ""), Comment(rawValue: "\(name): currency"))
                 #expect(offer.deliveryCents == (exp?["deliveryCents"]?.count ?? -1), Comment(rawValue: "\(name): deliveryCents"))
                 #expect(offer.listCents == (exp?["listCents"]?.count ?? -1), Comment(rawValue: "\(name): listCents"))
+                #expect(offer.gone == (exp?["gone"]?.flag ?? false), Comment(rawValue: "\(name): gone"))
+                if let to = exp?["shipsTo"]?.items { #expect(offer.shipsTo == to.compactMap(\.text), Comment(rawValue: "\(name): shipsTo")) }
+                if let a = exp?["availability"]?.text { #expect(offer.availability == a, Comment(rawValue: "\(name): availability")) }
             }
         }
+    }
+
+    @Test func aNameFindsShopsForThePersonsCountry() async throws {
+        let doc = try vectors("shop-finds")
+        for q in doc["queries"]?.items ?? [] { #expect(ShopNameSearch.shopQuery(q["name"]?.text ?? "", q["language"]?.text ?? "") == q["expect"]?.text) }
+        for c in try #require(doc["cases"]?.items) {
+            let name = c["name"]?.text ?? ""
+            let got = await ShopNameSearch.find(name: c["product"]?.text ?? "", language: c["language"]?.text ?? "", home: .of(c["country"]?.text ?? ""), search: { q in
+                guard let l = c["lists"]?[q] else { throw SearchRefused() }
+                return WebFound(hits: (l["links"]?.items ?? []).compactMap(\.text).map { WebHit(title: "", url: $0, snippet: "") }, wikipedia: l["wikipedia"]?.flag ?? false)
+            }, read: { u in
+                guard let html = c["pages"]?[u]?.text, let url = URL(string: u) else { return .failure(.failed) }
+                return await ShopCheck.priced(html, url: url, host: url.host ?? "", drawn: false, read: nil) ?? .failure(.noPrice)
+            }, score: { c["scores"]?[$0]?.double })
+            let kind = switch got { case .found: "found"; case .nothing: "nothing"; case .refused: "refused" }
+            #expect(kind == c["expect"]?["kind"]?.text, Comment(rawValue: name))
+            var draft: ShopNameSearch.Draft?
+            if case .found(let d) = got { draft = d }
+            #expect((draft?.picks ?? []).map(\.host) == c["expect"]?["picks"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): picks"))
+            #expect((draft?.doubts ?? []).map(\.host) == c["expect"]?["doubts"]?.items?.compactMap(\.text), Comment(rawValue: "\(name): doubts"))
+        }
+    }
+
+    @Test func aPageTurnedAwayIsReadInTheBrowserAndOnlyWhileOpen() async throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        app.shop.checker = ShopCheck(session: makeStubSession { _ in (403, [:], Data()) }, defaults: app.defaults)
+        let html = #"<script type="application/ld+json">{"@type":"Product","name":"Tern","offers":{"@type":"Offer","price":"50.00","priceCurrency":"EUR"}}</script>"#
+        var drawn = 0
+        app.shop.draw = { _ in drawn += 1; return html }
+        guard case .success(let d) = await app.shop.fetchDraft(urlString: "https://bytehaus.example/p/tern", markCents: -1) else { Issue.record("not read"); return }
+        #expect(d.allPicks.map(\.source) == ["browser"])
+        let watch = ShopWatch(folderId: shopping.id, url: d.url, host: d.host, title: "Tern", currency: "EUR", markCents: -1)
+        watch.prices = [ShopPrice(id: 1, at: .now, cents: 5000, deliveryCents: -1, listCents: -1, currency: "EUR", source: "browser", stated30Cents: -1)]
+        app.store.context.insert(watch)
+        await app.shop.checkWatches([watch])
+        #expect(drawn == 1, "the background never draws a page")
+        await app.shop.checkWatches([watch], open: true)
+        #expect(drawn == 2 && watch.prices.count == 2)
+        app.shop.draw = { _ in #"<script type="application/ld+json">{"@type":"Product","offers":{"price":"50","availability":"https://schema.org/SoldOut"}}</script>"# }
+        await app.shop.checkWatches([watch], open: true)
+        #expect(watch.fault == "gone" && ShopCheck.faultText(watch).hasPrefix("No longer listed"))
     }
 
     private func makeStubSession(_ handler: @escaping @Sendable (URLRequest) -> (Int, [String: String], Data)) -> URLSession {
@@ -1337,6 +1382,9 @@ import Testing
             #expect(got.stated30Words == (e["stated30Words"]?.text ?? ""), Comment(rawValue: "\(name): stated30Words"))
             #expect(got.pieces == (e["pieces"]?.count ?? 0), Comment(rawValue: "\(name): pieces"))
             #expect(got.unit == (e["unit"]?.text ?? ""), Comment(rawValue: "\(name): unit"))
+            #expect(got.gone == (e["gone"]?.flag ?? false), Comment(rawValue: "\(name): gone"))
+            #expect(got.delivers == (e["delivers"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): delivers"))
+            #expect(got.stock == (e["stock"]?.text ?? ""), Comment(rawValue: "\(name): stock"))
             #expect(Set(got.dropped) == Set(e["dropped"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: "\(name): dropped \(got.dropped)"))
         }
     }

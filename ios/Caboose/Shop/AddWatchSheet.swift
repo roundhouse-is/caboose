@@ -50,6 +50,7 @@ struct AddWatchSheet: View {
     @State private var loadingLine = "Reading the page..."
     @State private var draft: Draft?
     @State private var fault = ""
+    @State private var next = WatchFaults.Next.none
     @State private var ticked: Set<String> = []
 
     init(initialDraft: Draft? = nil, onWatch: @escaping (Draft) -> Void) {
@@ -98,11 +99,17 @@ struct AddWatchSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(Ink.text) }
             }
         }
+        // A sheet covers what the app itself presents, so the browser comes up over this one.
+        .modifier(BrowserPanelHost())
     }
 
     private var groupForm: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
+            if next == .open {
+                if let hint = WatchFaults.hint(next) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                Button("Open the page", action: openPage).buttonStyle(OutlineButton())
+            }
             LabelledField(label: "Link to the product page", placeholder: "https://shop.example/product", text: $link, keyboard: .URL, capitalization: .never, autocorrect: false)
             Button("Add the shop") { Task { await addGroup() } }.buttonStyle(MainButton()).disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || loading)
         }
@@ -140,6 +147,11 @@ struct AddWatchSheet: View {
             .padding(.vertical, 12).accessibilityElement(children: .combine)
     }
 
+    private func row(_ p: Draft.Pick) -> some View {
+        ShopPickRow(host: p.host, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, out: p.offer.availability == "OutOfStock",
+            on: Binding(get: { ticked.contains(p.url) }, set: { if $0 { ticked.insert(p.url) } else { ticked.remove(p.url) } }))
+    }
+
     private func draftView(_ d: Draft) -> some View {
         let multi = d.allPicks.count > 1 || d.allPicks.contains(where: \.doubt)
         return VStack(alignment: .leading, spacing: 14) {
@@ -157,32 +169,14 @@ struct AddWatchSheet: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 if multi {
-                    let visible = d.allPicks.filter { !$0.doubt }
+                    let visible = d.allPicks.filter { !$0.doubt }, doubts = d.allPicks.filter(\.doubt)
                     Text(d.name.isEmpty ? d.title : d.name).voice(.strong).fixedSize(horizontal: false, vertical: true)
-                    Text("Caboose found \(visible.count) shops with a price for \(d.name.isEmpty ? d.title : d.name). Untick any that is not the same product.")
+                    Text(WatchFaults.found(visible.map(\.offer.cents), d.name.isEmpty ? d.title : d.name))
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                    ForEach(visible, id: \.url) { p in
-                        let on = ticked.contains(p.url)
-                        Button { if on { ticked.remove(p.url) } else { ticked.insert(p.url) } } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(Ink.text).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(ShopMoney.euro(p.offer.cents)) at \(p.host)" + (p.offer.deliveryCents < 0 ? ", delivery not stated" : "")).voice(.strong).multilineTextAlignment(.leading)
-                                    if p.offer.deliveryCents == 0 { Text("Free delivery").voice(.small, Ink.soft) }
-                                    else if p.offer.deliveryCents > 0 { Text("Delivery: \(ShopMoney.euro(p.offer.deliveryCents))").voice(.small, Ink.soft) }
-                                }
-                            }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
-                        }.buttonStyle(.plain).accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
-                    }
-                    let doubts = d.allPicks.filter(\.doubt)
+                    ForEach(visible, id: \.url) { row($0) }
                     if !doubts.isEmpty {
                         Stencil("Not sure about", Ink.soft)
-                        ForEach(doubts, id: \.url) { p in
-                            HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: "square").foregroundStyle(Ink.soft).accessibilityHidden(true)
-                                Text("\(ShopMoney.euro(p.offer.cents)) at \(p.host)" + (p.offer.deliveryCents < 0 ? ", delivery not stated" : "")).voice(.small, Ink.soft)
-                            }
-                        }
+                        ForEach(doubts, id: \.url) { row($0) }
                     }
                 } else {
                     let p = d.allPicks.first
@@ -206,7 +200,7 @@ struct AddWatchSheet: View {
                     Text(d.orderId != nil ? "Leave empty to hear when it is cheaper per \(d.unit.isEmpty ? "piece" : d.unit) than last time." : "Leave empty to hear when it is the lowest Caboose has seen.")
                         .voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                Text(!multi && d.allPicks.first?.source == "browser" ? WatchFaults.browserWhere : "Where Caboose looks: \(multi ? "these pages" : "this page"), once a day").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 Text("Until: you stop it").voice(.small, Ink.soft)
             }
             .padding(14).frame(maxWidth: .infinity, alignment: .leading).card(Ink.edge)
@@ -214,7 +208,7 @@ struct AddWatchSheet: View {
             ActionPair {
                 Button("Cancel") { dismiss() }.buttonStyle(OutlineButton())
             } main: {
-                Button("Watch it") { watchIt(d) }.buttonStyle(MainButton())
+                Button("Watch it") { watchIt(d) }.buttonStyle(MainButton()).disabled(d.allPicks.contains(where: \.doubt) && ticked.isEmpty)
             }
         }
     }
@@ -222,8 +216,26 @@ struct AddWatchSheet: View {
     private func errorView(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             NoteCard(color: Ink.amber, title: message)
-            Button("Close") { dismiss() }.buttonStyle(OutlineButton())
+            if let hint = WatchFaults.hint(next) { Text(hint).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            if next == .none {
+                Button("Close") { dismiss() }.buttonStyle(OutlineButton())
+            } else {
+                ActionPair {
+                    Button("Close") { dismiss() }.buttonStyle(OutlineButton())
+                } main: {
+                    switch next {
+                    case .link: Button("Add a link") { link = ""; fault = ""; next = .none }.buttonStyle(MainButton())
+                    case .open: Button("Open the page", action: openPage).buttonStyle(MainButton())
+                    default: Button("Try again") { Task { await readPage() } }.buttonStyle(MainButton())
+                    }
+                }
+            }
         }
+    }
+
+    private func openPage() {
+        Browser.shared.openForUser(link.trimmingCharacters(in: .whitespacesAndNewlines), plainName: true)
+        next = .opened
     }
 
     private func readPage() async {
@@ -238,12 +250,7 @@ struct AddWatchSheet: View {
             switch await app.shop.fetchDraft(urlString: clean, markCents: mark, orderId: ord?.orderId, pieces: existingPieces > 0 ? existingPieces : 1, piecesKnown: false, unit: ord?.unit ?? "") {
             case .success(let d): setDraft(d)
             case .failure(let f):
-                switch f {
-                case .robots: fault = "Its site asks apps not to read it. Caboose cannot watch this page."
-                case .noPrice: fault = "Caboose cannot read a price on this page yet."
-                case .server: fault = "Could not open this page."
-                case .failed: fault = "Could not open this page."
-                }
+                fault = WatchFaults.link(f); next = WatchFaults.next(isLink: true, f)
             }
         } else {
             if !app.shop.canSearch { fault = "Turn on web search to start from a product's name."; loading = false; return }
@@ -251,7 +258,7 @@ struct AddWatchSheet: View {
             switch await app.shop.searchName(clean, markCents: mark) { line in loadingLine = line } {
             case .success(let d): setDraft(ord.map { d.with(orderId: $0.orderId, pieces: existingPieces > 0 ? existingPieces : 1, unit: $0.unit) } ?? d)
             case .failure(let f):
-                fault = f == .noPrice ? "Caboose found no shop with a price for \(clean)." : f == .robots ? "Its site asks apps not to read it. Caboose cannot watch this page." : "Could not open this page."
+                fault = WatchFaults.name(f, clean); next = WatchFaults.next(isLink: false, f)
             }
         }
     }
@@ -267,7 +274,7 @@ struct AddWatchSheet: View {
         let mark = ShopMoney.parseCents(target) ?? -1
         next.markCents = mark
         if next.allPicks.count > 1 || next.allPicks.contains(where: \.doubt) {
-            next.picks = next.allPicks.map { p in var q = p; q.ticked = p.doubt ? false : ticked.contains(p.url); return q }
+            next.picks = next.allPicks.map { p in var q = p; q.ticked = ticked.contains(p.url); q.doubt = p.doubt && !q.ticked; return q }
         }
         if let n = Int(piecesText.trimmingCharacters(in: .whitespaces)), n > 0, d.orderId != nil { next.pieces = n }
         let picked = next.allPicks.filter { $0.ticked && !$0.doubt }
@@ -284,7 +291,7 @@ struct AddWatchSheet: View {
         switch res {
         case .success: dismiss()
         case .failure(let f):
-            fault = f == .robots ? "Its site asks apps not to read it. Caboose cannot watch this page." : f == .noPrice ? "Caboose cannot read a price on this page yet." : f == .server ? "That shop is already watched here." : "Could not open this page."
+            fault = WatchFaults.link(f); next = WatchFaults.next(isLink: true, f)
         }
     }
 }

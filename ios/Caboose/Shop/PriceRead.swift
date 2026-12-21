@@ -8,6 +8,12 @@ nonisolated enum PriceRead {
         var deliveryCents: Int
         var listCents: Int
         var title: String
+        /// The offer says the item is sold out for good.
+        var gone = false
+        /// The countries the shop says it delivers this to, as ISO codes, empty when it does not say.
+        var shipsTo: [String] = []
+        /// The schema.org state, like InStock or OutOfStock, empty when not stated.
+        var availability = ""
     }
 
     private static let ldJsonRx = Finder(#"(?is)<script\b[^>]*\btype\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script\s*>"#)
@@ -29,18 +35,17 @@ nonisolated enum PriceRead {
             collectProducts(from: obj, into: &products)
         }
 
-        if !products.isEmpty {
-            let chosen: [String: Any]?
-            if products.count == 1 {
-                chosen = products[0]
-            } else {
-                let target = normalizeUrl(pageUrl)
-                chosen = products.first { p in
-                    let u = (p["url"] as? String).map(normalizeUrl) ?? ""
-                    let id = (p["@id"] as? String).map(normalizeUrl) ?? ""
-                    return (!u.isEmpty && u == target) || (!id.isEmpty && id == target)
-                }
+        // A page may describe the product several times, some without offers, and list others beside it. The page's own product with an
+        // offer comes first, else the only product with an offer.
+        let offered = products.filter { $0["offers"] != nil && !($0["offers"] is NSNull) }
+        if !offered.isEmpty {
+            let target = normalizeUrl(pageUrl)
+            let own = offered.first { p in
+                let u = (p["url"] as? String).map(normalizeUrl) ?? ""
+                let id = (p["@id"] as? String).map(normalizeUrl) ?? ""
+                return (!u.isEmpty && u == target) || (!id.isEmpty && id == target)
             }
+            let chosen = own ?? (offered.count == 1 ? offered[0] : nil)
             if let product = chosen, let offer = readProduct(product, fallbackTitle: fallbackTitle) {
                 return offer
             }
@@ -97,9 +102,22 @@ nonisolated enum PriceRead {
             let currency = ((offer["priceCurrency"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             let deliveryCents = parseDelivery(offer["shippingDetails"])
             let listCents = parseListPrice(offer["priceSpecification"])
-            return Offer(cents: cents, currency: currency, deliveryCents: deliveryCents, listCents: listCents, title: title)
+            let availability = ((offer["availability"] as? String) ?? "").split(separator: "/").last.map(String.init) ?? ""
+            return Offer(cents: cents, currency: currency, deliveryCents: deliveryCents, listCents: listCents, title: title,
+                gone: ["SoldOut", "Discontinued"].contains(availability), shipsTo: shipsTo(offer["shippingDetails"]), availability: availability)
         }
         return nil
+    }
+
+    private static func shipsTo(_ raw: Any?) -> [String] {
+        func all(_ a: Any?) -> [[String: Any]] { (a as? [String: Any]).map { [$0] } ?? (a as? [Any])?.compactMap { $0 as? [String: Any] } ?? [] }
+        func codes(_ a: Any?) -> [String] {
+            if let s = a as? String { let t = s.trimmingCharacters(in: .whitespacesAndNewlines); return t.count == 2 ? [t.uppercased()] : [] }
+            return (a as? [Any])?.flatMap(codes) ?? []
+        }
+        var out: [String] = []
+        for c in all(raw).flatMap({ all($0["shippingDestination"]) }).flatMap({ codes($0["addressCountry"]) }) where !out.contains(c) { out.append(c) }
+        return out
     }
 
     private static func parseDelivery(_ raw: Any?) -> Int {

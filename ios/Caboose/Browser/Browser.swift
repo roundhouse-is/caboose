@@ -74,8 +74,10 @@ import Observation
     }
 
     /// Opens `raw` in the panel with the person driving, with an empty jar when private.
-    func openForUser(_ raw: String, privateTask: Bool = false) {
+    /// `plainName`: under WebKit's own name, as `PageDrawer` reads. A site ties a passed check to the name it saw.
+    func openForUser(_ raw: String, privateTask: Bool = false, plainName: Bool = false) {
         let task = BrowserTask(privateTask: privateTask)
+        if plainName { task.page.web.customUserAgent = nil }
         adopt(task)
         show(task)
         Task { try? await task.openAsUser(raw) }

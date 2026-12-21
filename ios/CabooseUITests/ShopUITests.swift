@@ -231,6 +231,40 @@ final class ShopUITests: ScreenTest {
         app.terminate()
     }
 
+    /// How Add a watch ends: no search answered, no shop found, and a page that cannot be read.
+    private func captureWatchEnds(large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("watch_ends", large: large)
+        tap("Add a watch")
+        func type(_ text: String) {
+            let field = app.textFields.firstMatch
+            XCTAssert(field.waitForExistence(timeout: patience))
+            field.tap()
+            field.typeText(text)
+        }
+        type("Tern SO-DIMM 2x48 GB")
+        tap("Find it")
+        seen("The web search does not answer right now. Nothing was read.")
+        lightAndDark { shot("watch-refused-\($0)-\(size)") }
+        tap("Try again")
+        seen("Caboose found no shop with a price for Tern SO-DIMM 2x48 GB.")
+        lightAndDark { shot("watch-nothing-\($0)-\(size)") }
+        tap("Add a link")
+        type("http://127.0.0.1:1/listing")
+        tap("Read the page")
+        seen("Caboose could not read this page, also not in its browser.")
+        lightAndDark { shot("watch-unread-\($0)-\(size)") }
+        tap("Open the page")
+        // The browser stands over the sheet, and closing it comes back to the sheet.
+        XCTAssert(button("Close the browser").waitForExistence(timeout: patience))
+        shot("watch-opened-\(size)")
+        tap("Close the browser")
+        XCTAssert(button("Try again").waitForExistence(timeout: patience))
+        app.terminate()
+    }
+    func testWatchEndsNormal() { captureWatchEnds(large: false) }
+    func testWatchEndsLargest() { captureWatchEnds(large: true) }
+
     func testWatchSheetKeepsASpaceInAProductName() { typeAProductName(large: false) }
     func testWatchSheetNameLargest() { typeAProductName(large: true) }
 

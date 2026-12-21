@@ -13,7 +13,12 @@ final class ShopCheck {
         case failed
     }
 
-    enum PageFault: Error, Equatable, Sendable { case robots, noPrice, failed, server }
+    enum PageFault: Error, Equatable, Sendable { case robots, noPrice, failed, server, gone
+        /// No web search answered.
+        case search
+        /// The shop is in the group already.
+        case same
+    }
 
     struct PageResult: Equatable, Sendable {
         var title: String, host: String, url: String
@@ -57,43 +62,81 @@ final class ShopCheck {
         return PageRead.accept(text: text, answer: j)
     }
 
-    /// Reads a product page for the Add a watch sheet, or one changed watch page.
-    func fetchPage(urlString: String, now: Date = .now, zone: TimeZone = .current, read: ((String) async -> String?)? = nil) async -> Result<PageResult, PageFault> {
+    /// Next to no words: scripts draw the page, or it is a check before the page.
+    static let thin = 200
+    static let daySeconds: TimeInterval = 24 * 3600
+    /// Faults of the plain check that the browser may get past, when the person has Your shopping open.
+    static let browserFaults: Set<String> = ["robots", "answered", "noprice"]
+
+    /// A watch whose page is read only in the browser, while the person has Your shopping open: it was read there before, or its site's
+    /// terms forbid background reads.
+    static func byVisit(_ w: ShopWatch) -> Bool { w.latestPrice?.source == "browser" || Closed.isClosed(w.host) }
+
+    /// Reads a page the person asked for, by its link or by a product's name. It is their visit (owner, 21 Dec 2026), so robots rules, which
+    /// are for crawlers, do not stop it; the daily check in the background keeps them. The plain read comes first. When that is turned away
+    /// or finds no price, `draw` renders the page in the browser. `search`: one of many results, where a page that was read and has no
+    /// price is no shop, so it is not drawn as well.
+    func fetchPage(urlString: String, search: Bool = false, read: ((String) async -> String?)? = nil, draw: ((URL) async -> String?)? = nil) async -> Result<PageResult, PageFault> {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host?.lowercased(), !host.isEmpty else { return .failure(.failed) }
-        if Closed.isClosed(host) { return .failure(.robots) }
-        let path = Self.requestPath(url)
-        let robotsAnswer = await robotsStatus(scheme: scheme, host: host, path: path, now: now, zone: zone)
-        if robotsAnswer == .refused { return .failure(.robots) }
-        if robotsAnswer == .notnow { return .failure(.server) }
+        let plain = await plainPage(url, host: host, read: read)
+        guard case .failure(let fault) = plain, fault != .gone, !(search && fault == .noPrice), let html = await draw?(url) else { return plain }
+        return await Self.priced(html, url: url, host: host, drawn: true, read: read) ?? plain
+    }
 
+    /// The price a page shows: structured data first, then the model on its visible text. Nil when neither has one. `drawn`: the browser drew it.
+    static func priced(_ html: String, url: URL, host: String, drawn: Bool, read: ((String) async -> String?)?) async -> Result<PageResult, PageFault>? {
+        let byCode = PriceRead.of(html: html, pageUrl: url.absoluteString)
+        var model: PageRead.Result?
+        if (byCode?.listCents ?? 0) >= 0, let read {
+            let text = await visible(html: html, url: url)
+            if let raw = await read(text) { model = accepted(text, raw) }
+        }
+        if byCode?.gone == true || (byCode == nil && model?.gone == true) { return .failure(.gone) }
+        guard var offer = byCode ?? model.flatMap({ $0.cents >= 0 ? $0.offer : nil }) else { return nil }
+        if offer.title.isEmpty { offer.title = host }
+        let pieces = model?.pieces ?? 0
+        return .success(PageResult(title: offer.title, host: host, url: url.absoluteString, offer: offer, source: drawn ? "browser" : byCode == nil ? "model" : "page",
+            stated30Cents: model?.stated30Cents ?? -1, pieces: pieces, unit: model?.unit ?? "", piecesKnown: pieces > 0))
+    }
+
+    /// One check of a watch in the browser, as the person's visit when they open Your shopping. True when a price row was added.
+    func visit(_ watch: ShopWatch, now: Date = .now, read: ((String) async -> String?)?, draw: (URL) async -> String?) async -> Bool {
+        guard let url = URL(string: watch.url), let html = await draw(url) else { setFault(watch, "answered", at: now); return false }
+        switch await Self.priced(html, url: url, host: watch.host, drawn: true, read: read) {
+        case .success(let p):
+            var list = watch.prices
+            let cur = p.offer.currency.isEmpty ? watch.currency : p.offer.currency
+            list.append(ShopPrice(id: (list.map(\.id).max() ?? 0) + 1, at: now, cents: p.offer.cents, deliveryCents: p.offer.deliveryCents, listCents: p.offer.listCents, currency: cur, source: p.source, stated30Cents: p.stated30Cents))
+            watch.prices = list
+            watch.currency = cur
+            watch.fault = ""; watch.faultSince = nil; watch.checkedAt = now
+            return true
+        case .failure: setFault(watch, "gone", at: now)
+        case nil: setFault(watch, "noprice", at: now)
+        }
+        return false
+    }
+
+    private func plainPage(_ url: URL, host: String, read: ((String) async -> String?)?) async -> Result<PageResult, PageFault> {
         var req = URLRequest(url: url)
         req.setValue(Web.appAgent, forHTTPHeaderField: "User-Agent")
         req.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        guard let (data, resp) = await fetch(req), (200..<300).contains(resp.statusCode) else { return .failure(.failed) }
-        let html = Self.decodeHtml(data, response: resp)
-        let finalUrl = resp.url ?? url
-        let byCode = PriceRead.of(html: html, pageUrl: finalUrl.absoluteString)
-        var model: PageRead.Result? = nil
-        if byCode == nil || (byCode?.listCents ?? -1) >= 0 {
-            let text = await Self.visible(html: html, url: finalUrl)
-            if let read, let raw = await read(text) { model = Self.accepted(text, raw) }
-            else if byCode != nil, byCode?.listCents ?? -1 >= 0 { return .failure(.server) }
-            else if byCode == nil, read == nil { return .failure(.server) }
+        guard let (data, resp) = await fetch(req) else { return .failure(.failed) }
+        if [404, 410].contains(resp.statusCode) { return .failure(.gone) }
+        guard (200..<300).contains(resp.statusCode) else { return .failure(.failed) }
+        let html = Self.decodeHtml(data, response: resp), finalUrl = resp.url ?? url
+        if PriceRead.of(html: html, pageUrl: finalUrl.absoluteString) == nil, await Self.visible(html: html, url: finalUrl).count < Self.thin { return .failure(.failed) }
+        guard let got = await Self.priced(html, url: finalUrl, host: host, drawn: false, read: read) else { return .failure(.noPrice) }
+        return got.map { p in
+            var p = p
+            p.etag = resp.value(forHTTPHeaderField: "ETag") ?? ""; p.modified = resp.value(forHTTPHeaderField: "Last-Modified") ?? ""
+            return p
         }
-        if let offer = byCode {
-            let title = offer.title.isEmpty ? host : offer.title
-            let pieces = model?.pieces ?? 0
-            return .success(PageResult(title: title, host: host, url: finalUrl.absoluteString, offer: offer, etag: resp.value(forHTTPHeaderField: "ETag") ?? "", modified: resp.value(forHTTPHeaderField: "Last-Modified") ?? "", source: "page", stated30Cents: model?.stated30Cents ?? -1, pieces: pieces, unit: model?.unit ?? "", piecesKnown: pieces > 0))
-        }
-        guard let model, model.cents >= 0 else { return .failure(.noPrice) }
-        let offer = PriceRead.Offer(cents: model.cents, currency: model.currency, deliveryCents: model.deliveryCents, listCents: model.listCents, title: model.title.isEmpty ? host : model.title)
-        return .success(PageResult(title: offer.title, host: host, url: finalUrl.absoluteString, offer: offer, etag: resp.value(forHTTPHeaderField: "ETag") ?? "", modified: resp.value(forHTTPHeaderField: "Last-Modified") ?? "", source: "model", stated30Cents: model.stated30Cents, pieces: model.pieces, unit: model.unit, piecesKnown: model.pieces > 0))
     }
-
     /// Probes a user-supplied product URL for the Add a watch draft sheet.
     func probe(urlString: String, now: Date = .now, zone: TimeZone = .current) async -> ProbeResult {
-        switch await fetchPage(urlString: urlString, now: now, zone: zone) {
+        switch await fetchPage(urlString: urlString) {
         case .success(let p): return .draft(title: p.title, host: p.host, url: p.url, offer: p.offer)
         case .failure(.robots): return .robots
         case .failure(.noPrice): return .noPrice
@@ -146,6 +189,7 @@ final class ShopCheck {
             return true
         }
 
+        if [404, 410].contains(resp.statusCode) { setFault(watch, "gone", at: now); return false }
         guard (200..<300).contains(resp.statusCode) else {
             setFault(watch, "answered", at: now)
             return false
@@ -160,6 +204,7 @@ final class ShopCheck {
         var unit = ""
         var piecesKnown = false
         if let offer = byCode {
+            if offer.gone { setFault(watch, "gone", at: now); return false }
             if offer.listCents >= 0 {
                 let text = await Self.visible(html: html, url: finalUrl)
                 let result: PageRead.Result? = if let read, let raw = await read(text) { Self.accepted(text, raw) } else { nil }
@@ -180,6 +225,7 @@ final class ShopCheck {
             let text = await Self.visible(html: html, url: finalUrl)
             let result: PageRead.Result? = if let read, let raw = await read(text) { Self.accepted(text, raw) } else { nil }
             guard let result else { setFault(watch, "server", at: now); return false }
+            if result.gone { setFault(watch, "gone", at: now); return false }
             guard result.cents >= 0 else { setFault(watch, "noprice", at: now); return false }
             var list = watch.prices
             let nextId = (list.map(\.id).max() ?? 0) + 1
@@ -201,13 +247,16 @@ final class ShopCheck {
     static func faultText(_ watch: ShopWatch, zone: TimeZone = .current) -> String {
         switch watch.fault {
         case "robots":
-            return "Its site asks apps not to read it. Not checked."
+            return "Its site asks apps not to check it by themselves. Caboose looks when you open Your shopping."
         case "noprice":
             let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
             return day.isEmpty ? "Could not find the price on this page." : "Could not find the price on this page since \(day)"
         case "answered":
             let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
             return day.isEmpty ? "The shop's page did not answer." : "The shop's page did not answer since \(day)"
+        case "gone":
+            let day = watch.faultSince.map { ActionRules.dayText(Day($0, zone)) } ?? ""
+            return day.isEmpty ? "No longer listed" : "No longer listed since \(day)"
         case "server":
             return "Waiting for your server to read this page"
         default:
