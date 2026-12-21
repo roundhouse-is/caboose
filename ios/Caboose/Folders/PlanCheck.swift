@@ -8,6 +8,10 @@ nonisolated enum PlanCheck {
     private static func small(_ s: String) -> String { blanks.replacing(s) { _ in " " } }
 
     /// `e` with its checked `Leg`. `at` is where its sentence stands in `text`, and `sent` the day of the mail.
+    /// True when the day of `value` stands in `text`. A booking whose day stands nowhere in its source can only be a guess, and nobody can say
+    /// that it is right.
+    static func dayIn(_ value: String, _ text: String) -> Bool { FolderCheck.date(value).map { d in FolderDates.find(text).contains { $0.names(d) } } ?? false }
+
     static func of(_ e: FolderEntry, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false) -> FolderEntry {
         var doubtful = e
         doubtful.doubt = .compare

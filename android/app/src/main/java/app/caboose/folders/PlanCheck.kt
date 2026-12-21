@@ -49,6 +49,9 @@ object PlanCheck {
         return e.copy(doubt = "", words = e.words.takeIf { w -> w.none(Char::isDigit) } ?: "", plan = checked.text)
     }
 
+    /** True when the day of [value] stands in [text]. A booking whose day stands nowhere in its source can only be a guess, and nobody can say that it is right. */
+    fun dayIn(value: String, text: String): Boolean = FolderCheck.date(value)?.let { d -> FolderDates.find(text).any { it.names(d) } } == true
+
     private enum class Role { DEPART, ARRIVE }
     private sealed class RowTime {
         object None : RowTime()

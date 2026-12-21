@@ -330,7 +330,7 @@ nonisolated enum FolderRead {
     static func parsed(_ raw: String, _ pieces: [Piece], zone: TimeZone = .current) -> [FolderEntry]? {
         guard let all = items(raw, "entries") else { return nil }
         var seen = Set<FolderEntry>()
-        return linked(all.compactMap { entry($0, pieces, zone) }).filter { seen.insert($0).inserted }
+        return Leg.once(linked(all.compactMap { entry($0, pieces, zone) })).filter { seen.insert($0).inserted }
     }
     private static func entry(_ o: JSON, _ pieces: [Piece], _ zone: TimeZone) -> FolderEntry? {
         guard let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return nil }

@@ -20,6 +20,24 @@ class TripPapersTest {
         else FolderMail(folderId = 1, account = "1", box = "all", uid = 1, sender = "trips@nordvind.example", senderName = "Nordvind Air", subject = "Your booking", at = at, text = c.s("text"), place = FolderMail.IN, readAt = 1)
         return m.copy(id = 1)
     }
+    private fun plans(c: JsonObject): List<FolderEntry> {
+        val r = row(c); val raw = buildJsonObject { put("entries", JsonArray(c.l("entries").map { JsonObject(it + ("mail" to JsonPrimitive("1"))) })) }.toString()
+        return FolderRead.parsed(raw, listOf(FolderRead.Piece(r, r.text)), zone)!!.filter { it.kind == Leg.KIND }
+    }
+
+    @Test fun eachBookingOfAPaperIsKeptOnce() {
+        val cases = doc.l("papers")
+        assertTrue(cases.size >= 3)
+        for (c in cases) {
+            val got = plans(c); val want = c.l("expect"); val id = c.s("id")
+            assertEquals("$id: ${got.map { it.value to it.doubt }}", want.map { it.s("start") to it.s("check") }, got.map { it.value to it.doubt })
+            for ((w, e) in want.zip(got)) {
+                assertEquals("$id ${e.value} terminal", w.s("terminal"), Leg.of(e)!!.from.terminal)
+                assertEquals("$id ${e.value} day", w.b("day_named"), PlanCheck.dayIn(e.value, c.s("text")))
+            }
+        }
+    }
+
     @Test fun aPaperGoesInWithTheDayItWasAddedAndNoOtherDay() {
         for (c in doc.l("papers")) {
             val r = row(c); val text = FolderRead.input("Trip", listOf(FolderRead.Piece(r, r.text)), zone)

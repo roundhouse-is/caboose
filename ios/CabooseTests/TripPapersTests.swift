@@ -19,6 +19,24 @@ struct TripPapersTests {
         m.id = 1
         return m
     }
+    func plans(_ c: JSON) throws -> [FolderEntry] {
+        let r = row(c), raw = JSON.obj(("entries", .array(list(c, "entries").map { e in .object((e.fields ?? []) + [.init("mail", .string("1"))]) }))).encoded
+        return try #require(FolderRead.parsed(raw, [.init(mail: r, text: r.text)], zone: zone)).filter { $0.kind == .plan }
+    }
+
+    @Test func eachBookingOfAPaperIsKeptOnce() throws {
+        let cases = list(doc, "papers")
+        #expect(cases.count >= 3)
+        for c in cases {
+            let got = try plans(c), want = list(c, "expect"), id = s(c, "id")
+            #expect(want.map { "\(s($0, "start")) \(s($0, "check"))" } == got.map { "\($0.value) \($0.doubt?.rawValue ?? "")" }, "\(id)")
+            for (w, e) in zip(want, got) {
+                #expect(Leg.of(e)?.from.terminal == s(w, "terminal"), "\(id) \(e.value) terminal")
+                #expect(PlanCheck.dayIn(e.value, s(c, "text")) == b(w, "day_named"), "\(id) \(e.value) day")
+            }
+        }
+    }
+
     @Test func aPaperGoesInWithTheDayItWasAddedAndNoOtherDay() {
         for c in list(doc, "papers") {
             let r = row(c), text = FolderRead.input("Trip", [.init(mail: r, text: r.text)], zone: zone)

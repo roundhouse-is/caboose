@@ -114,7 +114,8 @@ private struct FolderDoubt: View {
             if !entry.sure, !RowKinds.warned(state.numbers).contains(where: { $0.id == entry.id }) {
                 Text(entry.doubt == .new ? "New. Check it" : "Compare").voice(.smallStrong, Ink.amberText)
                 Text(advice).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
-                if acts.open {
+                // A day that stands nowhere in the source is a guess, so it is put right, not confirmed.
+                if acts.open, !state.dayless(entry) {
                     Button("This is right") { acts.sure(entry) }.buttonStyle(OutlineButton()).padding(.top, 6)
                         .accessibilityLabel("This is right: \(entry.words) \(FolderState.shown(entry))")
                 }

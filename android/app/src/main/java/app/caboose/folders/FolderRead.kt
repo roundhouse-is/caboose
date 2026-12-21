@@ -317,6 +317,6 @@ object FolderRead {
                 who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
                 reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), m.text, zone, said)
         } ?: return null
-        return linked(list).distinct()
+        return Leg.once(linked(list)).distinct()
     }
 }

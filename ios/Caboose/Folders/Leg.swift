@@ -173,5 +173,17 @@ nonisolated struct Leg: Hashable, Sendable {
         func end(_ id: Int) -> Int { next[id].map(end) ?? id }
         return Dictionary(uniqueKeysWithValues: next.keys.map { ($0, end($0)) })
     }
+    /// `all` without a doubtful booking of a source that also gave a sure one for the same booking or flight. A model that reads one paper
+    /// twice guesses the second time, often with the day the paper came, and that guess would stand beside the booking as another.
+    static func once(_ all: [FolderEntry]) -> [FolderEntry] {
+        let sure = all.filter { $0.kind == .plan && $0.doubt == nil }
+        func same(_ d: FolderEntry, _ s: FolderEntry) -> Bool {
+            guard source(d) == source(s), d.letter == s.letter else { return false }
+            if rank(d, s) > 0 { return true }
+            guard let a = of(d), let b = of(s) else { return false }
+            return a.moves && a.type == b.type && match(a.number, b.number)
+        }
+        return all.filter { d in d.kind != .plan || d.doubt == nil || !sure.contains { same(d, $0) } }
+    }
     private static func source(_ e: FolderEntry) -> String { e.message.map { "s\($0)" } ?? "m\(e.mail)" }
 }

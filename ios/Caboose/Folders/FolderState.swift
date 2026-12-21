@@ -66,6 +66,8 @@ nonisolated struct FolderState: Sendable {
 
     func day(_ d: Date) -> Day { Day(d, zone) }
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
+    /// True for a booking whose day stands nowhere in the paper or mail it came from.
+    func dayless(_ e: FolderEntry) -> Bool { e.kind == .plan && mail(e).map { !PlanCheck.dayIn(e.value, $0.text) } == true }
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
     /// The day they promised, when it is no earlier than `since`, the day the turn began. One before it was of an earlier round.

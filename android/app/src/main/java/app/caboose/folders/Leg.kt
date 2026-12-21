@@ -121,6 +121,16 @@ data class Leg(
             return next.keys.associateWith(::end)
         }
 
+        /**
+         * [all] without a doubtful booking of a source that also gave a sure one for the same booking or flight. A model that reads one
+         * paper twice guesses the second time, often with the day the paper came, and that guess would stand beside the booking as another.
+         */
+        fun once(all: List<FolderEntry>): List<FolderEntry> {
+            val sure = all.filter { it.kind == KIND && it.doubt.isEmpty() }
+            fun same(d: FolderEntry, s: FolderEntry) = s.source == d.source && s.sourceId == d.sourceId && (rank(d, s) > 0 || of(d)?.let { a -> of(s)?.let { b -> a.moves && a.type == b.type && match(a.number, b.number) } } == true)
+            return all.filter { d -> d.kind != KIND || d.doubt.isEmpty() || sure.none { same(d, it) } }
+        }
+
         fun clean(s: String, most: Int = 120) = MailText.header(s).take(most).trim()
     }
 }
