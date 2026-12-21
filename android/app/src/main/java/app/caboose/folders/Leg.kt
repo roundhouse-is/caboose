@@ -16,6 +16,12 @@ data class Spot(val name: String = "", /** The three letters of an airport. */ v
     fun with(o: Spot) = Spot(o.name.ifEmpty { name }, o.code.ifEmpty { code }, o.terminal.ifEmpty { terminal }, o.gate.ifEmpty { gate }, o.address.ifEmpty { address }, o.phone.ifEmpty { phone }, o.zone.ifEmpty { zone })
     val known get() = name.isNotEmpty() || code.isNotEmpty() || address.isNotEmpty()
     val shown get() = if (code.isEmpty() || code == name) name.ifEmpty { code } else "$name ($code)"
+
+    companion object {
+        private val word = Regex("^terminal\\b[\\s:.-]*", RegexOption.IGNORE_CASE)
+        /** [s] without a leading word terminal, which a model copies from "Terminal 1" and every line puts in front itself. */
+        fun terminal(s: String) = s.replaceFirst(word, "").ifEmpty { s }
+    }
 }
 
 @Serializable data class Rider(val name: String, val seat: String = "")
@@ -72,7 +78,9 @@ data class Leg(
         val types = ways + setOf(STAY, CAR, TABLE, OTHER)
 
         private val json = Json { ignoreUnknownKeys = true }
-        fun of(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()
+        fun of(e: FolderEntry): Leg? = if (e.kind != KIND) null else runCatching { json.decodeFromString<Leg>(e.plan) }.getOrNull()?.let { l ->
+            l.copy(from = l.from.copy(terminal = Spot.terminal(l.from.terminal)), to = l.to.copy(terminal = Spot.terminal(l.to.terminal)))
+        }
 
         fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
         private fun day(e: FolderEntry): LocalDate? = FolderCheck.date(e.value)

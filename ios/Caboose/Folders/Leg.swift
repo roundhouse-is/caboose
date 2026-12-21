@@ -9,6 +9,14 @@ nonisolated struct TripSpot: Hashable, Sendable {
         return TripSpot(name: or(o.name, name), code: or(o.code, code), terminal: or(o.terminal, terminal), gate: or(o.gate, gate), address: or(o.address, address), phone: or(o.phone, phone), zone: or(o.zone, zone))
     }
     var known: Bool { !name.isEmpty || !code.isEmpty || !address.isEmpty }
+    /// `s` without a leading word terminal, which a model copies from "Terminal 1" and every line puts in front itself.
+    static func terminal(_ s: String) -> String {
+        guard s.lowercased().hasPrefix("terminal") else { return s }
+        let rest = s.dropFirst(8)
+        if let c = rest.first, c.isLetter || c.isNumber || c == "_" { return s }
+        let out = rest.drop { $0.isWhitespace || ":.-".contains($0) }
+        return out.isEmpty ? s : String(out)
+    }
     var shown: String { code.isEmpty || code == name ? (name.isEmpty ? code : name) : "\(name) (\(code))" }
 
     fileprivate var json: JSON {
@@ -19,7 +27,7 @@ nonisolated struct TripSpot: Hashable, Sendable {
     }
     fileprivate init(_ j: JSON?) {
         func s(_ k: String) -> String { j?[k]?.text ?? "" }
-        self.init(name: s("name"), code: s("code"), terminal: s("terminal"), gate: s("gate"), address: s("address"), phone: s("phone"), zone: s("zone"))
+        self.init(name: s("name"), code: s("code"), terminal: Self.terminal(s("terminal")), gate: s("gate"), address: s("address"), phone: s("phone"), zone: s("zone"))
     }
 }
 
