@@ -1,16 +1,16 @@
 ---
 type: Design
 title: Paired desktop worker
-description: Discovery, architecture options and UX mockups for a Tendril-paired desktop worker that gives the phone remote tools (browser, terminal, files) and a measured S/M/L local model while keeping the phone as the core.
+description: Discovery, architecture options and UX mockups for a Tendril-paired desktop worker that gives the phone remote tools (browser, terminal, files), a measured S/M/L local model and a hand-over of scheduled runs the phone cannot start on time, while keeping the phone as the core.
 status: draft
-tags: [design, desktop, pairing, tendril, mcp, models, ux, android, ios]
+tags: [design, desktop, pairing, tendril, mcp, models, timetable, ux, android, ios]
 ---
 
 # Paired desktop worker
 
 **Verdict.** Viable and strategically distinct, conditional on three Phase 0 measuring spikes before writing app or desktop code. Keeping the **phone as the core** (chats, folders, memory, timetable, approvals) and treating the **desktop as an optional paired worker and local model server** over Tendril closes the biggest gaps in today's LAN-only "own computer" path without duplicating Nocturne or Roundhouse.
 
-**Discovery only.** This page records product discovery, architecture options, and UX mockups. No app or desktop code exists. All people, computers, phones, folders, domains, and verification codes on this page and in the mockups under `design/desktop-worker/` are invented. Reference date: 20 December 2026.
+**Discovery only.** This page records product discovery, architecture options, and UX mockups. No app or desktop code exists. All people, computers, phones, folders, domains, and verification codes on this page and in the mockups under `design/desktop-worker/` are invented. Reference date: 20 December 2026; the hand-over of scheduled runs was added on 21 December 2026.
 
 ## Required doc changes if approved
 
@@ -32,7 +32,7 @@ tags: [design, desktop, pairing, tendril, mcp, models, ux, android, ios]
 | Life-admin user | Read local documents or fetch PDFs from desktop-only web portals | Mobile WebViews break on legacy portals; personal archives sit in local folders |
 | Privacy-first user | Run local inference on home hardware while travelling, without cloud accounts | Needs end-to-end encryption over untrusted networks with explicit consent |
 
-### Four concrete scenarios
+### Five concrete scenarios
 
 | Scenario | User prompt on phone | Desktop worker role | Approval and privacy |
 |---|---|---|---|
@@ -40,6 +40,7 @@ tags: [design, desktop, pairing, tendril, mcp, models, ux, android, ios]
 | 2. Broken web portal (Browser agent) | Jonas asks to fetch his quarterly PDF from `stadtwerke-example.test` | Isolated desktop browser opens portal, pauses on sign-in or download, retrieves PDF for `Your bills` | Phone approves download and any form submit; isolated profile keeps credentials off phone |
 | 3. Local folder lookup (Files) | Priya at a repair shop asks for her boiler warranty period in `Documents/House` | Reads only files matching `files.read:/Users/priya/Documents/House/*` | Verbatim quote returns to phone; folder never syncs to a cloud drive |
 | 4. Away-from-home private inference (S/M/L model) | Lukas on mobile data photographs a handwritten note | `Studio PC` receives the encrypted request via Tendril relay and runs the measured **Medium (M)** model | End-to-end encrypted (`Noise_XXhfs`); relay sees metadata only, never photo or text |
+| 5. Scheduled run while the iPhone sleeps (hand-over) | Noor saved a run "Weekdays 07:00: has the Trailhead 2 tent at `outdoor-example.test` dropped below 180 euros?" on `Noor's iPhone`, which iOS often starts hours late | `Desk Mac` runs it at 07:00 with the run's own tools (web search, read pages) and keeps the sealed result until the iPhone collects it; the run's chat then shows "Ran on Desk Mac at 07:00" | The computer gets the task, its tools and a short context, never the memory or chats. It only reads: renewing two library books in a second run stops before the submit and waits for **Allow once** on the iPhone |
 
 ### What it gives over today's "own computer" and Roundhouse
 
@@ -75,6 +76,7 @@ Baseline docs: [effortless home models](effortless-home-models.md), [My own comp
 | Remote shell or file blast radius (stolen phone, prompt injection) | High | Default-deny Tendril grants, canonical path checks, mandatory phone approval card, desktop **Pause / Stop**, permanent key revocation |
 | Relay latency or bandwidth limits for token streaming and PDFs | Medium | Happy Eyeballs races LAN (0 ms) and overlay (250 ms) before relay (500 ms); measure overhead in Spike 0A |
 | Cross-platform desktop packaging, drivers, and code signing | Medium | Reuse Nocturne's Tauri 2 + embedded engine packaging patterns; probe Vulkan/ROCm/Metal before claiming GPU acceleration |
+| A scheduled run happens twice (computer and phone) or not at all | Medium | One claim per run time (see [Hand-over](#hand-over-of-scheduled-runs-watches-and-checks)); the computer only reads, so a double run costs one extra answer and nothing changes twice |
 | App Store and Play Store review friction | Medium | Zero code executes on the phone; clear data-destination disclosures; camera QR only; 16 KB ELF alignment on Android |
 
 ## 2. Architecture
@@ -155,6 +157,8 @@ Every path-scoped call uses Tendril's `canonicalize_capability_path` and `Sessio
 
 A separate discovery evaluates adding an isolated Linux sandbox (`unkernel`) alongside these plain tools as the agent's computer: see [Agent's computer (unkernel)](agent-computer.md).
 
+A coding agent on the computer (for example OpenCode) could be connected later through the Agent Client Protocol as one more tool. It is not part of this design (owner decision 7).
+
 ### Hosted model as a server in Caboose
 
 The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model) or `llama-server`, bound strictly to `127.0.0.1` on an ephemeral port with a random per-launch key. It never binds `0.0.0.0`.
@@ -207,6 +211,7 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 | Phase | Stored on desktop disk | Never stored on desktop disk |
 |---|---|---|
 | Phase 1-2 | Sealed Tendril identity and roster, granted folders/switches, model weights and probe cache, 30-day redacted activity log (time, tool kind, redacted target, allow/deny) | Chat messages, memories, folders (`Your bills`, `Your health`), tool output prose, file contents |
+| Phase 2 (hand-over) | The tasks it holds for the phone (instruction, tool list, short context, due time), sealed until each has run; a result waiting for the phone, sealed to the phone's key so the computer cannot read it back; both deleted once the phone confirms, or after 7 days | The phone's memory as a whole, chats, folders, other runs, the text of a run in the activity log (only time, a hash of the run and the outcome) |
 | Phase 3 (optional two-way) | Same as above; live chat viewport lives in **RAM only** while connected and clears on close/disconnect | Persistent chat DB, `Your health` (`AppLock`) content (never mirrored), offline message queue |
 
 ### Sleep, wake, and away-from-home
@@ -216,6 +221,83 @@ The desktop embeds either `lemond` (Lemonade, matching Nocturne's runtime model)
 - **Relay transparency:** Default is the Tendril public relay (E2E encrypted; v1 relays observe static mailbox ids, unpadded sizes, and timing; v2 adds epoch-blinded mailboxes per Tendril spec). Users can enter a self-hosted relay URL in advanced settings.
 - **Sleeping desktop:** Phone shows `Studio PC is asleep or offline`, queues the message until return, and offers an optional spare server if configured ([effortless home models](effortless-home-models.md#d-asleep)). Desktop provides an off-by-default **Stay awake on power** toggle (prevents idle sleep while plugged in).
 - **Sleeping phone (Phase 3 only):** Optional Tendril opaque `WakeProvider` (`WakeTag` over APNs/FCM/UnifiedPush) sends zero plaintext or peer identifiers.
+
+### Hand-over of scheduled runs, watches and checks
+
+A phone cannot always run work in the background. iOS decides when a background task starts, from how the iPhone is used, its battery and its network, and may not start it at all ([Scheduling on iPhone](../architecture/scheduling.md#what-ios-gives)). Android without exact alarms, or in deep Doze, can also start a run late. When a computer is paired, it can take over such a run: a scheduled run of the [Timetable](../usage/timetable.md), a watch such as a price or a page that changed, or a check such as the weather for a trip. The result comes back to the phone as if the phone had run it.
+
+**The design change.** The phone is no longer the only place a run executes, but it stays the only store. Chats, memory, folders, run history and every consent stay on the phone. The computer runs one task at a time with what it was handed, keeps nothing it can read afterwards, and hands every step that would change or send something back to the phone. People without a paired computer see no change.
+
+#### What the computer gets for a run
+
+| Sent with the task | Never sent |
+|---|---|
+| The run's id, its instruction, its due time and the latest time it may start | The phone's memory as a whole, other memory notes, chats, folders, `Your health`, other runs |
+| The run's own tool list ([Tools of a run](../architecture/scheduling.md#tools-of-a-run)), cut to the tools the computer can serve and is allowed: web search and page reading through the server, and the computer's own tools the person turned on (files read, browser read) | Tools that live on the phone (calendar, contacts, position, phone actions, mail accounts, `Your health`), and any account password or token kept on the phone |
+| A short context: the frozen system prompt and tool block exactly as the phone's `ContextEngine` builds them for this run, plus the few memory notes the phone picked for it | A tool the run was not given. The computer cannot add one, as `more_tools` cannot add one to a run today |
+| Which server and model the run uses, and how to reach it (see open question 1) | The gateway key in a log, a backup or any file outside the OS keychain |
+
+A run whose tools are not all on the computer's side is never handed over: it runs on the phone, as today. Nothing tells the person a run "could not be handed over", because there is nothing they could do about it.
+
+#### Who decides, and when
+
+The phone decides, when it plans the next time of a run (after each run, and when a run is saved or changed). It does not wait for the moment of the run, because that is exactly when it may not be awake.
+
+| Situation at planning time | Who runs it | Start |
+|---|---|---|
+| No paired computer, or the run uses a tool that lives on the phone | The phone | As today |
+| iPhone, and no Shortcuts automation starts this run at the exact time | The computer first | At the due time; the phone keeps its starts as a fallback after the latest start time |
+| iPhone with a Shortcuts automation for this run, or Android with exact alarms allowed | The phone first | The computer holds a standby that starts only if the phone has not claimed the run by the due time plus a grace |
+| Android without exact alarms | The computer first, as on iPhone | At the due time |
+
+How long the grace is, and whether Android needs the computer at all, come from the Phase 0 measuring step 0D, not from a guess. The proposal starts with 15 minutes.
+
+**One run for each time.** Each run time has one claim. The phone claims it when it starts the run itself and tells the computer if it can reach it; the computer then drops the task. The computer claims it when it starts and tells the phone on the next connection; the phone then does not start it. Both may start only when neither could tell the other, for example a phone without any network. Because the computer only reads, that costs one extra answer and nothing changes twice; the phone keeps the first result that reaches it and drops the other.
+
+```mermaid
+sequenceDiagram
+    participant P as Phone (Caboose)
+    participant D as Desktop Worker
+    participant S as Person's server
+    P->>D: Hand over task (id, instruction, tools, short context, due, latest start)
+    Note over P: iOS may not wake the phone at 07:00
+    D->>D: 07:00 claim the run
+    D->>S: Prefix as the phone built it + volatile tail
+    S-->>D: Answer, reading steps only
+    D->>D: Seal result to the phone's key
+    P->>D: Next connection (open app, background task, wake)
+    D-->>P: Sealed result and steps
+    P->>P: Write the run's chat and history, post the result notice
+    P->>D: Confirm, computer deletes it
+```
+
+#### A step that needs the phone
+
+The computer only reads. The first step that would change or send something (a form submit, a download, a file write, a message) ends the computer's part. It hands the steps done so far and the waiting step back to the phone. The run becomes **NEEDS YOU** on the phone exactly like a run that stopped on iPhone today ([A run that cannot end alone](../architecture/scheduling.md#a-run-that-cannot-end-alone)): it shows under **Waiting for your OK**, opening it asks as any run does, and a tool set to always, or auto mode, goes on without a question on the phone. What the computer did is not done again. The desktop grants still apply to anything that then runs on the computer.
+
+#### Coming back
+
+The phone always dials the computer, so a result waits on the computer, sealed to the phone's key, until the phone next connects: when Caboose is opened, when iOS starts a background task, or on an opaque wake (see open question 2). The phone writes the run's chat, its row in the run history (with where it ran), any memory notes the run proposed, and posts the result notice as for its own runs. On iPhone the "It is time. Tap to run it now." notice of a handed-over run is planned for the latest start time instead of the due time, so it only comes when the computer did not run it. Whether a result that arrives later can withdraw that planned notice is part of spike 0D.
+
+#### When it does not work
+
+| Case | What happens | What the person sees |
+|---|---|---|
+| Computer asleep or off at the due time | Nothing runs on it. The phone's own starts run it when they come, as today | The run as today: WAITING, then the result. No line about the computer |
+| Computer wakes after the latest start time | It drops the task; the phone owns the run | Nothing |
+| Computer ran it, phone offline for days | The result waits sealed on the computer, at most 7 days, then is deleted | The result when the phone reconnects; after 7 days the run counts as not run, as a missed iOS run does today |
+| Both offline at the due time | Nobody runs it; the next start of either runs the newest missed time, as `catchUp` does now | One line in the list of runs says how often it did not run, as today |
+| The server does not answer from the computer | The computer tries as the phone does ([Waiting for the gateway](../architecture/scheduling.md#waiting-for-the-gateway)), then gives the run back | The run on the phone as WAITING; the phone tries at its next start |
+| Computer paused or unpaired | Tasks it holds are dropped at once; the phone stops handing over | Nothing new: runs work as without a computer |
+
+#### Invariants check for the hand-over
+
+| Invariant | How the hand-over holds it |
+|---|---|
+| **1. Byte-stable prompt prefix** | The computer builds no prompt of its own. The phone sends the frozen prefix bytes of the run as `ContextEngine` makes them; the computer appends only the volatile tail (the time, at the end of the newest user message), as the phone would. Where it ran never enters the prompt |
+| **2. Only offer what the server has** | The hand-over is never offered as a button. A run is handed over only when every tool it has works on the computer; the line "Ran on Desk Mac" appears only after it did |
+| **3. No secrets in tree, logs, or backups** | A waiting result is sealed to the phone's key. The computer's log holds the time, a hash of the run, tool kinds and the outcome, never the instruction or the answer. Server access lives in the OS keychain and goes at Unpair |
+| **4. Consent is the user's to set** | The computer only reads. Every step that changes or sends something comes back to the phone and follows the phone's settings (ask, always, auto mode). Desktop grants still apply; **Pause** on the computer stops all hand-over |
 
 ### Store rules on both phones
 
@@ -228,7 +310,7 @@ Grounded in [Google Play policy](../reference/play-policy.md), [App Store rules]
 | Code execution policy | Play exempts indirect execution; code runs on user's desktop, not downloaded to phone | Apple 2.5.2 forbids downloading executable code to iOS; desktop execution is unaffected | Never run desktop scripts or download model binaries inside the iOS app |
 | Privacy disclosure | Play User Data disclosure for relay/desktop traffic | Apple 5.1.2(i) explicit disclosure of where data travels | Plain line on pairing screen: end-to-end encrypted; relay sees connection metadata only |
 | Native binary rules | `libtendril_ffi.so` with 16 KB ELF page alignment (already supported by Tendril) | `TendrilFFI.xcframework` arm64 slices + `ITSAppUsesNonExemptEncryption` check | Declare encryption accurately before App Store submission |
-| Background execution | `dataSync` foreground service only while a user-started task runs | No persistent background socket needed in Phase 1-2 | Phone dials desktop on demand while open |
+| Background execution | `dataSync` foreground service only while a user-started task runs | No persistent background socket needed in Phase 1-2 | Phone dials desktop on demand while open. A hand-over needs no new background mode: the phone hands tasks over and collects results whenever it already runs |
 | Billing | Free companion, zero credit shop | Free companion, zero external purchase links | No store payment conflict |
 
 ## 3. UX flows and mockups
@@ -261,6 +343,21 @@ sequenceDiagram
 | Largest text | 200% Android, AX5 iPhone, zoomed desktop view: wrap labels, stack rows and buttons, never clip or hide controls |
 | Screen readers | Each card row and status item reads as one stop; lamps never carry meaning alone |
 
+### Hand-over in the phone's words
+
+The answer stays the main thing (H1, H2). Where a run ran is one quiet line, said once (H4), and only when it was not the phone. No new switch on either phone (L1, L7): the app decides from what it knows at planning time, and **Pause** or **Unpair** on the computer already stop it.
+
+| Place | What it shows | Words |
+|---|---|---|
+| The run's chat | The first line of the step list, above the answer; a tap opens the steps | "Ran on Desk Mac at 07:00" |
+| The list of runs in the Timetable | The last-run line of the run | "Today 07:00 · Ran on Desk Mac" |
+| The result notice | Unchanged: the run's name and its result | No mention of the computer |
+| A run that stopped for an OK | **Waiting for your OK** in **Your turn**, with the run's status **NEEDS YOU** and **Go on** | "Waiting for your OK to renew 2 books." The run's row says "Today 08:30 · Ran on Desk Mac" |
+| The paired computer page | One line under the status, opening the list of runs it holds | "Takes over 2 runs when this iPhone cannot start them" |
+| The computer's window | A **For Noor's iPhone** card: the next run it holds and the last one, and the redacted activity log | "Next: Tent price, Tue 07:00" · "07:00 Scheduled run · read 2 pages · Sent to phone" |
+
+What is not shown: no "handing over" progress, no warning when the computer is asleep (the run simply waits as it does today, W4), and no choice between phone and computer per run.
+
 ### Mockups under `design/desktop-worker/`
 
 Every mockup renders light and dark themes, normal and largest text, with invented data (`Studio PC`, `Maya's Pixel`, `Maya's iPhone`, `Projects/invoice-pdf`, `Documents/House`).
@@ -271,6 +368,8 @@ Every mockup renders light and dark themes, normal and largest text, with invent
 | Phone view of paired computer | `design/desktop-worker/paired-computer-phone.html` | `shots/paired-computer-phone-normal.png`, `shots/paired-computer-phone-largest.png` | Settings -> Connections entry: status bar, **Model on this computer** (measured M, 42 tok/s, Chat, Photos), **Allowed tools** mirror (Files, Terminal, Browser), **Pause** / **Unpair** |
 | Phone approval card in chat | `design/desktop-worker/approve-desktop-action.html` | `shots/approve-desktop-action-normal.png`, `shots/approve-desktop-action-largest.png` | Track stop + amber non-skinnable gate (`STUDIO PC · RUN COMMAND`), mono command, folder, **Not now** / **Allow once**, secondary **Always for this folder** |
 | Desktop tray and pairing QR | `design/desktop-worker/desktop-pairing-tray.html` | `shots/desktop-pairing-tray-normal.png`, `shots/desktop-pairing-tray-largest.png` | Compact tray popover (**Pause** / **Open**) beside QR pairing window with SVG QR, SAS + 3 words, timer, manual code `TND-4F9K-22XQ-8N3P`, **Cancel** / **Confirm phone** |
+| Hand-over: run chat and Timetable | `design/desktop-worker/hand-over-run.html` | `shots/hand-over-run-normal.png`, `shots/hand-over-run-largest.png` | Run chat "Tent price" with the quiet line **Ran on Desk Mac at 07:00** above the answer; the Timetable list with **Today 07:00 · Ran on Desk Mac** and a **NEEDS YOU** run that Desk Mac stopped before a submit, with **Go on** |
+| Hand-over: the computer's view | `design/desktop-worker/hand-over-desktop.html` | `shots/hand-over-desktop-normal.png`, `shots/hand-over-desktop-largest.png` | **For Noor's iPhone** card (next and last run, reads only), **Pause**, and redacted activity log rows without run text |
 | Desktop main control window | `design/desktop-worker/desktop-main-window.html` | `shots/desktop-main-window-normal.png`, `shots/desktop-main-window-largest.png` | Paired phone card, **What is allowed** switches (Files, Terminal, Browser, Local model, Stay awake on power), **Model size** S/M/L picker + live download bar, 3-entry redacted **Activity log** |
 
 ## 4. Phased plan with measuring spikes
@@ -280,13 +379,14 @@ Every mockup renders light and dark themes, normal and largest text, with invent
 | **Phase 0: Spikes** | **0A. Tendril mobile link:** Kotlin + Swift FFI, LAN/overlay/relay streaming, 10 MB PDF transfer, Wi-Fi to cellular handoff | LAN overhead under 30 ms; relay first-token overhead under 250 ms; clean reconnect with zero dropped frames |
 | | **0B. Engine & S/M/L probe:** Embedded `lemond` or `llama-server` on 8 GB, 16 GB, and 32 GB+ hardware; KV fit + 1024-token capability probes (tools, 16x16 PNG, audio per `docs/design/omni-model.md`) | Zero swap freeze on 8 GB; idle RSS under 0.5 GB; zero false advertised capabilities |
 | | **0C. MCP-over-Tendril & grants:** Traversal/symlink tests on `canonicalize_capability_path`; live revoke latency; phone Auto mode vs disabled desktop toggle | 100% traversal blocked; revoke ends session within 1 s; phone Auto mode never bypasses desktop deny |
+| | **0D. How often and how late runs start on iPhone:** the measurement another lane adds to the run history (due time, actual start, which start, or not run), on real iPhones and on Android without exact alarms | Decides whether the hand-over is worth building, the grace before the computer's standby starts, and whether Android needs it; checks whether a late result can withdraw a planned notice |
 | **Phase 1: MVP** | Tray + control window, QR pairing + SAS, `files` and `terminal` MCP tools, loopback model with S/M/L sizing, phone Connections page + approval gate | End-to-end Scenarios 1, 3, and 4 pass on Android and iPhone over LAN and relay |
-| **Phase 2: Browser + polish** | Isolated desktop browser MCP tools with live trace and dual Stop, typed-code meeting fallback, **Stay awake on power**, store compliance audit | Scenario 2 passes; App Store and Play declarations prepared |
+| **Phase 2: Browser + polish** | Isolated desktop browser MCP tools with live trace and dual Stop, typed-code meeting fallback, **Stay awake on power**, store compliance audit, hand-over of scheduled runs, watches and checks (if 0D shows it is needed) | Scenarios 2 and 5 pass; one run per time over 100 handed-over runs with the phone asleep, awake and offline; App Store and Play declarations prepared |
 | **Phase 3: Two-way viewport** | Optional RAM-only desktop chat window streaming from phone; optional opaque `WakeProvider` | Zero desktop chat persistence verified; `Your health` (`AppLock`) stays excluded |
 
 ## 5. Owner decisions
 
-Recorded on 20 December 2026. **The work stops at discovery for now: the spikes are deferred until the owner decides to take this further.**
+Rows 1 to 4 recorded on 20 December 2026, rows 5 to 7 on 21 December 2026. **The work stops at discovery for now: the spikes are deferred until the owner decides to take this further.**
 
 | # | Topic | Decision |
 |---|---|---|
@@ -294,3 +394,12 @@ Recorded on 20 December 2026. **The work stops at discovery for now: the spikes 
 | 2 | Relay for away from home | A relay on by default, stated plainly, with the person's own relay one setting away. Caboose may also host a relay dedicated to Caboose instead of the public Tendril relay. |
 | 3 | Embedded inference engine | As recommended: Lemonade where it serves the target model cleanly, with `llama-server` as the lighter cross-platform alternative. |
 | 4 | Two-way desktop chat window | Phase 3, after the tools and the local model prove themselves. |
+| 5 | Hand-over of scheduled runs, watches and checks | Added as scenario 5, from a tester's idea: when the phone cannot run work in the background, the paired computer takes it over and the result syncs back. The phone stays the only store of chats, memory and consent; a run that needs an approval waits for the phone; only what was allowed for the computer; nothing changes without a computer. |
+| 6 | Measure first | Before building the hand-over, measure how often and how late iPhone runs start (spike 0D). |
+| 7 | Remote control of coding agents | Lower priority and optional. At most a coding agent connected later through the Agent Client Protocol as one tool; not core. |
+
+**Open questions on the hand-over** (each with a recommendation):
+
+1. **Reaching the server from the computer.** A run that uses the person's server needs its key on the computer. Recommendation: the phone sends it once, when it first hands over a run, sealed in the computer's OS keychain and deleted at **Unpair**; a run that uses the computer's own model needs none.
+2. **A result notice on time on iPhone.** Without a push, a result waits until iOS next wakes Caboose or the person opens it. Recommendation: bring the opaque `WakeProvider` forward from Phase 3 for the hand-over only, as an end-to-end encrypted alert that the phone opens itself; measure first in 0D how late the result would otherwise be.
+3. **Runs that need an account on the phone** (mail watches, a connected server with a token). Recommendation: not in Phase 2; these runs stay on the phone. Revisit once 0D shows how many runs that leaves late.
