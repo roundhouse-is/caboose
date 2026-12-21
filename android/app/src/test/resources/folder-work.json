@@ -1,0 +1,128 @@
+{
+  "about": "Questions fold into Work, see docs/design/folder-work.md. Times are local, in the zone given. Read by FolderWorkTest on Android and FolderWorkTests on iPhone.",
+  "zone": "UTC",
+  "now": "2026-12-21T10:00",
+  "part": [
+    {
+      "id": "new folder",
+      "rows": [],
+      "normal": { "shown": false, "needs": [], "working": [], "recent": [], "summary": null },
+      "big": { "shown": false, "needs": [], "working": [], "recent": [], "summary": null }
+    },
+    {
+      "id": "one question today",
+      "rows": [
+        { "id": "a", "state": "done", "at": "2026-12-21T09:44" }
+      ],
+      "normal": { "shown": true, "needs": [], "working": [], "recent": ["a"], "summary": null },
+      "big": { "shown": true, "needs": [], "working": [], "recent": [], "summary": "1 recent question" }
+    },
+    {
+      "id": "a busy trip",
+      "rows": [
+        { "id": "c", "state": "done", "at": "2026-12-19T12:00" },
+        { "id": "a", "state": "done", "at": "2026-12-21T09:44" },
+        { "id": "x", "state": "waiting", "at": "2026-12-21T09:30" },
+        { "id": "d", "state": "done", "at": "2026-12-17T09:00" },
+        { "id": "y", "state": "working", "at": "2026-12-21T09:41" },
+        { "id": "b", "state": "done", "at": "2026-12-20T18:00" },
+        { "id": "e", "state": "done", "at": "2026-12-15T09:00" },
+        { "id": "z", "state": "failed", "at": "2026-12-21T09:50" },
+        { "id": "f", "state": "done", "at": "2026-12-14T09:00" }
+      ],
+      "normal": { "shown": true, "needs": ["z", "x"], "working": ["y"], "recent": ["a", "b"], "summary": "4 earlier questions" },
+      "big": { "shown": true, "needs": ["z", "x"], "working": ["y"], "recent": [], "summary": "2 recent, 4 earlier" }
+    },
+    {
+      "id": "only old questions",
+      "rows": [
+        { "id": "a", "state": "done", "at": "2026-12-10T08:00" }
+      ],
+      "normal": { "shown": true, "needs": [], "working": [], "recent": [], "summary": "1 earlier question" },
+      "big": { "shown": true, "needs": [], "working": [], "recent": [], "summary": "1 earlier question" }
+    },
+    {
+      "id": "three days ago is no longer recent",
+      "rows": [
+        { "id": "a", "state": "done", "at": "2026-12-18T10:01" },
+        { "id": "b", "state": "done", "at": "2026-12-18T10:00" }
+      ],
+      "normal": { "shown": true, "needs": [], "working": [], "recent": ["a"], "summary": "1 earlier question" },
+      "big": { "shown": true, "needs": [], "working": [], "recent": [], "summary": "1 recent, 1 earlier" }
+    },
+    {
+      "id": "a failed question only",
+      "rows": [
+        { "id": "z", "state": "failed", "at": "2026-12-21T09:50" }
+      ],
+      "normal": { "shown": true, "needs": ["z"], "working": [], "recent": [], "summary": null },
+      "big": { "shown": true, "needs": ["z"], "working": [], "recent": [], "summary": null }
+    }
+  ],
+  "all": [
+    {
+      "id": "this week and earlier",
+      "rows": [
+        { "id": "d", "state": "done", "at": "2026-12-14T09:59", "title": "Packing list", "line": "Warm socks, the rail pass, a charger." },
+        { "id": "a", "state": "done", "at": "2026-12-21T09:44", "title": "Trains back on Monday", "line": "The 10:42 via Ostrelde, 4 h 10. Noted in the folder" },
+        { "id": "c", "state": "done", "at": "2026-12-14T10:01", "title": "Does the Pension take cards?", "line": "Yes, cards and cash." },
+        { "id": "y", "state": "working", "at": "2026-12-21T09:41", "title": "A cheaper room", "line": "Writing the answer" }
+      ],
+      "groups": [
+        { "title": "This week", "rows": ["a", "y", "c"] },
+        { "title": "Earlier", "rows": ["d"] }
+      ],
+      "search": [
+        { "q": "", "rows": ["a", "y", "c", "d"] },
+        { "q": "train", "rows": ["a"] },
+        { "q": "  CARDS pension ", "rows": ["c"] },
+        { "q": "ostrelde noted", "rows": ["a"] },
+        { "q": "plane", "rows": [] }
+      ]
+    }
+  ],
+  "startsNew": [
+    { "id": "still the same exchange", "opened": "2026-12-21T09:00", "said": "2026-12-21T09:20", "at": "2026-12-21T09:49", "expect": false },
+    { "id": "thirty minutes of quiet", "opened": "2026-12-21T09:00", "said": "2026-12-21T09:20", "at": "2026-12-21T09:50", "expect": true },
+    { "id": "nothing said yet", "opened": "2026-12-21T09:00", "said": null, "at": "2026-12-21T09:31", "expect": true },
+    { "id": "an old one reopened just now", "opened": "2026-12-21T09:45", "said": "2026-12-19T12:00", "at": "2026-12-21T10:00", "expect": false }
+  ],
+  "stamp": [
+    { "at": "2026-12-21T09:44", "expect": "Today 09:44" },
+    { "at": "2026-12-20T18:05", "expect": "Sun 20 Dec" },
+    { "at": "2026-12-19T12:00", "expect": "Sat 19 Dec" },
+    { "at": "2025-12-19T12:00", "expect": "Fri 19 Dec 2025" }
+  ],
+  "started": [
+    { "at": "2026-12-21T09:41", "expect": "Started 09:41" },
+    { "at": "2026-12-19T22:15", "expect": "Started Sat 19 Dec, 22:15" }
+  ],
+  "closed": [
+    { "at": "2026-12-21T09:51", "expect": "Closed today, 09:51. A message goes on with it." },
+    { "at": "2026-12-19T09:05", "expect": "Closed Sat 19 Dec, 09:05. A message goes on with it." }
+  ],
+  "line": [
+    { "answer": "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. The direct 09:15 takes 4 h 50.", "noted": true, "expect": "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. Noted in the folder" },
+    { "answer": "The 10:42 via Ostrelde: 4 h 10, 64 EUR each. The direct 09:15 takes 4 h 50.", "noted": false, "expect": "The 10:42 via Ostrelde: 4 h 10, 64 EUR each." },
+    { "answer": "**Yes**, cards and cash", "noted": true, "expect": "Yes, cards and cash. Noted in the folder" },
+    { "answer": "", "noted": true, "expect": "Noted in the folder" },
+    { "answer": "", "noted": false, "expect": "" }
+  ],
+  "workLine": [
+    { "rows": [], "expect": "" },
+    { "rows": [ { "title": "Cheaper room for the second night", "at": "2026-12-21T09:41" } ], "expect": "Working: Cheaper room for the second night, started 09:41" },
+    { "rows": [ { "title": "Snow on the pass road", "at": "2026-12-20T07:10" }, { "title": "A cheaper room", "at": "2026-12-21T09:41" } ], "expect": "Working: A cheaper room, started 09:41; Snow on the pass road, started Sun 20 Dec, 07:10" }
+  ],
+  "extras": [
+    { "lines": ["You said: travel by train", "You said: no flights before 8 in the morning"], "room": 600, "expect": ["You said: travel by train", "You said: no flights before 8 in the morning"] },
+    { "lines": ["You said: travel by train", "You said: no flights before 8 in the morning"], "room": 120, "expect": ["You said: travel by train"] },
+    { "lines": ["You said: a very long wish about the rooms that does not fit in a small window at all, whatever happens", "You said: trains"], "room": 120, "expect": ["You said: trains"] },
+    { "lines": [], "room": 1200, "expect": [] }
+  ],
+  "newLine": [
+    { "roles": ["user", "assistant", "user", "assistant"], "seen": 2, "expect": 3 },
+    { "roles": ["user", "assistant", "user", "assistant"], "seen": 4, "expect": null },
+    { "roles": ["user", "assistant"], "seen": 0, "expect": 1 },
+    { "roles": ["user", "assistant", "user"], "seen": 2, "expect": null }
+  ]
+}
