@@ -216,7 +216,7 @@ final class FolderUITests: ScreenTest {
         for _ in 0..<6 where !button("Look for new mails now").isHittable { app.swipeDown(velocity: .fast) }
         tap("Look for new mails now")
         seen("You decide")
-        seen("14 January 2027")
+        seen("Thu 14 Jan")
         shot("decide")
         find("Keep mine").tap()
         seen("Left as it was"); tap("Undo")
