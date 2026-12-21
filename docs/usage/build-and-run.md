@@ -10,7 +10,7 @@ tags: [build, android]
 
 | Need | Detail |
 |---|---|
-| JDK | 17 or newer |
+| JDK | 21 or newer (the unit tests run Android 36 under Robolectric, which needs 21) |
 | Android SDK | platform 37.1 and build tools 36.0.0; set `sdk.dir` in `android/local.properties` |
 | Device | Android 10 (API 29) or newer |
 

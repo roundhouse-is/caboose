@@ -107,7 +107,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       # Only main writes the cache, and it does not prune it. Pruning keeps only what one run read, so with the
       # same build files the saved libraries changed from run to run, and the next run fetched the missing ones
       # from Maven Central again, where a rate limit can refuse them.
