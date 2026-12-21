@@ -57,7 +57,9 @@ final class SystemEarUITests: ScreenTest {
     }
 
     private func corner(theme: String, size: String) {
-        server.on("/v1/models") { [models] _ in .json(200, models) }
+        // A server that speaks but does not listen, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
+        let speaks = String(models.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#
+        server.on("/v1/models") { _ in .json(200, speaks) }
         launch(theme: theme, size: size, mic: "", direct: false)
         seen("What are we working on?")
         tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
@@ -66,6 +68,7 @@ final class SystemEarUITests: ScreenTest {
         shot("ios-live-\(theme)-\(size)")
         app.buttons["End Live"].tap()
         openSettings()
+        tap("Voice")
         tap("Who listens")
         seen("Your phone's speech recognition (Apple)")
         shot("ios-hearing-\(theme)-\(size)")
