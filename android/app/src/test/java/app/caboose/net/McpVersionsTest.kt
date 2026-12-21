@@ -34,7 +34,8 @@ class McpVersionsTest {
     @After fun down() = srv.shutdown()
     private fun ok(o: JsonObject, result: JsonElement) = MockResponse().setHeader("Content-Type", "application/json").setBody("""{"jsonrpc":"2.0","id":${o["id"]},"result":$result}""")
     /** The client remembers what each address speaks while the app runs, so each test has an address of its own. */
-    private val c by lazy { McpClient(srv.url("/mcp/" + java.util.UUID.randomUUID()).toString(), "") }
+    private fun fresh() = srv.url("/mcp/" + java.util.UUID.randomUUID()).toString()
+    private val c by lazy { McpClient(fresh(), "") }
     private fun methods() = seen.map { Json.parseToJsonElement(it.body.clone().readUtf8()).jsonObject["method"]!!.jsonPrimitive.content }
 
     @Test fun theVersionComesFromTheAnswerToDiscover() {
@@ -119,5 +120,34 @@ class McpVersionsTest {
         assertEquals("skill://plant-care/SKILL.md", seen.last().getHeader("Mcp-Name"))
         own = { m, o -> if (m == "resources/read") ok(o, recorded["changed"]!!) else null }
         assertTrue(runCatching { c.file(md) }.exceptionOrNull() is RhException)
+    }
+
+    @Test fun theVersionIsKeptWithTheSavedEntryAndNotAskedAgain() = runBlocking {
+        val heard = mutableListOf<String>()
+        McpClient(fresh(), "", speaks = "", heard = { heard += it }).tools()
+        assertEquals(listOf("2026-07-28"), heard)
+        seen.clear()
+        assertEquals("Maidenhair fern, bed 4.", McpClient(fresh(), "", speaks = "2026-07-28", heard = { heard += it }).call("find_plant", buildJsonObject { }))
+        assertEquals("a restart asks no server/discover", listOf("tools/call"), methods())
+        assertEquals(1, heard.size)
+    }
+
+    @Test fun aSavedVersionThatFailsIsAskedAgain() = runBlocking {
+        val heard = mutableListOf<String>()
+        assertEquals(listOf("find_plant"), McpClient(fresh(), "", speaks = "2025-03-26", heard = { heard += it }).tools().map { it.name })
+        assertEquals(listOf("initialize", "server/discover", "tools/list"), methods())
+        assertEquals(listOf("2026-07-28"), heard)
+    }
+
+    @Test fun aServerThatSpeaksOnlyTheNewVersionNeedsNoSignInForTheCheck() = runBlocking {
+        own = { m, o -> if (m == "initialize") ok(o, buildJsonObject { }).setBody("""{"jsonrpc":"2.0","id":${o["id"]},"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":["2026-07-28"]}}}""").setResponseCode(400) else null }
+        assertEquals(Probe.Open, OAuthEngine(Http.client).probe(fresh()))
+        assertFalse("initialize" in methods())
+    }
+
+    @Test fun aSignInSaysWhereToGo() = runBlocking {
+        own = { _, _ -> MockResponse().setResponseCode(401).setHeader("WWW-Authenticate", "Bearer resource_metadata=\"https://auth.example.org/meta\"") }
+        val p = c.probe()
+        assertTrue(p.signIn); assertEquals("https://auth.example.org/meta", WwwAuthenticate.parse(p.challenge).resourceMetadata)
     }
 }

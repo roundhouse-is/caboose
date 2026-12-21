@@ -305,7 +305,7 @@ object Builtins {
 class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: File? = null) {
     private val prefs = Prefs.get(ctx)
     private val auth = McpAuth.get(ctx)
-    private val servers = shared(auth)
+    private val servers = shared(auth, db)
     val env get() = ToolEnv(ctx, db, prefs, { }, temporary = temporary, tempDir = tempDir)
 
     fun env(model: String = "", step: suspend ((ToolStep) -> ToolStep) -> Unit = {}, chat: String = "", tools: List<ToolDef> = emptyList(), attended: Boolean = true, window: Int = 0, plans: Boolean = false, carries: Set<String> = emptySet(), call: String = "", voice: Boolean = false, userText: String = "", show: suspend (AgentEvent) -> Unit) = ToolEnv(ctx, db, prefs, show, model, step, temporary, tempDir, chat, tools, attended, window, plans = plans, carries = carries, call = call, voice = voice, userText = userText)
@@ -363,8 +363,8 @@ class ToolRegistry(private val ctx: Context, private val db: AppDb = AppDb.get(c
             else -> e
         }
         @Volatile private var inst: ServerTools? = null
-        private fun shared(auth: McpAuth): ServerTools = inst ?: synchronized(this) {
-            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url)) }, auth::report).also { inst = it }
+        private fun shared(auth: McpAuth, db: AppDb): ServerTools = inst ?: synchronized(this) {
+            inst ?: ServerTools({ s -> McpClient(s.url, app.caboose.data.ServerSecret().open(s.token), auth.bearer(s.url), speaks = s.speaks, heard = { v -> db.dao().speaks(s.id, v) }) }, auth::report).also { inst = it }
         }
 
         fun render(defs: List<ToolDef>, tier: Tier): JsonArray = JsonArray(defs.map {

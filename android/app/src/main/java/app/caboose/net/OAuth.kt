@@ -88,18 +88,17 @@ class OAuthEngine(private val http: OkHttpClient, private val redirectUri: Strin
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
-     * Asks the server for something without a token. A 2xx means it needs no sign-in. A 401 carries the challenge that
-     * points at the protected-resource metadata (RFC 9728); without it the well-known URLs are tried.
+     * Asks the server for its tools without a token, in the version it speaks, as [McpClient.probe] works it out. A list means it
+     * needs no sign-in. A 401 carries the challenge that points at the protected-resource metadata (RFC 9728); without it, and
+     * after any other refusal, the well-known URLs are tried.
      */
     suspend fun probe(serverUrl: String): Probe {
         val server = serverUrl.toHttpUrl()
-        val init = """{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"caboose","version":"0.1"}}}"""
-        val rq = Request.Builder().url(server).header("Accept", "application/json, text/event-stream")
-            .post(init.toRequestBody("application/json".toMediaType())).build()
-        val challenge = call(rq).reading { r ->
-            if (r.isSuccessful) return Probe.Open
-            if (r.code == 401) WwwAuthenticate.parse(r.headers("WWW-Authenticate")) else Challenge(null, null)
-        }
+        val challenge = try {
+            val p = McpClient(serverUrl, "", http = http).probe()
+            if (!p.signIn) return Probe.Open
+            WwwAuthenticate.parse(p.challenge)
+        } catch (e: RhException) { Challenge(null, null) }
         return Probe.Protected(discover(server, challenge))
     }
 

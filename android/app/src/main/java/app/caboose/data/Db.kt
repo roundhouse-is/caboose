@@ -85,6 +85,8 @@ data class McpServer(
     val token: String = "",
     val enabled: Boolean = true,
     val permission: String = "ask",   // auto | ask | off
+    /** The MCP version it last spoke, so the app need not ask again after a restart. Blank when not yet known. */
+    val speaks: String = "",
 )
 
 /**
@@ -217,6 +219,7 @@ interface ChatDao {
     @Insert suspend fun insert(s: McpServer): Long
     @Update suspend fun update(s: McpServer)
     @Query("DELETE FROM mcp_servers WHERE id = :id") suspend fun deleteServer(id: Long)
+    @Query("UPDATE mcp_servers SET speaks = :version WHERE id = :id") suspend fun speaks(id: Long, version: String)
 
     @Query("SELECT * FROM files ORDER BY createdAt DESC")
     fun files(): Flow<List<StoredFile>>
@@ -236,6 +239,7 @@ interface ChatDao {
 }
 
 /** The questions of a folder, see [Conversation.folder]. */
+internal val MIGRATION_SPEAKS = listOf("ALTER TABLE `mcp_servers` ADD COLUMN `speaks` TEXT NOT NULL DEFAULT ''")
 internal val MIGRATION_EXCHANGES = listOf("ALTER TABLE `conversations` ADD COLUMN `folder` INTEGER NOT NULL DEFAULT 0", "ALTER TABLE `conversations` ADD COLUMN `closedAt` INTEGER NOT NULL DEFAULT 0")
 internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` REAL")
 
@@ -245,7 +249,7 @@ internal val MIGRATION_7_8 = listOf("ALTER TABLE `messages` ADD COLUMN `cost` RE
         app.caboose.skills.SkillUseRow::class, app.caboose.skills.SkillSuggestionRow::class, app.caboose.skills.SkillMemRow::class,
         app.caboose.folders.Folder::class, app.caboose.folders.FolderMail::class, app.caboose.folders.FolderEntry::class, app.caboose.folders.FolderFile::class, app.caboose.folders.Filed::class, app.caboose.folders.MailCursor::class, app.caboose.bills.BillRow::class,
         app.caboose.shop.ShopPage::class, app.caboose.shop.ShopWatch::class, app.caboose.shop.ShopPrice::class, app.caboose.shop.ShopDeal::class, app.caboose.shop.ShopRobots::class, app.caboose.shop.ShopAlert::class, app.caboose.shop.ShopGift::class],
-    version = 37, exportSchema = false,
+    version = 38, exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
     abstract fun dao(): ChatDao
@@ -344,6 +348,8 @@ abstract class AppDb : RoomDatabase() {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { app.caboose.shop.MIGRATION_SHOP_GIFTS.forEach { db.execSQL(it) } }
                 }, object : androidx.room.migration.Migration(36, 37) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_EXCHANGES.forEach { db.execSQL(it) } }
+                }, object : androidx.room.migration.Migration(37, 38) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { MIGRATION_SPEAKS.forEach { db.execSQL(it) } }
                 })
                 // No destructive fallback: the skill tables hold what the user wrote. A missing migration must fail loudly.
                 .build().also { inst = it }

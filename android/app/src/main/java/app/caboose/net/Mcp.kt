@@ -20,8 +20,11 @@ data class McpFile(val uri: String, val digest: String, val size: Long)
 /** A skill a server serves. [files] is null when the server makes them as asked and so promises no digest. */
 data class McpSkill(val uri: String, val name: String, val description: String, val frontmatter: JsonObject, val files: List<McpFile>?)
 
-/** What one look at a server finds: the version it speaks (null when it wants a sign-in first), whether it wants one, and whether it serves skills. */
-data class McpProbe(val version: String?, val signIn: Boolean, val skills: Boolean)
+/**
+ * What one look at a server finds: the version it speaks (null when it wants a sign-in first), whether it wants one, and whether it
+ * serves skills. [challenge] is the `WWW-Authenticate` of a 401, which says where its sign-in is.
+ */
+data class McpProbe(val version: String?, val signIn: Boolean, val skills: Boolean, val challenge: List<String> = emptyList())
 
 /**
  * Minimal MCP client over Streamable HTTP (JSON or SSE replies). It speaks [MODERN], which has no session and carries the version
@@ -32,10 +35,17 @@ class McpClient(
     private val token: String,
     private val auth: McpBearer? = null,
     private val http: okhttp3.OkHttpClient = Http.client,
+    /** The version the server's saved entry says it spoke last time, blank when none. */
+    private val speaks: String = "",
+    /** Told the version when it differs from [speaks], to keep it with the saved entry. */
+    private val heard: (suspend (String) -> Unit)? = null,
 ) {
-    /** The version this server speaks and what it offers, as [MODERN]'s `server/discover` said. */
-    private class Seen(val version: String, val caps: JsonObject)
-    @Volatile private var seen: Seen? = spoken[url]
+    /** The version this server speaks and what it offers, as [MODERN]'s `server/discover` said. [caps] is null when the version came from the saved entry. */
+    private class Seen(val version: String, val caps: JsonObject?)
+    @Volatile private var seen: Seen? = spoken[url] ?: speaks.takeIf { it == MODERN || it == LEGACY }?.let { Seen(it, null) }
+    @Volatile private var told = speaks
+    /** The `WWW-Authenticate` of the last 401 that no sign-in of ours could answer. */
+    @Volatile private var challenge: List<String> = emptyList()
     @Volatile private var session: String? = null
     private val ids = AtomicInteger(1)
     @Volatile private var ready = false
@@ -67,6 +77,7 @@ class McpClient(
             // OkHttp drops Authorization when a redirect leaves the host, but not a custom header, so a custom key follows no redirect.
             val custom = key != null && !key.header.equals("Authorization", true)
             val out = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).followRedirects(!custom).build().newCall(rb).whole { r ->
+                if (r.code == 401) challenge = r.headers("WWW-Authenticate")
                 if (r.code == 401 && auth != null && signedIn != null) {
                     if (attempt == 1) { auth.refused(); throw NeedsSignInException() }
                     rejected = signedIn
@@ -135,19 +146,22 @@ class McpClient(
 
     /**
      * Runs [block] once the server is known. A server that restarted has lost a [LEGACY] session, so it gets a new one and the request
-     * once more; a server that no longer takes the version it spoke is asked again what it speaks.
+     * once more; a server that no longer takes the version it spoke, or that fails on the version its saved entry gave, is asked
+     * again what it speaks.
      */
     private suspend fun <T> steady(block: suspend () -> T): T {
-        open()
-        val mine = session; val was = seen
-        try { return block() }
+        var mine: String? = null; var was: Seen? = null
+        try { open(); mine = session; was = seen; return block() }
         catch (e: SessionGone) { opening.withLock { if (session == mine) { session = null; ready = false } } }
-        catch (e: Refused) { if (e.rpc != UNSUPPORTED) throw e; opening.withLock { if (seen === was) { seen = null; spoken.remove(url) } } }
+        catch (e: Refused) { if (e.rpc != UNSUPPORTED && was?.caps != null) throw e; again(was) }
+        catch (e: RhException) { val w = was ?: seen; if (e.code == 401 || w == null || w.caps != null) throw e; again(w) }
         try { open(); return block() } catch (e: SessionGone) { throw RhException("This service answered with an error (${e.code}).", e.code) }
     }
 
+    private suspend fun again(was: Seen?) = opening.withLock { if (seen === was) { seen = null; ready = false; session = null; spoken.remove(url) } }
+
     private suspend fun open() = opening.withLock {
-        if (seen == null) seen = discover().also { spoken[url] = it }
+        if (seen == null) learn(discover())
         if (seen?.version != LEGACY || ready) return@withLock
         rpc("initialize", buildJsonObject {
             put("protocolVersion", LEGACY)
@@ -157,6 +171,11 @@ class McpClient(
         val r = post(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") }, LEGACY, emptyList(), false)
         if (r.code !in 200..299) throw RhException("This service answered with an error (${r.code}).", r.code)
         ready = true
+    }
+
+    private suspend fun learn(s: Seen) {
+        seen = s; spoken[url] = s
+        if (s.version != told) { told = s.version; heard?.invoke(s.version) }
     }
 
     /** Asks in [MODERN] what the server speaks. A server that does not understand the question speaks [LEGACY]. */
@@ -217,9 +236,15 @@ class McpClient(
 
     private fun skillsOffered() = seen?.version == MODERN && (seen?.caps?.get("extensions") as? JsonObject)?.containsKey(SKILLS) == true
 
+    /** Opens, and asks what a [MODERN] server offers when only its saved entry said what it speaks. */
+    private suspend fun offers() {
+        open()
+        if (seen?.version == MODERN && seen?.caps == null) opening.withLock { if (seen?.caps == null) learn(discover()) }
+    }
+
     /** The skills the server lists, every page. Empty for a server that serves none. */
     suspend fun skills(): List<McpSkill> {
-        open()
+        offers()
         if (!skillsOffered()) return emptyList()
         val all = mutableListOf<McpSkill>()
         var next: String? = null; val cursors = mutableSetOf<String>()
@@ -233,7 +258,7 @@ class McpClient(
 
     /** One skill by its URI, also one the list leaves out. */
     suspend fun skill(uri: String): McpSkill {
-        open()
+        offers()
         if (!skillsOffered()) throw RhException("This service serves no skills.")
         return skill(steady { rpc("skills/get", buildJsonObject { put("uri", uri) }) }["skill"] as? JsonObject) ?: throw RhException("This service sent a skill Caboose cannot read.")
     }
@@ -252,11 +277,12 @@ class McpClient(
 
     /** One look at the server, for setting it up. It lists the tools and calls none. */
     suspend fun probe(): McpProbe = try {
+        offers()
         tools()
         McpProbe(seen?.version, false, skillsOffered())
     } catch (e: RhException) {
         if (e.code != 401) throw e
-        McpProbe(seen?.version, true, skillsOffered())
+        McpProbe(seen?.version, true, skillsOffered(), challenge)
     }
 
     companion object {
@@ -274,7 +300,7 @@ class McpClient(
             put("io.modelcontextprotocol/clientInfo", INFO)
             put("io.modelcontextprotocol/clientCapabilities", buildJsonObject { })
         }
-        /** What each server address speaks, so a client made again does not ask again while the app runs. */
+        /** What each server address speaks, so a client made again does not ask again while the app runs. A saved server also keeps it in its entry. */
         private val spoken = ConcurrentHashMap<String, Seen>()
 
         /**
