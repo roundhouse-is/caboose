@@ -66,7 +66,9 @@ enum MoreTools {
 /// The tools of one turn. They can grow between two rounds and never shrink, and a tool can be called only once the model has seen its
 /// parameters, so `find` answers from the block that was sent last. The app's own tools are at its front, see `ToolShape`.
 final class ToolKit {
-    private let all: [Tool], budget: Budget, shape: ToolShape, rest: [Tool], more: JSON?
+    private let all: [Tool], budget: Budget, shape: ToolShape, rest: [Tool], more: JSON?, whole: Bool
+    /// The shape of a new chat, which `fits` asks for each tool of a group, so it is made once. It does not depend on the tool.
+    private lazy var fresh: ToolShape = whole ? ToolShape.of(all, budget) : shape
     /// What the template adds, learned or the margin, see `ToolRoom`. A tool joins only where it fits with it.
     private let reserve: Int
     /// What the chat carried before this turn. It keeps its place whatever was learned since, so the block only grows.
@@ -81,10 +83,10 @@ final class ToolKit {
     private(set) var answers = 0
 
     /// With `whole` the chat has the tools of all servers from the start, see `fits`. `reserve` is nil until the overhead is learned.
-    init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false, reserve: Int? = nil, kept: [String]? = nil) {
+    init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false, reserve: Int? = nil, kept: [String]? = nil, shape given: ToolShape? = nil) {
         let servers = all.filter { !$0.server.isEmpty }
-        self.all = all; self.budget = budget
-        shape = ToolShape.of(all, budget, leaving: whole ? Set(servers.map(\.name)) : [])
+        self.all = all; self.budget = budget; self.whole = whole
+        shape = given ?? ToolShape.of(all, budget, leaving: whole ? Set(servers.map(\.name)) : [])
         let always = Set(shape.core.map(\.name))
         rest = all.filter { !always.contains($0.name) && !(whole && !$0.server.isEmpty) }
         self.extra = extra + (whole ? servers.map(\.name).filter { !extra.contains($0) } : [])
@@ -145,7 +147,7 @@ final class ToolKit {
     /// This call is for the kit: it asks for tools, or calls one by name that the model only knows from the list.
     func takes(_ name: String) -> Bool { more != nil && find(name) == nil && (name == MoreTools.name || all.contains { $0.name == name }) }
     /// Whether a new chat, with its own tools and this one alone, has room for it.
-    private func fits(_ n: String) -> Bool { ToolKit(all, budget, extra: [n], reserve: reserve, kept: []).tools.contains { $0.name == n } }
+    private func fits(_ n: String) -> Bool { ToolKit(all, budget, extra: [n], reserve: reserve, kept: [], shape: fresh).tools.contains { $0.name == n } }
 
     /// Adds what a call asked for and returns the text for the model.
     func answer(_ name: String, _ arguments: String) -> String {

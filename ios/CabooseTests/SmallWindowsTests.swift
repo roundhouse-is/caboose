@@ -84,7 +84,9 @@ struct SmallWindowsTests {
                 guard r.contains("Tracker page \(page + 1)") else { break }
                 page += 1
             }
-            let fits = big.filter { t in ToolKit(all, b, extra: [t.name], kept: []).tools.contains { $0.name == t.name } }
+            // A new chat's block is the same for every tool, so it is sized once and not for each of the 30.
+            let fresh = ToolShape.of(all, b)
+            let fits = big.filter { t in ToolKit(all, b, extra: [t.name], kept: [], shape: fresh).tools.contains { $0.name == t.name } }
             #expect(Set(fits.map(\.name)) == seen, "\(w)")
         }
     }
