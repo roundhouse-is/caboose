@@ -98,7 +98,8 @@ extension ChatModel {
               let orderNo = accepted.kept.first(where: { $0.kind == .number && $0.label == "order" })?.value,
               !orderNo.isEmpty else { return false }
         let domain = Providers.domain(newest.sender).lowercased()
-        let shopName = ShopGate.seller(answer: answer.shop, view: ShopGate.view(subject: newest.subject, sender: newest.sender, name: newest.name, text: newest.text), text: newest.text)
+        let view = ShopGate.view(subject: newest.subject, sender: newest.sender, name: newest.name, text: newest.text)
+        let shopName = ShopGate.seller(answer: answer.shop, view: view, text: newest.text)
         let firstItem = accepted.kept.first { $0.kind == .item }?.words ?? ""
         let parcel = accepted.kept.first { $0.kind == .number && $0.label == "tracking" }?.value ?? ""
         let matching = rows.filter { m in
@@ -110,7 +111,8 @@ extension ChatModel {
             chatId: chat,
             answerId: answerId,
             shopName: shopName,
-            shopDomain: domain,
+            // The seller's own domain only: a receipt from a payment service never puts the service's domain on the order.
+            shopDomain: ShopGate.shopDomain(view: view, shop: shopName),
             orderNumber: orderNo,
             firstItem: firstItem,
             mails: matching.isEmpty ? [newest] : matching,

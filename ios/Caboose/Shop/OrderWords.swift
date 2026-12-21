@@ -24,13 +24,20 @@ nonisolated enum OrderWords {
     }
 
     static func expectedText(_ expected: Expected, fallbackShop: String = "") -> String {
-        let by = expected.by.isEmpty ? (fallbackShop.isEmpty ? "the shop" : fallbackShop) : expected.by
+        let by = expected.by.isEmpty ? (fallbackShop.isEmpty ? seller : fallbackShop) : expected.by
         if expected.from == expected.to {
             return "\(by) expects it \(ActionRules.dayText(expected.from))"
         }
         return "\(by) expects delivery between \(spanText(expected.from, expected.to))"
     }
 
+    /// Who sells, when no mail named the shop.
+    static let seller = "the seller"
+
+    /// A sentence that starts with a name starts with a capital: "The seller expects it Fri 18 Dec."
+    static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+
+    /// `shop` is the shop a mail named, or empty when none did: then the words say "the seller". Shared cases: `words`.
     static func of(
         shop: String,
         carrier: String,
@@ -42,7 +49,8 @@ nonisolated enum OrderWords {
         zone: TimeZone = .current
     ) -> String {
         let stageDay = stageAt.map { Day($0, zone) }
-        let shopName = shop.isEmpty ? "the shop" : shop
+        let shopName = shop.isEmpty ? seller : shop
+        let known = !shop.isEmpty
 
         if step == "cancelled" {
             if let d = stageDay {
@@ -69,15 +77,14 @@ nonisolated enum OrderWords {
         }
 
         let first: String
+        var waits = false
         switch step {
         case "packed":
-            if !carrier.isEmpty {
-                first = "Packed at \(shopName), not yet with \(carrier)."
-            } else {
-                first = "Packed at \(shopName)."
-            }
+            let at = known ? " at \(shopName)" : ""
+            first = carrier.isEmpty ? "Packed\(at)." : "Packed\(at), not yet with \(carrier)."
         case "paid":
-            first = "Paid at \(shopName)."
+            first = stageDay.map { "Paid on \(ActionRules.dayText($0))." } ?? "Paid."
+            waits = true
         case "carrier":
             let who = carrier.isEmpty ? "the carrier" : carrier
             if let d = stageDay {
@@ -95,16 +102,19 @@ nonisolated enum OrderWords {
         case "refunded":
             first = "Refunded by \(shopName)."
         default:
-            first = "Ordered at \(shopName)."
+            first = stageDay.map { "Ordered on \(ActionRules.dayText($0))." } ?? "Ordered."
+            waits = true
         }
 
         let second: String
         if let expected {
-            second = "\(expectedText(expected, fallbackShop: shopName))."
+            second = capital("\(expectedText(expected, fallbackShop: shop)).")
+        } else if waits {
+            second = "Waiting for \(shopName) to send it."
         } else {
             second = "No delivery day given yet."
         }
 
-        return "\(first) \(second)"
+        return capital("\(first) \(second)")
     }
 }

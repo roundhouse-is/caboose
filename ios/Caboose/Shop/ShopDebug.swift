@@ -210,6 +210,25 @@ enum ShopDebug {
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
             router.path = [.folder(order.id)]
 
+        case "order_paid", "order_track":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            let at = Calendar.current.date(bySettingHour: 18, minute: 40, second: 0, of: now.addingTimeInterval(-86_400)) ?? now
+            var m = FolderMail(id: 1, box: 1, uid: 91, sender: "service@paywell.example", name: "Paywell", subject: "Receipt for your payment", at: at,
+                               text: "You paid 1.350,00 € to Marktfeld.\nLumen Kettle K2, condition: new\nQuantity: 1\nAmount: 1.344,00 €\nDelivery: 6,00 €\n")
+            m.place = .inside
+            m.read = true
+            m.readAt = at
+            let entries = [
+                FolderEntry(id: 1, kind: .stage, value: "paid", quote: "You paid 1.350,00 € to Marktfeld.", mail: 1, at: at),
+                FolderEntry(id: 2, kind: .item, label: "1", words: "Lumen Kettle K2", value: "1.344,00 €", quote: "1.344,00 €", mail: 1, at: at),
+                FolderEntry(id: 3, kind: .money, label: "delivery", value: "6,00 €", quote: "6,00 €", mail: 1, at: at),
+                FolderEntry(id: 4, kind: .money, label: "paid", words: "Paywell", value: "1.350,00 €", quote: "1.350,00 €", mail: 1, at: at),
+            ]
+            let order = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "", firstItem: "Lumen Kettle K2", mails: [m], entries: entries, foundAt: nil)
+            if mode == "order_track" { app.shop.tracking = order.id }
+            router.path = [.folder(order.id)]
+
         case "order_more":
             let shopping = app.shop.openOrCreateShopping()
             let order = seedVoltwerkOrder(app, shoppingId: shopping.id, now: now, expectedFrom: "2026-12-21", expectedTo: "2026-12-23")
@@ -230,7 +249,6 @@ enum ShopDebug {
             app.store.context.insert(tracked)
             app.store.number(tracked)
             if let p = app.store.shopPage(for: order.id) { p.trackId = tracked.id }
-            order.said = "Voltwerk has packed your graphics card and handed it to its depot. Parcelway expects to bring it by Wed 23 Dec."
             order.checked = now
             try? app.store.context.save()
             router.path = [.folder(order.id)]

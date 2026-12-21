@@ -18,6 +18,21 @@ nonisolated enum Tracking {
         Carrier(name: "FedEx", aliases: ["fedex"], hosts: ["fedex.com"], number: Finder(#"\b(?:\d{12}|\d{15}|\d{20})\b"#)) { "https://www.fedex.com/fedextrack/?trknbr=\($0)" },
     ]
 
+    /// The carrier of a parcel number typed by hand, from the formats above: spaces count for nothing, the whole number has to fit one carrier's
+    /// format, and only one carrier may fit. Else empty, and the person picks. Shared cases: `carrierGuess`.
+    static func guess(_ number: String) -> String {
+        let n = number.filter { !$0.isWhitespace }.uppercased()
+        guard !n.isEmpty else { return "" }
+        let fits = carriers.filter { c in c.number.groups(n).contains { $0[0] == n } }
+        return fits.count == 1 ? fits[0].name : ""
+    }
+
+    /// The carrier whose own site `host` is, or under which it lies.
+    static func carrier(host: String) -> Carrier? {
+        let h = host.lowercased()
+        return carriers.first { c in c.hosts.contains { h == $0 || h.hasSuffix("." + $0) } }
+    }
+
     private static let trackingWord = Finder(#"(?i)\b(tracking|track|sendung|sendungsnummer|sendungsverfolgung|parcel|package|paket|shipment|barcode|einschreiben)\b"#)
     private static let urlInText = Finder(#"https?://[^\s<>"']+"#)
 

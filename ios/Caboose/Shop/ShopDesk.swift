@@ -17,6 +17,8 @@ import SwiftData
     var giftCalendars: [GiftCalendarInfo] = []
     /// The calendar choice sheet, from the gift offer or Settings.
     var showGiftCalendars = false
+    /// The order page whose Add tracking sheet is open.
+    var tracking: UUID?
     #if DEBUG
     var seedWatchDraft: AddWatchSheet.Draft?
     #endif

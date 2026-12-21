@@ -25,6 +25,30 @@ nonisolated enum ShopMoney {
         return trimmed.split(whereSeparator: \.isWhitespace).joined(separator: nbsp)
     }
 
+    /// An amount as a mail states it, in the phone's own way of writing money: `1.350,00 €` reads `1.350 €` in Germany and `€1,350` in the US.
+    /// The currency is the ISO code in the text, else the sign, else euro. Text that holds no amount comes back trimmed.
+    static func local(_ amount: String, locale: Locale = .current) -> String {
+        let trimmed = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let cents = parseCents(trimmed) else { return trimmed }
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.locale = locale
+        f.currencyCode = currency(trimmed)
+        let whole = cents % 100 == 0
+        f.minimumFractionDigits = whole ? 0 : 2
+        f.maximumFractionDigits = whole ? 0 : 2
+        return f.string(from: NSDecimalNumber(decimal: Decimal(cents) / 100)) ?? trimmed
+    }
+
+    /// The ISO code of the currency of `text`: a code it names, else the code of its sign, else EUR.
+    static func currency(_ text: String) -> String {
+        let codes = Set(Locale.commonISOCurrencyCodes)
+        for m in text.matches(of: /\b[A-Z]{3}\b/) where codes.contains(String(m.output)) { return String(m.output) }
+        if text.contains("$") { return "USD" }
+        if text.contains("£") { return "GBP" }
+        return "EUR"
+    }
+
     /// Parses decimal currency strings such as `"104.90"`, `"84,90"`, `"90"`, `"554.90 EUR"` into integer cents.
     static func parseCents(_ raw: String) -> Int? {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,6 +68,12 @@ nonisolated enum ShopMoney {
                 s = s.replacingOccurrences(of: ",", with: ".")
             } else {
                 s = s.replacingOccurrences(of: ",", with: "")
+            }
+        } else if let lastDot = s.lastIndex(of: ".") {
+            // A dot before exactly three digits, or one of several dots, groups thousands: 1.350 is 1350.
+            let tail = s[s.index(after: lastDot)...]
+            if tail.count == 3 || s.filter({ $0 == "." }).count > 1 {
+                s = s.replacingOccurrences(of: ".", with: "")
             }
         }
         guard let d = Decimal(string: s, locale: Locale(identifier: "en_US_POSIX")) else { return nil }

@@ -67,9 +67,11 @@ nonisolated enum OrderRead {
         var asks: String = ""
         var invoice: InvoiceInfo = InvoiceInfo()
         var act: ActInfo = ActInfo()
+        /// The delivery cost, as the mail prints it.
+        var delivery: String = ""
 
         enum CodingKeys: String, CodingKey {
-            case kind, booking, order, shop, paidWith = "paid_with", step, words, items, paid, expected, carrier, parcel, asks, invoice, act
+            case kind, booking, order, shop, paidWith = "paid_with", step, words, items, paid, expected, carrier, parcel, asks, invoice, act, delivery
             case `return` = "return"
         }
 
@@ -88,7 +90,8 @@ nonisolated enum OrderRead {
             parcel: String = "",
             asks: String = "",
             invoice: InvoiceInfo = InvoiceInfo(),
-            act: ActInfo = ActInfo()
+            act: ActInfo = ActInfo(),
+            delivery: String = ""
         ) {
             self.kind = kind
             self.booking = booking
@@ -105,6 +108,7 @@ nonisolated enum OrderRead {
             self.asks = asks
             self.invoice = invoice
             self.act = act
+            self.delivery = delivery
         }
 
         init(from decoder: Decoder) throws {
@@ -125,6 +129,7 @@ nonisolated enum OrderRead {
             asks = (try? c.decodeIfPresent(String.self, forKey: .asks)) ?? ""
             invoice = (try? c.decodeIfPresent(InvoiceInfo.self, forKey: .invoice)) ?? InvoiceInfo()
             act = (try? c.decodeIfPresent(ActInfo.self, forKey: .act)) ?? ActInfo()
+            delivery = (try? c.decodeIfPresent(String.self, forKey: .delivery)) ?? ""
         }
     }
 
@@ -136,6 +141,14 @@ nonisolated enum OrderRead {
         var rejected = false
         /// True for a carrier's notice, which only joins the order it matches.
         var delivery = false
+    }
+
+    /// Whether `value` can be an order or transaction number: at most 40 signs, and every part between spaces holds a digit. A product title
+    /// the model gave as the number is none, and the page never shows it as one. Shared cases: `orderIds`.
+    static func isId(_ value: String) -> Bool {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !v.isEmpty, v.count <= 40 else { return false }
+        return v.split(whereSeparator: \.isWhitespace).allSatisfy { $0.contains { $0.isNumber } }
     }
 
     /// A booking of travel or of an event is no order, and neither is a subscription or a person's own mail. Trip folders keep bookings.
@@ -158,7 +171,8 @@ nonisolated enum OrderRead {
      "words": "", "items": [{"name": "", "qty": 1, "amount": "549.00 EUR"}], "paid": {"amount": "", "method": ""},
      "expected": {"from": "", "to": ""}, "return": {"days": 0, "from": "delivery|order|", "none": false},
      "carrier": "", "parcel": "", "asks": "money|customs|card|address|signin|",
-     "invoice": {"link": ""}, "act": {"what": "customs|pickup|sign|", "by": "", "words": ""}}
+     "invoice": {"link": ""}, "act": {"what": "customs|pickup|sign|", "by": "", "words": ""}, "delivery": ""}
+    order is the order number, or on a payment receipt its transaction id, as the mail prints it; never a product title or name, and empty when the mail states none. items are the products bought: name is the product title as printed, without a word for its condition such as new or used. Shipping, delivery and fees are never items: delivery is the delivery or shipping amount when the mail states one. paid.amount is the total the mail says was paid.
     Copy order numbers, parcel numbers, amounts, and words verbatim from the email. Leave unknown fields empty. Set kind to "alert" for a price alert mail from a comparison site or a shop, and "none" for newsletters, sales, or unrelated mail. Set booking to "travel" for a ticket, seat or booking of a train, flight, bus, ferry, hotel or rental car, and to "event" for a ticket to an event; those belong to trip folders and are no order, so kind is "none". Set booking to "subscription" for a receipt or renewal of a subscription or membership, such as from an app store or a streaming service, and to "person" for a mail a person wrote rather than a shop, a payment service or a carrier, such as about ending a contract; those are no order either, so kind is "none". Set booking to "parcel" for a carrier's or parcel service's notice about a parcel, such as that it arrives today or was delivered; it is a delivery update of an order, not an order of its own. Otherwise booking is "none". shop is the company that sells, never the name of a person such as the one in the greeting, the traveller or the one who forwarded the mail, and never a payment service: its receipt names the shop that was paid, and that one is the shop. Set paid_with to the payment service, such as a card network, a wallet or a bank transfer service, when the email is a payment receipt or notice from it, and leave it empty otherwise. When the email does not name the shop that sells, leave shop empty: never guess it, and never take it from the sender. Set asks when the email asks for extra money, customs fee, card details, a new address, or a sign-in. Set invoice.link only when the email names an invoice link on the sender's own site. Set act when a carrier mail asks the user to pay customs, pick up the parcel or sign for it, with the action, its last day and the words from the mail.
     """
 
@@ -191,7 +205,7 @@ nonisolated enum OrderRead {
 
         let order = answer.order.trimmingCharacters(in: .whitespacesAndNewlines)
         if !order.isEmpty {
-            if FolderCheck.has(text, order) {
+            if isId(order), FolderCheck.has(text, order) {
                 var e = FolderEntry(kind: .number, label: "order", value: order, quote: order, mail: mailId, at: sentAt)
                 e.words = ""
                 add(e)
@@ -262,6 +276,15 @@ nonisolated enum OrderRead {
                 add(FolderEntry(kind: .money, label: "paid", words: method, value: paidAmount, quote: paidAmount, mail: mailId, at: sentAt))
             } else {
                 dropped.append("paid")
+            }
+        }
+
+        let delivery = answer.delivery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !delivery.isEmpty {
+            if FolderCheck.has(text, delivery) {
+                add(FolderEntry(kind: .money, label: "delivery", words: "", value: delivery, quote: delivery, mail: mailId, at: sentAt))
+            } else {
+                dropped.append("delivery")
             }
         }
 

@@ -42,7 +42,7 @@ final class ShopUITests: ScreenTest {
                 seen("Track the parcel")
             case "order_more":
                 seen("Kept as its own folder too")
-                seen("Voltwerk has packed your graphics card")
+                seen("Packed at Voltwerk")
             case "asked":
                 seen("Marked as asked")
             case "delivered":
@@ -134,6 +134,52 @@ final class ShopUITests: ScreenTest {
         XCTAssert(have.waitForExistence(timeout: patience), "I have it is not visible")
         app.terminate()
     }
+
+    func testAParcelNumberAddedByHandTracksTheParcel() {
+        launchSeed("order_paid", large: false)
+        seen("Waiting for Marktfeld to send it.")
+        tap("Add tracking")
+        write("1Z999AA10123456784", into: app.textFields["Parcel number"])
+        seen("UPS, from the number's format")
+        XCTAssert(app.buttons["UPS"].isSelected, "UPS is not picked from the number")
+        tap("Save")
+        let track = app.buttons["Track the parcel"].firstMatch
+        XCTAssert(track.waitForExistence(timeout: 10), "Track the parcel is not shown")
+        seen("UPS, parcel number 1Z999AA10123456784")
+        app.terminate()
+    }
+
+    /// The order page of a payment receipt, its details and the Add tracking sheet, light and dark at one text size.
+    private func captureOrderByHand(large: Bool) {
+        let size = large ? "largest" : "normal"
+        launchSeed("order_paid", large: large)
+        seen("Waiting for Marktfeld to send it.")
+        lightAndDark { shot("order-paid-\($0)-\(size)") }
+        let steps = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Steps")).firstMatch
+        for _ in 0..<10 {
+            if steps.exists, steps.isHittable, steps.frame.minY < app.frame.height * 0.35 { break }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        lightAndDark { shot("order-paid-steps-\($0)-\(size)") }
+        let paid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Paywell,")).firstMatch
+        for _ in 0..<10 {
+            if paid.exists, paid.isHittable, paid.frame.minY > 100 { break }
+            app.swipeUp()
+        }
+        lightAndDark { shot("order-paid-details-\($0)-\(size)") }
+        app.terminate()
+        launchSeed("order_track", large: large)
+        seen("Parcel number")
+        lightAndDark { shot("order-track-\($0)-\(size)") }
+        if large {
+            app.swipeUp()
+            lightAndDark { shot("order-track-end-\($0)-\(size)") }
+        }
+        app.terminate()
+    }
+
+    func testOrderByHandAtNormalText() { captureOrderByHand(large: false) }
+    func testOrderByHandAtLargestText() { captureOrderByHand(large: true) }
 
     func testSeededLateOrderAtLargestText() {
         launchSeed("late", large: true)

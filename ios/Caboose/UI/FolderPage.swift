@@ -349,6 +349,9 @@ struct FolderPage: View {
                     _ = app.shop.addWatch(from: draft)
                 }
             }
+            .sheet(isPresented: Binding(get: { folder != nil && app.shop.tracking == folder?.id && shopPage?.isOrder == true }, set: { if !$0 { app.shop.tracking = nil } })) {
+                if let folder { TrackingSheet(folder: folder, current: ShopTracking.given(folder.entries)) }
+            }
             #if DEBUG
             .sheet(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
                 if let draft = app.shop.seedWatchDraft {
@@ -779,6 +782,9 @@ struct FolderPage: View {
             } else if app.shop.hasMailbox, f.mails.contains(where: { !$0.isPaper }) {
                 orderChoices.append(Choice(label: "Keep track of this", detail: "A folder of its own for what goes on", icon: "tray.full") { keepTrack(f) })
             }
+            if f.state == .kept, OrderSummary.build(folder: f, page: sp, state: state).handTracking != nil {
+                orderChoices.append(Choice(label: "Change tracking", detail: "The parcel number you added", icon: "shippingbox") { app.shop.tracking = f.id })
+            }
             if f.state == .kept, sp.missingAt == nil, sp.receivedAt == nil,
                f.mails.contains(where: { !$0.isPaper }) {
                 let summary = OrderSummary.build(folder: f, page: sp, state: state)
@@ -1207,7 +1213,8 @@ struct FolderPage: View {
                     onStopSearch: { app.folders.stopDoctors(f.id) }
                 )
             }
-            if tripPlan(f)?.phase.name != TripPhase.after { expenses(f, open) }
+            // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
+            if tripPlan(f)?.phase.name != TripPhase.after, shopPage?.isOrder != true { expenses(f, open) }
             // A folder of papers only looks in no mailbox, so it has no line about mail.
             switch ReadLine.folderBar(
                 hasMail: hasMail,

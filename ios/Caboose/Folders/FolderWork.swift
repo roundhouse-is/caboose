@@ -2040,7 +2040,8 @@ struct FolderWork {
         let f = try one(id), name = f.shown, today = Day(now(), zone), state = FolderState(f.mails, f.entries, zone: zone), facts = state.facts(name, today: today)
         // Health folders and trips show no model-written sentences on top.
         // A bill is drawn by the app as well: a model's sentence could promise an answer that no bill brings.
-        if f.isHealth || state.trip != nil || FolderBill.drawn(boxes: f.boxIds, state) { f.said = Folder.none; save(); return }
+        // An order page says where it stands in the app's own words, see OrderWords.
+        if f.isHealth || state.trip != nil || FolderBill.drawn(boxes: f.boxIds, state) || store.shopPage(for: f.id)?.isOrder == true { f.said = Folder.none; save(); return }
         guard state.timeline.contains(where: \.current) else { return }
         let m = try await model()
         var said: String?

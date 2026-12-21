@@ -103,7 +103,7 @@ import Testing
         #expect(rDeals[0].verdict == "mark")
     }
 
-    @Test func orderSummaryUsesFolderSaidAndKeepsInvoiceLink() throws {
+    @Test func orderSummaryWritesItsOwnWordsAndKeepsInvoiceLink() throws {
         let (app, _) = try makeApp()
         let shopping = app.shop.openOrCreateShopping()
         let now = try localDate("2026-12-19T10:00")
@@ -127,9 +127,10 @@ import Testing
         let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Voltwerk", shopDomain: "voltwerk.example", orderNumber: "VW-418833", firstItem: "Halden Arc 7700 16 GB", mails: [mail, paper], entries: entries, foundAt: nil)
         let page = try #require(app.store.shopPage(for: folder.id))
 
+        // A model's sentence could claim what no mail says, so the order page always writes its own.
         folder.said = "Voltwerk has packed your graphics card and handed it to its depot."
         let withModel = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries))
-        #expect(withModel.sentences == folder.said)
+        #expect(withModel.sentences.hasPrefix("Packed at Voltwerk"))
         #expect(withModel.invoiceLink == link)
         #expect(withModel.invoicePaper?.subject == "Invoice VW-418833.pdf")
 
@@ -265,7 +266,7 @@ import Testing
         #expect(again.said == folder.said)
         #expect(app.store.shopPage(for: folder.id)?.trackId == tracked.id)
         let summary = OrderSummary.build(folder: again, page: try #require(app.store.shopPage(for: folder.id)), state: FolderState(again.mails, again.entries))
-        #expect(summary.sentences == folder.said)
+        #expect(summary.sentences.hasPrefix("Packed at Voltwerk"))
     }
 
     @Test func receiptOrderPageShowsReceivedOnItsDayWithoutDeliveryParts() throws {
@@ -769,6 +770,106 @@ import Testing
             #expect(got.url == (exp["url"]?.text ?? ""), Comment(rawValue: "\(name): url \(got.url)"))
             #expect(got.source == (exp["source"]?.text ?? ""), Comment(rawValue: "\(name): source \(got.source)"))
         }
+    }
+
+    @Test func orderIdsMatchSharedVectors() throws {
+        let cases = try #require(try vectors("shopping")["orderIds"]?["cases"]?.items)
+        for c in cases {
+            let value = c["value"]?.text ?? ""
+            #expect(OrderRead.isId(value) == (c["expect"]?.flag ?? false), Comment(rawValue: value))
+        }
+    }
+
+    @Test func carrierGuessMatchesSharedVectors() throws {
+        let cases = try #require(try vectors("shopping")["carrierGuess"]?["cases"]?.items)
+        for c in cases {
+            let number = c["number"]?.text ?? ""
+            #expect(Tracking.guess(number) == (c["expect"]?.text ?? ""), Comment(rawValue: number))
+        }
+    }
+
+    @Test func pricesMatchSharedVectors() throws {
+        let cases = try #require(try vectors("shopping")["prices"]?["cases"]?.items)
+        for c in cases {
+            let amount = c["amount"]?.text ?? ""
+            #expect(ShopMoney.parseCents(amount) == c["expect"]?.count, Comment(rawValue: amount))
+        }
+    }
+
+    @Test func moneyIsWrittenInThePhonesOwnWay() {
+        func plain(_ s: String) -> String { s.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ") }
+        let de = Locale(identifier: "de_DE"), us = Locale(identifier: "en_US")
+        #expect(plain(ShopMoney.local("1.350,00 €", locale: de)) == "1.350 €")
+        #expect(plain(ShopMoney.local("1.350 €", locale: de)) == "1.350 €")
+        #expect(plain(ShopMoney.local("84,90 €", locale: de)) == "84,90 €")
+        #expect(ShopMoney.local("1,350.00 EUR", locale: us) == "€1,350")
+        #expect(ShopMoney.local("59.90 USD", locale: us) == "$59.90")
+        #expect(ShopMoney.local("£12", locale: us) == "£12")
+        #expect(ShopMoney.local(" free ", locale: us) == "free")
+        #expect(plain(OrderSummary.itemLine(qty: "1", amount: "1.344,00 €", locale: de)) == "Quantity 1 · Price 1.344 €")
+        #expect(OrderSummary.shopLine(named: "", domain: "") == "Not known")
+        #expect(OrderSummary.shopLine(named: "Voltwerk", domain: "voltwerk.example").hasPrefix("Voltwerk, "))
+    }
+
+    @Test func theNextStepsFoldIntoOneLine() {
+        let states = OrderStep.stepStates(reached: ["paid"])
+        #expect(states.map(\.state) == [.noMail, .reached, .notYet, .notYet, .notYet, .notYet])
+        #expect(OrderStep.next(states) == "packed, with the carrier, out for delivery, delivered")
+        #expect(OrderStep.next(OrderStep.stepStates(reached: ["delivered"])) == "")
+    }
+
+    @Test func aPaymentReceiptReadsWithItsDeliveryAndNoOrderNumber() throws {
+        let text = "You paid 1.350,00 € to Marktfeld.\nLumen Kettle K2, condition: new\nQuantity: 1\nAmount: 1.344,00 €\nDelivery: 6,00 €\n"
+        let raw = #"{"kind":"payment","order":"Lumen Kettle K2","shop":"Marktfeld","paid_with":"Paywell","step":"paid","words":"You paid 1.350,00 € to Marktfeld.","items":[{"name":"Lumen Kettle K2","qty":1,"amount":"1.344,00 €"}],"delivery":"6,00 €","paid":{"amount":"1.350,00 €","method":""}}"#
+        let answer = try #require(OrderRead.decode(raw))
+        let at = try localDate("2026-12-20T18:40")
+        let read = OrderRead.accept(text: text, sender: "service@paywell.example", sentAt: at, answer: answer)
+        #expect(read.dropped == ["order"])
+        #expect(!read.kept.contains { $0.kind == .number && $0.label == "order" })
+        #expect(read.kept.contains { $0.kind == .money && $0.label == "delivery" && $0.value == "6,00 €" })
+        #expect(read.kept.contains { $0.kind == .item && $0.label == "1" && $0.words == "Lumen Kettle K2" && $0.value == "1.344,00 €" })
+        #expect(OrderRead.system.contains("never a product title or name"))
+
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "service@paywell.example", name: "Paywell", subject: "Receipt for your payment", at: at, text: text)
+        // An order page kept before this fix may hold the title as its number.
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "Lumen Kettle K2", firstItem: "Lumen Kettle K2", mails: [mail], entries: read.kept, foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        let utc = TimeZone(identifier: "UTC")!
+        let s = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries, zone: utc), zone: utc)
+        #expect(s.orderNumber.isEmpty && s.shopDomain.isEmpty && s.named == "Marktfeld")
+        #expect(s.deliveryEntry?.value == "6,00 €" && s.paidEntry?.value == "1.350,00 €")
+        #expect(s.sentences == "Paid on Sun 20 Dec. Waiting for Marktfeld to send it.")
+        #expect(s.stageWriter == "Paywell" && s.reachedSources["paid"] == "Paywell's mail")
+    }
+
+    @Test func aParcelNumberAddedByHandTracksOnTheCarriersPage() throws {
+        let (app, _) = try makeApp()
+        let shopping = app.shop.openOrCreateShopping()
+        let at = try localDate("2026-12-20T18:40")
+        let mail = FolderMail(id: 1, box: 1, uid: 1, sender: "service@paywell.example", name: "Paywell", subject: "Receipt", at: at, text: "You paid 1.350,00 € to Marktfeld.")
+        let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Marktfeld", shopDomain: "", orderNumber: "", firstItem: "Lumen Kettle K2", mails: [mail],
+                                                entries: [FolderEntry(id: 1, kind: .stage, value: "paid", quote: "You paid 1.350,00 € to Marktfeld.", mail: 1, at: at)], foundAt: nil)
+        let page = try #require(app.store.shopPage(for: folder.id))
+        func summary() -> OrderSummary { OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries)) }
+        #expect(summary().parcels.isEmpty && summary().handTracking == nil)
+
+        app.shop.setTracking(folder, number: " 1Z999AA10123456784 ", carrier: "UPS")
+        #expect(summary().parcels.first?.track == TrackLink.Result(url: "https://www.ups.com/track?tracknum=1Z999AA10123456784", source: "table"))
+        #expect(summary().handTracking?.value == "1Z999AA10123456784" && summary().carrier == "UPS")
+
+        // A link the person pasted counts only on the carrier's own site with the number in it.
+        let own = "https://www.dhl.de/en/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340434161234567890"
+        app.shop.setTracking(folder, number: "00340434161234567890", carrier: "DHL", link: own)
+        #expect(folder.entries.filter { $0.kind == .number && $0.label == "tracking" }.count == 1)
+        #expect(summary().parcels.first?.track == TrackLink.Result(url: own, source: "mail"))
+        let other = app.shop.setTracking(folder, number: "00340434161234567890", carrier: "DHL", link: "https://parcel-tracker.example/00340434161234567890")
+        #expect(other.words.isEmpty)
+        #expect(summary().parcels.first?.track.source == "table")
+
+        #expect(app.shop.removeTracking(folder))
+        #expect(summary().parcels.isEmpty && !app.shop.removeTracking(folder))
     }
 
     @Test func carrierFitMatchesSharedVectors() throws {
