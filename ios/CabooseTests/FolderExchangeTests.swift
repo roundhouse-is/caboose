@@ -51,6 +51,22 @@ import Testing
         #expect(!FolderTail.card(w, .chat, news: "", window: 32_768, tool: true).body.contains("You said"))
     }
 
+    @Test func theQuestionsOfADeletedFolderComeToChats() throws {
+        let store = try Store.temporary()
+        let gone = trip(12, "Lisbon trip"), stays = trip(17, "Car service")
+        let a = Chat(title: "When do we land?", system: ""), b = Chat(title: "When is it ready?", system: "")
+        a.folder = gone.id; b.folder = stays.id
+        for f in [gone, stays] { store.context.insert(f) }
+        for c in [a, b] { store.context.insert(c) }
+        gone.state = .removed
+        store.freeExchanges()
+        #expect(a.folder == gone.id, "it can still be undone")
+        store.sweepFolders()
+        #expect(a.folder == nil)
+        #expect(b.folder == stays.id)
+        #expect(store.newest() === a)
+    }
+
     @Test func theFolderToolSaysWhatBackgroundIs() {
         #expect(FolderTool.tool.description.hasSuffix("When the user says a file or a fact is only background for a folder, such as \"that's just for the trip\", keep it in that folder, a file with add and a fact with note, and propose nothing for it."))
     }

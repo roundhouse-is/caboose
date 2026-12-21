@@ -345,8 +345,16 @@ extension Store {
         for f in everyFolder {
             if f.state == .removed || f.state == .offer && now.timeIntervalSince(f.created) > 86_400 { context.delete(f) } else if f.code == 0 { number(f) }
         }
+        freeExchanges()
         try? context.save()
         FolderFiles.tidy(self)
         FolderFiles.raise(self)
+    }
+    /// The questions asked on the page of a folder that is gone come to Chats, as deleting a folder keeps the chats about it.
+    func freeExchanges() {
+        let asked = (try? context.fetch(FetchDescriptor<Chat>(predicate: #Predicate { $0.folder != nil }))) ?? []
+        guard !asked.isEmpty else { return }
+        let there = Set(everyFolder.map(\.id))
+        for c in asked where c.folder.map({ !there.contains($0) }) == true { c.folder = nil }
     }
 }

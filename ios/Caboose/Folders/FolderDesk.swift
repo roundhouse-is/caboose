@@ -577,6 +577,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func left(_ id: UUID) {
         guard let f = app.store.folder(id), f.state == .removed else { if let f = app.store.folder(id) { work.leftPapers(f) }; return }
         app.store.context.delete(f)
+        app.store.freeExchanges()
         save()
         FolderFiles.tidy(app.store)
     }
