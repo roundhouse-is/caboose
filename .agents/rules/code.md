@@ -2,6 +2,7 @@
 
 - Kotlin, Jetpack Compose, Room, WorkManager, OkHttp, kotlinx-serialization. Package `app.caboose`.
 - Search the tree for an existing helper before writing one. Reuse `Rh`, `Budget`, `Router` and `Caps` rather than parallel logic.
+- Code does what has a known order; the model only decides what needs judgment. When steps, their order or a fallback chain are known (try this source, then that one; read, parse, format), put them behind one tool and run them in code, so the model makes one call and gets one result instead of looping over several tools. A choice that needs understanding is asked of the decision model, not of a word list. Example: the weather tool tries its sources itself (`docs/design/weather.md`).
 - Never infer from a name, size, price or window how clever, quick or good a model is. See "No guesses about models" in `docs/architecture/model-routing.md`.
 - Settings go through `Prefs`. No new ambient environment variable and no test-only backdoor in release code. Debug-only launch extras are listed in `docs/reference/debug-flags.md`; add new ones there.
 - Tests follow `.agents/rules/tests.md`.
