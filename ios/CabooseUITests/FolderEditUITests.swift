@@ -81,7 +81,8 @@ final class FolderEditUITests: ScreenTest {
                let range = r.body.range(of: #"id=\\?"[0-9]+-[a-z][0-9]+\\?""#, options: .regularExpression),
                let idRange = r.body[range].range(of: #"[0-9]+-[a-z][0-9]+"#, options: .regularExpression) {
                 let mailId = String(r.body[idRange])
-                return .call("folder", #"{"action":"add","mail":"\#(mailId)"}"#)
+                // An empty name picks no folder, so the call names the trip the person means.
+                return .call("folder", #"{"action":"add","name":"Lisbon trip","mail":"\#(mailId)"}"#)
             }
             return .call("email_search", #"{"text":"summit","all":true}"#)
         }

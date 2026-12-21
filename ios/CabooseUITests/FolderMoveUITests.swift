@@ -46,9 +46,10 @@ final class FolderMoveUITests: ScreenTest {
 
     private func moreButton() -> XCUIElement {
         let more = app.buttons["More for the conversation Service due for CA-8841"].firstMatch
+        // A button whose middle is under the bottom edge counts as hittable, and a tap there opens nothing.
         for _ in 0..<14 {
-            if more.exists, more.isHittable { break }
-            app.swipeUp(velocity: .slow)
+            if more.exists, more.isHittable, more.frame.minY > 120, more.frame.maxY < app.frame.height - 60 { break }
+            if more.exists, more.frame.minY <= 120 { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
         }
         return more
     }
