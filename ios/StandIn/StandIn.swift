@@ -44,7 +44,7 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"image","owned_by":"roundhouse-alias","modality":"image_generation"},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
 
-    private let listener: NWListener
+    private var listener: NWListener!
     private let queue = DispatchQueue(label: "stand-in")
     private let lock = NSLock()
     private var replies: [Reply] = []
@@ -64,12 +64,10 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     init(_ replies: Reply..., models: String = StandIn.models) throws {
         self.replies = replies; list = models
-        listener = try NWListener(using: .loopback(), on: .any)
-        listener.newConnectionHandler = { [weak self] c in
+        listener = try NWListener.opened({ .loopback() }, on: queue) { [weak self] c in
             guard let self, !lock.withLock({ away }) else { return c.cancel() }
             track(c); c.start(queue: queue); read(c, Data())
         }
-        try listener.open(on: queue)
     }
     deinit {
         listener.cancel()
@@ -198,7 +196,7 @@ extension NWParameters {
 extension NWListener {
     /// Starts and returns once the port is open, or throws why it is not. A machine that runs all the tests at once can take seconds to open one, so the
     /// bound is only for a listener that neither opens nor fails.
-    nonisolated func open(on queue: DispatchQueue) throws {
+    nonisolated func open(on queue: DispatchQueue, within seconds: Int = 60) throws {
         final class Fault: @unchecked Sendable {
             private let lock = NSLock()
             private var e: NWError?
@@ -214,7 +212,20 @@ extension NWListener {
             }
         }
         start(queue: queue)
-        guard ended.wait(timeout: .now() + 60) == .success else { throw fault.error ?? NWError.posix(.ETIMEDOUT) }
+        guard ended.wait(timeout: .now() + .seconds(seconds)) == .success else { throw fault.error ?? NWError.posix(.ETIMEDOUT) }
         if let e = fault.error, port == nil { throw e }
+    }
+
+    /// An open listener. A listener of a loaded runner is sometimes left with no word at all, as a port that is never opened, and waiting longer does
+    /// not help it. So the same time is spent as `tries` fresh listeners; the error of the last one is thrown only when none of them opens.
+    nonisolated static func opened(_ params: () -> NWParameters, on queue: DispatchQueue, tries: Int = 3, within seconds: Int = 20,
+        _ connected: @escaping @Sendable (NWConnection) -> Void) throws -> NWListener {
+        var last: Error = NWError.posix(.ETIMEDOUT)
+        for _ in 0..<tries {
+            let l = try NWListener(using: params(), on: .any)
+            l.newConnectionHandler = connected
+            do { try l.open(on: queue, within: seconds); return l } catch { l.cancel(); last = error }
+        }
+        throw last
     }
 }

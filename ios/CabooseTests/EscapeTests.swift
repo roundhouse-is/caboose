@@ -167,14 +167,15 @@ struct EscapeTests {
 
     /// Counts who connects, also without saying anything.
     private nonisolated final class Door: @unchecked Sendable {
-        private let listener: NWListener, lock = NSLock()
+        private var listener: NWListener!
+        private let lock = NSLock()
         private var n = 0
         var count: Int { lock.withLock { n } }
         var port: UInt16 { listener.port!.rawValue }
         init(_ by: NWParameters = .tcp) throws {
-            listener = try NWListener(using: .loopback(by), on: .any)
-            listener.newConnectionHandler = { [weak self] c in self?.lock.withLock { self?.n += 1 }; c.cancel() }
-            try listener.open(on: .global())
+            listener = try NWListener.opened({ .loopback(by.copy() as! NWParameters) }, on: DispatchQueue(label: "door")) { [weak self] c in
+                self?.lock.withLock { self?.n += 1 }; c.cancel()
+            }
         }
         deinit { listener.cancel() }
     }
