@@ -2,8 +2,11 @@ package app.caboose.ui
 
 import android.os.StrictMode
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.folders.*
+import app.caboose.mail.MailHub
+import app.caboose.shop.ShopDesk
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -12,6 +15,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Opening a folder reads nothing from disk on the main thread: the mail accounts and the rest come in on IO and the page draws first. */
 class FolderMainThreadUiTest {
@@ -19,27 +23,38 @@ class FolderMainThreadUiTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val ctx = inst.targetContext
     private val dao = FolderDesk.dao(ctx)
-    private var id = 0L
+    private val shop = ShopDesk.dao(ctx)
+    private val told = Executors.newSingleThreadExecutor()
     private val seen = CopyOnWriteArrayList<String>()
 
-    @Before fun seed(): Unit = runBlocking<Unit> {
+    /** No mailbox, so each page ends on Connect mail once the accounts have come in from IO. */
+    private fun clear(): Unit = runBlocking<Unit> {
+        shop.allPages().forEach { dao.drop(it.folderId) }
         dao.clear(); FolderDesk.start.value = null
-        id = dao.insert(Folder(name = "Laptop repair", state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE))
+        MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
     }
 
-    @After fun clean(): Unit = runBlocking<Unit> { dao.clear(); FolderDesk.start.value = null }
+    @Before fun seed() = clear()
+    @After fun clean() { clear(); told.shutdown() }
 
-    @Test fun openingAFolderReadsNoDiskOnTheMainThread() {
+    /** Shows the page of [id] under a policy that notes each disk read on the main thread, until every part of it has come in. */
+    private fun opened(id: Long) {
         inst.runOnMainSync {
-            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectDiskReads().penaltyListener(Executors.newSingleThreadExecutor()) { v ->
+            StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectDiskReads().penaltyListener(told) { v ->
                 seen += v.stackTrace.map { it.toString() }.filter { it.startsWith("app.caboose.") && !it.contains("FolderMainThreadUiTest") }.take(6).joinToString(" < ")
             }.build())
         }
         page.setContent { CabooseTheme("light") { FolderPage(id) {} } }
-        page.waitForIdle()
-        Thread.sleep(500)
+        page.waitUntil(10_000) { page.onAllNodesWithText("Connect mail").fetchSemanticsNodes().isNotEmpty() }
         page.waitForIdle()
         inst.runOnMainSync { StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX) }
+        // The listener runs on its own thread: a task queued behind it ends once every read it was told of is noted.
+        told.submit {}.get(10, TimeUnit.SECONDS)
         assertTrue("main thread disk reads: " + seen.filter { it.isNotBlank() }.joinToString("\n"), seen.none { it.isNotBlank() })
     }
+
+    @Test fun openingAFolderReadsNoDiskOnTheMainThread() =
+        opened(runBlocking { dao.insert(Folder(name = "Laptop repair", state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE)) })
+
+    @Test fun openingYourShoppingReadsNoDiskOnTheMainThread() = opened(runBlocking { ShopDesk.start(ctx) })
 }
