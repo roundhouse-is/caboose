@@ -156,7 +156,7 @@ final class Bell: NSObject, UNUserNotificationCenterDelegate {
         #if DEBUG
         if Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.calendarSeed != nil || Debug.healthSeed != nil || Debug.navSeed != nil || Debug.selfHelpSeed != nil || Debug.contactsSeed != nil
             || Debug.researchSeed != nil || Debug.connSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.pagesSeed != nil
-            || Debug.partsSeed != nil || Debug.orderSeed != nil || Debug.browserSeed != nil || ShopDebug.seed != nil || ProcessInfo.processInfo.environment["CABOOSE_SEED_ACTIONS"] != nil { return }
+            || Debug.partsSeed != nil || Debug.orderSeed != nil || Debug.browserSeed != nil || ShopDebug.seed != nil || Debug.pictureSeed != nil || ProcessInfo.processInfo.environment["CABOOSE_SEED_ACTIONS"] != nil { return }
         #endif
         guard await center.settings()?.status == .notDetermined else { return }
         await center.ask()

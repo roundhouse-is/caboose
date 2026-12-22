@@ -59,6 +59,51 @@ struct PaperServerTests {
         #expect(await PaperServer.read(Data([1]), model: "ocr", via: Fake("  ")) == nil)
     }
 
+    @Test func theServerLooksOnceAndThePictureGoesToTheOcrModel() async throws {
+        let s = Fake("paper\n\nSumme 5,90 EUR\nDanke")
+        let got = await PaperServer.look(Data([1, 2, 3]), model: "ocr", via: s)
+        guard case .stated(let look) = got else { #expect(Bool(false), "expected a stated paper"); return }
+        #expect(look.kind == PhotoLook.paper && look.lines == ["Summe 5,90 EUR", "Danke"])
+        #expect(s.asked.count == 1 && s.asked[0].model == "ocr")
+        #expect(s.asked[0].body.contains("Look at the picture") && s.asked[0].body.contains("paper, screen, label, thing or unsure") && s.asked[0].body.contains("no JSON"))
+    }
+    @Test func aThingAnswerKeepsNoWordsOrLines() async {
+        let s = Fake("thing\nA chair with a broken leg.\nre. m.> Al")
+        let got = await PaperServer.look(Data([1]), model: "ocr", via: s)
+        guard case .stated(let look) = got else { #expect(Bool(false)); return }
+        #expect(look.kind == PhotoLook.thing && look.lines == [])
+    }
+    @Test func aRefusedLookIsItsOwnOutcomeAndNoReadLookRemains() async {
+        struct Refuser: ChatBackend {
+            func chat(_ request: ChatRequest) -> AsyncThrowingStream<ChatEvent, Error> {
+                AsyncThrowingStream { c in c.finish(throwing: ServerError(kind: .refused, code: 400, message: "bad image", said: "bad image")) }
+            }
+        }
+        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Refuser()) == .refused(400))
+        let s = Fake("Summe 5,90 EUR\nDanke")
+        #expect(await PaperServer.read(Data([1]), model: "ocr", via: s) == "Summe 5,90 EUR\nDanke")
+        #expect(s.asked.count == 1)
+    }
+
+    @Test func aFailedLookIsCouldNotLookAndBlankIsNoAnswer() async {
+        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Fake(nil)) == .couldNotLook)
+        #expect(await PaperServer.look(Data([1]), model: "ocr", via: Fake("  ")) == .couldNotLook)
+        let plain = await PaperServer.look(Data([1]), model: "ocr", via: Fake("Summe 5,90 EUR\nDanke"))
+        #expect(plain == .plain("Summe 5,90 EUR\nDanke"))
+    }
+    @Test func plainTextOcrIsKeptForAScannedPageAsOnMain() async throws {
+        let s = Fake("Summe 5,90 EUR\nDanke")
+        #expect(await PaperServer.read(Data([1]), model: "ocr", via: s) == "Summe 5,90 EUR\nDanke")
+        #expect(s.asked.count == 1 && s.asked[0].body.contains("Return the text in reading order"))
+        #expect(await PaperServer.read(Data([1]), model: "ocr", via: Fake(nil)) == nil)
+    }
+    @Test func aLongReceiptKeepsAllItsLines() async {
+        let lines = (1...150).map { "Item \($0)   1,00 EUR" } + ["Total 150,00 EUR"]
+        let got = await PaperServer.look(Data([1]), model: "ocr", via: Fake("paper\n\n" + lines.joined(separator: "\n")))
+        guard case .stated(let look) = got else { #expect(Bool(false)); return }
+        #expect(look.lines.count == 151 && look.lines.last == "Total 150,00 EUR")
+    }
+
     // MARK: Reading a paper again
 
     @Test func readingAgainMarksTheEntriesWhoseSentenceIsGoneAndDropsNone() {

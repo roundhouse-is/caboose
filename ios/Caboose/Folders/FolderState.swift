@@ -69,7 +69,7 @@ nonisolated struct FolderState: Sendable {
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     /// True when the sentence of a doubtful `e` stands in its paper, but the reading went across the columns of the paper, so the check could
     /// not find it whole. The page says so once for the paper, see `scrambled`, and the row asks nothing.
-    func unchecked(_ e: FolderEntry) -> Bool { e.doubt == .compare && !e.sure && mail(e).map { $0.isPaper && FolderCheck.scattered($0.text, e.quote) } == true }
+    func unchecked(_ e: FolderEntry) -> Bool { e.doubt == .compare && !e.sure && mail(e).map { $0.isPaper && FolderPapers.columns($0) && FolderCheck.scattered($0.text, e.quote) } == true }
     /// The papers that have such entries, with those entries.
     var scrambled: [(paper: FolderMail, entries: [FolderEntry])] {
         let l = newest.filter { !$0.gone && unchecked($0) }

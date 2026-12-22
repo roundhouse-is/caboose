@@ -290,6 +290,33 @@ import Testing
         #expect(res.matches.isEmpty)
     }
 
+    @Test func labelPictureInYourBillsIsNoBillAndKeepsTheBillOfItsMail() async throws {
+        let store = try Store.temporary()
+        let w = makeWork(store)
+        let f = w.startBills(boxes: [1])
+        let mailText = "Stromwerk Beispiel\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        var mail = FolderMail(id: f.numbered(), box: 1, uid: 1, messageId: "<inv@s.example>", sender: "billing@example.test", name: "Stromwerk Beispiel", subject: "Invoice R-100", at: now.addingTimeInterval(-200), text: mailText, place: .inside)
+        f.mails = [mail]
+        try await w.read(f.id)
+        #expect(f.entries.filter { FolderBill.of($0) != nil && !$0.gone }.count == 1, "the mail made one bill")
+        var label = FolderPapers.of(mail, "label.jpg", nil, nil, now: now.addingTimeInterval(-100))
+        label.id = f.numbered()
+        label.text = "Typenschild\nDE89 3704 0044 0532 0130 00\n84,00 EUR"
+        label.reader = .server
+        label.photoKind = PhotoLook.label
+        label.shows = "A type plate."
+        label.filed = now.addingTimeInterval(-100)
+        label.lookedAt = now.addingTimeInterval(-100)
+        label.read = false; label.readAt = nil
+        let kept = try #require(f.mails.first { $0.id == mail.id })
+        f.mails = [kept, label]
+        try store.context.save()
+        try await w.read(f.id)
+        let bills = f.entries.filter { FolderBill.of($0) != nil && !$0.gone }
+        #expect(bills.map(\.mail) == [mail.id], "only the bill of the mail remains")
+        #expect(!f.entries.contains { $0.mail == label.id && $0.kind == .step }, "the label made no step")
+    }
+
     @Test func syncBillsReadStatusLeavesNonBillsStatusAlone() throws {
         defer { FolderReadStatus.shared.clear() }
         let store = try Store.temporary()

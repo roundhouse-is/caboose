@@ -158,6 +158,29 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let server = self.server
         return { jpeg in await PaperServer.read(jpeg, model: model, via: server) }
     }
+    func pageLook() -> (@Sendable (Data) async -> PhotoLook.Outcome?)? {
+        let s = settings.of(.chat)
+        guard !s.url.isEmpty, !s.needsKey, let list, link(of: .chat) != .down else { return { _ in .couldNotLook } }
+        guard let model = PaperServer.model(list, chat: model(.chat), server: s) else { return nil }
+        let server = self.server
+        return { jpeg in await PaperServer.look(jpeg, model: model, via: server) }
+    }
+    func pictureDocument(_ words: String) async -> Bool? {
+        let q = Question(name: "picture_document", words: PhotoLook.documentQuestion)
+        switch await decide([q], .obj(("words", .string(words))), seconds: 8) {
+        case .of(let answers): return (Scored.of(answers).chance(q.name) ?? 0) >= 0.6
+        case .silent: return nil
+        case .missing:
+            let small = list?.helper ?? model(.chat)
+            guard !small.isEmpty else { return nil }
+            switch await server.decideWord(small, question: PhotoLook.documentQuestion, data: words, seconds: 8) {
+            case .some(.yes): return true
+            case .some(.no), .some(.unsure), .some(.unclear): return false
+            case nil: return nil
+            }
+        }
+    }
+    var readsPictures: Bool { PaperServer.model(list, chat: model(.chat), server: settings.of(.chat)) != nil }
     var key: String { states[settings.url].key }
     var link: Link { link(of: .chat) }
     var last: LastTurn?

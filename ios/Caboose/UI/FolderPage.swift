@@ -1023,8 +1023,9 @@ struct FolderPage: View {
     /// A mail that gave no bill is read once more: its old entries go, and the reading runs on it.
     private func readAgain(_ m: FolderMail) {
         guard let folder else { return }
-        desk.work.readAgain(folder.id, m.id)
-        desk.look(folder.id, asked: true)
+        let p = m.isPaper ? FolderPapers.speaker(m, folder.mails) : m
+        desk.work.readAgain(folder.id, p.id)
+        desk.look(folder.id, asked: true, rests: p.file.map { .file($0.name) } ?? .none)
     }
     /// Takes out several at once, such as a conversation or the rows of one paper, with one Undo.
     private func notThese(_ l: [FolderMail]) {
@@ -1831,23 +1832,36 @@ struct FolderMailPage: View {
     @State private var laid = false
     private static let mark = "sentence"
 
+    private var noWords: Bool { let k = mail?.photoKind ?? ""; return (k == PhotoLook.thing || k == PhotoLook.unsure) && (mail?.text.isBlank ?? true) }
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                if let mail { VStack(alignment: .leading, spacing: 16) { head(mail); if mail.reader != .poor { Rule(); if mail.isPaper { text } else { look(mail) } } }.padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                if let mail {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if mail.isPaper, let f = mail.file, f.kind.hasPrefix("image/"), let pic = UIImage(contentsOfFile: FolderFiles.url(app.store, f).path) {
+                            Image(uiImage: pic).resizable().scaledToFit().frame(maxWidth: .infinity).clipShape(.rect(cornerRadius: 10))
+                                .accessibilityLabel(noMailWords(mail) ? (mail.shows.isBlank ? "Picture" : mail.shows) : FolderWords.subject(mail))
+                        }
+                        head(mail)
+                        if mail.reader != .poor, !noMailWords(mail) { Rule(); if mail.isPaper { text } else { look(mail) } }
+                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             // The place is there once its row is laid out.
             .onChange(of: laid) { if laid, !place.quote.isEmpty, cut.found { reader.scrollTo(Self.mark, anchor: UnitPoint(x: 0, y: 0.25)) } }
         }
-        .grounded().navigationTitle(mail?.isPaper == true ? "Paper" : "Mail").toolbarTitleDisplayMode(.inline)
+        .grounded().navigationTitle(mail?.isPaper == true ? PhotoLook.pageName(mail?.photoKind ?? "") : "Mail").toolbarTitleDisplayMode(.inline)
         .onAppear(perform: load)
     }
+    private func noMailWords(_ m: FolderMail) -> Bool { (m.photoKind == PhotoLook.thing || m.photoKind == PhotoLook.unsure) && m.text.isBlank }
     private func head(_ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(FolderWords.subject(m)).voice(.title).accessibilityAddTraits(.isHeader)
             if m.isPaper {
                 Text(PaperWords.from(m)).voice(.strong)
-                if m.reader == .poor {
+                if noMailWords(m) || FolderWords.notLookedAt(m) {
+                    // The picture shows itself; its sentence is above and there are no words that the phone read.
+                } else if m.reader == .poor {
                     Text("The iPhone could not read this picture well, so its words are not shown. Nothing was made from it.").voice(.body).padding(.top, 4)
                     Button("Take it again") { app.folders.replacing = m.id; app.folders.shoot = place.folder; dismiss() }.buttonStyle(MainButton()).padding(.top, 4)
                 } else {
@@ -1858,7 +1872,7 @@ struct FolderMailPage: View {
                 Text(FolderWords.from(m)).voice(.strong)
                 Text(MailCard.breakable(m.sender)).voice(.small, Ink.soft)
             }
-            Text(FolderWords.day(m.at)).voice(.small, Ink.soft)
+            if !m.isPaper { Text(FolderWords.day(m.at)).voice(.small, Ink.soft) }
             if m.place == .waits { Text(FolderWords.why(m)).voice(.small, Ink.amberText) }
             if !cut.found { Text(FolderWords.missing(m, place.quote)).voice(.body, Ink.amberText).padding(.top, 8) }
         }
@@ -1880,8 +1894,9 @@ struct FolderMailPage: View {
     private func words(_ l: [String]) -> some View { ForEach(Array(l.enumerated()), id: \.offset) { Text($0.element).voice(.body) } }
 
     private func load() {
-        guard let m = app.store.folder(place.folder)?.mails.first(where: { $0.id == place.mail }) else { return }
-        cut = Self.cut(m.text, place.quote)
+        guard let f = app.store.folder(place.folder), let row = f.mails.first(where: { $0.id == place.mail }) else { return }
+        let m = row.isPaper ? FolderPapers.speaker(row, f.mails) : row
+        cut = FolderWords.notLookedAt(m) ? Cut(before: ["Not looked at yet."]) : Self.cut(m.text, place.quote)
         mail = m
     }
     /// The text in three parts, so that the page can go to the one in the middle: the lines of the sentence, with the sentence marked.

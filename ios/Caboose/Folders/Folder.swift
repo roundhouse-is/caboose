@@ -205,6 +205,13 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     var filed: Date?
     /// For a paper read from a picture, who read it. Nil when it had its words already. `poor` says that the phone could not read it well.
     var reader: PaperReader?
+    /// What the look of a picture decided: paper, screen, label, thing or unsure. Empty when it was not looked at or had its words already.
+    private var lookKind: String?
+    private var lookShows: String?
+    private var lookAt: Date?
+    var photoKind: String { get { lookKind ?? "" } set { lookKind = newValue.isEmpty ? nil : newValue } }
+    var shows: String { get { lookShows ?? "" } set { lookShows = newValue.isEmpty ? nil : newValue } }
+    var lookedAt: Date? { get { lookAt } set { lookAt = newValue } }
     /// Kept as optional, so that mails stored before it read as written by a person.
     private var automatic: Bool?
     /// When the terms reader finished on this source, success or failure. Nil until it was asked.

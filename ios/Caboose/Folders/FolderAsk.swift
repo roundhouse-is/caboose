@@ -131,6 +131,11 @@ enum FolderAsk {
         return out
     }
 
+    private static func speakers(_ papers: [FolderMail], _ all: [FolderMail]) -> [FolderMail] {
+        var seen = Set<Int>()
+        return papers.map { $0.isPaper ? FolderPapers.speaker($0, all) : $0 }.filter { seen.insert($0.id).inserted }.sorted { $0.at > $1.at }
+    }
+
     /// Lines of the copied mails that have one of `words`, newest mail first. A line that talks to an assistant is left out.
     static func found(_ w: FolderWhole, _ words: [String], room: Int) -> String {
         let said = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { $0.count > 1 }
@@ -138,7 +143,7 @@ enum FolderAsk {
         let long = said.filter { $0.count > 3 || $0.contains(where: \.isNumber) }, want = long.isEmpty ? said : long
         guard !want.isEmpty else { return "" }
         var out: [String] = [], left = room
-        for m in (w.state.inside + w.state.papers).sorted(by: { $0.at > $1.at }) {
+        for m in speakers(w.state.inside + w.state.papers, w.state.mails) {
             let hits = FolderRead.fresh(m.text).components(separatedBy: "\n").filter { l in !l.isBlank && want.contains { l.lowercased().contains($0) } && !MailText.suspicious(l) }
             guard !hits.isEmpty else { continue }
             let body = hits.prefix(lines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(400)) }.joined(separator: "\n")
@@ -177,8 +182,12 @@ enum FolderAsk {
         let frame = fenced("").count
         func fits(_ b: String) -> Bool { b.count + frame <= room }
         let whole = body(list.map { line(w, $0, quotes: true) }, old.map { line(w, $0, quotes: false) })
-        // What the papers say is among the entries. Their names are for a question about a paper itself.
-        let papers = s.papers.sorted { $0.at > $1.at }, named = papers.isEmpty ? "" : "\nPapers: " + papers.prefix(listed).map { "\(MailText.header($0.subject)), \(on($0.at, w))" }.joined(separator: "; ") + (papers.count > listed ? " and \(papers.count - listed) more" : "")
+        // What the papers say is among the entries. Their names are for a question about a paper itself; what a picture seems to show
+        // is only what the look said, never a fact of the folder. One speaker row per paper is told.
+        let papers = speakers(s.papers, s.mails), named = papers.isEmpty ? "" : "\nPapers: " + papers.prefix(listed).map { p in
+            let shown = p.shows.isBlank ? "" : ", what the picture seems to show (not a fact of the folder): \"\(MailText.header(p.shows))\""
+            return "\(MailText.header(p.subject)), \(on(p.at, w))\(shown)"
+        }.joined(separator: "; ") + (papers.count > listed ? " and \(papers.count - listed) more" : "")
         if fits(whole + named) { return fenced(whole + named) }
         if fits(whole) { return fenced(whole) }
         let bare = list.map { line(w, $0, quotes: false) }

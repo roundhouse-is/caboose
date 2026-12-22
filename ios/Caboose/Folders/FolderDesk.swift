@@ -102,6 +102,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
         w.see = { @MainActor [app] in app.pageEye() }
+        w.look = { @MainActor [app] in app.pageLook() }
+        w.pictureDocument = { [app] words in await app.pictureDocument(words) }
         w.isPlace = { [app] word in await app.position.isPlace(word) }
         w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
         w.links = { [app] fact, ids in await app.decide([TermsLink.ask], TermsLink.state(fact, ids), seconds: FolderDesk.wait).chance(TermsLink.ask.name).map { $0 >= TermsLink.enough } }
@@ -117,6 +119,17 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         rereading = paper
         defer { rereading = nil }
         return await work.again(id, paper)
+    }
+    func readAsPaper(_ id: UUID, _ paper: Int) async -> String? {
+        guard let folder = app.store.folder(id), let row = folder.mails.first(where: { $0.id == paper }) else { return nil }
+        let p = FolderPapers.speaker(row, folder.mails)
+        guard p.isPaper, p.place == .inside, p.photoKind == PhotoLook.unsure else { return nil }
+        guard rereading == nil else { return nil }
+        rereading = p.id
+        defer { rereading = nil }
+        let said = await work.readAsPaper(id, p.id)
+        if said == nil, let cur = app.store.folder(id)?.mails.first(where: { $0.id == p.id }), cur.photoKind == PhotoLook.paper { look(id, asked: true, rests: .none) }
+        return said
     }
     var shop: ShopDesk { app.shop }
     @ObservationIgnored var shortAsk: ((String, String) async throws -> String)?
@@ -398,13 +411,17 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         }
     }
 
-    /// Opens the page of a folder, or the person asks for it: looks for new mails, reads them, and goes on where the app was closed.
-    @discardableResult func look(_ id: UUID, asked: Bool = false) -> Task<Void, Never> {
+    enum RestsEnd { case all, none, file(String) }
+    @discardableResult func look(_ id: UUID, asked: Bool = false, rests: RestsEnd = .all) -> Task<Void, Never> {
         run(id) { [weak self] w in
+            guard let self else { return "" }
+            if asked {
+                switch rests { case .all: clearPictureRests(id); case .file(let name): clearPictureRest(id, name); case .none: break }
+            }
             #if DEBUG
             if Debug.billSeed != nil, !asked { return "" }
             #endif
-            guard let self, let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
+            guard let f = app.store.folder(id), app.store.shopPage(for: id)?.isShopping != true else { return "" }
             guard ReadLine.lookRuns(hasMail: !w.mail.boxes().isEmpty) else { recordRetry(id, nil); return "" }
             #if DEBUG
             if Debug.navSeed == "tripfailmail", !asked, let kept = busy[id], !kept.runs { return kept.fault }
@@ -422,6 +439,15 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// Until the jobs of a folder are done, also those that came in the meantime.
     func settled(_ id: UUID) async { while let t = jobs[id]?.task { await t.value } }
     static func why(_ e: MailFault) -> String { e.kind == .offline ? "Your mailbox could not be reached." : e.told("") }
+    private func clearPictureRests(_ id: UUID) {
+        guard let f = app.store.folder(id), !f.told.pictureRests.isEmpty else { return }
+        var told = f.told; told.pictureRests = [:]; f.told = told; save()
+    }
+    private func clearPictureRest(_ id: UUID, _ name: String) {
+        guard let f = app.store.folder(id), f.told.pictureRests[name] != nil else { return }
+        var told = f.told; told.pictureRests[name] = nil; f.told = told; save()
+    }
+
     /// Reads what is not read yet and writes the sentences. What a mailbox could not say before is still so.
     private func read(_ id: UUID) { run(id) { [weak self] _ in self?.busy[id].flatMap { $0.mail ? $0.fault : nil } ?? "" } }
 

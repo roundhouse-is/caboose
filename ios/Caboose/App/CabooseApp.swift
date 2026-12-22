@@ -566,6 +566,7 @@ struct CabooseApp: App {
             Debug.seedTrip(app, router: router)
         }
         if let known = Debug.places { app.position.isPlace = { known.contains($0) } }
+        if let dir = Debug.pictureLookDir { Task { await Debug.measurePictureLook(app, dir) } }
         if Debug.healthSeed != nil {
             Debug.seedHealth(app, router: router)
         }
@@ -577,6 +578,9 @@ struct CabooseApp: App {
         }
         if Debug.workSeed != nil {
             Debug.seedWork(app, router: router)
+        }
+        if Debug.pictureSeed != nil {
+            Debug.seedPictures(app, router: router)
         }
         #endif
         _router = State(initialValue: router)
@@ -648,7 +652,7 @@ struct RootView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.slashSeed != nil || Debug.contactsSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.tidySeed != nil || Debug.lookupSeed != nil
+                    let seededScreen = Debug.seedScreen != nil || Debug.mailAddSeed != nil || Debug.selfHelpSeed != nil || Debug.slashSeed != nil || Debug.contactsSeed != nil || Debug.probeSeed != nil || Debug.messagesSeed != nil || Debug.searchSeed != nil || Debug.calendarSeed != nil || Debug.pagesSeed != nil || Debug.partsSeed != nil || Debug.browserSeed != nil || Debug.orderSeed != nil || Debug.navSeed != nil || Debug.foldersSeed != nil || Debug.shellSeed != nil || ShopDebug.seed != nil || Debug.healthSeed != nil || Debug.tidySeed != nil || Debug.lookupSeed != nil || Debug.pictureSeed != nil
                     #else
                     let seededScreen = false
                     #endif
@@ -660,7 +664,7 @@ struct RootView: View {
         }
         .task {
             #if DEBUG
-            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.slashSeed == nil && Debug.contactsSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && (Debug.pagesSeed == nil || Debug.pagesSeed == "again") && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && ShopDebug.seed == nil && Debug.healthSeed == nil && Debug.navSeed != "chats" && !Debug.tripSeeds.contains(Debug.navSeed ?? "") && Debug.foldersSeed == nil && Debug.shellSeed == nil && Debug.lookupSeed == nil {
+            if Debug.researchSeed == nil && Debug.connSeed == nil && Debug.mailAddSeed == nil && Debug.selfHelpSeed == nil && Debug.slashSeed == nil && Debug.contactsSeed == nil && Debug.probeSeed == nil && Debug.messagesSeed == nil && Debug.searchSeed == nil && Debug.calendarSeed == nil && (Debug.pagesSeed == nil || Debug.pagesSeed == "again") && Debug.partsSeed == nil && Debug.browserSeed == nil && Debug.orderSeed == nil && ShopDebug.seed == nil && Debug.healthSeed == nil && Debug.navSeed != "chats" && !Debug.tripSeeds.contains(Debug.navSeed ?? "") && Debug.foldersSeed == nil && Debug.shellSeed == nil && Debug.lookupSeed == nil && Debug.pictureSeed == nil {
                 if let look = ProcessInfo.processInfo.environment["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) {
                     app.settings.look = l
                 }

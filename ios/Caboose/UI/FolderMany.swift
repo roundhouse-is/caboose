@@ -62,7 +62,7 @@ enum ManyWords {
     }
     /// What leads a paper: its name when it says something, else its kind and where it is from.
     static func title(_ g: PaperGroup) -> String {
-        let p = g.first, k = g.file.map { kind(g, $0) } ?? "Paper"
+        let p = g.speaker, k = g.file.map { kind(g, $0) } ?? "Paper"
         if let title = FolderPapers.title(p) { return title }
         if p.isPaper, p.paper == .shared { return "Paper you added on \(TripFrame.monthDay(Day(p.at, .current)))" }
         if FolderPapers.named(p.subject) || p.paper != .mail {
@@ -72,10 +72,12 @@ enum ManyWords {
         return p.own ? "\(k) you sent" : "\(k) from \(FolderWords.from(p))"
     }
     /// A PDF that the camera made is a scan.
-    private static func kind(_ g: PaperGroup, _ f: PaperFile) -> String { g.first.paper == .camera && f.kind == PaperFile.pdf ? PaperMarks.scan : PaperWords.kind(f) }
+    private static func kind(_ g: PaperGroup, _ f: PaperFile) -> String { g.speaker.paper == .camera && f.kind == PaperFile.pdf ? PaperMarks.scan : PaperWords.kind(f) }
     /// The name when the title is not the name, else the kind, then the pages once they are known, and the size.
     static func detail(_ g: PaperGroup, pages: Int? = nil) -> String {
-        let name = g.first.subject, shown = !name.isBlank && title(g) != displayName(name)
+        let page = g.speaker, name = page.subject
+        if [PhotoLook.thing, PhotoLook.unsure, PhotoLook.screen, PhotoLook.label].contains(page.photoKind) { return "" }
+        let shown = !name.isBlank && title(g) != displayName(name)
         guard let f = g.file else { return shown ? name : "" }
         // A picture's kind and size tell a person nothing, so a picture says only its name.
         if kind(g, f) == "Picture" { return shown ? name : "" }

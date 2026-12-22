@@ -94,8 +94,17 @@ enum FolderFiles {
         return f
     }
 
-    /// What a paper says and who read it. `by` is nil for a paper that had its words, or a pass.
-    nonisolated struct Words: Equatable, Sendable { var text = "", by: PaperReader? }
+    /// What a paper says and who read it. `by` is nil for a paper that had its words, or a pass. `kind` is a `PhotoLook` kind for a picture.
+    nonisolated struct Words: Equatable, Sendable { var text = "", by: PaperReader?, kind = "", shows = "" }
+
+    /// What one reading gave: words, or that it could not look, or that the picture is damaged.
+    nonisolated struct Reading: Sendable {
+        var words = Words()
+        var couldNotLook = false
+        var damaged = false
+        var covered = false
+        var refused = false
+    }
 
     /// The words of a paper: from the file if it has them, else read by the server's models through `eye` when it has one that can, else on the
     /// phone. A poor read on the phone says nothing. A pass holds only codes and names that its mail has too, so it is not read.
@@ -152,6 +161,14 @@ private actor CoveredFlag {
     func mark() { covered = true }
     func value() -> Bool { covered }
 }
+
+private final class RunningPaper: @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys = Set<String>()
+    func enter(_ key: String) -> Bool { lock.withLock { keys.insert(key).inserted } }
+    func leave(_ key: String) { lock.withLock { _ = keys.remove(key) } }
+}
+private let runningPaper = RunningPaper()
 
 extension FolderWork {
     private func kept(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
@@ -216,115 +233,193 @@ extension FolderWork {
         f.mails += [p]
     }
 
-    /// Reads the words of the papers on the phone. One without words has nothing to read, so it is done.
-    private func words(_ id: UUID, _ begins: (String) -> Void) async -> Bool {
-        var any = false
-        while let f = kept(id), let p = f.mails.first(where: { $0.isPaper && $0.place == .inside && $0.filed == nil && $0.file != nil }), let file = p.file {
-            begins("Reading the papers on this iPhone")
+    private func unreadable(_ url: URL) -> Bool { !FileManager.default.fileExists(atPath: url.path) || (try? Data(contentsOf: url)) == nil }
+
+    func readWords(_ id: UUID, _ p: FolderMail, _ file: PaperFile, relook: Bool = false, asPaper: Bool = false) async -> FolderFiles.Reading {
+        let isHealth = store.folder(id)?.isHealth == true
+        let url = FolderFiles.url(store, file)
+        if unreadable(url) { return FolderFiles.Reading(couldNotLook: true) }
+        let picture = file.kind.hasPrefix("image/") && !p.added
+        if file.kind.hasPrefix("image/"), let raw = try? Data(contentsOf: url), await PhotoPages.small(raw) == nil {
+            return FolderFiles.Reading(damaged: true)
+        }
+        let clean: (String) -> String = { MailText.clean($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+        if !picture || relook == false && asPaper == false && (p.photoKind == PhotoLook.thing || p.photoKind == PhotoLook.unsure) {
+            if picture && !asPaper {
+                let known = p.photoKind
+                if known == PhotoLook.thing || known == PhotoLook.unsure {
+                    return FolderFiles.Reading(words: FolderFiles.Words(text: "", by: nil, kind: known, shows: p.shows))
+                }
+            }
             let baseEye = await eye()
             let flag = CoveredFlag()
-            let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
+            let wrappedEye: (@Sendable (Data) async -> String?)? = (isHealth && baseEye != nil) ? { @Sendable jpeg in
                 let (bytes, changed) = HealthCover.coverJpeg(jpeg)
                 if changed { await flag.mark() }
                 return await baseEye?(bytes)
             } : baseEye
-            let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye), at = now()
-            let wasCovered = await flag.value()
-            guard let f = kept(id) else { break }
-            f.mails = f.mails.map { o in
-                var o = o
-                if o.id == p.id { o.text = said.text; o.reader = said.by; o.filed = at; if said.text.isEmpty { o.read = true; o.readAt = at } }
-                return o
+            let said = await FolderFiles.words(url, file, eye: wrappedEye)
+            let covered = await flag.value()
+            if picture {
+                let k = asPaper ? PhotoLook.paper : (p.photoKind.isEmpty ? PhotoLook.paper : p.photoKind)
+                return FolderFiles.Reading(words: FolderFiles.Words(text: said.text, by: said.by, kind: k, shows: p.shows), covered: covered)
             }
-            if wasCovered {
-                var told = f.told
-                if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
-            }
-            if f.kindName == Folder.tripKind {
-                _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)
-            }
-            save()
-            any = any || !said.text.isEmpty
-            if Task.isCancelled { break }
+            return FolderFiles.Reading(words: said, covered: covered)
         }
-        return any
-    }
-
-    /// Reads the words of one paper `paperId` on the phone (applying health code covering for health folders).
-    @discardableResult func readOnePaper(_ id: UUID, paperId: Int) async -> Bool {
-        guard let f = kept(id), let p = f.mails.first(where: { $0.id == paperId && $0.isPaper && $0.place == .inside }), let file = p.file else { return false }
+        let known = asPaper ? PhotoLook.paper : ((relook && p.photoKind == PhotoLook.paper) ? PhotoLook.paper : (relook ? "" : p.photoKind))
+        if known.isEmpty {
+            let baseLook = await look?()
+            if let baseLook {
+                guard let raw = try? Data(contentsOf: url) else { return FolderFiles.Reading(couldNotLook: true) }
+                guard let small = await PhotoPages.small(raw) else { return FolderFiles.Reading(damaged: true) }
+                let up = await PhotoPages.upright(small)
+                let sent: Data
+                var covered = false
+                if isHealth {
+                    let (bytes, changed) = HealthCover.coverJpeg(up)
+                    sent = bytes; covered = changed
+                } else { sent = up }
+                switch await baseLook(sent) ?? .couldNotLook {
+                case .stated(let got): return FolderFiles.Reading(words: PhotoLook.words(got, clean: clean), covered: covered)
+                case .plain(let text):
+                    switch await PhotoLook.byWords(text, ask: pictureDocument) {
+                    case .stated(let got): return FolderFiles.Reading(words: PhotoLook.words(got, clean: clean), covered: covered)
+                    default: return FolderFiles.Reading(couldNotLook: true)
+                    }
+                case .refused: return FolderFiles.Reading(couldNotLook: true, refused: true)
+                case .couldNotLook: return FolderFiles.Reading(couldNotLook: true)
+                }
+            }
+            let phone = await FolderFiles.words(url, file, eye: nil)
+            switch await PhotoLook.byWords(phone.text, ask: pictureDocument) {
+            case .stated(let got):
+                if got.kind == PhotoLook.paper {
+                    return FolderFiles.Reading(words: FolderFiles.Words(text: phone.text, by: phone.by, kind: got.kind, shows: got.sentence))
+                }
+                return FolderFiles.Reading(words: PhotoLook.words(got, clean: clean))
+            default: return FolderFiles.Reading(couldNotLook: true)
+            }
+        }
+        if known == PhotoLook.thing || known == PhotoLook.unsure {
+            return FolderFiles.Reading(words: FolderFiles.Words(text: "", by: nil, kind: known, shows: known == p.photoKind ? p.shows : PhotoLook.defaultSentence(known)))
+        }
         let baseEye = await eye()
         let flag = CoveredFlag()
-        let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
+        let wrappedEye: (@Sendable (Data) async -> String?)? = (isHealth && baseEye != nil) ? { @Sendable jpeg in
             let (bytes, changed) = HealthCover.coverJpeg(jpeg)
             if changed { await flag.mark() }
             return await baseEye?(bytes)
         } : baseEye
-        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye), at = now()
-        let wasCovered = await flag.value()
-        guard let f = kept(id) else { return false }
-        f.mails = f.mails.map { o in
-            var o = o
-            if o.id == p.id { o.text = said.text; o.reader = said.by; o.filed = at; if said.text.isEmpty { o.read = true; o.readAt = at } }
-            return o
-        }
-        if wasCovered {
-            var told = f.told
-            if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
-        }
-        if f.kindName == Folder.tripKind {
-            _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file)
-        }
-        save()
-        return !said.text.isEmpty
+        let said = await FolderFiles.words(url, file, eye: wrappedEye)
+        return FolderFiles.Reading(words: FolderFiles.Words(text: said.text, by: said.by, kind: known, shows: p.shows), covered: await flag.value())
     }
 
-    /// The words this phone reads in the picture of paper `paperId` by itself, the second reading of its numbers. Empty when it reads nothing well.
+    private func writeLook(_ f: Folder, _ row: FolderMail, expected: FolderMail, _ said: FolderFiles.Words, _ at: Date) -> Bool {
+        guard let i = f.mails.firstIndex(where: { $0.id == row.id }) else { return false }
+        let cur = f.mails[i]
+        guard cur.isPaper, cur.place == .inside, cur.file == row.file, cur.lookedAt == expected.lookedAt, cur.photoKind == expected.photoKind, cur.text == expected.text else { return false }
+        var x = cur; x.text = said.text; x.reader = said.by; x.filed = at; x.photoKind = said.kind; x.shows = said.shows; x.lookedAt = said.kind.isEmpty ? nil : at
+        if said.text.isEmpty { x.read = true; x.readAt = at }
+        f.mails[i] = x
+        return true
+    }
+    private func words(_ id: UUID, _ begins: (String) -> Void, only: Int? = nil) async -> Bool {
+        var any = false, skipped = Set<Int>()
+        while let f = kept(id), let p = f.mails.first(where: { $0.isPaper && $0.place == .inside && $0.filed == nil && $0.file != nil && !skipped.contains($0.id) && (only == nil || $0.id == only) }), let file = p.file {
+            begins("Reading the papers on this iPhone")
+            let ms = Int64(now().timeIntervalSince1970 * 1000)
+            if let rest = f.told.pictureRests[file.name], rest.until > ms { skipped.insert(p.id); continue }
+            let reading = await readWords(id, p, file)
+            if Task.isCancelled { break }
+            if reading.couldNotLook {
+                if reading.refused, let fresh = kept(id) {
+                    var told = fresh.told; told.pictureRests[file.name] = PhotoLook.restAfter(told.pictureRests[file.name], ms); fresh.told = told; save()
+                }
+                skipped.insert(p.id); continue
+            }
+            guard let f = kept(id) else { break }
+            let said = reading.damaged ? FolderFiles.Words(text: "", by: nil, kind: PhotoLook.unsure, shows: PhotoLook.defaultSentence(PhotoLook.unsure)) : reading.words
+            let at = now()
+            guard writeLook(f, p, expected: p, said, at) else { skipped.insert(p.id); continue }
+            if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
+            if reading.damaged {
+                save(); skipped.insert(p.id)
+                if f.kindName == Folder.tripKind { _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file) }
+                continue
+            }
+            if reading.covered {
+                var told = f.told
+                if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
+            }
+            if f.kindName == Folder.tripKind { _ = await TravelCodeStore.scan(url: FolderFiles.url(store, file), file: file) }
+            save(); any = any || !said.text.isEmpty
+            if Task.isCancelled { break }
+        }
+        return any
+    }
+    @discardableResult func readOnePaper(_ id: UUID, paperId: Int) async -> Bool { await words(id, { _ in }, only: paperId) }
+    func readAsPaper(_ id: UUID, _ paperId: Int) async -> String? {
+        guard let folder = kept(id), let row = folder.mails.first(where: { $0.id == paperId }) else { return nil }
+        let p = FolderPapers.speaker(row, folder.mails)
+        let key = "\(id.uuidString):\(p.id)"
+        guard runningPaper.enter(key) else { return nil }
+        defer { runningPaper.leave(key) }
+        guard p.isPaper, p.place == .inside, p.photoKind == PhotoLook.unsure, let file = p.file else {
+            if p.isPaper && p.place == .inside && p.photoKind == PhotoLook.unsure { return "The file is not on this iPhone, so it cannot be read again." }
+            return nil
+        }
+        let reading = await readWords(id, p, file, asPaper: true)
+        if Task.isCancelled { return "Nothing could be read in it as a paper." }
+        guard let f = kept(id), let cur = f.mails.first(where: { $0.id == p.id }), cur.isPaper, cur.place == .inside,
+              cur.photoKind == PhotoLook.unsure, cur.lookedAt == p.lookedAt, cur.text == p.text, cur.file == file else { return nil }
+        let said = reading.words
+        guard !reading.couldNotLook, !reading.damaged, !said.text.isEmpty, said.by != .poor else { return "Nothing could be read in it as a paper." }
+        if reading.covered, !f.told.covered.contains(cur.id) { var told = f.told; told.covered.append(cur.id); f.told = told }
+        var x = cur
+        x.text = said.text; x.reader = said.by; x.filed = now(); x.photoKind = PhotoLook.paper; x.shows = ""; x.lookedAt = now()
+        x.read = false; x.readAt = nil; x.termsAt = .distantPast; x.termsWhy = ""
+        f.mails = f.mails.map { $0.id == cur.id ? x : $0 }
+        if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
+        save()
+        return nil
+    }
+
     func phoneWords(_ id: UUID, _ paperId: Int) async -> String {
         guard let f = kept(id), let p = f.mails.first(where: { $0.id == paperId }), let file = p.file else { return "" }
         let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: nil)
         return said.by == .poor ? "" : said.text
     }
 
-    /// The way the server reads a picture, when it has a model that can and somebody is set up. Nil sends nothing anywhere.
     private func eye() async -> (@Sendable (Data) async -> String?)? { await see?() }
-
-    /// Reads the file of the paper `id` of the folder `folder` again with the best reader of now, and keeps the new words when the read worked.
-    /// The entries made from the paper are held against the new words: one whose sentence is no longer in them becomes a check for the person,
-    /// as the check of a mail marks it. Nothing is dropped. Gives what the person is told, or nil when all is well.
     func again(_ folder: UUID, _ id: Int) async -> String? {
-        guard let f = kept(folder), let p = f.mails.first(where: { $0.id == id && $0.isPaper }), let file = p.file,
-              FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path) else { return "The file is not on this iPhone, so it cannot be read again." }
-        let baseEye = await eye()
-        let flag = CoveredFlag()
-        let wrappedEye: (@Sendable (Data) async -> String?)? = (f.isHealth && baseEye != nil) ? { @Sendable jpeg in
-            let (bytes, changed) = HealthCover.coverJpeg(jpeg)
-            if changed { await flag.mark() }
-            return await baseEye?(bytes)
-        } : baseEye
-        let said = await FolderFiles.words(FolderFiles.url(store, file), file, eye: wrappedEye)
-        let wasCovered = await flag.value()
+        guard let f = kept(folder), let row = f.mails.first(where: { $0.id == id && $0.isPaper }) else { return "The file is not on this iPhone, so it cannot be read again." }
+        let p = FolderPapers.speaker(row, f.mails)
+        guard let file = p.file, FileManager.default.fileExists(atPath: FolderFiles.url(store, file).path) else { return "The file is not on this iPhone, so it cannot be read again." }
+        let reading = await readWords(folder, p, file, relook: true)
         guard let f = kept(folder) else { return "It could not be read again, so the words stay as they were." }
-        if wasCovered {
-            var told = f.told
-            if !told.covered.contains(id) { told.covered.append(id); f.told = told; save() }
-        }
+        if Task.isCancelled || reading.couldNotLook || reading.damaged { return "It could not be read again, so the words stay as they were." }
+        let said = reading.words
         guard !said.text.isEmpty, said.by != .poor else { return "It could not be read again, so the words stay as they were." }
-        f.mails = f.mails.map { o in var o = o; if o.id == id { o.text = said.text; o.reader = said.by; o.filed = now() }; return o }
-        let marked = Self.recheck(f.entries, id, said.text)
+        guard let fresh = f.mails.first(where: { $0.id == p.id && $0.isPaper && $0.place == .inside && $0.file == file }) else { return nil }
+        guard fresh.lookedAt == p.lookedAt, fresh.photoKind == p.photoKind, fresh.text == p.text, fresh.shows == p.shows else { return nil }
+        if reading.covered {
+            var told = f.told
+            if !told.covered.contains(p.id) { told.covered.append(p.id); f.told = told }
+        }
+        if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
+        guard writeLook(f, p, expected: p, said, now()) else { return nil }
+        let ids = Set(f.mails.filter { $0.isPaper && $0.file == file }.map(\.id))
+        let marked = Self.recheck(f.entries, ids, said.text)
         f.entries = f.entries.map { e in marked.contains(e.id) ? { var e = e; e.doubt = .compare; return e }() : e }
         save()
         return marked.isEmpty ? nil : "\(marked.count) of its entries are not in the new words. Look at them in the folder."
     }
 
-    /// The entries of the paper `paper` that are not in its new `text`. What the person set stays, and nothing is dropped.
-    static func recheck(_ entries: [FolderEntry], _ paper: Int, _ text: String) -> Set<Int> {
-        Set(entries.filter { $0.mail == paper && !$0.said && !$0.posted && $0.fix == nil && $0.doubt == nil && FolderCheck.find(text, $0.quote) == nil }.map(\.id))
+    static func recheck(_ entries: [FolderEntry], _ papers: Set<Int>, _ text: String) -> Set<Int> {
+        Set(entries.filter { papers.contains($0.mail) && !$0.said && !$0.posted && $0.fix == nil && $0.doubt == nil && FolderCheck.find(text, $0.quote) == nil }.map(\.id))
     }
+    static func recheck(_ entries: [FolderEntry], _ paper: Int, _ text: String) -> Set<Int> { recheck(entries, [paper], text) }
 
-    // MARK: What the person puts in
-
-    /// A paper for the folder `id`: one file, or photos of its pages, which become one document. Throws why it could not be kept.
     @discardableResult func addPaper(_ id: UUID, _ how: FolderPaper, _ came: [Data], name: String = "", replace: Int = 0) async throws -> PaperSwap? {
         if came.contains(where: { $0.count > FolderPapers.most }) { throw ToolFault("This file is larger than \(FolderPapers.mostMB) MB, so it cannot be kept here.") }
         guard !came.isEmpty else { return nil }

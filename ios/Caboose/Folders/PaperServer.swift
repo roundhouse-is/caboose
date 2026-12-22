@@ -10,7 +10,7 @@ nonisolated enum PaperReader: String, Codable, Sendable {
 /// Reads a picture with the server's models, when it has one that can. The picture goes nowhere else, and never when no server is set up. The
 /// phone reader is the fallback, so a failure here is not an error. The same rules as `PaperServer` on Android.
 nonisolated enum PaperServer {
-    /// Fixed text, so that nothing of the turn or the person stands in it.
+    /// Fixed text, so that nothing of the turn or the person stands in it. Main's text request, for what the person named and PDF pages.
     static let ask = "Return the text in reading order, one line per printed line, table rows kept on one line, nothing added."
     static let wait = 90.0
 
@@ -22,7 +22,7 @@ nonisolated enum PaperServer {
         return list.models.first { $0.id == chat }?.vision == true ? chat : nil
     }
 
-    /// The words of `jpeg`, or nil when nothing could read it: no answer in time, or an empty one.
+    /// The words of `jpeg` by main's text request, or nil when nothing could read it: no answer in time, or an empty one.
     static func read(_ jpeg: Data, model: String, via backend: any ChatBackend, session: String = "paper-read") async -> String? {
         let msgs = [Prompt.message(.system, ask), Prompt.userPhotos("The picture.", [jpeg.base64EncodedString()])]
         let work = Task<String?, Error> {
@@ -32,6 +32,24 @@ nonisolated enum PaperServer {
         }
         guard let text = try? await patiently(wait, work), !text.isEmpty else { return nil }
         return MailText.clean(text).trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+    }
+
+    /// The look of `jpeg`: a stated kind, plain text from a model that only reads, a refused picture, or could not look.
+    static func look(_ jpeg: Data, model: String, via backend: any ChatBackend, session: String = "paper-read") async -> PhotoLook.Outcome {
+        let msgs = [Prompt.message(.system, PhotoLook.ask), Prompt.userPhotos("The picture.", [jpeg.base64EncodedString()])]
+        let work = Task<String?, Error> {
+            var said = ""
+            for try await e in backend.chat(ChatRequest(model: model, messages: msgs, session: session, maxOut: 6_000, intent: "background")) { said.collect(e) }
+            return said.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        do {
+            guard let text = try await patiently(wait, work), !text.isEmpty else { return .couldNotLook }
+            return PhotoLook.parse(MailText.clean(text))
+        } catch let e as ServerError where e.kind == .refused && [400, 413, 415, 422].contains(e.code) {
+            return .refused(e.code)
+        } catch {
+            return .couldNotLook
+        }
     }
 }
 

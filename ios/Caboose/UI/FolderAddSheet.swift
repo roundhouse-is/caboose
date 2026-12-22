@@ -184,7 +184,7 @@ struct FolderAddSheet: View {
     }
 
     @ViewBuilder private var photoBody: some View {
-        Text(PaperWords.add).voice(.small, Ink.soft)
+        Text(PaperWords.add(app.readsPictures)).voice(.small, Ink.soft)
         if busy {
             HStack(spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Putting the paper in").voice(.small, Ink.soft) }
         } else {

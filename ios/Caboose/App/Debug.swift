@@ -12,6 +12,27 @@ import WebKit
 /// What a debug build takes from its launch environment. A release build has none of this. The names are in docs/reference/debug-flags.md.
 enum Debug {
     private nonisolated static let env = ProcessInfo.processInfo.environment
+    static var pictureLookDir: String? { env["CABOOSE_PICTURE_LOOK_DIR"] }
+
+    @MainActor static func measurePictureLook(_ app: AppModel, _ dir: String) async {
+        let url = URL(fileURLWithPath: dir), ext = ["jpg", "jpeg", "png", "webp"]
+        let files = ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? []).filter { ext.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        let look = app.pageLook(), ask: (String) async -> Bool? = { words in await app.pictureDocument(words) }
+        var counts: [String: Int] = [:]
+        for f in files {
+            var outcome: PhotoLook.Outcome = .couldNotLook
+            if let look, let raw = try? Data(contentsOf: f), let small = await PhotoPages.small(raw) {
+                outcome = await look(await PhotoPages.upright(small)) ?? .couldNotLook
+                if case .plain(let text) = outcome { outcome = await PhotoLook.byWords(text, ask: ask) }
+            }
+            let kind = { if case .stated(let got) = outcome { got.kind } else { "could not look" } }()
+            let sentence = { if case .stated(let got) = outcome { got.sentence } else { "" } }()
+            counts[kind, default: 0] += 1
+            print("LOOK file=\(f.lastPathComponent) kind=\(kind) sentence=\(sentence)")
+        }
+        for (k, n) in counts.sorted(by: { $0.key < $1.key }) { print("LOOK total kind=\(k) n=\(n)") }
+    }
+
     static var fresh: Bool { env["CABOOSE_FRESH"] != nil }
     /// The test scheme sets it for the app that holds the unit tests.
     static var hostsTests: Bool { env["CABOOSE_TEST_HOST"] != nil }
@@ -35,6 +56,7 @@ enum Debug {
     /// The weather tool answers with the invented Ostrelde card, without the network.
     static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
+    static var pictureSeed: String? { env["CABOOSE_SEED_PICTURES"]?.lowercased() }
     static var lookupSeed: String? { env["CABOOSE_SEED_LOOKUP"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
@@ -3090,6 +3112,60 @@ enum Debug {
         let text: String
         init(text: String) { self.text = text }
         func hear(_ pcm: [Int16]) -> String { text }
+    }
+
+    @MainActor
+    static func seedPictures(_ app: AppModel, router: Router) {
+        guard let mode = pictureSeed, ["pictures", "thing", "paper", "add", "add_nosee"].contains(mode) else { return }
+        let url = "http://127.0.0.1:1/", sees = mode != "add_nosee"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
+        app.settings.out = false; app.greeting = false; app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: "chat-a")
+        app.states.set(url, list: ModelList(models: [ServerModel(id: "chat-a", vision: sees)], url: url)); app.states.set(url, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context, now = Date.now
+        for old in app.store.everyFolder { ctx.delete(old) }
+        try? FileManager.default.removeItem(at: FolderFiles.folder(app.store))
+        func draw(_ paper: Bool) -> Data {
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 720, height: 540), format: format).jpegData(withCompressionQuality: 0.9) { c in
+                UIColor(red: 0.69, green: 0.52, blue: 0.35, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 720, height: 540))
+                if paper {
+                    UIColor(red: 0.97, green: 0.96, blue: 0.92, alpha: 1).setFill(); c.fill(CGRect(x: 100, y: 40, width: 520, height: 460))
+                    let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 26), .foregroundColor: UIColor(white: 0.15, alpha: 1)]
+                    for (i, line) in ["Dear customer,", "Your claim KL-4471902 is open.", "An assessor will call this week."].enumerated() {
+                        (line as NSString).draw(at: CGPoint(x: 140, y: 100 + i * 50), withAttributes: attrs)
+                    }
+                } else {
+                    UIColor(red: 0.58, green: 0.43, blue: 0.27, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 330, width: 720, height: 210))
+                    UIColor(red: 0.44, green: 0.30, blue: 0.19, alpha: 1).setFill()
+                    for r in [CGRect(x: 260, y: 180, width: 140, height: 26), CGRect(x: 260, y: 180, width: 18, height: 210), CGRect(x: 382, y: 180, width: 18, height: 210), CGRect(x: 252, y: 330, width: 156, height: 26)] { c.fill(r) }
+                    c.cgContext.setStrokeColor(UIColor(red: 0.33, green: 0.23, blue: 0.15, alpha: 1).cgColor); c.cgContext.setLineWidth(8)
+                    for (a, b) in [(CGPoint(x: 270, y: 356), CGPoint(x: 240, y: 440)), (CGPoint(x: 392, y: 356), CGPoint(x: 420, y: 436))] { c.cgContext.move(to: a); c.cgContext.addLine(to: b) }
+                    c.cgContext.strokePath()
+                }
+            }
+        }
+        let f = Folder(name: "Repair", at: now); f.state = .kept; f.said = Folder.none; f.checked = now
+        ctx.insert(f); app.store.number(f)
+        if mode == "add" || mode == "add_nosee" { try? ctx.save(); app.folders.addPaper = f.id; router.path = [.folder(f.id)]; return }
+        var parent = FolderMail()
+        parent.id = f.numbered(); parent.place = .inside; parent.read = true; parent.readAt = now; parent.filed = now
+        parent.sender = "office@kestrel-laptops.example"; parent.name = "Kestrel Laptops"; parent.subject = "Photo of the chair"; parent.at = now
+        func paper(_ name: String, _ data: Data) -> FolderMail {
+            var p = FolderPapers.of(parent, name, try? FolderFiles.put(app.store, data, "image/jpeg"), nil, now: now)
+            p.id = f.numbered(); p.filed = now; p.read = true; p.readAt = now; p.reader = .server
+            return p
+        }
+        let chairData = draw(false)
+        var chair = paper("IMG_4471.jpg", chairData)
+        chair.photoKind = PhotoLook.thing; chair.shows = "A chair with a broken leg on a wooden table."; chair.text = ""; chair.lookedAt = now
+        var letter = paper("IMG_4472.jpg", draw(true))
+        letter.photoKind = PhotoLook.paper; letter.title = "Claim letter from Harbour Insurance"
+        letter.text = "Dear customer,\nYour claim KL-4471902 is open.\nAn assessor will call this week."
+        var unsure = paper("IMG_4473.jpg", chairData)
+        unsure.photoKind = PhotoLook.unsure; unsure.shows = "A blurry photo of a receipt or a label."; unsure.text = ""; unsure.lookedAt = now
+        f.mails = [parent, chair, letter, unsure]; try? ctx.save()
+        router.path = mode == "thing" ? [.folder(f.id), .mail(FolderPlace(folder: f.id, mail: chair.id))] : mode == "paper" ? [.folder(f.id), .mail(FolderPlace(folder: f.id, mail: letter.id))] : [.folder(f.id)]
     }
 
     /// Seeds invented folders for the tidy-folder UI tests and screenshots (`CABOOSE_SEED_TIDY=move|pick|join|tidy`).

@@ -84,6 +84,8 @@ struct FolderWork {
     var needed: (_ state: JSON) async -> Double? = { _ in nil }
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
+    var look: (() async -> (@Sendable (Data) async -> PhotoLook.Outcome?)?)?
+    var pictureDocument: (_ words: String) async -> Bool? = { _ in nil }
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
     var receipt: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
     /// Whether the geocoder knows a word as a town, region or country. False when it cannot tell.
@@ -743,6 +745,16 @@ struct FolderWork {
         if belongs {
             let rest = all.filter { $0.place != .waits }
             all = rest + FolderFit.settle(all.filter { $0.place == .waits }, FolderKey(rest), others(but: f.id))
+        } else {
+            let hand = FolderPapers.handOff(old, all); all = hand.rows
+            if !hand.handed.isEmpty {
+                var told = f.told
+                for (a, b) in hand.handed {
+                    if told.health.contains(a) && !told.health.contains(b) { told.health.append(b) }
+                    if told.covered.contains(a) && !told.covered.contains(b) { told.covered.append(b) }
+                }
+                f.told = told
+            }
         }
         f.mails = all
         if !belongs, FolderState(old, f.entries, zone: zone).trip != nil {
@@ -813,6 +825,7 @@ struct FolderWork {
         for i in oldMails.indices where oldMails[i].isPaper {
             if let part = oldMails[i].part, thread.contains(part) { oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil }
         }
+        let hand = FolderPapers.handOff(fromMails, oldMails); oldMails = hand.rows
         var newMails = toMails, newEntries = toEntries
         var idMap: [Int: Int] = [:], paperMap: [Int: Int] = [:]
         for id in explicitMails {
@@ -855,6 +868,10 @@ struct FolderWork {
             let keys = explicitMails.compactMap { byId[$0] }.flatMap { m in [FolderExpenses.receiptKey(m), m.messageId].filter { !$0.isEmpty } }
             var seen = Set(fromTold.notReceipts)
             fromTold.notReceipts = Array((fromTold.notReceipts + keys).filter { seen.insert($0).inserted }.suffix(60))
+        }
+        for (a, b) in hand.handed {
+            if fromTold.health.contains(a) && !fromTold.health.contains(b) { fromTold.health.append(b) }
+            if fromTold.covered.contains(a) && !fromTold.covered.contains(b) { fromTold.covered.append(b) }
         }
         let oldFrom = FolderMoveSide(from), oldTo = FolderMoveSide(to)
         from.mails = oldMails; from.entries = keptEntries; from.told = fromTold; from.said = ""
@@ -1490,7 +1507,7 @@ struct FolderWork {
     func termsRead(_ id: UUID, onlyIds: Set<Int>? = nil) async {
         guard let f = open(id) else { return }
         let all = f.mails
-        let todo = all.filter { $0.place == .inside && $0.termsAt.timeIntervalSince1970 <= 0 && (onlyIds?.contains($0.id) ?? true) && FolderPapers.ready($0, all) }.sorted { $0.at < $1.at }
+        let todo = all.filter { $0.place == .inside && $0.termsAt.timeIntervalSince1970 <= 0 && (onlyIds?.contains($0.id) ?? true) && FolderPapers.ready($0, all) && FolderPapers.terms($0) }.sorted { $0.at < $1.at }
         guard !todo.isEmpty else { return }
         let m: FolderModel
         do { m = try await model() } catch { if Task.isCancelled { return }; return }
@@ -2144,7 +2161,7 @@ struct FolderWork {
             var replacedIds = Set<Int>()
             let rawEntries = ready.flatMap { id -> [FolderEntry] in
                 guard let m = byId[id] else { return found[id] ?? [] }
-                let checked = (found[id] ?? []).map { e -> FolderEntry in
+                let raw = (found[id] ?? []).map { e -> FolderEntry in
                     guard m.isPaper, m.added, e.kind == .money, e.label == "paid" else { return e }
                     let pc = FolderExpenses.verifyPhotoAmount(serverValue: e.value, ocrText: m.text)
                     guard !pc.agreed else { return e }
@@ -2153,10 +2170,16 @@ struct FolderWork {
                     out.plan = FolderExpenses.encodeInfo(info)
                     return out
                 }
+                let checked: [FolderEntry]
+                switch m.photoKind {
+                case PhotoLook.thing, PhotoLook.unsure: checked = []
+                case PhotoLook.label: checked = raw.filter { PhotoLook.keeps(m.photoKind, $0) }
+                default: checked = raw
+                }
                 // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
                 let saidPaper = BillPaper.read(checked, paper: m.id)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
-                let readBill = (m.isPaper || isBills) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper) : nil
+                let readBill = ((m.isPaper || isBills) && FolderPapers.terms(m)) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper) : nil
                 // A mail whose attached paper already gave the bill does not make a second one when it is read again.
                 let siblingPaperBill = isBills && !m.isPaper && mails.contains { p in p.part == m.id && known.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
                 var localReplaced = Set<Int>()
@@ -2169,9 +2192,15 @@ struct FolderWork {
                 let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
                 let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone) : Bookings.join(m, billed)
-                return read.map { e in
-                    guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }
-                    var x = e; x.doubt = .compare; return x
+                return read.compactMap { e -> FolderEntry? in
+                    let fromPicture = e.mail == m.id && !m.photoKind.isEmpty
+                    if fromPicture && !PhotoLook.keeps(m.photoKind, e) { return nil }
+                    if e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil {
+                        if fromPicture && !PhotoLook.compares(m.photoKind) { return nil }
+                        var x = e; x.doubt = .compare; return x
+                    }
+                    if fromPicture && e.doubt == .compare && !PhotoLook.compares(m.photoKind) { return nil }
+                    return e
                 }
             }
             let tempEntries = rawEntries.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }

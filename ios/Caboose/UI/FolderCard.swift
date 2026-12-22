@@ -11,9 +11,13 @@ enum FolderWords {
     }
     /// Why the sentence `quote` of an entry is not marked in `m`.
     static func missing(_ m: FolderMail, _ quote: String) -> String {
-        m.isPaper && FolderCheck.scattered(m.text, quote) ? "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"\(quote)\""
+        m.isPaper && FolderPapers.columns(m) && FolderCheck.scattered(m.text, quote) ? "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"\(quote)\""
             : "The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(quote)\""
     }
+    /// True for a paper whose picture nobody has looked at yet, so the page does not say no words were found.
+    static func notLookedAt(_ m: FolderMail) -> Bool { m.isPaper && m.text.isBlank && m.photoKind.isEmpty && m.lookedAt == nil && m.reader == nil }
+    /// The words of a paper on its page, or why it has none.
+    static func pageText(_ m: FolderMail) -> String { notLookedAt(m) ? "Not looked at yet." : (m.text.isBlank ? "This mail has no text." : m.text) }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(n) mails" }
     static func why(_ m: FolderMail) -> String {
         switch m.why {

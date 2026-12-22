@@ -21,7 +21,8 @@ nonisolated struct PaperGroup: Identifiable, Equatable, Sendable {
     /// How many mails it came with. Papers that the person put in count as one each.
     var mails: Int { Set(rows.map { $0.part ?? -$0.id }).count }
     /// The row whose words were read, for **What it says**.
-    var words: FolderMail? { rows.first { !$0.text.isBlank } }
+    var speaker: FolderMail { FolderPapers.speaker(rows[0], rows) }
+    var words: FolderMail? { speaker.text.isBlank ? nil : speaker }
     var id: Int { latest.id }
 }
 
@@ -65,12 +66,41 @@ nonisolated enum FolderPapers {
         if why != nil { p.filed = now; p.read = true; p.readAt = now }
         return p
     }
-    /// The row for the file `name` of the mail `m` whose bytes the folder holds already as `file`. Its words were read with the first, so it is
-    /// done.
+    /// The row for the file `name` of the mail `m` whose bytes the folder holds already as `file`, done for facts.
     static func twin(_ m: FolderMail, _ name: String, _ file: PaperFile, now: Date) -> FolderMail {
         var p = of(m, name, file, nil, now: now)
         p.filed = now; p.read = true; p.readAt = now
         return p
+    }
+    static func speaker(_ m: FolderMail, _ papers: [FolderMail]) -> FolderMail {
+        guard m.isPaper, let file = m.file else { return m }
+        let rows = papers.filter { $0.isPaper && $0.file == file && ($0.id == m.id || $0.place == .inside) }.sorted { $0.id < $1.id }
+        return rows.first { $0.lookedAt != nil } ?? rows.first { !$0.text.isBlank } ?? m
+    }
+    struct Hand { let rows: [FolderMail], handed: [Int: Int] }
+    static func handOff(_ before: [FolderMail], _ after: [FolderMail]) -> Hand {
+        var rows = after, handed: [Int: Int] = [:]
+        let nowById = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0) }), beforeById = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
+        func alive(_ m: FolderMail, _ all: [Int: FolderMail]) -> Bool { m.place == .inside && (!m.isPaper || m.part.map { all[$0]?.place == .inside } ?? true) }
+        let leaving = before.filter { old in old.isPaper && alive(old, beforeById) && nowById[old.id].map { !alive($0, nowById) } == true }
+        for old in leaving {
+            guard let at = rows.firstIndex(where: { $0.id == old.id }) else { continue }
+            let current = rows[at]
+            guard current.file != nil, !(current.text.isBlank && current.photoKind.isEmpty && current.lookedAt == nil) else { continue }
+            let live = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+            guard let ri = rows.indices.filter({ let r = rows[$0]; return r.isPaper && alive(r, live) && r.file == current.file && r.id != current.id }).min(by: { rows[$0].id < rows[$1].id }) else { continue }
+            var x = rows[ri]
+            x.text = current.text; x.reader = current.reader; x.title = current.title; x.photoKind = current.photoKind; x.shows = current.shows; x.lookedAt = current.lookedAt
+            let filed = [x.filed, current.filed].compactMap(\.self).max(), readAt = [x.readAt, current.readAt].compactMap(\.self).max()
+            x.filed = filed; x.readAt = readAt; x.read = x.read || current.read || readAt != nil
+            x.termsAt = [x.termsAt, current.termsAt].filter { $0.timeIntervalSince1970 > 0 }.max() ?? filed ?? .distantPast
+            x.termsWhy = current.termsAt >= x.termsAt ? current.termsWhy : x.termsWhy
+            rows[ri] = x
+            var gone = current
+            gone.text = ""; gone.reader = nil; gone.title = nil; gone.photoKind = ""; gone.shows = ""; gone.lookedAt = nil
+            rows[at] = gone; handed[current.id] = x.id
+        }
+        return Hand(rows: rows, handed: handed)
     }
 
     /// `papers` with the same file once: the same file on the phone, or for files kept before they were shared, the same name, kind and size.
@@ -88,11 +118,25 @@ nonisolated enum FolderPapers {
         return a.trimmingCharacters(in: .whitespaces).lowercased() == b.trimmingCharacters(in: .whitespaces).lowercased() || stem(a).lowercased() == stem(b).lowercased()
     }
 
-    /// The title the reading gave the paper `m`, or nil when it has none or only repeats its raw file name.
+    /// The title the reading gave the paper `m`, or nil when it has none or only repeats its raw file name. A picture's look decides first.
     static func title(_ m: FolderMail) -> String? {
-        let title = (m.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty || sameName(title, m.subject) ? nil : title
+        switch m.photoKind {
+        case PhotoLook.thing, PhotoLook.unsure:
+            let s = m.shows.trimmingCharacters(in: .whitespacesAndNewlines)
+            return s.isEmpty ? "Picture" : s
+        case PhotoLook.screen:
+            return "Picture of a screen"
+        case PhotoLook.label:
+            let s = m.shows.trimmingCharacters(in: .whitespacesAndNewlines)
+            return s.isEmpty ? "Label" : s
+        default:
+            let title = (m.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return title.isEmpty || sameName(title, m.subject) ? nil : title
+        }
     }
+
+    static func columns(_ m: FolderMail) -> Bool { PhotoLook.columns(m.photoKind) }
+    static func terms(_ m: FolderMail) -> Bool { m.photoKind != PhotoLook.label && m.photoKind != PhotoLook.thing && m.photoKind != PhotoLook.unsure }
 
     /// True when `name` says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes,
     /// as an id is.

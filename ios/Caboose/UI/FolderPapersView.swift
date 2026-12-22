@@ -32,7 +32,10 @@ enum PaperWords {
     }
     static func kind(_ f: PaperFile) -> String { f.kind == PaperFile.pdf ? "PDF" : f.kind == PaperFile.pass ? "Pass" : "Picture" }
     static func size(_ f: PaperFile) -> String { ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file) }
-    static let add = "It stays with this folder on your iPhone. The iPhone reads the words in it, and your server reads those words like the ones of a mail."
+    static func add(_ sees: Bool) -> String {
+        sees ? "It stays with this folder on your phone. Your server gets the picture once, to read it."
+            : "It stays with this folder on your phone. The phone reads the words in it, and your server gets those words."
+    }
 }
 
 /// The papers on the page of a folder, and the way to put one in. `out` is **Not this**, with its Undo on the page, and `words` opens what was
@@ -116,11 +119,10 @@ struct FolderPaperPart: View {
     }
 
     @ViewBuilder private func line(_ g: PaperGroup, _ i: Int) -> some View {
-        let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
-        let target = g.words ?? g.rows.first { $0.file != nil }
+        let target = g.speaker, p = target.file == nil ? nil : target, title = ManyWords.title(g)
         let bill = noBill(g)
-        let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
-        let findTitle: String? = target.flatMap { m -> String? in guard let fn = findLabel else { return nil }; return fn(m) }
+        let showExplain = explain != nil && (canExplain?(target) ?? true)
+        let findTitle: String? = findLabel.flatMap { fn in fn(target) }
         let showFind = findDoctor != nil && findTitle != nil
         if picking, let pick {
             HStack(spacing: 8) {
@@ -133,7 +135,7 @@ struct FolderPaperPart: View {
                 Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said, noBill: bill) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
             }
-            if showExplain, let target, let explain {
+            if showExplain, let explain {
                 ButtonPairView {
                     Button("Open") { viewing = Viewing(id: i) }
                         .buttonStyle(MainButton())
@@ -145,7 +147,7 @@ struct FolderPaperPart: View {
                 }
                 .padding(.bottom, 6)
             }
-            if showFind, let target, let title = findTitle, let findDoctor {
+            if showFind, let title = findTitle, let findDoctor {
                 Button(title) { findDoctor(target) }
                     .buttonStyle(OutlineButton())
                     .padding(.bottom, 6)
@@ -155,26 +157,34 @@ struct FolderPaperPart: View {
         }
     }
     private func noBill(_ g: PaperGroup) -> Bool {
-        guard folder.isBills, let m = g.words ?? g.rows.first else { return false }
+        guard folder.isBills else { return false }
+        let m = g.speaker
         return BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: folder.mails) == BillMail.noBill
     }
     /// Reads a paper that gave no bill again, with the newest reading.
     private func readAgain(_ g: PaperGroup) {
-        guard let m = g.words ?? g.rows.first else { return }
+        let m = g.speaker
         app.folders.work.readAgain(folder.id, m.id)
-        app.folders.look(folder.id, asked: true)
+        app.folders.look(folder.id, asked: true, rests: m.file.map { .file($0.name) } ?? .none)
     }
     private func choices(_ g: PaperGroup) -> [Choice] {
-        (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
+        let voice = g.speaker
+        return (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
+            + (open && PhotoLook.menuAsPaper(voice.photoKind) ? [Choice(label: "Read it as a paper", detail: "The words are read and checked like a paper's", icon: "text.alignleft") { asPaper(voice) }] : [])
             + (open && noBill(g) ? [Choice(label: "Read it again", detail: "Asks your server to read this paper once more", icon: "arrow.clockwise") { readAgain(g) }] : [])
-            + (open && g.rows.contains { $0.file != nil } && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
+            + (open && voice.file != nil && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
             + (move.map { act in [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { act(g.rows) }] } ?? [])
     }
     /// Reads the paper again, and tells what changed in the line under it.
     private func again(_ g: PaperGroup) {
-        guard let p = g.rows.first(where: { $0.file != nil }) else { return }
+        let p = g.speaker
+        guard p.file != nil else { return }
         Task { if let said = await app.folders.reread(folder.id, p.id) { fault = said } }
+    }
+    /// Reads an unsure picture as a paper, because the person said so.
+    private func asPaper(_ p: FolderMail) {
+        Task { if let said = await app.folders.readAsPaper(folder.id, p.id) { fault = said } }
     }
 
     // MARK: Putting one in
@@ -187,7 +197,7 @@ struct FolderPaperPart: View {
             if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
             if cameraOff { OpenSettings() }
         }
-        .choices($adding, "Add a paper", note: PaperWords.add) { ways }
+        .choices($adding, "Add a paper", note: PaperWords.add(app.readsPictures)) { ways }
         .modifier(PageCamera(open: $camera, take: shot, failed: { fault = "The camera did not work. Try again." }, refused: $cameraOff))
         .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: FolderPapers.perMail, selectionBehavior: .ordered, matching: .images)
         .fileImporter(isPresented: $files, allowedContentTypes: [.pdf, .image] + [UTType(filenameExtension: "pkpass")].compactMap(\.self), onCompletion: opened)
