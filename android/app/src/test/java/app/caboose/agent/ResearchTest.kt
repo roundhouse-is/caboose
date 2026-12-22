@@ -70,6 +70,8 @@ class ResearchTest {
         val j = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), r.sources.size, r.partial, 9)
         assertEquals(ResearchRun.FAILED, j.status); assertEquals("FAILED", ResearchJob.label(j)); assertTrue(j.reason, "No usable sources" in j.reason)
         assertEquals(ResearchRun.DONE, ResearchJob.ended(j, 2, true, 9).status)
+        val noClaims = ResearchJob.ended(ResearchRun(q, ResearchRun.WORKING, startedAt = 1), 2, true, 9, checkedClaims = 0, reason = "The search found no pages for this question.")
+        assertEquals(ResearchRun.FAILED, noClaims.status); assertEquals("The search found no pages for this question.", noClaims.reason)
     }
 
     @Test fun aRefusedSearchIsNotAnEmptyOne() {

@@ -97,6 +97,8 @@ data class ResearchRun(
     val deepModel: Boolean = false,
     val docId: Long = 0,
     val priceNote: String = "",
+    /** Addresses taken from the full question before it was cut to 500 characters. */
+    val given: List<String> = emptyList(),
 ) {
     companion object {
         /** Checking whether the question needs clarifying, then drafting the plan. Nothing is searched. */
@@ -130,6 +132,10 @@ object ResearchJob {
     /** The question as the plan and the engine see it: what was asked, plus the user's answers. */
     fun asked(j: ResearchRun) = ResearchPrep.refine(j.question, j.answers)
 
+    /** The addresses the person gave, taken from the full question and answers before any cut. */
+    fun givenAddresses(j: ResearchRun): List<String> =
+        j.given.distinctBy { Citations.key(it) }.take(3)
+
     fun workName(messageId: Long) = "research-$messageId"
 
     /** Not running now, but it starts by itself when it can. */
@@ -149,8 +155,10 @@ object ResearchJob {
         light: Boolean = false,
         lightReasons: List<String> = emptyList(),
         docId: Long = 0,
-    ) = if (sources == 0) {
-        j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = refused.ifBlank { "No usable sources were found, so there is no report." })
+        checkedClaims: Int = -1,
+        reason: String = "",
+    ) = if (if (checkedClaims >= 0) checkedClaims == 0 else sources == 0) {
+        j.copy(status = ResearchRun.FAILED, stage = "", endedAt = now, found = 0, reason = reason.ifBlank { refused.ifBlank { "No usable sources were found, so there is no report." } })
     } else {
         j.copy(status = ResearchRun.DONE, stage = "", endedAt = now, found = sources, gaps = partial, light = light, lightReasons = lightReasons, docId = docId)
     }

@@ -111,6 +111,7 @@ data class LightSummary(
     val planFallback: Boolean,
     val checkedSupport: Int,
     val unsureSupport: Int,
+    val givenOwn: Boolean = false,
 )
 
 data class LightResult(val isLight: Boolean, val reasons: List<String>)
@@ -231,8 +232,11 @@ object ResearchLight {
     fun evaluate(s: LightSummary): LightResult {
         val reasons = mutableListOf<String>()
         if (s.verdictOrigins < 2) {
-            reasons += if (s.verdictOrigins == 1) "only 1 source answered the main question"
-            else "no independent source answered the main question"
+            reasons += when {
+                s.givenOwn -> "only their own website answered"
+                s.verdictOrigins == 1 -> "only 1 source answered the main question"
+                else -> "no independent source answered the main question"
+            }
         }
         if (s.totalLines > 0 && s.answeredLines * 2 < s.totalLines) {
             reasons += "only ${s.answeredLines} of ${s.totalLines} lines found checked answers"

@@ -71,6 +71,7 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
                 depth = job.parsedDepth,
                 lines = plannedLines,
                 planFallback = job.planFallback,
+                given = ResearchJob.givenAddresses(job),
             ) { p ->
                 job = job.copy(
                     status = ResearchJob.statusOf(p.stage),
@@ -97,6 +98,8 @@ class ResearchWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p
                 light = report.light.isLight,
                 lightReasons = report.light.reasons,
                 docId = report.docId,
+                checkedClaims = report.checkedClaims,
+                reason = report.failReason,
             )
             return if (job.status == ResearchRun.DONE) end(ResearchJob.doneTitle(job), ResearchJob.doneText(job)) else end("No report", job.reason)
         } catch (e: CancellationException) {

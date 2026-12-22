@@ -1086,7 +1086,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
                                 onDepth = { vm.setResearchDepth(m, it) },
                                 onStopLine = { vm.stopResearchLine(it) },
                                 onOpenReport = { vm.papers.open(it) },
-                                onRunDeeper = { q, d -> vm.runResearchDeeper(q, d) },
+                                onRunDeeper = { r, d -> vm.runResearchDeeper(r.question, d, given = ResearchJob.givenAddresses(r), answers = r.answers) },
                                 onChooseModel = onModels,
                             )
                         }

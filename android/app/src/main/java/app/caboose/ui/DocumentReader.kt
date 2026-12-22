@@ -134,7 +134,7 @@ fun DocumentReader(vm: ChatVm, p: DocPage, beside: Boolean, canAsk: Boolean, onC
         val line = !beside && canAsk && !p.at && p.doc != null
         val researchRun = remember(messages) { messages.lastOrNull { it.kind == ResearchJob.KIND }?.content?.let(ResearchJob::decode) }
         if (p.kind == DocKind.WEB) WebBody(p, web, list, vm, Modifier.weight(1f))
-        else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f), researchRun = researchRun, onRunDeeper = { q, d -> desk.close(); onChat(); vm.runResearchDeeper(q, d) }, onModels = { desk.close(); onModels() }) {
+        else DocumentBody(p, list, vm, canAsk && !p.at, Modifier.weight(1f), researchRun = researchRun, onRunDeeper = { r, d -> desk.close(); onChat(); vm.runResearchDeeper(r.question, d, given = ResearchJob.givenAddresses(r), answers = r.answers) }, onModels = { desk.close(); onModels() }) {
             if (!beside && !line) { desk.close(); onChat() }; vm.askAbout(it)
         }
         if (line) AskForChange(vm, p, onChat)
@@ -152,7 +152,7 @@ private fun DocumentBody(
     canAsk: Boolean,
     modifier: Modifier,
     researchRun: app.caboose.agent.ResearchRun? = null,
-    onRunDeeper: (String, ResearchDepth) -> Unit = { _, _ -> },
+    onRunDeeper: (app.caboose.agent.ResearchRun, ResearchDepth) -> Unit = { _, _ -> },
     onModels: () -> Unit = {},
     ask: (String) -> Unit,
 ) {
@@ -212,7 +212,7 @@ private fun DocumentBody(
                                     Text(why, style = T.small, color = C.text)
                                     val depthNow = researchRun?.parsedDepth ?: ResearchDepth.Quick
                                     ResearchDepth.next(depthNow)?.let { next ->
-                                        OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(researchRun?.question ?: p.name, next) }
+                                        OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(researchRun ?: app.caboose.agent.ResearchRun(question = p.name), next) }
                                     }
                                     if (canPickResearch) OutlineButton("Choose a research model", Modifier.fillMaxWidth(), onClick = onModels)
                                 }

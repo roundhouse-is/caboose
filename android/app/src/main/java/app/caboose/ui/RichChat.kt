@@ -260,7 +260,7 @@ fun ResearchCard(
     onDepth: (ResearchDepth) -> Unit = {},
     onStopLine: (String) -> Unit = {},
     onOpenReport: (Long) -> Unit = {},
-    onRunDeeper: (String, ResearchDepth) -> Unit = { _, _ -> },
+    onRunDeeper: (ResearchRun, ResearchDepth) -> Unit = { _, _ -> },
     onChooseModel: () -> Unit = {},
     needsNotices: Boolean = false,
     noticeLine: String = "",
@@ -362,7 +362,7 @@ fun ResearchCard(
                             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Lamp(C.green, 9.dp)
-                                    Text("${j.checkedClaims} claims checked", style = T.small, color = C.text)
+                                    Text("${j.checkedClaims} checked ${if (j.checkedClaims == 1) "claim" else "claims"}", style = T.small, color = C.text)
                                 }
                                 if (j.disagreements > 0) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Lamp(C.amber, 9.dp)
@@ -398,7 +398,7 @@ fun ResearchCard(
                             val why = j.lightReasons.joinToString(", ").replaceFirstChar { it.uppercase() }
                             if (why.isNotBlank()) Text("$why.", style = T.small, color = C.text)
                             ResearchDepth.next(j.parsedDepth)?.let { next ->
-                                OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(j.question, next) }
+                                OutlineButton("Run deeper", Modifier.fillMaxWidth()) { onRunDeeper(j, next) }
                             }
                             if (canPickResearchModel) OutlineButton("Choose a research model", Modifier.fillMaxWidth(), onClick = onChooseModel)
                         }

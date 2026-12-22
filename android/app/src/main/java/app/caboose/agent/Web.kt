@@ -496,7 +496,9 @@ object Web {
         /** Who read it when it was not the phone: Kagi, Parallel, Firecrawl or Exa. */
         val readBy: String = "",
         /** The markup has a form or input field. */
-        val form: Boolean = false) { val every get() = links + more }
+        val form: Boolean = false,
+        /** Every address this page was reached through, from the one given to the last redirect. */
+        val via: List<String> = emptyList()) { val every get() = links + more }
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
     private val formField = Regex("(?i)<(?:form|input)\\b")
     /** A longer text is a page of its own with a sign-in beside it. */
@@ -509,6 +511,7 @@ object Web {
 
     suspend fun page(start: String): Page {
         var url = withContext(Dispatchers.IO) { Ssrf.check(start) }
+        val via = mutableListOf(url.toString())
         var hops = 0
         while (true) {
             val rq = Request.Builder().url(url).header("User-Agent", UA).header("Accept", "text/html,text/plain;q=0.9,*/*;q=0.5").get().build()
@@ -518,6 +521,7 @@ object Web {
                     if (++hops > MAX_REDIRECTS) throw PageLoops()
                     val next = url.resolve(loc) ?: throw RhException("The page redirected to a bad address.")
                     url = withContext(Dispatchers.IO) { Ssrf.check(next.toString()) }
+                    via += url.toString()
                     return@whole null
                 }
                 val body = r.body
@@ -525,12 +529,12 @@ object Web {
                 val sub = ((type?.type ?: "text") + "/" + (type?.subtype ?: "plain")).lowercase()
                 val isHtml = sub.contains("html")
                 if (!r.isSuccessful && !(isHtml && r.code in gone)) throw PageAnswered(r.code)
-                if (sub == "application/pdf" && PdfWords.able) return@whole Page(url.toString(), "", pdf(body.source()), emptyList(), false)
+                if (sub == "application/pdf" && PdfWords.able) return@whole Page(url.toString(), "", pdf(body.source()), emptyList(), false, via = via.toList())
                 if (!isHtml && !sub.startsWith("text/") && !sub.contains("json") && !sub.contains("xml")) throw RhException("That is not a text page ($sub).")
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures, form = isHtml && formField.containsMatchIn(raw))
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures, form = isHtml && formField.containsMatchIn(raw), via = via.toList())
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }

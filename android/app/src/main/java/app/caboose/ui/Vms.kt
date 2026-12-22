@@ -717,7 +717,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             selfCards.values.forEach { c -> s.dao.insert(Message(conversationId = id, role = "system", content = c, createdAt = System.currentTimeMillis(), kind = SelfHelp.KIND)) }
             s.turn.told(some = !failed, whole = done != null, cut = fault != null || cut != null)
             remembered.forEach { s.dao.insert(Message(conversationId = id, role = "system", content = it, createdAt = System.currentTimeMillis(), kind = "memory")) }
-            plan?.let { q -> openPlan(id, q.trim().take(500)) }
+            plan?.let { q -> openPlan(id, ResearchPrep.cutWithoutSplit(q.trim(), 500), given = ResearchPrep.addresses(q)) }
             // Last, so it is the end of the thread and its Try again shows. An added answer has a card of its own, see [again].
             if (added != null) return
             if (fault != null) s.dao.insert(Fault.row(id, fault, partial = !nothingYet))
@@ -1200,7 +1200,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
      * Nothing is searched or fetched until the user taps Start on the plan.
      */
     fun planResearch(question: String) {
-        val q = question.trim().take(500)
+        val given = ResearchPrep.addresses(question)
+        val q = ResearchPrep.cutWithoutSplit(question.trim(), 500)
         if (q.isEmpty() || temp != null) return
         val s = here()
         viewModelScope.launch(Dispatchers.IO) {
@@ -1208,12 +1209,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val now = System.currentTimeMillis()
             research.insert(Message(conversationId = id, role = "user", content = q, createdAt = now))
             touch(research, id)
-            openPlan(id, q)
+            openPlan(id, q, given = given)
         }
     }
 
     /** Puts the card in the chat and fills it in beside whatever runs. */
-    private suspend fun openPlan(id: String, q: String, forcedDepth: ResearchDepth? = null) {
+    private suspend fun openPlan(id: String, q: String, forcedDepth: ResearchDepth? = null, given: List<String> = emptyList(), answers: String = "") {
         val now = System.currentTimeMillis()
         val run = ResearchRun(
             question = q,
@@ -1222,6 +1223,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             startedAt = now,
             depth = forcedDepth?.key ?: ResearchDepth.Normal.key,
             depthChosen = forcedDepth != null,
+            given = given,
+            answers = answers,
         )
         val m = Message(conversationId = id, role = "system", content = ResearchJob.encode(run), createdAt = now, kind = ResearchJob.KIND)
         val row = m.copy(id = research.insert(m))
@@ -1236,6 +1239,11 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         val model = used.model
         suspend fun save(n: ResearchRun) = research.update(m.copy(content = ResearchJob.encode(n)))
         try {
+            ResearchGiven.forgetFailures()
+            val given = try {
+                ResearchPrep.readGiven(j.question, j.answers, given = ResearchJob.givenAddresses(j))
+            } catch (e: CancellationException) { throw e
+            } catch (_: Exception) { GivenPages(emptyList(), emptyList()) }
             if (askFirst) {
                 val qs = runCatching { ResearchPrep.clarify(s, j.question, model) }.getOrDefault(emptyList())
                 if (qs.isNotEmpty()) { save(j.copy(status = ResearchRun.CLARIFY, stage = "", questions = qs)); return }
@@ -1245,7 +1253,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val mems = runCatching { dao.memoriesOnce() }.getOrDefault(emptyList())
             val relevant = mems.filter { mem -> words.any { w -> w in mem.text.lowercase() } }.ifEmpty { mems.take(2) }
             val memNote = relevant.take(2).joinToString(", ") { it.text.trim().take(60) }.take(120)
-            val d = ResearchPrep.draftDeep(s, ResearchJob.asked(j), memNote)
+            val d = ResearchPrep.draftDeep(s, ResearchJob.asked(j), memNote, given.pages, given.failed)
             val depth = if (j.depthChosen) j.parsedDepth else ResearchDepth.defaultFor(d.lines.size)
             val listModel = Catalog.lists.value[used.server.id]?.models?.firstOrNull { it.id == model }
             val deepModel = listModel?.searches == true
@@ -1271,7 +1279,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     /** The user's answers, or an empty string to skip the questions. The plan is drafted from them. */
     fun answerResearch(m: Message, answers: String) {
         val j = ResearchJob.decode(m.content)?.takeIf { it.status == ResearchRun.CLARIFY } ?: return
-        viewModelScope.launch(Dispatchers.IO) { prepare(m.copy(content = ResearchJob.encode(j.copy(answers = answers.trim().take(500), status = ResearchRun.PREP))), askFirst = false) }
+        val given = (j.given + ResearchPrep.addresses(answers)).distinctBy { Citations.key(it) }.take(3)
+        viewModelScope.launch(Dispatchers.IO) { prepare(m.copy(content = ResearchJob.encode(j.copy(answers = answers.trim(), given = given, status = ResearchRun.PREP))), askFirst = false) }
     }
 
     /** The user's edit of the plan: the sub-questions that will be searched. */
@@ -1307,11 +1316,12 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         ResearchLines.stop(stopKey)
     }
 
-    fun runResearchDeeper(question: String, depth: ResearchDepth) {
+    fun runResearchDeeper(question: String, depth: ResearchDepth, given: List<String> = emptyList(), answers: String = "") {
         val id = conv.value?.id ?: return
         if (temp != null) return
+        val addresses = if (given.isNotEmpty()) given else ResearchPrep.addresses(question)
         viewModelScope.launch(Dispatchers.IO) {
-            openPlan(id, question, forcedDepth = depth)
+            openPlan(id, question, forcedDepth = depth, given = addresses, answers = answers)
         }
     }
 
@@ -1321,7 +1331,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
         if (temp != null) return
         if (j.active || j.status == ResearchRun.PREP || j.status == ResearchRun.CLARIFY) return
         viewModelScope.launch(Dispatchers.IO) {
-            if (j.subs.isEmpty()) { prepare(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.PREP, startedAt = System.currentTimeMillis()))), askFirst = false); return@launch }
+            if (j.subs.isEmpty() && !j.planFallback) { prepare(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.PREP, startedAt = System.currentTimeMillis()))), askFirst = false); return@launch }
+            if (j.status == ResearchRun.FAILED || j.status == ResearchRun.STOPPED || j.status == ResearchRun.DONE) ResearchGiven.forgetFailures()
             research.update(m.copy(content = ResearchJob.encode(j.copy(status = ResearchRun.QUEUED, stage = "Waiting to start", startedAt = System.currentTimeMillis(), endedAt = 0, reason = "", checkedClaims = 0, disagreements = 0, light = false, lightReasons = emptyList()))))
             ResearchWorker.enqueue(ctx, m.conversationId, m.id, "")
         }

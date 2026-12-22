@@ -181,22 +181,64 @@ object PageReading {
     private fun titleOf(raw: String, url: String): String = raw.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("# ") }
         ?.removePrefix("# ")?.trim()?.take(200).orEmpty().ifBlank { url.toHttpUrlOrNull()?.host.orEmpty() }
 
-    /** The address a question names, if it names one: the first word that is a web address. Empty when it names none. */
-    fun address(text: String): String {
-        for (raw in text.split(Regex("\\s+"))) {
-            var s = raw.trimStart('(', '[', '<', '"', '\'', ',', ';', '!', '?')
-            if (!s.contains("://") && !s.startsWith("www.", true)) continue
+    internal data class AddressSpan(val start: Int, val end: Int, val address: String)
+
+    private val addressScan = Regex("(?i)(?:https?://|(?<![A-Za-z0-9])www\\.)[^\\s<>\"'`]+")
+
+    /** Every http or https address in [text], also inside quotes, markdown links or after a colon. */
+    internal fun addressSpans(text: String): List<AddressSpan> {
+        val out = mutableListOf<AddressSpan>()
+        for (m in addressScan.findAll(text)) {
+            var s = m.value
+            var end = m.range.last + 1
             while (s.isNotEmpty()) {
                 val c = s.last()
-                if (c in ".,;:!?'\"`") { s = s.dropLast(1); continue }
+                if (c in ".,;:!?'\"`\u201c\u201d\u201e\u2018\u2019") { s = s.dropLast(1); end--; continue }
                 val open = when (c) { ')' -> '('; ']' -> '['; '}' -> '{'; '>' -> '<'; else -> null }
-                if (open != null && s.count { it == c } > s.count { it == open }) { s = s.dropLast(1); continue }
+                if (open != null && s.count { it == c } > s.count { it == open }) { s = s.dropLast(1); end--; continue }
                 break
             }
-            if (s.startsWith("www.", true)) s = "https://$s"
-            if (s.toHttpUrlOrNull() != null) return s
+            if (s.isEmpty()) continue
+            val url = if (s.startsWith("www.", true)) "https://$s" else s
+            if (url.toHttpUrlOrNull() != null) out += AddressSpan(m.range.first, end, url)
         }
-        return ""
+        return out
+    }
+
+    /** The address a question names, if it names one: the first web address. Empty when it names none. */
+    fun address(text: String): String = addressSpans(text).firstOrNull()?.address.orEmpty()
+
+    /** Up to three distinct http or https addresses in [text], in the order they appear. */
+    fun addresses(text: String): List<String> {
+        val seen = HashSet<String>()
+        val out = mutableListOf<String>()
+        for (span in addressSpans(text)) {
+            if (seen.add(Citations.key(span.address))) out += span.address
+            if (out.size >= 3) break
+        }
+        return out
+    }
+
+    /** [text] with every web address removed, also one joined to other characters. */
+    fun withoutAddresses(text: String): String {
+        val spans = addressSpans(text)
+        if (spans.isEmpty()) return text.trim()
+        val out = StringBuilder()
+        var at = 0
+        for (span in spans) {
+            if (span.start > at) out.append(text, at, span.start)
+            at = span.end
+        }
+        if (at < text.length) out.append(text, at, text.length)
+        return out.toString().lineSequence().map { it.replace(Regex("[ \\t]+"), " ").trim() }
+            .filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** Cuts [text] at [limit], or before an address that would cross the cut, so no address is cut in two. */
+    fun cutWithoutSplit(text: String, limit: Int): String {
+        if (text.length <= limit) return text
+        val crossing = addressSpans(text).firstOrNull { it.start < limit && it.end > limit }
+        return if (crossing != null) text.substring(0, crossing.start).trimEnd() else text.substring(0, limit)
     }
 
     /** Whether [text], read from [url] under [title], is the article: the decision model's answer, and a yes when it has none. */
