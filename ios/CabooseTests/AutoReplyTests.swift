@@ -4,11 +4,12 @@ import Testing
 
 /// The automatic replies of `auto-reply.json`, which the Android app reads too.
 @MainActor struct AutoReplyTests {
-    let doc: JSON, zone: TimeZone
+    let doc: JSON, zone: TimeZone, today: Day
     init() throws {
         let doc = try vectors("auto-reply")
         let zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? ""))
-        self.doc = doc; self.zone = zone
+        // The mails are of December 2026, so the absence until 4 January 2027 still stands; the real date never decides.
+        self.doc = doc; self.zone = zone; self.today = try #require(Day("2026-12-21"))
     }
     func s(_ j: JSON, _ k: String) -> String { j[k]?.text ?? "" }
     func list(_ j: JSON, _ k: String) -> [JSON] { j[k]?.items ?? [] }
@@ -44,7 +45,7 @@ import Testing
             for var e in try entries(m, id) { n += 1; e.id = n; kept.append(e) }
             kept = FolderState.settle(kept, mails, zone: zone)
         }
-        return FolderState(mails, kept, zone: zone)
+        return FolderState(mails, kept, zone: zone, today: today)
     }
 
     @Test func anAutomaticReplyAddsNoStepAndTheVisitStaysThePersonsTurn() throws {
@@ -72,7 +73,7 @@ import Testing
             due: s(x, "due"), quote: s(x, "quote"), mail: x["sourceId"]?.count ?? 0, at: date(s(x, "at")), replaced: x["replacedBy"]?.count) }
         let settled = FolderState.settle(entries, mails, zone: zone)
         #expect(settled.first { $0.id == 1 }?.replaced == nil, "the visit is no longer replaced by the automatic reply")
-        let state = FolderState(mails, settled, zone: zone)
+        let state = FolderState(mails, settled, zone: zone, today: today)
         #expect(state.next?.words == s(o, "next") && state.next?.yours == true)
         #expect(state.openSteps.map(\.words) == words(o, "open"))
         #expect(!state.stepCards.contains { $0.id == 2 }, "the step of the automatic reply is no card")
@@ -91,7 +92,7 @@ import Testing
             for var e in try entries(m, i + 2) { n += 1; e.id = n; kept.append(e) }
             kept = FolderState.settle(kept, Array(mails.prefix(i + 2)), zone: zone)
         }
-        let state = FolderState(mails, kept, zone: zone)
+        let state = FolderState(mails, kept, zone: zone, today: today)
         #expect(state.next?.words == s(real, "next") && state.next?.yours == true)
         #expect(state.openSteps.map(\.words) == words(real, "open"))
     }
@@ -105,7 +106,7 @@ import Testing
         kept += try entries(r, 2).enumerated().map { i, e in var e = e; e.id = 20 + i; return e }
         // As the folder reads it back: settled, then given in the order of the query, newest first.
         let settled = FolderState.settle(kept, mails, zone: zone)
-        let first = FolderState(mails, settled, zone: zone), backwards = FolderState(mails, settled.reversed(), zone: zone)
+        let first = FolderState(mails, settled, zone: zone, today: today), backwards = FolderState(mails, settled.reversed(), zone: zone, today: today)
         #expect(first.away.map(\.words) == backwards.away.map(\.words), Comment(rawValue: s(r, "about")))
         #expect(first.own() == backwards.own(), Comment(rawValue: s(r, "about")))
         // The older event of the mail is the one shown, whatever the order it comes in.
@@ -121,18 +122,18 @@ import Testing
             let from = (kept.map(\.id).max() ?? 0) + 1
             kept = FolderState.settle(kept + (try entries(m, id)).enumerated().map { i, e in var e = e; e.id = from + i; return e }, mails, zone: zone)
         }
-        let both = FolderState(mails, kept, zone: zone)
+        let both = FolderState(mails, kept, zone: zone, today: today)
         #expect(both.away.map(\.words) == ["Die Personalabteilung ist bis 4. Januar abwesend", "HR is away until 4 January"], Comment(rawValue: "two people, two lines"))
         // On the day after, an absence whose day has passed is no longer shown.
         #expect(FolderState(mails, kept, zone: zone, today: Day("2027-01-05")!).away.isEmpty, "nothing is away after the day")
         // A later real mail from one sender ends that one's absence, and only that one's.
         mails.append(row(4, try #require(doc["real"])))
-        let now = FolderState(mails, kept, zone: zone).away.map(\.words)
+        let now = FolderState(mails, kept, zone: zone, today: today).away.map(\.words)
         #expect(!now.contains("HR is away until 4 January"), "a real mail from HR ends its absence")
         #expect(now.contains("Die Personalabteilung ist bis 4. Januar abwesend"), "the other person is still away")
         // An automatic reply says nothing new about it.
         var later = row(3, en); later.at = date("2026-12-20T10:00:00+01:00")
-        #expect(FolderState(mails.dropLast() + [later], kept, zone: zone).away.map(\.words) == both.away.map(\.words), "an automatic reply ends nothing")
+        #expect(FolderState(mails.dropLast() + [later], kept, zone: zone, today: today).away.map(\.words) == both.away.map(\.words), "an automatic reply ends nothing")
     }
 
     @Test func aStepOfTheOtherSideReplacesOnlyTheSameTaskOrOneThatIsDone() {
@@ -154,7 +155,7 @@ import Testing
         let auto = row(2, try #require(list(doc, "replies").first))
         #expect(FolderFollow.answered([auto]) == nil, "no follow-up to an automatic reply")
         let step = FolderEntry(kind: .step, label: "answer", words: "Say yes", yours: true, quote: auto.text, mail: 2, message: nil, at: auto.at, reply: true)
-        #expect(FolderReply.source(FolderState([auto], [step], zone: zone), step) == nil, "an automatic reply asks no reply")
+        #expect(FolderReply.source(FolderState([auto], [step], zone: zone, today: today), step) == nil, "an automatic reply asks no reply")
         var real = row(3, try #require(doc["real"])); real.byPerson = true
         #expect(FolderFollow.answered([real])?.id == 3, "a real mail still does")
     }
