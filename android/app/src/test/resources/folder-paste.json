@@ -1,0 +1,161 @@
+{
+ "about": "A text the person pasted or wrote in a folder's chat is the source of a note. The folder's known days turn a day without a month ('the 5th') into a day only when exactly one future one fits, else Caboose asks. Read by FolderPasteTest on Android and FolderPasteTests on iPhone.",
+ "zone": "Europe/Berlin",
+ "day": "2027-01-02",
+ "folder": "New job",
+ "knownDays": [
+  {"about": "one known day in the month", "days": ["2027-01-05"], "text": "it would be the 5th", "fits": "2027-01-05", "ask": false},
+  {"about": "two known days in that month fit", "days": ["2027-01-05", "2027-03-05"], "text": "it would be the 5th", "fits": "", "ask": true},
+  {"about": "no known day in that month, and the month is not named", "days": ["2027-02-15"], "text": "it would be the 5th", "fits": "", "ask": true},
+  {"about": "two known days in that month, one already past", "days": ["2026-12-05", "2027-01-05"], "text": "it would be the 5th", "fits": "2027-01-05", "ask": false},
+  {"about": "a single known day already past is not taken", "days": ["2026-12-05"], "text": "it would be the 5th", "fits": "", "ask": true},
+  {"about": "the odd one out of a month with more days", "days": ["2027-01-05", "2027-02-05", "2027-02-06"], "text": "on the 5th again", "fits": "", "ask": true},
+  {"about": "a day with its month needs no folder", "days": ["2027-01-05", "2027-02-05"], "text": "on 5 February", "fits": "2027-02-05", "ask": false},
+  {"about": "a named month without a year is the next one", "days": [], "today": "2026-12-22", "text": "on 5 January", "fits": "2027-01-05", "ask": false},
+  {"about": "a dotted day and month without a year is the next one", "days": [], "today": "2026-12-22", "text": "on 5.2.", "fits": "2027-02-05", "ask": false},
+  {"about": "a day with its month and year", "days": [], "text": "on 5 February 2028", "fits": "2028-02-05", "ask": false},
+  {"about": "a day after the month", "days": [], "text": "the 5th of February", "fits": "2027-02-05", "ask": false},
+  {"about": "a plain number with no ordinal or dot is no day without a month", "days": ["2027-01-05"], "text": "it is on the 5", "fits": "", "ask": false},
+  {"about": "a dotted day without a month takes the day from the folder", "days": ["2027-01-05"], "text": "on 5.", "fits": "2027-01-05", "ask": false},
+  {"about": "an ordinal with e is a day without a month", "days": ["2027-01-05"], "text": "le 5e", "fits": "2027-01-05", "ask": false},
+  {"about": "two different bare days", "days": ["2027-01-05"], "text": "the 5th, and the 8th", "fits": "", "ask": true},
+  {"about": "no day at all", "days": ["2027-01-05"], "text": "the training was moved", "fits": "", "ask": false}
+ ],
+ "session": {
+  "about": "One pasted timetable with several sessions on two days gives each session its own day and time, never the model's wrong month.",
+  "pasted": "Hallo, here is the plan for the new job:\nit would be the 5th: 9.00 to 12.00 IT with A and B, 13.30 to 14.30 software training, then 15.00 to 16.00 safety talk\non the 6th: 8.30 to 11.00 onboarding",
+  "day": "2027-01-02",
+  "knownDays": ["2027-01-05", "2027-01-06"],
+  "entries": [
+   {"kind": "appointment", "words": "IT training", "value": "2027-02-05T09:00", "quote": "9.00 to 12.00 IT with A and B", "fits": "2027-01-05T09:00"},
+   {"kind": "appointment", "words": "Software training", "value": "2027-02-05T13:30", "quote": "13.30 to 14.30 software training", "fits": "2027-01-05T13:30"},
+   {"kind": "appointment", "words": "Safety talk", "value": "2027-02-05T15:00", "quote": "15.00 to 16.00 safety talk", "fits": "2027-01-05T15:00"},
+   {"kind": "appointment", "words": "Onboarding", "value": "2027-02-06T08:30", "quote": "8.30 to 11.00 onboarding", "fits": "2027-01-06T08:30"}
+  ]
+ },
+ "told": [
+  {
+   "about": "a month named in the text is not replaced by an earlier date on the same line",
+   "text": "On 3 May they called, the repair is ready on 10 May",
+   "today": "2027-04-01",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "Repair ready", "value": "2027-05-10", "quote": "On 3 May they called, the repair is ready on 10 May"}],
+   "expect": [{"kind": "appointment", "value": "2027-05-10", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "two days with their months keep their own sessions",
+   "text": "5 January: 9.00 IT; 6 January: 10.00 software",
+   "today": "2027-01-02",
+   "knownDays": ["2027-01-05", "2027-01-06"],
+   "entries": [
+    {"kind": "appointment", "words": "IT", "value": "2027-01-05T09:00", "quote": "9.00 IT"},
+    {"kind": "appointment", "words": "Software", "value": "2027-01-06T10:00", "quote": "10.00 software"}
+   ],
+   "expect": [
+    {"kind": "appointment", "value": "2027-01-05T09:00", "due": ""},
+    {"kind": "appointment", "value": "2027-01-06T10:00", "due": ""}
+   ],
+   "unclear": false
+  },
+  {
+   "about": "a past day said in the past tense stays in its year",
+   "text": "The technician was here on 18 December",
+   "today": "2026-12-22",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "Technician came", "value": "2026-12-18", "quote": "The technician was here on 18 December"}],
+   "expect": [{"kind": "appointment", "value": "2026-12-18", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "a relative day stops the climb to a date on an earlier line",
+   "text": "On 5 May I sent the laptop in.\nThey come tomorrow at 9.00",
+   "today": "2027-01-02",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "They come", "value": "2027-01-03T09:00", "quote": "They come tomorrow at 9.00"}],
+   "expect": [{"kind": "appointment", "value": "2027-01-03T09:00", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "a weekday stops the climb to a date on an earlier line",
+   "text": "On 5 May I sent the laptop in.\nThey come Friday at 9.00",
+   "today": "2027-01-04",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "They come", "value": "2027-01-08T09:00", "quote": "They come Friday at 9.00"}],
+   "expect": [{"kind": "appointment", "value": "2027-01-08T09:00", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "a weekday that contradicts its date is refused",
+   "text": "Friday 5 June 2027",
+   "today": "2027-01-02",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "Repair", "value": "2027-06-05", "quote": "Friday 5 June 2027"}],
+   "expect": [{"kind": "event", "value": "", "due": ""}],
+   "unclear": true
+  },
+  {
+   "about": "a slash date that can be read two ways is refused",
+   "text": "They come on 5/6/27",
+   "today": "2027-01-02",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "They come", "value": "2027-05-06", "quote": "They come on 5/6/27"}],
+   "expect": [{"kind": "event", "value": "", "due": ""}],
+   "unclear": true
+  },
+  {
+   "about": "a slash date without a year is refused",
+   "text": "They come on 5/6",
+   "today": "2027-01-02",
+   "knownDays": [],
+   "entries": [{"kind": "appointment", "words": "They come", "value": "2027-05-06", "quote": "They come on 5/6"}],
+   "expect": [{"kind": "event", "value": "", "due": ""}],
+   "unclear": true
+  },
+  {
+   "about": "tomorrow at 9 keeps the model day and the time is no day",
+   "text": "They come tomorrow at 9.",
+   "today": "2027-01-02",
+   "knownDays": ["2027-01-09"],
+   "entries": [{"kind": "appointment", "words": "They come", "value": "2027-01-03T09:00", "quote": "They come tomorrow at 9."}],
+   "expect": [{"kind": "appointment", "value": "2027-01-03T09:00", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "Friday with room 12 keeps the model weekday and the room is no day",
+   "text": "Friday, room 12.",
+   "today": "2027-01-04",
+   "knownDays": ["2027-01-12"],
+   "entries": [{"kind": "appointment", "words": "Meeting", "value": "2027-01-08", "quote": "Friday, room 12."}],
+   "expect": [{"kind": "appointment", "value": "2027-01-08", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "the fifth on the third floor is confirmed by the model day",
+   "text": "it would be the 5th: 9.00 to 12.00 IT on the 3rd floor",
+   "today": "2027-01-02",
+   "knownDays": ["2027-01-05"],
+   "entries": [{"kind": "appointment", "words": "IT", "value": "2027-02-05T09:00", "quote": "the 5th: 9.00 to 12.00 IT on the 3rd floor"}],
+   "expect": [{"kind": "appointment", "value": "2027-01-05T09:00", "due": ""}],
+   "unclear": false
+  },
+  {
+   "about": "a third floor in the quote is not the fifth day",
+   "text": "it would be the 5th: 9.00 to 12.00 IT on the 3rd floor",
+   "today": "2027-01-02",
+   "knownDays": ["2027-01-03", "2027-01-05"],
+   "entries": [{"kind": "appointment", "words": "IT", "value": "2027-02-05T09:00", "quote": "9.00 to 12.00 IT on the 3rd floor"}],
+   "expect": [{"kind": "event", "value": "", "due": ""}],
+   "unclear": true
+  },
+  {
+   "about": "a to-do with an unclear day asks like a dated entry",
+   "text": "Please send the form by the 5th",
+   "today": "2027-01-02",
+   "knownDays": [],
+   "entries": [{"kind": "todo", "who": "owner", "label": "send", "words": "Send the form", "last_day": "2027-02-05", "quote": "Please send the form by the 5th"}],
+   "expect": [{"kind": "step", "value": "", "due": ""}],
+   "unclear": true
+  }
+ ]
+}

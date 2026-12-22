@@ -61,17 +61,18 @@ object FolderCheck {
     fun has(text: String, number: String): Boolean = number.isNotBlank() &&
         Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(number.trim()) + "(?![\\p{L}\\p{N}]|[-/.][\\p{L}\\p{N}])").containsMatchIn(text)
 
-    /** [e] as it may be kept, with its doubt, or null when it may not be kept at all. [text] is all of its mail. */
-    fun of(e: FolderEntry, text: String, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = e.said): FolderEntry? {
+    /** [e] as it may be kept, with its doubt, or null when it may not be kept at all. [text] is all of its mail. [fixedDay] is a day already settled from the folder's known days. */
+    fun of(e: FolderEntry, text: String, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = e.said, fixedDay: LocalDate? = null): FolderEntry? {
         val at = find(text, e.quote) ?: return e.copy(doubt = FolderEntry.COMPARE)
         // A line that talks to the assistant says nothing about the matter, also in its other sentences.
         val line = text.substring(text.lastIndexOf('\n', at.first) + 1, text.indexOf('\n', at.last).let { if (it < 0) text.length else it })
         if (MailText.suspicious(line)) return null
         val sent = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-        if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent, said)
+        if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent, said, fixedDay)
         val right = when (e.kind) {
-            "deadline", "appointment" -> day(e.value, e.quote, sent, said)
-            "step" -> e.due.isEmpty() || day(e.due, e.quote, sent, said)
+            // A day that stands on the line of a table or above a session counts for it, when the person wrote the text.
+            "deadline", "appointment" -> day(e.value, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay)
+            "step" -> e.due.isEmpty() || day(e.due, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay)
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
             BillSubs.KIND -> if (e.label == "start" || e.label == "cancel_by") day(e.value, e.quote, sent, said) else true
@@ -93,9 +94,10 @@ object FolderCheck {
     private val run = Regex("\\d+")
     private fun runs(s: String) = run.findAll(s).map { it.value.trimStart('0') }.toSet()
 
-    /** [said]: the person wrote it in a chat, on the day [sent]. Then "tomorrow" counts too, and a weekday does not on that same weekday. */
-    internal fun day(value: String, quote: String, sent: LocalDate, said: Boolean = false): Boolean {
+    /** [said]: the person wrote it in a chat, on the day [sent]. Then "tomorrow" counts too, and a weekday does not on that same weekday. [fixedDay] is a day already settled from the folder's known days, never the model's month. */
+    internal fun day(value: String, quote: String, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): Boolean {
         val d = date(value) ?: return false
+        if (fixedDay != null) return d == fixedDay && (time(value)?.let { clock(quote, it) } ?: true)
         val seen = FolderDates.find(quote).filter { it.names(d) }
         val named = if (seen.isEmpty()) {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
@@ -123,6 +125,35 @@ object FolderCheck {
         repeat(by + 1) { if (a > 0) a = text.lastIndexOf('\n', a - 1).coerceAtLeast(0); if (b < text.length) b = text.indexOf('\n', b + 1).let { if (it < 0) text.length else it } }
         return text.substring(a, b)
     }
+
+    /**
+     * [quote] with the line that names a day, if the quote names none itself: a timetable gives the day once and then each session of it
+     * beside it or on its own line. Its own line comes first, then the lines above, until one names a day; a blank line ends it, and at
+     * most [LIFT] lines are read.
+     */
+    fun worth(text: String, quote: String): String {
+        fun names(line: String) = FolderDates.find(line).isNotEmpty() || FolderDates.bare(line).isNotEmpty() ||
+            FolderDates.near(line).isNotEmpty() || FolderDates.weekdays(line).isNotEmpty()
+        if (names(quote)) return quote
+        val at = find(text, quote) ?: return quote
+        val start = if (at.first == 0) 0 else text.lastIndexOf('\n', at.first - 1) + 1
+        val ownEnd = text.indexOf('\n', at.last).let { if (it < 0) text.length else it }
+        val own = text.substring(start, ownEnd)
+        if (names(own)) return own
+        var from = start
+        repeat(LIFT) {
+            if (from == 0) return quote
+            // The line above, from the line break before it up to the one that ends it.
+            val end = if (from > 0 && text[from - 1] == '\n') from - 1 else from
+            val begin = text.lastIndexOf('\n', (end - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+            val line = text.substring(begin, end)
+            if (line.isBlank()) return quote
+            if (names(line)) return line + "\n" + quote
+            from = begin
+        }
+        return quote
+    }
+    private const val LIFT = 4
 
     fun date(value: String): LocalDate? = runCatching { LocalDate.parse(value.take(10)) }.getOrNull()
     fun time(value: String): LocalTime? = value.substringAfter('T', "").ifEmpty { null }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }

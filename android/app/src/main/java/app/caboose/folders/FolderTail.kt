@@ -50,7 +50,7 @@ class FolderTail internal constructor(private val cards: List<Card>, internal va
             return Card(w, why,
                 FolderAsk.about(w, news, FolderWords.checked(w.folder.checkedAt)) + " If the answer is in here, give it from this alone and name where it comes from. " +
                     TERMS_RULE + " " +
-                    (if (!tool) "If it is not, say so." else if (why == Why.Chat) "For anything else about it call ${FolderTool.NAME} with no name." else "For anything else about it call ${FolderTool.NAME} with the name ${w.id}."),
+                    (if (!tool) "If it is not, say so." else if (why == Why.Chat) "For anything else about it call ${FolderTool.NAME} with no name." else "For anything else about it call ${FolderTool.NAME} with the name ${MailText.header(w.folder.shown)}."),
                 // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
                 KeepRules.result(FolderTool.NAME, FolderAsk.card(w, room(ctx) - tail.length) + tail))
         }

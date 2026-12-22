@@ -61,6 +61,61 @@ object FolderDates {
         return out.sortedBy { it.at.first }
     }
 
+    /** A day that the folder fixed, or that Caboose has to ask for. */
+    data class Fixed(val day: LocalDate?, val ask: Boolean)
+
+    /**
+     * A day in [text] that names no month, such as "the 5th" or "5.", filled from the [known] days of the folder: only when exactly one
+     * known day that has not passed is that day of a month. With none or several, [Fixed.ask] is true and no day is given, so the person
+     * is asked. A day that [text] already names with its month is the next such day, also without a year. [today] is the day it was said.
+     */
+    fun missingMonth(text: String, known: List<LocalDate>, today: LocalDate): Fixed {
+        val named = find(text)
+        // A day that stands with its month is not one to fill in.
+        val bareList = if (named.isNotEmpty()) emptyList() else bare(text)
+        if (bareList.isEmpty()) {
+            val s = named.firstOrNull() ?: return Fixed(null, false)
+            val d = when {
+                s.year != null -> runCatching { LocalDate.of(s.year, s.month, s.day) }.getOrNull()
+                else -> {
+                    val thisYear = runCatching { LocalDate.of(today.year, s.month, s.day) }.getOrNull()
+                    if (thisYear != null && !thisYear.isBefore(today)) thisYear else runCatching { LocalDate.of(today.year + 1, s.month, s.day) }.getOrNull()
+                }
+            }
+            return Fixed(d, false)
+        }
+        val fits = bareList.flatMap { d -> known.filter { it.dayOfMonth == d && !it.isBefore(today) } }.distinct()
+        // Two days in one text are two days, also when the folder knows only one of them.
+        return if (fits.size == 1 && bareList.distinct().size == 1) Fixed(fits.single(), false) else Fixed(null, true)
+    }
+
+    /**
+     * The numbers in [text] that stand alone as a day of a month without its month, like "the 5th", "5." or "5e". A plain number is no
+     * day, a list number at the start of a line is no day, and a number that [find] already named with its month or a time is left out.
+     */
+    fun bare(text: String): List<Int> {
+        val spanned = find(text).map { it.at }
+        return ordinal.findAll(text).mapNotNull { m ->
+            if (spanned.any { it.first <= m.range.first && m.range.last <= it.last }) return@mapNotNull null
+            val lineStart = text.lastIndexOf('\n', m.range.first - 1) + 1
+            val listItem = text.substring(lineStart, m.range.first).isBlank() && m.value.endsWith(".") &&
+                m.range.last + 1 < text.length && text[m.range.last + 1].isWhitespace()
+            if (listItem) return@mapNotNull null
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 1..31 }
+        }.toList()
+    }
+    private val ordinal = Regex("(?<![\\d.,:/])(\\d{1,2})(?:(?:st|nd|rd|th|er|e)\\.?|\\.)(?![\\d]|[.,:/]\\d)", RegexOption.IGNORE_CASE)
+
+    /** The days that the folder knows, from what holds now: the days of its appointments and plans, soonest first. */
+    fun known(state: FolderState): List<LocalDate> {
+        val days = ArrayList<LocalDate>()
+        for (e in state.timeline + state.plans) {
+            if (!e.current || (e.kind != "appointment" && e.kind != Leg.KIND)) continue
+            days += FolderCheck.date(e.value) ?: continue
+        }
+        return days.distinct().sorted()
+    }
+
     /** Days that are named by how far off they are, in the same languages. The longer names hold the shorter ones, so they come first. */
     private val near = listOf(
         2 to "day after tomorrow|übermorgen|après-demain|pasado mañana|dopodomani|overmorgen|depois de amanhã|pojutrze|i ?övermorgon|i ?overmorgen|ylihuomenna|pozítří",

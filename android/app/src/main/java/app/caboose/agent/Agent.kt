@@ -5,6 +5,7 @@ import app.caboose.automation.ScreenLane
 import app.caboose.calendar.CalendarAdd
 import app.caboose.data.*
 import app.caboose.docs.DocTool
+import app.caboose.docs.DocMessage
 import app.caboose.documents.*
 import app.caboose.folders.FolderTail
 import app.caboose.folders.HealthChats
@@ -193,6 +194,11 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         // What was typed. The words of a file say nothing about which tools, memories or skills the user wants.
         val userTexts = history.filter { it.role == "user" }.map { m -> splitDocs(m.content).let { (t, f) -> t.ifBlank { f.joinToString { it.first } } } }
+        // Only which folder is meant reads pasted words as well.
+        val folderText = history.filter { it.role == "user" }.lastOrNull()?.let { m ->
+            val (t, _) = splitDocs(m.content)
+            t + DocMessage.kept(m.content, TempChat.mediaDir(ctx.filesDir, tempDir)).joinToString("") { (_, words) -> "\n" + words }
+        }.orEmpty()
         val capsNow = Caps.of(s)
         val skillsOn = capsNow.skills && SkillPrefs.get(ctx).on.value && !temporary
         // Not in the registry: this tool belongs to a chat that started with it, and only one with the user in front of it.
@@ -268,7 +274,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         suspend fun look(canRead: Boolean) = DocTool.found(DocTool.partial(history, conv?.summaryUpTo ?: 0) + made.unseen(log, canRead && !plain), TempChat.mediaDir(ctx.filesDir, tempDir), userTexts.takeLast(2), budget, canRead, made.texts())
         var found = withContext(Dispatchers.IO) { look(kit.defs.any { it.name == DocTool.NAME }) }
 
-        val folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, userTexts.lastOrNull().orEmpty(), ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
+        val folders = if (temporary || action == Action.Scheduled || action == Action.Background) FolderTail.None else FolderTail.of(registry, db.dao(), conversationId, folderText, ctxWindow, kit.defs.any { it.name == FolderTool.NAME }, action == Action.Live, emit)
 
         // The request's front half: system, replayed history, newest message with its tail. Rebuilt only after a compaction.
         var explainGuide: String? = null

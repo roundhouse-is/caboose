@@ -2,22 +2,35 @@ package app.caboose.agent
 
 import android.content.Context
 import android.content.Intent
+import app.caboose.agent.AgentEvent
+import app.caboose.agent.Catalog
+import app.caboose.agent.MadeRows
+import app.caboose.agent.SavedList
+import app.caboose.agent.ToolEnv
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
+import app.caboose.data.JobPick
 import app.caboose.data.Message
+import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
+import app.caboose.docs.DocMessage
+import app.caboose.docs.DocText
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderReceipt
 import app.caboose.folders.FolderTool
+import app.caboose.net.parseModels
 import app.caboose.turns.Turn
 import app.caboose.turns.Turns
 import app.caboose.ui.LiveTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import java.net.InetAddress
+import java.net.ServerSocket
 
 /**
  * Debug builds only: invented folders with questions asked from their page, for the Work tests and screenshots (`seed_work`). Returns the
@@ -25,19 +38,65 @@ import kotlinx.coroutines.runBlocking
  * a question that looks in the mail and adds a ticket, still being written and done, with what the model wrote between its calls.
  */
 object WorkBuild {
-    private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none", "going", "steps")
+    private val modes = setOf("new", "busy", "failed", "sheet", "closed", "all", "none", "going", "steps", "pasted")
 
     /** The answer that stands in for one still being written, see [stop]. */
     private var standIn: Turn? = null
+    /** The model of the pasted plan's note, see [stub]. */
+    private var stub: ServerSocket? = null
 
-    /** Ends the stand-in answer, so that no test leaves one running. */
-    fun stop() { standIn?.job?.cancel(); standIn = null }
+    /** Ends the stand-in answer and the stub server, so that no test leaves one running. */
+    fun stop() { standIn?.job?.cancel(); standIn = null; runCatching { stub?.close() }; stub = null }
+
+    private const val STUB_MODEL = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
+    private const val STUB_MODELS = """{"object":"list","data":[$STUB_MODEL]}"""
+
+    /** A local stand-in for the server, which answers the folder reading of the pasted plan and nothing else. */
+    private fun stub(answer: String): String {
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        stub = server
+        val event = buildJsonObject { put("model", "stand-in"); putJsonArray("choices") { addJsonObject { put("index", 0); putJsonObject("delta") { put("content", answer) }; put("finish_reason", "stop") } } }.toString()
+        val sse = "data: $event\n\ndata: [DONE]\n\n"
+        Thread {
+            while (!server.isClosed) {
+                val c = runCatching { server.accept() }.getOrNull() ?: break
+                runCatching {
+                    c.use { s ->
+                        val input = s.getInputStream().bufferedReader(Charsets.UTF_8)
+                        val line = input.readLine().orEmpty()
+                        var len = 0
+                        while (true) {
+                            val h = input.readLine() ?: break
+                            if (h.isEmpty()) break
+                            if (h.startsWith("content-length:", true)) len = h.substringAfter(':').trim().toIntOrNull() ?: 0
+                        }
+                        if (len > 0) input.read(CharArray(len))
+                        val path = line.split(' ').getOrNull(1).orEmpty()
+                        val (code, type, body) = when {
+                            path.startsWith("/v1/models") -> Triple(200, "application/json", STUB_MODELS)
+                            path.startsWith("/v1/chat/completions") -> Triple(200, "text/event-stream", sse)
+                            else -> Triple(404, "application/json", "{}")
+                        }
+                        val bytes = body.toByteArray()
+                        s.getOutputStream().apply {
+                            write("HTTP/1.1 $code OK\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                            write(bytes); flush()
+                        }
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        return "http://127.0.0.1:${server.localPort}/"
+    }
 
     fun read(intent: Intent): Pair<String, String?>? =
         intent.getStringExtra("seed_work")?.trim()?.lowercase()?.takeIf { it in modes }
             ?.let { it to intent.getStringExtra("seed_work_theme")?.trim()?.lowercase() }
 
     fun apply(ctx: Context, mode: String, theme: String?): Pair<Long, String> = runBlocking(Dispatchers.IO) {
+        val hadStub = stub != null
+        stop()
+        if (hadStub) Prefs.get(ctx).update { it.copy(servers = emptyList()) }
         Prefs.get(ctx).update { st ->
             st.copy(servers = if (mode == "none") emptyList() else if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
                 onboarded = true, theme = theme ?: st.theme)
@@ -45,7 +104,7 @@ object WorkBuild {
         stop()
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         fdao.allOnce().forEach { f -> dao.exchangesOnce(f.id).forEach { dao.deleteMessages(it.id); dao.deleteConversation(it.id) }; fdao.drop(f.id) }
-        val now = System.currentTimeMillis(); val min = 60_000L; val hour = 60 * min; val day = 24 * hour
+        val now = if (mode == "pasted") java.time.Instant.parse("2027-01-02T08:00:00Z").toEpochMilli() else System.currentTimeMillis(); val min = 60_000L; val hour = 60 * min; val day = 24 * hour
         val made = now - 30 * day
         suspend fun folder(name: String, kind: String = "") = fdao.insert(Folder(name = name, kind = kind, state = Folder.KEPT, createdAt = made, checkedAt = now, seenAt = now, said = Folder.NONE))
         var n = 0
@@ -127,6 +186,31 @@ object WorkBuild {
                     Turns.start(t) { awaitCancellation() }
                 }
                 f to "ask:$ask"
+            }
+            "pasted" -> {
+                // A plan pasted in the chat of the folder New job, noted through the folder tool and its reading, not seeded as a card.
+                val f = folder("New job")
+                fdao.insertEntries(listOf(
+                    FolderEntry(folderId = f, source = FolderEntry.MAIL, kind = "appointment", words = "IT training", value = "2027-01-05T09:00", quote = "IT training", at = now - day),
+                    FolderEntry(folderId = f, source = FolderEntry.MAIL, kind = "appointment", words = "Onboarding", value = "2027-01-06T08:30", quote = "Onboarding", at = now - day),
+                ))
+                val pasted = "Hallo, here is the plan for the new job:\nit would be the 5th: 9.00 to 12.00 IT with A and B, 13.30 to 14.30 software training, then 15.00 to 16.00 safety talk\non the 6th: 8.30 to 11.00 onboarding"
+                val lines = DocText.ofLines(pasted)
+                val content = "Please note this plan in the folder.\n\n" + DocMessage.compose(listOf(Triple("paste.txt", DocMessage.id(), DocText(lines.unit, lines.pages, lines.total, pasted = true))), 32_000)
+                val chat = "work-pasted"
+                dao.upsert(Conversation(chat, "Pasted plan for the new job", now - 2 * min, now, folder = f, closedAt = 0))
+                dao.insert(Message(conversationId = chat, role = "user", content = content, createdAt = now - 2 * min))
+                val answer = """{"entries":[{"mail":"1","kind":"appointment","words":"IT training","value":"2027-02-05T09:00","quote":"9.00 to 12.00 IT with A and B"},{"mail":"1","kind":"appointment","words":"Software training","value":"2027-02-05T13:30","quote":"13.30 to 14.30 software training"},{"mail":"1","kind":"appointment","words":"Safety talk","value":"2027-02-05T15:00","quote":"15.00 to 16.00 safety talk"},{"mail":"1","kind":"appointment","words":"Onboarding","value":"2027-02-06T08:30","quote":"8.30 to 11.00 onboarding"}]}"""
+                val url = stub(answer)
+                val list = SavedList(parseModels(STUB_MODELS), url = url, at = now)
+                Catalog.put(ModelServer.FIRST, list, keep = false)
+                Prefs.get(ctx).update { it.copy(servers = listOf(ModelServer(ModelServer.FIRST, url, "Stub")), jobs = mapOf(ModelJob.Chat to JobPick("", "deepseek")), onboarded = true, restored = false, autoMode = false, memOn = false, instructions = "", toolPerm = emptyMap(), toolOn = emptyMap()) }
+                val offers = ArrayList<AgentEvent.Offer>()
+                val env = ToolEnv(ctx, db, Prefs.get(ctx), show = { ev -> if (ev is AgentEvent.Offer) offers += ev }, chat = chat, call = "seed-note")
+                FolderTool.def.run(buildJsonObject { put("action", "note"); put("name", "New job"); put("words", "9.00 to 12.00 IT with A and B") }, env)
+                offers.forEach { ev -> MadeRows.row(ev, chat, now - min)?.let { dao.insert(it) } }
+                dao.insert(Message(conversationId = chat, role = "assistant", content = "Noted the sessions on 5 and 6 January in the folder.", createdAt = now))
+                f to "ask:$chat"
             }
             else -> 0L to ""
         }

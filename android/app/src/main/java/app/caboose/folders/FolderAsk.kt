@@ -34,6 +34,7 @@ object FolderAsk {
         val key = name.trim()
         if (key.isEmpty()) return emptyList()
         all.firstOrNull { it.id.equals(key, true) }?.let { return listOf(it) }
+        all.filter { label(it).equals(key, true) }.let { if (it.isNotEmpty()) return it }
         all.filter { it.folder.shown.equals(key, true) || it.folder.name.equals(key, true) }.let { if (it.isNotEmpty()) return it }
         val number = plain(key).takeIf { n -> n.length >= 4 && n.any(Char::isDigit) } ?: return emptyList()
         return all.filter { w -> w.folder.kind != Folder.HEALTH && (w.state.numbers.any { it.kind == "number" && it.sure && plain(it.value) == number } || w.state.inside.any { plain(it.number) == number }) }
@@ -42,11 +43,20 @@ object FolderAsk {
     private val day = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
     private fun on(ms: Long, zone: ZoneId) = Instant.ofEpochMilli(ms).atZone(zone).format(day)
 
-    /** The names of [l], for the model to choose from or to ask the person about. */
-    fun names(l: List<FolderWhole>): String = MailText.wrap(MailView("folders", "The user's folders", "Their names", "", l.take(LISTED).joinToString("\n") { w ->
+    /** The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label. */
+    fun label(w: FolderWhole): String {
         val numbers = w.state.numbers.filter { it.kind == "number" && it.sure }.take(3).joinToString(", ") { MailText.header(it.value) }
-        "${w.id}: ${MailText.header(w.folder.shown)}" + (if (w.folder.state == Folder.CLOSED) " (closed)" else "") + (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") + (if (numbers.isEmpty()) "" else ", $numbers")
-    } + if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
+        val day = w.state.inside.maxOfOrNull { it.at }?.let { on(it, w.zone) }
+        return MailText.header(w.folder.shown) +
+            (if (w.state.inside.any { !it.own }) ", with ${MailText.header(w.state.they)}" else "") +
+            (if (numbers.isEmpty()) "" else ", $numbers") +
+            (if (w.folder.state == Folder.CLOSED) " (closed)" else " (open)") +
+            (if (day == null) ", no mail" else ", last mail $day")
+    }
+
+    /** The names of [l], for the model to choose from or to ask the person about. */
+    fun names(l: List<FolderWhole>): String = MailText.wrap(MailView("folders", "The user's folders", "Their names", "", l.take(LISTED).joinToString("\n") { label(it) } +
+        if (l.size > LISTED) "\nand ${l.size - LISTED} more" else ""))
 
     private fun source(w: FolderWhole, e: FolderEntry): String = when {
         e.added || e.said -> SourceLabel.edit(e.at, w.zone)
@@ -125,14 +135,16 @@ object FolderAsk {
             val hit = FolderRead.fresh(m.text).lines().filter { l -> l.isNotBlank() && want.any { it in l.lowercase() } && !MailText.suspicious(l) }.take(LINES).joinToString("\n") { it.trim().take(400) }
             if (hit.isEmpty()) continue
             val from = if (m.own) "the user" else if (m.added) "a paper that the user put in" else SourceLabel.name(m)
-            val s = MailText.wrap(MailView("${w.id}-${m.id}", from, m.subject, on(m.at, w.zone), hit))
+            val s = MailText.wrap(MailView("${tag(w)}-${m.id}", from, m.subject, on(m.at, w.zone), hit))
             if (s.length > left || out.size == MAILS) break
             out += s; left -= s.length + 1
         }
         return out.joinToString("\n")
     }
 
-    private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(w.id, "The folder of the user, made from mails", w.folder.shown, "", b))
+    /** A fence id that never collides: the model picks a folder by its name or label, never by this key. */
+    private fun tag(w: FolderWhole) = "folder-${w.folder.id}"
+    private fun fenced(w: FolderWhole, b: String) = MailText.wrap(MailView(tag(w), "The folder of the user, made from mails", w.folder.shown, "", b))
     /** Where it stands, and the next step. */
     private fun top(w: FolderWhole): List<String> = w.state.let { s -> buildList {
         if (s.timeline.any { it.current }) add(STANDS + MailText.header(FolderBill.line(w.folder, s, java.time.LocalDate.now(w.zone)) ?: w.folder.said.ifBlank { s.own() }))
@@ -165,7 +177,7 @@ object FolderAsk {
     private const val LEFT = "\n[Older entries are left out]"
 
     /** The start of the fence around the card or the page of [w]. */
-    fun opens(w: FolderWhole) = "<email_data id=\"${w.id}\""
+    fun opens(w: FolderWhole) = "<email_data id=\"${tag(w)}\""
 
     /**
      * The short form for the tail of a message: where it stands, the next step, the bookings of a trip, the numbers and the last change, in at most [room] characters

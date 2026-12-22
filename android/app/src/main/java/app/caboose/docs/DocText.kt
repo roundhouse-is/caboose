@@ -4,6 +4,7 @@ import app.caboose.agent.Budget
 import app.caboose.agent.estTokens
 import app.caboose.mail.MailText
 import kotlin.math.ln
+import java.io.File
 
 /**
  * The words of one file, as pages of a PDF or as parts of about a page for a file that has none. [total] is how many pages the
@@ -105,6 +106,22 @@ object DocMessage {
     /** With those whose text the user deleted. */
     fun all(content: String): List<DocRef> = if (MARK !in content) emptyList() else
         head.findAll(content).map { m -> DocRef(m.groupValues[1], m.groupValues[2], m.groupValues[3], m.groupValues[4].isEmpty()) }.toList()
+
+    /** The words of the files that were pasted into [content], never a whole attached file. With [dir], a long paste is read whole from the phone. */
+    fun kept(content: String, dir: File? = null): List<Pair<String, String>> {
+        val refs = refs(content)
+        val pasted = fenceOpen.findAll(content).filter { it.groupValues[2] == "user" }.map { it.groupValues[1] }.toSet()
+        val names = refs.map { it.name }.filter { it in pasted }.toSet()
+        if (names.isEmpty()) return emptyList()
+        val sent = sent(content).toMap()
+        return refs.filter { it.name in names }.map { r ->
+            val fromPhone = if (!r.whole && dir != null) runCatching { DocText.decode(File(dir, r.id).readText()) }.getOrNull()?.pages?.joinToString("\n") else null
+            r.name to unmark(fromPhone ?: sent[r.name].orEmpty())
+        }
+    }
+    private val fenceOpen = Regex("<attached_file name=\"([^\"\\n]*)\" \\w+=\"\\d+\" trust=\"(\\w+)\">\\n?")
+    private val marks = Regex("(?m)^\\[(?:part|page) \\d+\\]\\n?")
+    private fun unmark(s: String) = marks.replace(s, "")
 
     /** [content] without the words of the file [id]. Its name stays, so the rest of the chat makes sense. */
     fun without(content: String, id: String): String {

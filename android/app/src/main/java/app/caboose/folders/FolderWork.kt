@@ -19,7 +19,7 @@ import java.time.ZoneId
 class FolderModel(val room: Int, val ask: suspend (system: String, user: String) -> String)
 
 /** One message of a chat, for a folder. Only those of the person can become entries. [id] is the message, and [text] holds no file and no quoted answer. */
-class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean)
+class ChatLine(val id: Long, val at: Long, val text: String, val mine: Boolean, val pasted: Boolean = false)
 
 /** Finds the mails of a matter, reads them, and keeps the folder in line with what was read. Free of Android, so the steps can be tested. */
 
@@ -425,15 +425,15 @@ class FolderWork(
         return id
     }
 
-    /** What the person says about the matter [name] in their own lines of [chat]. [open] is what they still have to do. */
-    private suspend fun heard(name: String, chat: List<ChatLine>, open: String = ""): FolderRead.Told {
+    /** What the person says about the matter [name] in their own lines of [chat]. [open] is what they still have to do, [known] the days that the folder already holds. */
+    private suspend fun heard(name: String, chat: List<ChatLine>, open: String = "", known: List<java.time.LocalDate> = emptyList()): FolderRead.Told {
         val none = FolderRead.Told(emptyList(), false)
         val mine = chat.filter { it.mine && it.text.any(Char::isLetterOrDigit) }.takeLast(SAID_MOST).ifEmpty { return none }
             .map { FolderMail(id = it.id, account = "", box = "", uid = 0, sender = "", senderName = "The person", subject = "", at = it.at, text = MailText.clean(it.text), own = true) }
         val m = model(); val system = FolderRead.heard(language)
         val told = FolderRead.batches(mine, m.room).fold(none) { all, b ->
             val input = FolderRead.input(name, b, zone) + if (open.isEmpty()) "" else "\n" + MailText.wrap(MailView("open", "The folder", "What the person still has to do", "", open))
-            all + (FolderRead.told(m.ask(system, input), b, zone) ?: FolderRead.told(m.ask(system, input), b, zone) ?: throw RhException("Your server's answer could not be read. Try again."))
+            all + (FolderRead.told(m.ask(system, input), b, zone, known) ?: FolderRead.told(m.ask(system, input), b, zone, known) ?: throw RhException("Your server's answer could not be read. Try again."))
         }
         return FolderRead.Told(FolderRead.unasked(told.entries, request), told.unclear)
     }
@@ -442,10 +442,10 @@ class FolderWork(
      * The person tells the folder something in a chat, with the message [l]. It counts like a correction: from then on a later mail that says
      * otherwise only asks. Gives the entries as they are kept. Null for a folder that takes nothing in.
      */
-    suspend fun tell(id: Long, l: ChatLine): FolderRead.Told? {
+    suspend fun tell(id: Long, l: ChatLine, known: List<java.time.LocalDate> = emptyList()): FolderRead.Told? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val open = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).next?.takeIf { it.yours && it.entry?.sure == true }?.words.orEmpty()
-        val told = heard(f.shown, listOf(l), open)
+        val told = heard(f.shown, listOf(l), open, known)
         if (told.entries.isEmpty()) return told
         return writing.withLock {
             if (dao.one(id)?.state != Folder.KEPT) return null
@@ -462,10 +462,10 @@ class FolderWork(
     /** Takes back what [tell] kept, as if it had not been said. */
     suspend fun untell(id: Long, entries: List<Long>) = writing.withLock { dao.dropEntries(dao.entriesOnce(id).filter { it.said && it.id in entries }.map { it.id }); settled(id) }
 
-    /** Reads what [l] says in the context of folder [id] without writing any entry to the database. */
-    suspend fun tellPreview(id: Long, l: ChatLine, open: String = ""): FolderRead.Told {
+    /** Reads what [l] says in the context of folder [id] without writing any entry to the database. [known] are the days that the folder already holds. */
+    suspend fun tellPreview(id: Long, l: ChatLine, open: String = "", known: List<java.time.LocalDate> = emptyList()): FolderRead.Told {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return FolderRead.Told(emptyList(), false)
-        return heard(f.shown, listOf(l), open)
+        return heard(f.shown, listOf(l), open, known)
     }
 
     /** The folders that can be asked, the open ones first. */

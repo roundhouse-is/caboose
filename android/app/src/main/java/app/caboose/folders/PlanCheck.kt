@@ -9,8 +9,8 @@ import java.time.LocalTime
 object PlanCheck {
     private const val LONGEST = 20 * 60L
 
-    /** [e] with its checked [Leg]. [at] is where its sentence stands in [text], and [sent] the day of the mail. */
-    fun of(e: FolderEntry, text: String, at: IntRange, sent: LocalDate, said: Boolean = false): FolderEntry {
+    /** [e] with its checked [Leg]. [at] is where its sentence stands in [text], and [sent] the day of the mail. [fixedDay] is a day already settled from the folder's known days. */
+    fun of(e: FolderEntry, text: String, at: IntRange, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): FolderEntry {
         val l = Leg.of(e) ?: return e.copy(doubt = FolderEntry.COMPARE)
         fun doubtful() = e.copy(doubt = FolderEntry.COMPARE)
         val day = FolderCheck.date(e.value) ?: return doubtful(); val time = FolderCheck.time(e.value)
@@ -22,7 +22,7 @@ object PlanCheck {
         fun kept(s: String) = if (found(s)) s else ""
         fun spot(s: Spot) = s.copy(terminal = kept(s.terminal), gate = kept(s.gate), address = if (stands(s.address)) s.address else "", phone = if (FolderCheck.has(text, s.phone)) s.phone else "", hours = if (stands(s.hours)) s.hours else "")
         fun there(s: Spot) = !s.known || (if (s.code.isNotEmpty()) FolderCheck.has(text, s.code) || stands(s.name) else s.name.isEmpty() || stands(s.name))
-        val right = named(day, e.quote, text, at, sent, said) && (time == null || FolderCheck.clock(e.quote, time)) &&
+        val right = named(day, e.quote, text, at, sent, said, fixedDay) && (time == null || FolderCheck.clock(e.quote, time)) &&
             (l.number.isEmpty() || Leg.plain(small).contains(Leg.plain(l.number))) && there(l.from) && there(l.to) && (l.name.isEmpty() || stands(l.name)) &&
             (time == null || Zones.real(day.atTime(time), l.from.zone))
         if (!right) return doubtful()
@@ -37,7 +37,7 @@ object PlanCheck {
             val fromDates = FolderDates.find(rows.fromLine)
             val toDates = FolderDates.find(rows.toLine)
             if (dep is RowTime.Ambiguous) startBad = true else if (time != null && (dep !is RowTime.One || dep.time != time)) startBad = true
-            if (time != null && fromDates.isNotEmpty() && !FolderCheck.day(e.value, rows.fromLine, sent, said)) startBad = true
+            if (time != null && fromDates.isNotEmpty() && !FolderCheck.day(e.value, rows.fromLine, sent, said, fixedDay)) startBad = true
             if (arr is RowTime.Ambiguous) endBad = true else if (endTime != null && (arr !is RowTime.One || arr.time != endTime)) endBad = true
             val endDay = FolderCheck.date(l.end) ?: FolderCheck.date(end)
             if (endTime != null && endDay != null && toDates.isNotEmpty() && !FolderDates.find(rows.toLine).any { it.names(endDay) && !it.unsure }) endBad = true
@@ -138,7 +138,8 @@ object PlanCheck {
     }
 
     /** True when the sentence names [d], or when it names no day and [d] is the one that stands nearest above it, as in a table. */
-    private fun named(d: LocalDate, quote: String, text: String, at: IntRange, sent: LocalDate, said: Boolean = false): Boolean {
+    private fun named(d: LocalDate, quote: String, text: String, at: IntRange, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): Boolean {
+        if (fixedDay != null) return d == fixedDay
         if (FolderDates.find(quote).isNotEmpty() || FolderDates.weekdays(quote).isNotEmpty() || (said && FolderDates.near(quote).isNotEmpty())) return FolderCheck.day(d.toString(), quote, sent, said)
         val above = text.substring(0, at.first); val last = FolderDates.find(above).lastOrNull() ?: return false
         val line = above.substring(above.lastIndexOf('\n', last.at.first) + 1, above.indexOf('\n', last.at.last).let { if (it < 0) above.length else it })

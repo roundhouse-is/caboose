@@ -50,7 +50,7 @@ object FolderTool {
         put("type", "object")
         put("properties", buildJsonObject {
             put("action", p("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", READ, NOTE, ADD, CHANGE, REMOVE, MOVE, TIDY, START, UNDO, DOCTOR))
-            put("name", p("The folder: its name, its id or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
+            put("name", p("The folder: its name, the label shown in the folder list, or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair"))
             put("search", p("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails"))
             put("words", p("For note or change: the sentence of the user, copied sign by sign"))
             put("mail", p("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7"))
@@ -70,7 +70,8 @@ object FolderTool {
             "A found mail goes in with add. A parcel number for an order goes in with the shop tool's track, never with note. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
-            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " +
+            "A folder holds what the mails about the matter and the person's own words say, also when the mailbox cannot be reached. " +
+            "Text the person pasted into a message counts as their own words. When the person pasted a message and a folder fits it, offer it to the folder with note, also when they did not ask to keep it, and do not search their mail for that message. " +
             BACKGROUND,
         schema, "read", "auto", MailTools.GROUP
     ) { a, env -> run(a, env) }
@@ -98,9 +99,11 @@ object FolderTool {
     /** The tool when no mailbox brings it, because it was removed or wants its password again. The folders are still there to ask. */
     suspend fun alone(ctx: Context, list: List<ToolDef>): ToolDef? = if (list.none { it.name == NAME } && FolderDesk.dao(ctx).any()) def else null
 
-    /** The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes. */
-    fun lines(l: List<Message>): List<ChatLine> = l.filter { (it.role == "user" || it.role == "assistant") && (it.kind == "text" || it.kind == "image" && it.role == "user") }.map {
-        ChatLine(it.id, it.createdAt, Look.shown(Quote.split(splitDocs(it.content).first).second), it.role == "user")
+    /** The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes. A long pasted text is words of the person, so it stays, read whole from [dir] when it is there. */
+    fun lines(l: List<Message>, dir: File? = null): List<ChatLine> = l.filter { (it.role == "user" || it.role == "assistant") && (it.kind == "text" || it.kind == "image" && it.role == "user") }.map {
+        val (typed, files) = splitDocs(it.content)
+        val pasted = if (it.role == "user") DocMessage.kept(it.content, dir).filter { (name, _) -> files.any { f -> f.first == name } }.joinToString("\n") { (_, text) -> text } else ""
+        ChatLine(it.id, it.createdAt, Look.shown(Quote.split(typed).second) + (if (pasted.isBlank()) "" else "\n" + pasted), it.role == "user", pasted.isNotBlank())
     }.filter { it.text.isNotBlank() }
 
     private suspend fun run(a: JsonObject, env: ToolEnv): String {
@@ -161,9 +164,9 @@ object FolderTool {
         val hit = FolderAsk.pick(name, all)
         meant(key, all, active)?.let { w -> if (!allowed(w, named = w === hit.singleOrNull())) return lockedReply(); return w to "" }
         val choose = hit.filter { it in visible }
-        return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")
+        return null to if (choose.isNotEmpty()) "${choose.size} folders fit:\n" + FolderAsk.names(choose) + StepText.forModel("Ask the user which one is meant.")
             else (if (key.isBlank()) "These are the user's folders:" else "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(visible) +
-                StepText.forModel("If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.")
+                StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. If none fits, say that there is no folder for it.")
     }
 
     private suspend fun read(name: String, search: String, env: ToolEnv): String {
@@ -203,18 +206,34 @@ object FolderTool {
         return "Nothing changed: the folder ${MailText.header(f.shown)} is closed. It is ${at(env)}, and Open again on its page lets it take things in." + StepText.forModel("Tell the user that.")
     }
 
+    /**
+     * The message of the person that [words] are in, newest first. The words are found as they stand, also across line breaks and
+     * punctuation, so a pasted text that the model copied a part of is found whole. When none holds them, null: the caller asks instead of
+     * taking a message that says nothing about it.
+     */
+    internal fun saidMessage(mine: List<ChatLine>, words: String): ChatLine? {
+        if (words.isEmpty()) return mine.lastOrNull()
+        val recent = mine.takeLast(RECENT)
+        recent.lastOrNull { FolderCheck.find(it.text, words) != null }?.let { return it }
+        // One pasted message in reach is the source, even when the call gives tidied words.
+        return recent.filter { it.pasted }.singleOrNull()
+    }
+
     private suspend fun note(name: String, words: String, env: ToolEnv): String {
         checkMutable(env)
-        val mine = lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }
-        // Only a message of the person counts, whatever the call says. They may have written it before they were asked which folder they mean.
-        val said = mine.takeLast(RECENT).lastOrNull { words.isNotEmpty() && FolderCheck.find(it.text, words) != null } ?: mine.lastOrNull() ?: throw RhException("There is no message of the user to note.")
+        val mine = lines(env.db.dao().messagesOnce(env.chat), env.mediaDir()).filter { it.mine }
+        // Only a message of the person counts, whatever the call says.
+        val said = saidMessage(mine, words) ?: mine.lastOrNull()?.takeIf { words.isEmpty() }
+            ?: return "Nothing was noted: no message of the user in this chat states what to note." + StepText.forModel("Ask the user which message to note.")
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         val f = hit.folder; checkOpen(f, env)?.let { return it }
         val title = MailText.header(f.shown)
         env.progress("Writing it into $title")
-        val told = work.tell(f.id, said) ?: throw RhException("The folder is no longer there.")
-        return noted(f, told, env) ?: "Nothing was noted: the user's message states nothing about $title." + StepText.forModel("If they said it in an earlier message, call this again and copy that sentence into words.")
+        // The folder's own days are given, so a day without a month, as "the 5th", is one of them or is asked.
+        val known = FolderDates.known(FolderState(work.dao.mailsOnce(f.id), work.dao.entriesOnce(f.id), work.zone))
+        val told = work.tell(f.id, said, known) ?: throw RhException("The folder is no longer there.")
+        return noted(f, told, env) ?: "Nothing was noted: the message states nothing about $title that could be kept." + StepText.forModel("Ask the user what to note in the folder.")
     }
 
     /** Saves one of Your doctors from the user's words. A field the user's message does not hold is left empty, so nothing is made up. */
@@ -471,9 +490,9 @@ object FolderTool {
 
     private suspend fun change(name: String, entryRef: String, wordsArg: String, env: ToolEnv): String {
         checkMutable(env)
-        val mine = lines(env.db.dao().messagesOnce(env.chat)).filter { it.mine }
-        val said = mine.takeLast(RECENT).lastOrNull { wordsArg.isNotEmpty() && FolderCheck.find(it.text, wordsArg) != null }
-            ?: mine.lastOrNull() ?: throw RhException("There is no message of the user to read.")
+        val mine = lines(env.db.dao().messagesOnce(env.chat), env.mediaDir()).filter { it.mine }
+        val said = saidMessage(mine, wordsArg) ?: mine.lastOrNull()?.takeIf { wordsArg.isEmpty() }
+            ?: return "Nothing was changed: no message of the user in this chat gives the change." + StepText.forModel("Ask the user which message to change it from.")
         val work = FolderDesk.work(env.ctx)
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         val f = hit.folder; checkOpen(f, env)?.let { return it }
@@ -482,7 +501,8 @@ object FolderTool {
         val (target, reply) = pickEntry(entryRef, said.text, live)
         if (target == null) return reply
         val contextLine = "Changing entry: ${target.words}" + FolderState.shown(target).let { if (it.isBlank()) "" else " ($it)" }
-        val parsed = work.tellPreview(f.id, said, contextLine)
+        val known = FolderDates.known(FolderState(work.dao.mailsOnce(f.id), work.dao.entriesOnce(f.id), work.zone))
+        val parsed = work.tellPreview(f.id, said, contextLine, known)
         val updated = applyChange(target, said.text, parsed, work.zone)
             ?: return "Nothing was changed: the user's message gives no new value for ${MailText.header(target.words)}." + StepText.forModel("Ask the user what changed.")
         val old = work.correct(f.id, updated)

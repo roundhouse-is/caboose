@@ -94,6 +94,11 @@ class FolderWorkShotsTest {
             seed("failed"); wait("Try again"); shot("work-android-failed-$tag")
             seed("sheet"); wait("Close this question"); page.waitUntil(10_000) { has("Changed in the folder") }
             page.onNode(hasText("Changed in the folder")).performScrollTo(); shot("work-android-sheet-change-$tag")
+            seed("pasted"); wait("Close this question"); page.waitUntil(10_000) { has("Noted 4 things in the folder") }
+            page.onNode(hasText("Noted 4 things in the folder")).performScrollTo().performClick()
+            wait("IT training")
+            page.onNode(hasText("IT training", substring = true)).performScrollTo(); shot("work-android-sheet-pasted-$tag")
+            seed("sheet"); wait("Close this question")
             page.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("coach 3", substring = true)); shot("work-android-sheet-new-line-$tag")
             seed("closed"); wait("Close this question")
             page.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("A message goes on with it.", substring = true)); shot("work-android-sheet-closed-$tag")
@@ -103,4 +108,20 @@ class FolderWorkShotsTest {
 
     @Test fun normal() = all(1f, "normal")
     @Test fun largest() = all(2f, "largest")
+
+    /** The card of the pasted plan noted on both days, with Undo, light and dark, normal and largest text. */
+    private fun pasted(scale: Float, size: String) {
+        launch(scale)
+        for (t in listOf("light", "dark")) {
+            page.runOnIdle { theme.value = t }
+            val tag = "$t-$size"
+            seed("pasted"); wait("Close this question"); page.waitUntil(10_000) { has("Noted 4 things in the folder") }
+            page.onNode(hasText("Noted 4 things in the folder")).performScrollTo().performClick()
+            wait("IT training")
+            page.onNode(hasText("IT training", substring = true)).performScrollTo()
+            shot("pasted-android-$tag")
+        }
+    }
+    @Test fun pastedNormal() = pasted(1f, "normal")
+    @Test fun pastedLargest() = pasted(2f, "largest")
 }

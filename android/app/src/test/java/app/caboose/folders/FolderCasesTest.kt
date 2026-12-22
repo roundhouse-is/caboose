@@ -388,8 +388,14 @@ class FolderCasesTest {
         for (n in listOf("laptop repair", "f$id", "KL-4471902", "kl 4471902")) assertEquals(n, listOf(id), FolderAsk.pick(n, all).map { it.folder.id })
         for (n in listOf("laptop", "my notebook", "", "4471")) assertEquals(n, emptyList<FolderWhole>(), FolderAsk.pick(n, all))
         assertEquals("a lone folder is not picked without a name", 0, FolderAsk.pick("", all.take(1)).size)
-        val names = FolderAsk.names(all); assertTrue("f$id: Laptop repair, with Kestrel Laptops" in names); assertTrue("f$other: Laptop bag (closed)" in names)
+        val names = FolderAsk.names(all); assertTrue("Laptop repair, with Kestrel Laptops" in names); assertTrue("Laptop bag (closed)" in names); assertFalse(names, Regex("\\bf\\d+\\b").containsMatchIn(names))
         dao.insert(Folder(name = "Laptop repair", createdAt = 2, state = Folder.KEPT)); assertEquals("two with one name", 2, FolderAsk.pick("Laptop repair", work.all()).size)
+    }
+
+    @Test fun theWordsOfACallThatNoMessageHoldsNoteNothing() {
+        val l = listOf(ChatLine(1, 0, "The courier comes on the 5th.", true), ChatLine(2, 0, "It was over chat", true))
+        assertEquals("the message that holds them", 1L, FolderTool.saidMessage(l, "courier comes on the 5th")?.id)
+        assertNull("and no other in their place", FolderTool.saidMessage(l, "they promised a refund"))
     }
 
     @Test fun aPageForAChatNamesItsSourcesAndItsDoubts() = following {

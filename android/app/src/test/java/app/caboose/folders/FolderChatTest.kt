@@ -99,7 +99,7 @@ class FolderChatTest {
         fun tail(w: FolderWhole, why: FolderTail.Why, news: String = "", tool: Boolean = true) = FolderTail(listOf(FolderTail.card(w, why, news, 32_000, tool)))
         val w = whole(); val first = tail(w, FolderTail.Why.Chat).of(emptyList())
         assertTrue(first, "The user is asking about this folder of theirs." in first && "call folder with no name" in first)
-        assertTrue("a folder the message only names is called by its id", "call folder with the name f3" in tail(w, FolderTail.Why.Named).of(emptyList()))
+        assertTrue("a folder the message only names is called by its name", "call folder with the name Laptop repair" in tail(w, FolderTail.Why.Named).of(emptyList()))
         assertEquals("the same bytes as they are kept", first, KeepRules.result("folder", first))
         assertEquals("nothing new", "", tail(w, FolderTail.Why.Named, "New mails are still being looked for, so the newest may be missing.").of(listOf("x", first, "y")))
         assertEquals("an earlier message had it and nothing changed", "", tail(w, FolderTail.Why.Shown).of(listOf(first)))
