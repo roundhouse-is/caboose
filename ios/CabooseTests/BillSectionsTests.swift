@@ -98,6 +98,36 @@ import Testing
         #expect(cases.map { [$0.name, $0.section, $0.how] } == [["Stromwerk Beispiel", "subscriptions", "rule"], ["Malerbetrieb Lindner", "one_off", "rule"]])
     }
 
+    @Test func aBillPutBackWithoutItsWordsTakesTheSectionOfThePaperThatSpeaksForIt() async throws {
+        let store = try Store.temporary()
+        var asked: [BillSections.Facts] = []
+        let w = work(store) { f in
+            asked.append(f)
+            return f.contract ? ["subscriptions": 0.9] : ["one_off": 0.9]
+        }
+        let f = w.startBills()
+        let file = PaperFile(name: "invoice.pdf", kind: PaperFile.pdf, size: 10)
+        var parent1 = FolderMail(); parent1.id = f.numbered(); parent1.place = .inside; parent1.sender = "office@example.test"; parent1.subject = "Scan"; parent1.at = Date(milliseconds: 1_000)
+        var parent2 = FolderMail(); parent2.id = f.numbered(); parent2.place = .inside; parent2.sender = "office@example.test"; parent2.subject = "Scan"; parent2.at = Date(milliseconds: 2_000)
+        var putBack = FolderPapers.of(parent1, "invoice.pdf", file, nil, now: Date(milliseconds: 1_000)); putBack.id = f.numbered()
+        putBack.text = ""; putBack.reader = nil; putBack.title = nil; putBack.photoKind = ""; putBack.shows = ""; putBack.lookedAt = nil
+        putBack.filed = Date(milliseconds: 50); putBack.read = true; putBack.readAt = Date(milliseconds: 60)
+        var speaker = FolderPapers.of(parent2, "invoice.pdf", file, nil, now: Date(milliseconds: 2_000)); speaker.id = f.numbered()
+        speaker.text = "Stromwerk Beispiel\nVertragsnummer: V-48151\nAbschlag 84,00 EUR"; speaker.reader = .server
+        speaker.photoKind = PhotoLook.paper; speaker.shows = ""; speaker.lookedAt = Date(milliseconds: 80)
+        speaker.filed = Date(milliseconds: 70); speaker.read = true; speaker.readAt = Date(milliseconds: 70)
+        f.mails += [parent1, parent2, putBack, speaker]
+        let info = FolderBill.Info(payee: "Stromwerk Beispiel", amount: "84.00", currency: "EUR", due: "2026-12-21")
+        var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "Abschlag 84,00 EUR", mail: putBack.id, at: Date(milliseconds: 1_000), plan: FolderBill.write(info))
+        step.id = f.numbered(); step.yours = true
+        f.entries += [step]
+        try store.context.save()
+        await w.sectionBills(f.id)
+        #expect(asked.count == 1)
+        #expect(asked.first?.contract == true)
+        #expect(f.entries.first { $0.id == step.id }.flatMap(FolderBill.of)?.section == "subscriptions")
+    }
+
     @Test func aMoveOfThePersonStandsUndoesExactlyAndLaterBillsOfThatPayeeFollowIt() async throws {
         let store = try Store.temporary()
         let w = work(store) { _ in ["one_off": 0.9] }

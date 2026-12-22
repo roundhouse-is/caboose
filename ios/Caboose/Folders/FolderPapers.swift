@@ -91,8 +91,10 @@ nonisolated enum FolderPapers {
             guard let ri = rows.indices.filter({ let r = rows[$0]; return r.isPaper && alive(r, live) && r.file == current.file && r.id != current.id }).min(by: { rows[$0].id < rows[$1].id }) else { continue }
             var x = rows[ri]
             x.text = current.text; x.reader = current.reader; x.title = current.title; x.photoKind = current.photoKind; x.shows = current.shows; x.lookedAt = current.lookedAt
-            let filed = [x.filed, current.filed].compactMap(\.self).max(), readAt = [x.readAt, current.readAt].compactMap(\.self).max()
-            x.filed = filed; x.readAt = readAt; x.read = x.read || current.read || readAt != nil
+            let filed = [x.filed, current.filed].compactMap(\.self).max()
+            let unread = !current.text.isBlank && current.readAt == nil
+            let readAt: Date? = unread ? nil : [x.readAt, current.readAt].compactMap(\.self).max()
+            x.filed = filed; x.readAt = readAt; x.read = !unread && (x.read || current.read || readAt != nil)
             x.termsAt = [x.termsAt, current.termsAt].filter { $0.timeIntervalSince1970 > 0 }.max() ?? filed ?? .distantPast
             x.termsWhy = current.termsAt >= x.termsAt ? current.termsWhy : x.termsWhy
             rows[ri] = x

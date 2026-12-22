@@ -69,7 +69,11 @@ nonisolated struct FolderState: Sendable {
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
     /// True when the sentence of a doubtful `e` stands in its paper, but the reading went across the columns of the paper, so the check could
     /// not find it whole. The page says so once for the paper, see `scrambled`, and the row asks nothing.
-    func unchecked(_ e: FolderEntry) -> Bool { e.doubt == .compare && !e.sure && mail(e).map { $0.isPaper && FolderPapers.columns($0) && FolderCheck.scattered($0.text, e.quote) } == true }
+    func unchecked(_ e: FolderEntry) -> Bool {
+        guard e.doubt == .compare && !e.sure, let m = mail(e) else { return false }
+        let p = FolderPapers.speaker(m, mails)
+        return p.isPaper && FolderPapers.columns(p) && FolderCheck.scattered(p.text, e.quote)
+    }
     /// The papers that have such entries, with those entries.
     var scrambled: [(paper: FolderMail, entries: [FolderEntry])] {
         let l = newest.filter { !$0.gone && unchecked($0) }
@@ -78,7 +82,7 @@ nonisolated struct FolderState: Sendable {
     /// What `e` came from, in a word: paper, letter or mail.
     func from(_ e: FolderEntry) -> String { e.posted ? "letter" : mail(e)?.isPaper == true ? "paper" : "mail" }
     /// True for a booking whose day stands nowhere in the paper or mail it came from.
-    func dayless(_ e: FolderEntry) -> Bool { e.kind == .plan && mail(e).map { !PlanCheck.dayIn(e.value, $0.text) } == true }
+    func dayless(_ e: FolderEntry) -> Bool { e.kind == .plan && mail(e).map { !PlanCheck.dayIn(e.value, FolderPapers.speaker($0, mails).text) } == true }
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
     /// Every current promise of the others, newest first.

@@ -15,7 +15,7 @@ enum FolderWords {
             : "The sentence of this entry is not in the \(m.isPaper ? "paper" : "mail"): \"\(quote)\""
     }
     /// True for a paper whose picture nobody has looked at yet, so the page does not say no words were found.
-    static func notLookedAt(_ m: FolderMail) -> Bool { m.isPaper && m.text.isBlank && m.photoKind.isEmpty && m.lookedAt == nil && m.reader == nil }
+    static func notLookedAt(_ m: FolderMail) -> Bool { m.isPaper && m.text.isBlank && m.photoKind.isEmpty && m.lookedAt == nil && m.reader == nil && m.file?.kind.hasPrefix("image/") == true }
     /// The words of a paper on its page, or why it has none.
     static func pageText(_ m: FolderMail) -> String { notLookedAt(m) ? "Not looked at yet." : (m.text.isBlank ? "This mail has no text." : m.text) }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(n) mails" }

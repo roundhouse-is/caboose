@@ -1645,7 +1645,7 @@ struct FolderWork {
             guard let f = open(id), let info = FolderBill.of(first) else { return }
             let earlier = f.entries.filter { !$0.gone && $0.id != first.id && ($0.at, $0.id) < (first.at, first.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }.compactMap(FolderBill.of)
             let pick: BillSections.Pick
-            let facts = BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }?.text ?? "")
+            let facts = BillSections.facts(info.payee, f.mails.first { $0.id == first.mail }.map { FolderPapers.speaker($0, f.mails).text } ?? "")
             if let followed = BillSections.follow(info.payee, earlier) { pick = followed }
             else if let said = BillSections.pick(await section(facts)) { pick = said }
             else { continue }

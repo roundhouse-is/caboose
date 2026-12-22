@@ -551,4 +551,32 @@ private nonisolated final class Looks: @unchecked Sendable {
         #expect(f.mails.first { $0.id == first.id } == before.first { $0.id == first.id })
         #expect(f.mails.first { $0.id == copy.id } == before.first { $0.id == copy.id })
     }
+
+    @Test func handOffOfAPaperWithUnreadFactsLeavesItsCopyUnreadSoFactsCome() async throws {
+        let store = try Store.temporary(), f = folder(store)
+        let first = try newPicture(store, f, at: Date(timeIntervalSince1970: 2), sender: "first@example.test")
+        let copy = try twin(store, f, of: first, at: Date(timeIntervalSince1970: 1))
+        let parent = try #require(first.part)
+        f.mails = f.mails.map { m in
+            guard m.id == first.id else { return m }
+            var o = m
+            o.text = "Dear customer, your claim KL-4471902 is open."; o.reader = .server; o.title = "Claim letter"
+            o.filed = Date(timeIntervalSince1970: 50); o.read = false; o.readAt = nil; o.termsAt = .distantPast
+            o.photoKind = PhotoLook.paper; o.shows = "A claim letter."; o.lookedAt = Date(timeIntervalSince1970: 80)
+            return o
+        }
+        try store.context.save()
+        var w = work(store) { system, _ in
+            if system.hasPrefix("You read mails for a folder") {
+                return #"{"entries":[{"mail":"1","kind":"event","words":"The claim is open","quote":"your claim KL-4471902 is open."}]}"#
+            }
+            return "{}"
+        }
+        _ = w.decide(f, parent, belongs: false)
+        let kept = try #require(f.mails.first { $0.id == copy.id })
+        #expect(kept.text == "Dear customer, your claim KL-4471902 is open.")
+        #expect(kept.readAt == nil && !kept.read)
+        try await w.read(f.id)
+        #expect(f.entries.contains { $0.mail == copy.id && $0.words == "The claim is open" })
+    }
 }

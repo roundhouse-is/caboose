@@ -92,11 +92,39 @@ import UIKit
     @Test func aPictureNobodyHasLookedAtSaysSoOnItsPage() {
         var row = FolderMail()
         row.place = .inside; row.paper = .mail; row.part = 1; row.subject = "IMG.jpg"; row.text = ""
+        row.file = PaperFile(name: "IMG.jpg", kind: "image/jpeg", size: 10)
         #expect(FolderWords.pageText(row) == "Not looked at yet.")
         row.reader = .server; row.lookedAt = .now; row.photoKind = PhotoLook.paper; row.filed = .now
         #expect(FolderWords.pageText(row) == "This mail has no text.")
         row.text = "Dear customer"
         #expect(FolderWords.pageText(row) == "Dear customer")
+    }
+
+    @Test func aLockedOrBrokenPdfIsNotShownAsNotLookedAtYet() {
+        var row = FolderMail()
+        row.place = .inside; row.paper = .mail; row.part = 1; row.subject = "locked.pdf"; row.text = ""
+        row.file = PaperFile(name: "locked.pdf", kind: PaperFile.pdf, size: 10)
+        #expect(!FolderWords.notLookedAt(row))
+        #expect(FolderWords.pageText(row) == "This mail has no text.")
+    }
+
+    @Test func aPaperPutBackAfterItsFactsWereReadIsSpokenForByItsWords() {
+        var parent1 = FolderMail(); parent1.id = 1; parent1.place = .inside; parent1.sender = "office@example.test"; parent1.at = Date(timeIntervalSince1970: 1)
+        var parent2 = FolderMail(); parent2.id = 2; parent2.place = .inside; parent2.sender = "office@example.test"; parent2.at = Date(timeIntervalSince1970: 2)
+        let file = PaperFile(name: "letter.pdf", kind: PaperFile.pdf, size: 10)
+        var putBack = FolderPapers.of(parent1, "letter.pdf", file, nil, now: Date(timeIntervalSince1970: 1)); putBack.id = 10
+        putBack.text = ""; putBack.reader = nil; putBack.title = nil; putBack.photoKind = ""; putBack.shows = ""; putBack.lookedAt = nil
+        putBack.filed = Date(timeIntervalSince1970: 50); putBack.read = true; putBack.readAt = Date(timeIntervalSince1970: 60)
+        var speaker = FolderPapers.of(parent2, "letter.pdf", file, nil, now: Date(timeIntervalSince1970: 2)); speaker.id = 20
+        speaker.text = "Alpha one\nother column line\nbeta two\ngamma three\n2026-12-21 09:00"; speaker.reader = .server
+        speaker.photoKind = PhotoLook.paper; speaker.shows = ""; speaker.lookedAt = Date(timeIntervalSince1970: 80)
+        speaker.filed = Date(timeIntervalSince1970: 70); speaker.read = true; speaker.readAt = Date(timeIntervalSince1970: 70)
+        let mails = [parent1, parent2, putBack, speaker]
+        let booking = FolderEntry(kind: .plan, words: "Train to Berlin", value: "2026-12-21 09:00", quote: "2026-12-21 09:00", mail: putBack.id, at: Date(timeIntervalSince1970: 1))
+        let doubtful = FolderEntry(kind: .event, words: "Alpha beta gamma", quote: "Alpha one beta two gamma three", mail: putBack.id, at: Date(timeIntervalSince1970: 1), doubt: .compare)
+        let state = FolderState(mails, [booking, doubtful], zone: TimeZone(identifier: "UTC")!)
+        #expect(!state.dayless(booking))
+        #expect(state.unchecked(doubtful))
     }
 
     @Test func m2AHealthLetterInTwoMailsIsReadForHealthOnce() async throws {
