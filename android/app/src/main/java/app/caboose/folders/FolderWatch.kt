@@ -148,6 +148,7 @@ object FolderWatch {
             }
         }
         runCatching { app.caboose.shop.ShopLook.look(ctx) }
+        runCatching { app.caboose.shop.WaitingJob.resume(ctx) }
         say(ctx, open, looked); refresh(ctx)
         true
     }

@@ -427,6 +427,84 @@ class ShopTest {
         }
     }
 
+    @Test fun aReceiptWithoutThePapersWordIsNotMarkedReceived() {
+        val text = "Kornhaus GmbH\nInvoice\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n"
+        val answer = buildJsonObject {
+            put("shop", "Kornhaus"); put("day", "2026-12-18")
+            putJsonArray("items") { add(buildJsonObject { put("name", "Desk lamp"); put("qty", 1); put("amount", "24.90 EUR") }) }
+            put("total", "24.90 EUR"); put("method", "")
+        }
+        val got = ReceiptRead.accept(text, answer, folderId = 1, sourceId = 2, at = 0)
+        assertTrue("an invoice is no receipt yet", got.entries.none { it.kind == "stage" && it.value == "received" })
+    }
+
+    @Test fun aReceiptWithAnOrderNumberKeepsThatNumber() {
+        val text = "Voltwerk GmbH\nInvoice VW-418833\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n"
+        val answer = buildJsonObject {
+            put("shop", "Voltwerk"); put("day", "2026-12-18"); put("order", "VW-418833")
+            putJsonArray("items") { add(buildJsonObject { put("name", "Desk lamp"); put("qty", 1); put("amount", "24.90 EUR") }) }
+            put("total", "24.90 EUR"); put("method", ""); put("received", false)
+        }
+        val got = ReceiptRead.accept(text, answer, folderId = 1, sourceId = 2, at = 0)
+        assertTrue("the invoice's order number joins its order", got.entries.any { it.kind == "number" && it.label == "order" && it.value == "VW-418833" })
+    }
+
+    @Test fun aReceiptYesMustStandInThePapersWords() {
+        val text = "Voltwerk GmbH\nInvoice\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n"
+        val bad = buildJsonObject {
+            put("shop", "Voltwerk"); put("received", true); put("receivedWords", "Goods handed over")
+            putJsonArray("items") { add(buildJsonObject { put("name", "Desk lamp"); put("qty", 1); put("amount", "24.90 EUR") }) }
+            put("total", "24.90 EUR")
+        }
+        val dropped = ReceiptRead.accept(text, bad)
+        assertTrue("a yes without its own words in the paper is dropped", dropped.entries.none { it.kind == "stage" && it.value == "received" })
+        val goodText = text + "Goods handed over.\n"
+        val good = buildJsonObject {
+            put("shop", "Voltwerk"); put("received", true); put("receivedWords", "Goods handed over")
+            putJsonArray("items") { add(buildJsonObject { put("name", "Desk lamp"); put("qty", 1); put("amount", "24.90 EUR") }) }
+            put("total", "24.90 EUR")
+        }
+        assertTrue(ReceiptRead.accept(goodText, good).entries.any { it.kind == "stage" && it.value == "received" })
+    }
+
+    @Test fun lookTermsAndWindowAreOneListForBothPhones() {
+        assertEquals(doc.getValue("lookTerms").jsonObject.strs("terms"), ShopLook.TERMS)
+        for (c in doc.cases("lookWindow")) {
+            val zone = java.time.ZoneId.of(c.s("zone"))
+            val last = java.time.OffsetDateTime.parse(c.s("last")).toInstant().toEpochMilli()
+            assertEquals(c.s("name"), c.s("expect"), ShopLook.since(last, zone))
+        }
+    }
+
+    @Test fun waitingRetriesHourDayThenStopsAndOrdersGivenFirst() {
+        val w = doc.getValue("waiting").jsonObject
+        val now = java.time.OffsetDateTime.parse(w.s("now")).toInstant().toEpochMilli()
+        for (c in w.arr("afterNoUse").map { it.jsonObject }) {
+            val got = WaitingDesk.afterNoUse(WaitingItem(kind = "receipt", ref = 1, key = "k", since = now, failures = c.getValue("failures").jsonPrimitive.int, nextAt = now), now)
+            val e = c.getValue("expect").jsonObject
+            assertEquals(c.s("name"), e.getValue("failures").jsonPrimitive.int, got.failures)
+            val after = e["afterSeconds"]
+            if (after == null || after is JsonNull) assertEquals(c.s("name"), 0L, got.nextAt)
+            else assertEquals(c.s("name"), (after.jsonPrimitive.long * 1000), got.nextAt - now)
+        }
+        for (c in w.arr("due").map { it.jsonObject }) {
+            val next = c.text("next")?.let { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }
+            val got = WaitingDesk.due(WaitingItem(kind = "receipt", ref = 1, key = "k", since = now, failures = c.getValue("failures").jsonPrimitive.int, nextAt = next ?: 0), now)
+            assertEquals(c.s("name"), c.b("expect"), got)
+        }
+        for (c in w.arr("order").map { it.jsonObject }) {
+            val items = c.arr("items").mapIndexed { i, el ->
+                val o = el.jsonObject
+                WaitingItem(id = i + 1L, kind = o.s("kind"), ref = 1, key = "k${i}", since = java.time.OffsetDateTime.parse(o.s("since")).toInstant().toEpochMilli(), nextAt = now)
+            }
+            val got = WaitingDesk.ordered(items)
+            // ids in JSON are labels a/b; map by since/kind to our numeric ids
+            val labels = c.arr("items").map { it.jsonObject }
+            val gotLabels = got.map { g -> labels[items.indexOfFirst { it.id == g.id }].s("id") }
+            assertEquals(c.s("name"), c.arr("expect").map { it.jsonPrimitive.content }, gotLabels)
+        }
+    }
+
     @Test fun receiptReadKeepsOnlyWhatStandsInThePaper() {
         for (c in doc.cases("receipts")) {
             val name = c.s("name")

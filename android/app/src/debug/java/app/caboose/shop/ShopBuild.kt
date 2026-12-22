@@ -212,6 +212,22 @@ object ShopBuild {
                 val oid = seedFjellbrook(ctx, id)
                 "folder:$oid"
             }
+            "waiting", "waiting_row", "waiting_page" -> {
+                seedBox()
+                val id = ShopDesk.start(ctx)
+                ShopDesk.dao(ctx).setFindAsked(id, ShopPage.ASK_NO)
+                val d = today()
+                val created = at(d, 14, 5)
+                val oid = FolderDesk.dao(ctx).insert(Folder(name = "Receipt", state = Folder.KEPT, createdAt = created, checkedAt = created, said = Folder.NONE))
+                val png = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", android.util.Base64.DEFAULT)
+                val key = java.security.MessageDigest.getInstance("SHA-256").digest(png).joinToString("") { "%02x".format(it) }
+                ShopDesk.dao(ctx).putPage(ShopPage(folderId = oid, role = ShopPage.ORDER, parentId = id, number = "", shop = "", receiptKey = key))
+                val tmp = java.io.File(ctx.cacheDir, "seed-waiting-receipt.png").apply { writeBytes(png) }
+                app.caboose.folders.FolderFiles.add(ctx, oid, FolderMail.SHARED, listOf(android.net.Uri.fromFile(tmp)), "receipt.png", rest = false)
+                tmp.delete()
+                ShopDesk.dao(ctx).insertWaiting(WaitingItem(kind = WaitingDesk.RECEIPT, ref = oid, key = "seed-waiting", since = created, failures = 0, nextAt = System.currentTimeMillis() + 86_400_000L))
+                if (mode == "waiting_page") "folder:$oid" else "folder:$id"
+            }
             "receipt" -> {
                 seedBox()
                 val id = ShopDesk.start(ctx)

@@ -31,6 +31,8 @@ data class ShopPage(
     @ColumnInfo(defaultValue = "") val sender: String = "",
     /** On the shopping page: when the orders kept before food and rides were sorted once. */
     @ColumnInfo(defaultValue = "0") val sortedAt: Long = 0,
+    /** The hash of the file the person gave for a receipt, kept after its reading so the same file is one receipt. */
+    @ColumnInfo(defaultValue = "") val receiptKey: String = "",
 ) {
     val spend: Boolean get() = kind == FOOD || kind == RIDE
     companion object {
@@ -183,6 +185,7 @@ class ShopCopy(
     val robots: List<ShopRobots> = emptyList(),
     val alerts: List<ShopAlert> = emptyList(),
     val gifts: List<ShopGift> = emptyList(),
+    val waiting: List<WaitingItem> = emptyList(),
 )
 
 @Dao
@@ -211,6 +214,7 @@ interface ShopDao {
     suspend fun keptPagesOnce(): List<ShopPage>
     @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") fun pageFlow(folderId: Long): Flow<ShopPage?>
     @Query("SELECT * FROM shop_pages WHERE folderId = :folderId") suspend fun page(folderId: Long): ShopPage?
+    @Query("SELECT * FROM shop_pages WHERE role = 'order' AND receiptKey = :key LIMIT 1") suspend fun pageByReceiptKey(key: String): ShopPage?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putPage(p: ShopPage)
     @Query("UPDATE shop_pages SET findAsked = :v WHERE folderId = :folderId") suspend fun setFindAsked(folderId: Long, v: Int)
     @Query("UPDATE shop_pages SET paused = :paused WHERE folderId = :folderId") suspend fun setPaused(folderId: Long, paused: Boolean)
@@ -222,6 +226,7 @@ interface ShopDao {
     @Query("UPDATE shop_pages SET lateAt = :at WHERE folderId = :folderId") suspend fun setLateAt(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET receivedAt = :at, missingAt = 0, lateAt = 0 WHERE folderId = :folderId") suspend fun setReceived(folderId: Long, at: Long)
     @Query("UPDATE shop_pages SET number = :number, shop = :shop, parentId = :parentId WHERE folderId = :folderId") suspend fun setOrder(folderId: Long, number: String, shop: String, parentId: Long)
+    @Query("UPDATE shop_pages SET receiptKey = :key WHERE folderId = :folderId") suspend fun setReceiptKey(folderId: Long, key: String)
 
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId AND state = 'on' ORDER BY createdAt DESC") fun watchesFlow(folderId: Long): Flow<List<ShopWatch>>
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") suspend fun watchesOnce(folderId: Long): List<ShopWatch>
@@ -240,6 +245,18 @@ interface ShopDao {
     @Query("UPDATE shop_watches SET orderId = :orderId WHERE id = :id") suspend fun setWatchOrder(id: Long, orderId: Long)
     @Query("UPDATE shop_watches SET pieces = :pieces, unit = :unit WHERE id = :id") suspend fun setWatchPieces(id: Long, pieces: Int, unit: String)
     @Query("SELECT * FROM shop_watches WHERE folderId = :folderId ORDER BY createdAt DESC") fun allFolderWatchesFlow(folderId: Long): Flow<List<ShopWatch>>
+
+    @Query("SELECT * FROM waiting ORDER BY id") fun waitingFlow(): Flow<List<WaitingItem>>
+    @Query("SELECT * FROM waiting WHERE ref = :ref") fun waitingForFlow(ref: Long): Flow<List<WaitingItem>>
+    @Query("SELECT * FROM waiting ORDER BY id") suspend fun allWaiting(): List<WaitingItem>
+    @Query("SELECT * FROM waiting WHERE id = :id") suspend fun waiting(id: Long): WaitingItem?
+    @Query("SELECT * FROM waiting WHERE ref = :ref") suspend fun waitingFor(ref: Long): WaitingItem?
+    @Query("SELECT * FROM waiting WHERE key = :key LIMIT 1") suspend fun waitingByKey(key: String): WaitingItem?
+    @Insert suspend fun insertWaiting(w: WaitingItem): Long
+    @Update suspend fun updateWaiting(w: WaitingItem)
+    @Query("DELETE FROM waiting WHERE id = :id") suspend fun dropWaiting(id: Long)
+    @Query("DELETE FROM waiting WHERE ref = :ref") suspend fun dropWaitingFor(ref: Long)
+    @Query("DELETE FROM waiting") suspend fun clearWaiting()
 
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") suspend fun pricesOnce(watchId: Long): List<ShopPrice>
     @Query("SELECT * FROM shop_prices WHERE watchId = :watchId ORDER BY at, id") fun pricesFlow(watchId: Long): Flow<List<ShopPrice>>
@@ -292,16 +309,18 @@ interface ShopDao {
     @Query("DELETE FROM shop_robots") suspend fun clearRobots()
     @Transaction suspend fun copy(ids: Set<Long>): ShopCopy {
         val pages = allPages().filter { it.folderId in ids }
+        val pageIds = pages.map { it.folderId }.toSet()
         val watches = allWatches().filter { it.folderId in ids }
         val watchIds = watches.map { it.id }.toSet()
         val prices = allPrices().filter { it.watchId in watchIds }
         val deals = allDeals().filter { it.watchId in watchIds }
         val alerts = allAlertsOnce().filter { it.watchId in watchIds }
         val gifts = allGifts().filter { it.folderId in ids }
-        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts, gifts)
+        val waiting = allWaiting().filter { it.ref in pageIds }.map { it.copy(failures = 0, lastAt = 0) }
+        return ShopCopy(pages, watches, prices, deals, allRobots(), alerts, gifts, waiting)
     }
     @Transaction suspend fun replace(c: ShopCopy, folderIds: Set<Long>) {
-        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts(); clearGifts()
+        clearPages(); clearWatches(); clearPrices(); clearDeals(); clearRobots(); clearAlerts(); clearGifts(); clearWaiting()
         c.pages.filter { it.folderId in folderIds }.forEach { putPage(it) }
         val watches = c.watches.filter { it.folderId in folderIds }
         watches.forEach { insertWatch(it) }
@@ -311,6 +330,7 @@ interface ShopDao {
         c.robots.forEach { putRobots(it) }
         c.alerts.filter { it.watchId in watchIds }.forEach { insertAlert(it) }
         c.gifts.filter { it.folderId in folderIds }.forEach { insertGift(it) }
+        c.waiting.filter { it.ref in folderIds }.forEach { insertWaiting(it.copy(id = 0, failures = 0, nextAt = it.since, lastAt = 0)) }
     }
     @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
     @Query("SELECT * FROM shop_watches") suspend fun allWatches(): List<ShopWatch>
@@ -363,4 +383,9 @@ internal val MIGRATION_SHOP_SPEND = listOf(
 internal val MIGRATION_SHOP_GIFTS = listOf(
     "CREATE TABLE IF NOT EXISTS `shop_gifts` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `folderId` INTEGER NOT NULL, `occasion` TEXT NOT NULL, `title` TEXT NOT NULL, `day` TEXT NOT NULL, `eventKey` TEXT NOT NULL, `person` TEXT NOT NULL, `idea` TEXT NOT NULL, `price` TEXT NOT NULL, `link` TEXT NOT NULL, `state` TEXT NOT NULL, `watchId` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`folderId`) REFERENCES `folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
     "CREATE INDEX IF NOT EXISTS `index_shop_gifts_folderId` ON `shop_gifts` (`folderId`)",
+)
+
+internal val MIGRATION_WAITING = listOf(
+    "CREATE TABLE IF NOT EXISTS `waiting` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `ref` INTEGER NOT NULL, `key` TEXT NOT NULL, `since` INTEGER NOT NULL, `failures` INTEGER NOT NULL, `nextAt` INTEGER NOT NULL, `lastAt` INTEGER NOT NULL)",
+    "ALTER TABLE `shop_pages` ADD COLUMN `receiptKey` TEXT NOT NULL DEFAULT ''",
 )

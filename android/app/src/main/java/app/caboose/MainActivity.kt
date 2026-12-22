@@ -127,6 +127,12 @@ class CabooseApp : Application() {
         app.caboose.agent.TempChat.sweep(this)
         app.caboose.folders.FolderDesk.sweep(this)
         app.caboose.folders.FolderWatch.watch(this)
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) } }
+        runCatching {
+            getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@CabooseApp) } } }
+            })
+        }
         app.caboose.shop.ShopCheckRunner.schedule(this)
         app.caboose.folders.HealthPageRunner.schedule(this)
         app.caboose.share.ShareFiles.clearOnStart(this)
@@ -166,6 +172,11 @@ class LiveService : Service() {
 class MainActivity : ComponentActivity() {
     /** Set while the app shows its screens. Returns whether the shortcut did something. */
     private var shortcuts: ((Shortcut) -> Boolean)? = null
+
+    override fun onResume() {
+        super.onResume()
+        app.caboose.agent.ContextEngine.scope.launch { runCatching { app.caboose.shop.WaitingJob.resume(this@MainActivity) } }
+    }
 
     // Here and not on a composable: key events reach a composable only while something in it has focus.
     // A public call of Activity. Lint objects only because ComponentActivity marks its own override as internal.

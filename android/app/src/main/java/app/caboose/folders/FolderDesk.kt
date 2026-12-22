@@ -73,6 +73,8 @@ data class FolderStart(val step: Int = 1, val about: String = "", val boxes: Set
 object FolderDesk {
     /** Whether a word is a town, region or country: the phone's geocoder. A test puts its own. */
     @Volatile var places: suspend (Context, String) -> Boolean = { c, w -> app.caboose.place.Position.isPlace(c, w) }
+    /** A test puts its own mailboxes and model here. */
+    @Volatile var workFor: ((Context) -> FolderWork)? = null
     val busy = MutableStateFlow<Map<Long, FolderBusy>>(emptyMap())
     private val turns = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
     private const val OFFER_MS = 86_400_000L
@@ -83,6 +85,7 @@ object FolderDesk {
     fun dao(ctx: Context) = AppDb.get(ctx).folders()
 
     fun work(ctx: Context): FolderWork {
+        workFor?.let { return it(ctx) }
         val down = java.util.concurrent.atomic.AtomicBoolean(false)
         val prefs = { Prefs.get(ctx).value }
         fun note(r: Scored): Scored { if (r is Scored.Silent) down.set(true); return r }

@@ -59,8 +59,8 @@ object ShopFind {
         val work = FolderDesk.work(ctx)
         val model = work.model()
         val since = java.time.LocalDate.now().minusDays(days.toLong()).toString()
-        val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt")
-        val mails = work.candidates(terms, since, max, reach, folderId).filter { !it.own && !it.newsletter }.distinctBy { app.caboose.folders.FolderFit.same(it) }
+        val terms = ShopLook.TERMS
+        val mails = work.candidates(terms, since, max, reach, folderId).filter { !it.own }.distinctBy { app.caboose.folders.FolderFit.same(it) }
         val reads = ArrayList<ReadMail>()
         for (mail in mails) {
             val r = runCatching { ShopReader.read(work, mail) { system, user -> model.ask(system, user) } }.getOrNull() ?: continue
@@ -91,8 +91,10 @@ object ShopFind {
      * Keeps the ticked orders. The card says at once that it is keeping them, and then how many were kept; the order pages read their
      * mails after that, each on its own page, so the card does not wait for the server.
      */
+    /** The orders in [card] that the person left unticked are remembered, so a later look does not add them. */
     suspend fun keep(ctx: Context, shoppingId: Long, card: Card, chosen: Set<String>): List<Long> {
         val picked = card.orders.filter { it.id in chosen }
+        ShopLook.decline(ctx, card.orders.filter { it.id !in chosen }.flatMap { it.mails })
         state.value = state.value + (shoppingId to Found(card = card, keeping = picked.size))
         try {
             val shopping = ShopOrders.ensureShopping(ctx)

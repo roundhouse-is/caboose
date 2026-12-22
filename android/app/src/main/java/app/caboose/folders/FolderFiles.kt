@@ -225,7 +225,7 @@ object FolderFiles {
     // ---- what the person puts in ----
 
     /** A paper for the folder [id]: one file under its [name], or photos of its pages, which become one document. Gives why it could not be kept. */
-    suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "", /** The paper that was read poorly and that this picture takes the place of. */ replace: Long = 0): Swap? = withContext(Dispatchers.IO) {
+    suspend fun add(ctx: Context, id: Long, how: String, from: List<Uri>, name: String = "", /** The paper that was read poorly and that this picture takes the place of. */ replace: Long = 0, rest: Boolean = true): Swap? = withContext(Dispatchers.IO) {
         val dao = FolderDesk.dao(ctx); var swap: Swap? = null; val temp = ArrayList<File>(); fun temp() = File.createTempFile("paper", null, ctx.cacheDir).also { temp += it }
         try {
             val came = from.map { u -> temp().also { f ->
@@ -252,7 +252,7 @@ object FolderFiles {
                 dao.mailsOnce(id).firstOrNull { it.id == replace }?.let { old -> FolderPapers.leaving(old)?.let { gone -> dao.updateMails(listOf(gone)); swap = Swap(old, dao.mailsOnce(id).first { it.id == p }) } }
             }
         } finally { temp.forEach { it.delete() } }
-        FolderDesk.rest(ctx, id)
+        if (rest) FolderDesk.rest(ctx, id)
         swap
     }
 

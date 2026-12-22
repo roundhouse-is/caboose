@@ -109,7 +109,7 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         }, onNotNow = { ShopFind.state.value = ShopFind.state.value - id })
         else if (finding.fault.isEmpty()) TaskLine(finding.line.ifBlank { "Searching your mail" })
     }
-    LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) } }
+    LaunchedEffect(id) { ShopCheckRunner.dueOnOpen(ctx); runCatching { ShopOrders.merge(ctx.applicationContext, id) }; runCatching { WaitingJob.resume(ctx.applicationContext) } }
     LaunchedEffect(id, canAskModel) { if (canAskModel && !closed) runCatching { ShopSpend.sortOnce(ctx.applicationContext, id) } }
     val foodRides = rememberFoodRides()
     val foodOpen by ShopSpend.listOpen.collectAsStateWithLifecycle()
@@ -141,12 +141,17 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
         }
     }
     if (choosing) app.caboose.ui.PickSheet("Add to Your shopping", { choosing = false }) {
-        app.caboose.ui.SheetRow("A receipt", "A photo or a PDF of a receipt") { choosing = false; adding = true }
+        app.caboose.ui.SheetRow("A receipt or invoice", "A photo or a PDF") { choosing = false; adding = true }
         app.caboose.ui.SheetRow("A watch", "A product page whose price you want to follow") { choosing = false; ShopDesk.watchSheet.value = ShopDesk.WatchSheet(id) }
     }
-    if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { oid ->
-        scope.launch { if (snack.offerUndo(ctx, "Receipt kept")) FolderDesk.dao(ctx).setState(oid, Folder.REMOVED) }
-    }, onFault = { msg -> scope.launch { snack.showSnackbar(msg) } })
+    if (adding) ShopReceiptSheet(id, onClose = { adding = false }, onAdded = { kept ->
+        scope.launch {
+            if (snack.offerUndo(ctx, "Receipt kept")) {
+                ShopDesk.dao(ctx).dropWaitingFor(kept.id)
+                FolderDesk.dao(ctx).setState(kept.id, Folder.REMOVED)
+            }
+        }
+    }, onOpenOrder = onOpenOrder, onFault = { msg -> scope.launch { snack.showSnackbar(msg) } })
 }
 
 private fun shopFindKeep(ctx: android.content.Context, id: Long, card: ShopFind.Card, chosen: Set<String>, onSnack: (String) -> Unit) {
@@ -215,9 +220,8 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
     val f by remember(page.folderId) { folderDao.flow(page.folderId) }.collectAsStateWithLifecycle(null)
     val entries by remember(page.folderId) { folderDao.entries(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val mails by remember(page.folderId) { folderDao.mails(page.folderId) }.collectAsStateWithLifecycle(emptyList())
-    val name = f?.shown ?: page.number
-    val shop = name.substringBefore(":").trim().let(ShopOrders::named)
-    val item = name.substringAfter(": ", name).trim()
+    val waitingEntry by remember(page.folderId) { ShopDesk.dao(ctx).waitingForFlow(page.folderId) }.collectAsStateWithLifecycle(emptyList())
+    val shop = (f?.shown ?: page.number).substringBefore(":").trim().let(ShopOrders::named)
     val state = remember(mails, entries) { FolderState(mails, entries) }
     val stages = entries.filter { it.kind == "stage" && !it.gone }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
     val tracking = entries.lastOrNull { it.kind == "number" && it.label == "tracking" && !it.gone }
@@ -241,18 +245,22 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
         ret.line.isNotEmpty() -> ret.line
         else -> ""
     }
-    val title = f?.given?.ifBlank { null } ?: ShopOrders.title(entries.firstOrNull { it.kind == "item" && !it.gone }?.words ?: item, page.number, shop,
-        (orderedEntry?.at ?: mails.minOfOrNull { it.at } ?: f?.createdAt)?.let { ShopText.dateMs(it) }.orEmpty())
+    val waiting = waitingEntry.isNotEmpty()
+    val title = ShopOrders.rowTitle(f, page, mails, entries, waiting)
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "open the order", role = Role.Button) { onOpenOrder(page.folderId) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = T.bold, color = C.text)
-        val stepDay = when (step.step) {
-            "received" -> if (page.receivedAt > 0) ShopText.day(ShopText.dateMs(page.receivedAt)) else stages.lastOrNull { it.step == "received" }?.let { ShopText.day(it.at) }.orEmpty()
-            "delivered" -> deliveredEntry?.let { ShopText.day(ShopText.dateMs(it.at)) }.orEmpty()
-            else -> ""
+        if (waiting) {
+            Text("Waits to be read", style = T.small, color = C.text2)
+        } else {
+            val stepDay = when (step.step) {
+                "received" -> if (page.receivedAt > 0) ShopText.day(ShopText.dateMs(page.receivedAt)) else stages.lastOrNull { it.step == "received" }?.let { ShopText.day(it.at) }.orEmpty()
+                "delivered" -> deliveredEntry?.let { ShopText.day(ShopText.dateMs(it.at)) }.orEmpty()
+                else -> ""
+            }
+            val stepLabel = listOf(step.label.ifEmpty { "Ordered" }, stepDay).filter { it.isNotEmpty() }.joinToString(" ")
+            Text(ShopOrders.rowLine(shop, stepLabel, title), style = T.small, color = C.text2)
+            if (next.isNotBlank()) Text(next, style = T.small, color = C.text2)
         }
-        val stepLabel = listOf(step.label.ifEmpty { "Ordered" }, stepDay).filter { it.isNotEmpty() }.joinToString(" ")
-        Text(ShopOrders.rowLine(shop, stepLabel, title), style = T.small, color = C.text2)
-        if (next.isNotBlank()) Text(next, style = T.small, color = C.text2)
     }
 }
 

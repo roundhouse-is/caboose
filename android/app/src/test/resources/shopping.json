@@ -1592,6 +1592,7 @@
     "answer": {
      "shop": "Kornhaus",
      "day": "2026-12-18",
+     "received": true,
      "items": [
       {
        "name": "Desk lamp",
@@ -1634,6 +1635,7 @@
     "answer": {
      "shop": "Kornhaus",
      "day": "2026-12-18",
+     "received": true,
      "items": [
       {
        "name": "Desk lamp",
@@ -1672,6 +1674,7 @@
     "answer": {
      "shop": "Kornhaus",
      "day": "yesterday",
+     "received": true,
      "items": [
       {
        "name": "Pencil",
@@ -1718,6 +1721,7 @@
     "answer": {
      "shop": "Corner shop",
      "day": "2026-12-18",
+     "received": true,
      "items": [
       {
        "name": "Pencil",
@@ -1750,7 +1754,133 @@
       }
      ]
     }
+   },
+   {
+    "name": "an invoice with an order number is kept and not received",
+    "text": "Voltwerk GmbH\nInvoice VW-418833\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n",
+    "answer": {
+     "shop": "Voltwerk",
+     "day": "2026-12-18",
+     "order": "VW-418833",
+     "received": false,
+     "items": [
+      {
+       "name": "Desk lamp",
+       "qty": 1,
+       "amount": "24.90 EUR"
+      }
+     ],
+     "total": "24.90 EUR",
+     "method": ""
+    },
+    "expect": {
+     "shop": "Voltwerk",
+     "dropped": [],
+     "kept": [
+      {
+       "kind": "number",
+       "label": "order",
+       "value": "VW-418833"
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "24.90 EUR",
+       "words": "Desk lamp"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "24.90 EUR",
+       "words": ""
+      }
+     ]
+    }
+   },
+   {
+    "name": "a product name offered as the order number is dropped",
+    "text": "Voltwerk GmbH\nInvoice\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n",
+    "answer": {
+     "shop": "Voltwerk",
+     "day": "2026-12-18",
+     "order": "Desk lamp",
+     "received": true,
+     "items": [
+      {
+       "name": "Desk lamp",
+       "qty": 1,
+       "amount": "24.90 EUR"
+      }
+     ],
+     "total": "24.90 EUR",
+     "method": ""
+    },
+    "expect": {
+     "shop": "Voltwerk",
+     "dropped": [
+      "order"
+     ],
+     "kept": [
+      {
+       "kind": "stage",
+       "label": "",
+       "value": "received",
+       "words": "Your receipt",
+       "quote": "Your receipt"
+      },
+      {
+       "kind": "item",
+       "label": "1",
+       "value": "24.90 EUR",
+       "words": "Desk lamp"
+      },
+      {
+       "kind": "money",
+       "label": "paid",
+       "value": "24.90 EUR",
+       "words": ""
+      }
+     ]
+    }
    }
+  ]
+ },
+ "lookTerms": {
+  "about": "One list of search words for the order look on both Android and iPhone; Paket is included.",
+  "terms": ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price"]
+ },
+ "lookWindow": {
+  "about": "ShopLook.since(lastLook): the mailbox search starts two days before the last look's local day, by arrival, never by the day in a mail's own header.",
+  "cases": [
+   {"name": "a look in the morning starts two days before", "last": "2026-12-22T10:15:00+01:00", "zone": "Europe/Berlin", "expect": "2026-12-20"},
+   {"name": "across a month and year", "last": "2027-01-01T00:05:00+01:00", "zone": "Europe/Berlin", "expect": "2026-12-30"},
+   {"name": "the look's own timezone decides the day", "last": "2026-12-22T00:30:00+02:00", "zone": "Europe/Berlin", "expect": "2026-12-19"}
+  ]
+ },
+ "waiting": {
+  "about": "The small waiting list: afterNoUse(failures, now) gives failures and nextAt, due(failures, nextAt, now) says when a try is due, and ordered(kind, since, id) puts what the person gave before what was found and the oldest first. A bad item is tried again after one hour, then after one day, then it stops with failures 3 and no nextAt.",
+  "now": "2026-12-22T14:00:00+01:00",
+  "afterNoUse": [
+   {"name": "first failure waits an hour", "failures": 0, "expect": {"failures": 1, "afterSeconds": 3600}},
+   {"name": "second failure waits a day", "failures": 1, "expect": {"failures": 2, "afterSeconds": 86400}},
+   {"name": "third failure stops", "failures": 2, "expect": {"failures": 3, "afterSeconds": null}},
+   {"name": "a stopped item stays stopped", "failures": 3, "expect": {"failures": 3, "afterSeconds": null}}
+  ],
+  "due": [
+   {"name": "at its time", "failures": 0, "next": "2026-12-22T14:00:00+01:00", "expect": true},
+   {"name": "before its time", "failures": 0, "next": "2026-12-22T15:00:00+01:00", "expect": false},
+   {"name": "a stopped item is never due", "failures": 3, "next": null, "expect": false},
+   {"name": "a missing next is never due", "failures": 0, "next": null, "expect": false}
+  ],
+  "order": [
+   {"name": "what the person gave comes before what was found", "items": [
+     {"id": "a", "kind": "mail", "since": "2026-12-22T13:00:00+01:00"},
+     {"id": "b", "kind": "receipt", "since": "2026-12-22T13:30:00+01:00"}
+   ], "expect": ["b", "a"]},
+   {"name": "oldest first in one kind", "items": [
+     {"id": "a", "kind": "receipt", "since": "2026-12-22T13:30:00+01:00"},
+     {"id": "b", "kind": "receipt", "since": "2026-12-22T13:00:00+01:00"}
+   ], "expect": ["b", "a"]}
   ]
  },
  "robots": {

@@ -143,21 +143,21 @@ class FolderWork(
     private class SearchBox(val mails: List<FolderMail>, val missed: String? = null)
 
     /** What the mailboxes have for [criteria], and why some of them could not say. Each reads in kept steps on one connection. */
-    private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach(), folderId: Long = 0): Pair<List<FolderMail>, List<String>> {
+    private suspend fun search(criteria: List<String>, most: Int, reach: Reach = Reach(), folderId: Long = 0, readListHeaders: Boolean = false): Pair<List<FolderMail>, List<String>> {
         val allowed = accounts().filter { reach.boxes == null || it.id in reach.boxes }
         if (allowed.isEmpty()) return emptyList<FolderMail>() to emptyList()
         val pick = MailRoute.readable(allowed, "", "Read and search") { it.read }
-        val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId) } }
+        val fan = try { Fan.out(pick.use) { l -> readOne(l, criteria, most, folderId, readListHeaders) } }
             catch (e: CancellationException) { throw e } catch (e: MailToolException) { throw e } catch (e: Exception) { throw Faults.classify(e) }
         return fan.got.flatMap { it.second.mails } to (pick.out.map { "${it.name} needs you to sign in again." } + fan.missed.map { "${it.first.name} could not be reached." } + fan.got.mapNotNull { it.second.missed })
     }
 
     /** One mailbox's pass through the plan. Every finished step is kept in its cursor, so a timeout keeps what already came. */
-    private fun readOne(l: Linked, criteria: List<String>, most: Int, folderId: Long): SearchBox {
+    private fun readOne(l: Linked, criteria: List<String>, most: Int, folderId: Long, readListHeaders: Boolean = false): SearchBox {
         val saved = if (folderId > 0) cursors?.let { c -> runBlocking { c.one(folderId, l.id) } } else null
         val plan = ReadPlan()
         val finished = ArrayList<FolderMail>()
-        val res = l.open().collect(criteria, most, cursor = saved?.planCursor(), since = saved?.since.orEmpty(), plan = plan) { step, cur ->
+        val res = l.open().collect(criteria, most, cursor = saved?.planCursor(), since = saved?.since.orEmpty(), plan = plan, readListHeaders = readListHeaders) { step, cur ->
             if (step.isNotEmpty()) finished += step.map { row(l, BOX, it) }
             if (folderId > 0 && cursors != null) runBlocking {
                 // A finished step resets the gap to the first one.
@@ -193,11 +193,17 @@ class FolderWork(
         out
     }
     /** Mails that the shopping look reads, searched in the mailboxes from [since] on, at most [most]. */
-    suspend fun candidates(terms: List<String>, since: String, most: Int = 200, reach: Reach = Reach(), folderId: Long = 0): List<FolderMail> {
+    suspend fun candidates(terms: List<String>, since: String, most: Int = 200, reach: Reach = Reach(), folderId: Long = 0, readListHeaders: Boolean = false): List<FolderMail> {
         if (terms.isEmpty() || reach.boxes?.isEmpty() == true) return emptyList()
         val per = maxOf(20, most / terms.size)
-        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId).first).sortedByDescending { it.at }.take(most)
+        val got = same(search(terms.map { ImapSearch.build(text = it, after = since) }, per, reach, folderId, readListHeaders).first).sortedByDescending { it.at }.take(most)
         return got
+    }
+    /** One mail by where it is in the mailbox, for the small waiting list. Null when it is gone. */
+    suspend fun mailAt(account: String, box: String, uid: Long): FolderMail? = withContext(Dispatchers.IO) {
+        val l = accounts().firstOrNull { it.id == account } ?: return@withContext null
+        val full = l.open().get(box, uid) ?: return@withContext null
+        row(l, box, full)
     }
 
     /** One of them, with its account. */

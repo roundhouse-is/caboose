@@ -1,0 +1,85 @@
+package app.caboose.shop
+
+import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.room.RoomOpenDelegate
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.data.AppDb
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+
+/** Opens a real version 40 database with rows, migrates it to 41, and reads the rows back. */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class ShopMigrationTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val name = "old40.db"
+
+    private fun created(): List<String> {
+        val sql = mutableListOf<String>()
+        val statement = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SQLiteStatement::class.java)) { _, m, _ -> if (m.name == "step") false else null } as SQLiteStatement
+        val db = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SQLiteConnection::class.java)) { _, m, a -> if (m.name == "prepare") { sql += a[0] as String; statement } else null } as SQLiteConnection
+        val open = Class.forName("app.caboose.data.AppDb_Impl").getDeclaredMethod("createOpenDelegate").apply { isAccessible = true }.invoke(Class.forName("app.caboose.data.AppDb_Impl").getDeclaredConstructor().newInstance()) as RoomOpenDelegate
+        open.createAllTables(db)
+        return sql
+    }
+
+    @Before fun clean() {
+        app.deleteDatabase(name)
+    }
+
+    @After fun tidy() {
+        app.deleteDatabase(name)
+    }
+
+    @Test fun aVersion40DatabaseWithRowsMigratesAndKeepsThem() {
+        val file = app.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        for (sql in created()) {
+            if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`")) continue
+            val v40 = if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
+                sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
+            } else sql
+            raw.execSQL(v40)
+        }
+        raw.execSQL("INSERT INTO `folders` (`id`, `name`, `state`, `createdAt`, `checkedAt`, `said`, `seenAt`, `told`, `filed`, `given`, `kind`, `boxes`, `trip`, `recipe`) VALUES (5, 'Your shopping', 'kept', 100, 100, '', 0, '', '', '', '', '', '', '')")
+        raw.execSQL("INSERT INTO `shop_pages` (`folderId`, `role`, `parentId`, `number`, `shop`, `findAsked`, `paused`, `receivedAt`, `keepingAt`, `foundAt`, `trackId`, `missingAt`, `lateAt`, `kind`, `kindBy`, `kindAt`, `sender`, `sortedAt`) VALUES (5, 'shopping', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 'order', '', 0, '', 0)")
+        raw.version = 40
+        raw.close()
+
+        val opened = Room.databaseBuilder(app, AppDb::class.java, name)
+            .addMigrations(object : Migration(40, 41) {
+                override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    MIGRATION_WAITING.forEach { db.execSQL(it) }
+                }
+            })
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val folder = runBlocking { opened.folders().one(5) }
+            assertEquals("Your shopping", folder?.name)
+            val page = runBlocking { opened.shop().page(5) }
+            assertEquals("shopping", page?.role)
+            assertEquals("", page?.receiptKey)
+            assertTrue(runBlocking { opened.shop().allWaiting().isEmpty() })
+            val id = runBlocking {
+                opened.shop().insertWaiting(WaitingItem(kind = WaitingDesk.RECEIPT, ref = 5, key = "k", since = 200, nextAt = 200))
+            }
+            assertTrue(id > 0)
+        } finally {
+            opened.close()
+        }
+    }
+}

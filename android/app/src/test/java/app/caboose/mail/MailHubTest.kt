@@ -6,7 +6,7 @@ import org.junit.Test
 
 /** A pass over one mailbox keeps one connection and one sign-in for its search, headers and bodies. */
 class MailHubTest {
-    private class FakeImapWire(private val count: Int) : Wire {
+    private class FakeImapWire(private val count: Int, private val listIds: Set<Int> = emptySet()) : Wire {
         private val queue = ArrayDeque<Any>()
         val commands = ArrayList<String>()
         private var n = 0
@@ -15,7 +15,8 @@ class MailHubTest {
         private fun enqueueBytes(b: ByteArray) { queue.addLast(b) }
 
         private fun raw(uid: Int, headerOnly: Boolean): ByteArray {
-            val head = "From: shop@mail.example\r\nTo: me@example.test\r\nSubject: Order $uid\r\nDate: Fr, 18 Dec 2026 10:00:00 +0000\r\nMessage-ID: <$uid@mail.example>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+            val list = if (uid in listIds) "List-Id: <offers.example>\r\n" else ""
+            val head = "From: shop@mail.example\r\nTo: me@example.test\r\nSubject: Order $uid\r\n$list" + "Date: Fr, 18 Dec 2026 10:00:00 +0000\r\nMessage-ID: <$uid@mail.example>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
             return (if (headerOnly) head else head + "Your order $uid is on its way.\r\n").toByteArray(Charsets.ISO_8859_1)
         }
 
@@ -69,5 +70,15 @@ class MailHubTest {
         val search = wires.single().commands.filter { it.contains("UID SEARCH") }
         assertEquals(1, search.size)
         assertTrue(search.single().contains("OR (TEXT \"order\") (TEXT \"shipping\")") && search.single().contains("SINCE 01-Nov-2026"))
+    }
+
+    @Test fun aSharedPassLeavesMailsWithAListHeaderOutUntilTheOrderSearchAsksForThem() {
+        val backend = ImapBackend("me@example.test", fakeOpen = { ImapClient(FakeImapWire(3, listIds = setOf(2))) }, account = { error("no real account") })
+        val shared = backend.runPass(listOf("TEXT \"order\" SINCE 01-Nov-2026"), 20, null, "", ReadPlan()) { _, _ -> }
+        assertEquals("a shared folder look leaves the list header mail out", 2, shared.mails.size)
+        assertTrue(shared.mails.none { it.header.listHeader })
+        val order = backend.runPass(listOf("TEXT \"order\" SINCE 01-Nov-2026"), 20, null, "", ReadPlan(), readListHeaders = true) { _, _ -> }
+        assertEquals("the order search reads the list header mail too", 3, order.mails.size)
+        assertTrue(order.mails.any { it.header.listHeader })
     }
 }

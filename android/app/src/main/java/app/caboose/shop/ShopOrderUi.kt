@@ -44,12 +44,21 @@ private val stepLabels = mapOf("ordered" to "Ordered", "paid" to "Paid", "packed
 internal fun ShopOrderTop(
     id: Long, f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, files: List<FolderFile>, closed: Boolean,
     onOpenMail: (Long) -> Unit, onOpenFile: (FolderFile) -> Unit, onSnack: (String) -> Unit, onNotOrder: () -> Unit,
+    onTakeOut: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dao = remember { ShopDesk.dao(ctx) }
     val page by remember(id) { dao.pageFlow(id) }.collectAsStateWithLifecycle(null)
+    val waiting by remember(id) { dao.waitingForFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val p = page ?: return
+    if (waiting.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("It is kept on this phone and waits for your server.", style = T.body, color = C.text)
+            OutlineButton("Take it out", Modifier.fillMaxWidth(), onClick = onTakeOut)
+        }
+        return
+    }
     val folderDao = remember { FolderDesk.dao(ctx) }
     val tracked by remember(p.trackId) { if (p.trackId > 0L) folderDao.flow(p.trackId) else kotlinx.coroutines.flow.flowOf(null) }.collectAsStateWithLifecycle(null)
     val shop = f.name.substringBefore(":").trim().ifBlank { f.shown }

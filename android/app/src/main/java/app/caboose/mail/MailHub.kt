@@ -66,7 +66,7 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
         try { s.send("localhost", a.username, a.secret, a.address, to, raw, a.kind == AccountKind.imap_oauth) } catch (e: Exception) { throw Faults.classify(e) } finally { s.close() }
     }
 
-    fun runPass(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor?, since: String, plan: ReadPlan, onStep: (List<Full>, ReadPlan.Cursor) -> Unit): ReadResult {
+    fun runPass(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor?, since: String, plan: ReadPlan, readListHeaders: Boolean = false, onStep: (List<Full>, ReadPlan.Cursor) -> Unit): ReadResult {
         if (criteria.isEmpty()) return ReadResult(emptyList(), cursor ?: ReadPlan.start(since, 0, emptyList()))
         return open().use { c ->
             var failed: Throwable? = null
@@ -83,9 +83,10 @@ class ImapBackend(address: String, private val fakeOpen: (() -> ImapClient)? = n
                 while (pending.isNotEmpty()) {
                     val batch = plan.next(pending)
                     try {
-                        // Headers first: mail of the person and newsletters are dropped before any body is fetched.
+                        // Headers first: the person's own sent mail is dropped before any body is fetched. A list header is left out
+                        // in shared folder passes; only the order search asks for those mails too, where the model decides.
                         val headers = c.fetch(batch, "HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE AUTHENTICATION-RESULTS CONTENT-TYPE)", "").map { MailParse.full(it) }
-                        val keep = headers.filter { !it.header.listHeader && !it.header.from.equals(own, true) }.map { it.header.uid }
+                        val keep = headers.filter { !it.header.from.equals(own, true) && (readListHeaders || !it.header.listHeader) }.map { it.header.uid }
                         val dropped = batch - keep.toSet()
                         if (dropped.isNotEmpty()) {
                             current = ReadPlan.done(current!!, dropped)

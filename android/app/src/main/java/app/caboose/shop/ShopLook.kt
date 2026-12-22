@@ -1,11 +1,14 @@
 package app.caboose.shop
 
 import android.content.Context
+import androidx.room.withTransaction
+import app.caboose.data.AppDb
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFit
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderWork
 import app.caboose.mail.Mime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,8 +17,18 @@ import java.time.ZoneId
 
 /** Looks at new mails for an open Your shopping: existing orders, carrier mails and new orders by themselves. */
 object ShopLook {
+    /** A test puts its own mailboxes and model here. */
+    @Volatile var workFor: ((Context) -> FolderWork)? = null
     private const val PREF = "shop_look"
+    private const val OVERLAP_DAYS = 2L
+    private const val KEEP_SEEN_MS = 7 * 86_400_000L
+    /** One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`. */
+    val TERMS = listOf("order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung",
+        "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price")
     private fun kv(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    /** Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header. */
+    fun since(lastLook: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        Instant.ofEpochMilli(lastLook).atZone(zone).toLocalDate().minusDays(OVERLAP_DAYS).toString()
     suspend fun skipWatch(ctx: Context, id: Long): Boolean {
         val page = ShopDesk.dao(ctx).page(id) ?: return false
         if (page.role == ShopPage.SHOPPING) return true
@@ -26,6 +39,20 @@ object ShopLook {
     fun markLook(ctx: Context, at: Long = System.currentTimeMillis()) { kv(ctx).edit().putLong("last", at).apply() }
 
     private fun key(m: FolderMail) = if (m.messageId.isNotBlank()) "id:${m.messageId}" else "u:${m.account}:${m.uid}:${m.at}"
+    private fun seen(ctx: Context): Map<String, Long> = runCatching {
+        kotlinx.serialization.json.Json.decodeFromString<Map<String, Long>>(kv(ctx).getString("dealt", "") ?: "")
+    }.getOrDefault(emptyMap())
+    private fun remember(ctx: Context, keys: Collection<String>, now: Long) {
+        if (keys.isEmpty()) return
+        val keep = seen(ctx).filterValues { now - it < KEEP_SEEN_MS }.toMutableMap()
+        for (k in keys) keep[k] = now
+        kv(ctx).edit().putString("dealt", kotlinx.serialization.json.Json.encodeToString(keep)).apply()
+    }
+
+    /** Orders the person left unticked in Find them are not added by a later look. */
+    internal fun decline(ctx: Context, mails: Collection<FolderMail>, now: Long = System.currentTimeMillis()) {
+        remember(ctx.applicationContext, mails.map { key(it) }, now)
+    }
 
     suspend fun look(ctx: Context) {
         val app = ctx.applicationContext
@@ -36,59 +63,92 @@ object ShopLook {
         val now = System.currentTimeMillis()
         val prev = lastLook(app).takeIf { it > 0 } ?: shopping.createdAt
         if (now - prev < 60_000L) return
-        val work = FolderDesk.work(app)
+        val work = workFor?.invoke(app) ?: FolderDesk.work(app)
         val model = try { work.model() } catch (_: Exception) { return }
-        val since = Instant.ofEpochMilli(prev).atZone(ZoneId.systemDefault()).toLocalDate().minusDays(1).toString()
-        val terms = listOf("order", "Bestellung", "shipping", "Versand", "dispatch", "delivery", "Lieferung", "parcel", "Sendung", "invoice", "receipt", "alert", "alarm", "Preisalarm", "Preiswecker", "price")
-        val found = withContext(Dispatchers.IO) { runCatching { work.candidates(terms, since, 200) }.getOrNull() } ?: return
-        val mails = found.filter { it.at > prev && !it.own && !it.newsletter }.sortedBy { it.at }
+        val since = since(prev)
+        val terms = TERMS
+        val found = withContext(Dispatchers.IO) { runCatching { work.candidates(terms, since, 200, readListHeaders = true) }.getOrNull() } ?: return
+        val mails = found.filter { !it.own }.sortedBy { it.at }
         if (mails.isEmpty()) { markLook(app, now); return }
-        val knownKeys = folderDao.allMails().map { key(it) }.toSet()
+        val knownKeys = folderDao.allMails().map { key(it) }.toSet() + seen(app).keys
         val fresh = mails.filter { key(it) !in knownKeys }
         if (fresh.isEmpty()) { markLook(app, now); return }
         val reads = ArrayList<ReadMail>()
         val alertMails = ArrayList<FolderMail>()
-        try {
-            for (m in fresh) {
-                val r = ShopReader.read(work, m) { system, user -> model.ask(system, user) } ?: continue
-                if (r.kind == "alert") { alertMails += m; continue }
-                if (r.kind.isNotEmpty() && r.kind != "none") reads += r
-            }
-        } catch (_: Exception) {
-            return
-        }
-        ShopOrders.merge(app, shopping.id)
-        val pages = shopDao.ordersOnce(shopping.id)
-        val stored = pages.map { ShopOrders.piece(app, it) }
-        val added = HashSet<Long>()
-        val sound = reads.filter { r -> !r.mail.failed.also { if (it) addUnsure(app, shopping.id, r.mail, FolderFit.FAILED, now) } }
-        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-        val pieces = sound.mapIndexed { i, r -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
-        // New mails join the kept order they are part of, by its number, its parcel, or its shop and item on close days.
-        for (g in OrderGroup.group(stored + pieces).groups) {
-            val news = g.ids.filter { it.startsWith("n") }.map { sound[it.drop(1).toInt()] }
-            if (news.isEmpty()) continue
-            val kept = g.ids.firstOrNull { !it.startsWith("n") }?.toLongOrNull()
-            if (kept != null) {
-                val page = pages.first { it.folderId == kept }
-                if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shopping.id)
-                for (r in news) addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
-                added += kept
+        val dealt = ArrayList<String>()
+        var bad = false
+        for (m in fresh) {
+            // One bad mail never ends or empties the look. A mail that could not be read goes on the small waiting list;
+            // the look goes on and is marked done.
+            val r = try { ShopReader.read(work, m) { system, user -> model.ask(system, user) } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+            dealt += key(m)
+            if (r == null) {
+                if (WaitingDesk.enqueueMail(app, shopping.id, m, now)) bad = true
                 continue
             }
-            val own = news.filter { it.kind != "carrier" }
-            if (own.isEmpty()) continue
-            // A meal or a ride often has no order number; the model's mark is enough for it to be kept, and Spend.of checks it after the read.
-            val spend = own.all { it.accepted.mark == ShopPage.FOOD || it.accepted.mark == ShopPage.RIDE }
-            if (g.number.isBlank() && !spend) { own.forEach { addUnsure(app, shopping.id, it.mail, FolderFit.UNSURE, now) }; continue }
-            val first = own.first()
-            val id = ShopOrders.create(app, shopping.id, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
-                news.map { it.mail }, foundAt = now, itemName = g.item)
-            added += id
+            if (r.kind == "alert") { alertMails += m; continue }
+            if (r.kind.isNotEmpty() && r.kind != "none") reads += r
+        }
+        applyReads(app, shopping.id, reads, now)
+        for (m in alertMails) runCatching { ShopAlerts.look(app, m, now) }
+        // Only once what the model read is written are its mails remembered as dealt with.
+        remember(app, dealt, now)
+        markLook(app, now)
+        if (bad) WaitingJob.kick(app)
+    }
+
+    /** Writes the reads into the kept orders: joins by number, parcel or shop and item, or makes new orders. */
+    internal suspend fun applyReads(
+        ctx: Context,
+        shoppingId: Long,
+        reads: List<ReadMail>,
+        now: Long,
+        waitingId: Long? = null,
+        commit: suspend () -> Unit = {},
+    ) {
+        val app = ctx.applicationContext
+        val shopDao = ShopDesk.dao(app)
+        if (waitingId != null && shopDao.waiting(waitingId) == null) return
+        // Order work stays outside the database transaction: rest asks the model and writes from its own scope.
+        ShopOrders.merge(app, shoppingId)
+        val pages = shopDao.ordersOnce(shoppingId)
+        val stored = pages.map { ShopOrders.piece(app, it) }
+        val unsure = reads.filter { it.mail.failed }
+        val sound = reads.filter { !it.mail.failed }
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        val pieces = sound.mapIndexed { i, r -> OrderGroup.Piece("n$i", r.seller, r.number, r.item, day(r.mail.at), r.parcel, r.kind == "carrier", r.asks) }
+        val groups = OrderGroup.group(stored + pieces).groups
+        val added = LinkedHashSet<Long>()
+        AppDb.get(app).withTransaction {
+            if (waitingId != null && shopDao.waiting(waitingId) == null) return@withTransaction
+            for (r in unsure) addUnsure(app, shoppingId, r.mail, FolderFit.FAILED, now)
+            // New mails join the kept order they are part of, by its number, its parcel, or its shop and item on close days.
+            for (g in groups) {
+                val news = g.ids.filter { it.startsWith("n") }.map { sound[it.drop(1).toInt()] }
+                if (news.isEmpty()) continue
+                val kept = g.ids.firstOrNull { !it.startsWith("n") }?.toLongOrNull()
+                if (kept != null) {
+                    val page = pages.first { it.folderId == kept }
+                    if (page.number.isBlank() && g.number.isNotBlank()) shopDao.setOrder(kept, g.number, page.shop.ifBlank { news.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty() }, shoppingId)
+                    for (r in news) addToOrder(app, kept, r.mail, if (r.kind == "carrier") "parcel" else "", now)
+                    added += kept
+                    continue
+                }
+                val own = news.filter { it.kind != "carrier" }
+                if (own.isEmpty()) continue
+                // A meal or a ride often has no order number; the model's mark is enough for it to be kept, and Spend.of checks it after the read.
+                val spend = own.all { it.accepted.mark == ShopPage.FOOD || it.accepted.mark == ShopPage.RIDE }
+                if (g.number.isBlank() && !spend) { own.forEach { addUnsure(app, shoppingId, it.mail, FolderFit.UNSURE, now) }; continue }
+                val first = own.first()
+                val id = ShopOrders.create(app, shoppingId, g.shop.ifBlank { first.seller }, own.firstOrNull { it.sellerDomain.isNotBlank() }?.sellerDomain.orEmpty(), g.number,
+                    news.map { it.mail }, foundAt = now, itemName = g.item, wait = false)
+                added += id
+            }
+            if (waitingId != null) commit()
         }
         for (id in added) FolderDesk.rest(app, id).join()
-        for (m in alertMails) runCatching { ShopAlerts.look(app, m, now) }
-        markLook(app, now)
     }
 
     private suspend fun addToOrder(ctx: Context, orderId: Long, mail: FolderMail, why: String, now: Long) {
@@ -98,7 +158,6 @@ object ShopLook {
         if (old.any { key(it) == key(mail) }) return
         val page = ShopDesk.dao(ctx).page(orderId)
         dao.insertMails(listOf(mail.copy(id = 0, folderId = orderId, place = FolderMail.IN, fits = "yes", byPerson = true, why = why, number = page?.number.orEmpty(), foundAt = now, readAt = 0)))
-        FolderDesk.rest(ctx, orderId).join()
     }
 
     private suspend fun addUnsure(ctx: Context, shoppingId: Long, mail: FolderMail, why: String, now: Long) {

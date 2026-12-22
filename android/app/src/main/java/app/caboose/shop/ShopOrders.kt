@@ -3,6 +3,7 @@ package app.caboose.shop
 import android.content.Context
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
+import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.mail.Mime
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,18 @@ object ShopOrders {
     fun rowLine(shop: String, step: String, title: String): String =
         if (shop.isNotEmpty() && !title.contains(shop, ignoreCase = true)) "$shop, $step" else step
 
+    /** True for a receipt the person added whose reading has not written its entries yet. */
+    fun waitsToBeRead(mails: List<FolderMail>, entries: List<FolderEntry>): Boolean =
+        mails.any { it.isPaper && it.added && it.place == FolderMail.IN } && entries.none { !it.gone && it.kind != Spend.KIND }
+
+    /** The row title of a receipt that waits: today with its clock, otherwise its day and clock. */
+    fun receiptTitle(at: Long, now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val d = java.time.Instant.ofEpochMilli(at).atZone(zone)
+        val clock = d.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm", java.util.Locale.ENGLISH))
+        return if (d.toLocalDate() == java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "Receipt added today, $clock"
+        else "Receipt of ${d.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH))}, $clock"
+    }
+
     /** The first line of an order row and its page: the items, else Order from the shop, else Order of the day. Never a number. Shared cases: `orderTitle`. */
     fun title(item: String, number: String, shop: String, day: String): String {
         val i = item.trim()
@@ -32,6 +45,17 @@ object ShopOrders {
         val s = named(shop.trim())
         if (s.isNotEmpty()) return "Order from $s"
         return ShopText.date(day)?.let { "Order of ${ShopText.day(it)}" } ?: "Order"
+    }
+
+    /** The title of an order row and its page, including a waiting receipt whose shop is not known yet. */
+    fun rowTitle(f: Folder?, page: ShopPage, mails: List<FolderMail>, entries: List<FolderEntry>, waiting: Boolean): String {
+        val name = f?.shown ?: page.number
+        val shop = name.substringBefore(":").trim().let(::named)
+        val item = name.substringAfter(": ", name).trim()
+        if (waiting) return receiptTitle(mails.filter { it.isPaper && it.added }.maxOfOrNull { it.at } ?: f?.createdAt ?: 0L)
+        val ordered = entries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
+        return f?.given?.ifBlank { null } ?: title(entries.firstOrNull { it.kind == "item" && !it.gone }?.words ?: item, page.number, shop,
+            (ordered?.at ?: mails.minOfOrNull { it.at } ?: f?.createdAt)?.let { ShopText.dateMs(it) }.orEmpty())
     }
 
     /** A sender's display name for a person to read, never an address. */

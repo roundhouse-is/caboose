@@ -31,8 +31,8 @@ interface MailBackend {
  * its finished result; the live IMAP backend keeps one connection for the whole pass.
  */
 fun MailBackend.collect(criteria: List<String>, limit: Int, cursor: ReadPlan.Cursor? = null, since: String = "",
-                        plan: ReadPlan = ReadPlan(), onStep: (List<Full>, ReadPlan.Cursor) -> Unit = { _, _ -> }): ReadResult {
-    if (this is ImapBackend) return runPass(criteria, limit, cursor, since, plan, onStep)
+                        plan: ReadPlan = ReadPlan(), readListHeaders: Boolean = false, onStep: (List<Full>, ReadPlan.Cursor) -> Unit = { _, _ -> }): ReadResult {
+    if (this is ImapBackend) return runPass(criteria, limit, cursor, since, plan, readListHeaders, onStep)
     val got = criteria.flatMap { list("all", it, limit) }.sortedByDescending { it.header.dateMs }
     val start = ReadPlan.start(since, 0, got.map { it.header.uid })
     val done = ReadPlan.done(start, got.map { it.header.uid })

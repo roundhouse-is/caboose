@@ -364,7 +364,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     Box(Modifier.fillMaxSize().background(C.bg)) { Column(Modifier.fillMaxSize().then(if (underneath) Modifier.clearAndSetSemantics { } else Modifier)) {
         val gone = f == null || f.state == Folder.REMOVED; val closed = f?.state == Folder.CLOSED
         fun reopen() { scope.launch { FolderDesk.reopen(ctx, id) } }
-        val shopActs = remember(id) { FolderShopActs(ctx, id, scope, snack) }
+        val shopActs = FolderShopActs(ctx, id, scope, snack)
         ScreenBar(folderTitle(shopPage, f, entries, mails), calm = true, fit = true, leading = { IconBtn(Ic.Back, "Back", onClick = onBack) }) {
             if (!gone && spend) shopPage?.let { SpendMenu(f, it, mails, shopActs) }
             else if (!gone) SheetMoreMenu(listOfNotNull(

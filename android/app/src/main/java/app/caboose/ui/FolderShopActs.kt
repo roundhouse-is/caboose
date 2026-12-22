@@ -3,7 +3,10 @@ package app.caboose.ui
 import android.content.Context
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
@@ -50,6 +53,13 @@ internal class FolderShopActs(private val ctx: Context, private val id: Long, pr
         }
     }
 
+    fun takeOut() {
+        scope.launch {
+            val undo = app.caboose.shop.ShopReceipt.takeOut(ctx, id) ?: return@launch
+            if (snack.offerUndo(ctx, "Receipt taken out")) undo()
+        }
+    }
+
     fun write(f: Folder, page: ShopPage) {
         scope.launch {
             val d = withContext(Dispatchers.IO) { ShopOrderActions.draft(f.name, page, f.createdAt, dao.mailsOnce(id), dao.entriesOnce(id), OrderMailDraft.ABOUT) { ShopText.dateMs(it) } }
@@ -63,8 +73,15 @@ internal class FolderShopActs(private val ctx: Context, private val id: Long, pr
 }
 
 /** The bar's title: a purchase by what was bought unless the person named it, any other folder by its name. */
-internal fun folderTitle(page: ShopPage?, f: Folder?, entries: List<FolderEntry>, mails: List<FolderMail>): String =
-    if (f == null) "Folder" else if (page?.role == ShopPage.ORDER && f.given.isBlank()) ShopSpend.title(page, f, entries, mails) else f.shown
+@Composable
+internal fun folderTitle(page: ShopPage?, f: Folder?, entries: List<FolderEntry>, mails: List<FolderMail>): String {
+    if (f == null) return "Folder"
+    if (page?.role != ShopPage.ORDER || f.given.isNotBlank()) return f.shown
+    val ctx = LocalContext.current
+    val waiting by remember(f.id) { ShopDesk.dao(ctx.applicationContext).waitingForFlow(f.id) }.collectAsStateWithLifecycle(emptyList())
+    if (waiting.isNotEmpty()) return ShopOrders.receiptTitle(mails.filter { it.isPaper && it.added }.maxOfOrNull { it.at } ?: f.createdAt)
+    return ShopSpend.title(page, f, entries, mails)
+}
 
 /** What stands on top of a shopping page: Your shopping itself, a food or ride, or an order. Nothing on any other folder. */
 @Composable
@@ -73,7 +90,7 @@ internal fun FolderShopTop(page: ShopPage?, id: Long, f: Folder, mails: List<Fol
         page?.role == ShopPage.SHOPPING -> ShopHome(id, f, closed, onOpenOrder = { Links.wanted.value = Place.Folder(it) }, onOpenDeal = { ShopDesk.dealOpen.value = it }, onSnack = acts::say, snack = snack)
         page?.role != ShopPage.ORDER -> {}
         page.spend -> ShopSpendTop(id, f, mails, entries, files, onOpenMail = onOpenMail, onSnack = acts::say)
-        else -> ShopOrderTop(id, f, mails, entries, files, closed, onOpenMail = onOpenMail, onOpenFile = onOpenFile, onSnack = acts::say, onNotOrder = acts::notMine)
+        else -> ShopOrderTop(id, f, mails, entries, files, closed, onOpenMail = onOpenMail, onOpenFile = onOpenFile, onSnack = acts::say, onNotOrder = acts::notMine, onTakeOut = acts::takeOut)
     }
 }
 
