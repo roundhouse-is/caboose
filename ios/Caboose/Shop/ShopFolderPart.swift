@@ -63,7 +63,7 @@ struct ShopFolderPart: View {
                     .buttonStyle(OutlineButton())
                     .background {
                         Color.clear.choices($adding, "Add to Your shopping") {
-                            [Choice(label: "A receipt", detail: "A photo or a PDF of a receipt", icon: "doc.text") { onAddReceipt() },
+                            [Choice(label: "A receipt or invoice", detail: "A photo or a PDF", icon: "doc.text") { onAddReceipt() },
                              Choice(label: "A watch", detail: "A product page whose price you want to follow", icon: "tag") { onAddWatch() }]
                         }
                     }
@@ -327,7 +327,7 @@ struct ShopFolderPart: View {
                 ForEach(Array(shown.enumerated()), id: \.element.0.id) { idx, pair in
                     if idx > 0 { Rule() }
                     let (f, p) = pair
-                    let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
+                    let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries), waiting: app.store.shopWaiting(for: p.folderId) != nil)
                     let sub = OrderSummary.rowLine(shop: summary.named, step: summary.rowStep, title: summary.rowTitle)
                     let dayLine: String = {
                         if summary.isReceipt {

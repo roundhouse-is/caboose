@@ -1313,6 +1313,8 @@ struct FolderWork {
     /// how many are done.
     func read(_ id: UUID, _ progress: (Int, Int) -> Void = { _, _ in }) async throws {
         guard let f = open(id) else { return }
+        // A waiting receipt is read by the small list, once, and not again by the page that opens.
+        if store.shopWaiting(for: id) != nil { return }
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         if f.mails.contains(where: { $0.why == .reading && !$0.read }) {
             let at = now()
@@ -2158,6 +2160,7 @@ struct FolderWork {
     }
 
     private func orderEntries(_ id: UUID, _ todo: [Int], _ progress: (Int, Int) -> Void) async throws {
+        if store.shopWaiting(for: id) != nil { return }
         let m = try await model()
         let f = try one(id)
         let pending = f.mails.filter { todo.contains($0.id) }.sorted { $0.at < $1.at }

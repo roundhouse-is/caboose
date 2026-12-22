@@ -2,6 +2,12 @@ import Foundation
 
 /// Routing rules for new order and carrier mails arriving after Your shopping is open.
 nonisolated enum ShopLook {
+    /// One list of search words for both phones, "Paket" included. Shared cases: `lookTerms`.
+    static let terms = ["order", "bestellung", "shipping", "shipped", "dispatch", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "invoice", "receipt", "refund", "return", "retoure", "alert", "alarm", "preisalarm", "preiswecker", "price"]
+    static let overlapDays = 2
+    /// Start of the mailbox search: two days before the last look, by arrival, not the day in a mail's own header.
+    static func since(last: Date, zone: TimeZone = .current) -> String { Day(last, zone).plus(days: -overlapDays).iso }
+
     enum Route: Equatable, Sendable {
         case existing(UUID)
         case carrier(UUID)
@@ -61,86 +67,152 @@ nonisolated enum ShopLook {
 }
 
 extension ShopDesk {
+    private static let dealtKey = "shop.look.dealt"
+    private static let dealtKeep: TimeInterval = 7 * 86_400
+
+    private func dealtMap(now: Date) -> [String: Double] {
+        let raw = app.defaults.dictionary(forKey: Self.dealtKey) as? [String: Double] ?? [:]
+        let cutoff = now.timeIntervalSince1970 - Self.dealtKeep
+        return raw.filter { $0.value >= cutoff }
+    }
+
+    func rememberDealt(_ keys: [String], now: Date) {
+        guard !keys.isEmpty else { return }
+        var map = dealtMap(now: now)
+        let stamp = now.timeIntervalSince1970
+        for key in keys { map[key] = stamp }
+        app.defaults.set(map, forKey: Self.dealtKey)
+    }
+
+    /// Writes what one read mail says into the kept orders, or makes a new order. Answers the kind of row it touched.
+    @discardableResult
+    func applyLookMail(_ mail: FolderMail, accepted: OrderRead.Accepted, answer: OrderRead.Answer, start: Date) -> Bool {
+        guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept else { return false }
+        let current = app.store.orderPages(parent: shopping.id)
+        switch ShopLook.route(mail: mail, accepted: accepted, answer: answer, existing: current) {
+        case .existing(let folderId):
+            guard let target = app.store.folder(folderId) else { return false }
+            var copy = mail
+            copy.id = target.numbered()
+            copy.place = .inside
+            copy.read = true
+            copy.readAt = start
+            target.mails = target.mails + [copy]
+            target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+            target.said = ""
+            app.store.settleSpend(target)
+            return true
+        case .carrier(let folderId):
+            guard let target = app.store.folder(folderId) else { return false }
+            var copy = mail
+            copy.id = target.numbered()
+            copy.place = .inside
+            copy.byPerson = true
+            copy.why = nil
+            copy.read = true
+            copy.readAt = start
+            target.mails = target.mails + [copy]
+            target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
+            target.said = ""
+            app.store.settleSpend(target)
+            return true
+        case .newOrder(let shopName, let shopDomain, let number, let firstItem):
+            _ = createOrderFolder(
+                shoppingId: shopping.id,
+                shopName: shopName,
+                shopDomain: shopDomain,
+                orderNumber: number,
+                firstItem: firstItem,
+                mails: [mail],
+                entries: accepted.stored,
+                foundAt: start
+            )
+            return true
+        case .ignore:
+            return false
+        }
+    }
+
     /// Checks new mails since Your shopping was last checked, routing updates and creating new order pages with `foundAt`.
     func lookForNewOrders() async {
-        guard let (shopping, page) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready else { return }
+        guard let (shopping, _) = app.store.shoppingFolder(), shopping.state == .kept, hasMailbox, app.ready || lookMail != nil else { return }
         mergeSameOrders()
         let start = Date.now
-        let since = Day(shopping.checked, .current).plus(days: -2).iso
-        let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure", "alert", "alarm", "Preisalarm", "Preiswecker", "price"]
-        guard let criteria = try? terms.map({ try ImapSearch.build(text: $0, after: since) }),
-              let (rawMails, missed) = try? await app.mail.desk.look(criteria, 20, only: nil) else { return }
-
-        let existing = app.store.orderPages(parent: shopping.id)
-        var knownIds = Set(existing.flatMap { $0.0.mails.map(\.messageId) }.filter { !$0.isEmpty })
+        let since = ShopLook.since(last: shopping.checked)
+        let terms = ShopLook.terms
+        let rawMails: [(Mailbox, Mail)], missed: [String]
+        if let lookMail {
+            guard let got = try? await lookMail(terms, 20) else { return }
+            rawMails = got.found
+            missed = got.missed
+        } else {
+            guard let criteria = try? terms.map({ try ImapSearch.build(text: $0, after: since) }),
+                  let got = try? await app.mail.desk.look(criteria, 20, only: nil) else { return }
+            rawMails = got.found
+            missed = got.missed
+        }
+        if lookAsk == nil {
+            let modelName = app.list?.helper ?? app.model(.chat)
+            guard (try? await app.startModel(modelName) { _ in }) != nil else { return }
+        }
         let unique = rawMails.grouped(by: { $0.1.id.isBlank ? "\($0.0.id):\($0.1.uid)" : $0.1.id }).map { $0.all[0] }
-        let modelName = app.list?.helper ?? app.model(.chat)
-        guard (try? await app.startModel(modelName) { _ in }) != nil else { return }
-        let server = app.server
-        let budget = app.budget(of: modelName)
-        let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+        let existing = app.store.orderPages(parent: shopping.id)
+        let existingKeys = Set(existing.flatMap { $0.0.mails.map(ShopMailKey.dealtKey) }.filter { !$0.isEmpty })
+        let dealt = dealtMap(now: start)
+        var known = existingKeys.union(dealt.keys)
+        let pendingMails = app.store.allShopWaiting.filter { $0.kind == ShopWaitKind.mail }.compactMap { ShopMailKey.locator($0.key) }
+        var handled: [String] = []
+        var serverAway = false
 
-        for (box, m) in unique where !m.id.isBlank && !knownIds.contains(m.id) {
+        for (box, m) in unique where !m.id.isBlank {
             guard !Task.isCancelled else { break }
+            let key = m.id.isEmpty ? "u:\(box.id):\(m.uid):\(Int((m.date ?? .distantPast).timeIntervalSince1970))" : "id:\(m.id)"
+            if known.contains(key) { continue }
+            if pendingMails.contains(where: { (!m.id.isEmpty && $0.messageId == m.id) || ($0.box == box.id && $0.uid == m.uid) }) { continue }
             var fm = ShopGate.judged(Self.folderMail(box, m))
             fm.id = 1
-            if MailText.suspicious(fm.subject, fm.text) { continue }
+            if fm.own || fm.failed || MailText.suspicious(fm.subject, fm.text) { handled.append(key); continue }
             let input = MailText.wrap(id: "m", from: fm.name.isBlank ? fm.sender : fm.name, subject: fm.subject, date: Day(fm.at, .current).iso, body: String(fm.text.prefix(4_000)))
-            guard let raw = try? await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text,
-                  let answer = OrderRead.decode(raw) else { continue }
-            let current = app.store.orderPages(parent: shopping.id)
-            let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
-            if answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "alert" {
-                await lookAlert(fm, now: Date.now)
+            let raw: String?
+            do {
+                if let lookAsk { raw = try await lookAsk(OrderRead.system, input) }
+                else {
+                    let modelName = app.list?.helper ?? app.model(.chat)
+                    let server = app.server, budget = app.budget(of: modelName)
+                    let maxOut = max(budget.maxOut, min(4_096, budget.window / 2))
+                    raw = try await server.once(modelName, OrderRead.system, input, session: "shop-look", maxOut: maxOut, intent: "background").text
+                }
+            } catch {
+                if (error as? ServerError)?.kind == .unreachable { serverAway = true; break }
+                if Task.isCancelled { break }
+                raw = nil
+            }
+            guard let raw, let answer = OrderRead.decode(raw) else {
+                // The look goes on and marks its window done; the small list retries this mail.
+                let wait = ShopMailKey.key(for: fm)
+                if !app.store.allShopWaiting.contains(where: { $0.key == wait }) {
+                    app.store.context.insert(ShopWaitItem(kind: ShopWaitKind.mail, folderId: shopping.id, key: wait, since: start, failures: 0, nextAt: start))
+                    try? app.store.context.save()
+                    app.shop.waiting.kick()
+                }
+                handled.append(key)
                 continue
             }
-            if OrderRead.isBooking(answer) { continue }
-            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
-            switch ShopLook.route(mail: fm, accepted: accepted, answer: answer, existing: current) {
-            case .existing(let folderId):
-                guard let target = app.store.folder(folderId) else { continue }
-                var copy = fm
-                copy.id = target.numbered()
-                copy.place = .inside
-                copy.read = true
-                copy.readAt = start
-                target.mails = target.mails + [copy]
-                target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
-                target.said = ""
-                app.store.settleSpend(target)
-                knownIds.insert(m.id)
-            case .carrier(let folderId):
-                guard let target = app.store.folder(folderId) else { continue }
-                var copy = fm
-                copy.id = target.numbered()
-                copy.place = .inside
-                copy.byPerson = true
-                copy.why = nil
-                copy.read = true
-                copy.readAt = start
-                target.mails = target.mails + [copy]
-                target.entries += accepted.stored.map { e in var e = e; e.id = target.numbered(); e.mail = copy.id; return e }
-                target.said = ""
-                app.store.settleSpend(target)
-                knownIds.insert(m.id)
-            case .newOrder(let shopName, let shopDomain, let number, let firstItem):
-                _ = createOrderFolder(
-                    shoppingId: shopping.id,
-                    shopName: shopName,
-                    shopDomain: shopDomain,
-                    orderNumber: number,
-                    firstItem: firstItem,
-                    mails: [fm],
-                    entries: accepted.stored,
-                    foundAt: start
-                )
-                knownIds.insert(m.id)
-            case .ignore:
-                break
+            if answer.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "alert" {
+                await lookAlert(fm, now: Date.now)
+                handled.append(key)
+                continue
             }
+            if OrderRead.isBooking(answer) { handled.append(key); continue }
+            let current = app.store.orderPages(parent: shopping.id)
+            let checked = OrderFit.carrierChecked(sender: fm.sender, text: fm.text, failed: fm.failed, orders: ShopLook.fitOrders(current))
+            let accepted = OrderRead.accept(text: fm.text, sender: fm.sender, sentAt: fm.at, answer: answer, mailId: fm.id, carrierChecked: checked)
+            applyLookMail(fm, accepted: accepted, answer: answer, start: start)
+            handled.append(key)
+            known.insert(key)
         }
-        _ = page
-        if missed.isEmpty {
+        rememberDealt(handled + unique.filter { known.contains($0.1.id) }.map { "id:\($0.1.id)" }, now: start)
+        if missed.isEmpty && !serverAway {
             shopping.checked = start
         }
         try? app.store.context.save()

@@ -38,6 +38,8 @@ import SwiftData
     var sender = ""
     /// Of the shopping page: when orders already kept were sorted once into food and rides.
     var sortedAt: Date?
+    /// The hash of the file the person gave for a receipt, kept after its reading so the same file is one receipt.
+    var receiptKey = ""
 
     init(
         folderId: UUID,
@@ -57,7 +59,8 @@ import SwiftData
         kindBy: String = "",
         kindAt: Date? = nil,
         sender: String = "",
-        sortedAt: Date? = nil
+        sortedAt: Date? = nil,
+        receiptKey: String = ""
     ) {
         self.folderId = folderId
         self.role = role
@@ -77,6 +80,7 @@ import SwiftData
         self.kindAt = kindAt
         self.sender = sender
         self.sortedAt = sortedAt
+        self.receiptKey = receiptKey
     }
 
     var isShopping: Bool { role == "shopping" }
@@ -293,6 +297,11 @@ extension Store {
 
     func shopPage(for folderId: UUID) -> ShopPage? {
         try? context.fetch(FetchDescriptor<ShopPage>(predicate: #Predicate { $0.folderId == folderId })).first
+    }
+
+    func shopPage(withReceiptKey key: String) -> ShopPage? {
+        guard !key.isEmpty else { return nil }
+        return shopPages.first { $0.isOrder && $0.receiptKey == key && folder($0.folderId)?.state == .kept }
     }
 
     func shoppingFolder() -> (Folder, ShopPage)? {

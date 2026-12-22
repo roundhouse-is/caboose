@@ -113,7 +113,7 @@ struct NetworkWatch: ViewModifier {
                 app.network = path.status == .satisfied
                 // The first one says how things are, and the app looks for itself when it starts.
                 if !first, app.link != .unknown { await app.refresh(quiet: true) }
-                if !first, app.network { await app.folders.networkBack() }
+                if !first, app.network { await app.folders.networkBack(); app.shop.waiting.kick() }
                 first = false
             }
         }

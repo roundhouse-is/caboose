@@ -391,6 +391,16 @@ enum ShopDebug {
             )
             router.open(router.model(chat))
 
+        case "waiting", "waiting_row", "waiting_page":
+            let shopping = app.shop.openOrCreateShopping()
+            if let p = app.store.shopPage(for: shopping.id) { p.findAsked = 1 }
+            let at = Moment(today, 14 * 60 + 5).date(.current)
+            let mails = [FolderPapers.added(.shared, "receipt.png", PaperFile(name: "receipt.png", kind: "image/png", size: 68), now: at)]
+            let folder = app.shop.createOrderFolder(shoppingId: shopping.id, shopName: "Receipt", shopDomain: "", orderNumber: "", firstItem: "", mails: mails, entries: [], foundAt: nil)
+            folder.said = Folder.none
+            app.store.context.insert(ShopWaitItem(kind: "receipt", folderId: folder.id, key: "seed-waiting", since: at, failures: 0, nextAt: .now.addingTimeInterval(86_400)))
+            try? app.store.context.save()
+            router.path = mode == "waiting_page" ? [.folder(folder.id)] : [.folder(shopping.id)]
         case "receipt":
             let shopping = app.shop.openOrCreateShopping()
             let at = Moment(today.plus(days: -1), 12 * 60).date(.current)

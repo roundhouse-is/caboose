@@ -22,6 +22,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var kindAt: Int? = nil
         var sender: String? = nil
         var sortedAt: Int? = nil
+        var receiptKey: String? = nil
     }
 
     struct Watch: Codable, Sendable {
@@ -100,12 +101,20 @@ nonisolated struct ShopCopy: Codable, Sendable {
         var verdict: String
     }
 
+    struct Waiting: Codable, Sendable {
+        var folderId: Int
+        var kind: String
+        var key: String
+        var since: Int
+    }
+
     var pages: [Page] = []
     var watches: [Watch] = []
     var prices: [Price] = []
     var deals: [Deal] = []
     var alerts: [Alert]? = nil
     var gifts: [Gift]? = nil
+    var waiting: [Waiting]? = nil
 
     @MainActor static func of(_ store: Store) -> ShopCopy? {
         let allPages = store.shopPages
@@ -137,7 +146,8 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 kindBy: p.kindBy,
                 kindAt: p.kindAt?.milliseconds ?? 0,
                 sender: p.sender,
-                sortedAt: p.sortedAt?.milliseconds ?? 0
+                sortedAt: p.sortedAt?.milliseconds ?? 0,
+                receiptKey: p.receiptKey
             ))
         }
 
@@ -223,7 +233,11 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 watchId: g.watchId.flatMap { watchIds[$0] }, createdAt: g.createdAt.milliseconds))
             nextGiftId += 1
         }
-        return out.pages.isEmpty && out.watches.isEmpty && out.deals.isEmpty && (out.alerts?.isEmpty ?? true) && (out.gifts?.isEmpty ?? true) ? nil : out
+        out.waiting = store.allShopWaiting.compactMap { w in
+            guard let code = codeOf[w.folderId], code != 0 else { return nil }
+            return Waiting(folderId: code, kind: w.kind, key: w.key, since: w.since.milliseconds)
+        }
+        return out.pages.isEmpty && out.watches.isEmpty && out.deals.isEmpty && (out.alerts?.isEmpty ?? true) && (out.gifts?.isEmpty ?? true) && (out.waiting?.isEmpty ?? true) ? nil : out
     }
 
     @MainActor func restore(into store: Store, folders: [Folder]) {
@@ -232,6 +246,7 @@ nonisolated struct ShopCopy: Codable, Sendable {
         for d in store.allShopDeals { store.context.delete(d) }
         for a in store.allShopAlerts { store.context.delete(a) }
         for g in store.allShopGifts { store.context.delete(g) }
+        for w in store.allShopWaiting { store.context.delete(w) }
 
         let byCode = Dictionary(folders.map { ($0.code, $0.id) }, uniquingKeysWith: { a, _ in a })
         for p in pages {
@@ -255,7 +270,8 @@ nonisolated struct ShopCopy: Codable, Sendable {
                 kindBy: p.kindBy ?? "",
                 kindAt: p.kindAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
                 sender: p.sender ?? "",
-                sortedAt: p.sortedAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil }
+                sortedAt: p.sortedAt.flatMap { $0 > 0 ? Date(milliseconds: $0) : nil },
+                receiptKey: p.receiptKey ?? ""
             ))
         }
 
@@ -312,6 +328,11 @@ nonisolated struct ShopCopy: Codable, Sendable {
         for a in alerts ?? [] {
             guard let wid = a.watchId.flatMap({ watchById[$0] }) else { continue }
             store.context.insert(ShopAlert(watchId: wid.id, mailKey: a.mailKey, sender: a.sender, title: a.title, currency: a.currency, state: a.state, cents: a.cents, at: Date(milliseconds: a.at)))
+        }
+        for w in waiting ?? [] {
+            guard let fid = byCode[w.folderId] else { continue }
+            let since = Date(milliseconds: w.since)
+            store.context.insert(ShopWaitItem(kind: w.kind, folderId: fid, key: w.key, since: since, failures: 0, nextAt: since, lastAt: nil))
         }
 
         for g in gifts ?? [] {

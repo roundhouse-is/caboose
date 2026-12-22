@@ -8,12 +8,16 @@ import SwiftData
     @ObservationIgnored unowned let app: AppModel
     @ObservationIgnored private(set) lazy var chatOffers = ShopOrderOffers()
     @ObservationIgnored private(set) lazy var giftOffers = ShopGiftOffers()
+    @ObservationIgnored private(set) lazy var waiting = ShopWait(app)
     @ObservationIgnored lazy var checker = ShopCheck(defaults: app.defaults)
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     var revision = 0
     var skipAutoCheck = false
     /// The page as the browser draws it, up to the moment its structured data has the price. Tests put their own.
     @ObservationIgnored var draw: (URL) async -> String? = { url in await PageDrawer.html(url) { PriceRead.of(html: $0, pageUrl: url.absoluteString) != nil } }
+    /// The mailbox look and model ask for the order look. Tests put their own; nil uses the real mailbox and server.
+    @ObservationIgnored var lookMail: (([String], Int) async throws -> (found: [(Mailbox, Mail)], missed: [String]))?
+    @ObservationIgnored var lookAsk: ((String, String) async throws -> String)?
     /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
     var giftEvents: [GiftDays.Event] = [] { didSet { giftEventsRead = true } }
     var giftCalendars: [GiftCalendarInfo] = []
@@ -185,7 +189,7 @@ import SwiftData
 
         do {
             let since = Day(.now, .current).plus(days: -days).iso
-            let terms = ["order", "bestellung", "dispatch", "shipped", "versand", "parcel", "paket", "delivery", "lieferung", "tracking", "sendung", "refund", "return", "retoure"]
+            let terms = ShopLook.terms
             let criteria = try terms.map { try ImapSearch.build(text: $0, after: since) }
             let perTerm = max(30, (maxMails + terms.count - 1) / terms.count)
             let use = only ?? app.store.shoppingFolder()?.0.boxIds ?? Set(app.mail.all.filter(\.read).map(\.id))
@@ -238,6 +242,8 @@ import SwiftData
         if let sp = app.store.shopPage(for: shopping.id) {
             sp.findAsked = 1
         }
+        let left = result.orders.filter { !selected.contains($0.id) }
+        if !left.isEmpty { rememberDealt(left.flatMap { $0.mails.map(ShopMailKey.dealtKey) }, now: .now) }
         var createdIds: [UUID] = []
         for o in result.orders where selected.contains(o.id) {
             let f = createOrderFolder(
@@ -361,10 +367,55 @@ import SwiftData
         bump()
     }
 
-    /// Adds a receipt paper as an order page with no delivery parts. Gives the page and an Undo that removes it.
+    /// The same file already on the phone as a kept receipt row, by the hash kept since it was added.
+    private func receiptFileAlready(_ key: String) -> Folder? {
+        if let page = app.store.shopPage(withReceiptKey: key), let f = app.store.folder(page.folderId), f.state == .kept { return f }
+        if let same = app.store.allShopWaiting.first(where: { $0.kind == "receipt" && $0.key == key }),
+           let f = app.store.folder(same.folderId), f.state == .kept { return f }
+        return nil
+    }
+
+    /// Rows whose receipt is still being added right now, so repair does not take them for half-made.
+    @ObservationIgnored private var adding = Set<UUID>()
+
+    /// Puts back rows that a kill during adding left half made: an empty receipt row goes, a kept file without its waiting entry gets one.
     @discardableResult
-    func addReceipt(_ data: [Data], how: FolderPaper, name: String = "") async throws -> (folder: Folder, undo: () -> Void) {
+    func repairWaitingReceipts() -> Int {
+        var changed = 0
+        for page in app.store.shopPages where page.isOrder {
+            guard let f = app.store.folder(page.folderId), f.state == .kept, !adding.contains(f.id) else { continue }
+            let papers = f.mails.filter { $0.isPaper && $0.added && $0.place == .inside }
+            let receipt = !page.receiptKey.isEmpty || (f.name == "Receipt" && f.mails.allSatisfy(\.isPaper))
+            guard receipt else { continue }
+            if app.store.shopWaiting(for: f.id) != nil { continue }
+            if papers.isEmpty {
+                if f.entries.isEmpty && f.mails.isEmpty {
+                    f.state = .removed
+                    app.store.context.delete(f)
+                    app.store.context.delete(page)
+                    changed += 1
+                }
+            } else if papers.allSatisfy({ !$0.read }) {
+                let key = page.receiptKey.isEmpty ? "repair:\(f.id.uuidString)" : page.receiptKey
+                let at = papers.map(\.at).max() ?? f.created
+                app.store.context.insert(ShopWaitItem(kind: "receipt", folderId: f.id, key: key, since: at, failures: 0, nextAt: at))
+                changed += 1
+            }
+        }
+        if changed > 0 {
+            try? app.store.context.save()
+            FolderFiles.tidy(app.store)
+            bump()
+        }
+        return changed
+    }
+
+    /// Adds a receipt paper as an order page with no delivery parts. The file is kept first and its reading waits in the small list.
+    @discardableResult
+    func addReceipt(_ data: [Data], how: FolderPaper, name: String = "") async throws -> (folder: Folder, existed: Bool, undo: () -> Void) {
         let shopping = openOrCreateShopping()
+        let key = HealthBring.sha256(Data(data.joined()))
+        if let same = receiptFileAlready(key) { return (same, true, {}) }
         let folder = createOrderFolder(
             shoppingId: shopping.id,
             shopName: "Receipt",
@@ -375,11 +426,33 @@ import SwiftData
             entries: [],
             foundAt: nil
         )
+        adding.insert(folder.id)
+        defer { adding.remove(folder.id) }
         do {
-            let work = app.folders.work
-            try await work.addPaper(folder.id, how, data, name: name)
-            _ = try? await work.keepPapers(folder.id)
-            try await work.read(folder.id)
+            if let page = app.store.shopPage(for: folder.id) { page.receiptKey = key }
+            try? app.store.context.save()
+            try await app.folders.work.addPaper(folder.id, how, data, name: name)
+            guard let cur = app.store.folder(folder.id), cur.mails.contains(where: \.isPaper) else {
+                throw ToolFault("Nothing was kept. Make some room, then add it again.")
+            }
+            guard app.store.shopWaiting(for: cur.id) == nil else {
+                return (cur, true, {})
+            }
+            app.store.context.insert(ShopWaitItem(kind: "receipt", folderId: cur.id, key: key, since: .now, failures: 0, nextAt: .now))
+            try? app.store.context.save()
+            app.shop.waiting.schedule()
+            app.shop.waiting.kick()
+            bump()
+            let id = cur.id
+            return (cur, false, { [weak self] in
+                guard let self else { return }
+                if let f = app.store.folder(id) { f.state = .removed; app.store.context.delete(f) }
+                if let p = app.store.shopPage(for: id) { app.store.context.delete(p) }
+                self.app.shop.waiting.dropWaiting(for: id)
+                try? self.app.store.context.save()
+                FolderFiles.tidy(self.app.store)
+                self.bump()
+            })
         } catch {
             if let f = app.store.folder(folder.id) {
                 f.state = .removed
@@ -389,22 +462,14 @@ import SwiftData
             try? app.store.context.save()
             FolderFiles.tidy(app.store)
             bump()
-            throw error
-        }
-        try? app.store.context.save()
-        bump()
-        let id = folder.id
-        return (folder, { [weak self] in
-            guard let self else { return }
-            if let f = app.store.folder(id) {
-                f.state = .removed
-                app.store.context.delete(f)
+            if let tf = error as? ToolFault {
+                if (tf.errorDescription ?? "").contains("too little free space") {
+                    throw ToolFault("Nothing was kept. Make some room, then add it again.")
+                }
+                throw error
             }
-            if let p = app.store.shopPage(for: id) { app.store.context.delete(p) }
-            try? app.store.context.save()
-            FolderFiles.tidy(app.store)
-            bump()
-        })
+            throw ToolFault("Nothing was kept. Make some room, then add it again.")
+        }
     }
 
     /// Marks the order as not arrived and notes it on the timeline.
@@ -484,6 +549,27 @@ import SwiftData
         try? app.store.context.save()
         FolderFiles.tidy(app.store)
         bump()
+    }
+
+    /// Takes a waiting receipt and its file out on its page, with Undo that restores the row and its waiting entry.
+    @discardableResult
+    func takeOutWaiting(_ folder: Folder) -> (() -> Void)? {
+        guard let w = app.store.shopWaiting(for: folder.id), folder.state == .kept, folder.mails.allSatisfy(\.isPaper) else { return nil }
+        let was = folder.state
+        let saved = app.shop.waiting.undoSnapshot(w)
+        folder.state = .removed
+        app.store.context.delete(w)
+        try? app.store.context.save()
+        FolderFiles.tidy(app.store)
+        bump()
+        return { [weak self] in
+            guard let self else { return }
+            folder.state = was
+            self.app.store.context.insert(saved)
+            try? self.app.store.context.save()
+            self.app.shop.waiting.kick()
+            self.bump()
+        }
     }
 
     /// Removes an auto-found order page (**Not bought by me**) and returns an Undo closure.

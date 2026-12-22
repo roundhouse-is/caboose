@@ -49,7 +49,7 @@ struct ShopAllOrdersView: View {
             ForEach(months, id: \.0) { title, rows in
                 Section {
                     ForEach(rows, id: \.0.id) { f, p in
-                        let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries))
+                        let summary = OrderSummary.build(folder: f, page: p, state: FolderState(f.mails, f.entries), waiting: app.store.shopWaiting(for: p.folderId) != nil)
                         Button {
                             router.path.append(.folder(f.id))
                         } label: {

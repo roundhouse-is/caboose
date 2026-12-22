@@ -47,6 +47,19 @@ nonisolated struct OrderSummary: Sendable {
     /// What the timeline keeps: only lines that the facts above do not already show.
     var timeline: [FolderEntry]
     var asked: Bool
+    /// A receipt the person added whose reading has not written its entries yet.
+    var waiting = false
+    var waitingAt: Date? = nil
+
+    /// True for a receipt the person added whose reading has not written its entries yet.
+    static func waitsToBeRead(_ mails: [FolderMail], _ entries: [FolderEntry]) -> Bool {
+        mails.contains { $0.isPaper && $0.added && $0.place == .inside } && !entries.contains { $0.fix != .gone && $0.kind != .spend }
+    }
+    static func receiptTitle(at: Date, now: Date = .now, zone: TimeZone = .current) -> String {
+        let clock = ActionRules.timeText(Moment(at, zone).minute)
+        if Day(at, zone) == Day(now, zone) { return "Receipt added today, \(clock)" }
+        return "Receipt of \(ActionRules.dayText(Day(at, zone))), \(clock)"
+    }
 
     private static let onPage: Set<FolderEntry.Kind> = [.stage, .item, .money, .expect, .returns, .invoice, .number, .person, .spend, .route]
 
@@ -66,10 +79,14 @@ nonisolated struct OrderSummary: Sendable {
     }
 
     /// The row's title, see `title(item:number:shop:day:)`.
-    var rowTitle: String { Self.title(item: firstItemName, number: orderNumber, shop: named, day: orderedDay) }
+    var rowTitle: String {
+        if waiting, let waitingAt { return Self.receiptTitle(at: waitingAt) }
+        return Self.title(item: firstItemName, number: orderNumber, shop: named, day: orderedDay)
+    }
 
     /// The row's step, with its day for a parcel that arrived: "Received Thu 17 Dec".
     var rowStep: String {
+        if waiting { return "Waits to be read" }
         let label = step.label.isEmpty ? "Ordered" : step.label
         guard isDeliveredOrReceived, label == "Received" || label == "Delivered", let d = arrivedDay else { return label }
         return "\(label) \(ActionRules.dayText(d))"
@@ -92,7 +109,7 @@ nonisolated struct OrderSummary: Sendable {
         entries.filter { !onPage.contains($0.kind) }
     }
 
-    static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current) -> OrderSummary {
+    static func build(folder: Folder, page: ShopPage, state: FolderState, now: Date = .now, zone: TimeZone = .current, waiting: Bool = false) -> OrderSummary {
         let mails = state.inside
         let allEntries = state.given.filter { !$0.gone }
         let sureEntries = allEntries.filter { $0.sure }
@@ -227,6 +244,7 @@ nonisolated struct OrderSummary: Sendable {
         }
         let invoiceLink = sureEntries.filter { $0.kind == .invoice && $0.label == "link" }.max { ($0.at, $0.id) < ($1.at, $1.id) }?.value
         let actEntries = sureEntries.filter { $0.kind == .act }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        let waitingAt = state.mails.filter { $0.isPaper && $0.added }.map(\.at).max() ?? folder.created
 
         return OrderSummary(
             shopName: shopName,
@@ -264,7 +282,9 @@ nonisolated struct OrderSummary: Sendable {
             actEntries: actEntries,
             isReceipt: isReceipt,
             timeline: newLines(state.timeline),
-            asked: page.lateAt != nil
+            asked: page.lateAt != nil,
+            waiting: waiting,
+            waitingAt: waiting ? waitingAt : nil
         )
     }
 }
@@ -296,6 +316,7 @@ struct ShopOrderPart: View {
     let open: Bool
     var onOpenMail: (Int, String) -> Void
     var onNotAnOrder: () -> Void
+    var onTakeOut: () -> Void = {}
     var onOpenReturnChat: (Folder) -> Void = { _ in }
     var onOpenFolder: (UUID) -> Void = { _ in }
     var onOpenPaper: (FolderMail) -> Void = { _ in }
@@ -315,9 +336,23 @@ struct ShopOrderPart: View {
 
     var body: some View {
         let _ = app.shop.revision
-        let summary = OrderSummary.build(folder: folder, page: page, state: state)
+        let summary = OrderSummary.build(folder: folder, page: page, state: state, waiting: app.store.shopWaiting(for: page.folderId) != nil)
         let sentences = summary.sentences
 
+        Group {
+            if summary.waiting {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("It is kept on this phone and waits for your server.")
+                        .voice(.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if open {
+                        Button("Take it out", action: onTakeOut).buttonStyle(OutlineButton())
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .card()
+            } else {
         VStack(alignment: .leading, spacing: 14) {
             if let tid = page.trackId, let tracked = app.store.folder(tid), tracked.state != .removed {
                 VStack(alignment: .leading, spacing: 4) {
@@ -391,6 +426,8 @@ struct ShopOrderPart: View {
             actionButtons(summary)
             if !summary.isReceipt { sixSteps(summary) }
             detailsList(summary)
+        }
+            }
         }
         .task(id: copied) {
             if !copied.isEmpty, (try? await Task.sleep(for: .seconds(2))) != nil {

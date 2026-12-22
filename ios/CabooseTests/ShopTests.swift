@@ -845,6 +845,129 @@ import Testing
         #expect(s.stageWriter == "Paywell" && s.reachedSources["paid"] == "Paywell's mail")
     }
 
+    @Test func lookTermsAndWindowAreOneListForBothPhones() throws {
+        let doc = try vectors("shopping")
+        let terms = doc["lookTerms"]?["terms"]?.items?.compactMap(\.text) ?? []
+        #expect(ShopLook.terms == terms)
+        let iso = ISO8601DateFormatter()
+        for c in doc["lookWindow"]?["cases"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let last = try #require(iso.date(from: c["last"]?.text ?? ""))
+            let zone = try #require(TimeZone(identifier: c["zone"]?.text ?? ""))
+            #expect(ShopLook.since(last: last, zone: zone) == (c["expect"]?.text ?? ""), Comment(rawValue: name))
+        }
+    }
+
+    @Test func waitingRetriesHourDayThenStopsAndOrdersGivenFirst() throws {
+        let doc = try vectors("shopping")
+        let w = try #require(doc["waiting"])
+        let iso = ISO8601DateFormatter()
+        let now = try #require(iso.date(from: w["now"]?.text ?? ""))
+        for c in w["afterNoUse"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let got = ShopWaitRules.afterNoUse(failures: c["failures"]?.count ?? 0, now: now)
+            let e = try #require(c["expect"])
+            #expect(got.failures == (e["failures"]?.count ?? 0), Comment(rawValue: name))
+            if let after = e["afterSeconds"]?.double, let next = got.nextAt {
+                #expect(next.timeIntervalSince(now) == after, Comment(rawValue: name))
+            } else {
+                #expect(got.nextAt == nil, Comment(rawValue: name))
+            }
+        }
+        for c in w["due"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let next = (c["next"]?.text).flatMap { iso.date(from: $0) }
+            let got = ShopWaitRules.due(failures: c["failures"]?.count ?? 0, nextAt: next, now: now)
+            #expect(got == (c["expect"]?.flag ?? false), Comment(rawValue: name))
+        }
+        for c in w["order"]?.items ?? [] {
+            let name = c["name"]?.text ?? ""
+            let raw = c["items"]?.items ?? []
+            var ids: [String: UUID] = [:]
+            let inputs: [ShopWaitRules.OrderInput] = raw.map { o in
+                let label = o["id"]?.text ?? ""
+                let id = ids[label] ?? {
+                    let made = UUID()
+                    ids[label] = made
+                    return made
+                }()
+                let since = iso.date(from: o["since"]?.text ?? "") ?? now
+                return ShopWaitRules.OrderInput(kind: o["kind"]?.text ?? "", since: since, id: id)
+            }
+            let order = ShopWaitRules.ordered(inputs)
+            let labelOf = Dictionary(uniqueKeysWithValues: ids.map { ($0.value, $0.key) })
+            let labels = order.compactMap { labelOf[$0] }
+            #expect(labels == (c["expect"]?.items?.compactMap(\.text) ?? []), Comment(rawValue: name))
+        }
+    }
+
+    @Test func theSameReceiptFileTwiceIsOneWaitingReceipt() async throws {
+        let (app, _) = try makeApp()
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let first = try await app.shop.addReceipt([png], how: .shared, name: "receipt.png")
+        #expect(!first.existed && first.folder.state == .kept)
+        #expect(app.store.allShopWaiting.count == 1)
+        #expect(app.store.shopWaiting(for: first.folder.id)?.failures == 0)
+        let second = try await app.shop.addReceipt([png], how: .shared, name: "receipt.png")
+        #expect(second.existed && second.folder.id == first.folder.id)
+        let shopping = app.shop.openOrCreateShopping()
+        #expect(app.store.orderPages(parent: shopping.id).count == 1)
+        #expect(app.store.allShopWaiting.count == 1)
+        #expect(first.undo != nil)
+    }
+
+    @Test func aWaitingReceiptRowSaysWaitsToBeRead() async throws {
+        let (app, _) = try makeApp()
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let kept = try await app.shop.addReceipt([png], how: .shared, name: "receipt.png")
+        let page = try #require(app.store.shopPage(for: kept.folder.id))
+        let summary = OrderSummary.build(folder: kept.folder, page: page, state: FolderState(kept.folder.mails, kept.folder.entries, zone: .current), zone: .current, waiting: true)
+        let paper = try #require(kept.folder.mails.first { $0.isPaper })
+        #expect(summary.waiting)
+        #expect(summary.rowStep == "Waits to be read")
+        #expect(summary.rowTitle == OrderSummary.receiptTitle(at: paper.at))
+    }
+
+    @Test func takingOutAWaitingReceiptRemovesItsEntryAndUndoRestoresIt() async throws {
+        let (app, _) = try makeApp()
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let kept = try await app.shop.addReceipt([png], how: .shared, name: "receipt.png")
+        let undo = try #require(app.shop.takeOutWaiting(kept.folder))
+        #expect(kept.folder.state == .removed)
+        #expect(app.store.shopWaiting(for: kept.folder.id) == nil)
+        undo()
+        #expect(kept.folder.state == .kept)
+        #expect(app.store.shopWaiting(for: kept.folder.id) != nil)
+    }
+
+    @Test func aWaitingRoundDoesNotCountTheServerBeingAwayAndKeepsABadItemAtOneHour() async throws {
+        let (app, _) = try makeApp()
+        let f = Folder(name: "Receipt", at: .now)
+        f.state = .kept
+        app.store.context.insert(f)
+        let item = ShopWaitItem(kind: "receipt", folderId: f.id, key: "k", since: .now, failures: 0, nextAt: .now)
+        app.store.context.insert(item)
+        try app.store.context.save()
+        let wait = ShopWait(app)
+        wait.reachable = { false }
+        await wait.runDue(now: .now.addingTimeInterval(1))
+        #expect(item.failures == 0 && item.nextAt != nil, "server away counts no failure")
+        let t0 = Date.now
+        wait.reachable = { true }
+        wait.read = { _ in .noUse }
+        await wait.runDue(now: t0.addingTimeInterval(2))
+        #expect(item.failures == 1)
+        #expect(item.nextAt.map { abs($0.timeIntervalSince(t0.addingTimeInterval(2)) - 3_600) < 2 } == true)
+    }
+
+    @Test func anInvoiceDoesNotMarkTheOrderReceived() {
+        let text = "Kornhaus GmbH\nInvoice\n18 December 2026\nDesk lamp, 1 x 24.90 EUR\nTotal 24.90 EUR\n"
+        let answer = ReceiptRead.Answer(shop: "Kornhaus", day: "2026-12-18",
+            items: [.init(name: "Desk lamp", qty: 1, amount: "24.90 EUR")], total: "24.90 EUR", method: "")
+        let got = ReceiptRead.accept(text: text, answer: answer)
+        #expect(!got.entries.contains { $0.kind == .stage && $0.value == "received" }, "an invoice is no receipt yet")
+    }
+
     @Test func aParcelNumberAddedByHandTracksOnTheCarriersPage() throws {
         let (app, _) = try makeApp()
         let shopping = app.shop.openOrCreateShopping()

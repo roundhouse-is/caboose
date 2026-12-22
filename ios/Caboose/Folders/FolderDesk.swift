@@ -119,7 +119,11 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         return await work.again(id, paper)
     }
     var shop: ShopDesk { app.shop }
-    func shortModel() async throws -> FolderModel { try await model() }
+    @ObservationIgnored var shortAsk: ((String, String) async throws -> String)?
+    func shortModel() async throws -> FolderModel {
+        if let shortAsk { return FolderModel(room: 8_000, ask: shortAsk) }
+        return try await model()
+    }
     /// The model for short jobs, as for the steps of research.
     private func model() async throws -> FolderModel {
         let name = app.list?.helper ?? app.model(.chat), server = app.server
@@ -628,12 +632,13 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         work.trips(regular)
         work.closeAfterTrips(regular)
         let leave = await FolderBell.Leave.now()
+        // The look for new orders needs no permission to notify: it runs with the notices refused too.
+        if !Task.isCancelled { await app.shop.lookForNewOrders() }
         guard leave.may, !Task.isCancelled else { return }
         for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
             guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
             await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
         }
-        if !Task.isCancelled { await app.shop.lookForNewOrders() }
     }
     /// The time that iOS gave is over.
     func timeUp() { passes?.cancel(); jobs.values.forEach { $0.task.cancel() } }

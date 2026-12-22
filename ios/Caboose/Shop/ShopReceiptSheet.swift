@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Adds a receipt photo or PDF to Your shopping as an order page.
 struct ShopReceiptSheet: View {
     let onAdded: (String, (() -> Void)?) -> Void
+    var onOpen: (UUID) -> Void = { _ in }
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var camera = false
@@ -13,37 +14,52 @@ struct ShopReceiptSheet: View {
     @State private var files = false
     @State private var busy = false
     @State private var fault = ""
+    @State private var duplicate: UUID?
+    @State private var duplicateTitle = ""
     @State private var picked: [PhotosPickerItem] = []
 
     private var canPictures: Bool { PageReading.visionAvail(app.caps) != .no }
 
     var body: some View {
-        SheetPage(title: "A receipt") {
-            Text("A photo or a PDF of a receipt makes an order in Your shopping. It stays on your iPhone.")
-                .voice(.small, Ink.soft)
-                .fixedSize(horizontal: false, vertical: true)
-            if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
-            if cameraOff { OpenSettings() }
-            if busy {
-                HStack(spacing: 8) {
-                    Lamp(color: Ink.amber, pulse: true)
-                    Text("Putting the receipt in").voice(.small, Ink.soft)
+        SheetPage(title: "A receipt or invoice") {
+            if let duplicate {
+                Text("This receipt is here already")
+                    .voice(.strong)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !duplicateTitle.isEmpty {
+                    Text(duplicateTitle).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                .accessibilityElement(children: .combine)
+                Pair {
+                    Button("Close") { dismiss() }.buttonStyle(OutlineButton())
+                    Button("Open it") { let id = duplicate; dismiss(); onOpen(id) }.buttonStyle(MainButton())
+                }
             } else {
-                VStack(alignment: .leading, spacing: 0) {
-                    if canPictures, PageCamera.there {
-                        option("Camera", "One page after the other") { cameraOff = false; camera = true }
-                        Rule()
+                Text("It stays on your phone. Your server gets the picture once, to read it.")
+                    .voice(.small, Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !fault.isEmpty { NoteCard(color: Ink.amber, title: fault) }
+                if cameraOff { OpenSettings() }
+                if busy {
+                    HStack(spacing: 8) {
+                        Lamp(color: Ink.amber, pulse: true)
+                        Text("Keeping the receipt").voice(.small, Ink.soft)
                     }
-                    if canPictures {
-                        option("Photos", "A photo of a receipt") { photos = true }
-                        Rule()
+                    .accessibilityElement(children: .combine)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if canPictures, PageCamera.there {
+                            option("Camera", "One page after the other") { cameraOff = false; camera = true }
+                            Rule()
+                        }
+                        if canPictures {
+                            option("Photos", "A receipt you photographed before") { photos = true }
+                            Rule()
+                        }
+                        option("File", "A PDF or a picture") { files = true }
                     }
-                    option("File", "A PDF or a picture of a receipt, up to \(FolderPapers.mostMB) MB") { files = true }
+                    .padding(.horizontal, 14)
+                    .card(Ink.edge)
                 }
-                .padding(.horizontal, 14)
-                .card(Ink.edge)
             }
         }
         .modifier(PageCamera(open: $camera, take: shot, failed: { fault = "The camera did not work. Try again." }, refused: $cameraOff))
@@ -107,11 +123,23 @@ struct ShopReceiptSheet: View {
             do {
                 let res = try await app.shop.addReceipt(data, how: how, name: name)
                 busy = false
-                dismiss()
-                onAdded("Receipt kept", res.undo)
+                if res.existed {
+                    let folder = app.store.folder(res.folder.id) ?? res.folder
+                    duplicate = folder.id
+                    if let page = app.store.shopPage(for: folder.id) {
+                        duplicateTitle = OrderSummary.build(folder: folder, page: page, state: FolderState(folder.mails, folder.entries),
+                            waiting: app.store.shopWaiting(for: folder.id) != nil).rowTitle
+                    } else {
+                        duplicateTitle = folder.shown
+                    }
+                    fault = ""
+                } else {
+                    dismiss()
+                    onAdded("Receipt kept", res.undo)
+                }
             } catch {
                 busy = false
-                fault = app.told(error, "The receipt could not be read.")
+                fault = app.told(error, "The receipt could not be kept.")
             }
         }
     }

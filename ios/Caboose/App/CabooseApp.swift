@@ -288,6 +288,7 @@ extension ChatModel: Hashable {
     static var backups: Backups? { current?.app.backups }
     static var mem: MemSync? { current?.app.mem.sync }
     static var shop: ShopDesk? { current?.app.shop }
+    static var waiting: ShopWait? { current?.app.shop.waiting }
     /// The page about backups, opened from the notice about them.
     var tellsBackups = false
     /// A place alert has rung.
@@ -577,6 +578,7 @@ struct CabooseApp: App {
         #endif
         _router = State(initialValue: router)
         Self.wakes()
+        app.shop.waiting.schedule()
         app.backups.plan()
         app.folders.watch()
         _meanings = State(initialValue: MeaningWatch(app))
@@ -587,6 +589,7 @@ struct CabooseApp: App {
         RunWake.take([BackupPhone.weekly]) { Router.backups }
         RunWake.take([MemSync.wake]) { Router.mem }
         RunWake.take([ShopCheck.wakeId]) { Router.shop }
+        RunWake.take([ShopWait.wakeId]) { Router.waiting }
     }
 
     var body: some Scene {
@@ -670,6 +673,7 @@ struct RootView: View {
             await app.store.cleanSteps()
             await app.shop.refreshGiftEvents()
             await router.askNoticesIfDue()
+            await app.shop.waiting.resume()
         }
         .modifier(NetworkWatch())
         .modifier(SignOutUnsure())
@@ -702,9 +706,11 @@ struct RootView: View {
             Button("Not now", role: .cancel) { contactsConsent.answer(false) }
             Button("Allow") { contactsConsent.answer(true) }
         } message: { Text(PermissionTiming.contacts) }
-        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); Task { await router.timetable.wake(); await app.backups.wake() } } }
+        .onChange(of: app.link) { if app.link == .ok { app.research.wake(); app.shop.waiting.kick(); Task { await router.timetable.wake(); await app.backups.wake() } } }
         .onChange(of: phase) { _, now in
-            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue() } }
+            if now == .active { router.receive(); Bell.clear(); Task { await app.phone.look(); await app.near.look(); await router.askNoticesIfDue(); await app.shop.waiting.resume() } }
+            if now == .active { app.shop.waiting.kick() }
+            if now == .background { app.shop.waiting.schedule() }
             if now == .active { if let c = router.now { router.timetable.opened(c) }; Task { await router.timetable.wake(); await router.askNoticesIfDue() } }
             if now == .active, app.link == .ok { app.research.wake() }
             if now == .active { Task { await app.backups.wake() }; app.mem.wake(); Task { await app.folders.pass(); router.timetable.plan(); await router.askNoticesIfDue() } }

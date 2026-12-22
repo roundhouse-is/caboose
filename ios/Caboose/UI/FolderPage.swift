@@ -260,7 +260,10 @@ struct FolderPage: View {
         }
         .sheet(item: $writes) { n in if let folder { FolderMailSheet(folder: folder, about: n) { back = Back(said: $0, undo: nil) } } }
         .sheet(isPresented: $addReceipt) {
-            ShopReceiptSheet { said, undo in back = Back(said: said, undo: undo) }
+            ShopReceiptSheet(onAdded: { said, undo in back = Back(said: said, undo: undo) }, onOpen: { id in
+                addReceipt = false
+                router.path.append(.folder(id))
+            })
         }
         .sheet(isPresented: $whereOpen) { if let folder { FolderWhereToLook(folder: folder) } }
         .sheet(isPresented: $connecting) { AddMailView() }
@@ -802,7 +805,7 @@ struct FolderPage: View {
     private func pageTitle(_ f: Folder) -> String {
         guard f.given.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let sp = app.store.shopPage(for: f.id), sp.isOrder else { return f.shown }
         if sp.isSpend { return SpendSummary.build(folder: f, page: sp).title }
-        return OrderSummary.build(folder: f, page: sp, state: FolderState(f.mails, f.entries)).rowTitle
+        return OrderSummary.build(folder: f, page: sp, state: FolderState(f.mails, f.entries), waiting: app.store.shopWaiting(for: sp.folderId) != nil).rowTitle
     }
 
     // MARK: What can be done
@@ -1188,7 +1191,7 @@ struct FolderPage: View {
                 .padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
         } else if let sp, sp.isOrder {
             if f.state == .closed { closed(f).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
-            let summary = OrderSummary.build(folder: f, page: sp, state: state)
+            let summary = OrderSummary.build(folder: f, page: sp, state: state, waiting: app.store.shopWaiting(for: sp.folderId) != nil)
             let ret = ReturnDay.of(
                 shop: summary.named,
                 returns: ReturnDay.Spec.from(summary.returnsEntry),
@@ -1208,6 +1211,10 @@ struct FolderPage: View {
                 onNotAnOrder: {
                     let undo = app.shop.removeOrder(f)
                     back = Back(said: "Not bought by you. Taken out of Your shopping.", undo: undo)
+                },
+                onTakeOut: {
+                    let undo = app.shop.takeOutWaiting(f)
+                    back = Back(said: "Receipt taken out", undo: undo)
                 },
                 onOpenReturnChat: { orderFolder in
                     let c = ChatModel(app)
