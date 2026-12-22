@@ -135,4 +135,7 @@ nonisolated enum FolderDates {
 
     /// The weekdays that `text` names in full, also without a date.
     static func weekdays(_ text: String) -> Set<Int> { Set(word.groups(text).compactMap { $0[0].flatMap { days[key($0)] } }) }
+
+    /// True when `text` already names a day, so that a line about an absence must not add its day again.
+    static func namesDay(_ text: String) -> Bool { !find(text).isEmpty || !weekdays(text).isEmpty }
 }

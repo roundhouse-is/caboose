@@ -19,6 +19,7 @@ import Testing
         return f.date(from: t) ?? .distantPast
     }
     func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
+    func with(_ m: JSON, _ key: String, _ value: String) -> JSON { .object((m.fields ?? []).map { $0.key == key ? .init(key, .string(value)) : $0 }) }
 
     func row(_ id: Int, _ m: JSON) -> FolderMail {
         var r = FolderMail(id: id, box: 1, uid: id, messageId: s(m, "messageId"), sender: s(m, "from"), name: s(m, "name"), subject: s(m, "subject"), at: date(s(m, "date")), text: s(m, "text"))
@@ -59,7 +60,8 @@ import Testing
             for w in words(r, "has") { #expect(timeline.contains(w), "\(about): \(w)") }
             #expect(state.people.contains { $0.value == "standby@quillon.example" }, "the stand-in is a person of the folder")
             #expect(pairs(r, "away") == state.away.map { [$0.words, $0.until?.iso ?? ""] }, Comment(rawValue: about))
-            #expect(state.own().hasPrefix("Your turn: "), Comment(rawValue: about))
+            // The whole line, not only its start: one date, and the event's own words, in whichever language the reply came.
+            #expect(state.own() == s(r, "own"), Comment(rawValue: about))
         }
     }
 
@@ -74,6 +76,9 @@ import Testing
         #expect(state.next?.words == s(o, "next") && state.next?.yours == true)
         #expect(state.openSteps.map(\.words) == words(o, "open"))
         #expect(!state.stepCards.contains { $0.id == 2 }, "the step of the automatic reply is no card")
+        // It stays in storage, hidden from the page, rather than being taken out.
+        #expect(settled.contains { $0.id == 2 } && !state.timeline.contains { $0.id == 2 }, "the old step is kept but hidden")
+        #expect(state.own() == s(o, "own"))
     }
 
     @Test func aRealAnswerFromTheSamePersonStillMovesTheTurn() throws {
@@ -89,6 +94,69 @@ import Testing
         let state = FolderState(mails, kept, zone: zone)
         #expect(state.next?.words == s(real, "next") && state.next?.yours == true)
         #expect(state.openSteps.map(\.words) == words(real, "open"))
+    }
+
+    @Test func theSamePageWhateverTheOrderOfTheEntries() throws {
+        // The both-language reply gives two events of one absence, and the store gives the newest first: the page has to be the same either way.
+        let r = try #require(list(doc, "replies").last)
+        let mails = [row(1, doc["visit"] ?? .null), row(2, r)]
+        var kept = try entries(doc["visit"] ?? .null)
+        for e in kept.indices { kept[e].id = e + 1 }
+        kept += try entries(r, 2).enumerated().map { i, e in var e = e; e.id = 20 + i; return e }
+        // As the folder reads it back: settled, then given in the order of the query, newest first.
+        let settled = FolderState.settle(kept, mails, zone: zone)
+        let first = FolderState(mails, settled, zone: zone), backwards = FolderState(mails, settled.reversed(), zone: zone)
+        #expect(first.away.map(\.words) == backwards.away.map(\.words), Comment(rawValue: s(r, "about")))
+        #expect(first.own() == backwards.own(), Comment(rawValue: s(r, "about")))
+        // The older event of the mail is the one shown, whatever the order it comes in.
+        #expect(first.away.first?.words.hasPrefix("HR is away") == true, Comment(rawValue: s(r, "about")))
+    }
+
+    @Test func eachPersonAndDayIsItsOwnLineAndAnOldOneIsDropped() throws {
+        // Two automatic replies, in English and in German, from two people away until the same day: two lines.
+        let en = try #require(list(doc, "replies").first), de = with(with(list(doc, "replies")[1], "from", "it@quillon.example"), "name", "Quillon IT")
+        var mails = [row(1, doc["visit"] ?? .null)], kept = FolderState.settle(try entries(doc["visit"] ?? .null), mails, zone: zone)
+        for (m, id) in [(en, 2), (de, 3)] {
+            mails.append(row(id, m))
+            let from = (kept.map(\.id).max() ?? 0) + 1
+            kept = FolderState.settle(kept + (try entries(m, id)).enumerated().map { i, e in var e = e; e.id = from + i; return e }, mails, zone: zone)
+        }
+        let both = FolderState(mails, kept, zone: zone)
+        #expect(both.away.map(\.words) == ["Die Personalabteilung ist bis 4. Januar abwesend", "HR is away until 4 January"], Comment(rawValue: "two people, two lines"))
+        // On the day after, an absence whose day has passed is no longer shown.
+        #expect(FolderState(mails, kept, zone: zone, today: Day("2027-01-05")!).away.isEmpty, "nothing is away after the day")
+        // A later real mail from one sender ends that one's absence, and only that one's.
+        mails.append(row(4, try #require(doc["real"])))
+        let now = FolderState(mails, kept, zone: zone).away.map(\.words)
+        #expect(!now.contains("HR is away until 4 January"), "a real mail from HR ends its absence")
+        #expect(now.contains("Die Personalabteilung ist bis 4. Januar abwesend"), "the other person is still away")
+        // An automatic reply says nothing new about it.
+        var later = row(3, en); later.at = date("2026-12-20T10:00:00+01:00")
+        #expect(FolderState(mails.dropLast() + [later], kept, zone: zone).away.map(\.words) == both.away.map(\.words), "an automatic reply ends nothing")
+    }
+
+    @Test func aStepOfTheOtherSideReplacesOnlyTheSameTaskOrOneThatIsDone() {
+        let mails = [row(1, doc["visit"] ?? .null), row(2, list(doc, "replies")[0])], at = mails[0].at
+        func step(_ id: Int, _ yours: Bool, _ words: String) -> FolderEntry { FolderEntry(id: id, kind: .step, words: words, yours: yours, quote: words, mail: 1, message: nil, at: at.addingTimeInterval(Double(id))) }
+        let older = step(1, true, "Send the photos"), newer = step(2, false, "We received the photos")
+        // Without a word of the decision model a newer step of the other side says nothing about the older one.
+        #expect(FolderState.settle([older, newer], mails, zone: zone).first { $0.id == 1 }?.replaced == nil)
+        #expect(FolderState.settle([older, newer], mails, zone: zone, sameTask: { a, b in a.id == 1 && b.id == 2 }).first { $0.id == 1 }?.replaced == 2, "only when it is the same task")
+        // The reverse holds too: the person's newer step takes the other side's only when it is the same task.
+        var theirs = newer; theirs.id = 1; var mine = older; mine.id = 2
+        #expect(FolderState.settle([theirs, mine], mails, zone: zone).first { $0.id == 1 }?.replaced == nil)
+        // A newer step of the same side still takes the place of an older one.
+        var same = older; same.id = 2; same.at = older.at.addingTimeInterval(1)
+        #expect(FolderState.settle([older, same], mails, zone: zone).first { $0.id == 1 }?.replaced == 2)
+    }
+
+    @Test func anAutomaticReplyIsNoAnswerAndNoSourceForAReply() throws {
+        let auto = row(2, try #require(list(doc, "replies").first))
+        #expect(FolderFollow.answered([auto]) == nil, "no follow-up to an automatic reply")
+        let step = FolderEntry(kind: .step, label: "answer", words: "Say yes", yours: true, quote: auto.text, mail: 2, message: nil, at: auto.at, reply: true)
+        #expect(FolderReply.source(FolderState([auto], [step], zone: zone), step) == nil, "an automatic reply asks no reply")
+        var real = row(3, try #require(doc["real"])); real.byPerson = true
+        #expect(FolderFollow.answered([real])?.id == 3, "a real mail still does")
     }
 
     @Test func aStepHasAProperWordInTheCard() throws {

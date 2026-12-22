@@ -96,9 +96,7 @@ nonisolated enum MailCard {
             card.map = leg.from.known && !leg.from.address.isEmpty ? place(leg.from) : ""
             card.call = leg.from.phone
         } else {
-            // A visit stands above the rest, since it is the day that the person has to be somewhere.
-            let visit = live.filter { $0.kind == .step && $0.label == "visit" }
-            rows += (visit + live.filter { !visit.contains($0) }).compactMap(plain)
+            rows += live.compactMap(plain)
             if let n = live.first(where: { $0.kind == .number }) { card.copy = n.value; card.copyLabel = "Copy " + (n.label.isEmpty ? "number" : n.label.lowercased()) }
         }
         card.rows = Array(rows.prefix(most))

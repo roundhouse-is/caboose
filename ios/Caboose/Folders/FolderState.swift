@@ -7,6 +7,8 @@ nonisolated struct NextStep: Equatable { let yours: Bool, words: String, by: Day
 nonisolated struct FolderState: Sendable {
     private static let steps = #"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(open\s+)?steps?\b"#
     let mails: [FolderMail], zone: TimeZone, given: [FolderEntry]
+    /// The day it is, for what stands now: an absence whose day has passed is over.
+    let today: Day
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
     /// Newest first. Numbers and people have a part of their own.
     let timeline: [FolderEntry], numbers: [FolderEntry]
@@ -39,13 +41,13 @@ nonisolated struct FolderState: Sendable {
         return f.empty ? nil : f
     }
 
-    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
+    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current)) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
         let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
         let all = kept.filter { !healthOnly($0) && $0.kind != .term && !Self.quiet($0, mails) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
-        self.mails = mails; self.zone = zone; given = entries; newest = all
+        self.mails = mails; self.zone = zone; self.today = today; given = entries; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = kept.filter { $0.kind == .medicine }
         diagnoses = kept.filter { $0.kind == .diagnosis }
@@ -215,7 +217,8 @@ nonisolated struct FolderState: Sendable {
         var out: [(String, Day?)] = []
         for m in mails.filter({ $0.auto && $0.place == .inside }).sorted(by: { ($0.at, $0.id) < ($1.at, $1.id) }) {
             let said = given.filter { $0.mail == m.id && $0.message == nil && $0.sure }
-            guard let e = said.first(where: { $0.kind == .event }) else { continue }
+            // A reply that says it in two languages gives two events of one absence: the earliest by time, then id, is the one shown.
+            guard let e = said.filter({ $0.kind == .event }).min(by: { ($0.at, $0.id) < ($1.at, $1.id) }) else { continue }
             let sent = day(m.at)
             // The day is the one that an entry gives, else the one that its own sentence names. Without a year it is the next such day.
             func named(_ s: SeenDay) -> Day? {
@@ -224,11 +227,19 @@ nonisolated struct FolderState: Sendable {
                 return of(sent.year).flatMap { $0 < sent ? of(sent.year + 1) : $0 }
             }
             let until = said.flatMap { [$0.value, $0.due].compactMap(FolderCheck.date) + FolderDates.find($0.quote).compactMap(named) }.max()
-            out.append((e.words, until))
+            // A notice stands until its day has passed, and not after a later mail that is no automatic reply from the same sender.
+            let over = until.map { $0 < today } == true || mails.contains { $0.id != m.id && $0.place == .inside && !$0.auto && $0.sender.caseInsensitiveCompare(m.sender) == .orderedSame && $0.at > m.at }
+            if !over { out.append((e.words, until)) }
         }
-        // A reply that says it in two languages gives two events of one absence.
         var seen = Set<String>()
-        return out.filter { seen.insert($0.1?.iso ?? $0.0).inserted }.map { (words: MailText.header($0.0), until: $0.1) }
+        return out.filter { seen.insert("\($0.0)\u{0}\($0.1?.iso ?? "")").inserted }.sorted { a, b in
+            switch (a.1, b.1) {
+            case let (x?, y?): x != y ? x < y : a.0 < b.0
+            case (nil, _?): false
+            case (_?, nil): true
+            default: a.0 < b.0
+            }
+        }.map { (words: MailText.header($0.0), until: $0.1) }
     }
 
     var next: NextStep? {
@@ -286,7 +297,7 @@ nonisolated struct FolderState: Sendable {
     }
 
     /// What is known about an absence, as information: "HR is away until 4 January." Nil when nobody is away.
-    var awayLine: String? { away.first.map { (words, until) in until.map { "\(words), until \($0.full)." } ?? "\(words)." } }
+    var awayLine: String? { away.first.map { (words, until) in until != nil && !FolderDates.namesDay(words) ? "\(words), until \(until!.full)." : "\(words)." } }
 
     /// The sentences on top, with the count line in front once when several steps are open.
     func summary(_ said: String, hasMail: Bool = true) -> String {
@@ -456,9 +467,12 @@ nonisolated struct FolderState: Sendable {
                 // A bill is its own case: paying one, or a newer bill, never closes another.
                 if FolderBill.of(e) != nil { return nil }
                 let doneAfter = all.contains { $0.said && $0.label == FolderEntry.done && $0.at > e.at }
-                // A step of one side never takes the place of a step of the other side: only a newer step of the same side can.
+                // A step of the other side takes the place of this one only when the decision model says that it is the same task,
+                // or when a newer mail says that this one is done. Never only because it is newer.
                 func replaces(_ n: FolderEntry) -> Bool {
-                    FolderBill.of(n) == nil && !FolderState.quiet(n, mails) && e.yours == n.yours && (!e.yours || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true)
+                    guard FolderBill.of(n) == nil, !FolderState.quiet(n, mails) else { return false }
+                    if e.yours != n.yours { return sameTask(e, n) == true || doneAfter && e.yours }
+                    return !e.yours || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true
                 }
                 let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
