@@ -177,6 +177,8 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// The same search and the pages for research.
     @ObservationIgnored var find: @MainActor (String) async throws -> WebFound = { try await Web.find($0) }
     @ObservationIgnored var page: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
+    /// A page read as it is for a listing, without the judge of its main content.
+    @ObservationIgnored var plainPage: @MainActor (String) async throws -> Web.Page = { try await Web.page($0) }
     @ObservationIgnored private(set) lazy var research = ResearchDesk(self)
     @ObservationIgnored private(set) lazy var folders = FolderDesk(self)
     @ObservationIgnored private(set) lazy var shop = ShopDesk(self)
@@ -231,6 +233,7 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let pageHost = AppPageHost(self)
         PageReading.host = pageHost
         page = { try await PageReading.read($0, pageHost) }
+        plainPage = { try await PageReading.read($0, pageHost, judge: false) }
         lock.isOn = { [weak self] in self?.settings.lockOn ?? true }
     }
 

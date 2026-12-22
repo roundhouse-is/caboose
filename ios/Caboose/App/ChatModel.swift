@@ -219,7 +219,7 @@ import SwiftData
         put(LiveLook.stored(text, look != nil), part: part, photos: photos, search: mode == .search, files: kept(files), draws: mode == .image)
         if mode == .research { return research(text) }
         // Nobody waits for a decision that is asked aloud, and what is picked on a card is an answer.
-        start(mode, wishes: waits || run != nil, spoken: spoken)
+        start(mode, wishes: waits || run != nil || spoken, spoken: spoken)
     }
     /// Adds the card of research, which plans it. No answer of the model comes with it.
     private func research(_ question: String) {
@@ -1160,7 +1160,7 @@ import SwiftData
     /// What the question of this turn needs a tool for: the search that was picked or found, or what the app finds while the model starts to answer.
     private func needed(_ asked: Entry?, _ tools: [Tool], picked: Bool, wishes: Bool, _ model: String, _ on: ModelServer?) -> FirstTool? {
         let writes = tools.contains { $0.name == DocWrite.name }, photos = entries.contains { $0.role == .user && $0.file != nil }, drawn = entries.contains { $0.kind == .picture && $0.file != nil }, text = asked?.text ?? ""
-        let able = Need.able(tools, photo: hadPhoto()), picked = picked && tools.contains { $0.name == Need.search.tool }
+        let able = Need.able(tools, photo: hadPhoto()).filter { $0 != .read || !PageReading.address(text).isEmpty }, picked = picked && tools.contains { $0.name == Need.search.tool }
         guard picked || (wishes && !able.isEmpty && !text.isBlank) else { return nil }
         let state = Need.state(text, photos: photos, attached: hadPhoto(), drawn: drawn, document: chat?.documents.isEmpty == false)
         let askedId = asked?.id
@@ -1184,6 +1184,7 @@ import SwiftData
             guard let self else { return JSON.obj() }
             return switch wish {
             case .picture: .obj(("prompt", .string(text)))
+            case .read: .obj(("source", .string(PageReading.address(text))))
             case .search: .obj(("query", .string(await query(model, on))))
             // The tool reads the position, or says that the message names a place, and the model calls it again with that place.
             case .weather: await weatherPlace(model, on).map { .obj(("place", .string($0))) } ?? .obj()

@@ -78,7 +78,7 @@ extension ChatModel {
             let link = ShopLinks.isLink(rawLink) ? rawLink : a.text("name").trimmingCharacters(in: .whitespacesAndNewlines)
             guard ShopLinks.isLink(link) else { return "Could not open this page." }
             let page: Web.Page
-            do { page = try await app.page(link) } catch { return "Could not open this page." }
+            do { page = try await app.plainPage(link) } catch { return "Could not open this page." }
             guard !page.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Caboose could not find a listing on this page." }
             guard let fields = await ShopReads.listingRead(app, title: page.title, text: page.text) else { return "Caboose could not find a listing on this page." }
             if fields.title.isEmpty && fields.priceCents < 0 && fields.seller.kind.isEmpty && fields.pay.isEmpty && fields.place.isEmpty { return "Caboose could not find a listing on this page." }

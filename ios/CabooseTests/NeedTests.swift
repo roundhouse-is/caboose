@@ -34,8 +34,16 @@ struct NeedTests {
     }
     @Test func onlyWhatTheChatCanDoIsAsked() {
         let tools = Tools.all
-        #expect(Need.able(tools, photo: false) == [.picture, .report, .weather, .search])
+        #expect(Need.able(tools, photo: false).map(\.tool) == [Need.picture.tool, ReadOut.name, Need.report.tool, Need.weather.tool, Need.search.tool])
         #expect(Need.able(tools, photo: true) == [.picture] && Need.able([], photo: false).isEmpty, "a photo can only be changed")
+    }
+
+    @Test func readingOutIsAWishWithAQuestionAboutHearing() {
+        let said = Scored.of(.object([.init("read", .obj(("noul", .of(0.9))))]))
+        let need = Need.of("Read me https://example.org/harbour", Need.allCases, said)
+        #expect(need?.tool == ReadOut.name)
+        let question = Need.allCases.first { $0.tool == ReadOut.name }?.question.words ?? ""
+        #expect(question.contains("hear something") && question.contains("web address"))
     }
 
     // MARK: One turn
@@ -114,5 +122,59 @@ struct NeedTests {
         try await until { asked(s) == 1 }
         #expect(await ask(0.1) == .silent && asked(s) == 1, "its time was over before its turn came")
         #expect(await first.chance("search") == 0.9)
+    }
+    @Test func readMeReadsOnceAndPlaysWhenTheFirstRoundFetchesTheSamePage() async throws {
+        let look = StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"choices":[{"delta":{"content":"Let me look up that page."}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"web_fetch","arguments":"{\"url\":\"https://example.org/harbour\"}"}}]}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#),
+            Data("data: [DONE]\n\n".utf8),
+        ])
+        let s = try server(0, 0, look, .words("Playing."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        var heard: [String] = []
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in heard.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        a.settings.phoneSpeaks = true
+        var reads = 0
+        a.page = { url in
+            reads += 1
+            return Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes.", links: [], cut: false)
+        }
+        c.submit("Read me https://example.org/harbour"); await c.wait()
+        let steps = c.entries.flatMap(\.steps)
+        let call = try #require(steps.first { $0.tool == ReadOut.name })
+        #expect(JSON.parse(call.arguments)?["source"]?.text == "https://example.org/harbour")
+        #expect(!steps.contains { $0.tool == WebPages.name })
+        #expect(reads == 1 && !heard.isEmpty && heard.joined().contains("ferry to the island"))
+    }
+
+    @Test func readWishNeedsAnAddress() async throws {
+        let s = try server(0, 0, .words("Which page?"))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (_, c) = try await chat(s)
+        c.submit("Read me this page"); await c.wait()
+        #expect(!c.entries.flatMap(\.steps).contains { $0.tool == ReadOut.name })
+        #expect(!s.requests.contains { $0.path == "/v1/systemone" && $0.body.contains("hear something") })
+    }
+
+    @Test func readMeThePageCallsReadOutWithTheAddress() async throws {
+        let s = try server(0, 0, .words("Here."), .words("Playing."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        var heard: [String] = []
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in heard.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        a.settings.phoneSpeaks = true
+        a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck.", links: [], cut: false) }
+        c.submit("Read me https://example.org/harbour"); await c.wait()
+        let steps = c.entries.flatMap(\.steps)
+        let call = try #require(steps.first { $0.tool == ReadOut.name })
+        #expect(JSON.parse(call.arguments)?["source"]?.text == "https://example.org/harbour")
+        #expect(s.requests.contains { $0.path == "/v1/systemone" && $0.body.contains("hear something") })
+        #expect(!heard.isEmpty && heard.joined().contains("The ferry to the island"))
     }
 }

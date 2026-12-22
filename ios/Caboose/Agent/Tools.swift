@@ -248,6 +248,9 @@ enum Tools {
             } catch let e as PageAnswered {
                 if !url.isEmpty { c.onReadPage(ReadPageCard.failed(url, status: e.status, detail: e.errorDescription ?? "", privateTask: c.privateByDefault)) }
                 throw e
+            } catch let e as PageUnread {
+                if !url.isEmpty { c.onReadPage(ReadPageCard.failed(url, detail: e.why, privateTask: c.privateByDefault)) }
+                throw e
             }
         },
         Tool(name: "memory_save", label: "Save to memory", icon: "bookmark", description: "Remember a lasting fact or preference about the user. Keep it to one short sentence.", usual: .auto,

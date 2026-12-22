@@ -183,9 +183,13 @@ struct Agent {
             // A call in words comes before the call the app would make in its place.
             if inWords, try await written() { continue }
             if let first, let wish = first.release() {
-                if calls.isEmpty {
-                    // The model answered without the tool, so the app makes the call it left out.
-                    text = ""
+                let source = wish == .read ? PageReading.address(question) : ""
+                let samePage = !source.isEmpty && calls.contains { c in
+                    c.name == WebPages.name && (Arguments(c.arguments)?.text("url").components(separatedBy: "#").first ?? "") == source.components(separatedBy: "#").first
+                }
+                if calls.isEmpty || samePage {
+                    // The model answered without the tool, or fetched the same page the person asked to hear: the wish wins.
+                    text = ""; held = ""
                     calls = [ToolCall(id: "\(wish.rawValue)_\(round)", name: wish.tool, arguments: await first.arguments(wish).encoded)]
                     try Task.checkCancellation()
                 } else if !held.isEmpty { say(held, &said, emit) }

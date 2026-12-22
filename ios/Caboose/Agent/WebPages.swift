@@ -110,6 +110,12 @@ enum WebPages {
         return head + fill(t, Array(t.parts.indices), left - extra.utf16.count, ahead: room / 5) + extra + note
     }
 
+    /// The page could not be read, and no reader could get it. One line for the model: search results are not this page.
+    nonisolated static func couldNot(_ url: String, why: String = "") -> String {
+        "Could not read the page at \(url)" + (why.isEmpty ? "" : ": \(why.trimmingCharacters(in: CharacterSet(charactersIn: ".")))") +
+            ". Search results are not this page and must not be presented as it. Say one short sentence; the card offers Open in browser."
+    }
+
     /// Only a debug build tells the model why a page drawn by its scripts gave nothing, so that a test that fails names it.
     nonisolated private static func whyEmpty(_ p: Web.Page) -> String {
         #if DEBUG

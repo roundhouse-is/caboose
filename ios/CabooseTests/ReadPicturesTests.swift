@@ -64,6 +64,7 @@ private final class ReadPicturesHere {}
         var looks: [String] = []
         var active = 0, maxActive = 0
         var refuseOne = false
+        var judge: (String, String, String) async -> Bool = { _, _, _ in true }
         var answer = #"{"kind":"chart","say":"A chart shows Nano ahead of four others.","detail":"Bars compare Nano and four others."}"#
         let page: Web.Page
 
@@ -103,6 +104,266 @@ private final class ReadPicturesHere {}
         }
         func browser(_ url: String) async throws -> Web.Page? { browserText.map { Web.Page(url: url, title: "Drawn", text: $0) } }
         func isPublic(_ url: String) -> Bool { publicURL }
+        func article(_ url: String, _ title: String, _ text: String) async -> Bool { await judge(url, title, text) }
+    }
+
+    private func judged(_ name: String) throws -> JSON {
+        try #require((try vectors("read-pages"))["judged"]?.items?.first { $0["name"]?.text == name })
+    }
+
+    private final class Heard { var all: [String] = [] }
+    private func voiced(_ s: StandIn) async throws -> (AppModel, ChatModel, Heard) {
+        let (a, c) = try saved(s), h = Heard(), voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in h.all.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        a.settings.phoneSpeaks = true
+        return (a, c, h)
+    }
+
+    @Test func theFormBeforeTheArticleIsJudgedAndTheBrowserArticleIsRead() async throws {
+        let c = try judged("formUnmarked"), form = c["form"]?.text ?? "", article = c["article"]?.text ?? "", url = c["url"]?.text ?? ""
+        let host = FakeHost(Settings(), phone: "ok", browser: article, page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        var seen: [String] = []
+        host.judge = { _, _, text in seen.append(text); return text == article }
+        let p = try await PageReading.read(url, host)
+        #expect(p.text == article && seen == [form, article])
+        let shown = try await WebPages.read(url, search: "", parts: "", room: 8_000, host: host)
+        #expect(shown.contains("The ferry to the island") && !shown.contains("Get the harbour letter"))
+    }
+
+    @Test func aFreeReaderIsTriedWhenThePhoneAndBrowserGiveOnlyTheForm() async throws {
+        let c = try judged("formUnmarked"), form = c["form"]?.text ?? "", article = c["article"]?.text ?? "", url = c["url"]?.text ?? ""
+        let host = FakeHost(Settings(), phone: "ok", free: ["parallel": "ok"], page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        host.judge = { _, _, text in text.contains("Words from Parallel.") }
+        let p = try await PageReading.read(url, host)
+        #expect(p.readBy == "Parallel" && p.text.contains("Words from Parallel.") && p.text != article && !p.text.contains("Get the harbour letter"))
+    }
+
+    @Test func aFormOnlyPageSaysOneLineWithOpenInBrowser() async throws {
+        let c = try judged("formOnlyUnmarked"), form = c["form"]?.text ?? "", url = c["url"]?.text ?? ""
+        let host = FakeHost(Settings(), phone: "ok", page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await WebPages.read(url, search: "", parts: "", room: 8_000, host: host)
+            Issue.record("a form-only page was shown")
+        } catch {
+            let line = error.told("")
+            #expect(!line.contains("\n") && line.contains("Open in browser") && line.contains(url) && line.lowercased().contains("could not read the page") && line.contains("Search results are not this page") && line.contains("must not be presented as it") && !line.contains("Welcome back"), "\(line)")
+        }
+    }
+
+    @Test func readOutReadsTheJudgedArticleAndNotTheForm() async throws {
+        let c = try judged("formUnmarked"), form = c["form"]?.text ?? "", article = c["article"]?.text ?? "", url = c["url"]?.text ?? ""
+        let (a, chat, heard) = try await voiced(try StandIn())
+        let host = FakeHost(Settings(), phone: "ok", browser: article, page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        host.judge = { _, _, text in text == article }
+        a.page = { url in try await PageReading.read(url, host) }
+        let reply = try await chat.audio(.read(url))
+        #expect(reply.contains("Playing to the user"))
+        let spoken = heard.all.joined()
+        #expect(spoken.contains("The ferry to the island") && !spoken.contains("Get the harbour letter"), "\(spoken)")
+        #expect(chat.entries.last?.kind == .audio)
+    }
+
+    @Test func readOutDoesNotReadAFormAloud() async throws {
+        let c = try judged("formOnlyUnmarked"), form = c["form"]?.text ?? "", url = c["url"]?.text ?? ""
+        let (a, chat, heard) = try await voiced(try StandIn())
+        let host = FakeHost(Settings(), phone: "ok", page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        host.judge = { _, _, _ in false }
+        a.page = { url in try await PageReading.read(url, host) }
+        do {
+            _ = try await chat.audio(.read(url))
+            Issue.record("a form was read aloud")
+        } catch {
+            let line = error.told("")
+            #expect(line.contains("Open in browser") && line.contains(url) && line.lowercased().contains("could not read the page") && line.contains("Search results are not this page") && line.contains("must not be presented as it") && !line.contains("Welcome back"), "\(line)")
+        }
+        #expect(heard.all.isEmpty)
+    }
+
+    @Test func aGoodPageThatIsNotAnArticleIsReadAsThePagesMainContent() async throws {
+        let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(models: models)
+        s.on("/hours") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour library</title></head><body><main><h1>Opening hours</h1><p>Monday to Friday, 9 to 17. Saturday, 10 to 14. Closed on Sundays. Tickets cost four euros.</p></main></body></html>".utf8)]) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":1}}}"#) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        let p = try await PageReading.read("\(s.url)/hours")
+        #expect(p.text.contains("Monday to Friday, 9 to 17"))
+        let asked = try #require(s.requests.first { $0.path == "/v1/systemone" })
+        #expect(asked.body.contains("main content") && asked.body.contains("this address"), "\(asked.body)")
+    }
+
+    @Test func aLateJudgeCountsAsYes() async throws {
+        let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(models: models)
+        s.on("/hours") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour library</title></head><body><main><p>Monday to Friday, 9 to 17. Tickets cost four euros.</p></main></body></html>".utf8)]) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        // A decision model whose answer is held past the judge's wait.
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        s.on("/v1/systemone") { r in
+            let words = r.body.contains("Tickets cost four euros")
+            return .json(200, #"{"answers":{"article":{"noul":\#(words ? 1 : 0)}}}"#)
+        }
+        s.hold("/v1/systemone")
+        let p = try await PageReading.read("\(s.url)/hours")
+        #expect(p.text.contains("Monday to Friday"))
+        s.release("/v1/systemone")
+        try await until(within: .seconds(5)) { s.requests.contains { $0.path == "/v1/systemone" } }
+        #expect(s.requests.contains { $0.path == "/v1/systemone" && $0.body.contains("main content") && $0.body.contains("this address") })
+    }
+
+    @Test func aMissingDecisionModelCountsAsYesEvenWithAPasswordField() async throws {
+        let s = try StandIn()
+        let notice = String(repeating: "Notice to residents: the water will be turned off on Tuesday from nine to noon while the main is repaired. Fill a container the night before. The library has drinking water during the works. ", count: 4)
+        let html = "<html><head><title>Water notice</title></head><body><main><p>\(notice)</p><form><input type=\"password\"><button>Sign in</button></form></main></body></html>"
+        s.on("/notice") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(html.utf8)]) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        let p = try await PageReading.read("\(s.url)/notice")
+        #expect(p.text.contains("water will be turned off"))
+    }
+
+    @Test func aPasswordPageWithWordsIsJudgedNotRefused() async throws {
+        let url = "https://example.org/notice"
+        let notice = String(repeating: "Notice to residents: the water will be turned off on Tuesday from nine to noon while the main is repaired. Fill a container the night before. ", count: 4)
+        let page = Web.Page(url: url, title: "Water notice", text: notice, signIn: true)
+        let host = FakeHost(Settings(), phone: "ok", page: page)
+        var judged = 0
+        host.judge = { _, _, _ in judged += 1; return true }
+        let yes = try await PageReading.read(url, host)
+        #expect(yes.text == notice && judged == 1)
+        host.judge = { _, _, _ in judged += 1; return false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a password page was read although the judge said no")
+        } catch {
+            let line = error.told("")
+            #expect(line.lowercased().contains("sign-in") && line.contains("Search results are not this page") && line.contains("must not be presented as it"), "\(line)")
+        }
+        #expect(judged == 2)
+    }
+
+    @Test func atMostTwoJudgeCallsAndOnePerReaderResult() async throws {
+        let url = "https://example.org/menu"
+        let form = Web.Page(url: url, title: "Menu", text: "Get the harbour letter\n\nYour e-mail\nSubscribe\nOne mail each Friday, no more.")
+        let host = FakeHost(Settings(), phone: "ok", browser: form.text, free: ["parallel": "ok"], page: form)
+        var judged: [String] = []
+        host.judge = { _, _, text in judged.append(text); return false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("two no answers did not stop the read")
+        } catch is PageUnread {}
+        #expect(judged.count == 2 && host.calls.isEmpty, "judged \(judged.count), readers \(host.calls)")
+    }
+
+    @Test func aRefusedPageSaysItWasRefusedNotEmptyForm() async throws {
+        let host = FakeHost(Settings(), phone: "refuse")
+        do {
+            _ = try await PageReading.read("https://example.org/closed", host)
+            Issue.record("a refusal was read")
+        } catch {
+            let line = error.told("")
+            #expect(line.contains("turned the phone away") && line.contains("Search results are not this page") && !line.contains("holds only a form"), "\(line)")
+        }
+    }
+
+    @Test func aRejectedPageWithAFormSaysOnlyAFormAndOneWithNoWordsSaysNothingReadable() async throws {
+        let url = "https://example.org/signin"
+        let formPage = await Web.read(html: "<html><head><title>Sign in</title></head><body><main><h1>Welcome back</h1><form><p>Your e-mail</p><input name=\"email\"></form></main></body></html>", at: URL(string: url)!, cut: false)
+        let formHost = FakeHost(Settings(), phone: "ok", page: formPage)
+        formHost.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, formHost)
+            Issue.record("a form-only page was read")
+        } catch {
+            let line = error.told("")
+            #expect(line.contains("holds only a form") && line.contains("Search results are not this page"), "\(line)")
+        }
+        let plain = Web.Page(url: url, title: "Menu", text: "Home About Contact News")
+        let host = FakeHost(Settings(), phone: "ok", page: plain)
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a rejected page without words was read")
+        } catch {
+            let line = error.told("")
+            #expect(line.contains("no readable text") && !line.contains("holds only a form"), "\(line)")
+        }
+    }
+
+    @Test func classesAndIdsDoNotRemoveContentButDialogsDo() throws {
+        let html = "<body><main><div class=\"paywall-content\"><p>Article in a paywall class stays.</p></div>" +
+            "<section id=\"dialog\"><p>Section named dialog stays.</p></section>" +
+            "<div id=\"page\" class=\"modal-ready\"><p>Page named modal-ready stays.</p></div>" +
+            "<dialog><p>Tag dialog leaves.</p></dialog>" +
+            "<div role=\"dialog\"><p>Role dialog leaves.</p></div>" +
+            "<div role=\"alertdialog\"><p>Alert dialog leaves.</p></div>" +
+            "<div aria-modal=\"true\"><p>Aria modal leaves.</p></div></main></body>"
+        let text = Web.text(html: html).text
+        #expect(text.contains("Article in a paywall class stays") && text.contains("Section named dialog stays") && text.contains("Page named modal-ready stays"), "\(text)")
+        #expect(!text.contains("Tag dialog leaves") && !text.contains("Role dialog leaves") && !text.contains("Alert dialog leaves") && !text.contains("Aria modal leaves"), "\(text)")
+    }
+
+    @Test func ownHtmlFilesKeepDialogAndNewsletterWords() async throws {
+        let dir = URL.temporaryDirectory.appending(path: "own-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: "note.html")
+        let html = "<html><head><title>Own file</title></head><body><table class=\"newsletter\"><tr><td>Newsletter table words stay.</td></tr></table><dialog><p>Own dialog words stay.</p></dialog></body></html>"
+        try Data(html.utf8).write(to: file)
+        let got = try await FileReader.read(file, as: "note.html", sees: nil, eye: nil) { _, _ in }
+        let words = got.text.parts.joined(separator: "\n")
+        #expect(words.contains("Newsletter table words stay.") && words.contains("Own dialog words stay."), "\(words)")
+    }
+
+    @Test func aPageDrawnByScriptsIsDrawnBeforeOutsideReaders() async throws {
+        let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(models: models)
+        let html = "<html><head><title>Harbour news</title></head><body><main><div><h2>Get the harbour letter</h2><p>Your e-mail</p><p>Subscribe</p><button>Subscribe</button></div></main>" +
+            "<script>document.querySelector('div').innerHTML = '<h1>The new ferry</h1><p>The ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes.</p>';</script></body></html>"
+        s.on("/drawn") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(html.utf8)]) }
+        s.on("/v1/systemone") { r in
+            let drawn = r.body.contains("ferry to the island")
+            return .json(200, #"{"answers":{"article":{"noul":\#(drawn ? 1 : 0)}}}"#)
+        }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        let p = try await PageReading.read("\(s.url)/drawn")
+        #expect(p.text.contains("ferry to the island") && !p.text.contains("Get the harbour letter"), "\(p.text)")
+    }
+
+    @Test func aShopListingIsReadWithoutTheJudge() async throws {
+        let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(.words("{}"), models: models)
+        s.on("/listing") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Desk lamp</title></head><body><main><h1>Desk lamp</h1><p>Price 12 EUR. Seller: example shop. Shipping: 3 EUR.</p></main></body></html>".utf8)]) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":0}}}"#) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        let chat = ChatModel(a)
+        let args = try #require(Arguments(#"{"action":"check","link":"\#(s.url)/listing"}"#))
+        let out = try await chat.shopAction(args)
+        #expect(out != "Could not open this page.", "\(out)")
+        #expect(!s.requests.contains { $0.path == "/v1/systemone" }, "the listing was judged")
+    }
+
+    @Test func theDecisionModelJudgesThePageBeforeItCounts() async throws {
+        let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(models: models)
+        s.on("/page") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour news</title></head><body><main><div><h2>Get the harbour letter</h2><p>Your e-mail</p><p>Subscribe</p><p>One mail each Friday, no more.</p></div></main></body></html>".utf8)]) }
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":0}}}"#) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        do {
+            _ = try await PageReading.read("\(s.url)/page")
+            Issue.record("the form counted as the article")
+        } catch is PageUnread {}
+        #expect(s.requests.contains { $0.path == "/v1/systemone" && $0.body.contains("main content") && $0.body.contains("this address") })
     }
 
     @Test func publicRefusalsFollowTheChainWithItsRestsAndOffSwitches() async throws {

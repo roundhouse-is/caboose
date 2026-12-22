@@ -37,6 +37,8 @@ enum QuietRead {
             page = try await c.quietPage(url)
         } catch let e as PageAnswered where [401, 403, 429, 503].contains(e.status) {
             return fallback()
+        } catch is PageUnread {
+            return fallback()
         } catch is CancellationError {
             throw CancellationError()
         } catch {

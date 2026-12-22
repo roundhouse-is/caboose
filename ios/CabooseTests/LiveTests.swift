@@ -152,5 +152,32 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(s.requests.first { $0.path == c.route }?.body.contains("How long is the platform?") == true)
     }
 
+    @Test func readMeInTheOneAtATimeLoopCallsReadOutWithTheAddress() async throws {
+        let listed = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
+        let s = try StandIn(.words("Playing."), models: listed)
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(listed.utf8), url: s.url), chatModel: "auto")
+        await a.refresh()
+        let c = ChatModel(a)
+        let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        var heard: [String] = []
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in heard.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        a.settings.phoneSpeaks = true
+        var reads = 0
+        a.page = { url in
+            reads += 1
+            return Web.Page(url: url, title: "Harbour news", text: "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes.", links: [], cut: false)
+        }
+        let (l, _, _) = live(c)
+        await l.turn("Read me https://example.org/harbour")
+        let steps = c.entries.flatMap(\.steps)
+        let call = try #require(steps.first { $0.tool == ReadOut.name })
+        #expect(JSON.parse(call.arguments)?["source"]?.text == "https://example.org/harbour")
+        #expect(!steps.contains { $0.tool == WebPages.name })
+        #expect(reads == 1 && !heard.isEmpty && heard.joined().contains("ferry to the island"))
+    }
+
     private final class Said { var all: [String] = [] }
 }

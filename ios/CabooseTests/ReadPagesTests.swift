@@ -8,7 +8,7 @@ private final class PageHere {}
 struct ReadPagesTests {
     @Test func pagesAreReadAsOnAndroid() throws {
         let all = try vectors("read-pages"), cases = try #require(all["cases"]?.items)
-        #expect(cases.count == 7)
+        #expect(cases.count == 9)
         for c in cases {
             let name = c["name"]?.text ?? "", url = c["url"]?.text ?? "https://example.org/page"
             let html: String
@@ -39,6 +39,15 @@ struct ReadPagesTests {
                 #expect(d.text.contains("Quiet hours"))
                 #expect(speaks.contains("A code example is shown on the page."))
             }
+        }
+    }
+
+    @Test func addressesKeepTheirBracketsAndMatchAndroid() throws {
+        let all = try vectors("read-pages"), cases = try #require(all["addresses"]?.items)
+        #expect(cases.count == 8)
+        for c in cases {
+            let text = c["text"]?.text ?? "", want = c["url"]?.text ?? ""
+            #expect(PageReading.address(text) == want, "\(text)")
         }
     }
 }

@@ -53,7 +53,7 @@ nonisolated enum FileReader {
             case .open: try OpenTextFile.read(url)
             case .sheet: try SheetFile.read(url)
             case .rich: try rich(url)
-            case .web: FileText(lines: Web.text(html: decode(try head(url))).text)
+            case .web: FileText(lines: Web.text(html: decode(try head(url)), page: false).text)
             case .text: try plain(url, size)
             }
             guard sees == true && !pictures.isEmpty || text.parts.contains(where: { !$0.isBlank }) else { throw ToolFault(kind == .pdf ? "\(name) shows no words that Caboose could read" + (sees != false ? "." : ", and your chat model cannot read pictures.") : "\(name) has no words in it.") }

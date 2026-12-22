@@ -3,14 +3,15 @@ import Foundation
 /// What a message can ask for that only a tool gives. The first that holds is taken. The questions, the limits and the words are those of `Wish` on
 /// Android, measured there and held to the same sentences, see docs/design/no-modes.md.
 nonisolated enum Need: String, CaseIterable, Sendable {
-    case picture, report, weather, search
+    case picture, read, report, weather, search
 
-    var tool: String { switch self { case .picture: "image_generate"; case .report: Research.name; case .weather: WeatherTool.name; case .search: "web_search" } }
+    var tool: String { switch self { case .picture: "image_generate"; case .read: ReadOut.name; case .report: Research.name; case .weather: WeatherTool.name; case .search: "web_search" } }
     /// From here on the answer of the decision model is yes.
-    var limit: Double { switch self { case .picture: 0.6; case .report, .weather, .search: 0.5 } }
+    var limit: Double { switch self { case .picture: 0.6; case .read, .report, .weather, .search: 0.5 } }
     var question: Question {
         let words = switch self {
         case .picture: "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."
+        case .read: "Does the person want to hear something, a web page, a document or an answer, read aloud, and does the message give a web address, a link or a page for it? Read it to me, read me this page, read this out and I want to listen to it count. A question about what a page says does not, and neither does a wish to read something oneself."
         case .report: "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."
         case .weather: "Does the person ask about the weather: a forecast, the temperature, rain, snow or wind, now or on coming days? What a photo or a picture shows does not count."
         case .search: "Does the person ask to look something up on the web, or ask for facts about the world that change with time, such as news, prices, scores or opening hours? Their own calendar, messages, files and chats are not on the web. Neither is what a photo or a picture shows, such as the weather in it, or a price or a time on a sign in it: that is read from the picture. General knowledge, opinions, writing and arithmetic need no web."
@@ -46,9 +47,8 @@ nonisolated enum Need: String, CaseIterable, Sendable {
         func has(_ r: NSRegularExpression) -> Bool { r.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil }
         return switch self {
         case .picture: Self.pictures.contains(where: has) && !has(Self.figures)
+        case .read, .weather: false
         case .report: Self.reports.contains(where: has)
-        // No words stand in for the decision model here: a question about the weather is the model's to answer with the tool.
-        case .weather: false
         case .search: Self.searches.contains(where: has)
         }
     }

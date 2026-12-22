@@ -183,7 +183,7 @@ nonisolated enum Web {
     }
     /// `cut` is set when the page went on after what was read.
     /// `why` says why a page drawn by its scripts gave no words, for a debug build.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false }
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
@@ -205,18 +205,20 @@ nonisolated enum Web {
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
         guard !Web.hasWords(page.text), !cut else { return page }
         let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
-        return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why)
+        return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, form: page.form)
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)
-        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures, signIn: hasSignIn(html, t.text))
+        return Page(url: at.absoluteString, title: t.title, text: t.text, links: t.links, cut: cut, pictures: t.pictures, signIn: hasSignIn(html, t.text), form: hasForm(html))
     }
 
     private static let passwordField = Pattern(#"(?i)<input\b[^>]*\btype\s*=\s*["']?password\b"#)
+    private static let formField = Pattern(#"(?i)<(?:form|input)\b"#)
     /// A page that wants a password and has little else is for the browser, where the person signs in.
     nonisolated static func hasSignIn(_ html: String, _ text: String) -> Bool {
         text.count < 1_500 && passwordField.matches(html)
     }
+    nonisolated static func hasForm(_ html: String) -> Bool { formField.matches(html) }
 
     /// Letters or digits outside markdown picture lines, so a page with only unlabelled pictures still counts as no words.
     nonisolated static func hasWords(_ text: String) -> Bool {
@@ -230,7 +232,7 @@ nonisolated enum Web {
     static func links(_ p: Page) -> String { p.links.isEmpty ? "" : "\n\nLinks:" + p.links.map { "\n- \($0.label): \($0.url)" }.joined() }
 
     /// The markup of a long article is many times its text. What comes after this is not read.
-    private static let most = 3_000_000
+    static let most = 3_000_000
     private static func fetch(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: r) } catch {
@@ -259,6 +261,15 @@ nonisolated enum Web {
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form"]
     private static let chromeTags: Set<String> = ["nav", "header", "footer", "aside", "form"]
     private static let dropRoles: Set<String> = ["navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button"]
+    /// A dialog that asks something is no part of the article. Only `<dialog>`, the dialog roles and `aria-modal` mark it:
+    /// class and id names are left to the decision model, and own files keep all of it.
+    private static let dialogRoles: Set<String> = ["dialog", "alertdialog"]
+    private static func overlay(_ name: String, _ attrs: [String: String]) -> Bool {
+        if name == "dialog" { return true }
+        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dialogRoles.contains(role) { return true }
+        if attrs["aria-modal"]?.trimmingCharacters(in: .whitespaces).lowercased() == "true" { return true }
+        return false
+    }
     private static let styleHidden = Pattern(#"(?:display\s*:\s*none|visibility\s*:\s*hidden)"#, .caseInsensitive)
     private static let words = Pattern(#"\s+"#)
 
@@ -370,8 +381,8 @@ nonisolated enum Web {
         return n
     }
 
-    private static func drop(_ name: String, _ attrs: [String: String]) -> Bool {
-        if dropTags.contains(name) { return true }
+    private static func drop(_ name: String, _ attrs: [String: String], dialogs: Bool = true) -> Bool {
+        if dropTags.contains(name) || (dialogs && overlay(name, attrs)) { return true }
         if attrs["hidden"] != nil || attrs["inert"] != nil { return true }
         if attrs["aria-hidden"]?.trimmingCharacters(in: .whitespaces).lowercased() == "true" { return true }
         if styleHidden.matches(attrs["style"] ?? "") { return true }
@@ -379,7 +390,7 @@ nonisolated enum Web {
             let tokens = classes.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
             if tokens.contains("hidden") || tokens.contains("sr-only") || tokens.contains("invisible") { return true }
         }
-        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dropRoles.contains(role) { return true }
+        if let role = attrs["role"]?.trimmingCharacters(in: .whitespaces).lowercased(), dropRoles.contains(role), dialogs || !dialogRoles.contains(role) { return true }
         return false
     }
 
@@ -446,7 +457,7 @@ nonisolated enum Web {
         return cap.isEmpty ? nil : cap
     }
 
-    private static func clean(_ html: String) -> String {
+    private static func clean(_ html: String, dialogs: Bool = true) -> String {
         let s = utf16(html), n = s.count
         var out: [UInt16] = []; out.reserveCapacity(n)
         var i = 0, pre = 0
@@ -476,7 +487,7 @@ nonisolated enum Web {
             }
             guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
             if t.name == "img" {
-                if !drop(t.name, t.attrs), let tag = imageTag(t.attrs) { append(&out, tag) }
+                if !drop(t.name, t.attrs, dialogs: dialogs), let tag = imageTag(t.attrs) { append(&out, tag) }
                 i = t.end; continue
             }
             if t.name == "svg" {
@@ -485,7 +496,7 @@ nonisolated enum Web {
                 if let cap = svgCaption(inner, t.attrs) { append(&out, "<figcaption>\(encodeAttr(cap))</figcaption>") }
                 i = end; continue
             }
-            if drop(t.name, t.attrs) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
+            if drop(t.name, t.attrs, dialogs: dialogs) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
             if keepTags.contains(t.name) {
                 if t.name == "a" {
                     if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
@@ -502,7 +513,7 @@ nonisolated enum Web {
         return String(decoding: out, as: UTF16.self)
     }
 
-    private static func noChrome(_ html: String) -> String {
+    private static func noChrome(_ html: String, dialogs: Bool = true) -> String {
         let s = utf16(html), n = s.count
         var out: [UInt16] = []; out.reserveCapacity(n)
         var i = 0
@@ -519,7 +530,7 @@ nonisolated enum Web {
             }
             guard let t = startTag(s, lt) else { append(&out, "<"); i = lt + 1; continue }
             if t.name == "img" { append(&out, imgMarkup(t.attrs)); i = t.end; continue }
-            if chromeTags.contains(t.name) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
+            if chromeTags.contains(t.name) || (dialogs && overlay(t.name, t.attrs)) { i = skipElement(s, t.end, t.name, isVoid(t)); continue }
             if t.name == "a" {
                 if let href = t.attrs["href"] { append(&out, "<a href=\"\(encodeAttr(href))\">") }
             } else if t.name == "br" || t.name == "hr" {
@@ -655,18 +666,18 @@ nonisolated enum Web {
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func text(html: String, at: URL? = nil) -> (title: String, text: String, links: [Link], pictures: [Picture]) {
+    static func text(html: String, at: URL? = nil, page: Bool = true) -> (title: String, text: String, links: [Link], pictures: [Picture]) {
         let title = matches(#"<title\b[^>]*>(.*?)</title\s*>"#, html).first.map { inlineText($0[1]) } ?? ""
-        let cleaned = clean(html)
+        let cleaned = clean(html, dialogs: page)
         let body = inner(cleaned, "body") ?? cleaned
         let candidates = [inner(body, "article"), inner(body, "main")].compactMap(\.self)
         var region: String? = nil, textHtml: String? = nil
         for r in candidates {
-            let stripped = noChrome(r)
+            let stripped = noChrome(r, dialogs: page)
             if pageText(stripped).count >= 200 { region = r; textHtml = stripped; break }
         }
         if textHtml == nil {
-            let stripped = noChrome(body)
+            let stripped = noChrome(body, dialogs: page)
             region = body
             textHtml = (!pageText(stripped).isEmpty || pageText(body).isEmpty) ? stripped : body
         }
