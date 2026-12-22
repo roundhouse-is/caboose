@@ -258,7 +258,7 @@ struct BoardingPassTests {
         let pdf417Crop = try #require(TravelCodeScanner.crop(image: pdf417, box: pdf417Box))
         #expect(TravelCodeScanner.scan(image: pdf417Crop).first?.value == pdf417Payload)
 
-        let redrawn = TravelCodeScanner.redraw(value: "NR-R41-SLV-KMK-20261226-MIA-42", format: TravelCodeFormat.qr)
+        let redrawn = TravelCodeScanner.redraw(raw: Data("NR-R41-SLV-KMK-20261226-MIA-42".utf8), format: TravelCodeFormat.qr)
         #expect(redrawn != nil)
     }
 

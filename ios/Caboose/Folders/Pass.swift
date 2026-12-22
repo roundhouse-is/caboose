@@ -1,3 +1,4 @@
+import CoreFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
@@ -10,6 +11,7 @@ nonisolated struct Pass: Sendable {
     let alt: String
     let format: String, message: String
     let style: String
+    let messageEncoding: String
 
     static let name = "pass.json"
     private static let most = 1_000_000
@@ -48,8 +50,9 @@ nonisolated struct Pass: Sendable {
         let codes = (o["barcodes"] as? [[String: Any]] ?? []) + [o["barcode"] as? [String: Any]].compactMap(\.self)
         let code = codes.first { formats.contains(s($0, "format")) }
         let description = s(o, "description")
+        let encoding = (code?["messageEncoding"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "iso-8859-1"
         return Pass(from: s(o, "organizationName"), title: description.isEmpty ? s(o, "logoText") : description, fields: fields, alt: code.map { s($0, "altText") } ?? "",
-                    format: code.map { s($0, "format") } ?? "", message: code?["message"] as? String ?? "", style: style)
+                    format: code.map { s($0, "format") } ?? "", message: code?["message"] as? String ?? "", style: style, messageEncoding: encoding)
     }
 
     /// The fields as plain text, for the terms reader when a pass comes alone or its mail left terms out.
@@ -57,16 +60,22 @@ nonisolated struct Pass: Sendable {
         ([from, title].filter { !$0.isBlank } + fields.map { f in [f.label, f.value].filter { !$0.isBlank }.joined(separator: ": ") }).joined(separator: "\n")
     }
 
+    private static func charset(_ name: String) -> String.Encoding {
+        let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
+        guard cf != kCFStringEncodingInvalidId else { return .isoLatin1 }
+        return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+    }
+
     /// The code that is scanned at the gate, black on white with sharp edges. Nil when the pass has none.
     func code() -> UIImage? {
         guard !message.isEmpty else { return nil }
-        let bytes = Data(message.utf8)
+        let bytes = message.data(using: Pass.charset(messageEncoding)) ?? message.data(using: .isoLatin1) ?? Data(message.utf8)
         let image: CIImage?
         switch format {
         case "PKBarcodeFormatQR": let f = CIFilter.qrCodeGenerator(); f.message = bytes; f.correctionLevel = "M"; image = f.outputImage
         case "PKBarcodeFormatPDF417": let f = CIFilter.pdf417BarcodeGenerator(); f.message = bytes; image = f.outputImage
         case "PKBarcodeFormatAztec": let f = CIFilter.aztecCodeGenerator(); f.message = bytes; image = f.outputImage
-        case "PKBarcodeFormatCode128": let f = CIFilter.code128BarcodeGenerator(); f.message = message.data(using: .isoLatin1) ?? bytes; f.quietSpace = 0; image = f.outputImage
+        case "PKBarcodeFormatCode128": let f = CIFilter.code128BarcodeGenerator(); f.message = bytes; f.quietSpace = 0; image = f.outputImage
         default: image = nil
         }
         guard let image, let cg = CIContext().createCGImage(image, from: image.extent) else { return nil }

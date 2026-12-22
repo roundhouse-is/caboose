@@ -768,7 +768,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1436,16 +1436,23 @@ enum Debug {
             m.why = .other("Another trip to Selvhaven, 4 to 8 May 2027?")
             mails.append(m)
         }
-        if navSeed == "tripboarding1" || navSeed == "tripboarding2" {
-            let bpFlight = makeTicketPdf(
-                header: "Nordvind Boarding Pass",
-                lines: ["Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"],
-                payload: "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100",
-                aztec: true
-            )
-            if let bpFlight, let bpFile = try? FolderFiles.put(app.store, bpFlight, PaperFile.pdf) {
+        if navSeed == "tripboarding1" || navSeed == "tripboarding2" || navSeed == "tripboardingcutout" {
+            let cutout = navSeed == "tripboardingcutout"
+            let bpPayload = "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100"
+            let bpFlight = cutout
+                ? makeCutoutPng(payload: "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012B0001 100")
+                : makeTicketPdf(
+                    header: "Nordvind Boarding Pass",
+                    lines: ["Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"],
+                    payload: bpPayload,
+                    aztec: true
+                )
+            if let bpFlight, let bpFile = try? FolderFiles.put(app.store, bpFlight, cutout ? "image/png" : PaperFile.pdf) {
                 let pAt = at("2026-12-20")
-                var bp = FolderPapers.added(.shared, "NV210-Ola.pdf", bpFile, now: pAt, text: "Nordvind Boarding Pass NV 210 BER to SLV 23 December 2026 08:15 Ola Berg seat 12A")
+                if cutout {
+                    writeCutoutCache(fileName: bpFile.name, png: bpFlight, value: "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012B0001 100")
+                }
+                var bp = FolderPapers.added(.shared, cutout ? "NV210-Ola.png" : "NV210-Ola.pdf", bpFile, now: pAt, text: "Nordvind Boarding Pass NV 210 BER to SLV 23 December 2026 08:15 Ola Berg seat 12A")
                 bp.id = f.numbered(); bp.place = .inside; bp.read = true; bp.readAt = pAt; bp.filed = pAt; bp.title = "Boarding pass, NV 210"; bp.part = fly.id
                 mails.append(bp)
                 var bpLeg = air; bpLeg.people = [Rider(name: "Ola Berg", seat: "12A")]
@@ -1523,6 +1530,39 @@ enum Debug {
         f.entries += expenses
         try? ctx.save()
         router.path = [.folder(f.id)]
+    }
+
+    private static func writeCutoutCache(fileName: String, png: Data, value: String) {
+        let fm = FileManager.default
+        let dir = TravelCodeStore.cacheDir
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let crop = dir.appending(path: "\(fileName)_p0_0.png")
+        try? png.write(to: crop, options: [.atomic])
+        let code = DetectedCode(page: 0, format: TravelCodeFormat.pdf417, value: value, cropPath: crop.path, blurry: true)
+        if let data = try? JSONEncoder().encode([code]) {
+            try? data.write(to: dir.appending(path: "\(fileName).json"), options: [.atomic])
+        }
+    }
+
+    private static func makeCutoutPng(payload: String) -> Data? {
+        let filter = CIFilter(name: "CIPDF417BarcodeGenerator")
+        filter?.setValue(Data(payload.utf8), forKey: "inputMessage")
+        guard let raw = filter?.outputImage else { return nil }
+        let scaled = raw.transformed(by: CGAffineTransform(scaleX: 466.0 / raw.extent.width, y: 112.0 / raw.extent.height))
+        guard let scaledCG = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let page = UIGraphicsImageRenderer(size: CGSize(width: 546, height: 192), format: format).image { r in
+            UIColor.white.setFill()
+            r.fill(CGRect(x: 0, y: 0, width: 546, height: 192))
+            r.cgContext.interpolationQuality = .none
+            r.cgContext.draw(scaledCG, in: CGRect(x: 40, y: 40, width: 466, height: 112))
+        }
+        guard let cg = page.cgImage else { return nil }
+        let ci = CIImage(cgImage: cg)
+        let blurred = ci.clampedToExtent().applyingGaussianBlur(sigma: 2).cropped(to: ci.extent)
+        guard let out = CIContext().createCGImage(blurred, from: ci.extent) else { return nil }
+        return UIImage(cgImage: out).pngData()
     }
 
     private static func makeTicketPdf(header: String, lines: [String], payload: String, aztec: Bool) -> Data? {

@@ -1,27 +1,35 @@
+import CryptoKit
 import PassKit
 import SwiftUI
 import UIKit
 
 /// Helper to load the display image for a boarding pass: original crop by default,
-/// or sharp redraw when blurry and decoded, or `Pass.code()` for `.pkpass`.
+/// or a verified redraw from raw bytes when blurry, or `Pass.code()` for `.pkpass`.
 enum BoardingPassImage {
-    @concurrent static func load(_ item: BoardingPassItem, folderURL: URL) async -> UIImage? {
-        if item.blurry && !item.value.isEmpty {
-            return TravelCodeScanner.redraw(value: item.value, format: item.format)
+    struct Loaded: Sendable {
+        let image: UIImage?
+        let redrawn: Bool
+    }
+
+    static func reloadKey(for item: BoardingPassItem) -> String {
+        let digest = SHA256.hash(data: item.raw).map { String(format: "%02x", $0) }.joined()
+        return "\(item.id)|\(item.cropPath)|\(item.blurry)|\(digest)"
+    }
+
+    @concurrent static func load(_ item: BoardingPassItem, folderURL: URL) async -> Loaded {
+        if item.blurry && !item.raw.isEmpty, let img = TravelCodeScanner.redraw(raw: item.raw, format: item.format) {
+            return Loaded(image: img, redrawn: true)
         }
         if item.isPass && !item.fileName.isEmpty {
             let url = folderURL.appending(path: item.fileName)
             if let data = try? Data(contentsOf: url), let pass = Pass.of(data) {
-                return pass.code()
+                return Loaded(image: pass.code(), redrawn: false)
             }
         }
         if !item.cropPath.isEmpty, let img = UIImage(contentsOfFile: item.cropPath) {
-            return img
+            return Loaded(image: img, redrawn: false)
         }
-        if !item.value.isEmpty {
-            return TravelCodeScanner.redraw(value: item.value, format: item.format)
-        }
-        return nil
+        return Loaded(image: nil, redrawn: false)
     }
 
     @MainActor static func walletPass(for item: BoardingPassItem, store: Store) -> PKPass? {
@@ -35,11 +43,12 @@ enum BoardingPassImage {
 /// Renders a barcode cleanly on a solid pure white box in both light and dark mode.
 private struct BoardingCodeBox: View {
     let item: BoardingPassItem
-    let redrawn: Bool
     var maxSide: CGFloat? = nil
     var accessibilityHint: String = ""
+    var onLoaded: ((Bool) -> Void)? = nil
     @Environment(AppModel.self) private var app
     @State private var image: UIImage?
+    @State private var redrawn = false
     @State private var loaded = false
 
     var body: some View {
@@ -88,10 +97,13 @@ private struct BoardingCodeBox: View {
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(Color(red: 0.82, green: 0.82, blue: 0.80), lineWidth: 1)
         }
-        .task(id: "\(item.id)|\(item.cropPath)|\(item.blurry)") {
+        .task(id: BoardingPassImage.reloadKey(for: item)) {
             let folderURL = FolderFiles.folder(app.store)
-            image = await BoardingPassImage.load(item, folderURL: folderURL)
+            let result = await BoardingPassImage.load(item, folderURL: folderURL)
+            image = result.image
+            redrawn = result.redrawn
             loaded = true
+            onLoaded?(result.redrawn)
         }
     }
 }
@@ -108,10 +120,12 @@ struct BoardingPassCard: View {
     let deck: BoardingPassDeck
     let onOpenFull: (Int) -> Void
     let onAddToWallet: (PKPass) -> Void
+    let onOpenPaper: (Int) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @State private var index: Int?
     @State private var cardWidth: CGFloat = 0
+    @State private var cutOut: Set<String> = []
 
     var body: some View {
         let passes = deck.passes
@@ -211,18 +225,23 @@ struct BoardingPassCard: View {
     }
 
     private func passContent(_ item: BoardingPassItem, at i: Int) -> some View {
-        let redrawn = item.blurry && !item.value.isEmpty
         let whoLine = boardingWhoLine(item)
 
         return VStack(alignment: .leading, spacing: 10) {
             Button { onOpenFull(i) } label: {
                 BoardingCodeBox(
                     item: item,
-                    redrawn: redrawn,
                     accessibilityHint: "Opens full screen"
-                )
+                ) { redrawn in
+                    if !redrawn && item.blurry { cutOut.insert(item.id) } else { cutOut.remove(item.id) }
+                }
             }
             .buttonStyle(.plain)
+
+            if cutOut.contains(item.id) {
+                Button("Open paper") { onOpenPaper(item.paperId) }
+                    .buttonStyle(OutlineButton())
+            }
 
             if !item.title.isEmpty || !item.whenLine.isEmpty || !item.placeLine.isEmpty || !whoLine.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
@@ -399,7 +418,6 @@ struct BoardingPassFullView: View {
     }
 
     private func fullPage(_ item: BoardingPassItem, landscape: Bool, available: CGSize) -> some View {
-        let redrawn = item.blurry && !item.value.isEmpty
         let whoLine = boardingWhoLine(item)
         let codeMax: CGFloat? = landscape ? max(140, available.height - 170) : nil
 
@@ -439,7 +457,6 @@ struct BoardingPassFullView: View {
 
         let code = BoardingCodeBox(
             item: item,
-            redrawn: redrawn,
             maxSide: codeMax
         )
 

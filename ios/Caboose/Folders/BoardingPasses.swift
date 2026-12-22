@@ -18,6 +18,7 @@ nonisolated struct DetectedCode: Codable, Equatable, Sendable {
     var isPass: Bool = false
     var pkpassBoarding: Bool = false
     var alt: String = ""
+    var raw: Data = Data()
 }
 
 /// One pass card shown on the trip page and in the full-screen code view.
@@ -38,6 +39,7 @@ nonisolated struct BoardingPassItem: Identifiable, Equatable, Sendable {
     let blurry: Bool
     let isPass: Bool
     let alt: String
+    let raw: Data
     let day: Day?
     let endDay: Day?
 }
@@ -62,7 +64,7 @@ nonisolated enum TravelCodeFilter {
     }
 }
 
-/// Pure sharpness and contrast check deciding whether a crop should be redrawn from its decoded value.
+/// Pure sharpness and contrast check deciding whether a crop is too blurry and should be redrawn from raw bytes.
 nonisolated enum TravelCodeSharpness {
     static func isBlurry(grey: [UInt8], width: Int, height: Int, format: String) -> Bool {
         guard width > 0, height > 0, grey.count >= width * height else { return true }
@@ -181,10 +183,10 @@ nonisolated enum BoardingPasses {
                 // Linked only to a stay, car, table, cancelled leg, bill or invoice: exclude.
                 continue
             } else {
-                for code in filtered {
+                for (i, code) in filtered.enumerated() {
                     let kind = code.pkpassBoarding ? "Boarding pass" : "Ticket"
                     let item = BoardingPassItem(
-                        id: "\(paper.id):\(code.page):0",
+                        id: "\(paper.id):\(code.page):\(i)",
                         paperId: paper.id,
                         fileName: paper.file?.name ?? "",
                         page: code.page,
@@ -200,6 +202,7 @@ nonisolated enum BoardingPasses {
                         blurry: code.blurry,
                         isPass: code.isPass,
                         alt: code.alt,
+                        raw: code.raw,
                         day: nil,
                         endDay: nil
                     )
@@ -305,7 +308,7 @@ nonisolated enum BoardingPasses {
                     seat = ""
                     rIndex = i
                 }
-                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, riderIndex: rIndex), begins, rIndex, paper.id, code.page))
+                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, codeIndex: i), begins, rIndex, paper.id, code.page))
             }
         } else {
             for (i, code) in codes.enumerated() {
@@ -313,7 +316,7 @@ nonisolated enum BoardingPasses {
                 let begins = trip?.begins(stop) ?? .distantPast
                 let who = stop.leg.people.count == 1 ? stop.leg.people[0].name : stop.leg.people.map(\.name).joined(separator: ", ")
                 let seat = stop.leg.people.count == 1 ? stop.leg.people[0].seat : ""
-                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, riderIndex: 0), begins, 0, paper.id, code.page))
+                out.append((makeItem(paper: paper, code: code, stop: stop, who: who, seat: seat, codeIndex: i), begins, 0, paper.id, code.page))
             }
         }
         return out
@@ -325,7 +328,7 @@ nonisolated enum BoardingPasses {
         stop: Stop,
         who: String,
         seat: String,
-        riderIndex: Int
+        codeIndex: Int
     ) -> BoardingPassItem {
         let leg = stop.leg
         let kind = (leg.type == Leg.flight || code.pkpassBoarding) ? "Boarding pass" : "Ticket"
@@ -333,7 +336,7 @@ nonisolated enum BoardingPasses {
         let whenLine = TripFrame.short(stop.day) + (stop.time.map { ", \(FolderTrip.shown($0))" } ?? "")
         let placeLine = place(leg)
         return BoardingPassItem(
-            id: "\(paper.id):\(code.page):\(riderIndex)",
+            id: "\(paper.id):\(code.page):\(codeIndex)",
             paperId: paper.id,
             fileName: paper.file?.name ?? "",
             page: code.page,
@@ -349,6 +352,7 @@ nonisolated enum BoardingPasses {
             blurry: code.blurry,
             isPass: code.isPass,
             alt: code.alt,
+            raw: code.raw,
             day: stop.day,
             endDay: stop.endDay
         )

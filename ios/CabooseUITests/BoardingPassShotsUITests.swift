@@ -32,6 +32,7 @@ final class BoardingPassShotsUITests: ScreenTest {
         XCTAssert(fullBtn.waitForExistence(timeout: patience), "Show full screen button missing")
         let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
         XCTAssert(code.waitForExistence(timeout: patience), "Scanned code image did not load")
+        XCTAssertFalse(label("Open paper").exists, "A sharp code must not show Open paper on the card")
         lightAndDark { shot("one-\(tag($0))") }
 
         // Scroll slightly if needed at AX5 so the button is hittable.
@@ -64,8 +65,21 @@ final class BoardingPassShotsUITests: ScreenTest {
         lightAndDark { shot("two-p2-\(tag($0))") }
     }
 
+    private func runCutout(large: Bool) {
+        func tag(_ look: String) -> String { "\(look)-\(large ? "largest" : "normal")" }
+        launch("tripboardingcutout", large: large)
+        XCTAssert(label("Boarding pass").waitForExistence(timeout: patience), "Boarding pass card did not appear")
+        XCTAssert(label("Flight NV 210 to Selvhaven").waitForExistence(timeout: patience), "Flight title missing")
+        XCTAssert(label("Open paper").waitForExistence(timeout: patience), "Open paper button missing beside the cut-out")
+        let code = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The code to scan")).firstMatch
+        XCTAssert(code.waitForExistence(timeout: patience), "Cut-out image did not load")
+        lightAndDark { shot("cutout-\(tag($0))") }
+    }
+
     func testOneAndFullNormal() { runOneAndFull(large: false) }
     func testOneAndFullLargest() { runOneAndFull(large: true) }
     func testTwoNormal() { runTwo(large: false) }
     func testTwoLargest() { runTwo(large: true) }
+    func testCutoutNormal() { runCutout(large: false) }
+    func testCutoutLargest() { runCutout(large: true) }
 }

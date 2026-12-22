@@ -1471,7 +1471,10 @@ struct FolderPage: View {
                 BoardingPassCard(
                     deck: deck,
                     onOpenFull: { openPass = OpenPass(index: $0) },
-                    onAddToWallet: { walletPass = WalletTarget(pass: $0) }
+                    onAddToWallet: { walletPass = WalletTarget(pass: $0) },
+                    onOpenPaper: { paperId in
+                        if let p = f.mails.first(where: { $0.id == paperId }) { ticket = p }
+                    }
                 )
             }
             if let card = setupCard(f, tripFrame(f)) {

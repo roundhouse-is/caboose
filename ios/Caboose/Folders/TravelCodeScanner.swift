@@ -27,6 +27,7 @@ nonisolated enum TravelCodeScanner {
         let value: String
         let box: Box
         let blurry: Bool
+        let raw: Data
     }
 
     /// Converts normalized Vision points (bottom-left origin) to clamped top-left pixel bounds with quiet-zone padding.
@@ -109,7 +110,9 @@ nonisolated enum TravelCodeScanner {
     static func dedupe(_ hits: [ScannedCode]) -> [ScannedCode] {
         var out: [ScannedCode] = []
         for h in hits {
-            if !h.value.isEmpty && out.contains(where: { $0.format == h.format && $0.value == h.value }) {
+            let sameValue = !h.value.isEmpty && out.contains { $0.format == h.format && $0.value == h.value }
+            let sameRaw = !h.raw.isEmpty && out.contains { $0.format == h.format && $0.raw == h.raw }
+            if sameValue || sameRaw {
                 continue
             }
             if out.contains(where: { overlaps($0.box, h.box) }) { continue }
@@ -159,39 +162,244 @@ nonisolated enum TravelCodeScanner {
             let localBox = Box(left: max(0, box.left - offsetX), top: max(0, box.top - offsetY), right: min(image.width, box.right - offsetX), bottom: min(image.height, box.bottom - offsetY))
             let cropped = crop(image: image, box: localBox)
             let blurry = cropped.flatMap(greyscale).map { TravelCodeSharpness.isBlurry(grey: $0, width: cropped!.width, height: cropped!.height, format: format) } ?? true
-            return ScannedCode(format: format, value: obs.payloadStringValue ?? "", box: box, blurry: blurry)
+            return ScannedCode(format: format, value: obs.payloadStringValue ?? "", box: box, blurry: blurry, raw: rawPayload(obs))
         }
     }
 
-    /// Generates a sharp black-on-white barcode image for a decoded value when the original crop is blurry.
-    static func redraw(value: String, format: String) -> UIImage? {
-        guard !value.isEmpty else { return nil }
-        let bytes = Data(value.utf8)
+    /// The barcode's raw payload bytes from Vision's descriptor, never its decoded text.
+    private static func rawPayload(_ obs: VNBarcodeObservation) -> Data {
+        switch obs.barcodeDescriptor {
+        case let d as CIQRCodeDescriptor:
+            return qrPayload(d)
+        case let d as CIAztecCodeDescriptor:
+            return aztecPayload(d)
+        default:
+            return Data()
+        }
+    }
+
+    private struct BitReader {
+        let bytes: [UInt8]
+        let count: Int
+        var pos = 0
+        init(_ data: Data, bits: Int? = nil) {
+            bytes = [UInt8](data)
+            count = min(bits ?? (bytes.count * 8), bytes.count * 8)
+        }
+        mutating func read(_ n: Int) -> Int? {
+            guard n >= 0, pos + n <= count else { return nil }
+            var v = 0
+            for _ in 0..<n {
+                let b = (bytes[pos / 8] >> (7 - pos % 8)) & 1
+                v = (v << 1) | Int(b)
+                pos += 1
+            }
+            return v
+        }
+    }
+
+    private static func qrPayload(_ d: CIQRCodeDescriptor) -> Data {
+        qrPayload(d.errorCorrectedPayload, version: Int(d.symbolVersion))
+    }
+
+    static func qrPayload(_ raw: Data, version: Int) -> Data {
+        guard !raw.isEmpty else { return Data() }
+        var bits = BitReader(raw)
+        let countBits: [Int] = version <= 9 ? [10, 9, 8, 8] : (version <= 26 ? [12, 11, 16, 10] : [14, 13, 16, 12])
+        let alnum = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".utf8)
+        var out: [UInt8] = []
+        while let mode = bits.read(4) {
+            switch mode {
+            case 0:
+                return Data(out)
+            case 1:
+                guard var count = bits.read(countBits[0]) else { return Data() }
+                while count >= 3 {
+                    guard let v = bits.read(10), v < 1000 else { return Data() }
+                    out.append(UInt8(48 + v / 100))
+                    out.append(UInt8(48 + (v / 10) % 10))
+                    out.append(UInt8(48 + v % 10))
+                    count -= 3
+                }
+                if count == 2 {
+                    guard let v = bits.read(7), v < 100 else { return Data() }
+                    out.append(UInt8(48 + v / 10))
+                    out.append(UInt8(48 + v % 10))
+                } else if count == 1 {
+                    guard let v = bits.read(4), v < 10 else { return Data() }
+                    out.append(UInt8(48 + v))
+                }
+            case 2:
+                guard var count = bits.read(countBits[1]) else { return Data() }
+                while count > 1 {
+                    guard let v = bits.read(11), v < 45 * 45 else { return Data() }
+                    out.append(alnum[v / 45])
+                    out.append(alnum[v % 45])
+                    count -= 2
+                }
+                if count == 1 {
+                    guard let v = bits.read(6), v < 45 else { return Data() }
+                    out.append(alnum[v])
+                }
+            case 3, 5, 7, 8, 9:
+                return Data()
+            case 4:
+                guard let count = bits.read(countBits[2]), bits.pos + 8 * count <= bits.count else { return Data() }
+                for _ in 0..<count {
+                    guard let b = bits.read(8) else { return Data() }
+                    out.append(UInt8(b))
+                }
+            default:
+                return Data()
+            }
+        }
+        return Data(out)
+    }
+
+    private static let azUpper: [String] = [
+        "CTRL_PS", " ", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P",
+        "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "CTRL_LL", "CTRL_ML", "CTRL_DL", "CTRL_BS",
+    ]
+    private static let azLower: [String] = [
+        "CTRL_PS", " ", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p",
+        "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "CTRL_US", "CTRL_ML", "CTRL_DL", "CTRL_BS",
+    ]
+    private static let azMixed: [String] = [
+        "CTRL_PS", " ", "\u{01}", "\u{02}", "\u{03}", "\u{04}", "\u{05}", "\u{06}", "\u{07}", "\u{08}", "\u{09}", "\n",
+        "\u{0B}", "\u{0C}", "\r", "\u{1B}", "\u{1C}", "\u{1D}", "\u{1E}", "\u{1F}", "@", "\\", "^", "_",
+        "`", "|", "~", "\u{7F}", "CTRL_LL", "CTRL_UL", "CTRL_PL", "CTRL_BS",
+    ]
+    private static let azPunct: [String] = [
+        "FLG(n)", "\r", "\r\n", ". ", ", ", ": ", "!", "\"", "#", "$", "%", "&", "'", "(", ")",
+        "*", "+", ",", "-", ".", "/", ":", ";", "<", "=", ">", "?", "[", "]", "{", "}", "CTRL_UL",
+    ]
+    private static let azDigit: [String] = [
+        "CTRL_PS", " ", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ",", ".", "CTRL_UL", "CTRL_US",
+    ]
+
+    private static func aztecPayload(_ d: CIAztecCodeDescriptor) -> Data {
+        let bytes = [UInt8](d.errorCorrectedPayload)
+        let words = d.dataCodewordCount
+        let layers = d.layerCount
+        let wordSize = layers <= 2 ? 6 : (layers <= 8 ? 8 : (layers <= 22 ? 10 : 12))
+        let mask = (1 << wordSize) - 1
+        var pos = 0
+        func bit(_ i: Int) -> Bool { ((bytes[i / 8] >> (7 - i % 8)) & 1) != 0 }
+        var bits: [Bool] = []
+        for _ in 0..<words {
+            guard pos + wordSize <= bytes.count * 8 else { return Data() }
+            var word = 0
+            for _ in 0..<wordSize {
+                word = (word << 1) | (bit(pos) ? 1 : 0)
+                pos += 1
+            }
+            if word == 1 {
+                bits.append(contentsOf: repeatElement(false, count: wordSize - 1))
+            } else if word == mask - 1 {
+                bits.append(contentsOf: repeatElement(true, count: wordSize - 1))
+            } else {
+                for i in stride(from: wordSize - 1, through: 0, by: -1) {
+                    bits.append((word & (1 << i)) != 0)
+                }
+            }
+        }
+        let end = bits.count
+        return aztecPayload(bits: bits, end: end)
+    }
+
+    static func aztecPayload(bits: [Bool], end: Int) -> Data {
+        func readCode(_ start: Int, _ length: Int) -> Int {
+            var res = 0
+            for i in start..<(start + length) {
+                res = (res << 1) | (bits[i] ? 1 : 0)
+            }
+            return res
+        }
+        if end >= 10, readCode(0, 5) == 29, readCode(5, 5) == 29 { return Data() }
+        var out = Data()
+        var latch: Character = "U"
+        var shift: Character = "U"
+        var index = 0
+        while index < end {
+            if shift == "B" {
+                guard end - index >= 5 else { break }
+                var length = readCode(index, 5); index += 5
+                if length == 0 {
+                    guard end - index >= 11 else { break }
+                    length = readCode(index, 11) + 31; index += 11
+                }
+                var short = false
+                for _ in 0..<length {
+                    if end - index < 8 { index = end; short = true; break }
+                    out.append(UInt8(readCode(index, 8))); index += 8
+                }
+                if short { break }
+                shift = latch
+            } else {
+                let size = shift == "D" ? 4 : 5
+                guard end - index >= size else { break }
+                let code = readCode(index, size); index += size
+                let table: [String] = shift == "U" ? azUpper : (shift == "L" ? azLower : (shift == "M" ? azMixed : (shift == "P" ? azPunct : azDigit)))
+                guard code < table.count else { return Data() }
+                let str = table[code]
+                if str == "FLG(n)" { return Data() }
+                if str.hasPrefix("CTRL_") {
+                    let chars = Array(str)
+                    latch = shift
+                    shift = chars[5]
+                    if chars[6] == "L" { latch = shift }
+                } else {
+                    out.append(contentsOf: str.utf8)
+                    shift = latch
+                }
+            }
+        }
+        return out
+    }
+
+    /// Generates a sharp black-on-white barcode image from raw bytes when the original crop is blurry.
+    static func redraw(raw: Data, format: String) -> UIImage? {
+        guard !raw.isEmpty else { return nil }
         let image: CIImage?
         switch format {
         case TravelCodeFormat.qr:
             let f = CIFilter.qrCodeGenerator()
-            f.message = bytes
+            f.message = raw
             f.correctionLevel = "M"
             image = f.outputImage
         case TravelCodeFormat.aztec:
             let f = CIFilter.aztecCodeGenerator()
-            f.message = bytes
-            image = f.outputImage
-        case TravelCodeFormat.pdf417:
-            let f = CIFilter.pdf417BarcodeGenerator()
-            f.message = bytes
-            image = f.outputImage
-        case TravelCodeFormat.code128:
-            let f = CIFilter.code128BarcodeGenerator()
-            f.message = value.data(using: .isoLatin1) ?? bytes
-            f.quietSpace = 8
+            f.message = raw
             image = f.outputImage
         default:
             image = nil
         }
         guard let image, let cg = CIContext().createCGImage(image, from: image.extent) else { return nil }
-        return UIImage(cgImage: cg)
+        guard let check = preparedForScan(cg) else { return nil }
+        let hits = scan(image: check)
+        guard hits.count == 1, hits[0].format == format, hits[0].raw == raw else { return nil }
+        return UIImage(cgImage: check)
+    }
+
+    private static func preparedForScan(_ image: CGImage) -> CGImage? {
+        let w0 = image.width
+        let h0 = image.height
+        guard w0 > 0, h0 > 0 else { return nil }
+        let scale = max(1.0, 600.0 / Double(max(w0, h0)))
+        let w = max(1, Int((Double(w0) * scale).rounded()))
+        let h = max(1, Int((Double(h0) * scale).rounded()))
+        let margin = max(24, max(w, h) / 12)
+        let cw = w + 2 * margin
+        let ch = h + 2 * margin
+        guard let ctx = CGContext(
+            data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ) else { return nil }
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cw, height: ch))
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: margin, y: margin, width: w, height: h))
+        return ctx.makeImage()
     }
 }
 
@@ -276,7 +484,7 @@ nonisolated enum TravelCodeStore {
                         guard let cropped = TravelCodeScanner.crop(image: img, box: hit.box) else { continue }
                         let out = cropURL(file.name, page: p, index: i)
                         guard writePng(cropped, to: out) else { continue }
-                        results.append(DetectedCode(page: p, format: hit.format, value: hit.value, cropPath: out.path, blurry: hit.blurry))
+                        results.append(DetectedCode(page: p, format: hit.format, value: hit.value, cropPath: out.path, blurry: hit.blurry, raw: hit.raw))
                     }
                 }
             }
@@ -287,7 +495,7 @@ nonisolated enum TravelCodeStore {
                     guard let cropped = TravelCodeScanner.crop(image: cg, box: hit.box) else { continue }
                     let out = cropURL(file.name, page: 0, index: i)
                     guard writePng(cropped, to: out) else { continue }
-                    results.append(DetectedCode(page: 0, format: hit.format, value: hit.value, cropPath: out.path, blurry: hit.blurry))
+                    results.append(DetectedCode(page: 0, format: hit.format, value: hit.value, cropPath: out.path, blurry: hit.blurry, raw: hit.raw))
                 }
             }
         }
