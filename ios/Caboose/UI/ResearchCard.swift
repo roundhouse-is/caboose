@@ -289,7 +289,7 @@ struct ResearchCard: View {
     @ViewBuilder private var doneView: some View {
         VStack(alignment: .leading, spacing: 8) {
             let summary = [
-                run.checkedClaims > 0 ? "\(run.checkedClaims) checked claims" : ResearchRun.sources(run.found),
+                run.checkedClaims > 0 ? "\(run.checkedClaims) checked \(run.checkedClaims == 1 ? "claim" : "claims")" : ResearchRun.sources(run.found),
                 run.found > 0 && run.checkedClaims > 0 ? ResearchRun.sources(run.found) : nil,
                 run.disagreements > 0 ? "\(run.disagreements) disagreement\(run.disagreements == 1 ? "" : "s")" : nil,
             ].compactMap(\.self).joined(separator: " · ")
@@ -303,7 +303,7 @@ struct ResearchCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Wrap(gap: 12) {
                         if let chat = entry.chat, run.parsedDepth != .deep {
-                            Button("Run deeper") { desk.runDeeper(question: run.question, fromDepth: run.parsedDepth, in: chat) }
+                            Button("Run deeper") { desk.runDeeper(run, in: chat) }
                                 .buttonStyle(WordButton(color: Ink.redText))
                         }
                         if app.showsResearchModel {

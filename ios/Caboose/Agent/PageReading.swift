@@ -148,21 +148,69 @@ extension PageReadingHost {
         return URL(string: url)?.host() ?? ""
     }
 
-    /// The address a question names: the first word that is a web address. Empty when it names none.
-    nonisolated static func address(_ text: String) -> String {
-        for raw in text.split(whereSeparator: \.isWhitespace) {
-            var s = String(raw).trimmingCharacters(in: CharacterSet(charactersIn: "([<\"',;!?"))
-            guard s.contains("://") || s.lowercased().hasPrefix("www.") else { continue }
-            while !s.isEmpty, let c = s.last {
-                if ".,;:!?'\"`".contains(c) { s.removeLast(); continue }
+    nonisolated struct AddressSpan: Sendable {
+        let range: Range<String.Index>
+        let address: String
+    }
+
+    private nonisolated static let addressScan = try! NSRegularExpression(pattern: #"(?i)(?:https?://|(?<![A-Za-z0-9])www\.)[^\s<>"'`]+"#)
+
+    /// Every http or https address in the text, also inside quotes, markdown links or after a colon.
+    nonisolated static func addressSpans(_ text: String) -> [AddressSpan] {
+        let ns = text as NSString
+        var out: [AddressSpan] = []
+        for m in addressScan.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            var s = ns.substring(with: m.range)
+            var length = m.range.length
+            while let c = s.last {
+                if ".,;:!?'\"`\u{201c}\u{201d}\u{201e}\u{2018}\u{2019}".contains(c) { s.removeLast(); length -= 1; continue }
                 let open: Character? = switch c { case ")": "("; case "]": "["; case "}": "{"; case ">": "<"; default: nil }
-                if let open, s.count { $0 == c } > s.count { $0 == open } { s.removeLast(); continue }
+                if let open, s.count { $0 == c } > s.count { $0 == open } { s.removeLast(); length -= 1; continue }
                 break
             }
-            if s.lowercased().hasPrefix("www.") { s = "https://" + s }
-            if let u = URL(string: s), let scheme = u.scheme?.lowercased(), (scheme == "http" || scheme == "https"), let host = u.host, !host.isEmpty { return s }
+            guard !s.isEmpty else { continue }
+            let url = s.lowercased().hasPrefix("www.") ? "https://" + s : s
+            if let u = URL(string: url), let scheme = u.scheme?.lowercased(), (scheme == "http" || scheme == "https"), let host = u.host, !host.isEmpty,
+               let r = Range(NSRange(location: m.range.location, length: length), in: text) {
+                out.append(AddressSpan(range: r, address: url))
+            }
         }
-        return ""
+        return out
+    }
+
+    /// The address a question names: the first web address. Empty when it names none.
+    nonisolated static func address(_ text: String) -> String { addressSpans(text).first?.address ?? "" }
+
+    /// Up to three distinct http or https addresses in the text, in the order they appear.
+    nonisolated static func addresses(_ text: String) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for span in addressSpans(text) {
+            if seen.insert(Citations.key(span.address)).inserted { out.append(span.address) }
+            if out.count >= 3 { break }
+        }
+        return out
+    }
+
+    /// The text with every web address removed, also one joined to other characters.
+    nonisolated static func withoutAddresses(_ text: String) -> String {
+        let spans = addressSpans(text)
+        if spans.isEmpty { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var out = text
+        for span in spans.reversed() { out.removeSubrange(span.range) }
+        return out.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// Cuts the text at most characters, or before an address that would cross the cut, so no address is cut in two.
+    nonisolated static func cutWithoutSplit(_ text: String, _ most: Int) -> String {
+        guard most >= 0 else { return "" }
+        if text.count <= most { return text }
+        let end = text.index(text.startIndex, offsetBy: most)
+        if let crossing = addressSpans(text).first(where: { $0.range.lowerBound < end && $0.range.upperBound > end }) {
+            return String(text[..<crossing.range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return String(text[..<end])
     }
 
     /// Whether the decision model says the words are the article, and a yes when it gave no answer.

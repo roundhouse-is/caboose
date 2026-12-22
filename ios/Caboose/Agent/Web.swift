@@ -183,7 +183,7 @@ nonisolated enum Web {
     }
     /// `cut` is set when the page went on after what was read.
     /// `why` says why a page drawn by its scripts gave no words, for a debug build.
-    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false }
+    struct Page: Equatable, Sendable { var url: String, title = "", text: String, links: [Link] = [], cut = false, why = "", pictures: [Picture] = [], readBy = "", signIn = false, form = false, via: [String] = [] }
 
     /// Takes any http or https address, also one in the home network: the phone is the user's own. `WebPages` is the tool around it. A page
     /// without a word in its markup is opened by `DrawnPage`.
@@ -194,18 +194,27 @@ nonisolated enum Web {
         var r = URLRequest(url: url)
         r.setValue(agent, forHTTPHeaderField: "User-Agent")
         r.setValue("text/html,text/plain;q=0.9,*/*;q=0.5", forHTTPHeaderField: "Accept")
-        let (data, resp) = try await fetch(r)
+        let redirects = RedirectLog()
+        redirects.add(url.absoluteString)
+        let (data, resp) = try await fetch(r, delegate: redirects)
         guard (200..<300).contains(resp.statusCode) else { throw PageAnswered(status: resp.statusCode, page: nil) }
         let type = resp.mimeType?.lowercased() ?? "text/plain"
         guard type.hasPrefix("text/") || type.contains("html") || type.contains("json") || type.contains("xml") else { throw ToolFault("That address holds no text to read (\(type)).") }
         let latin = resp.textEncodingName?.lowercased().hasPrefix("iso-8859") == true, read = data.prefix(most)
         let raw = latin ? String(data: read, encoding: .isoLatin1) ?? "" : String(decoding: read, as: UTF8.self)
         let at = resp.url?.absoluteString ?? address, cut = data.count > most
-        guard type.contains("html") else { return Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut) }
+        var seen = redirects.all
+        for u in [at, url.absoluteString] where !u.isEmpty && !seen.contains(u) { seen.append(u) }
+        func tagged(_ p: Page) -> Page {
+            var q = p
+            for u in seen + [p.url] where !u.isEmpty && !q.via.contains(u) { q.via.append(u) }
+            return q
+        }
+        guard type.contains("html") else { return tagged(Page(url: at, text: raw.trimmingCharacters(in: .whitespacesAndNewlines), cut: cut)) }
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
-        guard !Web.hasWords(page.text), !cut else { return page }
+        guard !Web.hasWords(page.text), !cut else { return tagged(page) }
         let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
-        return drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, form: page.form)
+        return tagged(drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, form: page.form))
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)
@@ -233,9 +242,21 @@ nonisolated enum Web {
 
     /// The markup of a long article is many times its text. What comes after this is not read.
     static let most = 3_000_000
-    private static func fetch(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    /// The redirect chain followed during one page request.
+    nonisolated final class RedirectLog: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let lock = NSLock()
+        private var urls: [String] = []
+        func add(_ u: String) { lock.withLock { if !u.isEmpty && !urls.contains(u) { urls.append(u) } } }
+        var all: [String] { lock.withLock { urls } }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            if let u = request.url?.absoluteString { add(u) }
+            completionHandler(request)
+        }
+    }
+
+    private static func fetch(_ r: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil) async throws -> (Data, HTTPURLResponse) {
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: r) } catch {
+        do { (data, resp) = try await session.data(for: r, delegate: delegate) } catch {
             try Task.checkCancellation()
             throw ToolFault("\(r.url?.host ?? "The site") could not be reached.")
         }

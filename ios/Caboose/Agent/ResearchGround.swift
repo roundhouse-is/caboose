@@ -184,6 +184,7 @@ nonisolated struct LightSummary: Equatable, Sendable {
     var planFallback: Bool
     var checkedSupport: Int
     var unsureSupport: Int
+    var givenOwn: Bool = false
 }
 
 nonisolated struct LightResult: Equatable, Sendable {
@@ -282,7 +283,11 @@ nonisolated enum ResearchLight {
     static func evaluate(_ s: LightSummary) -> LightResult {
         var reasons: [String] = []
         if s.verdictOrigins < 2 {
-            reasons.append(s.verdictOrigins == 0 ? "No independent source answered the main question" : "Only 1 source answered the main question")
+            if s.givenOwn {
+                reasons.append("Only their own website answered")
+            } else {
+                reasons.append(s.verdictOrigins == 0 ? "No independent source answered the main question" : "Only 1 source answered the main question")
+            }
         }
         if s.totalLines > 0 && s.answeredLines * 2 < s.totalLines {
             reasons.append("only \(s.answeredLines) of \(s.totalLines) lines found checked answers")

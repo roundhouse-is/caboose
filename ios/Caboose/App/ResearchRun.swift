@@ -41,6 +41,8 @@ nonisolated struct ResearchRun: Equatable, Sendable {
     var deepModel = false
     var docId = ""
     var priceNote = ""
+    /// Addresses taken from the full question and answers before any cut.
+    var given: [String] = []
 
     init(question: String) { self.question = question }
 
@@ -80,6 +82,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
         deepModel = j["deepModel"]?.flag ?? false
         docId = j["docId"]?.text ?? ""
         priceNote = j["priceNote"]?.text ?? ""
+        given = words("given")
     }
 
     var text: String {
@@ -97,7 +100,7 @@ nonisolated struct ResearchRun: Equatable, Sendable {
             ("perspectives", list(perspectives)), ("forYou", .string(forYou)), ("planFallback", .bool(planFallback)),
             ("checkedClaims", .int(checkedClaims)), ("disagreements", .int(disagreements)),
             ("light", .bool(light)), ("lightReasons", list(lightReasons)), ("deepModel", .bool(deepModel)),
-            ("docId", .string(docId)), ("priceNote", .string(priceNote))
+            ("docId", .string(docId)), ("priceNote", .string(priceNote)), ("given", list(given))
         ).encoded
     }
 
@@ -227,17 +230,35 @@ extension Entry {
         let model = resolved.model.isEmpty ? (app.list?.helper ?? app.model(.chat)) : resolved.model
         let q = run.asked, server = app.client(resolved.server)
         func ask(_ system: String, _ text: String) async -> String { await server.ask(model, system, text, session: "research-prep", seconds: 60) ?? "" }
+        let addresses = ResearchPrep.addresses(run.question, run.answers)
+        set(e) { $0.given = addresses }
+        await ResearchGiven.shared.forgetFailures()
+        let given = await ResearchPrep.readGiven(run.question, run.answers, fetch: app.page, given: addresses)
+        if Task.isCancelled { return }
+        let canPlan = !ResearchPrep.withoutAddresses(q).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ResearchPrep.shareablePages(given.pages).isEmpty
+        if !canPlan {
+            if Task.isCancelled { return }
+            let d = DeepPlanDraft(lines: [], expected: ResearchPlan.usual, usedFallback: true)
+            let est = ResearchRun.estimate(run.depthChosen ? run.parsedDepth : ResearchDepth.defaultFor(0), price: nil)
+            set(e) { r in
+                r.subs = []; r.sources = []; r.lines = []; r.perspectives = []
+                r.planFallback = true; r.expected = est.shown; r.priceNote = est.priceNote
+                r.deepModel = resolved.searches; r.status = .plan; r.stage = ""; r.paidBy = paid
+            }
+            if itself { start(e) }
+            return
+        }
         if run.answers.isEmpty, run.questions.isEmpty, !itself {
             let said = await app.decide([ResearchPlan.vague], .obj(("question", .string(String(q.prefix(500))))), seconds: 5)
             let back = await ResearchPlan.asks(said) { await ask(ResearchPlan.clarify, ResearchPlan.dated(q)) }
             if Task.isCancelled { return }
             if !back.isEmpty { return set(e) { $0.questions = back; $0.status = .clarify } }
         }
-        let raw = await ask(ResearchPrep.deepPlanSystem, ResearchPlan.dated(q))
+        let raw = await ResearchPrep.planRaw(server, q, model, "", "research-prep", Date(), pages: given.pages, failed: given.failed)
         if Task.isCancelled { return }
         if raw.isEmpty, await away() { return set(e) { $0.stage = ResearchRun.away } }
         if Task.isCancelled { return }
-        let d = ResearchPrep.parseDeepDraft(raw, q.components(separatedBy: "\n")[0])
+        let d = ResearchPrep.parseDeepDraft(raw, q, pageTitle: ResearchPrep.publicPageTitle(given.pages))
         let chosenDepth = run.depthChosen ? run.parsedDepth : ResearchDepth.defaultFor(d.lines.count)
         let hist = app.settings.researchMinutes[ResearchDepth.historyKey(chosenDepth, server: resolved.server, model: model), default: []]
         let listedPrice = app.states[resolved.server.url].list?.models.first { $0.id == model }?.price
@@ -277,10 +298,12 @@ extension Entry {
         Task { await ResearchLines.shared.stop(key) }
     }
 
-    func runDeeper(question: String, fromDepth: ResearchDepth, in chat: Chat) {
-        let nextDepth: ResearchDepth = fromDepth == .quick ? .normal : .deep
-        let e = card(question)
-        var r = e.research ?? ResearchRun(question: question)
+    func runDeeper(_ run: ResearchRun, in chat: Chat) {
+        let nextDepth: ResearchDepth = run.parsedDepth == .quick ? .normal : .deep
+        let e = card(run.question)
+        var r = e.research ?? ResearchRun(question: run.question)
+        r.answers = run.answers
+        r.given = run.given
         r.depth = nextDepth.key
         r.depthChosen = true
         e.text = r.text
@@ -312,9 +335,11 @@ extension Entry {
 
     /// The approval. From here on it searches.
     func start(_ e: Entry) {
+        let old = e.research?.status
+        let rerun = old == .failed || old == .stopped || old == .done
         e.notes = nil; e.cost = nil
         set(e) { $0.status = .queued; $0.stage = ResearchRun.next; $0.started = nil; $0.ended = nil; $0.found = 0; $0.gaps = false; $0.reason = ""; $0.read = 0; $0.total = 0; $0.paidBy = paid }
-        if job == nil { work(e, asked: true) }
+        if job == nil { work(e, asked: true, fresh: rerun) }
     }
     func again(_ e: Entry) { if e.research?.subs.isEmpty == false { start(e) } else { plan(e) } }
 
@@ -349,7 +374,7 @@ extension Entry {
         work(e, asked: false)
     }
 
-    private func work(_ e: Entry, asked: Bool) {
+    private func work(_ e: Entry, asked: Bool, fresh: Bool = false) {
         guard let run = e.research else { return }
         let depth = run.parsedDepth
         let resolved = app.researchModel()
@@ -367,6 +392,7 @@ extension Entry {
         set(e) { r in r.status = .working; r.stage = "Searching"; r.started = runStarted; r.ended = nil }
 
         let task = Task {
+            if fresh { await ResearchGiven.shared.forgetFailures() }
             let pausing = OSAllocatedUnfairLock(initialState: false)
             let stay = Stay(app.away, asked ? .research : nil, now: {
                 guard let r = e.research, !r.lines.isEmpty else { return .init(line: e.research?.stage ?? "Researching", share: 0) }
@@ -411,7 +437,8 @@ extension Entry {
                                     r.found = max(r.found, dp.lines.reduce(0) { $0 + $1.sources })
                                 }
                             }
-                        }
+                        },
+                        givenAddresses: run.given
                     )
                 }
                 spent(e, meter)
@@ -453,7 +480,7 @@ extension Entry {
         }
         e.notes = nil
         let found = report.sources.count
-        let failed = found == 0 && !report.light.isLight && report.checkedClaims == 0
+        let failed = report.checkedClaims == 0
         set(e) { r in
             r.ended = .now; r.started = started; r.stage = ""; r.found = found
             r.lines = report.lines
@@ -465,7 +492,7 @@ extension Entry {
             r.sources = report.sources.map(\.url)
             r.status = failed ? .failed : .done
             r.gaps = !failed && (report.partial || report.light.isLight)
-            if failed { r.reason = report.refused.isEmpty ? Research.nothing : report.refused }
+            if failed { r.reason = !report.failReason.isEmpty ? report.failReason : (report.refused.isEmpty ? Research.nothing : report.refused) }
         }
         guard !failed else { if !app.away.open() { _ = await app.away.tell(.noReport, chat.id) }; return false }
         let docTitle = ResearchReport.titleOf(report.text) ?? DocCall.title(of: report.text) ?? "Report"

@@ -324,6 +324,116 @@ struct ResearchDeskTests {
         a.research.cancel(e); await a.research.wait()
         #expect(s.chats.count == 2, "only the plan was asked for")
     }
+    @Test func aRunWithNoCheckedClaimFailsAndStoresNoReport() async throws {
+        let (s, a, c) = try desk()
+        a.find = { _ in WebFound(hits: []) }
+        c.submit("Night trains", mode: .research); await a.research.wait()
+        let e = try card(c)
+        a.research.start(e); await a.research.wait()
+        let r = try #require(e.research)
+        #expect(r.status == .failed && r.reason == "The search found no pages for this question.")
+        #expect(c.chat?.papers.isEmpty == true && c.entries.map(\.kind) == [.text, .research])
+        #expect(s.chats.count == 2)
+    }
+    @Test func givenAddressesFromChatAreReadWholeToTheReport() async throws {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let pageText = "Mara Beispiel ist Rechtsanwaeltin in Musterstadt."
+        let extract = #"{"source_kind":"official","page_date":"","claims":[{"claim":"Mara Beispiel is a lawyer in Musterstadt.","quote":"Mara Beispiel ist Rechtsanwaeltin in Musterstadt","kind":"fact"}]}"#
+        func serve(_ s: StandIn) {
+            s.on("/v1/chat/completions") { r in
+                if r.body.contains("too vague to research") { return .words(#"{"questions":[]}"#) }
+                if r.body.contains("Plan a web research job") { return .words(#"{"perspectives":["client"],"lines":[{"question":"Mara Beispiel lawyer","avenues":[{"kind":"official","query":"Mara Beispiel Musterstadt"}]}],"expected":"A report."}"#) }
+                if r.body.contains("Read the page text") { return .words(extract) }
+                if r.body.contains("Does this passage directly support") { return .words("yes") }
+                if r.body.contains("Write 1 to 3 short web search queries") { return .words(#"{"queries":[],"contradictions":[]}"#) }
+                if r.body.contains("Write a grounded research report") { return .words(#"{"title":"Mara Beispiel","confidence":"open","verdict":"","sections":[]}"#) }
+                return .words("An answer.")
+            }
+        }
+        func page(_ fetched: OSAllocatedUnfairLock<[String]>) -> @Sendable (String) async throws -> Web.Page {
+            { u in
+                fetched.withLock { $0.append(u) }
+                changed()
+                guard u == url else { throw ToolFault("cut address") }
+                return Web.Page(url: u, title: "Kanzlei Beispiel: Mara Beispiel", text: pageText)
+            }
+        }
+        // An address starting at character 480, crossing 500.
+        let (s1, a1, c1) = try desk()
+        serve(s1)
+        let fetched1 = OSAllocatedUnfairLock(initialState: [String]())
+        a1.find = { _ in WebFound(hits: []) }
+        a1.page = page(fetched1)
+        a1.settings.autoMode = true
+        let q = String(repeating: "a", count: 480) + url
+        c1.submit(q, mode: .research); await a1.research.wait()
+        #expect(fetched1.withLock { $0 } == [url], "the question address is read whole")
+        let r1 = try #require(try card(c1).research)
+        #expect(r1.status == .done && r1.checkedClaims == 1 && r1.found == 1)
+
+        // An address crossing character 500 of the answers.
+        await ResearchGiven.shared.clear()
+        let (s2, a2, c2) = try desk(#"{"questions":["Which office?"]}"#)
+        serve(s2)
+        s2.on("/v1/chat/completions") { r in
+            if r.body.contains("too vague to research") { return .words(#"{"questions":["Which office?"]}"#) }
+            if r.body.contains("Plan a web research job") { return .words(#"{"perspectives":["client"],"lines":[{"question":"Mara Beispiel lawyer","avenues":[{"kind":"official","query":"Mara Beispiel Musterstadt"}]}],"expected":"A report."}"#) }
+            if r.body.contains("Read the page text") { return .words(extract) }
+            if r.body.contains("Does this passage directly support") { return .words("yes") }
+            if r.body.contains("Write 1 to 3 short web search queries") { return .words(#"{"queries":[],"contradictions":[]}"#) }
+            if r.body.contains("Write a grounded research report") { return .words(#"{"title":"Mara Beispiel","confidence":"open","verdict":"","sections":[]}"#) }
+            return .words("An answer.")
+        }
+        let fetched2 = OSAllocatedUnfairLock(initialState: [String]())
+        a2.find = { _ in WebFound(hits: []) }
+        a2.page = page(fetched2)
+        c2.submit("Research this lawyer for me.", mode: .research); await a2.research.wait()
+        let e = try card(c2)
+        #expect(e.research?.status == .clarify)
+        let answers = String(repeating: "z ", count: 245) + url
+        a2.research.answer(e, answers); await a2.research.wait()
+        #expect(e.research?.status == .plan)
+        a2.research.start(e); await a2.research.wait()
+        #expect(fetched2.withLock { $0 } == [url], "the answer address is read whole")
+        let r2 = try #require(e.research)
+        #expect(r2.status == .done && r2.checkedClaims == 1 && r2.sources == [url])
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func aNewPreparationTriesAFailedGivenPageAgain() async throws {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let (s, a, c) = try desk()
+        s.on("/v1/chat/completions") { r in
+            if r.body.contains("too vague to research") { return .words(#"{"questions":[]}"#) }
+            if r.body.contains("Plan a web research job") { return .words(Self.plan) }
+            return .words("An answer.")
+        }
+        a.find = { _ in WebFound(hits: []) }
+        let calls = Count()
+        let first = OSAllocatedUnfairLock(initialState: true)
+        a.page = { u in
+            calls.add(); changed()
+            if first.withLock({ v in let old = v; v = false; return old }) { throw ToolFault("no") }
+            return Web.Page(url: u, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        }
+        c.submit("Research this lawyer for me.\n\(url)", mode: .research); await a.research.wait()
+        let e = try card(c)
+        #expect(calls.n == 1)
+        a.research.plan(e); await a.research.wait()
+        #expect(calls.n == 2, "a new preparation tries the failed page again")
+        let expiry = "https://ablauf.example/"
+        await ResearchGiven.shared.markFailed(expiry, now: Date().addingTimeInterval(-1_801))
+        let retries = Count()
+        _ = await ResearchPrep.readGiven("See \(expiry)", fetch: { u in
+            retries.add(); changed()
+            return Web.Page(url: u, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        })
+        #expect(retries.n == 1, "the failure memory expires")
+        await ResearchGiven.shared.clear()
+    }
+
     @Test func aChatThatIsNotKeptHasNoResearch() {
         #expect(!Tools.offered(Caps(tools: true), { $0.usual }, temporary: true).contains { $0.name == Research.name } && Array(Tools.all.map(\.name).drop { $0 != Delegate.name }.prefix(12)) == [Delegate.name, Research.name, CodeRun.name, "bill_read", MailTools.folder, LetterTool.name, Clip.name, ReadOut.name, SelfHelp.statusName, SelfHelp.changeName, ShopTool.name, ContactsRead.name])
         #expect(RunTools.hold(Tools.all, nil).allSatisfy { $0.name != Research.name }, "nobody could start its plan")

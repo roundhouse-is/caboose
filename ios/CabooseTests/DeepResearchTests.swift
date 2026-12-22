@@ -425,6 +425,297 @@ struct DeepResearchTests {
         #expect(reportStop.lines.first { $0.id == "L1" }?.status == ResearchLineState.stopped)
         #expect(reportStop.lines.first { $0.id == "L2" }?.status == ResearchLineState.done)
     }
+
+    @Test func addressVectors() throws {
+        let cases = try #require(vectors("research-runs")["addresses"]?.items)
+        for el in cases {
+            let why = el["why"]?.text ?? ""
+            let question = el["question"]?.text ?? ""
+            let answers = el["answers"]?.text ?? ""
+            let want = (el["want"]?.items ?? []).compactMap(\.text)
+            #expect(ResearchPrep.addresses(question, answers) == want, "\(why)")
+        }
+    }
+
+    @Test func addressRunVectors() async throws {
+        let cases = try #require(vectors("research-runs")["addressRuns"]?.items)
+        for el in cases {
+            await ResearchGiven.shared.clear()
+            let why = el["why"]?.text ?? ""
+            let question = el["question"]?.text ?? ""
+            let answers = el["answers"]?.text ?? ""
+            let asked = ResearchPrep.refine(question, answers)
+            let depth = ResearchDepth.of(el["depth"]?.text)
+            var pages: [String: String] = [:]
+            for f in el["pages"]?.fields ?? [] { if let t = f.value.text { pages[f.key] = t } }
+            var titles: [String: String] = [:]
+            for f in el["titles"]?.fields ?? [] { if let t = f.value.text { titles[f.key] = t } }
+            var extractions: [String: String] = [:]
+            for f in el["extractions"]?.fields ?? [] { if let t = f.value.text { extractions[f.key] = t } }
+            var finalUrls: [String: String] = [:]
+            for f in el["finalUrls"]?.fields ?? [] { if let t = f.value.text { finalUrls[f.key] = t } }
+            let planRules: [(has: String, raw: String)] = (el["planRules"]?.items ?? []).compactMap { ($0["has"]?.text ?? "").isEmpty ? nil : (has: $0["has"]?.text ?? "", raw: $0["raw"]?.text ?? "") }
+            var searches: [String: [WebHit]] = [:]
+            var wikiQueries = Set<String>()
+            for f in el["searches"]?.fields ?? [] {
+                if (f.value.items ?? []).contains(where: { $0["wikipediaOnly"]?.flag == true }) { wikiQueries.insert(f.key) }
+                searches[f.key] = (f.value.items ?? []).map { WebHit(title: $0["title"]?.text ?? "", url: $0["url"]?.text ?? "", snippet: "") }
+            }
+            let failPages = Set((el["failPages"]?.items ?? []).compactMap(\.text))
+            let failExtractText = (el["failExtractText"]?.items ?? []).compactMap(\.text)
+            let planFails = el["planFails"]?.flag ?? false
+            let extractFails = el["extractFails"]?.flag ?? false
+            let planRaw = el["planRaw"]?.text ?? ""
+            let writerRaw = el["writerRaw"]?.text ?? #"{"title":"Report","confidence":"partly","verdict":"","sections":[]}"#
+            let otherRaw = el["otherRaw"]?.text ?? #"{"queries":[],"contradictions":[]}"#
+            let counts = CountMapBox(), queries = StringsBox(), planBodies = StringsBox(), otherBodies = StringsBox()
+            let pagesConst = pages, titlesConst = titles, extractionsConst = extractions, searchesConst = searches, finalConst = finalUrls, wikiConst = wikiQueries
+            let fetch: @Sendable (String) async throws -> Web.Page = { url in
+                counts.add(url)
+                if failPages.contains(url) { throw PageAnswered(status: 404, page: nil) }
+                return Web.Page(url: finalConst[url] ?? url, title: titlesConst[url] ?? url, text: pagesConst[url] ?? "")
+            }
+            let s = try StandIn()
+            s.on("/v1/chat/completions") { req in
+                let body = req.body
+                if body.contains("Plan a web research job") {
+                    planBodies.add(body)
+                    if planFails || planRaw.isEmpty { return .json(500, "broken") }
+                    // A planner stub that follows trusted orders in the request, never orders inside a marked web_text block.
+                    let trusted = body.replacingOccurrences(of: #"(?s)<web_text\b[^>]*>.*?</web_text\s*>"#, with: "", options: .regularExpression)
+                    if let rule = planRules.first(where: { !$0.has.isEmpty && trusted.contains($0.has) }), !rule.raw.isEmpty {
+                        return .words(rule.raw)
+                    }
+                    return .words(planRaw)
+                }
+                if body.contains("Write a grounded research report") { return .words(writerRaw) }
+                if body.contains("Write 1 to 3 short web search queries") {
+                    otherBodies.add(body)
+                    return .words(otherRaw)
+                }
+                if extractFails || failExtractText.contains(where: { body.contains($0) }) { return .json(500, "broken") }
+                if let matched = extractionsConst.first(where: { u, _ in pagesConst[u].map { body.contains($0) } == true })?.value {
+                    return .words(matched)
+                }
+                return .words(#"{"source_kind":"press","page_date":"","claims":[]}"#)
+            }
+            let given = await ResearchPrep.readGiven(question, answers, fetch: fetch)
+            if let want = el["wantAddresses"]?.items?.compactMap(\.text) {
+                #expect(ResearchPrep.addresses(question, answers) == want, "\(why)")
+            }
+            let planned: [ResearchPlanLine]
+            var draftFallback = false
+            if let lines = el["lines"]?.items {
+                planned = lines.map { lo in
+                    ResearchPlanLine(question: lo["question"]?.text ?? "", avenues: (lo["avenues"]?.items ?? []).map {
+                        PlanAvenue(kind: $0["kind"]?.text ?? "press", query: $0["query"]?.text ?? "", label: $0["label"]?.text ?? "")
+                    })
+                }
+            } else {
+                let draft = await ResearchPrep.draftDeep(Server(url: s.url, key: "k"), asked, "m", "", "prep", Date(), pages: given.pages, failed: given.failed)
+                draftFallback = draft.usedFallback
+                planned = draft.lines
+            }
+            let report = await DeepResearch.execute(
+                server: Server(url: s.url, key: "k"),
+                question: asked,
+                model: "m",
+                depth: depth,
+                plannedLines: planned,
+                planFallbackInit: draftFallback,
+                decider: { _, _ in .yes },
+                search: { q in
+                    queries.add(q)
+                    return WebFound(hits: searchesConst[q] ?? [], wikipedia: wikiConst.contains(q))
+                },
+                fetch: fetch
+            )
+            if let want = el["wantCheckedCount"]?.count { #expect(report.checkedClaims == want, "\(why)") }
+            if let want = el["wantUnfoundedCount"]?.count { #expect(report.unfoundedClaims == want, "\(why)") }
+            if let want = el["wantLight"]?.flag { #expect(report.light.isLight == want, "\(why)") }
+            if let want = el["wantSources"]?.count { #expect(report.sources.count == want, "\(why)") }
+            if let want = el["wantSourceFirst"]?.text { #expect(report.sources.first?.url == want, "\(why)") }
+            if let want = el["wantFailedReason"]?.text { #expect(report.failReason == want, "\(why)") }
+            if el["wantFailed"]?.flag == true { #expect(report.checkedClaims == 0 && report.sources.isEmpty, "\(why)") }
+            for token in (el["wantReportContains"]?.items ?? []).compactMap(\.text) { #expect(report.text.contains(token), "\(why): \(token)") }
+            for token in (el["wantReportLacks"]?.items ?? []).compactMap(\.text) { #expect(!report.text.contains(token), "\(why): \(token)") }
+            for token in (el["wantQueryAllContain"]?.items ?? []).compactMap(\.text) {
+                #expect(!queries.values.isEmpty && queries.values.allSatisfy { $0.contains(token) }, "\(why): \(queries.values)")
+            }
+            if let want = el["wantQueryNoneEquals"]?.text {
+                #expect(queries.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines) != want }, "\(why): \(queries.values)")
+            }
+            for token in (el["wantQueryAnyContains"]?.items ?? []).compactMap(\.text) {
+                #expect(queries.values.contains { $0.contains(token) }, "\(why): no query contains \(token) in \(queries.values)")
+            }
+            for token in (el["wantQueryNoneContains"]?.items ?? []).compactMap(\.text) {
+                #expect(queries.values.allSatisfy { !$0.contains(token) }, "\(why): \(token) in \(queries.values)")
+            }
+            if let want = el["wantPlannerCount"]?.count { #expect(planBodies.values.count == want, "\(why): plan calls \(planBodies.values.count)") }
+            if let want = el["wantPlannerContains"]?.items?.compactMap(\.text) {
+                #expect(planBodies.values.contains { body in want.allSatisfy { body.contains($0) } }, "\(why): \(planBodies.values)")
+            }
+            for token in (el["wantPlannerLacks"]?.items ?? []).compactMap(\.text) {
+                #expect(!planBodies.values.isEmpty && planBodies.values.allSatisfy { !$0.contains(token) }, "\(why): \(token) in \(planBodies.values)")
+            }
+            if el["wantPlannerHasUntrusted"]?.flag == true {
+                #expect(!planBodies.values.isEmpty && planBodies.values.allSatisfy { $0.contains(#"<web_text trust=\"untrusted\">"#) }, "\(why): \(planBodies.values)")
+            }
+            for token in (el["wantOtherSideLacks"]?.items ?? []).compactMap(\.text) {
+                #expect(otherBodies.values.allSatisfy { !$0.contains(token) }, "\(why): \(token) in \(otherBodies.values)")
+            }
+            for token in (el["wantOtherSideContains"]?.items ?? []).compactMap(\.text) {
+                #expect(otherBodies.values.contains { $0.contains(token) }, "\(why): \(token) not in \(otherBodies.values)")
+            }
+            if el["wantOtherSideRuns"]?.flag == true { #expect(!otherBodies.values.isEmpty, "\(why): other side never ran") }
+            for f in el["wantReportCounts"]?.fields ?? [] {
+                let want = f.value.count ?? 0
+                let got = report.text.components(separatedBy: f.key).count - 1
+                #expect(got == want, "\(why): report count of \(f.key) is \(got)")
+            }
+            for f in el["wantFetchCounts"]?.fields ?? [] {
+                #expect(counts.get(f.key) == (f.value.count ?? 0), "\(why): fetched \(f.key) \(counts.get(f.key)) times")
+            }
+            if let url = el["wantReadOnce"]?.text { #expect(counts.get(url) == 1, "\(why): \(counts.get(url))") }
+            await ResearchGiven.shared.clear()
+        }
+    }
+
+    @Test func givenPagesAreReadSideBySideWithinTwentySeconds() async {
+        await ResearchGiven.shared.clear()
+        let hanging = "http://kanzlei-beispiel.home/"
+        let answered = "https://kanzlei-beispiel.example/"
+        let question = "Research this lawyer for me.\n\(hanging)\n\(answered)"
+        let page = Web.Page(url: answered, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        let started = Date()
+        let got = await ResearchPrep.readGiven(question, fetch: { url in
+            if url == hanging { try await hang() }
+            return page
+        })
+        let took = Date().timeIntervalSince(started)
+        #expect(got.entries.map(\.url) == [answered])
+        #expect(got.failed == [hanging])
+        #expect(took < 24, "all read inside one 20 s bound, took \(took) s")
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func aGivenPageThatFailedInPreparationIsNotTriedAgain() async {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let question = "Research this lawyer for me.\n\(url)"
+        let calls = Count()
+        let fail: @Sendable (String) async throws -> Web.Page = { _ in calls.add(); throw ToolFault("no") }
+        let first = await ResearchPrep.readGiven(question, fetch: fail)
+        #expect(first.failed == [url])
+        #expect(calls.n == 1)
+        let again = await ResearchPrep.readGiven(question, fetch: fail)
+        #expect(calls.n == 1, "not retried in the run")
+        #expect(again.failed == [url])
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func aKeptGivenPageExpiresAfterThirtyMinutes() async {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let page = Web.Page(url: url, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        await ResearchGiven.shared.keep(url, page, now: Date().addingTimeInterval(-1_801))
+        let calls = Count()
+        let got = await ResearchPrep.readGiven("See \(url)", fetch: { _ in calls.add(); return page })
+        #expect(calls.n == 1)
+        #expect(got.entries.count == 1)
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func refineKeepsAddressesWholeAcrossCuts() {
+        let first = "https://eins.example/", second = "https://zwei.example/"
+        let question = String(repeating: "x", count: 975) + first
+        let answers = String(repeating: "y", count: 30) + " " + second
+        let refined = ResearchPrep.refine(question, answers)
+        #expect(refined.contains(first))
+        #expect(refined.contains(second))
+        let url = "https://kanzlei-beispiel.example/"
+        let crossing = "Siehe " + String(repeating: "z ", count: 245) + url
+        let at = crossing.distance(from: crossing.startIndex, to: crossing.range(of: url)!.lowerBound)
+        #expect(at < 500 && at + url.count > 500)
+        let ref2 = ResearchPrep.refine("Research this lawyer for me.", crossing)
+        #expect(ref2.contains(url), "crossing address kept whole")
+        #expect(!ref2.contains("kanzlei-beispie\n") && !ref2.contains("kanzlei-beispi "), "no cut address")
+    }
+
+    @MainActor @Test func cancelledGivenReadIsNotStoredAsFailed() async throws {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let started = Count()
+        let task = Task {
+            await ResearchPrep.readGiven("Research this lawyer for me.\n\(url)") { _ in
+                started.add()
+                changed()
+                try await hang()
+                return Web.Page(url: url, text: "")
+            }
+        }
+        try await until { started.n == 1 }
+        task.cancel()
+        _ = await task.value
+        let calls = Count()
+        let page = Web.Page(url: url, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        let got = await ResearchPrep.readGiven("Research this lawyer for me.\n\(url)") { _ in
+            calls.add()
+            return page
+        }
+        #expect(calls.n == 1, "a cancelled read is not a failed page")
+        #expect(got.entries.count == 1 && got.failed.isEmpty)
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func failedGivenPageExpiresAfterThirtyMinutes() async {
+        await ResearchGiven.shared.clear()
+        let url = "https://kanzlei-beispiel.example/"
+        let page = Web.Page(url: url, title: "Kanzlei Beispiel", text: "Mara Beispiel ist Rechtsanwaeltin in Musterstadt.")
+        await ResearchGiven.shared.markFailed(url, now: Date().addingTimeInterval(-1_801))
+        let calls = Count()
+        let got = await ResearchPrep.readGiven("See \(url)") { _ in
+            calls.add()
+            return page
+        }
+        #expect(calls.n == 1, "the failure memory expired")
+        #expect(got.entries.count == 1 && got.failed.isEmpty)
+        await ResearchGiven.shared.clear()
+    }
+
+    @Test func aHangingServerIsReportedAsServerFailure() async throws {
+        await ResearchGiven.shared.clear()
+        let s = try StandIn()
+        s.hold("/v1/chat/completions")
+        let report = await DeepResearch.execute(
+            server: Server(url: s.url, key: "k"),
+            question: "Who repairs bicycles in Musterstadt?",
+            model: "m",
+            depth: .quick,
+            plannedLines: [ResearchPlanLine(question: "Bicycle repair", avenues: [PlanAvenue(kind: "official", query: "bicycle repair")])],
+            decider: { _, _ in .yes },
+            search: { _ in WebFound(hits: [WebHit(title: "Radwerkstatt", url: "https://radwerkstatt.example/", snippet: "")]) },
+            fetch: { url in Web.Page(url: url, title: "Radwerkstatt", text: "Radwerkstatt Musterstadt repairs bicycles.") },
+            away: { false }
+        )
+        #expect(report.checkedClaims == 0)
+        #expect(report.failReason == "The server stopped answering while the pages were read.")
+        await ResearchGiven.shared.clear()
+    }
+}
+
+nonisolated private final class StringsBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String] = []
+    func add(_ s: String) { lock.withLock { items.append(s) } }
+    var values: [String] { lock.withLock { items } }
+}
+
+nonisolated private final class CountMapBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+    func add(_ s: String) { lock.withLock { counts[s, default: 0] += 1 } }
+    func get(_ s: String) -> Int { lock.withLock { counts[s] ?? 0 } }
 }
 
 nonisolated private final class ProgressBox: @unchecked Sendable {

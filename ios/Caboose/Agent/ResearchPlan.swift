@@ -69,8 +69,9 @@ nonisolated struct ResearchPlan: Equatable, Sendable {
     private static func queries(_ list: JSON?, _ question: String) -> [String] {
         let q = String(tidy(question).prefix(300))
         let out = Array(once((list?.items ?? []).compactMap(\.text).map { tidy($0) }.filter { $0.count >= 3 && $0.count <= 200 && !$0.contains("\n") }).prefix(most))
-        if out.isEmpty { return [q] }
-        return (out.count >= fewest || out.contains { $0.caseInsensitiveCompare(q) == .orderedSame }) ? out : Array((out + [q]).prefix(most))
+        if out.isEmpty { return q.isEmpty ? [] : [q] }
+        if out.count >= fewest || out.contains(where: { $0.caseInsensitiveCompare(q) == .orderedSame }) { return out }
+        return q.isEmpty ? out : Array((out + [q]).prefix(most))
     }
 
     static func read(_ raw: String, _ question: String) -> ResearchPlan {
@@ -101,7 +102,25 @@ nonisolated struct ResearchPlan: Equatable, Sendable {
     static func refined(_ question: String, _ answers: String) -> String {
         let q = tidy(question), a = line(answers)
         guard !a.isEmpty else { return q }
-        return String("\(q)\nDetails from the user: \(String(a.prefix(500)))".prefix(1_000))
+        let addrs = PageReading.addresses(question + "\n" + answers)
+        let base = "\(q)\nDetails from the user: \(PageReading.cutWithoutSplit(a, 500))"
+        var missing = addrs.filter { !base.contains($0) }
+        if base.count <= 1_000 && missing.isEmpty { return base }
+        var head = base
+        for _ in 0..<(addrs.count + 3) {
+            let tail = missing.isEmpty ? "" : "\n" + missing.joined(separator: " ")
+            let room = max(0, 1_000 - tail.count)
+            head = PageReading.cutWithoutSplit(base, room).trimmingCharacters(in: .whitespacesAndNewlines)
+            let still = addrs.filter { !head.contains($0) }
+            if still.isEmpty { return head }
+            if still.count == missing.count && still.allSatisfy({ missing.contains($0) }) {
+                return head + "\n" + still.joined(separator: " ")
+            }
+            missing = still
+        }
+        let tail = missing.isEmpty ? "" : "\n" + missing.joined(separator: " ")
+        let room = max(0, 1_000 - tail.count)
+        return PageReading.cutWithoutSplit(base, room).trimmingCharacters(in: .whitespacesAndNewlines) + tail
     }
 
     static func dated(_ question: String, _ on: Date = .now, zone: TimeZone = .current) -> String {
@@ -127,14 +146,190 @@ nonisolated struct ResearchPlan: Equatable, Sendable {
     static func shorten(_ s: String, _ most: Int) -> String { s.count <= most ? s : String(s.prefix(max(0, most - 3))) + "..." }
 }
 
+/// Pages the person gave as addresses, kept in memory for the next run.
+actor ResearchGiven {
+    static let shared = ResearchGiven()
+    private let keepAge: TimeInterval = 1_800
+    private var held: [String: (page: Web.Page, at: Date)] = [:]
+    private var failed: [String: Date] = [:]
+
+    func recall(_ url: String, now: Date = .now) -> Web.Page? {
+        let key = Citations.key(url)
+        guard let h = held[key] else { return nil }
+        guard now.timeIntervalSince(h.at) < keepAge else { held[key] = nil; return nil }
+        return h.page
+    }
+
+    func failed(_ url: String, now: Date = .now) -> Bool {
+        let key = Citations.key(url)
+        guard let at = failed[key] else { return false }
+        guard now.timeIntervalSince(at) < keepAge else { failed[key] = nil; return false }
+        return true
+    }
+
+    func markFailed(_ url: String, now: Date = .now) {
+        failed[Citations.key(url)] = now
+        if failed.count > 24 { failed = failed.filter { now.timeIntervalSince($0.value) < keepAge } }
+    }
+
+    func keep(_ url: String, _ page: Web.Page, now: Date = .now) {
+        var keys = Set([key(url)])
+        if !page.url.isEmpty { keys.insert(key(page.url)) }
+        for k in keys { held[k] = (page, now); failed.removeValue(forKey: k) }
+        if held.count > 12 { held = held.filter { now.timeIntervalSince($0.value.at) < keepAge } }
+    }
+
+    func clear() { held = [:]; failed = [:] }
+
+    /// A new preparation or a rerun by the person tries failed pages again.
+    func forgetFailures() { failed = [:] }
+
+    private func key(_ url: String) -> String { Citations.key(url) }
+}
+
+nonisolated struct GivenPage: Sendable {
+    var url: String
+    var page: Web.Page
+}
+
+nonisolated struct GivenPages: Sendable {
+    var entries: [GivenPage]
+    var failed: [String]
+    var pages: [Web.Page] { entries.map(\.page) }
+}
+
 nonisolated enum ResearchPrep {
     static let mostQuestions = 3, mostSubs = 8
+    static let givenWait: Double = 20
 
     static let deepPlanSystem = "Plan a web research job as parallel lines of investigation with diverse perspectives. "
         + "First list 2 to 4 viewpoints that should be heard. Then break the question into sub-questions, each with 2 to 4 avenues naming the source kind "
         + "(official, independent, people, press, aggregator), a short label, and a search query. "
         + "Include at least one official or primary source avenue and one independent or critical avenue where opinions differ. "
-        + "Reply with JSON only: {\"perspectives\":[...],\"lines\":[{\"question\":\"...\",\"avenues\":[{\"kind\":\"official\",\"label\":\"short label\",\"query\":\"search query\"}]}],\"expected\":\"...\"}."
+        + "Reply with JSON only: {\"perspectives\":[...],\"lines\":[{\"question\":\"...\",\"avenues\":[{\"kind\":\"official\",\"label\":\"short label\",\"query\":\"search query\"}]}],\"expected\":\"...\"}. "
+        + "Resolve \"this\", \"they\" and \"here\" from any page the user gave. Every search query names the subject (name, town, trade, or product and maker) and stands on its own."
+
+    /// Up to three addresses the person gave in the question or their answers, before any cut.
+    static func addresses(_ question: String, _ answers: String = "") -> [String] {
+        PageReading.addresses(answers.isEmpty ? question : "\(question)\n\(answers)")
+    }
+
+    /// The text with every web address removed, also one joined to quotes, markdown or a colon.
+    static func withoutAddresses(_ text: String) -> String { PageReading.withoutAddresses(text) }
+
+    static func cutWithoutSplit(_ text: String, _ most: Int) -> String { PageReading.cutWithoutSplit(text, most) }
+
+    /// The public host of a given address, empty when it is private or carries a long token.
+    static func publicHost(_ url: String) -> String {
+        guard PageReading.isPublic(url), !PageReading.hasLongToken(url), let u = URLComponents(string: url), let h = u.host?.lowercased() else { return "" }
+        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+
+    static func failedPublicHosts(_ failed: [String]) -> [String] {
+        var seen = Set<String>()
+        return failed.map(publicHost).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The subject-bearing fallback query for Wikipedia: page title, else public host, else the question.
+    static func subjectQuery(_ question: String, pageTitle: String = "", publicHosts: [String] = []) -> String {
+        let title = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return fallbackQuery(question, pageTitle: title.isEmpty ? (publicHosts.first ?? "") : title)
+    }
+
+    /// The fallback query when it cannot be planned: the whole question without the address, plus the page title.
+    static func fallbackQuery(_ question: String, pageTitle: String = "") -> String {
+        let asked = ResearchPlan.line(withoutAddresses(question))
+        let page = ResearchPlan.line(pageTitle)
+        let combined: String
+        if asked.isEmpty { combined = page }
+        else if page.isEmpty || asked.caseInsensitiveCompare(page) == .orderedSame { combined = asked }
+        else { combined = "\(asked) \(page)" }
+        return String(combined.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
+    }
+
+    /// Every address this page was reached through, from the address given to the last redirect.
+    static func pageAddresses(_ page: Web.Page) -> [String] {
+        var seen = Set<String>()
+        return ([page.url] + page.via).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// A page whose given address or any redirect address is not public, or carries a long token.
+    static func isPrivatePage(_ page: Web.Page) -> Bool {
+        pageAddresses(page).contains { !PageReading.isPublic($0) || PageReading.hasLongToken($0) }
+    }
+
+    /// The given pages whose words may go to the planner and the other-side step.
+    static func shareablePages(_ pages: [Web.Page]) -> [Web.Page] {
+        pages.filter { !isPrivatePage($0) && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private static func pageBlocks(_ pages: [Web.Page]) -> String {
+        shareablePages(pages).map { Web.marked("Page: \($0.title)\n\n\(String($0.text.prefix(3_000)))") }.joined(separator: "\n\n")
+    }
+
+    /// Reads the addresses the person gave before the vague check and the plan, at most 20 s for all together.
+    static func readGiven(_ question: String, _ answers: String = "", fetch: @escaping @Sendable (String) async throws -> Web.Page, given: [String]? = nil) async -> GivenPages {
+        let addresses = (given ?? addresses(question, answers)).reduce(into: [String]()) { out, a in
+            if !out.contains(where: { Citations.key($0) == Citations.key(a) }) { out.append(a) }
+        }.prefix(3).map { $0 }
+        if addresses.isEmpty { return GivenPages(entries: [], failed: []) }
+        let deadline = Date().addingTimeInterval(givenWait)
+        let results: [(i: Int, a: String, page: Web.Page?, cancelled: Bool)] = await withTaskGroup(of: (Int, String, Web.Page?, Bool).self, returning: [(Int, String, Web.Page?, Bool)].self) { group in
+            for (i, a) in addresses.enumerated() {
+                group.addTask {
+                    if let cached = await ResearchGiven.shared.recall(a) { return (i, a, cached, false) }
+                    if await ResearchGiven.shared.failed(a) { return (i, a, nil, false) }
+                    let left = deadline.timeIntervalSinceNow
+                    if left <= 0 {
+                        if Task.isCancelled { return (i, a, nil, true) }
+                        await ResearchGiven.shared.markFailed(a)
+                        return (i, a, nil, false)
+                    }
+                    let page: Web.Page? = await first(within: .seconds(left)) { () -> Web.Page? in try? await fetch(a) } ?? nil
+                    if Task.isCancelled { return (i, a, nil, true) }
+                    if var p = page, Web.hasWords(p.text) {
+                        var seen = Set(p.via)
+                        for u in [a, p.url] where !u.isEmpty && seen.insert(u).inserted { p.via.append(u) }
+                        await ResearchGiven.shared.keep(a, p)
+                        return (i, a, p, false)
+                    }
+                    await ResearchGiven.shared.markFailed(a)
+                    return (i, a, nil, false)
+                }
+            }
+            var out: [(Int, String, Web.Page?, Bool)] = []
+            for await r in group { out.append(r) }
+            return out.sorted { $0.0 < $1.0 }
+        }
+        var entries: [GivenPage] = [], failed: [String] = []
+        for r in results {
+            if r.cancelled { continue }
+            if var p = r.page {
+                var seen = Set(p.via)
+                for u in [r.a, p.url] where !u.isEmpty && seen.insert(u).inserted { p.via.append(u) }
+                entries.append(GivenPage(url: r.a, page: p))
+            } else { failed.append(r.a) }
+        }
+        return GivenPages(entries: entries, failed: failed)
+    }
+
+    /// The planner's user text: the question without the address, the date, then each given page at the tail, wrapped.
+    static func planPrompt(_ question: String, pages: [Web.Page] = [], memory: String = "", today: Date = .now, failedHosts: [String] = []) -> String {
+        let shown = shareablePages(pages)
+        let cleaned = withoutAddresses(question).trimmingCharacters(in: .whitespacesAndNewlines)
+        let firstTitle = shown.first?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let base = !cleaned.isEmpty ? cleaned : firstTitle
+        let hosts = failedHosts.filter { !$0.isEmpty }.reduce(into: [String]()) { out, h in if !out.contains(h) { out.append(h) } }
+        let clue = hosts.isEmpty ? "" : "The address given could not be opened: \(hosts.joined(separator: " and "))."
+        let joined = [base, clue].filter { !$0.isEmpty }.joined(separator: "\n")
+        let m = memory.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = m.isEmpty ? joined : "\(joined)\nContext about the user: \(String(m.prefix(120)))"
+        let blocks = pageBlocks(shown)
+        return dated(head, today) + (blocks.isEmpty ? "" : "\n\n\(blocks)")
+    }
+
+    /// The first given page title the planner may see, for the fallback query.
+    static func publicPageTitle(_ pages: [Web.Page]) -> String { shareablePages(pages).first?.title ?? "" }
 
     static func parseQuestions(_ raw: String) -> [String] { ResearchPlan.questions(raw) }
 
@@ -143,7 +338,8 @@ nonisolated enum ResearchPrep {
         return ResearchDraft(subquestions: p.queries, expected: p.expected)
     }
 
-    static func parseDeepDraft(_ raw: String, _ asked: String, maxLines: Int = mostSubs) -> DeepPlanDraft {
+    static func parseDeepDraft(_ raw: String, _ asked: String, maxLines: Int = mostSubs, pageTitle: String = "") -> DeepPlanDraft {
+        let fallback = fallbackQuery(asked, pageTitle: pageTitle)
         let obj: JSON? = if let a = raw.firstIndex(of: "{"), let b = raw.lastIndex(of: "}"), a <= b {
             JSON.parse(String(raw[a...b]))
         } else { nil }
@@ -171,14 +367,17 @@ nonisolated enum ResearchPrep {
             let exp = (obj?["expected"]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return DeepPlanDraft(lines: Array(rawLines.prefix(maxLines)), sources: [], perspectives: perspectives, expected: String(exp.prefix(240)), usedFallback: false)
         }
-        let legacy = ResearchPlan.read(raw, asked)
-        let hadSub = !(obj?["sub_questions"]?.items?.isEmpty ?? true) || !(obj?["subquestions"]?.items?.isEmpty ?? true)
-        let lines = legacy.queries.prefix(maxLines).map { ResearchPlanLine(question: $0, avenues: defaultAvenues($0)) }
-        return DeepPlanDraft(lines: Array(lines), sources: legacy.sources, perspectives: perspectives, expected: legacy.expected, usedFallback: !hadSub)
+        let safeAsked = withoutAddresses(asked)
+        let legacy = ResearchPlan.read(raw, safeAsked)
+        let hadSub = !(obj?["sub_questions"]?.items?.isEmpty ?? true) || !(obj?["subquestions"]?.items?.isEmpty ?? true) || !(obj?["queries"]?.items?.isEmpty ?? true)
+        let chosen = hadSub ? Array(legacy.queries.prefix(maxLines)) : [fallback]
+        let lines = chosen.map { ResearchPlanLine(question: $0, avenues: defaultAvenues($0)) }
+        return DeepPlanDraft(lines: lines, sources: legacy.sources, perspectives: perspectives, expected: legacy.expected, usedFallback: !hadSub)
     }
 
     static func defaultAvenues(_ subquestion: String) -> [PlanAvenue] {
         let base = String(subquestion.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
+        guard !base.isEmpty else { return [] }
         return [
             PlanAvenue(kind: SourceKind.official.key, query: base, label: "official sources"),
             PlanAvenue(kind: SourceKind.independent.key, query: "\(base) comparison test", label: "independent checks"),
@@ -198,17 +397,24 @@ nonisolated enum ResearchPrep {
     }
 
     static func refine(_ question: String, _ answers: String) -> String { ResearchPlan.refined(question, answers) }
+
+    static func planRaw(_ s: Server, _ asked: String, _ model: String, _ memory: String = "", _ session: String = "prep", _ today: Date = Date(), pages: [Web.Page] = [], failed: [String] = []) async -> String {
+        await s.ask(model, deepPlanSystem, planPrompt(asked, pages: pages, memory: memory, today: today, failedHosts: failedPublicHosts(failed)), session: session, seconds: 60) ?? ""
+    }
+
+    static func draftDeep(_ s: Server, _ asked: String, _ model: String, _ memory: String = "", _ session: String = "prep", _ today: Date = Date(), pages: [Web.Page] = [], failed: [String] = []) async -> DeepPlanDraft {
+        let canPlan = !withoutAddresses(asked).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !shareablePages(pages).isEmpty
+        if !canPlan { return DeepPlanDraft(lines: [], expected: ResearchPlan.usual, usedFallback: true) }
+        let raw = await planRaw(s, asked, model, memory, session, today, pages: pages, failed: failed)
+        return parseDeepDraft(raw, asked, pageTitle: publicPageTitle(pages))
+    }
     static func dated(_ text: String, _ today: Date = Date()) -> String { ResearchPlan.dated(text, today) }
 
     static func clarify(_ s: Server, _ question: String, _ model: String, _ session: String = "prep", _ today: Date = Date()) async -> [String] {
         parseQuestions(await s.ask(model, ResearchPlan.clarify, dated(question, today), session: session, seconds: 25) ?? "")
     }
 
-    static func draftDeep(_ s: Server, _ asked: String, _ model: String, _ memory: String = "", _ session: String = "prep", _ today: Date = Date()) async -> DeepPlanDraft {
-        let m = memory.trimmingCharacters(in: .whitespacesAndNewlines)
-        let note = m.isEmpty ? "" : "\nContext about the user: \(String(m.prefix(120)))"
-        return parseDeepDraft(await s.ask(model, deepPlanSystem, dated(asked + note, today), session: session, seconds: 35) ?? "", asked)
-    }
+
 }
 
 /// Numbering and cleaning of page references inside a finished report. Keeps `research.json` parity.

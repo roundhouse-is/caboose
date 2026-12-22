@@ -184,7 +184,7 @@ private struct ReportLightActions: View {
             if let c = chat.chat, run.parsedDepth != .deep {
                 Button("Run deeper") {
                     close()
-                    app.research.runDeeper(question: run.question, fromDepth: run.parsedDepth, in: c)
+                    app.research.runDeeper(run, in: c)
                 }
                 .buttonStyle(WordButton(color: Ink.redText))
             }
