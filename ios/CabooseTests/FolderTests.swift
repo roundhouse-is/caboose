@@ -26,7 +26,7 @@ import Testing
     func row(_ id: Int, _ m: JSON, _ f: (inout FolderMail) -> Void = { _ in }) -> FolderMail {
         var r = FolderMail(id: id, box: 1, uid: id, messageId: s(m, "messageId"), refs: s(m, "references").split(separator: " ").map(String.init), sender: s(m, "from"), name: s(m, "name"), subject: s(m, "subject"), at: date(s(m, "date")), text: s(m, "text"))
         r.hosts = list(m, "links").compactMap { $0.text.flatMap { URLComponents(string: $0)?.host } }
-        r.own = s(m, "from") == own; r.newsletter = m["newsletter"]?.flag == true; r.failed = s(m, "auth") == "fail"
+        r.own = s(m, "from") == own; r.newsletter = m["newsletter"]?.flag == true; r.failed = s(m, "auth") == "fail"; r.auto = m["auto"]?.flag == true
         r.fits = m["sort"].flatMap { FolderMail.Fits(rawValue: s($0, "fits")) }; r.number = m["sort"].map { s($0, "number") } ?? ""
         f(&r)
         return r
@@ -284,7 +284,7 @@ import Testing
     @Test func theSentencesHoldOnlyWhatAnEntryHas() throws {
         let state = try page(inside).state, answered = try page(inside + [later[1]]).state
         for c in list(doc, "sentences") { #expect(state.holds(s(c, "text")) == c["holds"]?.flag, "\(s(c, "text"))") }
-        #expect(state.own() == "Your turn: Say yes or no to the repair of the hinge, by Tuesday 5 January 2027. Repair ready: Monday 11 January 2027.")
+        #expect(state.own() == "2 open steps. Your turn: Say yes or no to the repair of the hinge, by Tuesday 5 January 2027. Repair ready: Monday 11 January 2027.")
         #expect(state.holds(state.own()) && answered.holds(answered.own()), "the app's own words too")
     }
 

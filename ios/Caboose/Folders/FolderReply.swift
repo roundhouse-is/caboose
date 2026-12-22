@@ -37,7 +37,7 @@ nonisolated enum FolderReply {
     /// The mail that asked, when the step is a sure step of the person that a mail in the folder asks them to answer.
     static func source(_ s: FolderState, _ e: FolderEntry) -> FolderMail? {
         guard e.kind == .step, e.reply == true, e.yours, e.sure, e.doubt != .new, !e.gone, !e.said, !e.posted else { return nil }
-        guard let m = s.mail(e), !m.isPaper, !m.own, !m.failed, m.place == .inside, m.byPerson, !m.sender.isEmpty else { return nil }
+        guard let m = s.mail(e), !m.isPaper, !m.own, !m.failed, !m.auto, m.place == .inside, m.byPerson, !m.sender.isEmpty else { return nil }
         return m
     }
     static func canReply(_ s: FolderState, _ e: FolderEntry) -> Bool { source(s, e) != nil }

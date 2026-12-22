@@ -71,8 +71,8 @@ struct FolderDaysTests {
 
     @Test func aNewStepOfTheOtherSideIsNoNewVersionOfAnOldOne() throws {
         let s = state(done: false)
-        #expect(try #require(s.timeline.first { $0.id == 2 }).current == false, "the newer steps hold")
-        for a in asked { #expect(s.before(try #require(s.timeline.first { $0.id == a.id })) == nil, Comment(rawValue: "\(a.words) did not take the place of what the courier does")) }
+        #expect(try #require(s.timeline.first { $0.id == 2 }).current, "a step of the other side never takes the place of the person's")
+        for a in asked { #expect(s.before(try #require(s.timeline.first { $0.id == a.id })) == nil, Comment(rawValue: "\(a.words) took the place of nothing, it is not the same task")) }
     }
 
     @Test func aStepToldAnewShowsWhatItWasBefore() throws {
