@@ -35,6 +35,16 @@ nonisolated extension Array where Element == Attached {
     var inOrder: [Attached] { sorted { $0.order < $1.order } }
 }
 
+extension Entry {
+    /// The words pasted into this message, never a whole attached file.
+    var pastedWords: String {
+        guard role == .user else { return "" }
+        return files.filter { !$0.gone && ($0.text?.pasted ?? false) }.compactMap(\.text).map { $0.parts.joined(separator: "\n") }.joined(separator: "\n")
+    }
+    /// What the person wrote and pasted into this message.
+    var personWords: String { [text, pastedWords].filter { !$0.isBlank }.joined(separator: "\n") }
+}
+
 extension Chat {
     /// Every file that can still be read, the newest last.
     var files: [Attached] { ordered.flatMap(\.files).filter { !$0.gone } }

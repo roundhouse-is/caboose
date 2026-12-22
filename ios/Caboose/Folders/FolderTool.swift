@@ -17,7 +17,7 @@ enum FolderTool {
         ("type", .string("object")),
         ("properties", .obj(
             ("action", field("read: what a folder says, with entry ids like e41 and mail ids like m7. note: the user tells what happened, what was promised, a plan with day/time/place, or an expense. Never for a question. add: add mail(s) by id from email_search, or a paper (a photo, file of this chat or Library document). change: change an entry using the user's sentence. remove: take out an entry or a mail. move: move a mail or entry of a folder to another folder, a new folder, or out of every folder. tidy: read a folder or all open folders again and show the changes to look at; nothing changes until the user taps Make changes. start: only when the user asks to keep track of a new matter. undo: take back the newest receipt of the chat. doctor: save a doctor the user says is theirs in their health folder", of: [readAction, noteAction, addAction, changeAction, removeAction, moveAction, tidyAction, startAction, undoAction, doctorAction])),
-            ("name", field("The folder: its name, its id or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
+            ("name", field("The folder: its name, the label shown in the folder list, or a case number. Leave it out when the user asks from a folder or a chat about one: that folder is used. Elsewhere leave it out to list all folders, or for tidy with all. For start a short name in the user's words, like Laptop repair")),
             ("search", field("For start: words to find its mails by, up to 4, with commas between them. For read: words to find in its mails")),
             ("words", field("For note or change: the sentence of the user, copied sign by sign")),
             ("mail", field("For add: up to 5 mail ids from email_search, comma separated. For remove or move: a mail id like m7")),
@@ -36,7 +36,8 @@ enum FolderTool {
             "A found mail goes in with add. A parcel number for an order goes in with the shop tool's track, never with note. Add it to the calendar as well only when they name the calendar. " +
             "Use it when they ask where a matter stands or about a day, a number or a booking in it, such as when their flight leaves, when they tell what happened in it, and when they want to keep track of one. " +
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
-            "A folder holds what the mails about the matter and the user's own words say, also when the mailbox cannot be reached. " + background,
+            "A folder holds what the mails about the matter and the person's own words say, also when the mailbox cannot be reached. " +
+            "Text the person pasted into a message counts as their own words. When the person pasted a message and a folder fits it, offer it to the folder with note, also when they did not ask to keep it, and do not search their mail for that message. " + background,
         usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
 
     /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole
@@ -53,9 +54,12 @@ enum FolderTool {
         var at: String { voice ? "in the chat" : "on the screen" }
     }
 
-    /// The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes.
+    /// The messages of a chat as a folder may read them: without files, and without the part of an answer that a message quotes. A long pasted text is words of the person, so it stays, before any file that was attached whole.
     static func lines(_ l: [Entry]) -> [ChatLine] {
-        l.filter { ($0.kind == .text || $0.kind == .photo) && ($0.role == .user || $0.role == .assistant) && !$0.text.isBlank }.map { .init(id: $0.id, at: $0.created, text: $0.text, mine: $0.role == .user) }
+        l.filter { ($0.kind == .text || $0.kind == .photo) && ($0.role == .user || $0.role == .assistant) }.map { e in
+            let pasted = e.role == .user ? e.pastedWords : ""
+            return .init(id: e.id, at: e.created, text: [e.text, pasted].filter { !$0.isBlank }.joined(separator: "\n"), mine: e.role == .user, pasted: !pasted.isBlank)
+        }.filter { !$0.text.isBlank }
     }
 
     static func run(_ a: Arguments, _ c: Chat, _ desk: FolderDesk) async throws -> String {
@@ -101,9 +105,9 @@ enum FolderTool {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if let w = meant(key, all, active: activeInChat(all, c)) { return (w, "") }
         let hit = FolderAsk.pick(name, all)
-        if !hit.isEmpty { return (nil, "\(hit.count) folders fit:\n" + FolderAsk.names(hit) + StepText.forModel("Ask the user which one is meant, and then call this again with its id.")) }
+        if !hit.isEmpty { return (nil, "\(hit.count) folders fit:\n" + FolderAsk.names(hit) + StepText.forModel("Ask the user which one is meant.")) }
         return (nil, (key.isBlank ? "These are the user's folders:" : "No folder has exactly this name. These are the user's folders:") + "\n" + FolderAsk.names(all)
-            + StepText.forModel("If one of these is clearly meant, call this again with its id as name. If two could be meant, ask the user which one. If none fits, say that there is no folder for it."))
+            + StepText.forModel("If one of these is clearly meant, call this again with its name or its label as shown. If two could be meant, ask the user which one. If none fits, say that there is no folder for it."))
     }
     static let gone = ToolFault("The folder is no longer there.")
 
@@ -136,16 +140,33 @@ enum FolderTool {
         return head + page + (found.isEmpty ? search.isEmpty ? "" : "\nNo mail in the folder has these words." : "\n" + found) + foot
     }
 
+    /// The message of the person that `words` are in, newest first. The words are found as they stand, also across line breaks and
+    /// punctuation, so a pasted text that the model copied a part of is found whole. When none holds them, nil: the caller asks instead of
+    /// taking a message that says nothing about it.
+    private static func saidMessage(_ mine: [ChatLine], _ words: String) -> ChatLine? {
+        if words.isEmpty { return mine.last }
+        let recent = Array(mine.suffix(recent))
+        if let hit = recent.last(where: { FolderCheck.find($0.text, words) != nil }) { return hit }
+        // One pasted message in reach is the source, even when the call gives tidied words.
+        let pasted = recent.filter(\.pasted)
+        return pasted.count == 1 ? pasted[0] : nil
+    }
+
     private static func note(_ name: String, _ words: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be noted from it.") }
         let mine = c.lines.filter(\.mine)
-        guard let said = mine.suffix(recent).last(where: { !words.isEmpty && FolderCheck.find($0.text, words) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to note.") }
+        // Only a message of the person counts, whatever the call says.
+        guard let said = saidMessage(mine, words) ?? (words.isEmpty ? mine.last : nil) else {
+            return "Nothing was noted: no message of the user in this chat states what to note." + StepText.forModel("Ask the user which message to note.")
+        }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
-        guard let told = try await desk.work.tell(f.id, said) else { throw gone }
-        return noted(f.id, told, c, desk) ?? "Nothing was noted: the user's message states nothing about \(MailText.header(f.shown))." + StepText.forModel("If they said it in an earlier message, call this again and copy that sentence into words.")
+        // The folder's own days are given, so a day without a month, as "the 5th", is one of them or is asked.
+        let known = FolderDates.known(FolderState(f.mails, f.entries, zone: desk.work.zone))
+        guard let told = try await desk.work.tell(f.id, said, known: known) else { throw gone }
+        return noted(f.id, told, c, desk) ?? "Nothing was noted: the message states nothing about \(MailText.header(f.shown)) that could be kept." + StepText.forModel("Ask the user what to note in the folder.")
     }
 
     /// Shows what was told on a card with Undo, and gives the model its words. Nil when nothing was.
@@ -402,7 +423,9 @@ enum FolderTool {
     private static func change(_ name: String, _ entryRef: String, _ wordsArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
         guard c.keeps else { throw ToolFault("This chat keeps nothing, so nothing can be changed from it.") }
         let mine = c.lines.filter(\.mine)
-        guard let said = mine.suffix(recent).last(where: { !wordsArg.isEmpty && FolderCheck.find($0.text, wordsArg) != nil }) ?? mine.last else { throw ToolFault("There is no message of the user to read.") }
+        guard let said = saidMessage(mine, wordsArg) ?? (wordsArg.isEmpty ? mine.last : nil) else {
+            return "Nothing was changed: no message of the user in this chat gives the change." + StepText.forModel("Ask the user which message to change it from.")
+        }
         let (hit, ask) = choose(name, desk.work.all, c)
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
@@ -412,7 +435,8 @@ enum FolderTool {
         guard let target else { return reply }
         let shown = FolderState.shown(target)
         let contextLine = "Changing entry: \(target.words)" + (shown.isBlank ? "" : " (\(shown))")
-        let parsed = try await desk.work.tellPreview(f.id, said, open: contextLine)
+        let known = FolderDates.known(FolderState(f.mails, f.entries, zone: desk.work.zone))
+        let parsed = try await desk.work.tellPreview(f.id, said, open: contextLine, known: known)
         guard let updated = applyChange(target: target, saidText: said.text, parsed: parsed, zone: desk.work.zone) else {
             return "Nothing was changed: the user's message gives no new value for \(MailText.header(target.words))." + StepText.forModel("Ask the user what changed.")
         }

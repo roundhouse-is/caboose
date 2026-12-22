@@ -115,6 +115,47 @@ final class FolderWorkUITests: ScreenTest {
     }
     private static let keepsGoing = "Keeps going if you close this."
 
+    /// The card of a pasted plan noted on both days, with Undo, light and dark, normal and largest text.
+    func testPastedPlanShots() {
+        let raw = #"{"entries":[{"mail":"1","kind":"appointment","words":"IT training","value":"2027-02-05T09:00","quote":"9.00 to 12.00 IT with A and B"},{"mail":"1","kind":"appointment","words":"Software training","value":"2027-02-05T13:30","quote":"13.30 to 14.30 software training"},{"mail":"1","kind":"appointment","words":"Safety talk","value":"2027-02-05T15:00","quote":"15.00 to 16.00 safety talk"},{"mail":"1","kind":"appointment","words":"Onboarding","value":"2027-02-06T08:30","quote":"8.30 to 11.00 onboarding"}]}"#
+        server.on("/v1/chat/completions") { r in r.body.contains("You read what") ? .words(raw) : .words("Noted.") }
+        for theme in ["light", "dark"] {
+            for largest in [false, true] {
+                let before = server.chats.count { $0.body.contains("You read what") }
+                launch("pasted", theme: theme, largest: largest)
+                let asked = expectation(for: NSPredicate { _, _ in self.server.chats.count { $0.body.contains("You read what") } > before }, evaluatedWith: nil)
+                wait(for: [asked], timeout: patience)
+                let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Pasted plan for the new job")).firstMatch
+                if !row.waitForExistence(timeout: 2) {
+                    let all = app.buttons["work-show-all"]
+                    reveal(all)
+                    all.tap()
+                }
+                seen("Pasted plan for the new job")
+                tap("Pasted plan for the new job")
+                let fold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Noted 4 things")).firstMatch
+                if fold.waitForExistence(timeout: 3) { reveal(fold); fold.tap() }
+                let trained = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "IT training")).firstMatch
+                reveal(trained)
+                seen("Onboarding")
+                let box = app.textViews["Message"].exists ? app.textViews["Message"] : app.textFields["Message"]
+                let undo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Undo")).firstMatch
+                if !largest {
+                    XCTAssertTrue(undo.waitForExistence(timeout: patience) && undo.isHittable && undo.frame.maxY <= box.frame.minY - 8, "Undo is not fully on the screen: \(undo.frame)")
+                }
+                shot("pasted")
+                if largest {
+                    let onb = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Onboarding")).firstMatch
+                    reveal(onb)
+                    shot("pasted-middle")
+                    for _ in 0..<16 where !(undo.exists && undo.isHittable && undo.frame.minY > 80 && undo.frame.maxY <= box.frame.minY - 8) { app.swipeUp(velocity: .slow) }
+                    XCTAssertTrue(undo.waitForExistence(timeout: patience) && undo.isHittable && undo.frame.minY > 80 && undo.frame.maxY <= box.frame.minY - 8, "Undo is not fully on the screen: \(undo.frame)")
+                    shot("pasted-bottom")
+                }
+            }
+        }
+    }
+
     func testShotsOfEveryState() {
         for theme in ["light", "dark"] {
             for largest in [false, true] {
@@ -132,6 +173,7 @@ final class FolderWorkUITests: ScreenTest {
 
                 launch("receipt", theme: theme, largest: largest)
                 seen("Changed in the folder")
+                shot("receipt-top")
                 app.swipeDown(velocity: .slow)
                 shot("receipt")
 

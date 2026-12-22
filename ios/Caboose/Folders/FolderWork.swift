@@ -5,7 +5,7 @@ import SwiftData
 struct FolderModel { let room: Int, ask: (_ system: String, _ user: String) async throws -> String }
 
 /// One message of a chat, for a folder. Only those of the person can become entries. `text` holds no file and no quoted answer.
-struct ChatLine: Equatable { let id: UUID, at: Date, text: String, mine: Bool }
+struct ChatLine: Equatable { let id: UUID, at: Date, text: String, mine: Bool; var pasted = false }
 
 /// What one folder was before a move, enough to put it back exactly.
 nonisolated struct FolderMoveSide: Codable, Equatable {
@@ -650,8 +650,9 @@ struct FolderWork {
 
     // MARK: What the person says
 
-    /// What the person says about the matter `name` in their own lines of `chat`. `open` is what they still have to do.
-    private func heard(_ name: String, _ chat: [ChatLine], open: String = "") async throws -> FolderRead.Told {
+    /// What the person says about the matter `name` in their own lines of `chat`. `open` is what they still have to do, `known` the days that the
+    /// folder already holds.
+    private func heard(_ name: String, _ chat: [ChatLine], open: String = "", known: [Day] = []) async throws -> FolderRead.Told {
         let mine = chat.filter { $0.mine && $0.text.contains { $0.isLetter || $0.isNumber } }.suffix(Self.saidMost)
         guard !mine.isEmpty else { return .init() }
         var messages: [Int: UUID] = [:], rows: [FolderMail] = []
@@ -665,8 +666,8 @@ struct FolderWork {
         var all = FolderRead.Told()
         for b in FolderRead.batches(rows, room: m.room, messages: messages) {
             let input = FolderRead.input(name, b, zone: zone) + todo
-            var got = FolderRead.told(try await m.ask(system, input), b, zone: zone)
-            if got == nil { got = FolderRead.told(try await m.ask(system, input), b, zone: zone) }
+            var got = FolderRead.told(try await m.ask(system, input), b, zone: zone, known: known)
+            if got == nil { got = FolderRead.told(try await m.ask(system, input), b, zone: zone, known: known) }
             guard let got else { throw ToolFault("Your server's answer could not be read. Try again.") }
             all = all + got
         }
@@ -674,11 +675,12 @@ struct FolderWork {
         return all
     }
     /// The person tells the folder something in a chat, with the message `l`. It counts like a correction: from then on a later mail that says
-    /// otherwise only asks. Gives the entries as they are kept. Nil for a folder that takes nothing in.
-    func tell(_ id: UUID, _ l: ChatLine) async throws -> FolderRead.Told? {
+    /// otherwise only asks. Gives the entries as they are kept. Nil for a folder that takes nothing in. `known` are the days that the folder
+    /// already holds, which fill in a day without a month, such as "the 5th", when exactly one of them fits.
+    func tell(_ id: UUID, _ l: ChatLine, known: [Day] = []) async throws -> FolderRead.Told? {
         guard let f = open(id) else { return nil }
         let next = FolderState(f.mails, f.entries, zone: zone).next, todo = next?.yours == true && next?.entry?.sure == true ? next?.words ?? "" : ""
-        var told = try await heard(f.shown, [l], open: todo)
+        var told = try await heard(f.shown, [l], open: todo, known: known)
         if told.entries.isEmpty { return told }
         guard let f = open(id) else { return nil }
         // A model that calls twice for one message does not note it twice.
@@ -695,9 +697,9 @@ struct FolderWork {
         settle(f)
     }
     /// Reads what `l` says in folder `id` without modifying the folder's stored entries.
-    func tellPreview(_ id: UUID, _ l: ChatLine, open: String = "") async throws -> FolderRead.Told {
+    func tellPreview(_ id: UUID, _ l: ChatLine, open: String = "", known: [Day] = []) async throws -> FolderRead.Told {
         guard let f = self.open(id) else { return .init() }
-        return try await heard(f.shown, [l], open: open)
+        return try await heard(f.shown, [l], open: open, known: known)
     }
     /// The folders that can be asked, the open ones first.
     var all: [FolderWhole] { store.shelf.map { FolderWhole($0, zone: zone) } }

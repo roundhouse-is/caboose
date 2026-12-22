@@ -119,6 +119,55 @@ nonisolated enum FolderDates {
         return out.sorted { $0.at.location < $1.at.location }
     }
 
+    /// A day that the folder fixed, or that Caboose has to ask for: `ask` says that the person has to name the month.
+    struct Fixed { var day: Day? = nil, ask = false }
+
+    /// A day in `text` that names no month, such as "the 5th" or "5.", filled from the `known` days of the folder: only when exactly one
+    /// known day that has not passed is that day of a month. With none or several, `ask` is true and no day is given, so the person is
+    /// asked. A day that `text` already names with its month is the next such day, also without a year. `today` is the day it was said.
+    static func missingMonth(_ text: String, known: [Day], today: Day) -> Fixed {
+        let named = find(text)
+        // A day that stands with its month is not one to fill in.
+        let bareList = named.isEmpty ? bare(text) : []
+        if bareList.isEmpty {
+            guard let s = named.first else { return Fixed() }
+            let d: Day?
+            if let y = s.year {
+                d = Day(String(format: "%04d-%02d-%02d", y, s.month, s.day))
+            } else {
+                let thisYear = Day(String(format: "%04d-%02d-%02d", today.year, s.month, s.day))
+                d = thisYear.flatMap { $0 >= today ? $0 : $0.plus(months: 12) }
+            }
+            return Fixed(day: d)
+        }
+        let fits: [Day] = bareList.flatMap { d in known.filter { $0.day == d && $0 >= today } }.reduce(into: []) { out, d in if !out.contains(d) { out.append(d) } }
+        // Two days in one text are two days, also when the folder knows only one of them.
+        return fits.count == 1 && Set(bareList).count == 1 ? Fixed(day: fits[0]) : Fixed(ask: true)
+    }
+
+    /// The numbers in `text` that stand alone as a day of a month without its month, like "the 5th", "5." or "5e". A plain number is no
+    /// day, a list number at the start of a line is no day, and a number that `find` already named with its month or a time is left out.
+    static func bare(_ text: String) -> [Int] {
+        let spanned = find(text).map(\.at)
+        return ordinal.all(in: text).compactMap { m -> Int? in
+            if spanned.contains(where: { $0.location <= m.at.location && NSMaxRange(m.at) <= NSMaxRange($0) }) { return nil }
+            let whole = text as NSString, start = whole.lineRange(for: NSRange(location: m.at.location, length: 0)).location
+            let before = whole.substring(with: NSRange(location: start, length: m.at.location - start))
+            let end = NSMaxRange(m.at)
+            let listItem = before.trimmingCharacters(in: .whitespaces).isEmpty && m.groups[0]?.hasSuffix(".") == true && end < whole.length &&
+                whole.substring(with: NSRange(location: end, length: 1)).trimmingCharacters(in: .whitespaces).isEmpty
+            if listItem { return nil }
+            return m.groups[1].flatMap { Int($0) }.flatMap { (1...31).contains($0) ? $0 : nil }
+        }
+    }
+    private static let ordinal = Finder(#"(?i)(?<![\d.,:/])(\d{1,2})(?:(?:st|nd|rd|th|er|e)\.?|\.)(?![\d]|[.,:/]\d)"#)
+
+    /// The days that the folder knows, from what holds now: the days of its appointments and plans, soonest first.
+    static func known(_ state: FolderState) -> [Day] {
+        let all = state.timeline + state.plans
+        return Set(all.compactMap { e in (e.current && (e.kind == .appointment || e.kind == .plan)) ? FolderCheck.date(e.value) : nil }).sorted()
+    }
+
     /// Days that are named by how far off they are, in the same languages. The longer names hold the shorter ones, so they come first.
     private static let off: [(days: Int, name: Finder)] = [
         (2, "day after tomorrow|übermorgen|après-demain|pasado mañana|dopodomani|overmorgen|depois de amanhã|pojutrze|i ?övermorgon|i ?overmorgen|ylihuomenna|pozítří"),

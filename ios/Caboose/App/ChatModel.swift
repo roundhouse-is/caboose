@@ -663,7 +663,7 @@ import SwiftData
                 let reads = has(DocRead.name), before = entries.last { $0.role == .user && $0.kind == .text && $0 != asked }?.created ?? .distantPast
                 let written = DocRead.tail(chat.papers, open: reading?.doc, kept: reads && !app.plain(model, on: on) ? entries.compactMap(\.kept) : [], since: before, reads: reads, writes: has(DocWrite.name), pictures: DocPictures.of(chat).count)
                 let places = places(asked, budget, reads: reads && !app.plain(model, on: on))
-                let (folders, named) = await folderTail(question, model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
+                let (folders, named) = await folderTail(asked?.personWords ?? "", model: model, on: on, tool: has(MailTools.folder), before: live.filter { $0.role == .user && $0 != asked }.map(\.tail)) { self.waitsFor = $0 }
                 slips += named
                 let changed = await SelfHelpTailStore.shared.take(self.id.uuidString, app: app)
                 let explainTail = ExplainTailStore.shared.take(self.id.uuidString, language: app.settings.spoken)

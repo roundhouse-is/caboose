@@ -110,7 +110,8 @@ extension FolderTests {
         for n in ["laptop", "my notebook", "", "4471"] { #expect(FolderAsk.pick(n, all).isEmpty, Comment(rawValue: n)) }
         #expect(FolderAsk.pick("", [all[0]]).isEmpty, "a lone folder is not picked without a name")
         let names = FolderAsk.names(all)
-        #expect(names.contains("f\(folder.code): Laptop repair, with Kestrel Laptops") && names.contains("f\(other.code): Laptop bag (closed)"))
+        #expect(names.contains("Laptop repair, with Kestrel Laptops") && names.contains("Laptop bag (closed)"))
+        #expect(!names.contains("f\(folder.code)") && !names.contains("f\(other.code)"))
         _ = add("Laptop repair", .kept)
         #expect(FolderAsk.pick("Laptop repair", f.work.all).count == 2, "two with one name")
     }
@@ -166,16 +167,19 @@ extension FolderTests {
         let none = try await run(a, #"{"action":"read"}"#).words
         #expect(a.folders.tools.isEmpty && none == "No folders yet.")
     }
-    /// The call can say what it wants: what is noted stands in a message of the person.
+    /// The call can say what it wants: what is noted stands in a message of the person, and words that no message holds note nothing.
     @Test func aNoteIsTakenFromTheMessageAndNotFromTheCall() async throws {
         let server = try StandIn(), (a, f) = try app(server), mine = line(UUID(), call), heard = answer([call]), other = ChatLine(id: UUID(), at: mine.at, text: "They pay 500 euros.", mine: false)
         server.on("/v1/chat/completions") { r in r.body.contains("You read what") ? .words(heard) : .words("The repair goes on.") }
-        let got = try await run(a, #"{"action":"note","name":"Laptop repair","words":"They pay 500 euros"}"#, [mine, other])
+        // The words of the call are in no message of the person: the newest one, which says nothing about it, is not noted in their place.
+        let none = try await run(a, #"{"action":"note","name":"Laptop repair","words":"they promised a refund"}"#, [mine, other])
+        #expect(none.words.hasPrefix("Nothing was noted: no message of the user in this chat states what to note.") && none.slips.isEmpty && f.entries.isEmpty)
+        let got = try await run(a, #"{"action":"note","name":"Laptop repair","words":"they promised Friday"}"#, [mine, other])
         #expect(got.words.hasPrefix("Noted in the folder Laptop repair: Called the workshop; Repair ready: ") && got.slips == [FolderSlip(f.id, f.entries.map(\.id), call: "c1")])
         #expect(f.entries.allSatisfy { $0.message == mine.id } && !server.chats.contains { $0.body.contains("500 euros") })
         await #expect(throws: ToolFault.self) { try await run(a, #"{"action":"note","words":"x"}"#, [mine], keeps: false) }
         f.state = .closed
-        let closed = try await run(a, #"{"action":"note","name":"Laptop repair","words":"x"}"#, [mine])
+        let closed = try await run(a, #"{"action":"note","name":"Laptop repair","words":"they promised Friday"}"#, [mine])
         #expect(closed.words.hasPrefix("Nothing was noted: the folder Laptop repair is closed.") && closed.slips == [FolderSlip(f.id)])
         await a.folders.look(f.id).value
     }

@@ -21,6 +21,8 @@ enum FolderAsk {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if key.isEmpty { return [] }
         if let one = all.first(where: { $0.id == key.lowercased() }) { return [one] }
+        let byLabel = all.filter { label($0).lowercased() == key.lowercased() }
+        if !byLabel.isEmpty { return byLabel }
         let same = all.filter { $0.folder.shown.lowercased() == key.lowercased() || $0.folder.name.lowercased() == key.lowercased() }
         if !same.isEmpty { return same }
         let number = plain(key)
@@ -31,17 +33,23 @@ enum FolderAsk {
     private static func on(_ d: Date, _ w: FolderWhole) -> String { w.state.day(d).long }
     static func fence(_ id: String, from: String, _ subject: String, _ body: String, date: String = "") -> String { MailText.wrap(id: id, from: from, subject: subject, date: date, body: body) }
 
+    /// The name with what tells two folders apart: open or closed, and the day of the last mail. The tool takes this label.
+    static func label(_ w: FolderWhole) -> String {
+        let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
+        let day = w.state.inside.map(\.at).max().map { on($0, w) }
+        var out = MailText.header(w.folder.shown)
+        if w.state.inside.contains(where: { !$0.own }) { out += ", with \(MailText.header(w.state.they))" }
+        if !numbers.isEmpty { out += ", \(numbers)" }
+        out += w.folder.state == .closed ? " (closed)" : " (open)"
+        return out + (day.map { ", last mail \($0)" } ?? ", no mail")
+    }
     /// The names of `l`, for the model to choose from or to ask the person about.
     static func names(_ l: [FolderWhole]) -> String {
-        let rows = l.prefix(listed).map { w -> String in
-            let numbers = w.state.numbers.filter { $0.kind == .number && $0.sure }.prefix(3).map { MailText.header($0.value) }.joined(separator: ", ")
-            var out = "\(w.id): \(MailText.header(w.folder.shown))"
-            if w.folder.state == .closed { out += " (closed)" }
-            if w.state.inside.contains(where: { !$0.own }) { out += ", with \(MailText.header(w.state.they))" }
-            return out + (numbers.isEmpty ? "" : ", \(numbers)")
-        }
+        let rows = l.prefix(listed).map { label($0) }
         return fence("folders", from: "The user's folders", "Their names", rows.joined(separator: "\n") + (l.count > listed ? "\nand \(l.count - listed) more" : ""))
     }
+    /// A fence id that never collides: the model picks a folder by its name or label, never by this key.
+    static func tag(_ w: FolderWhole) -> String { "folder-\(w.folder.code)" }
 
     static func source(_ w: FolderWhole, _ e: FolderEntry) -> String {
         if e.added || e.said { return SourceLabel.edit(e.at, zone: w.state.zone) }
@@ -135,7 +143,7 @@ enum FolderAsk {
             guard !hits.isEmpty else { continue }
             let body = hits.prefix(lines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(400)) }.joined(separator: "\n")
             let from = m.own ? "the user" : m.added ? "a paper of the user" : SourceLabel.name(m)
-            let s = fence("\(w.id)-\(m.id)", from: from, m.isPaper ? "Paper \(m.subject)" : m.subject, body, date: on(m.at, w))
+            let s = fence("\(tag(w))-\(m.id)", from: from, m.isPaper ? "Paper \(m.subject)" : m.subject, body, date: on(m.at, w))
             if s.count > left || out.count == mails { break }
             out.append(s); left -= s.count + 1
         }
@@ -164,7 +172,7 @@ enum FolderAsk {
             let l = Array(l), ms = mailLines.isEmpty ? [] : ["Mails: " + mailLines.joined(separator: "; ")]
             return (top + (t.isEmpty ? [] : ["Terms:"]) + t + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
         }
-        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
+        func fenced(_ b: String) -> String { fence(tag(w), from: "The folder of the user, made from mails", w.folder.shown, b) }
         let frame = fenced("").count
         func fits(_ b: String) -> Bool { b.count + frame <= room }
         let whole = body(list.map { line(w, $0, quotes: true) }, old.map { line(w, $0, quotes: false) })

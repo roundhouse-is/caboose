@@ -2,7 +2,7 @@ import Foundation
 
 extension FolderAsk {
     /// The start of the fence around the card or the page of `w`.
-    static func opens(_ w: FolderWhole) -> String { "<email_data id=\"\(w.id)\"" }
+    static func opens(_ w: FolderWhole) -> String { "<email_data id=\"\(tag(w))\"" }
 
     /// The short form for the tail of a message: where it stands, the next step, the numbers and the last change, in at most `room` characters
     /// with the fence. Nothing in it changes by itself, so that the same entries give the same card.
@@ -19,7 +19,7 @@ extension FolderAsk {
             last.flatMap { e in e.id == change?.new.id ? nil : "Newest: " + MailText.header([e.words, FolderState.shown(e)].filter { !$0.isEmpty }.joined(separator: ": ")) + " [\(source(w, e))]" },
             unsure == 0 ? nil : unsure == 1 ? "1 entry is not confirmed and not in here" : "\(unsure) entries are not confirmed and not in here",
         ].compactMap(\.self)
-        func fenced(_ b: String) -> String { fence(w.id, from: "The folder of the user, made from mails", w.folder.shown, b) }
+        func fenced(_ b: String) -> String { fence(tag(w), from: "The folder of the user, made from mails", w.folder.shown, b) }
         var left = room - fenced("").count, fit: Set<String> = []
         // A line that does not fit is left out whole, so that no day or number is cut. Whose turn it is comes before all else.
         for l in lines.filter({ $0.hasPrefix("Whose turn") }) + lines.filter({ !$0.hasPrefix("Whose turn") }) where l.count + 1 <= left { fit.insert(l); left -= l.count + 1 }
@@ -105,7 +105,7 @@ struct FolderTail {
         return Card(w: w, why: why,
              head: FolderAsk.about(w, news: news, checked: FolderWords.checked(w.folder.checked)) + " If the answer is in here, give it from this alone and name where it comes from. "
                 + termsRule + " "
-                + (!tool ? "If it is not, say so." : why == .chat ? "For anything else about it call \(MailTools.folder) with no name." : "For anything else about it call \(MailTools.folder) with the name \(w.id)."),
+                + (!tool ? "If it is not, say so." : why == .chat ? "For anything else about it call \(MailTools.folder) with no name." : "For anything else about it call \(MailTools.folder) with the name \(MailText.header(w.folder.shown))."),
              // Blanked as it would be when it is kept, so that the message has the same bytes in every later turn.
              body: Kept.result(MailTools.folder, FolderAsk.card(w, room: r - used) + more.map { "\n" + $0 }.joined()))
     }

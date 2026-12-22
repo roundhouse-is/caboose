@@ -72,8 +72,8 @@ nonisolated enum FolderCheck {
         !number.isBlank && Finder(#"(?<![\p{L}\p{N}])"# + escaped(number.trimmingCharacters(in: .whitespacesAndNewlines)) + #"(?![\p{L}\p{N}]|[-/.][\p{L}\p{N}])"#).hit(text)
     }
 
-    /// `e` as it may be kept, with its doubt, or nil when it may not be kept at all. `text` is all of its mail.
-    static func of(_ e: FolderEntry, in text: String, zone: TimeZone = .current) -> FolderEntry? {
+    /// `e` as it may be kept, with its doubt, or nil when it may not be kept at all. `text` is all of its mail. `fixedDay` is a day already settled from the folder's known days.
+    static func of(_ e: FolderEntry, in text: String, zone: TimeZone = .current, fixedDay: Day? = nil) -> FolderEntry? {
         var e = e
         e.doubt = .compare
         guard let at = find(text, e.quote) else { return e }
@@ -81,10 +81,10 @@ nonisolated enum FolderCheck {
         let whole = text as NSString
         if MailText.suspicious(whole.substring(with: whole.lineRange(for: at))) { return nil }
         let sent = Day(e.at, zone)
-        if e.kind == .plan { return PlanCheck.of(e, text, at, sent, said: e.said) }
+        if e.kind == .plan { return PlanCheck.of(e, text, at, sent, said: e.said, fixedDay: fixedDay) }
         let right = switch e.kind {
-        case .deadline, .appointment: named(e.value, e.quote, sent, e.said)
-        case .step: e.due.isEmpty || named(e.due, e.quote, sent, e.said)
+        case .deadline, .appointment: named(e.value, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay)
+        case .step: e.due.isEmpty || named(e.due, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay)
         case .number: has(e.quote, e.value)
         case .person, .route: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
@@ -104,9 +104,10 @@ nonisolated enum FolderCheck {
     private static let run = Finder(#"\d+"#)
     private static func runs(_ s: String) -> Set<String> { Set(run.groups(s).compactMap { $0[0].map { String($0.drop { $0 == "0" }) } }) }
 
-    /// `said`: the person wrote it in a chat, on the day `sent`. Then "tomorrow" counts too, and a weekday does not on that same weekday.
-    static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool) -> Bool {
+    /// `said`: the person wrote it in a chat, on the day `sent`. Then "tomorrow" counts too, and a weekday does not on that same weekday. `fixedDay`: a day already settled from the folder's known days, never the model's month.
+    static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool, _ fixedDay: Day? = nil) -> Bool {
         guard let d = date(value) else { return false }
+        if let fixedDay { return d == fixedDay && (time(value).map { clock(quote, $0) } ?? true) }
         let all = FolderDates.find(quote), seen = all.filter { $0.names(d) }
         if seen.isEmpty {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
@@ -131,6 +132,33 @@ nonisolated enum FolderCheck {
     }
 
     static func date(_ value: String) -> Day? { Day(String(value.prefix(10))) }
+
+    /// `quote` with the line that names a day, if the quote names none itself: a timetable gives the day once and then each session of
+    /// it beside it or on its own line. Its own line comes first, then the lines above, until one names a day; a blank line ends it, and
+    /// at most `lift` lines are read.
+    static func worth(_ text: String, _ quote: String) -> String {
+        func names(_ line: String) -> Bool { !FolderDates.find(line).isEmpty || !FolderDates.bare(line).isEmpty || !FolderDates.near(line).isEmpty || !FolderDates.weekdays(line).isEmpty }
+        if names(quote) { return quote }
+        guard let at = find(text, quote) else { return quote }
+        let whole = text as NSString
+        let own = whole.lineRange(for: at)
+        if names(whole.substring(with: own)) { return whole.substring(with: own) }
+        var from = own.location
+        for _ in 0..<lift {
+            if from == 0 { return quote }
+            let end = from - 1
+            // Where the line above begins.
+            let upTo = whole.substring(to: end) as NSString
+            let found = upTo.range(of: "\n", options: .backwards).location
+            let start = found == NSNotFound ? 0 : found + 1
+            let line = whole.substring(with: NSRange(location: start, length: end - start))
+            if line.isBlank { return quote }
+            if names(line) { return line + "\n" + quote }
+            from = start
+        }
+        return quote
+    }
+    private static let lift = 4
     static func time(_ value: String) -> (hour: Int, minute: Int)? {
         guard let m = value.firstMatch(of: /T([0-9]{2}):([0-9]{2})(:[0-9]{2})?$/), let h = Int(m.1), let min = Int(m.2), h < 24, min < 60 else { return nil }
         return (h, min)
