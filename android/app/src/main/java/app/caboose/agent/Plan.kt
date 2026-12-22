@@ -78,9 +78,31 @@ fun ruleHits(all: List<ToolDef>, text: String): List<String> {
 /** Tools that come with the app, as opposed to those of a connected account or server. */
 fun builtIn(t: ToolDef) = t.group in builtInGroups
 
-/** What every chat with this budget starts with: all built-in tools where the window has room for them, a small fixed set elsewhere. */
+/** A connected service is a server or Nowledge Mem, not the app's own tools or mail. */
+fun connectedService(t: ToolDef) = !builtIn(t) && t.group != app.caboose.mail.MailTools.GROUP
+
+/** A connected service with one or two tools, such as Nowledge Mem, is a small service. */
+fun smallService(all: List<ToolDef>, t: ToolDef) = connectedService(t) && all.count { it.group == t.group } in 1..2
+
+/** Costs of small services summed to keep their share of the base bounded; one eighth of the tool room at most. */
+private const val SMALL_SHARE = 8
+
+/** The tools of small connected services that join the base, smallest service first, while their total cost stays within the share. */
+fun smallServiceTools(all: List<ToolDef>, b: Budget): Set<String> {
+    val cap = b.toolTokens / SMALL_SHARE
+    val chosen = HashSet<String>()
+    var used = 0
+    val services = all.filter { smallService(all, it) }.groupBy { it.group }.entries.mapIndexed { i, e -> Triple(e.value, toolCost(e.value, b.tier), i) }
+    for ((group, cost, _) in services.sortedWith(compareBy({ it.second }, { it.third }))) {
+        if (used + cost <= cap) { chosen += group.map { it.name }; used += cost }
+    }
+    return chosen
+}
+
+/** What every chat with this budget starts with: all built-in tools and small connected services where the window is large enough, a small fixed set elsewhere. */
 fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = when {
     b.emptyBase -> emptyList()
+    b.allBuiltIn && b.ctx >= 128_000 -> smallServiceTools(all, b).let { small -> all.filter { builtIn(it) || it.name in small } }
     b.allBuiltIn -> all.filter(::builtIn)
     else -> core.getValue(b.tier).mapNotNull { n -> all.firstOrNull { it.name == n } }
 }
@@ -90,19 +112,21 @@ fun baseTools(all: List<ToolDef>, b: Budget): List<ToolDef> = when {
  * [extra] is what the chat has been given beyond the base set, in the order it arrived (see [Sensor] and [ToolKit]). It only
  * grows, and each tool is taken or left by what came before it, so a later one can only add and never pushes out one already
  * carried. The result is in registry order, so the tool block, at the head of the prompt, does not change between turns.
+ * [kept] tools were already carried or given and keep their place without the reserve. From 128k on the reserve is
+ * bounded to the margin on the block, so one odd request cannot shut out every tool for a week; below that it is as main.
  */
 fun planTools(all: List<ToolDef>, b: Budget, extra: Collection<String> = emptySet(), reserve: Int = ToolRoom.margin(all, b), kept: Set<String> = emptySet(), shape: ToolShape = ToolShape.of(all, b)): List<ToolDef> {
     val base = shape.tools
     val keep = base.map { it.name }.toMutableSet()
-    // The tool for more and what the template adds count too. What the chat carried already needs no [reserve]: it found room under an earlier one.
-    var room = b.toolTokens - shape.base - shape.more
     // Where every built-in tool is in the base, the count is of what comes on top, so the built-ins cannot use it up. The tokens still bound the block.
     val cap = if (b.allBuiltIn) base.size + b.maxTools else b.maxTools
+    val limited = if (b.ctx >= 128_000) minOf(reserve.coerceAtLeast(0), ToolRoom.margin(shape.base + shape.more, b.allBuiltIn)) else reserve
+    var room = b.toolTokens - shape.base - shape.more
     for (t in withPartners(extra).mapNotNull { n -> all.firstOrNull { it.name == n } }) {
         if (t.name in keep) continue
         if (keep.size >= cap) break
         val cost = toolCost(t, b.tier)
-        if (cost + (if (t.name in kept) 0 else reserve) <= room) { keep += t.name; room -= cost }
+        if (cost + (if (t.name in kept) 0 else limited) <= room) { keep += t.name; room -= cost }
     }
     return all.filter { it.name in keep }
 }

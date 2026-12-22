@@ -27,8 +27,12 @@ data class Budget(
     /** True when an unrestrained model with a decision model starts with no tools until [Sensor] adds them. */
     val emptyBase: Boolean = false,
 ) {
-    /** Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. */
-    val toolTokens: Int get() = minOf(ctx / 8, 16_000)
+    /**
+     * Estimated prompt tokens the tool block may take: an eighth of the window. A server's tools can be long. From 128k on the
+     * ceiling is 24k instead of 16k: the measured base is 7,697 tokens and 40 picked tools fill another 3,320, so 24k keeps room
+     * for a large server while a longer block is also read more slowly.
+     */
+    val toolTokens: Int get() = minOf(ctx / 8, if (ctx >= 128_000) 24_000 else 16_000)
 
     /**
      * Estimated tokens that the files of one message may take whole, and that what tools said may take in the chat. It does not grow with

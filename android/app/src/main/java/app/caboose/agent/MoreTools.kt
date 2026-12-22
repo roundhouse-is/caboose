@@ -25,7 +25,7 @@ object MoreTools {
         // A long list is shortened to its group: asking for the group then tells the names.
         val list = groups(rest).map { (g, l) ->
             val names = "$g: " + l.joinToString(", ") { it.name }
-            if (named && used + names.length <= max) names.also { used += it.length } else if (named) "$g: ${l.size} tools, ask for \"$g\"" else "$g (${l.size})"
+            if (named && used + names.length <= max) names.also { used += names.length } else if (named) "$g: ${l.size} tools, ask for \"$g\"" else "$g (${l.size})"
         }
         val what = if (named) "These can be added: ${list.joinToString("; ")}." else "Ask for a group to see its tools: ${list.joinToString(", ")}."
         return buildJsonObject {
@@ -81,20 +81,121 @@ object MoreTools {
 class ToolKit(
     private val all: List<ToolDef>, private val b: Budget, start: Collection<String>,
     /** What the template adds, learned or the margin, see [ToolRoom]. A tool joins only where it fits with it. */
-    private val reserve: Int = ToolRoom.margin(all, b),
+    reserve: Int = ToolRoom.margin(all, b),
     /** What the chat carried before this turn. It keeps its place whatever was learned since, so the block only grows. */
-    private val kept: Set<String> = emptySet(),
+    kept: Set<String> = emptySet(),
+    /** Tools the decision model picked for this message; making room never drops them. */
+    picks: Collection<String> = emptyList(),
+    /** Tools asked for or called in any turn; making room never drops them. */
+    marked: Set<String> = emptySet(),
+    /** Tools refused in the last turn of a large window, tried once at the start of this turn. */
+    pending: Collection<String> = emptyList(),
     private val render: (List<ToolDef>) -> JsonArray,
 ) {
-    private val extra = LinkedHashSet(start)
-    private val more = MoreTools.spec(all, b)
+    private val shape = ToolShape.of(all, b)
+    /** From 128k on the reserve is limited to the margin on the block; below 128k it is used in full, as main did. */
+    private val reserve = if (b.ctx >= 128_000) ToolRoom.limit(reserve, shape.base + shape.more, b.allBuiltIn) else reserve
+    /** The saved order of what the chat carries, oldest first, asked first only in the block of one turn. */
+    private val saved = LinkedHashSet(start)
+    private val picked = picks.toList().distinct()
+    private val pickedSet = picked.toSet()
+    private val marks = LinkedHashSet(marked)
+    private val keptTools = LinkedHashSet(kept)
+    /** The order of the block of this turn; unlike [saved] a new asked tool goes after what was there. */
+    private val turnOrder = LinkedHashSet<String>()
+    private val incoming = pending.toList().distinct()
+    private val initialSaved = saved.toList()
+    private val initialMarked = marks.toSet()
+    private val retired = HashSet<String>()
+    private val more = shape.spec
+    private val baseNames = shape.tools.map { it.name }.toSet()
+    private val ownNames = all.filter { !connectedService(it) }.map { it.name }.toSet()
+    /** The shape of a new chat does not depend on the tool, and a page asks for every tool of a group, so it is made once. */
+    private val fresh by lazy { ToolShape.of(all, b) }
     private var sent = emptyList<ToolDef>()
-    var defs = planTools(all, b, extra, reserve, kept); private set
-    var spec: JsonArray = build(); private set
+    var defs: List<ToolDef>
+    var spec: JsonArray
     /** Names the chat model added in this turn. */
     val added = LinkedHashSet<String>()
     /** How many calls it has answered in this turn. */
     var answers = 0; private set
+    /** Guesses evicted at the start of this turn to make room for pending tools, oldest first. */
+    val evicted = LinkedHashSet<String>()
+    private val pendingOut = LinkedHashSet<String>()
+    /** The saved order of what the chat carries, oldest first, with evicted guesses removed. */
+    val order: List<String> get() = saved.toList()
+    /** Tools asked for or called in any turn, which making room never drops. */
+    val markedNames: Set<String> get() = marks.toSet()
+    /** Tools refused in this turn of a large window, for the next turn. */
+    val pendingNames: List<String> get() = pendingOut.toList()
+    /** Whether the start of this turn evicted guesses or consumed a pending record. */
+    val changedAtStart: Boolean
+    /** Whether this turn changed what the chat carries, its marks or its pending tools. */
+    val changed: Boolean get() = added.isNotEmpty() || saved.toList() != initialSaved || marks.toSet() != initialMarked || pendingOut.toList() != incoming || evicted.isNotEmpty()
+
+    init {
+        val protectedStart = marks + pickedSet + baseNames + ownNames
+        fun orderOf(front: List<String>, drop: Set<String> = emptySet()): List<String> {
+            val out = LinkedHashSet<String>()
+            out += front.filter { it !in drop }
+            if (b.ctx >= 128_000) out += picked.filter { it !in drop && it in saved }
+            for (n in saved) if (n !in out && n !in drop) out += n
+            return out.toList()
+        }
+        fun plan(front: List<String>, drop: List<String> = emptyList()) =
+            planTools(all, b, orderOf(front, drop.toSet()), reserve, keptTools - drop.toSet(), shape)
+        fun fitsAll(names: List<String>, list: List<ToolDef>) = names.all { n -> list.any { it.name == n } }
+        val baseOrder = orderOf(emptyList(), emptySet())
+        val baseDefs = planTools(all, b, baseOrder, reserve, keptTools, shape)
+        var startOrder = baseOrder
+        var startDefs = baseDefs
+        if (b.ctx >= 128_000 && incoming.isNotEmpty()) {
+            val possible = incoming.filter { fits(it) }
+            retired += incoming.filter { it !in possible.toSet() }
+            val need = possible.filter { it !in baseNames }
+            // What fits this turn without the pending tools must stay, except guesses evicted oldest first.
+            val keepNow = baseDefs.map { it.name }.toSet()
+            fun fitsAll(names: List<String>, drop: List<String>, list: List<ToolDef>) =
+                names.all { n -> n in drop || list.any { it.name == n } } && need.all { n -> list.any { it.name == n } }
+            startOrder = orderOf(need)
+            startDefs = planTools(all, b, startOrder, reserve, keptTools, shape)
+            if (!fitsAll(keepNow.toList(), emptyList(), startDefs)) {
+                val guesses = saved.filter { it !in protectedStart }
+                val drop = mutableListOf<String>()
+                var found = false
+                for (g in guesses) {
+                    drop += g
+                    val trial = plan(need, drop)
+                    if (fitsAll(keepNow.toList(), drop, trial)) {
+                        found = true; startOrder = orderOf(need, drop.toSet()); startDefs = trial
+                        break
+                    }
+                }
+                if (!found) {
+                    // One try only: keep no pending record and evict nothing; the tools that did not fit are refused with main's words.
+                    retired += incoming
+                    startOrder = baseOrder; startDefs = baseDefs
+                } else {
+                    evicted += drop
+                    saved.removeAll(drop.toSet()); keptTools.removeAll(drop.toSet())
+                }
+            }
+            val got = need.filter { n -> startDefs.any { it.name == n } }
+            // A pending tool that still does not fit is not kept; it was tried once.
+            retired += need.filter { it !in got }
+            if (got.isNotEmpty()) {
+                for (n in got) if (n !in saved) saved += n
+                marks += got
+            }
+        } else {
+            retired += incoming
+            startOrder = baseOrder; startDefs = baseDefs
+        }
+        turnOrder += startOrder
+        defs = startDefs
+        spec = build()
+        changedAtStart = saved.toList() != initialSaved || marks.toSet() != initialMarked || pendingOut.toList() != incoming || evicted.isNotEmpty()
+    }
 
     private fun build(): JsonArray = render(defs).let { r -> if (more == null) r else JsonArray(r + more) }
 
@@ -105,6 +206,12 @@ class ToolKit(
 
     fun find(name: String): ToolDef? = sent.firstOrNull { it.name == name }
 
+    /** A tool the model called in this turn is marked asked or called, so making room never drops it. True when newly marked. */
+    fun called(name: String): Boolean {
+        if (all.none { it.name == name }) return false
+        return marks.add(name)
+    }
+
     /** This call is for the kit: it asks for tools, or calls one by name that the model only knows from the list. */
     fun takes(name: String) = more != null && find(name) == null && (name == MoreTools.NAME || all.any { it.name == name })
 
@@ -113,17 +220,15 @@ class ToolKit(
 
     /** Whether a new chat, with the base and this tool alone, has room for it. */
     private fun fits(t: ToolDef) = fits(t.name)
-    /** The shape of a new chat does not depend on the tool, and a page asks for every tool of a group, so it is made once. */
-    private val fresh by lazy { ToolShape.of(all, b) }
     private fun fits(n: String) = planTools(all, b, withPartners(setOf(n)), reserve, shape = fresh).any { it.name == n }
 
     /** Adds what a call asked for and returns the text for the model. */
     fun answer(name: String, args: String): String {
         answers++
         val direct = name != MoreTools.NAME
-        val asked = if (direct) listOf(name) else MoreTools.asked(args)
+        val askedNames = if (direct) listOf(name) else MoreTools.asked(args)
         val want = LinkedHashSet<String>(); val tell = mutableListOf<String>()
-        for (a in asked) {
+        for (a in askedNames) {
             val one = all.firstOrNull { it.name.equals(a, true) || it.label.equals(a, true) } ?: all.filter { it.name.endsWith("__$a", true) }.singleOrNull()
             val (g, page) = MoreTools.page(a)
             val group = if (one == null) all.filter { it.group.equals(g, true) } else emptyList()
@@ -138,17 +243,33 @@ class ToolKit(
             }
         }
         val had = defs.map { it.name }.toSet()
-        extra += withPartners(want); defs = planTools(all, b, extra, reserve, kept); spec = build()
+        val requested = withPartners(want)
+        // Within a turn the block never loses a tool: a new asked tool only joins where it fits, as on main.
+        for (n in requested) if (n !in saved) saved += n
+        for (n in requested) if (n !in turnOrder) turnOrder += n
+        defs = planTools(all, b, turnOrder.toList(), reserve, keptTools, shape)
+        spec = build()
         val has = defs.map { it.name }.toSet()
         added += has - had
-        // What found no room is not kept, so that it cannot turn up in a later turn.
-        extra.retainAll { it in has || it !in want }
+        marks += want.filter { it in has }
+        // What found no room is not kept, so that it cannot turn up in a later turn (partners included).
+        val missed = requested.filter { it !in has }.toSet()
+        if (missed.isNotEmpty()) { saved.removeAll(missed); turnOrder.removeAll(missed) }
         val ready = want.filter { it in has }; val full = want.filter { it !in has }
         if (ready.isNotEmpty()) tell.add(0, if (direct) "$name is added now. Call it again, with its parameters." else "Ready: ${ready.joinToString(", ")}. Call what you need now.")
         if (full.isNotEmpty()) {
             // A new chat has the base and this tool, nothing else the chat has gathered.
             val (later, big) = full.partition(::fits)
-            if (later.isNotEmpty()) tell += "No room in this chat for: ${later.joinToString(", ")}. Tell the user that a new chat has room for it."
+            if (later.isNotEmpty()) {
+                val promised = if (b.ctx >= 128_000) later.filter { it !in retired } else emptyList()
+                val plain = later.filter { it !in promised }
+                if (promised.isNotEmpty()) {
+                    pendingOut += promised
+                    marks += promised
+                    tell += "No room in this chat for: ${promised.joinToString(", ")}. Caboose will make room for it from the next message on."
+                }
+                if (plain.isNotEmpty()) tell += "No room in this chat for: ${plain.joinToString(", ")}. Tell the user that a new chat has room for it."
+            }
             if (big.isNotEmpty()) tell += "${big.joinToString(", ")} is too big for this model's window, in any chat. Tell the user that, and that a model with a larger window could carry it."
         }
         if (tell.isEmpty()) tell += "Name the tools you need, from the list in the description of $name."

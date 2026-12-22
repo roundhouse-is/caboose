@@ -216,7 +216,8 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         if (!warm && sensed.needsMail) emit(AgentEvent.MissingConnection(app.caboose.connections.OfferKind.Mail))
         // What the template adds to the tools: learned from an earlier answer of this model, else a margin on the estimate.
         val overhead = ToolRoom.learned(ctx, s.url, useModel) ?: ToolRoom.margin(usable, budget)
-        val kit = ToolKit(usable, budget, sensed.extra, overhead, sensed.kept) { registry.spec(it, budget.tier) }
+        val kit = ToolKit(usable, budget, sensed.extra, overhead, sensed.kept, sensed.picked, sensed.marked, sensed.pending) { registry.spec(it, budget.tier) }
+        if (!warm && !oneOff && kit.changedAtStart) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
         val strictKnown = Learned.strict(ctx, s.url, useModel)
         val strict = StrictWire(StrictTools.on(strictKnown, prof), strictKnown) { Learned.recordStrict(ctx, s.url, useModel, it) }
         // The words list the tools a chat starts with, without what this turn sensed, so that the head of the prompt is the same in every turn.
@@ -550,6 +551,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val results = mutableListOf<String>()
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
+                if (!more && kit.called(c.name) && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
                 var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read", said = if (i == 0) between else "")
                 steps += step; emit(AgentEvent.Steps(steps.toList()))
                 val result: String
@@ -560,7 +562,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (kit.answers == 0) maxRounds++
                     val had = kit.defs.map { it.name }.toSet()
                     result = kit.answer(c.name, c.args).let { r -> if (protocol) r + ToolProtocol.more(registry.spec(kit.defs.filter { it.name !in had }, budget.tier)) else r }
-                    if (kit.added.isNotEmpty() && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.added)
+                    if (kit.changed && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
                     step = step.copy(status = "done", result = result.take(400))
                 } else if (def == null || !registry.enabled(def) || registry.perm(def) == "off") {
                     step = step.copy(status = "failed", result = "Tool is not available.")

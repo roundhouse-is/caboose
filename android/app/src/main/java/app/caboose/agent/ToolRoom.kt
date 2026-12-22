@@ -23,6 +23,9 @@ object ToolRoom {
     /** The larger of what was known and what this answer showed: a short chat shows the most, since the estimate errs high on long text. */
     fun learn(prev: Int?, real: Int, est: Int) = maxOf(prev ?: 0, real - est, 0)
 
+    /** The reserve is bounded by the margin on the block, so one odd request cannot shut out every tool for a week. */
+    fun limit(reserve: Int, block: Int, allBuiltIn: Boolean) = minOf(reserve.coerceAtLeast(0), margin(block, allBuiltIn))
+
     /** The estimate of a request as it is sent, made the same way as the estimate that decides compaction. */
     fun requestEst(msgs: List<JsonElement>, tools: JsonArray?): Int = msgs.sumOf { m ->
         val o = m as? JsonObject ?: return@sumOf 0
@@ -70,6 +73,16 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
             if (b.emptyBase) return ToolShape(emptyList(), null, 0, 0, emptyList())
             val room = b.toolTokens
             val first = baseTools(all, b)
+            if (b.allBuiltIn && b.ctx >= 128_000) {
+                // Small connected services join the base within their share; drop them, never the built-in tools, when the block is full.
+                var base = first
+                while (true) {
+                    fitted(all, b, base, room)?.let { return it }
+                    val last = base.lastOrNull { !builtIn(it) } ?: break
+                    base = base.filter { it.group != last.group }
+                }
+                return ToolShape(base, null, cost(base, b.tier), 0, emptyList())
+            }
             if (b.allBuiltIn) return fitted(all, b, first, room) ?: ToolShape(first, null, cost(first, b.tier), 0, emptyList())
             var base = first
             while (true) {
@@ -88,7 +101,10 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
             val rest = all.filter { t -> base.none { it.name == t.name } }
             val baseCost = cost(base, b.tier)
             // Nothing is left to ask for.
-            if (rest.isEmpty()) return if (b.allBuiltIn || baseCost + ToolRoom.margin(baseCost, false) <= room) ToolShape(base, null, baseCost, 0, emptyList()) else null
+            if (rest.isEmpty()) {
+                val fits = baseCost + ToolRoom.margin(baseCost, b.allBuiltIn) <= room
+                return if (fits || (b.allBuiltIn && b.ctx < 128_000)) ToolShape(base, null, baseCost, 0, emptyList()) else null
+            }
             for (named in listOf(true, false)) {
                 val upper = MoreTools.render(rest, b, named)
                 val moreCost = estTokens(upper.toString())
@@ -108,4 +124,6 @@ class ToolShape(val tools: List<ToolDef>, val spec: JsonObject?, val base: Int, 
     }
 }
 
-internal fun toolCost(t: ToolDef, tier: Tier) = estTokens(ToolRegistry.render(listOf(t), tier).toString())
+internal fun toolCost(t: ToolDef, tier: Tier) = toolCost(listOf(t), tier)
+
+internal fun toolCost(l: List<ToolDef>, tier: Tier) = if (l.isEmpty()) 0 else estTokens(ToolRegistry.render(l, tier).toString())

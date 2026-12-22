@@ -81,7 +81,7 @@ class MoreToolsTest {
     @Test fun aToolTheRunMayNotUseIsNeitherNamedNorAdded() {
         // A scheduled run is held to what its draft showed before the kit is made.
         val k = kit(full, Builtins.all.filter { it.name in setOf("web_search", "alarm_set") } + home.take(1))
-        assertEquals(listOf("web_search", "alarm_set", MoreTools.NAME), k.names())
+        assertEquals(listOf("web_search", "alarm_set", "home__lights_set"), k.names())
         assertFalse(k.takes("calendar_add")); k.answer(MoreTools.NAME, ask("calendar_add", "home__devices")); assertTrue(k.added.isEmpty())
     }
     @Test fun noToolsMeansNothingToAsk() { val k = kit(full, emptyList()); assertFalse(k.takes(MoreTools.NAME)); assertTrue(k.spec.isEmpty()) }

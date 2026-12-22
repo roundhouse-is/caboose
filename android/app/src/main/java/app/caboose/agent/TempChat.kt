@@ -91,10 +91,22 @@ object TempChat {
     class Memo : Sensor.Memo {
         private val extras = HashMap<String, Set<String>>()
         private val seen = HashMap<String, List<String>>()
+        private val marks = HashMap<String, Set<String>>()
+        private val pending = HashMap<String, List<String>>()
+        private val picks = HashMap<String, Pair<String, List<String>>>()
         override fun extras(conv: String) = extras[conv]
         override fun seen(conv: String, hash: String) = hash in seen[conv].orEmpty()
-        override fun save(conv: String, hash: String, extras: Set<String>) {
-            this.extras[conv] = extras
+        override fun marks(conv: String) = marks[conv].orEmpty()
+        override fun pending(conv: String) = pending[conv].orEmpty()
+        override fun picks(conv: String, hash: String) = picks[conv]?.takeIf { it.first == hash }?.second.orEmpty()
+        override fun savePicks(conv: String, hash: String, picks: Collection<String>) { this.picks[conv] = hash to picks.toList() }
+        override fun saveMarks(conv: String, marks: Set<String>) { this.marks[conv] = marks }
+        override fun savePending(conv: String, pending: Collection<String>) { this.pending[conv] = pending.toList() }
+        override fun save(conv: String, hash: String, extras: Set<String>) = saveState(conv, hash, extras, marks[conv].orEmpty(), pending[conv].orEmpty())
+        override fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {
+            this.extras[conv] = LinkedHashSet(extras)
+            this.marks[conv] = marked
+            this.pending[conv] = pending.toList()
             seen[conv] = (seen[conv].orEmpty() + hash).takeLast(50)
         }
     }

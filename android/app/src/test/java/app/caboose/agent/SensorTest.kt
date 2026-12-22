@@ -83,7 +83,7 @@ class SensorTest {
     }
     @Test fun missingAnswersCountAsNo() = assertEquals(emptyList<String>(), Sensor.verdict(buildJsonObject {}, listOf(tool("a"))).add)
 
-    private val connected = all + tool("home__lights", "Home", "Home/lights", "Turn the lights of a room on or off.") + tool("home__heating", "Home", "Home/heating", "Set the temperature of a room.")
+    private val connected = all + tool("home__lights", "Home", "Home/lights", "Turn the lights of a room on or off.") + tool("home__heating", "Home", "Home/heating", "Set the temperature of a room.") + tool("home__fan", "Home", "Home/fan", "Turn the fan on or off.")
     private suspend fun run(memo: Sensor.Memo, texts: List<String>, models: List<app.caboose.net.RhModel> = Fixtures.models(), started: Boolean = texts.size > 1, b: Budget = full,
         ask: suspend (String, String, List<ToolDef>) -> Verdict?) = Sensor.plan(memo, Settings(), models, "c", connected, texts, started, b, askFn = ask)
 
@@ -97,7 +97,7 @@ class SensorTest {
     @Test fun onlyMissingToolsAreAskedAbout() = runTest {
         var asked = emptyList<String>()
         run(MemMemo(), listOf("Mach das Licht aus")) { _, _, c -> asked = c.map { it.name }; Verdict(0.9, emptyList()) }
-        assertEquals(listOf("home__lights", "home__heating"), asked)
+        assertEquals(listOf("home__lights", "home__heating", "home__fan"), asked)
         run(MemMemo(), listOf("Stell einen Wecker"), b = Budget.forCtx(16_384)) { _, _, c -> asked = c.map { it.name }; Verdict(0.9, emptyList()) }
         assertTrue("alarm_set" in asked && "web_search" !in asked)
     }

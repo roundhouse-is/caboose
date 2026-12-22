@@ -9,6 +9,7 @@ import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
 import app.caboose.data.JobPick
+import app.caboose.data.McpServer
 import app.caboose.data.Prefs
 import app.caboose.data.SavedSteps
 import app.caboose.data.Settings
@@ -75,13 +76,26 @@ class TurnLoopTest {
     @Volatile private var decide: (JsonObject) -> MockResponse = { MockResponse().setResponseCode(503) }
     private var mailAccount: String? = null
 
+    /** The tools each fake MCP server at /mcp/<name> lists. */
+    private val mcpTools = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
     @Before fun up() {
         app.caboose.TestKeyStore.install()
         app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
+        resetSharedTools()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
-                return when (request.path?.substringBefore('?')) {
+                val raw = request.body.readUtf8()
+                val body = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+                val path = request.path?.substringBefore('?')
+                if (path != null && path.startsWith("/mcp/")) {
+                    val id = Regex("\"id\":(\\d+)").find(raw)?.groupValues?.get(1) ?: "1"
+                    if ("tools/list" !in raw) return MockResponse().setBody("""{"id":$id,"result":{}}""")
+                    val names = mcpTools[path.removePrefix("/mcp/")].orEmpty()
+                    val list = names.joinToString(",") { """{"name":"$it","description":"Does $it."}""" }
+                    return MockResponse().setBody("""{"id":$id,"result":{"tools":[$list]}}""")
+                }
+                return when (path) {
                     "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; chat(body, n) }
                     "/v1/systemone" -> decide(body)
                     "/v1/audio/speech" -> MockResponse().setHeader("Content-Type", "audio/pcm; rate=24000").setBody("a".repeat(4_800))
@@ -101,6 +115,12 @@ class TurnLoopTest {
         ctx.getSharedPreferences("learned", android.content.Context.MODE_PRIVATE).let { sp -> sp.edit().apply { sp.all.keys.filter { url in it }.forEach(::remove) }.commit() }
         server.shutdown()
         db.close()
+        resetSharedTools()
+    }
+
+    /** The tool registry shares one server cache with the database of the first test that touched it; each test has its own. */
+    private fun resetSharedTools() {
+        ToolRegistry::class.java.getDeclaredField("inst").apply { isAccessible = true; set(null, null) }
     }
 
     /** Chats run on [model] at the stand-in, whose list has [rows]. */
@@ -149,6 +169,91 @@ class TurnLoopTest {
     }
 
     private fun readAnswer() = """{"answers":{"needs_tools":{"noul":0.9},"tool:read_out":{"noul":0.95},"tool:web_fetch":{"noul":0.95},"Picture":{"noul":0},"Read":{"noul":0.95},"Report":{"noul":0},"Weather":{"noul":0},"Search":{"noul":0},"document":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"""
+
+    @Test fun rememberInMemHasTheSaveToolInTheFirstRoundAndAsks() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        prefs.update { it.copy(memOn = true, memUrl = "https://mem.invalid", memKey = "test") }
+        ToolRoom.record(ctx, url, "deepseek", 20_000, 1_000)
+        decide = { json("""{"answers":{"needs_tools":{"noul":0.9},"service:Nowledge Mem":{"noul":0.95},"tool:nowledge_mem__save":{"noul":0.95},"gift_idea":{"noul":0}}}""") }
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("c1", MemTools.SAVE, """{"content":"The bike shop at Lindenweg 4 opens at nine."}"""))
+                1 -> words("Saved.")
+                else -> none(n)
+            }
+        }
+        var gate: AgentEvent.Gate? = null
+        say("mem-first", "Remember this in Nowledge Mem: the bike shop at Lindenweg 4 opens at nine") { e ->
+            if (e is AgentEvent.Gate) gate = e
+        }
+        assertTrue("${names(chats.first())}", MemTools.SAVE in names(chats.first()))
+        assertNotNull("the save asks by default", gate)
+        assertTrue(gate!!.summary, gate!!.summary.contains("bike shop") || gate!!.summary.contains("Lindenweg"))
+    }
+
+    @Test fun theNextTurnMakesRoomThroughAgentForPendingAndNeverDropsAnAskedTool() = runBlocking {
+        serve("schema", SCHEMA)
+        val chatId = "r3-pending-chat"
+        Sensor.PrefsMemo(ctx).forget(chatId)
+        mcpTools["guess"] = (1..40).map { "g$it" }
+        mcpTools["tracker"] = (1..3).map { "tool_$it" }
+        mcpTools["ledger"] = (1..3).map { "tool_$it" }
+        for ((i, pair) in listOf("Guess" to "guess", "Tracker" to "tracker", "Ledger" to "ledger").withIndex()) {
+            db.dao().insert(McpServer(id = 700_001L + i, name = pair.first, url = "$url/mcp/${pair.second}"))
+        }
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("c1", MoreTools.NAME, """{"names":["tracker__tool_1"]}"""))
+                1 -> words("Opened.")
+                2 -> calls(call("c2", MoreTools.NAME, """{"names":["tracker__tool_2"]}"""))
+                3 -> words("Tried.")
+                4 -> words("Welcome.")
+                else -> none(n)
+            }
+        }
+        say(chatId, "aaaa")
+        assertTrue("${names(chats[1])}", "tracker__tool_1" in names(chats[1]))
+        // The 38 guesses and the picked ledger tool join the saved list, with the asked tracker tool oldest.
+        val injected = listOf("tracker__tool_1") + (1..38).map { "guess__g$it" } + listOf("ledger__tool_1")
+        ctx.getSharedPreferences("sensor", android.content.Context.MODE_PRIVATE).edit().putString("x:$chatId", injected.joinToString(",")).apply()
+        say(chatId, "bbbb")
+        assertTrue("${names(chats[2])}", "ledger__tool_1" in names(chats[2]))
+        assertFalse("refused in this turn", "tracker__tool_2" in names(chats[2]))
+        assertEquals("the block does not change inside the turn", names(chats[2]), names(chats[3]))
+        say(chatId, "cccc")
+        val last = names(chats[4])
+        assertTrue("$last", last.containsAll(listOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1")))
+        assertFalse("the oldest unasked guess goes", "guess__g1" in last)
+        assertTrue("the newest guess stays", "guess__g38" in last)
+        val saved = Sensor.PrefsMemo(ctx).extras(chatId).orEmpty().toList()
+        assertTrue("the saved list came through Agent: $saved", saved.containsAll(listOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1")) && "guess__g1" !in saved)
+        assertEquals("the saved order is what the next turn planned", listOf("tracker__tool_1", "ledger__tool_1", "tracker__tool_2"), saved.filter { it in setOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1") })
+    }
+
+    @Test fun aSmallWindowSavesOnlyTheToolsThatGotInThroughAgent() = runBlocking {
+        val small = DEEPSEEK.replace("\"context_length\":128000", "\"context_length\":8192")
+        serve("deepseek", small)
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("c1", MoreTools.NAME, """{"names":["browser_open"]}"""))
+                1 -> words("Done.")
+                2 -> words("Welcome.")
+                else -> none(n)
+            }
+        }
+        val first = say("saved-order", "hello again")
+        assertEquals("Done.", first.text)
+        assertTrue("${names(chats[1])}", "browser_open" in names(chats[1]))
+        assertFalse("browser_type" in names(chats[1]))
+        val saved = Sensor.PrefsMemo(ctx).extras("saved-order").orEmpty()
+        assertTrue("$saved", "browser_open" in saved)
+        assertFalse("a partner that did not fit is not saved", "browser_type" in saved)
+        assertFalse("nor browser_click when it did not fit", "browser_click" in saved && "browser_click" !in names(chats[1]))
+        val second = say("saved-order", "Thanks")
+        assertEquals("Welcome.", second.text)
+        assertTrue("browser_open" in names(chats[2]))
+        assertFalse("a partner that did not fit does not join the next turn", "browser_type" in names(chats[2]))
+    }
 
     @Test fun readMeReadsOnceAndPlaysWhenTheModelFetchesTheSamePageFirst() = runBlocking {
         serve("deepseek", DEEPSEEK, DECISION, SAY)

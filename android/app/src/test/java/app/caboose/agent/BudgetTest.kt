@@ -36,7 +36,7 @@ class BudgetTest {
     @Test fun onlyLargeWindowsStartWithEveryBuiltInTool() =
         assertEquals(listOf(false, false, false, true, true), listOf(8_192, 16_384, 32_768, 61_440, 500_000).map { Budget.forCtx(it).allBuiltIn })
     @Test fun theToolBlockMayTakeAnEighthOfTheWindowUpToALimit() {
-        assertEquals(listOf(1_024, 4_096, 16_000), listOf(8_192, 32_768, 1_000_000).map { Budget.forCtx(it).toolTokens })
+        assertEquals(listOf(1_024, 4_096, 16_384, 24_000), listOf(8_192, 32_768, 131_072, 1_000_000).map { Budget.forCtx(it).toolTokens })
     }
     @Test fun compactionTriggersStrictlyAboveTheCompactPoint() {
         val b = Budget.forCtx(131_072)

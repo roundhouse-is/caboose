@@ -9,14 +9,22 @@ import app.caboose.net.Scored
 import kotlinx.serialization.json.*
 
 /** What the sensor decided for one message: P(tools needed at all), the tools it adds, and whether missing mail is needed. */
-data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false)
+data class Verdict(val needsTools: Double?, val add: List<String>, val needsMail: Boolean = false, val places: Boolean = false,
+    /** Connected services the message names, as the decision model answered. */
+    val named: Set<String> = emptySet())
 
 /** What a chat was given beyond its base set, oldest first, and what chose the newest of it. */
 data class SensorPlan(val extra: Set<String>, val by: String = WINDOW, val needsMail: Boolean = false,
     /** The answer could suggest places to go to, so the list of those not for the person rides in the tail, see [app.caboose.notforme.NotForMe.tail]. */
     val places: Boolean = false,
     /** What the chat carried before this message, which keeps its place in the block, see [planTools]. */
-    val kept: Set<String> = extra) {
+    val kept: Set<String> = extra,
+    /** Tools the decision model picked for this message, protected when room is made at the next turn. */
+    val picked: List<String> = emptyList(),
+    /** Tools asked for or called in any turn, never dropped to make room. */
+    val marked: Set<String> = emptySet(),
+    /** Tools refused last turn in a large window, tried once at the start of this turn. */
+    val pending: List<String> = emptyList()) {
     companion object {
         const val WINDOW = "window size"; const val DECISION = "decision model"; const val WORDS = "words"; const val MODEL = "the chat model"
         val None = SensorPlan(emptySet())
@@ -53,10 +61,16 @@ object Sensor {
     /** Tools worth a question: every offered tool that is not already planned, in the registry's fixed order. One batched request asks them all. */
     fun candidates(all: List<ToolDef>, planned: List<ToolDef>): List<ToolDef> = all.filter { t -> planned.none { it.name == t.name } }
 
+    /** Connected services among the candidates, in registry order, to ask whether the message names one. */
+    fun services(candidates: List<ToolDef>): List<String> = candidates.filter(::connectedService).map { it.group }.distinct()
+
     fun questions(candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false): JsonObject = buildJsonObject {
         put("needs_tools", Decide.noul("Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool."))
         candidates.forEach { t ->
             put("tool:" + t.name, Decide.noul("Is the tool \"${t.name}\" needed to answer this message? The tool: ${t.description.take(160)}"))
+        }
+        services(candidates).forEach { g ->
+            put("service:$g", Decide.noul("Does the message name or ask to use the service \"$g\"?"))
         }
         if (missingMail) {
             put(MISSING_MAIL, Decide.noul("Does this message need the person's mail?"))
@@ -67,50 +81,95 @@ object Sensor {
     }
 
     /** Reads System One answers. A missing, malformed or low answer is "no": it only ever adds. */
-    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size): Verdict {
+    fun verdict(answers: JsonObject, candidates: List<ToolDef>, room: Int = candidates.size, all: List<ToolDef> = candidates): Verdict {
         fun p(k: String) = ((answers[k] as? JsonObject)?.get("noul") as? JsonPrimitive)?.doubleOrNull
         val needs = p("needs_tools")
         val places = (p(PLACES) ?: 0.0) >= ADD_AT
         if (needs != null && needs < NEEDS_AT) return Verdict(needs, emptyList(), needsMail = false, places = places)
         val mail = (p(MISSING_MAIL) ?: 0.0) >= ADD_AT
-        return Verdict(needs, candidates.filter { (p("tool:" + it.name) ?: 0.0) >= ADD_AT }.map { it.name }.take(room), needsMail = mail, places = places)
+        val named = services(candidates).filter { (p("service:$it") ?: 0.0) >= ADD_AT }.toSet()
+        fun score(t: ToolDef) = p("tool:" + t.name) ?: 0.0
+        val picked = candidates.filter { score(it) >= ADD_AT }
+        val namedPicked = picked.filter { it.group in named }
+        val other = picked.filter { it.group !in named }
+        fun ranked(l: List<ToolDef>) = l.sortedByDescending(::score)
+        val rest = candidates.filter { it.group in named && it.name !in picked.map { t -> t.name } && all.count { c -> c.group == it.group } in 1..2 }
+        val offered = ranked(namedPicked) + ranked(other) + ranked(rest)
+        return Verdict(needs, offered.map { it.name }.take(room), needsMail = mail, places = places, named = named)
     }
 
     /** One batched call. Null when it got no answer, for whatever reason: it never fails a turn. */
-    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false): Verdict? {
+    suspend fun ask(s: Settings, model: String, userText: String, candidates: List<ToolDef>, missingMail: Boolean = false, places: Boolean = false, all: List<ToolDef> = candidates): Verdict? {
         val state = buildJsonObject { put("message", userText.take(1_500)) }
         val r = s.of(ModelJob.Decisions).let { Decide(it, model) }.scores(questions(candidates, missingMail, places), state, WAIT_MS, "interactive")
-        return (r as? Scored.Of)?.let { verdict(it.answers, candidates) }
+        return (r as? Scored.Of)?.let { verdict(it.answers, candidates, all = all) }
     }
 
-    /** Per chat: which messages were already asked about, and every tool it was given beyond its base set, oldest first. */
+    /** Per chat: which messages were already asked about, every tool it was given beyond its base set oldest first, its marks and pending tools. */
     interface Memo {
         /** Null when nothing was ever saved for this chat. */
         fun extras(conv: String): Set<String>?
         fun seen(conv: String, hash: String): Boolean
         fun save(conv: String, hash: String, extras: Set<String>)
+        /** Tools asked for or called in any turn, which making room never drops. */
+        fun marks(conv: String): Set<String> = emptySet()
+        fun saveMarks(conv: String, marks: Set<String>) {}
+        /** Tools refused last turn in a large window, tried once at the start of this turn. */
+        fun pending(conv: String): List<String> = emptyList()
+        fun savePending(conv: String, pending: Collection<String>) {}
+        /** Tools the decision model picked for this message, kept so a retry protects them. */
+        fun picks(conv: String, hash: String): List<String> = emptyList()
+        fun savePicks(conv: String, hash: String, picks: Collection<String>) {}
+        fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {
+            save(conv, hash, LinkedHashSet(extras))
+            saveMarks(conv, marked)
+            savePending(conv, pending)
+        }
     }
 
     /** For a look at the plan that must not change it. */
-    class ReadOnly(m: Memo) : Memo by m { override fun save(conv: String, hash: String, extras: Set<String>) {} }
+    class ReadOnly(m: Memo) : Memo by m {
+        override fun save(conv: String, hash: String, extras: Set<String>) {}
+        override fun saveMarks(conv: String, marks: Set<String>) {}
+        override fun savePending(conv: String, pending: Collection<String>) {}
+        override fun savePicks(conv: String, hash: String, picks: Collection<String>) {}
+        override fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {}
+    }
 
     class PrefsMemo(ctx: Context) : Memo {
         private val sp = ctx.getSharedPreferences("sensor", Context.MODE_PRIVATE)
-        override fun extras(conv: String) = sp.getString("x:$conv", null)?.split(',')?.filter { it.isNotBlank() }?.toSet()
+        private fun words(key: String, conv: String) = sp.getString("$key:$conv", null)?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+        override fun extras(conv: String) = if (sp.contains("x:$conv")) words("x", conv).toSet() else null
         override fun seen(conv: String, hash: String) = hash in sp.getString("s:$conv", "").orEmpty().split(',')
+        override fun marks(conv: String) = words("m", conv).toSet()
+        override fun pending(conv: String) = words("p", conv)
+        override fun picks(conv: String, hash: String): List<String> {
+            val raw = sp.getString("k:$conv", null) ?: return emptyList()
+            val (h, rest) = raw.split('|', limit = 2).let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "") }
+            return if (h == hash) rest.split(',').filter { it.isNotBlank() } else emptyList()
+        }
+        override fun savePicks(conv: String, hash: String, picks: Collection<String>) =
+            sp.edit().putString("k:$conv", "$hash|${picks.joinToString(",")}").apply()
         override fun save(conv: String, hash: String, extras: Set<String>) {
             val seen = (sp.getString("s:$conv", "").orEmpty().split(',').filter { it.isNotBlank() } + hash).takeLast(50)
             sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(",")).apply()
         }
-        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").apply()
+        override fun saveMarks(conv: String, marks: Set<String>) { sp.edit().putString("m:$conv", marks.joinToString(",")).apply() }
+        override fun savePending(conv: String, pending: Collection<String>) { sp.edit().putString("p:$conv", pending.joinToString(",")).apply() }
+        override fun saveState(conv: String, hash: String, extras: Collection<String>, marked: Set<String>, pending: Collection<String>) {
+            val seen = (sp.getString("s:$conv", "").orEmpty().split(',').filter { it.isNotBlank() } + hash).takeLast(50)
+            sp.edit().putString("x:$conv", extras.joinToString(",")).putString("s:$conv", seen.joinToString(","))
+                .putString("m:$conv", marked.joinToString(",")).putString("p:$conv", pending.joinToString(",")).apply()
+        }
+        fun forget(conv: String) = sp.edit().remove("x:$conv").remove("s:$conv").remove("m:$conv").remove("p:$conv").remove("k:$conv").apply()
     }
 
     /** A hash of the text, so the memo never stores message content. */
     fun hash(text: String) = Integer.toHexString(text.hashCode())
 
-    /** The chat model asked for [names] itself. They stay for the chat. */
-    fun keep(memo: Memo, conv: String, userTexts: List<String>, names: Collection<String>) =
-        memo.save(conv, hash(userTexts.lastOrNull().orEmpty()), memo.extras(conv).orEmpty() + names)
+    /** Saves what the chat carries after a turn: the saved order, the tools asked or called, and the pending tools. */
+    fun keep(memo: Memo, conv: String, userTexts: List<String>, names: Collection<String>, marked: Set<String> = emptySet(), pending: Collection<String> = emptyList()) =
+        memo.saveState(conv, hash(userTexts.lastOrNull().orEmpty()), LinkedHashSet(names), marked, pending)
 
     /**
      * What this chat carries beyond its base set. Asks at most once per user message and only about tools that are missing;
@@ -131,13 +190,18 @@ object Sensor {
         gated: Boolean = false,
         /** Asks too whether the answer could suggest places: only when the person has said some are not for them. */
         askPlaces: Boolean = false,
-        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces) },
+        askFn: suspend (String, String, List<ToolDef>, Boolean) -> Verdict? = { m, t, c, mail -> ask(s, m, t, c, mail, askPlaces, all) },
     ): SensorPlan {
-        val known = (memo.extras(conv) ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given
+        val planBudget = if (gated) b.copy(emptyBase = true) else b
+        val saved = memo.extras(conv)
+        val known = LinkedHashSet((saved ?: if (started) userTexts.dropLast(1).flatMapTo(LinkedHashSet()) { ruleHits(all, it) } else emptySet()) + given)
+        // A small connected service in the base is saved too, so it keeps its place when the window shrinks if it still fits.
+        for (t in baseTools(all, planBudget)) if (!builtIn(t) && connectedService(t)) known += t.name
+        val marked = memo.marks(conv)
+        val pending = memo.pending(conv)
         val text = userTexts.lastOrNull().orEmpty()
         val h = hash(text)
-        if (memo.seen(conv, h)) return SensorPlan(known)
-        val planBudget = if (gated) b.copy(emptyBase = true) else b
+        if (memo.seen(conv, h)) return SensorPlan(known, kept = known, picked = memo.picks(conv, h), marked = marked, pending = pending)
         val cands = candidates(all, planTools(all, planBudget, known))
         var by = SensorPlan.WINDOW
         var needsMail = false
@@ -148,13 +212,16 @@ object Sensor {
             if (v != null) {
                 needsMail = askMissingMail && v.needsMail
                 places = askPlaces && v.places
+                // Order by decision-model score: a named service's picked tools, then other picks, then the rest of a small named service.
                 v.add.also { by = SensorPlan.DECISION }
             } else if (cands.isNotEmpty()) {
                 ruleHits(all, text).also { by = SensorPlan.WORDS }
             } else emptyList()
         }
-        val next = known + withPartners(add)
-        memo.save(conv, h, next)
-        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, kept = known)
+        val pickedNow = withPartners(add).filter { it !in known }
+        val next = known + pickedNow
+        memo.saveState(conv, h, next, marked, pending)
+        memo.savePicks(conv, h, pickedNow)
+        return SensorPlan(next, if (next.size > known.size) by else SensorPlan.WINDOW, needsMail = needsMail, places = places, kept = known, picked = pickedNow.toList(), marked = marked, pending = pending)
     }
 }
