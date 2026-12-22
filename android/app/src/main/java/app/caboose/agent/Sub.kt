@@ -100,7 +100,7 @@ object SubAgent {
             val passes = when (e) {
                 is Broke -> !e.again
                 is CutOff -> !e.again && e.cause !is java.net.SocketTimeoutException
-                is RhException -> e.code == 429 || e.code >= 500
+                is RhException -> e !is SameSign && (e.code == 429 || e.code >= 500)
                 else -> false
             }
             if (e is Unreachable && away < AWAY_MS.size) { if (away == 0) say("Waiting for the server"); delay(AWAY_MS[away++]) }

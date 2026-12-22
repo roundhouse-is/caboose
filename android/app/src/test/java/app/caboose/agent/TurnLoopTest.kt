@@ -40,6 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -70,6 +71,8 @@ class TurnLoopTest {
 
     /** The body of each chat request, in order. */
     private val chats: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    /** The routing session header of each chat request, in order. */
+    private val sessions: MutableList<String> = Collections.synchronizedList(mutableListOf())
     /** The answer to chat request [n], counted from 0. */
     @Volatile private var chat: (JsonObject, Int) -> MockResponse = { _, _ -> MockResponse().setResponseCode(500).setBody("The test has no answer for this.") }
     /** The answer of the decision model, see [app.caboose.net.Decide]. Busy unless a test says otherwise, so each feature takes its fallback. */
@@ -96,7 +99,7 @@ class TurnLoopTest {
                     return MockResponse().setBody("""{"id":$id,"result":{"tools":[$list]}}""")
                 }
                 return when (path) {
-                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; chat(body, n) }
+                    "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; sessions += request.getHeader("x-roundhouse-session").orEmpty(); chats.size - 1 }; chat(body, n) }
                     "/v1/systemone" -> decide(body)
                     "/v1/audio/speech" -> MockResponse().setHeader("Content-Type", "audio/pcm; rate=24000").setBody("a".repeat(4_800))
                     else -> MockResponse().setResponseCode(404)
@@ -154,6 +157,30 @@ class TurnLoopTest {
         val t = Turn(events.toList(), text.toString())
         dao.insert(Message(conversationId = chat, role = "assistant", content = t.text, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(t.steps)))
         return t
+    }
+
+    private data class Attempt(val turn: Turn, val error: Throwable?)
+
+    /** Like [say], but keeps the fault the turn threw instead of storing the answer. */
+    private suspend fun attempt(chatId: String, words: String): Attempt {
+        val dao = db.dao(); val now = System.currentTimeMillis()
+        if (dao.conversation(chatId) == null) dao.upsert(Conversation(chatId, "Turn loop", now, now))
+        dao.insert(Message(conversationId = chatId, role = "user", content = words, createdAt = now))
+        val events = Collections.synchronizedList(mutableListOf<AgentEvent>())
+        val text = StringBuilder()
+        val error = try {
+            Agent(ctx, db).run(chatId, dao.messagesOnce(chatId), null, useTools = true) { e ->
+                events += e
+                when (e) {
+                    is AgentEvent.Text -> text.append(e.delta)
+                    is AgentEvent.Unsay -> e.from(text)
+                    is AgentEvent.Gate -> e.decide.complete(false)
+                    else -> {}
+                }
+            }
+            null
+        } catch (e: Throwable) { e }
+        return Attempt(Turn(events.toList(), text.toString()), error)
     }
 
     private class PageHost(override val settings: Settings, private val page: Web.Page) : PageReading.Host {
@@ -652,6 +679,206 @@ class TurnLoopTest {
     }
 
     private fun closedPort() = java.net.ServerSocket(0).use { it.localPort }
+
+    private val slashes = "/".repeat(200)
+
+    @Test fun oneTrippingReplyIsTriedOnceAndOnlyTheGoodAnswerIsKept() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> words(slashes)
+                1 -> words("The kettle is on the counter.")
+                else -> none(n)
+            }
+        }
+        val a = attempt("slash-one", "Where is the kettle?")
+        assertNull(a.error)
+        assertEquals("tried once by itself", 2, chats.size)
+        assertEquals("a new routing session for the retry", sessions[0] + ".retry", sessions[1])
+        assertEquals("only the good answer is shown", "The kettle is on the counter.", a.turn.text)
+        assertTrue("what was shown was taken back", a.turn.events.any { it is AgentEvent.Unsay })
+        assertFalse("no slash reached the chat", db.dao().messagesOnce("slash-one").any { it.role == "assistant" && it.content.contains("/") })
+    }
+
+    @Test fun twoTrippingRepliesLeaveTheDidNotRunRowAndNothingInHistory() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n -> if (n < 2) words(slashes) else none(n) }
+        val a = attempt("slash-two", "Where is the kettle?")
+        assertNotNull("the turn failed", a.error)
+        assertEquals("tried once, then stopped", 2, chats.size)
+        assertEquals("took the text back", "", a.turn.text)
+        assertEquals("exact words", "The model on the server sent only the same sign, again and again. Try again, or pick another model.", a.error!!.message)
+        val row = Fault.row("slash-two", a.error!!, partial = true)
+        assertEquals("Did not run", Fault.title(row))
+        assertEquals("exact words in the row", "The model on the server sent only the same sign, again and again. Try again, or pick another model.", row.content)
+        assertFalse("no Go on", Fault.canGoOn(listOf(row), row))
+        assertTrue("nothing of the answer in history", db.dao().messagesOnce("slash-two").none { it.role == "assistant" && it.content.isNotEmpty() })
+    }
+
+    @Test fun aTrippingReplyAfterAFinishedToolStepGoesOnWithoutRunningTheToolAgain() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("call_1", "device_info", "{}"))
+                1 -> words(slashes)
+                2 -> words("The battery is at 80 percent.")
+                else -> none(n)
+            }
+        }
+        val a = attempt("slash-step", "How is my battery?")
+        assertNull(a.error)
+        assertEquals("tool, tripped reply, continuation", 3, chats.size)
+        assertEquals("the tool ran once", 1, a.turn.steps.size)
+        assertEquals("done", a.turn.steps.single().status)
+        assertEquals("the retry continued from the finished step", "tool", chats[2].messages().last().str("role"))
+        assertEquals("the good answer is kept", "The battery is at 80 percent.", a.turn.text)
+        assertEquals("the retried request used a new routing session", sessions[0] + ".retry", sessions[2])
+        assertEquals("the tool's request used the original", sessions[0], sessions[1])
+    }
+
+    @Test fun aBackgroundSummaryThatTripsIsAFaultAndKeepsNoSummary() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, _ -> words(slashes) }
+        val id = "slash-summary"
+        val dao = db.dao(); val now = System.currentTimeMillis()
+        dao.upsert(Conversation(id, "Summary", now, now, summary = "Earlier summary"))
+        repeat(14) { i -> dao.insert(Message(conversationId = id, role = if (i % 2 == 0) "user" else "assistant", content = "Message $i about the kettle and the tea.", createdAt = now + i)) }
+        val e = runCatching { ContextEngine(ctx, db).compact(id, Budget.forCtx(32_000)) }.exceptionOrNull()
+        assertNotNull("the background job failed as a fault", e)
+        assertEquals("exact words", "The model on the server sent only the same sign, again and again. Try again, or pick another model.", e!!.message)
+        assertEquals("no slash summary was kept", "Earlier summary", dao.conversation(id)?.summary)
+        assertEquals("nothing was advanced", 0L, dao.conversation(id)?.summaryUpTo)
+    }
+
+    @Test fun aTripAfterThinkingWithoutAnOpeningTagRetriesAndKeepsOnlyTheGoodAnswer() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(delta { put("content", "Let me look.\n</think>\n\n") }, delta { put("content", slashes) })
+                1 -> words("The battery is at 80 percent.")
+                else -> none(n)
+            }
+        }
+        val a = attempt("slash-thinking", "How is my battery?")
+        assertNull(a.error)
+        assertEquals("tried once", 2, chats.size)
+        assertEquals("the good answer is kept", "The battery is at 80 percent.", a.turn.text)
+        assertEquals("a new routing session for the retry", sessions[0] + ".retry", sessions[1])
+    }
+
+    @Test fun aTripAfterThinkingWithoutAnOpeningTagInABackgroundJobIsAFault() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, _ -> stream(delta { put("content", "Let me look.\n</think>\n\n") }, delta { put("content", slashes) }) }
+        val id = "slash-summary-thinking"
+        val dao = db.dao(); val now = System.currentTimeMillis()
+        dao.upsert(Conversation(id, "Summary", now, now, summary = "Earlier summary"))
+        repeat(14) { i -> dao.insert(Message(conversationId = id, role = if (i % 2 == 0) "user" else "assistant", content = "Message $i about the kettle and the tea.", createdAt = now + i)) }
+        val e = runCatching { ContextEngine(ctx, db).compact(id, Budget.forCtx(32_000)) }.exceptionOrNull()
+        assertNotNull("the background job failed as a fault", e)
+        assertEquals("exact words", "The model on the server sent only the same sign, again and again. Try again, or pick another model.", e!!.message)
+        assertEquals("no slash summary was kept", "Earlier summary", dao.conversation(id)?.summary)
+        assertEquals("nothing was advanced", 0L, dao.conversation(id)?.summaryUpTo)
+    }
+
+    @Test fun reasoningOfATrippedReplyIsDroppedWithItsText() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(delta { put("reasoning_content", "bad thought before slashes") }, delta { put("content", slashes) })
+                1 -> stream(delta { put("reasoning_content", "good thought") }, delta { put("content", "The battery is at 80 percent.") })
+                2 -> words("Nothing else.")
+                else -> none(n)
+            }
+        }
+        val first = say("slash-reason", "How is my battery?")
+        assertEquals("The battery is at 80 percent.", first.text)
+        assertEquals("tried once", 2, chats.size)
+        val second = say("slash-reason", "Anything else?")
+        assertEquals("Nothing else.", second.text)
+        val sent = chats[2].toString()
+        assertFalse("the tripped reasoning is not sent on", sent.contains("bad thought before slashes"))
+        assertTrue("the retry's reasoning is kept", sent.contains("good thought"))
+    }
+
+    @Test fun aSecondTripInALaterRoundEndsTheTurnWithoutAnotherRetry() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> words(slashes)
+                1 -> calls(call("call_1", "device_info", "{}"))
+                2 -> words(slashes)
+                else -> none(n)
+            }
+        }
+        val a = attempt("slash-later", "How is my battery?")
+        assertNotNull("the second trip ended the turn", a.error)
+        assertEquals("one retry per turn", 3, chats.size)
+        assertEquals("the retry has its own session", sessions[0] + ".retry", sessions[1])
+        assertEquals("later rounds keep the retry session", sessions[0] + ".retry", sessions[2])
+        assertEquals("the second trip is the fault", "The model on the server sent only the same sign, again and again. Try again, or pick another model.", a.error!!.message)
+    }
+
+    @Test fun aClosingRequestThatTripsIsRetriedOnceFromTheFinishedSteps() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(call("call_1", "device_info", "{}"), finish = "tool_calls")
+                1 -> words("\n\n")
+                2 -> words(slashes)
+                3 -> words("The battery is at 80 percent.")
+                else -> none(n)
+            }
+        }
+        val t = say("slash-close", "How is my battery?")
+        assertEquals("tool, blank, closing trip, closing retry", 4, chats.size)
+        assertEquals("the tool ran once", 1, t.steps.size)
+        assertTrue("closing asks for answer", Closing.ASK in chats[2].toString())
+        assertTrue("the retry still has the tool result", chats[3].messages().any { it.str("role") == "tool" })
+        assertEquals("the first closing request uses the turn's session", sessions[0], sessions[2])
+        assertEquals("the retry uses the new session", sessions[0] + ".retry", sessions[3])
+        assertEquals("The battery is at 80 percent.", t.text.trim())
+    }
+
+    @Test fun aRetriedSessionIsKeptForLaterRoundsAndTheClosingRequest() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> words(slashes)
+                1 -> stream(call("call_1", "device_info", "{}"), finish = "tool_calls")
+                2 -> words("\n\n")
+                3 -> words("The battery is at 80 percent.")
+                else -> none(n)
+            }
+        }
+        val t = say("slash-route", "How is my battery?")
+        assertEquals(4, chats.size)
+        assertEquals(sessions[0] + ".retry", sessions[1])
+        assertEquals("a later round keeps the retry session", sessions[0] + ".retry", sessions[2])
+        assertEquals("the closing request keeps the retry session", sessions[0] + ".retry", sessions[3])
+        assertEquals(1, t.steps.size)
+        assertEquals("The battery is at 80 percent.", t.text.trim())
+    }
+
+    @Test fun twoClosingTripsEndTheTurnAsADidNotRunFault() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, n ->
+            when (n) {
+                0 -> stream(call("call_1", "device_info", "{}"), finish = "tool_calls")
+                1 -> words("\n\n")
+                2 -> words(slashes)
+                3 -> words(slashes)
+                else -> none(n)
+            }
+        }
+        val a = attempt("slash-close-twice", "How is my battery?")
+        assertNotNull(a.error)
+        assertEquals("one closing retry", 4, chats.size)
+        assertEquals("The model on the server sent only the same sign, again and again. Try again, or pick another model.", a.error!!.message)
+        assertTrue("no fallback words", a.turn.text.isBlank())
+        val row = Fault.row("slash-close-twice", a.error!!, partial = true)
+        assertEquals("Did not run", Fault.title(row))
+        assertFalse("no Go on", Fault.canGoOn(listOf(row), row))
+    }
 
     private companion object {
         /** A Roundhouse alias to a model in a cloud: the parameters are the same few for every such model, and none is tools. */

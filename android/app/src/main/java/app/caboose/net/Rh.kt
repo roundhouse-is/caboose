@@ -389,10 +389,21 @@ class Rh(private val sv: ModelServer, label: String = "", private val quietMs: L
 
     private suspend fun tried(model: String, messages: JsonArray, tools: JsonArray?, session: String, intent: String, maxTokens: Int?, toolChoice: String, onEvent: suspend (ChatEvent) -> Unit) {
         var started = false; var answered = false
+        var guard = SameSignGuard()
         val hear: suspend (ChatEvent) -> Unit = {
             started = true
             // What a model thinks is shown nowhere, and what it read is only a number.
             if (it !is ChatEvent.Reasoning && it !is ChatEvent.Usage) answered = true
+            if (it is ChatEvent.Unsaid) guard = SameSignGuard()
+            val trips = when (it) {
+                is ChatEvent.Delta -> guard.add(it.text)
+                is ChatEvent.Done, is ChatEvent.Calls -> guard.end()
+                else -> false
+            }
+            if (trips) {
+                onEvent(ChatEvent.Unsaid)
+                throw SameSign()
+            }
             onEvent(it)
         }
         try {

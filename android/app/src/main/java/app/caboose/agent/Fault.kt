@@ -4,6 +4,7 @@ import app.caboose.documents.DocCard
 import app.caboose.net.told
 import app.caboose.data.Message
 import app.caboose.net.PhotoRefused
+import app.caboose.net.SameSign
 import app.caboose.net.ServiceFault
 
 /** The row that says why a turn has no answer, or only part of one. It comes after what was kept, so Try again is at the end. */
@@ -14,19 +15,24 @@ object Fault {
     private const val SERVICE = "service:"
     private const val CUT_OF = "$CUT:"
     private const val NONE_OF = "none:"
+    private const val PART_OF = "part:"
 
     private fun code(e: ServiceFault) = "$SERVICE${e.why.name}:${e.server}"
     /**
      * The mark of a row about an answer that was asked for after a first one: how far it came, why its service said no when [e] tells, and
-     * [tag], the [AnswerTag] of that answer, so it can be asked for again.
+     * [tag], the [AnswerTag] of that answer, so it can be asked for again. [cut] is false for a part that is a same-sign fault, which Try
+     * again still takes away but whose title is Did not run.
      */
-    fun mark(tag: String, partial: Boolean, e: ServiceFault? = null) = (if (partial) CUT_OF else NONE_OF) + (e?.let { code(it) + "\n" } ?: "") + tag
-    private fun second(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" }?.let { r -> listOf(CUT_OF, NONE_OF).firstOrNull(r::startsWith)?.let(r::removePrefix) }
+    fun mark(tag: String, partial: Boolean, e: ServiceFault? = null, cut: Boolean = partial) =
+        (if (!partial) NONE_OF else if (cut) CUT_OF else PART_OF) + (e?.let { code(it) + "\n" } ?: "") + tag
+    private fun second(m: Message): String? = m.mediaPath?.takeIf { m.kind == "error" }?.let { r -> listOf(CUT_OF, NONE_OF, PART_OF).firstOrNull(r::startsWith)?.let(r::removePrefix) }
     /** The tag of the added answer that the row [m] is about, null for a row about an ordinary one. */
     fun asked(m: Message): String? = second(m)?.substringAfter('\n')
     fun isCut(m: Message) = m.kind == "error" && (m.mediaPath == CUT || m.mediaPath?.startsWith(CUT_OF) == true)
+    /** The row [m] has a part of an added answer above it that Try again takes away, whether or not it is titled Cut off. */
+    fun isPartial(m: Message) = m.kind == "error" && (m.mediaPath == CUT || m.mediaPath?.let { it.startsWith(CUT_OF) || it.startsWith(PART_OF) } == true)
 
-    fun row(chat: String, e: Throwable, partial: Boolean) = row(chat, e.told(if (e is java.io.IOException) "The connection was lost. Try again." else "Something went wrong. Try again."), partial).let {
+    fun row(chat: String, e: Throwable, partial: Boolean) = row(chat, e.told(if (e is java.io.IOException) "The connection was lost. Try again." else "Something went wrong. Try again."), partial && e !is SameSign).let {
         when (e) { is PhotoRefused -> it.copy(mediaPath = PHOTO + e.model); is ServiceFault -> it.copy(mediaPath = code(e)); else -> it }
     }
     /** The model that took no photo, when that is what the row [m] says. */

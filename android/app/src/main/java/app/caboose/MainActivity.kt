@@ -69,6 +69,7 @@ import app.caboose.agent.PartsBuild
 import app.caboose.bills.BillBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
+import app.caboose.agent.SlashBuild
 import app.caboose.contacts.ContactsBuild
 import app.caboose.weather.WeatherBuild
 import app.caboose.agent.HealthBuild
@@ -206,6 +207,7 @@ class MainActivity : ComponentActivity() {
         var connSeed: String? = null
         var connScreen: String? = null
         var selfHelpSeed: String? = null
+        var slashSeed: String? = null
         var contactsSeed: String? = null
         var weatherSeed: String? = null
         var probeSeed: String? = null
@@ -259,6 +261,7 @@ class MainActivity : ComponentActivity() {
             connSeed = i.getStringExtra("seed_connections")?.takeIf { it.isNotBlank() }
             connScreen = i.getStringExtra("seed_screen")?.takeIf { it.isNotBlank() }
             selfHelpSeed = i.getStringExtra("seed_selfhelp")?.takeIf { it.isNotBlank() }
+            slashSeed = i.getStringExtra("seed_slash")?.takeIf { it.isNotBlank() }
             contactsSeed = ContactsBuild.prep(this, i)
             weatherSeed = WeatherBuild.prep(this, i)
             probeSeed = i.getStringExtra("seed_probe")?.takeIf { it.isNotBlank() }
@@ -490,6 +493,10 @@ class MainActivity : ComponentActivity() {
                     if (researchSeed != null) LaunchedEffect(researchSeed) { ResearchSeed.apply(this@MainActivity, researchSeed!!, chat) }
                     selfHelpSeed?.let { seedKind -> LaunchedEffect(seedKind) {
                         SelfHelpBuild.read(this@MainActivity, intent, chat)
+                        goChat()
+                    } }
+                    slashSeed?.let { mode -> LaunchedEffect(mode) {
+                        SlashBuild.read(this@MainActivity, intent, chat)
                         goChat()
                     } }
                     weatherSeed?.let { seedKind -> LaunchedEffect(seedKind) { WeatherBuild.read(this@MainActivity, intent, chat); goChat() } }

@@ -14,6 +14,7 @@ import app.caboose.data.JobPick
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
+import app.caboose.net.SameSign
 import app.caboose.net.ServiceFault
 
 /** The same question to one other model, once. The rules, apart from how they are drawn. */
@@ -112,8 +113,8 @@ object AskAnother {
         listOfNotNull(what, why?.trim()?.ifBlank { null }?.take(160)?.let { if (it.last() in ".!?…") it else "$it." }, "Your first answer stands.".takeIf { first }).joinToString(" ")
 
     /** The row under an added answer that is not whole, or in its place when nothing came. [tag] is what that answer carries, or would have carried. */
-    fun card(chat: String, tag: String, why: String?, partial: Boolean, first: Boolean, now: Long = System.currentTimeMillis(), service: ServiceFault? = null) =
-        Message(conversationId = chat, role = "assistant", content = if (service != null) refused(AnswerTag.added(tag).orEmpty(), why.orEmpty(), first) else if (partial) said(null, why, first) else failed(AnswerTag.added(tag).orEmpty(), why, first), createdAt = now, kind = "error", mediaPath = Fault.mark(tag, partial, service))
+    fun card(chat: String, tag: String, why: String?, partial: Boolean, first: Boolean, now: Long = System.currentTimeMillis(), service: ServiceFault? = null, cut: Boolean = partial) =
+        Message(conversationId = chat, role = "assistant", content = if (service != null) refused(AnswerTag.added(tag).orEmpty(), why.orEmpty(), first) else if (partial) said(null, why, first) else failed(AnswerTag.added(tag).orEmpty(), why, first), createdAt = now, kind = "error", mediaPath = Fault.mark(tag, partial, service, cut))
 
     /**
      * The one card that an added answer leaves when it is not whole, null when there is none. [some]: part of it came. [failed]: nothing at all came.
@@ -123,7 +124,7 @@ object AskAnother {
     suspend fun end(chat: String, tag: String, fault: Throwable?, cut: String?, some: Boolean, failed: Boolean, first: Boolean, away: suspend () -> Boolean): Message? {
         val why = fault?.told("The connection was lost.") ?: cut; val service = fault as? ServiceFault
         return when {
-            some -> if (fault != null || cut != null) card(chat, tag, why, partial = true, first = first, service = service) else null
+            some -> if (fault != null || cut != null) card(chat, tag, why, partial = true, first = first, service = service, cut = fault !is SameSign) else null
             failed && (service != null || away()) -> card(chat, tag, why, partial = false, first = first, service = service)
             else -> null
         }
@@ -142,8 +143,8 @@ object AskAnother {
     fun stale(all: List<Message>, card: Message, tag: String): List<Message> {
         val at = all.indexOfFirst { it.id == card.id }; val was = Fault.asked(card)
         // Words of one model do not go because another is asked.
-        if (at < 0 || was == null || (Fault.isCut(card) && was != tag)) return emptyList()
-        val part = if (Fault.isCut(card)) all.subList(0, at).indexOfLast { it.role == "user" || it.mediaPath == tag } else -1
+        if (at < 0 || was == null || (Fault.isPartial(card) && was != tag)) return emptyList()
+        val part = if (Fault.isPartial(card)) all.subList(0, at).indexOfLast { it.role == "user" || it.mediaPath == tag } else -1
         return if (part >= 0 && all[part].mediaPath == tag) all.subList(part, at + 1) else listOf(all[at])
     }
 }

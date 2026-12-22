@@ -374,14 +374,20 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
     if (picking) JobPicker(app, ModelJob.Chat, s.of(ModelJob.Chat), say = { note = it }) { picking = false }
 }
 
+/** The model name above a reply: only an answer the server named, and not one added under its own heading. */
+internal fun answerModelName(m: Message): String? =
+    if (m.kind == "error") null else m.model?.ifBlank { null }?.takeIf { AnswerTag.added(m.mediaPath) == null }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before it. */ first: Boolean, vm: ChatVm, app: AppVm, onPage: (String) -> Unit, speaking: Boolean, canSpeak: Boolean, canDraw: Boolean, skills: Boolean = false, onSkills: () -> Unit = {}, unsearched: Boolean = false, another: List<MsgAction> = emptyList(), onServer: (String) -> String = { "" }, next: String = "", goOn: (() -> Unit)? = null, retry: Boolean = true, onSource: (Long) -> Unit = {}, onModels: () -> Unit = {}, onConnections: (String) -> Unit = {}, /** Given where the chat has a working web search. */ search: ((String) -> Unit)? = null, suggestionAnswering: Boolean = false, suggestionApprovalWaiting: Boolean = false, suggestionResearchRunning: Boolean = false, suggestionComposerNotEmpty: Boolean = false, suggestionComposerFocused: Boolean = false, onImage: (Viewing) -> Unit) {
     val drawing by vm.drawing.collectAsStateWithLifecycle()
     val steps = remember(m.toolJson) { m.toolJson?.let { runCatching { Json.decodeFromString<List<ToolStep>>(it) }.getOrNull() }.orEmpty() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val answerModel = m.model?.ifBlank { null } ?: vm.prefs.value.chatModel
-        if (m.kind != "error" && answerModel.isNotBlank()) Text(answerModel, style = T.small, color = C.text3, modifier = Modifier.semantics { contentDescription = "Answered by $answerModel" })
+        val added = AnswerTag.added(m.mediaPath)
+        // An added answer is named above by AnotherAnswer; an answer whose model was not named keeps no guessed name.
+        val answerModel = answerModelName(m)
+        if (answerModel != null) Text(answerModel, style = T.small, color = C.text3, modifier = Modifier.semantics { contentDescription = "Answered by $answerModel" })
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 m.kind == "error" -> Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.accent, CardShape).padding(12.dp)) {
@@ -391,9 +397,10 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     if (last) when {
                         blind != null -> PhotoChoices(blind, vm, app)
                         service != null && retry -> Fault.asked(m).let { tag -> ServiceChoices(service.first, service.second, app, onPage, onRetry = { vm.regenerate() }, onOther = another.lastOrNull()?.run.takeIf { tag != null }, once = tag != null) }
-                        else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        else -> FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (goOn != null) TextAction("Go on", onClick = goOn)
                             if (retry) TextAction("Try again") { vm.regenerate() }
+                            another.firstOrNull()?.let { a -> TextAction(a.label, onClick = a.run) }
                         }
                     }
                 }
@@ -411,7 +418,6 @@ private fun AssistantRow(m: Message, last: Boolean, /** Nobody answered before i
                     Text(m.content, style = T.small, color = C.text3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 else -> {
-                    val added = AnswerTag.added(m.mediaPath)
                     if (added != null) AnotherAnswer(added, AnswerTag.server(m.mediaPath)?.let(onServer).orEmpty(), first)
                     val rowChat by vm.convId.collectAsStateWithLifecycle()
                     val rowTemp by vm.temporary.collectAsStateWithLifecycle()

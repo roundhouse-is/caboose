@@ -13,6 +13,7 @@ import app.caboose.data.ModelServer
 import app.caboose.data.Settings
 import app.caboose.net.RhModel
 import app.caboose.net.RhException
+import app.caboose.net.SameSign
 import app.caboose.net.ServiceFault
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -171,6 +172,17 @@ class AskAnotherTest {
         val all = listOf(m("user"), m("assistant"), half, c)
         assertFalse(Fault.canGoOn(all, c)); assertEquals(listOf(half, c), AskAnother.stale(all, c, AnswerTag.also("phi", "or1")))
     }
+    @Test fun aSameSignFaultOfAnAddedAnswerIsDidNotRunAndTryAgainStillTakesItsPart() {
+        val tag = AnswerTag.also("phi", "b")
+        val card = runBlocking { AskAnother.end("c", tag, SameSign(), null, some = true, failed = false, first = true) { false } }!!
+        assertEquals("Did not run", Fault.title(card))
+        assertFalse(Fault.isCut(card))
+        assertEquals("The model on the server sent only the same sign, again and again. Try again, or pick another model. Your first answer stands.", card.content)
+        val half = m("assistant", ref = tag).copy(id = ++n); val c = card.copy(id = ++n)
+        val all = listOf(m("user"), m("assistant", ref = AnswerTag.by("auto")), half, c)
+        assertEquals(listOf(half, c), AskAnother.stale(all, c, tag))
+    }
+
     @Test fun anyOtherFailureIsACardOnlyForSomebodyWhoIsElsewhereOrForAPart() {
         val lost = RhException("The connection was lost.")
         assertNull(end(lost, some = false, away = false))

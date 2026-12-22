@@ -77,6 +77,12 @@ sealed interface AgentEvent {
     data class ShopIdeas(val note: app.caboose.shop.ShopIdeasNote) : AgentEvent
 }
 
+/** The routing session of one turn and whether its one same-sign retry was used. */
+private class TurnRoute(val base: String) {
+    var at = base
+    var tried = false
+}
+
 /** The turn loop: stream the model, run tools (asking first when required), feed results back. */
 class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), private val temporary: Boolean = false, private val tempDir: java.io.File? = null) {
     private val prefs = Prefs.get(ctx)
@@ -195,6 +201,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
         private lateinit var budget: Budget
         private lateinit var history: List<Message>
         private lateinit var session: String
+        private lateinit var route: TurnRoute
         private lateinit var ledger: String
         private lateinit var userTexts: List<String>
         private var folderText = ""
@@ -302,6 +309,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             history = if (oneOff) withContext(Dispatchers.IO) { DocTool.fitted(stored, TempChat.mediaDir(ctx.filesDir, tempDir), ctxWindow) } else stored
             val cur = conv
             session = conversationId + (if ((cur?.epoch ?: 0) > 0) ".${cur!!.epoch}" else "") + if (oneOff) ".think" else ""
+            route = TurnRoute(session)
             ledger = if (oneOff) "$conversationId.think".also { SkillSessions.forget(it) } else conversationId
 
             // What was typed. The words of a file say nothing about which tools, memories or skills the user wants.
@@ -531,6 +539,12 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
 
         /** What a refused request teaches. True when the turn can be sent once more, and [msgs] are ready for it. [nothing]: no word of an answer came. */
         private suspend fun retry(e: RhException, nothing: Boolean): Boolean {
+            if (e is SameSign) {
+                if (route.tried) return false
+                route.tried = true
+                route.at = route.base + ".retry"
+                return true
+            }
             val asksPhoto = wantsImage || live.lastOrNull { it.role == "user" }?.kind == "image"
             if (nothing && (wantsImage || photos && live.any { it.role == "user" && it.kind == "image" }) && PhotoRefusal.told(e.code, e.said)) {
                 // One member of a pool says nothing about the next.
@@ -614,7 +628,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         is ChatEvent.Reasoning -> if (ev.echo) thought.append(ev.text)
                         is ChatEvent.Usage -> if (firstUsage == null) firstUsage = ev
                     }
-                }) { t, on -> if (firstUsage == null) firstEst = ToolRoom.counted(msgs, t); rh.chat(useModel, JsonArray(msgs), t, session, pick.intent, budget.maxOut, onEvent = on) } } } }
+                }) { t, on -> if (firstUsage == null) firstEst = ToolRoom.counted(msgs, t); rh.chat(useModel, JsonArray(msgs), t, route.at, pick.intent, budget.maxOut, onEvent = on) } } } }
                 registry.sent(conversationId)
                 SelfHelpFaults.clear(ctx, "server", s.of(ModelJob.Chat).id)
                 if (plainFor != 0) { PlainHistory.mark(s.url, useModel, plainFor); plainFor = 0 }
@@ -753,10 +767,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             val sensedBy = sensed.by
             if (!answered) {
                 said.round()
-                Closing.run(rh, useModel, msgs, tools, session, pick.intent, budget.maxOut, steps) { ev ->
+                suspend fun closing(at: String) = Closing.run(rh, useModel, msgs, tools, at, pick.intent, budget.maxOut, steps) { ev ->
                     if (ev is ChatEvent.Delta) { val d = said.add(ev.text); if (d.isNotEmpty()) emit(AgentEvent.Text(d)) }
                     else if (ev is ChatEvent.Unsaid) emit(AgentEvent.Unsay(said.unsay()))
                     else if (ev is ChatEvent.Done) { served = ev.model ?: served; finish = ev.finish }
+                }
+                try { closing(route.at) } catch (e: SameSign) {
+                    if (route.tried) throw e
+                    closing(route.base + ".retry")
                 }
             }
             net.close(said.text.toString(), steps, usual, log.takeIf { hasSendTools }, SkillGuard.pending(skillNamedBefore, skillOk).let { if (it.isEmpty()) "" else SkillGuard.correction(it) }, { docs.spill(emit) }, emit)

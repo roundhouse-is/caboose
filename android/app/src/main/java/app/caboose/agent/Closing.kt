@@ -30,9 +30,10 @@ object Closing {
         }
         var why = ""
         try { ask(tools) } catch (e: RhException) {
+            if (e is app.caboose.net.SameSign) throw e
             if (said) throw e
             // A server that does not know tool_choice, or a chat that no longer fits with the tools.
-            try { if (e.code == 400 && tools != null) ask(null) else throw e } catch (e: RhException) { if (said) throw e; why = e.message.orEmpty() }
+            try { if (e.code == 400 && tools != null) ask(null) else throw e } catch (e: RhException) { if (e is app.caboose.net.SameSign || said) throw e; why = e.message.orEmpty() }
         }
         if (!said) on(ChatEvent.Delta(fallback(steps, why)))
     }
