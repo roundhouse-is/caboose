@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.1](https://github.com/roundhouse-is/caboose/compare/v0.15.0...v0.15.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **android:** away lines and cross-side steps ([0077b6d](https://github.com/roundhouse-is/caboose/commit/0077b6da0fd8324c4211cd925996b7235a401fc6))
+* **android:** close the last silent share faults ([5c3ca8e](https://github.com/roundhouse-is/caboose/commit/5c3ca8ede83197ed573e36ec1a6bcea28fbbf09b))
+* **android:** gather the day's things only once ([5f8c76a](https://github.com/roundhouse-is/caboose/commit/5f8c76a9ea1b7f33f9897079b3a106e97185a229))
+* **android:** no turn for an automatic reply ([1e9834c](https://github.com/roundhouse-is/caboose/commit/1e9834cabe4915532f23d9bc2eb631b4ae675005))
+* **android:** read bills and papers by the model ([ae81a47](https://github.com/roundhouse-is/caboose/commit/ae81a47c04a875c6ece7d2492964339b32600cad))
+* **android:** share files the provider can address ([faedbf3](https://github.com/roundhouse-is/caboose/commit/faedbf32794d1160bb77071f8609fa23bb724756))
+* **ios:** away lines and cross-side steps ([e6c5a01](https://github.com/roundhouse-is/caboose/commit/e6c5a01e01171ba46a8b3ff11ef61c0f9cca9537))
+* **ios:** no turn for an automatic reply ([2ff008d](https://github.com/roundhouse-is/caboose/commit/2ff008d145862beeaecf3cb8cebf892815a765c4))
+* **ios:** read bills and papers by the model ([8ece9b2](https://github.com/roundhouse-is/caboose/commit/8ece9b256d8fb37506216854769c957588b97d27))
+
 ## [0.15.0](https://github.com/roundhouse-is/caboose/compare/v0.14.0...v0.15.0) (2026-12-21)
 
 
