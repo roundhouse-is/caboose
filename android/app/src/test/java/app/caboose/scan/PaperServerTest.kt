@@ -37,11 +37,12 @@ class PaperServerTest {
         assertEquals(0, srv.requestCount)
     }
 
+    private fun escape(t: String) = t.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
     private fun answer(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
-        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"${escape(text)}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 
     @Test(timeout = 30_000) fun theServerReadsAndThePictureGoesToTheOcrModelOnce() = MockWebServer().use { srv ->
-        srv.enqueue(answer("Summe 5,90 EUR\\nDanke"))
+        srv.enqueue(answer("Summe 5,90 EUR\nDanke"))
         val st = one(srv.url("/").toString(), "k", "chat-a")
         val said = runBlocking { PaperServer.read(st, byteArrayOf(1, 2, 3), list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))) }
         assertEquals("Summe 5,90 EUR\nDanke", said)
@@ -55,6 +56,61 @@ class PaperServerTest {
         srv.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
         val st = one(srv.url("/").toString(), "k", "chat-a")
         assertNull(runBlocking { PaperServer.read(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
+    }
+
+    @Test(timeout = 30_000) fun theServerLooksOnceAndThePictureGoesToTheOcrModelOnce() = MockWebServer().use { srv ->
+        srv.enqueue(answer("paper\n\nSumme 5,90 EUR\nDanke"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val lists = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
+        val got = runBlocking { PaperServer.look(st, byteArrayOf(1, 2, 3), lists) }
+        val look = (got as PictureLook.Outcome.Stated).look
+        assertEquals(PictureLook.PAPER, look.kind); assertEquals(listOf("Summe 5,90 EUR", "Danke"), look.lines)
+        assertEquals(1, srv.requestCount)
+        val r = srv.takeRequest(); assertEquals("POST /v1/chat/completions HTTP/1.1", r.requestLine)
+        val body = r.body.readUtf8()
+        assertTrue(body, "\"model\":\"ocr\"" in body); assertTrue(body, "Look at the picture" in body); assertTrue(body, "paper, screen, label, thing or unsure" in body)
+        assertFalse("no JSON answer requested", "JSON object" in body)
+    }
+
+    @Test(timeout = 30_000) fun aThingAnswerKeepsNoWordsOrLines() = MockWebServer().use { srv ->
+        srv.enqueue(answer("thing\nA chair with a broken leg.\nre. m.> Al"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val lists = list(row("chat-a", """["text","image"]"""))
+        val look = (runBlocking { PaperServer.look(st, byteArrayOf(1), lists) } as PictureLook.Outcome.Stated).look
+        assertEquals(PictureLook.THING, look.kind); assertTrue(look.lines.isEmpty())
+        // Main's text request still reads a thing as text when the person named it or it is a page.
+        srv.enqueue(answer("A chair with a broken leg."))
+        assertEquals("A chair with a broken leg.", runBlocking { PaperServer.read(st, byteArrayOf(1), lists) })
+    }
+
+    @Test(timeout = 30_000) fun aPlainTextReaderAnswerIsKeptForAScannedPageAsItWasOnMain() = MockWebServer().use { srv ->
+        srv.enqueue(answer("Summe 5,90 EUR\nDanke"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val lists = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
+        assertEquals("Summe 5,90 EUR\nDanke", runBlocking { PaperServer.read(st, byteArrayOf(1), lists) })
+        val r = srv.takeRequest(); val body = r.body.readUtf8(); assertTrue(body, "Return the text in reading order" in body)
+    }
+
+    @Test(timeout = 30_000) fun aLongReceiptKeepsAllItsLines() = MockWebServer().use { srv ->
+        val lines = (1..150).joinToString("\n") { "Item $it   1,00 EUR" } + "\nTotal 150,00 EUR"
+        srv.enqueue(answer("paper\n\n$lines"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val look = (runBlocking { PaperServer.look(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) } as PictureLook.Outcome.Stated).look
+        assertEquals(151, look.lines.size); assertEquals("Total 150,00 EUR", look.lines.last())
+    }
+
+    @Test(timeout = 30_000) fun aFailedLookIsCouldNotLookAndTheServerGetsNoSecondRequest() = MockWebServer().use { srv ->
+        srv.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        assertEquals(PictureLook.Outcome.CouldNotLook, runBlocking { PaperServer.look(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
+        assertEquals(1, srv.requestCount)
+    }
+
+    @Test(timeout = 30_000) fun aRefusedPictureIsNotJustCouldNotLook() = MockWebServer().use { srv ->
+        srv.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"bad image"}}"""))
+        val st = one(srv.url("/").toString(), "k", "chat-a")
+        val got = runBlocking { PaperServer.look(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) }
+        assertEquals(PictureLook.Outcome.Refused(400), got)
     }
 
     private fun page(text: String, by: String, poor: Boolean = false) =

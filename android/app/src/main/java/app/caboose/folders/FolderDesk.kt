@@ -139,6 +139,7 @@ object FolderDesk {
 
     /** Opens the page of a folder, or the person asks for it [now]: looks for new mails, reads them, and goes on where the app was closed. */
     fun look(ctx: Context, id: Long, now: Boolean = false): Job = run(ctx, id) { w, said ->
+        if (now) FolderFiles.clearRests(ctx, id)
         if (!ReadLine.lookRuns(MailHub.linkedAll(ctx).isNotEmpty())) ""
         else if (w.due(id, now)) {
             said(FolderBusy(looking = true))

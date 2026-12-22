@@ -1,0 +1,87 @@
+{
+  "cases": [
+    {
+      "id": "thing-chair",
+      "raw": "thing\nA chair with a broken leg on a wooden table.\nre. m.> Al",
+      "kind": "thing",
+      "sentence": "A chair with a broken leg on a wooden table.",
+      "lines": [],
+      "title": "A chair with a broken leg on a wooden table.",
+      "page": "Picture",
+      "keepsWords": false,
+      "menuAsPaper": false
+    },
+    {
+      "id": "label-serial",
+      "raw": "label\nA sticker with a serial number on a box.\nSN-44017",
+      "kind": "label",
+      "sentence": "A sticker with a serial number on a box.",
+      "lines": ["SN-44017"],
+      "title": "A sticker with a serial number on a box.",
+      "page": "Label",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "paper-letter",
+      "raw": "paper\n\nDear customer,\nYour claim KL-4471902 is open.",
+      "kind": "paper",
+      "sentence": "",
+      "lines": ["Dear customer,", "Your claim KL-4471902 is open."],
+      "title": "Reading title",
+      "page": "Paper",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "paper-letter-no-empty-line",
+      "raw": "paper\nDear customer,\nYour claim KL-4471902 is open.",
+      "kind": "paper",
+      "sentence": "",
+      "lines": ["Dear customer,", "Your claim KL-4471902 is open."],
+      "title": "Reading title",
+      "page": "Paper",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "screen-booking",
+      "raw": "screen\n\nBooking 4471\n18 Dec 10:30",
+      "kind": "screen",
+      "sentence": "",
+      "lines": ["Booking 4471", "18 Dec 10:30"],
+      "title": "Picture of a screen",
+      "page": "Picture of a screen",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "screen-booking-no-empty-line",
+      "raw": "screen\nBooking 4471\n18 Dec 10:30",
+      "kind": "screen",
+      "sentence": "",
+      "lines": ["Booking 4471", "18 Dec 10:30"],
+      "title": "Picture of a screen",
+      "page": "Picture of a screen",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "unsure-blur",
+      "raw": "unsure\nA blurry photo that cannot be read.\n",
+      "kind": "unsure",
+      "sentence": "A blurry photo that cannot be read.",
+      "lines": [],
+      "title": "A blurry photo that cannot be read.",
+      "page": "Picture",
+      "keepsWords": false,
+      "menuAsPaper": true
+    }
+  ],
+  "words": [
+    { "id": "stray-signs", "read": "re. m.> Al", "ask": null, "outcome": "stated", "kind": "unsure", "lines": [] },
+    { "id": "no-answer", "read": "This is five words of a page", "ask": null, "outcome": "could-not-look", "kind": "", "lines": [] },
+    { "id": "a-document", "read": "Dear customer, your claim is open", "ask": true, "outcome": "stated", "kind": "paper", "lines": ["Dear customer, your claim is open"] },
+    { "id": "not-a-document", "read": "Chair leg table wood broken", "ask": false, "outcome": "stated", "kind": "unsure", "lines": [] }
+  ]
+}

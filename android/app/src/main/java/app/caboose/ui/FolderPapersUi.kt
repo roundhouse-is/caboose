@@ -57,6 +57,11 @@ internal object PaperWords {
     fun waitingLine(missing: Int): String =
         if (missing == 1) "1 mail has papers not on this phone yet. Tap Look now while you are online."
         else "$missing mails have papers not on this phone yet. Tap Look now while you are online."
+    /** The line under A photo or file: whether the picture goes to the server, by whether a model there reads pictures. */
+    fun addLineFor(sees: Boolean): String =
+        if (sees) "It stays with this folder on your phone. Your server gets the picture once, to read it."
+        else "It stays with this folder on your phone. The phone reads the words in it, and your server gets those words."
+    fun addLine(ctx: Context): String = addLineFor(app.caboose.scan.PaperServer.model(app.caboose.data.Prefs.get(ctx).value) != null)
 }
 
 /** What can be done on the part with the papers. */
@@ -81,7 +86,7 @@ internal fun PapersPart(
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     val ctx = LocalContext.current
-    PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null, billLine, billAgain)
+    PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null, billLine, billAgain, say)
     if (bringState?.active == true) {
         TaskLine(HealthWords.readingProgress(bringState.reading, bringState.total))
     } else if (!bringState?.endLine.isNullOrBlank()) {
@@ -122,7 +127,7 @@ private fun AddPaper(id: Long, say: suspend (String) -> Unit, replaced: suspend 
     LaunchedEffect(id) { if (FolderDesk.shoot.value == id) { FolderDesk.shoot.value = null; replacing = FolderDesk.replacing.value; FolderDesk.replacing.value = 0; shoot() } }
     if (busy) TaskLine("Putting the paper in") else if (showButton) OutlineButton("Add a paper", Modifier.fillMaxWidth()) { replacing = 0; choosing = true }
     if (choosing) PickSheet("Add a paper", { choosing = false }) {
-        Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
+        Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
         SheetRow("Camera", "One page after the other") { choosing = false; shoot() }
         SheetRow("Photos", "Pages that you photographed before") { choosing = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         SheetRow("File", "A PDF, a picture or a pass, up to ${FolderPapers.MAX_MB} MB") { choosing = false; file.launch(arrayOf("*/*")) }

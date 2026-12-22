@@ -96,16 +96,18 @@ internal object ManyWords {
     private fun displayName(s: String): String = s.replace(fileExts, "")
     /** What leads a paper: its name when it says something, else its kind and where it is from. */
     fun title(g: FolderPapers.Group): String {
-        val p = g.first; val k = g.file?.let { kind(g, it) } ?: "Paper"
+        val p = g.speaker; val k = g.file?.let { kind(g, it) } ?: "Paper"
         FolderPapers.title(p)?.let { return it }
         if (p.isPaper && p.paper == FolderMail.SHARED) return "Paper you added on " + FolderTrip.dayShort(java.time.Instant.ofEpochMilli(p.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
         return if (FolderPapers.named(p.subject) || p.paper != FolderMail.ATTACHED) displayName(p.subject).ifBlank { k } else if (p.own) "$k you sent" else "$k from ${FolderWords.from(p)}"
     }
     /** A PDF that the camera made is a scan. */
-    private fun kind(g: FolderPapers.Group, f: FolderFile) = if (g.first.paper == FolderMail.CAMERA && f.mime == FolderFile.PDF) PaperLook.SCAN else kind(f)
+    private fun kind(g: FolderPapers.Group, f: FolderFile) = if (g.speaker.paper == FolderMail.CAMERA && f.mime == FolderFile.PDF) PaperLook.SCAN else kind(f)
     /** The name when the title is not the name, else the kind, then the pages once they are known, and the size. */
     fun detail(g: FolderPapers.Group, pages: Int? = null): String {
-        val f = g.file; val name = g.first.subject
+        val f = g.file; val page = g.speaker; val name = page.subject
+        // A picture that the look found to be a thing, unsure, a screen or a label says its own sentence instead of a file name.
+        if (page.photoKind in setOf(app.caboose.scan.PictureLook.THING, app.caboose.scan.PictureLook.UNSURE, app.caboose.scan.PictureLook.SCREEN, app.caboose.scan.PictureLook.LABEL)) return ""
         val shown = name.isNotBlank() && title(g) != displayName(name)
         if (f == null) return if (shown) name else ""
         // A picture's kind and size tell a person nothing, so a picture says only its name.
@@ -217,7 +219,7 @@ private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = fal
 /** Every paper once, with how many mails it came with. */
 @Composable
 internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, look: (() -> Unit)? = null,
-    billLine: ((FolderMail) -> String)? = null, billAgain: ((FolderMail) -> Unit)? = null) {
+    billLine: ((FolderMail) -> String)? = null, billAgain: ((FolderMail) -> Unit)? = null, say: (suspend (String) -> Unit)? = null) {
     if (groups.isEmpty() && missing == 0) return
     // The paper in view, by the id of its newest row, so that it stays the same one when a paper comes or goes.
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -231,20 +233,24 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
         Some(groups, 3, whole = true) { g ->
             val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current
-            val findTarget = g.words ?: g.latest
+            val voice = g.speaker
+            val findTarget = voice
             val ex = acts.explain?.takeIf { canExplain(ctx, findTarget, listOfNotNull(f)) }
             val noBill = billLine?.invoke(findTarget) == BillMail.NO_BILL
             val menu = buildList {
-                g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                voice.takeIf { it.text.isNotBlank() }?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                if (acts.open && app.caboose.scan.PictureLook.menuAsPaper(voice.photoKind)) add(MsgAction("Read it as a paper", note = "The words are read and checked like a paper's") {
+                    FolderDesk.word(ctx, voice.folderId) { FolderFiles.readAsPaper(ctx, voice)?.let { say?.invoke(it) } }
+                })
                 if (noBill && acts.open && billAgain != null) add(MsgAction("Read it again", note = "Asks your server to read this paper once more") { billAgain.invoke(findTarget) })
-                if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
+                if (acts.open && f != null && voice.text.isNotBlank() && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(voice) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper, its dates and amounts. You can undo." else "Takes out this paper from ${g.mails} mails, its dates and amounts. You can undo.") { g.rows.forEach(acts.out) })
                 if (acts.move != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { acts.move.invoke(g.rows) })
                 if (acts.select != null) add(MsgAction("Select", note = "Pick some to move together") { acts.select.invoke(g.rows) })
             }
             // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
-            val able = f != null || g.words != null
+            val able = f != null || voice.text.isNotBlank()
             Column(Modifier.fillMaxWidth()) {
                 WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
                     val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {

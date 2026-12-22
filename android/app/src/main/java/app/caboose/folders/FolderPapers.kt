@@ -32,11 +32,33 @@ object FolderPapers {
     fun of(m: FolderMail, name: String, file: Long, why: String, now: Long) = FolderMail(folderId = m.folderId, account = "", box = BOX, uid = 0, sender = m.sender, senderName = m.senderName, subject = name, at = m.at, text = "",
         own = m.own, failed = m.failed, newsletter = m.newsletter, place = FolderMail.IN, why = why, readAt = if (why.isEmpty()) 0 else now, filesAt = if (why.isEmpty()) 0 else now, foundAt = m.foundAt, paper = FolderMail.ATTACHED, part = m.id, file = file)
 
-    /** The row for the file [name] of the mail [m] whose bytes the folder holds already as [file]. Its words were read with the first, so it is done. */
     /** [m] as it is when a new picture has taken its place, or null when it is no paper that was read poorly. The person decided, so no rule brings it back. */
     fun leaving(m: FolderMail): FolderMail? = m.takeIf { it.isPaper && it.place == FolderMail.IN && it.reader == app.caboose.scan.Reader.POOR }?.copy(place = FolderMail.OUT, byPerson = true)
 
+    /** The row for the file [name] of the mail [m] whose bytes the folder holds already as [file]. Its words were read with the first, so it is done. */
     fun twin(m: FolderMail, name: String, file: Long, now: Long) = of(m, name, file, "", now).copy(readAt = now, filesAt = now)
+    fun speaker(m: FolderMail, papers: List<FolderMail>): FolderMail {
+        if (!m.isPaper || m.file == 0L) return m
+        val rows = papers.filter { it.isPaper && it.folderId == m.folderId && it.file == m.file && (it.id == m.id || it.place == FolderMail.IN) }.sortedBy { it.id }
+        return rows.firstOrNull { it.lookedAt > 0 } ?: rows.firstOrNull { it.text.isNotBlank() } ?: m
+    }
+    class Hand(val rows: List<FolderMail>, val handed: Map<Long, Long>)
+    fun handOff(before: List<FolderMail>, after: List<FolderMail>): Hand {
+        val byId = after.associateBy { it.id }.toMutableMap(); val beforeById = before.associateBy { it.id }; val handed = LinkedHashMap<Long, Long>()
+        fun alive(m: FolderMail, rows: Map<Long, FolderMail>) = m.place == FolderMail.IN && (if (m.isPaper && m.part != 0L) rows[m.part]?.place == FolderMail.IN else true)
+        for (old in before.filter { it.isPaper && alive(it, beforeById) && byId[it.id]?.let { !alive(it, byId) } == true }) {
+            val current = byId[old.id] ?: continue
+            if (current.file == 0L || (current.text.isBlank() && current.photoKind.isEmpty() && current.lookedAt <= 0)) continue
+            val receiver = byId.values.filter { it.isPaper && alive(it, byId) && it.folderId == current.folderId && it.file == current.file && it.id != current.id }.minByOrNull { it.id } ?: continue
+            val filesAt = maxOf(receiver.filesAt, current.filesAt)
+            byId[receiver.id] = receiver.copy(text = current.text, reader = current.reader, title = current.title, photoKind = current.photoKind, shows = current.shows,
+                lookedAt = current.lookedAt, filesAt = filesAt, readAt = maxOf(receiver.readAt, current.readAt), termsAt = maxOf(receiver.termsAt, current.termsAt, filesAt),
+                termsWhy = if (current.termsAt >= receiver.termsAt) current.termsWhy else receiver.termsWhy)
+            byId[current.id] = current.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0)
+            handed[current.id] = receiver.id
+        }
+        return Hand(after.map { byId.getValue(it.id) }, handed)
+    }
 
     /** The same paper, from one or more mails: [rows] newest first. [file] is null when it is not on the phone. */
     class Group(val rows: List<FolderMail>, val file: FolderFile?) {
@@ -44,8 +66,8 @@ object FolderPapers {
         val latest get() = rows.first()
         /** How many mails it came with. Papers that the person put in count as one each. */
         val mails get() = rows.map { if (it.part != 0L) it.part else -it.id }.distinct().size
-        /** The row whose words were read, for **What it says**. */
-        val words get() = rows.firstOrNull { it.text.isNotBlank() }
+        val speaker get() = FolderPapers.speaker(latest, rows)
+        val words get() = speaker.takeIf { it.text.isNotBlank() }
     }
 
     /**
@@ -65,8 +87,15 @@ object FolderPapers {
         return a.trim().equals(b.trim(), true) || stem(a).equals(stem(b), true)
     }
 
-    /** The title the reading gave the paper [m], or null when it has none or only repeats its raw file name. */
-    fun title(m: FolderMail): String? = m.title.trim().takeIf { it.isNotEmpty() && !sameName(it, m.subject) }
+    fun title(m: FolderMail): String? = when (m.photoKind) {
+        app.caboose.scan.PictureLook.THING, app.caboose.scan.PictureLook.UNSURE -> m.shows.trim().ifBlank { "Picture" }
+        app.caboose.scan.PictureLook.SCREEN -> "Picture of a screen"
+        app.caboose.scan.PictureLook.LABEL -> m.shows.trim().ifBlank { "Label" }
+        else -> m.title.trim().takeIf { it.isNotEmpty() && !sameName(it, m.subject) }
+    }
+
+    fun columns(m: FolderMail): Boolean = app.caboose.scan.PictureLook.columns(m.photoKind)
+    fun terms(m: FolderMail): Boolean = m.photoKind != app.caboose.scan.PictureLook.LABEL && m.photoKind != app.caboose.scan.PictureLook.THING && m.photoKind != app.caboose.scan.PictureLook.UNSURE
 
     /** True when [name] says something: without its ending it has four letters or more, and is not a long run of hexadecimal digits and dashes, as an id is. */
     fun named(name: String): Boolean {

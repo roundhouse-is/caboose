@@ -72,6 +72,46 @@ class TermsFlowTest {
         assertTrue(pass.text(), "Checked baggage: 1 x 23 kg" in pass.text())
     }
 
+    @Test fun aContractCopiedInTwoMailsReadsTermsOnceAndACorrectedTermIsNotAskedAgain() = runBlocking {
+        val contract = "Booking terms. Free cancellation up to 24 hours before."
+        val firstTerm = """{"terms":[{"agreement_kind":"flight","agreement_id":"AG-4471","parties":"Beispiel Air","topic":"plan_tier","effect":"base","scope":"agreement","label":"Fare","summary":"Free cancellation up to 24 hours before.","detail":{},"quote":"Free cancellation up to 24 hours before.","terms_link":""}]}"""
+        val secondTerm = """{"terms":[{"agreement_kind":"flight","agreement_id":"AG-4471","parties":"Beispiel Air","topic":"plan_tier","effect":"base","scope":"agreement","label":"Fare","summary":"Cancellation free until 24 hours before.","detail":{},"quote":"Free cancellation up to 24 hours before.","terms_link":""}]}"""
+        var termsAsks = 0
+        val (dao, work) = setup { s, u ->
+            if (s.startsWith("You read an agreement")) {
+                termsAsks++
+                if (termsAsks == 1) firstTerm else secondTerm
+            } else """{"entries":[]}"""
+        }
+        val id = dao.insert(Folder(name = "Trip", state = Folder.KEPT, createdAt = 1, checkedAt = 1, kind = Folder.TRIP))
+        val at1 = 1_700_000_000_000L
+        val at2 = at1 + 1_000
+        val parent1 = dao.insertMail(FolderMail(folderId = id, account = "1", box = "INBOX", uid = 1, messageId = "<contract-1@example>", sender = "agent@airline.example", senderName = "Example Travel", subject = "Contract 1", at = at1,
+            text = "", place = FolderMail.IN, readAt = 1, filesAt = 1, termsAt = at1))
+        val parent2 = dao.insertMail(FolderMail(folderId = id, account = "1", box = "INBOX", uid = 2, messageId = "<contract-2@example>", sender = "agent@airline.example", senderName = "Example Travel", subject = "Contract 2", at = at2,
+            text = "", place = FolderMail.IN, readAt = 1, filesAt = 1, termsAt = at2))
+        val firstRow = FolderPapers.of(dao.mailsOnce(id).first { it.id == parent1 }, "contract.pdf", 77, "", at1).copy(
+            text = contract, reader = app.caboose.scan.Reader.SERVER, filesAt = at1, readAt = 1, termsAt = 0)
+        val row1 = dao.insertMail(firstRow)
+        val row2 = dao.insertMail(FolderPapers.twin(dao.mailsOnce(id).first { it.id == parent2 }, "contract.pdf", 77, at2))
+        work.read(id)
+        assertEquals("terms are read once for the same PDF in two mails", 1, termsAsks)
+        assertEquals("only one term is stored", 1, dao.entries.values.count { it.kind == TermFact.KIND })
+        assertEquals("the copy holds no words and no terms mark", 0L, dao.mails.getValue(row2).termsAt)
+        assertEquals("the copy holds no words", "", dao.mails.getValue(row2).text)
+        assertTrue("the speaker row is marked done for terms", dao.mails.getValue(row1).termsAt > 0)
+        val term = dao.entries.values.first { it.kind == TermFact.KIND }
+        val fact = TermFact.of(term)!!.copy(summary = "Free cancellation up to 48 hours before.")
+        work.correct(id, term.copy(value = fact.summary, plan = fact.text()))
+        val asks = AgreementTerms.of(dao.entriesOnce(id), dao.mailsOnce(id), zone).agreements.flatMap { it.asks }
+        assertTrue("a corrected term is not asked about again: ${asks.map { it.fact.summary }}", asks.isEmpty())
+        val old = work.decide(id, parent1, false)
+        val copy = dao.mails.getValue(row2)
+        assertEquals(FolderMail.IN, copy.place)
+        assertEquals("the kept copy takes the words when the speaker row leaves", contract, copy.text)
+        assertEquals("only the speaker has the kind", "", dao.mails.getValue(row1).photoKind)
+    }
+
     @Test fun theTermsPromptIsFixedAndEndsWithThePersonLanguage() {
         val ask = TermsRead.ask("English")
         assertEquals(ask, TermsRead.ask("English"))

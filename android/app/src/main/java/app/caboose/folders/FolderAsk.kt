@@ -131,7 +131,9 @@ object FolderAsk {
         val want = words.map { it.trim().lowercase() }.filter { it.length > 1 }.let { l -> l.filter { it.length > 3 || it.any(Char::isDigit) }.ifEmpty { l } }
         if (want.isEmpty()) return ""
         val out = ArrayList<String>(); var left = room
-        for (m in (w.state.inside + w.state.papers).sortedByDescending { it.at }) {
+        val seen = HashSet<Long>()
+        val sources = (w.state.inside + w.state.papers).map { if (it.isPaper) FolderPapers.speaker(it, w.state.mails) else it }.filter { seen.add(it.id) }.sortedByDescending { it.at }
+        for (m in sources) {
             val hit = FolderRead.fresh(m.text).lines().filter { l -> l.isNotBlank() && want.any { it in l.lowercase() } && !MailText.suspicious(l) }.take(LINES).joinToString("\n") { it.trim().take(400) }
             if (hit.isEmpty()) continue
             val from = if (m.own) "the user" else if (m.added) "a paper that the user put in" else SourceLabel.name(m)
@@ -159,8 +161,13 @@ object FolderAsk {
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
         fun body(l: List<String>, o: List<String>, t: List<String> = terms) = (top + (if (t.isEmpty()) emptyList() else listOf("Terms:")) + t + unbooked + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
         fun fenced(b: String) = fenced(w, b)
-        // What the papers say is among the entries. Their names are for a question about a paper itself.
-        val papers = s.papers.sortedByDescending { it.at }.let { l -> if (l.isEmpty()) "" else "\nPapers: " + l.take(LISTED).joinToString("; ") { "${MailText.header(it.subject)}, ${on(it.at, w.zone)}" } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }
+        // What the papers say is among the entries. Their names are for a question about a paper itself; what a picture seems to show
+        // is only what the look said, never a fact of the folder. One speaker row per paper is told.
+        val seenPapers = HashSet<Long>()
+        val paperRows = s.papers.map { FolderPapers.speaker(it, s.mails) }.filter { seenPapers.add(it.id) }.sortedByDescending { it.at }
+        val papers = paperRows.let { l -> if (l.isEmpty()) "" else "\nPapers: " + l.take(LISTED).joinToString("; ") { p ->
+            MailText.header(p.subject) + ", " + on(p.at, w.zone) + p.shows.takeIf { it.isNotBlank() }?.let { ", what the picture seems to show (not a fact of the folder): \"${MailText.header(it)}\"" }.orEmpty()
+        } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }
         val mailsLine = s.inside.sortedByDescending { it.at }.let { l -> if (l.isEmpty()) "" else "\nMails: " + l.take(LISTED).joinToString("; ") { "m${it.id}: ${MailText.header(it.subject.ifBlank { "No subject" })}, ${on(it.at, w.zone)}" } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }
         val frame = fenced("").length
         fun fits(b: String) = b.length + frame <= room

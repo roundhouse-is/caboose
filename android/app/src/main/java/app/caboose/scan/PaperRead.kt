@@ -38,8 +38,8 @@ class Sheet(val file: File?, val page: PaperPage) { /** The phone could not read
 
 /** What every kind of paper needs: its pages, a file to keep, and a question to the server about its words. */
 object PaperRead {
-    /** The words of a paper, and who read them: a [Reader] or blank for a paper that had its words. The words of a poor read are not kept, so nothing is made from them. */
-    class Words(val text: String, val by: String)
+    /** The words of a paper, and who read them: a [Reader] or blank for a paper that had its words. The words of a poor read are not kept, so nothing is made from them. [kind] is a [PictureLook] kind for a picture, blank otherwise, and [shows] one sentence of what it shows. */
+    class Words(val text: String, val by: String = "", val kind: String = "", val shows: String = "")
 
     /** One paper out of its [pages]. A page that the phone read poorly gives no words, and a paper of only such pages is [Reader.POOR]. */
     fun words(pages: List<PaperPage>, clean: (String) -> String): Words {
@@ -54,9 +54,10 @@ object PaperRead {
         return Words(text, by)
     }
 
-    /** The entries of [paper] that are not in its new [text]: the same ones marked [FolderEntry.COMPARE], as the check of a mail marks them. Nothing is dropped, and what the person set stays. */
-    fun recheck(entries: List<FolderEntry>, paper: Long, text: String): List<FolderEntry> =
-        entries.filter { it.sourceId == paper && it.source == FolderEntry.MAIL && it.fix.isEmpty() && it.doubt.isEmpty() && FolderCheck.find(text, it.quote) == null }.map { it.copy(doubt = FolderEntry.COMPARE) }
+    /** The entries of [papers] that are not in their new [text]: the same ones marked [FolderEntry.COMPARE], as the check of a mail marks them. Nothing is dropped, and what the person set stays. */
+    fun recheck(entries: List<FolderEntry>, papers: Set<Long>, text: String): List<FolderEntry> =
+        entries.filter { it.sourceId in papers && it.source == FolderEntry.MAIL && it.fix.isEmpty() && it.doubt.isEmpty() && FolderCheck.find(text, it.quote) == null }.map { it.copy(doubt = FolderEntry.COMPARE) }
+    fun recheck(entries: List<FolderEntry>, paper: Long, text: String): List<FolderEntry> = recheck(entries, setOf(paper), text)
 
     /** [doc] after a new read of its pages, or null when no page was put into words. Only a page that was read from a picture is replaced, and only by a read that is not poor and not empty. The rest stays as it was. */
     class Filled(val doc: DocText, val by: String)
@@ -88,6 +89,10 @@ object PaperRead {
         val job = coroutineContext
         return words(PaperPages.read(ctx, f, pdf, eye = eye(s, job[Job]!!, cover = cover, onCovered = onCovered)) { _, _ -> job.ensureActive() }) { MailText.clean(it).trim() }
     }
+
+    /** The words of a picture read on this phone only, with no server. */
+    suspend fun phone(ctx: Context, f: File, pdf: Boolean): Words =
+        words(PaperPages.read(ctx, f, pdf, eye = null)) { MailText.clean(it).trim() }
 
     private const val KEEP_EDGE = 2400
 

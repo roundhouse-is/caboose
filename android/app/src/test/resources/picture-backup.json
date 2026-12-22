@@ -1,0 +1,31 @@
+{
+  "current": {
+    "folders": [
+      {"id": 1, "name": "Repair", "state": "kept", "createdAt": 1, "checkedAt": 1, "said": ""}
+    ],
+    "mails": [
+      {
+        "id": 7, "folderId": 1, "account": "1", "box": "INBOX", "uid": 7, "messageId": "<photo@example>", "refs": "",
+        "sender": "office@example.test", "senderName": "Office", "subject": "IMG_4471.jpg", "at": 9, "text": "",
+        "place": "in", "paper": "mail", "part": 2, "file": 3, "filesAt": 100,
+        "photoKind": "thing", "shows": "A chair with a broken leg.", "lookedAt": 99
+      }
+    ],
+    "entries": [],
+    "files": []
+  },
+  "older": {
+    "folders": [
+      {"id": 1, "name": "Repair", "state": "kept", "createdAt": 1, "checkedAt": 1, "said": ""}
+    ],
+    "mails": [
+      {
+        "id": 7, "folderId": 1, "account": "1", "box": "INBOX", "uid": 7, "messageId": "<photo@example>", "refs": "",
+        "sender": "office@example.test", "senderName": "Office", "subject": "IMG_4471.jpg", "at": 9, "text": "",
+        "place": "in", "paper": "mail", "part": 2, "file": 3, "filesAt": 100
+      }
+    ],
+    "entries": [],
+    "files": []
+  }
+}

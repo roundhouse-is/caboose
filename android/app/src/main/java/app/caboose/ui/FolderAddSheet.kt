@@ -147,7 +147,7 @@ internal fun FolderAddSheet(
                     }
                     AddChoice.Photo -> {
                         Display("Add a photo or file", 28, caps = false)
-                        Text("It stays with this folder on your phone. The phone reads the words in it, and your server reads those words like the ones of a mail.", style = T.small, color = C.text2)
+                        Text(PaperWords.addLine(ctx), style = T.small, color = C.text2)
                         if (busy) TaskLine("Putting the paper in") else {
                             SheetRow("Camera", "One page after the other") { shoot() }
                             SheetRow("Photos", "Pages that you photographed before") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }

@@ -55,8 +55,12 @@ object FolderWords {
     fun scrambled(p: FolderMail, n: Int) = "Caboose read the columns of ${p.subject.ifBlank { "a paper" }} out of order, so it could not check ${if (n == 1) "1 entry" else "$n entries"} against it."
     /** Why the sentence [quote] of an entry is not marked in [m]. */
     fun missing(m: FolderMail, quote: String) =
-        if (m.isPaper && FolderCheck.scattered(m.text, quote)) "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"$quote\""
+        if (m.isPaper && FolderPapers.columns(m) && FolderCheck.scattered(m.text, quote)) "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"$quote\""
         else "The sentence of this entry is not in the ${if (m.isPaper) "paper" else "mail"}: \"$quote\""
+    /** True for a paper whose picture nobody has looked at yet, so the page does not say no words were found. */
+    fun notLookedAt(m: FolderMail): Boolean = m.isPaper && m.text.isBlank() && m.photoKind.isEmpty() && m.lookedAt <= 0 && m.reader.isEmpty()
+    /** The words of a paper on its page, or why it has none. */
+    fun paperText(m: FolderMail): String = m.text.ifBlank { if (notLookedAt(m)) "Not looked at yet." else "No words were found in it." }
     fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
     /** A mail that was too large or too strange to read. */
     const val UNREADABLE = "Caboose could not read this mail, so nothing in the folder comes from it. Open it in your mail app."

@@ -13,8 +13,10 @@ import app.caboose.documents.DocCard
 import app.caboose.documents.DocPictures
 import app.caboose.folders.*
 import app.caboose.net.ServiceFault
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -74,6 +76,24 @@ class BackupAcrossTest {
     }
     private fun rows(d: BackupDoc) = d.folders!!.let { it.folders + it.mails + it.entries }
     private val media get() = listOf(1, 2, 3).map { n -> BackupCodec.Media("img_$n.png", 4) { byteArrayOf(1, 2, 3, 4).inputStream() } } + lease.encode().toByteArray().let { b -> BackupCodec.Media("doc-1a2b.txt", b.size.toLong()) { b.inputStream() } }
+
+    /** A picture the look classified keeps its kind, sentence and time through a backup; one from before them loads with defaults. */
+    @Test fun pictureLookTravelsInABackupAndAnOlderBackupLoads() {
+        val json = Json { ignoreUnknownKeys = true }
+        val doc = json.parseToJsonElement(javaClass.getResource("/picture-backup.json")!!.readText())
+        val now = json.decodeFromString<FolderCopy>(doc.jsonObject["current"]!!.toString())
+        val m = now.mails.single()
+        assertEquals("thing", m.photoKind)
+        assertEquals("A chair with a broken leg.", m.shows)
+        assertEquals(99L, m.lookedAt)
+        val encoded = json.encodeToString<FolderCopy>(now)
+        assertTrue("photoKind" in encoded && "shows" in encoded && "lookedAt" in encoded)
+        val old = json.decodeFromString<FolderCopy>(doc.jsonObject["older"]!!.toString())
+        val o = old.mails.single()
+        assertEquals("", o.photoKind)
+        assertEquals("", o.shows)
+        assertEquals(0L, o.lookedAt)
+    }
 
     /** A question of a folder keeps its folder and its end through a backup. One from a file without them restores as a chat of Chats. */
     @Test fun aQuestionKeepsItsFolder() {

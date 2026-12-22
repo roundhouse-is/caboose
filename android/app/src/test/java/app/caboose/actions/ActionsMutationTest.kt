@@ -84,6 +84,11 @@ class ActionsMutationTest {
         override suspend fun setFiles(mail: Long, at: Long) {}
         override suspend fun setPaper(paper: Long, file: Long) {}
         override suspend fun setWords(paper: Long, text: String, at: Long, reader: String) {}
+        override suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String) {
+            mails[paper]?.let { m -> mails[paper] = m.copy(text = text, filesAt = at, reader = reader, readAt = if (text.isEmpty()) at else m.readAt, photoKind = kind, shows = shows, lookedAt = at) }
+        }
+        override suspend fun beginReading(paper: Long, at: Long) { mails[paper]?.let { mails[paper] = it.copy(filesAt = at, lookedAt = -1) } }
+        override suspend fun takeBackReading(paper: Long, at: Long) { mails[paper]?.let { if (it.filesAt == at && it.text.isEmpty() && it.photoKind.isEmpty()) mails[paper] = it.copy(filesAt = 0, lookedAt = 0) } }
         override fun filed(id: Long): Flow<List<Filed>> = flowOf(emptyList())
         override suspend fun allFiled(): List<Filed> = emptyList()
         override suspend fun putFiled(f: Filed) {}

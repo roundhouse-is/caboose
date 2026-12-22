@@ -7,6 +7,8 @@ import android.net.Uri
 import app.caboose.data.Prefs
 import app.caboose.scan.PaperPages
 import app.caboose.scan.PaperRead
+import app.caboose.scan.PaperServer
+import app.caboose.scan.PictureLook
 import app.caboose.scan.Reader
 import app.caboose.mail.*
 import app.caboose.net.Told
@@ -15,6 +17,7 @@ import app.caboose.vision.Photo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,6 +43,8 @@ object FolderFiles {
     private const val EDGE = 100
     private const val KEEP_EDGE = 2400
     private val one = Mutex()
+    private val asPaperRunning = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val reading = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     fun dir(ctx: Context) = File(ctx.filesDir, DIR)
 
@@ -156,70 +161,223 @@ object FolderFiles {
         return id
     }
 
-    /** Reads the words of the papers, with the best reader there is: the server's models, else this phone. A pass holds only codes and names that its mail has too. */
-    private suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit): Boolean {
-        val files = dao.allFiles().associateBy { it.id }; var any = false
-        val kind = dao.one(id)?.kind
+    class Reading(val words: PaperRead.Words, val couldNotLook: Boolean = false, val damaged: Boolean = false, val covered: Boolean = false, val refused: Boolean = false)
+    internal suspend fun words(ctx: Context, dao: FolderDao, id: Long, begins: (String) -> Unit,
+        only: Long? = null,
+        read: suspend (FolderMail, FolderFile) -> Reading = { p, f ->
+            val isHealth = dao.one(id)?.kind == Folder.HEALTH
+            val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
+            readPaper(ctx, p, f, isHealth, cover)
+        }): Boolean {
+        val folder = dao.one(id) ?: return false
+        val files = dao.allFiles().associateBy { it.id }
+        dropOldRests(dao, id, files.values.filter { it.folderId == id }.map { it.id.toString() }.toSet())
+        var any = false
+        val kind = folder.kind
         val isHealth = kind == Folder.HEALTH
         val isTrip = kind == Folder.TRIP
-        for (p in dao.mailsOnce(id).filter { it.isPaper && it.place == FolderMail.IN && it.filesAt == 0L }) {
-            val f = files[p.file] ?: continue; begins("Reading the papers on this phone")
-            // Counted as read before it is read: a paper that takes the app down with it is not read again, and stays without words.
-            dao.setFiles(p.id, System.currentTimeMillis())
-            val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
-            val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
-            val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-            val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Throwable) { PaperRead.Words("", "") } }
-            dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by); any = any || said.text.isNotEmpty()
-            if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
-            if (wasCovered.get()) markCovered(dao, id, p.id)
+        val skipped = HashSet<Long>()
+        while (true) {
+            val p = dao.mailsOnce(id).firstOrNull { it.isPaper && it.place == FolderMail.IN && it.id !in skipped && (only == null || it.id == only) &&
+                (it.filesAt == 0L || it.lookedAt in -2L..-1L && it.id !in reading) } ?: break
+            val f = files[p.file] ?: run { skipped += p.id; continue }
+            begins("Reading the papers on this phone")
+            val now = System.currentTimeMillis()
+            val key = f.id.toString()
+            val rest = FolderTold.of(dao.one(id) ?: folder).pictureRests[key]
+            if (rest != null && rest.until > now) { skipped += p.id; continue }
+            if (!reading.add(p.id)) { skipped += p.id; continue }
+            try {
+                dao.beginReading(p.id, now)
+                val said = try {
+                    read(p, f).also { coroutineContext.ensureActive() }
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) { dao.takeBackReading(p.id, now) }; throw e
+                }
+                if (said.couldNotLook) {
+                    dao.takeBackReading(p.id, now)
+                    if (said.refused) noteRest(dao, id, key, now)
+                    skipped += p.id; continue
+                }
+                clearRest(dao, id, key)
+                val at = System.currentTimeMillis()
+                if (said.damaged) {
+                    dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE))
+                    skipped += p.id
+                    if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                    continue
+                }
+                val w = said.words
+                dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); any = any || w.text.isNotEmpty()
+                if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                if (said.covered) markCovered(dao, id, p.id)
+            } finally { reading.remove(p.id) }
         }
         return any
     }
 
-    /** Reads the words of one paper row [paperId] (applying health code covering for health folders). */
-    internal suspend fun readOne(ctx: Context, dao: FolderDao, folderId: Long, paperId: Long): Boolean {
-        val kind = dao.one(folderId)?.kind
-        val isHealth = kind == Folder.HEALTH
-        val isTrip = kind == Folder.TRIP
-        val p = dao.mailsOnce(folderId).firstOrNull { it.id == paperId } ?: return false
-        if (!p.isPaper || p.place != FolderMail.IN || p.file == 0L) return false
-        val f = dao.allFiles().firstOrNull { it.id == p.file } ?: return false
-        val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
-        val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
-        val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-        val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { PaperRead.Words("", "") } }
-        dao.setWords(p.id, said.text, System.currentTimeMillis(), said.by)
-        if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
-        if (wasCovered.get()) markCovered(dao, folderId, p.id)
-        return said.text.isNotEmpty()
+    private suspend fun dropOldRests(dao: FolderDao, folderId: Long, keys: Set<String>) {
+        FolderWork.writing.withLock {
+            val folder = dao.one(folderId) ?: return@withLock
+            val told = FolderTold.of(folder); val kept = told.pictureRests.filterKeys { it in keys }
+            if (kept.size != told.pictureRests.size) dao.setTold(folderId, FolderTold.write(told.copy(pictureRests = kept)))
+        }
+    }
+    internal suspend fun clearRests(ctx: Context, folderId: Long) {
+        FolderWork.writing.withLock {
+            val dao = FolderDesk.dao(ctx); val folder = dao.one(folderId) ?: return@withLock
+            val told = FolderTold.of(folder)
+            if (told.pictureRests.isNotEmpty()) dao.setTold(folderId, FolderTold.write(told.copy(pictureRests = emptyMap())))
+        }
+    }
+    private suspend fun noteRest(dao: FolderDao, folderId: Long, key: String, now: Long) {
+        FolderWork.writing.withLock {
+            val folder = dao.one(folderId) ?: return@withLock
+            val told = FolderTold.of(folder)
+            dao.setTold(folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests + (key to PictureLook.restAfter(told.pictureRests[key], now)))))
+        }
+    }
+    private suspend fun clearRest(dao: FolderDao, folderId: Long, key: String) {
+        FolderWork.writing.withLock {
+            val folder = dao.one(folderId) ?: return@withLock
+            val told = FolderTold.of(folder)
+            if (key in told.pictureRests) dao.setTold(folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - key)))
+        }
     }
 
-    /** Records [paperId] in [FolderTold.covered] for folder [folderId] so the UI notes that codes were covered. */
+    private suspend fun readPaper(ctx: Context, p: FolderMail, f: FolderFile, isHealth: Boolean, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)?, onCovered: (() -> Unit)? = null, relook: Boolean = false, asPaper: Boolean = false): Reading {
+        if (f.mime == FolderFile.PASS) return Reading(PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), ""))
+        val picture = f.mime.startsWith("image/", true) && !p.added
+        val known = if (asPaper || relook && p.photoKind == PictureLook.PAPER) PictureLook.PAPER else if (relook) "" else p.photoKind
+        if (picture && known.isEmpty()) return lookPicture(ctx, p, f, isHealth, cover, onCovered)
+        if (picture && (known == PictureLook.THING || known == PictureLook.UNSURE)) return Reading(PaperRead.Words("", "", known, if (known == p.photoKind) p.shows else PictureLook.defaultSentence(known)))
+        return readAsWords(ctx, p, f, picture, known, cover, onCovered)
+    }
+
+    private suspend fun lookPicture(ctx: Context, p: FolderMail, f: FolderFile, isHealth: Boolean, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)?, onCovered: (() -> Unit)?): Reading {
+        val file = file(ctx, f)
+        if (!file.isFile || !file.canRead()) return Reading(PaperRead.Words(""), couldNotLook = true)
+        val s = Prefs.get(ctx).value; val covered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun coverOne(jpeg: ByteArray): ByteArray {
+            val (sent, changed) = cover?.invoke(jpeg) ?: (jpeg to false)
+            if (changed) { covered.set(true); onCovered?.invoke() }
+            return sent
+        }
+        when (PaperServer.eyes(s)) {
+            is PaperServer.Eyes.Model -> {}
+            PaperServer.Eyes.Away -> return Reading(PaperRead.Words(""), couldNotLook = true)
+            PaperServer.Eyes.None -> {
+                val phone = try { PaperRead.phone(ctx, file, false) } catch (e: CancellationException) { return Reading(PaperRead.Words(""), couldNotLook = true) } catch (_: Throwable) { return Reading(PaperRead.Words(""), damaged = true) }
+                return when (val outcome = PictureLook.byWords(s, phone.text) { words -> askDocument(s, words) }) {
+                    is PictureLook.Outcome.Stated -> outcome.look.takeIf { it.kind == PictureLook.PAPER }?.let { Reading(PaperRead.Words(phone.text, phone.by, it.kind, it.sentence)) } ?: Reading(wordsOf(outcome.look))
+                    else -> Reading(PaperRead.Words(""), couldNotLook = true)
+                }
+            }
+        }
+        val jpeg = try { PaperPages.pictureJpeg(ctx, file) } catch (e: CancellationException) { return Reading(PaperRead.Words(""), couldNotLook = true) } catch (_: Throwable) { return Reading(PaperRead.Words(""), damaged = true) }
+        val sent = coverOne(jpeg)
+        return when (val outcome = PictureLook.look(s, sent)) {
+            is PictureLook.Outcome.Stated -> Reading(wordsOf(outcome.look), covered = covered.get())
+            is PictureLook.Outcome.Plain -> when (val worded = PictureLook.byWords(s, outcome.text) { words -> askDocument(s, words) }) {
+                is PictureLook.Outcome.Stated -> Reading(wordsOf(worded.look), covered = covered.get())
+                else -> Reading(PaperRead.Words(""), couldNotLook = true)
+            }
+            is PictureLook.Outcome.Refused -> Reading(PaperRead.Words(""), couldNotLook = true, refused = true)
+            PictureLook.Outcome.CouldNotLook -> Reading(PaperRead.Words(""), couldNotLook = true)
+        }
+    }
+
+    private suspend fun readAsWords(ctx: Context, p: FolderMail, f: FolderFile, picture: Boolean, known: String, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)?, onCovered: (() -> Unit)?): Reading {
+        val file = file(ctx, f)
+        if (!file.isFile || !file.canRead()) return Reading(PaperRead.Words(""), couldNotLook = true)
+        val covered = java.util.concurrent.atomic.AtomicBoolean(false); val mark: (() -> Unit)? = { covered.set(true); onCovered?.invoke() }
+        return withContext(Dispatchers.IO) {
+            try {
+                val said = PaperRead.read(ctx, file, f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = mark)
+                val words = if (picture && said.kind.isEmpty()) PaperRead.Words(said.text, said.by, if (known.isNotEmpty()) known else PictureLook.PAPER, p.shows) else said
+                Reading(words, covered = covered.get())
+            } catch (e: CancellationException) { throw e } catch (_: Throwable) {
+                if (f.mime.startsWith("image/", true)) Reading(PaperRead.Words(""), damaged = true) else Reading(PaperRead.Words("", ""))
+            }
+        }
+    }
+    private fun wordsOf(look: PictureLook.Look): PaperRead.Words {
+        if (!look.usesWords) return PaperRead.Words("", "", look.kind, look.sentence)
+        val text = MailText.clean(look.lines.joinToString("\n")).trim()
+        return PaperRead.Words(text, if (text.isEmpty()) "" else Reader.SERVER, look.kind, look.sentence)
+    }
+
+    private suspend fun askDocument(s: app.caboose.data.Settings, words: String): Boolean? = PictureLook.document(s, words)
+    internal suspend fun readOne(ctx: Context, dao: FolderDao, folderId: Long, paperId: Long): Boolean = words(ctx, dao, folderId, {}, only = paperId)
+
+    internal suspend fun readAsPaper(ctx: Context, paper: FolderMail): String? {
+        val dao = FolderDesk.dao(ctx)
+        val rows = dao.mailsOnce(paper.folderId)
+        val row = rows.firstOrNull { it.id == paper.id } ?: return null
+        val current = FolderPapers.speaker(row, rows)
+        val key = "${current.folderId}:${current.id}"
+        if (!asPaperRunning.add(key)) return null
+        try {
+            return withContext(Dispatchers.IO) {
+                val all = dao.mailsOnce(paper.folderId)
+                val latest = all.firstOrNull { it.id == paper.id } ?: return@withContext null
+                val tapped = FolderPapers.speaker(latest, all)
+                if (!tapped.isPaper || tapped.place != FolderMail.IN || tapped.photoKind != PictureLook.UNSURE) return@withContext null
+                val f = dao.allFiles().firstOrNull { it.id == tapped.file }?.takeIf { file(ctx, it).isFile } ?: return@withContext "The file is not on this phone, so it cannot be read again."
+                val isHealth = dao.one(tapped.folderId)?.kind == Folder.HEALTH
+                val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
+                val said = readPaper(ctx, tapped, f, isHealth, cover, asPaper = true)
+                if (said.couldNotLook || said.damaged || said.words.text.isBlank()) return@withContext "Nothing could be read in it as a paper."
+                val now = System.currentTimeMillis()
+                val wrote = FolderWork.writing.withLock {
+                    val fresh = dao.mailsOnce(tapped.folderId).firstOrNull { it.id == tapped.id } ?: return@withLock false
+                    if (!fresh.isPaper || fresh.place != FolderMail.IN || fresh.photoKind != PictureLook.UNSURE || fresh.file != tapped.file) return@withLock false
+                    dao.updateMails(listOf(fresh.copy(text = said.words.text, reader = said.words.by, filesAt = now, photoKind = PictureLook.PAPER, shows = "", lookedAt = now, readAt = 0, termsAt = 0, termsWhy = "")))
+                    if (said.covered) markCovered(dao, tapped.folderId, fresh.id)
+                    val told = dao.one(tapped.folderId)?.let(FolderTold::of)
+                    if (told != null && f.id.toString() in told.pictureRests) dao.setTold(tapped.folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - f.id.toString())))
+                    true
+                }
+                if (!wrote) return@withContext null
+                FolderDesk.rest(ctx, tapped.folderId)
+                null
+            }
+        } finally { asPaperRunning.remove(key) }
+    }
+
     internal suspend fun markCovered(dao: FolderDao, folderId: Long, paperId: Long) {
         val folder = dao.one(folderId) ?: return
         val t = FolderTold.of(folder)
         if (paperId !in t.covered) dao.setTold(folderId, FolderTold.write(t.copy(covered = t.covered + paperId)))
     }
 
-    /**
-     * Reads the file of [paper] again with the best reader of now, and keeps the new words when the read worked. The entries made from the paper
-     * are held against the new words, and one whose sentence is no longer in them is marked for the person to look at. Gives what the person
-     * is told, or null when all is well.
-     */
     suspend fun again(ctx: Context, paper: FolderMail): String? {
-        val dao = FolderDesk.dao(ctx); val f = dao.allFiles().firstOrNull { it.id == paper.file }?.takeIf { file(ctx, it).isFile } ?: return "The file is not on this phone, so it cannot be read again."
+        val dao = FolderDesk.dao(ctx)
+        val rows = dao.mailsOnce(paper.folderId)
+        val row = rows.firstOrNull { it.id == paper.id } ?: return "The file is not on this phone, so it cannot be read again."
+        val voice = FolderPapers.speaker(row, rows)
+        val f = dao.allFiles().firstOrNull { it.id == voice.file }?.takeIf { file(ctx, it).isFile } ?: return "The file is not on this phone, so it cannot be read again."
         val isHealth = dao.one(paper.folderId)?.kind == Folder.HEALTH
-        val wasCovered = java.util.concurrent.atomic.AtomicBoolean(false)
         val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
-        val onCovered: (() -> Unit)? = if (isHealth) ({ wasCovered.set(true) }) else null
-        val said = if (f.mime == FolderFile.PASS) PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), "") else withContext(Dispatchers.IO) { try { PaperRead.read(ctx, file(ctx, f), f.mime == FolderFile.PDF, Prefs.get(ctx).value, cover = cover, onCovered = onCovered) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } }
-        if (wasCovered.get()) markCovered(dao, paper.folderId, paper.id)
-        if (said == null || said.by == Reader.POOR || said.text.isBlank()) return "It could not be read again, so the words stay as they were."
-        dao.setWords(paper.id, said.text, System.currentTimeMillis(), said.by)
-        val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), paper.id, said.text)
-        if (changed.isNotEmpty()) dao.updateEntries(changed)
-        return if (changed.isEmpty()) null else "${changed.size} of its entries are not in the new words. Look at them in the folder."
+        val said = readPaper(ctx, voice, f, isHealth, cover, relook = true)
+        if (said.couldNotLook || said.damaged) return "It could not be read again, so the words stay as they were."
+        val w = said.words
+        if (w.text.isBlank() || w.by == Reader.POOR) return "It could not be read again, so the words stay as they were."
+        val now = System.currentTimeMillis()
+        val outcome = FolderWork.writing.withLock {
+            val folder = dao.one(paper.folderId) ?: return@withLock null
+            val all = dao.mailsOnce(paper.folderId)
+            val fresh = all.firstOrNull { it.id == voice.id && it.isPaper && it.place == FolderMail.IN && it.file == f.id } ?: return@withLock null
+            dao.setLook(fresh.id, w.text, now, w.by, w.kind, w.shows)
+            if (said.covered) markCovered(dao, paper.folderId, fresh.id)
+            val ids = all.filter { it.isPaper && it.file == f.id }.map { it.id }.toSet()
+            val changed = PaperRead.recheck(dao.entriesOnce(paper.folderId), ids, w.text)
+            if (changed.isNotEmpty()) dao.updateEntries(changed)
+            val told = FolderTold.of(folder)
+            if (f.id.toString() in told.pictureRests) dao.setTold(paper.folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - f.id.toString())))
+            changed.size
+        } ?: return null
+        return if (outcome == 0) null else "$outcome of its entries are not in the new words. Look at them in the folder."
     }
 
     // ---- what the person puts in ----

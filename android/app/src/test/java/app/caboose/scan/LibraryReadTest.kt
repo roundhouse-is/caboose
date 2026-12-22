@@ -40,7 +40,7 @@ class LibraryReadTest {
     private fun list(vararg rows: String) = mapOf("first" to SavedList(parseModels("""{"data":[${rows.joinToString(",")}]}""")))
     private fun row(id: String) = """{"id":"$id","name":"$id","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}"""
     private fun answer(text: String) = MockResponse().setHeader("Content-Type", "text/event-stream")
-        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+        .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"${text.replace("\"", "\\\"")}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 
     @Test(timeout = 30_000) fun theSharedEyeAsksTheServerOncePerPageAndNobodyWithoutAServer() = MockWebServer().use { srv ->
         assertNull(PaperRead.eye(one("", "", "chat-a"), Job(), list(row("chat-a"))))

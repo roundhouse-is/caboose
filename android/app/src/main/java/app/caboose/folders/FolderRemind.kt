@@ -79,6 +79,8 @@ data class FolderTold(
     val splitSkip: String = "",
     /** What a folder was when the person left Close unproposed, until the next mail or step. */
     val closeSkip: String = "",
+    /** How long each picture file rests after its server refused the look, by the file name. */
+    val pictureRests: Map<String, app.caboose.scan.PictureRest> = emptyMap(),
 ) {
     fun say(keys: Collection<String>, day: LocalDate) = copy(said = (said - keys.toSet() + keys.map { it to (said[it] ?: "$day") }).entries.toList().takeLast(MOST).associate { it.key to it.value })
     fun move(about: String, to: LocalDate) = copy(moved = (moved - about + (about to "$to")).entries.toList().takeLast(MOST).associate { it.key to it.value }, out = emptyList())

@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -225,7 +226,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val asks = exchange != null && appVm != null && read?.state.let { it != null && it != Folder.REMOVED } && !healthLocked && shopRole == null && settings.servers.isNotEmpty()
     if (!healthLocked) files.firstOrNull { it.id == viewed.value }?.let { FolderFileView(it) { viewed.value = null } }
     val threads = remember(state) { Conversations.of(state.inside + state.waiting.filter { !it.isPaper }) }
-    if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { m ->
+    if (!healthLocked) mails.firstOrNull { it.id == open?.first }?.let { row ->
+        val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
         val t = threads.firstOrNull { c -> c.mails.any { it.id == m.id } }
         if (t != null && !m.isPaper) ConversationPage(t, m.id, open?.second.orEmpty(), state.papers, files, { x -> entries.filter { it.sourceId == x.id } }, { viewed.value = it.id }) { open = null }
         else MailPage(m, open?.second.orEmpty(), entries.filter { it.sourceId == m.id }, files.filter { if (m.isPaper) it.id == m.file else it.mailId == m.id && mails.any { p -> p.file == it.id && p.place == FolderMail.IN } }, { viewed.value = it.id }, { FolderDesk.replacing.value = m.id; FolderDesk.shoot.value = id; open = null }) { open = null }
@@ -603,7 +605,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             if (!closed && !news.none) Box(spot.mark(FolderSpot.NEWS)) { Part("Since you last looked") {
                 Some(news.entries) { e -> if (e.kind == "number" || e.kind == "person") NumberRow(state, e, does) else TimelineRow(state, e, does, before = true) }
                 if (news.entries.isNotEmpty() && news.mails.isNotEmpty()) Rule()
-                Some(news.mails) { m -> MailLines(m, "", Modifier.opens { open = m.id to "" }) }
+                Some(news.mails) { row -> val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row; MailLines(m, "", Modifier.opens { open = m.id to "" }) }
                 if (news.waiting > 0) {
                     if (news.entries.isNotEmpty() || news.mails.isNotEmpty()) Rule()
                     Text(if (news.waiting == 1) "1 new mail waits under Not sure about." else "${news.waiting} new mails wait under Not sure about.", style = T.body, color = C.text, modifier = Modifier.padding(14.dp))
@@ -689,7 +691,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                     onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             }
             if (!closed && state.waiting.isNotEmpty()) Part("Not sure about") {
-                Some(state.waiting) { m ->
+                Some(state.waiting) { row ->
+                    val m = if (row.isPaper) FolderPapers.speaker(row, mails) else row
                     Column(Modifier.fillMaxWidth()) {
                         MailLines(m, FolderWords.why(m), Modifier.opens { open = m.id to "" })
                         ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
@@ -1287,15 +1290,26 @@ internal fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Int
 /** The copy of a mail, at [quote]. Its links are words here and lead nowhere. */
 @Composable
 private fun MailPage(m: FolderMail, quote: String, mailEntries: List<FolderEntry>, files: List<FolderFile>, onFile: (FolderFile) -> Unit, onTake: () -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     val scroll = rememberScrollState(); val mark = C.amberBg
     val at = remember(m.id, quote) { FolderCheck.find(m.text, quote) }
     var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; var top by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(laid != null, at) { val l = laid; if (l != null && at != null) scroll.scrollTo((top + l.getLineTop(l.getLineForOffset(at.first)) - l.size.width / 4).toInt().coerceAtLeast(0)) }
+    val kind = m.photoKind
+    val picture = if (m.isPaper) files.firstOrNull { it.mime.startsWith("image/", true) } else null
+    val shownName = FolderPapers.title(m) ?: m.subject.ifBlank { if (m.isPaper) "Paper" else "No subject" }
+    val noWords = (kind == app.caboose.scan.PictureLook.THING || kind == app.caboose.scan.PictureLook.UNSURE) && m.text.isBlank()
     Column(Modifier.fillMaxSize().background(C.bg)) {
-        ScreenBar(if (m.isPaper) "Paper" else "Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
+        ScreenBar(if (m.isPaper) app.caboose.scan.PictureLook.pageName(kind) else "Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (picture != null) {
+                val file = FolderFiles.file(ctx, picture)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.bg), contentAlignment = Alignment.Center) {
+                    FileImage(file.path, Modifier.fillMaxWidth(), 1800, desc = if (noWords) m.shows.ifBlank { "Picture" } else shownName, ground = C.bg)
+                }
+            }
             Column {
-                Text(m.subject.ifBlank { if (m.isPaper) "Paper" else "No subject" }, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
+                Text(shownName, style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text, modifier = Modifier.semantics { heading() })
                 if (m.isPaper) Text(PaperWords.from(m), style = T.bold, color = C.text) else {
                     Text(FolderWords.from(m), style = T.bold, color = C.text)
                     Text(app.caboose.mail.MailCard.breakable(m.sender), style = T.small, color = C.text2)
@@ -1307,18 +1321,19 @@ private fun MailPage(m: FolderMail, quote: String, mailEntries: List<FolderEntry
             if (poor) {
                 Text("The phone could not read this picture well, so its words are not shown. Nothing was made from it.", style = T.body, color = C.text)
                 PrimaryButton("Take it again", Modifier.fillMaxWidth(), onClick = onTake)
-            } else if (m.isPaper) {
+            } else if (m.isPaper && !noWords && !FolderWords.notLookedAt(m)) {
                 app.caboose.scan.Reader.line(m.reader)?.let { Text(it, style = T.small, color = C.text2) }
                 Text("These are the words that ${if (m.reader == app.caboose.scan.Reader.SERVER) "were" else "the phone"} read in it. A letter of a photo can be misread.", style = T.small, color = C.text2)
             }
-            if (files.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.forEach { x -> FileAction(x, named = true, onFile) } }
+            if (files.isNotEmpty() && !noWords) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { files.forEach { x -> FileAction(x, named = true, onFile) } }
+            if (picture == null && noWords) Text(m.shows.ifBlank { "Picture" }, style = T.body, color = C.text)
             if (quote.isNotEmpty() && at == null) Text(FolderWords.missing(m, quote), style = T.body, color = C.amberText)
             if (!poor && !m.isPaper) MailLookView(m, mailEntries, quote) { mark ->
                 val hit = remember(m.id, mark) { FolderCheck.find(m.text, mark) }
                 SelectionContainer { Text(buildAnnotatedString { append(m.text.ifBlank { "This mail has no text." }); hit?.let { addStyle(SpanStyle(background = C.amberBg, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text) }
             }
-            if (!poor && m.isPaper) SelectionContainer(Modifier.onGloballyPositioned { top = it.positionInParent().y }) {
-                Text(buildAnnotatedString { append(m.text.ifBlank { "No words were found in it." }); at?.let { addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text, onTextLayout = { laid = it })
+            if (!poor && m.isPaper && !noWords) SelectionContainer(Modifier.onGloballyPositioned { top = it.positionInParent().y }) {
+                Text(buildAnnotatedString { append(FolderWords.paperText(m)); at?.let { addStyle(SpanStyle(background = mark, fontWeight = FontWeight.Bold), it.first, it.last + 1) } }, style = T.body, color = C.text, onTextLayout = { laid = it })
             }
         }
     }

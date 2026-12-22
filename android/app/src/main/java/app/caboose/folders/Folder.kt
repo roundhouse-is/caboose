@@ -109,6 +109,10 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "''") val termsWhy: String = "",
     /** When the reading was asked once more for a booking at a day and time from the terms. 0 until then. */
     @ColumnInfo(defaultValue = "0") val hintAt: Long = 0,
+    /** What a picture shows before its words are used. */
+    @ColumnInfo(defaultValue = "''") val photoKind: String = "",
+    @ColumnInfo(defaultValue = "''") val shows: String = "",
+    @ColumnInfo(defaultValue = "0") val lookedAt: Long = 0,
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -308,6 +312,12 @@ interface FolderDao {
     @Query("UPDATE folder_mails SET file = :file WHERE id = :paper") suspend fun setPaper(paper: Long, file: Long)
     /** The words of a paper. One without any has nothing to read, so it is done. */
     @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
+    /** The words and look of one paper row. One without words has nothing to read, so it is done. */
+    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END, photoKind = :kind, shows = :shows, lookedAt = :at WHERE id = :paper") suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String)
+    /** Marks a row as being read. Negative marks count reads cut off before the app ended: three tries, then it stays without words. */
+    @Query("UPDATE folder_mails SET filesAt = :at, lookedAt = CASE WHEN lookedAt < 0 THEN lookedAt - 1 ELSE -1 END WHERE id = :paper") suspend fun beginReading(paper: Long, at: Long)
+    /** Takes back the mark of a reading that gave no words and did not finish. */
+    @Query("UPDATE folder_mails SET filesAt = 0, lookedAt = 0 WHERE id = :paper AND filesAt = :at AND text = '' AND photoKind = ''") suspend fun takeBackReading(paper: Long, at: Long)
     /** The numbers stay, since a card in a chat names its folder by one. */
     @Transaction suspend fun replace(c: FolderCopy) {
         clear(); clearFiled(); c.folders.forEach { insert(it) }; val ids = c.folders.map { it.id }.toSet()
@@ -407,3 +417,10 @@ internal val MIGRATION_34_35 = listOf(
 
 /** When a paper's bookings were read once more with a day and time from its terms as the hint. */
 internal val MIGRATION_41_42 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `hintAt` INTEGER NOT NULL DEFAULT 0")
+
+/** What a picture shows before its words are used, and when its look ran. */
+internal val MIGRATION_42_43 = listOf(
+    "ALTER TABLE `folder_mails` ADD COLUMN `photoKind` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `folder_mails` ADD COLUMN `shows` TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE `folder_mails` ADD COLUMN `lookedAt` INTEGER NOT NULL DEFAULT 0",
+)

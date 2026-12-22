@@ -1050,11 +1050,18 @@ class FolderWork(
             !belongs && it.place == FolderMail.WAITS && FolderFit.ids(it).any(thread::contains) -> it.copy(place = FolderMail.OUT, byPerson = true)
             else -> it
         } }
-        val (waits, rest) = now.partition { it.place == FolderMail.WAITS }
+        val hand = if (belongs) FolderPapers.Hand(now, emptyMap()) else FolderPapers.handOff(all, now)
+        val (waits, rest) = hand.rows.partition { it.place == FolderMail.WAITS }
         val key = FolderKey.of(rest)
         val placed = if (belongs) FolderFit.settle(waits, key, others(id)) else waits
         val moved = (rest + placed).filter { n -> all.first { it.id == n.id } != n }
         dao.updateMails(moved)
+        if (hand.handed.isNotEmpty()) {
+            dao.one(id)?.let { folder ->
+                val old = FolderTold.of(folder); val next = handedTold(old, hand.handed)
+                if (next != old) dao.setTold(id, FolderTold.write(next))
+            }
+        }
         if (!belongs && FolderState(all, dao.entriesOnce(id), zone).trip != null) {
             val t = FolderTold.of(dao.one(id) ?: return@withLock moved.map { n -> all.first { it.id == n.id } })
             val keys = picked.flatMap { m -> listOfNotNull(FolderExpenses.receiptKey(m), m.messageId.takeIf { it.isNotEmpty() }) }
@@ -1188,7 +1195,7 @@ class FolderWork(
                 val snapKnown = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
                 val dropIds = ArrayList<Long>()
                 val rows = ready.flatMap { i -> texts.getValue(i).let { m ->
-                    val checked = found[i].orEmpty().map { e ->
+                    val raw = found[i].orEmpty().map { e ->
                         if (m.isPaper && m.added && e.kind == "money" && e.label == "paid") {
                             val pc = FolderExpenses.verifyPhotoAmount(e.value, m.text)
                             if (pc.agreed) e else e.copy(
@@ -1197,10 +1204,15 @@ class FolderWork(
                             )
                         } else e
                     }
+                    val checked = when (m.photoKind) {
+                        app.caboose.scan.PictureLook.THING, app.caboose.scan.PictureLook.UNSURE -> emptyList()
+                        app.caboose.scan.PictureLook.LABEL -> raw.filter { app.caboose.scan.PictureLook.keeps(m.photoKind, it) }
+                        else -> raw
+                    }
                     // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
                     val saidPaper = BillPaper.read(checked, m.id)
                     if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
-                    val readBill = if (m.isPaper || isBills) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
+                    val readBill = if ((m.isPaper || isBills) && FolderPapers.terms(m)) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
                     // A mail whose attached paper already gave the bill does not make a second one when it is read again.
                     val siblingPaperBill = isBills && !m.isPaper && papers.any { p -> p.part == m.id && snapKnown.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
                     val replacedIds = if (isBills && m.isPaper && m.part != 0L && readBill != null) {
@@ -1213,7 +1225,13 @@ class FolderWork(
                     val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper) else checked.filterNot { it.kind == BillJoin.KIND }
                     val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
                     Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
-                        .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
+                        .mapNotNull { e ->
+                            val fromPicture = e.source == FolderEntry.MAIL && e.sourceId == m.id && m.photoKind.isNotEmpty()
+                            if (fromPicture && !app.caboose.scan.PictureLook.keeps(m.photoKind, e)) return@mapNotNull null
+                            if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) {
+                                if (fromPicture && !app.caboose.scan.PictureLook.compares(m.photoKind)) null else e.copy(doubt = FolderEntry.COMPARE)
+                            } else if (fromPicture && e.doubt == FolderEntry.COMPARE && !app.caboose.scan.PictureLook.compares(m.photoKind)) null else e
+                        }
                 } }
                 val tempRows = rows.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
                 val asked = askMoved(id, snapKnown.filter { it.id !in dropIds } + tempRows, papers)
@@ -1328,7 +1346,7 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val all = dao.mailsOnce(id)
         val todo = all.filter { m ->
-            m.place == FolderMail.IN && m.termsAt == 0L && (onlyIds == null || m.id in onlyIds) && FolderPapers.ready(m, all)
+            m.place == FolderMail.IN && m.termsAt == 0L && (onlyIds == null || m.id in onlyIds) && FolderPapers.ready(m, all) && FolderPapers.terms(m)
         }.sortedBy { it.at }
         if (todo.isEmpty()) return
         val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Throwable) { return }
@@ -1762,6 +1780,15 @@ class FolderWork(
         settled(id)
     }
 
+    private fun handedTold(t: FolderTold, handed: Map<Long, Long>): FolderTold {
+        var x = t
+        for ((a, b) in handed) {
+            if (a in t.health && b !in x.health) x = x.copy(health = (x.health + b).distinct())
+            if (a in t.covered && b !in x.covered) x = x.copy(covered = (x.covered + b).distinct())
+        }
+        return x
+    }
+
     /** Asks the terms reader to read one source again after a failed read. */
     suspend fun retryTerms(id: Long, mailId: Long) {
         writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == mailId }.map { it.copy(termsAt = 0, termsWhy = "") }) }
@@ -2033,7 +2060,9 @@ class FolderWork(
                 m.isPaper && m.part != 0L && m.part in thread -> m.copy(place = FolderMail.OUT, byPerson = true, why = "")
                 else -> m
             }
-        }.toMutableList()
+        }
+        val outHand = FolderPapers.handOff(fromMails, outMails)
+        val outRows = outHand.rows
         val newCopies = ArrayList<FolderMail>()
         val idMap = HashMap<Long, Long>()
         for (id in movedMails) {
@@ -2073,14 +2102,13 @@ class FolderWork(
         val movedReceiptKeys = if (fromIsTrip) movedMails.mapNotNull { byId[it] }.flatMap { m ->
             listOfNotNull(FolderExpenses.receiptKey(m), m.messageId.takeIf { it.isNotEmpty() })
         } else emptyList()
-        val newFromTold = fromTold.copy(moved = fromTold.moved - keysToMove.keys,
-            notReceipts = (fromTold.notReceipts + movedReceiptKeys).distinct().takeLast(60))
-        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)
-        // Files of a moved paper or mail follow them.
+        val newFromTold = handedTold(fromTold.copy(moved = fromTold.moved - keysToMove.keys,
+            notReceipts = (fromTold.notReceipts + movedReceiptKeys).distinct().takeLast(60)), outHand.handed)
+        val newToTold = toTold.copy(moved = toTold.moved + keysToMove)        // Files of a moved paper or mail follow them.
         val movedFileIds = (movedMails + movedPapers).toSet()
         val movedFiles = fromFiles.filter { it.mailId in movedFileIds }.map { it.copy(folderId = to) }
         // Write it all: old mails updated in place, new copies inserted, papers moved with their row id kept when possible.
-        val updates = outMails.filter { it != fromMails.first { o -> o.id == it.id } }
+        val updates = outRows.filter { it != fromMails.first { o -> o.id == it.id } }
         if (updates.isNotEmpty()) dao.updateMails(updates)
         // Insert copies of mails. For papers we keep the same row id by removing from old via update? A row keeps one folderId.
         val mailCopies = newCopies.filter { !it.isPaper }

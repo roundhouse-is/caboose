@@ -24,6 +24,14 @@ class PaperPage(val lines: List<Piece>, val codes: List<String>, /** The words w
 
 /** Opens a bill: a photo or a PDF. All of it happens on the phone. */
 object PaperPages {
+    /** An image file as an upright, even JPEG small enough to send, or null when it cannot be opened. */
+    fun pictureJpeg(ctx: Context, f: File): ByteArray {
+        val b = Photo.decode(ctx, Uri.fromFile(f), LONG_EDGE)
+        val g = grey(b); b.recycle()
+        val clean = PageLight.clean(sized(g))
+        val up = clean.quarter(PageWords.turnOf(ctx, clean))
+        return jpeg(up)
+    }
     private const val DOTS = 300f / 72f
     /** An A4 page at 300 dots per inch, with room for the table around it in a photo. */
     private const val LONG_EDGE = 4800

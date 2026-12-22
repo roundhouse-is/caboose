@@ -34,29 +34,53 @@ object Reader {
  * The phone reader is the fallback, so a failure here is not an error.
  */
 object PaperServer {
-    /** Fixed text, so that nothing of the turn or the person stands in it. */
+    /** Fixed text, so that nothing of the turn or the person stands in it. Main's text request, for what the person named and PDF pages. */
     const val ASK = "Return the text in reading order, one line per printed line, table rows kept on one line, nothing added."
     private const val SESSION = "paper-read"
     private const val WAIT_MS = 90_000L
 
-    /**
-     * The model that reads a picture, from what the model list states: first one whose job is reading text from pictures, else the model
-     * that chats, if it reads images. Null when there is none, or no server is set up.
-     */
-    fun model(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value): String? {
-        val chat = Jobs.use(s, ModelJob.Chat, lists) ?: return null
-        if (!chat.server.ready || GatewayLink.down(s, ModelJob.Chat)) return null
-        val list = lists[s.pick(ModelJob.Chat).server]
-        list?.models?.firstOrNull { it.ocr && it.modality == ModelJob.Chat.kind }?.let { return it.id }
-        return chat.model.takeIf { it.isNotBlank() && Router.vision(it, list) == Tri.Yes }
+    /** Whether the server can look at a picture: its seeing model, none when the list says so, or a server that is away or not yet known. */
+    sealed interface Eyes {
+        data class Model(val id: String) : Eyes
+        data object None : Eyes
+        data object Away : Eyes
     }
 
-    /** The words of [jpeg], or null when nothing could read it: no model, no answer in time, or an empty answer. */
+    fun eyes(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value): Eyes {
+        val chat = Jobs.use(s, ModelJob.Chat, lists) ?: return Eyes.Away
+        if (!chat.server.ready || GatewayLink.down(s, ModelJob.Chat)) return Eyes.Away
+        val list = lists[s.pick(ModelJob.Chat).server] ?: return Eyes.Away
+        list.models.firstOrNull { it.ocr && it.modality == ModelJob.Chat.kind }?.let { return Eyes.Model(it.id) }
+        return if (chat.model.isNotBlank() && Router.vision(chat.model, list) == Tri.Yes) Eyes.Model(chat.model) else Eyes.None
+    }
+
+    /**
+     * The model that reads a picture, from what the model list states: first one whose job is reading text from pictures, else the model
+     * that chats, if it reads images. Null when there is none, the server is away or no server is set up.
+     */
+    fun model(s: Settings, lists: Map<String, SavedList> = Catalog.lists.value): String? = (eyes(s, lists) as? Eyes.Model)?.id
+
+    /** The words of [jpeg] by main's text request, or null when nothing could read it: no model, no answer in time, or an empty answer. */
     suspend fun read(s: Settings, jpeg: ByteArray, lists: Map<String, SavedList> = Catalog.lists.value): String? {
         val model = model(s, lists) ?: return null
         val msgs = JsonArray(listOf(buildJsonObject { put("role", "system"); put("content", ASK) }, userImageMessage("The picture.", Base64.getEncoder().encodeToString(jpeg))))
         return try {
             withTimeoutOrNull(WAIT_MS) { Rh(s).converse(model, msgs, null, SESSION, "background", 6_000, Tally(24_000)).first }?.let { DocText.clean(it) }?.takeIf { it.isNotBlank() }
-        } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        } catch (e: CancellationException) { return null } catch (_: Exception) { null }
     }
+
+    /** The look of [jpeg]: a stated kind, plain text from a model that only reads, could not look, or the server refused the picture. */
+    suspend fun look(s: Settings, jpeg: ByteArray, lists: Map<String, SavedList> = Catalog.lists.value): PictureLook.Outcome {
+        val model = model(s, lists) ?: return PictureLook.Outcome.CouldNotLook
+        val msgs = PictureLook.message(PictureLook.ASK, model, Base64.getEncoder().encodeToString(jpeg))
+        return try {
+            val raw = withTimeoutOrNull(WAIT_MS) { Rh(s).converse(model, msgs, null, SESSION, "background", 6_000, Tally(24_000)).first } ?: return PictureLook.Outcome.CouldNotLook
+            PictureLook.parse(DocText.clean(raw))
+        } catch (e: CancellationException) { PictureLook.Outcome.CouldNotLook
+        } catch (e: app.caboose.net.RhException) {
+            if (e.code in REFUSED) PictureLook.Outcome.Refused(e.code) else PictureLook.Outcome.CouldNotLook
+        } catch (_: Exception) { PictureLook.Outcome.CouldNotLook }
+    }
+
+    private val REFUSED = setOf(400, 413, 415, 422)
 }

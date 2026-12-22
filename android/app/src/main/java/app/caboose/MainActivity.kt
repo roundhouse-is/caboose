@@ -66,6 +66,7 @@ import app.caboose.agent.SearchBuild
 import app.caboose.agent.OrderBuild
 import app.caboose.agent.PagesBuild
 import app.caboose.agent.PartsBuild
+import app.caboose.agent.PictureBuild
 import app.caboose.bills.BillBuild
 import app.caboose.connections.ConnSeed
 import app.caboose.agent.SelfHelpBuild
@@ -241,10 +242,13 @@ class MainActivity : ComponentActivity() {
         var scannerDest: String? = null
         var tidySeed: String? = null
         var tidyTheme: String? = null
+        var pictureSeed: String? = null
+        var pictureTheme: String? = null
         var workSeed: String? = null
         var workTheme: String? = null
         var lookupSeed: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
+            i.getStringExtra("picture_look_dir")?.takeIf { it.isNotBlank() }?.let { app.caboose.scan.PictureLookMeasure.run(this, it) }
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
             app.caboose.audio.MicBuild.read(this, i)
@@ -297,6 +301,7 @@ class MainActivity : ComponentActivity() {
                 tidySeed = mode; tidyTheme = theme
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
             }
+            PictureBuild.read(i)?.let { (mode, theme) -> pictureSeed = mode; pictureTheme = theme }
             if (shopSeed != null) Prefs.get(this).update { it.copy(onboarded = true, theme = shopTheme ?: it.theme) }
             if (orderSeed != null) Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true) else it.copy(onboarded = true) }
             screenRouteSeed = i.getStringExtra("seed_screen_route")?.takeIf { it.isNotBlank() }
@@ -568,6 +573,14 @@ class MainActivity : ComponentActivity() {
                     tidySeed?.let { mode -> LaunchedEffect(mode, tidyTheme) {
                         val id = TidyBuild.apply(this@MainActivity, mode, tidyTheme)
                         if (id > 0L) ChatNav.openFolder(nav, id)
+                    } }
+                    pictureSeed?.let { mode -> LaunchedEffect(mode, pictureTheme) {
+                        val (id, paper) = PictureBuild.apply(this@MainActivity, mode, pictureTheme)
+                        if (id > 0L) {
+                            if (paper > 0L) FolderDesk.openPaper.value = paper
+                            if (mode == "add" || mode == "add_see") FolderDesk.addPaper.value = id
+                            ChatNav.openFolder(nav, id)
+                        }
                     } }
                     shopSeed?.let { mode -> LaunchedEffect(mode, shopTheme) {
                         val dest = ShopBuild.apply(this@MainActivity, mode, shopTheme, chat)
