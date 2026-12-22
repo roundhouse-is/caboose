@@ -5,6 +5,7 @@ import app.caboose.mail.*
 import app.caboose.net.RhException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,6 +84,8 @@ class FolderWork(
     internal val request: suspend (line: String) -> Boolean? = { null },
     /** Whether two words for a step ask for the same thing, by the decision model. Null when it has no answer. */
     internal val same: suspend (before: String, now: String) -> Boolean? = { _, _ -> null },
+    /** Whether a later appointment or deadline is the same one moved, by the decision model. Null when it has no answer. */
+    internal val moved: suspend (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null },
     /** Whether a candidate mail is a cost of this trip, by the decision model. Null when it has no answer. */
     internal val receipt: suspend (question: String, state: kotlinx.serialization.json.JsonObject) -> Boolean? = { _, _ -> null },
     /** The chances that the decision model gives the sections of a bill, by key. Null when it has no answer: the reading rules decide then. */
@@ -447,16 +450,26 @@ class FolderWork(
         val open = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).next?.takeIf { it.yours && it.entry?.sure == true }?.words.orEmpty()
         val told = heard(f.shown, listOf(l), open, known)
         if (told.entries.isEmpty()) return told
-        return writing.withLock {
-            if (dao.one(id)?.state != Folder.KEPT) return null
+        val snapEntries = dao.entriesOnce(id); val snapMails = dao.mailsOnce(id)
+        val seeds = told.entries.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
+        val asked = askMoved(id, snapEntries + seeds, snapMails)
+        var returned = emptyList<FolderEntry>()
+        var closed = false
+        writing.withLock {
+            if (dao.one(id)?.state != Folder.KEPT) { closed = true; return@withLock }
             // A model that calls twice for one message does not note it twice.
             val old = dao.entriesOnce(id).filter { it.said && it.sourceId == l.id }
             fun twin(e: FolderEntry) = old.firstOrNull { it.kind == e.kind && it.label == e.label && it.value == e.value && it.due == e.due && (e.value.isNotEmpty() || it.quote == e.quote) }
-            val new = told.entries.filter { twin(it) == null }.map { it.copy(folderId = id) }
-            val ids = dao.insertEntries(new)
-            if (new.isNotEmpty()) settled(id)
-            FolderRead.Told(told.entries.mapNotNull(::twin).distinct() + new.zip(ids) { e, i -> e.copy(id = i) }, told.unclear)
+            val live = seeds.filter { twin(it) == null }
+            val ids = if (live.isEmpty()) emptyList() else dao.insertEntries(live.map { it.copy(id = 0, folderId = id) })
+            val remap = live.mapIndexed { i, e -> e.id to ids[i] }.toMap()
+            mergeMoved(id, asked.answers, remap)
+            if (live.isNotEmpty()) settled(id)
+            returned = told.entries.mapNotNull(::twin).distinct() + live.mapIndexed { i, e -> e.copy(id = ids[i], folderId = id) }
         }
+        asked.cancel?.let { throw it }
+        if (closed) return null
+        return FolderRead.Told(returned, told.unclear)
     }
 
     /** Takes back what [tell] kept, as if it had not been said. */
@@ -1047,7 +1060,19 @@ class FolderWork(
     }
 
     /** What a paper says, which the person put into the folder. */
-    suspend fun add(id: Long, l: List<FolderEntry>) = writing.withLock { dao.insertEntries(l); settled(id) }
+    suspend fun add(id: Long, l: List<FolderEntry>) {
+        val snapEntries = dao.entriesOnce(id); val snapMails = dao.mailsOnce(id)
+        val seeds = l.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
+        val asked = askMoved(id, snapEntries + seeds, snapMails)
+        writing.withLock {
+            if (dao.one(id) == null) return@withLock
+            val ids = if (l.isEmpty()) emptyList() else dao.insertEntries(l)
+            val remap = seeds.mapIndexed { i, e -> e.id to ids[i] }.toMap()
+            mergeMoved(id, asked.answers, remap)
+            settled(id)
+        }
+        asked.cancel?.let { throw it }
+    }
 
     /** Adds an entry typed directly by the person on the folder page, with source [FolderEntry.ADDED] and no model. */
     suspend fun addTyped(id: Long, e: FolderEntry): FolderEntry = writing.withLock {
@@ -1084,7 +1109,13 @@ class FolderWork(
     suspend fun restoreGiven(id: Long, given: String) = writing.withLock { dao.setGiven(id, given) }
 
     /** Puts back mails and entries as they were before the person's last word. */
-    suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock { dao.updateMails(mails); dao.updateEntries(entries); settled(id) }
+    suspend fun undo(id: Long, mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList()) = writing.withLock {
+        val cur = dao.entriesOnce(id).associateBy { it.id }
+        val changed = entries.mapNotNull { e -> cur[e.id] }.filter { old -> entries.any { e -> e.id == old.id && (e.words != old.words || e.value != old.value || e.kind != old.kind) } }.map { it.id }.toSet() +
+            entries.filter { it.id !in cur }.map { it.id }.toSet()
+        if (changed.isNotEmpty()) dropMoved(id, changed)
+        dao.updateMails(mails); dao.updateEntries(entries); settled(id)
+    }
 
     /** The person says what is right, as [e] with other words, value, day or turn. No later reading changes it. Gives the entry as it was. */
     suspend fun correct(id: Long, e: FolderEntry): List<FolderEntry> = fix(id, e.id) { old ->
@@ -1095,8 +1126,11 @@ class FolderWork(
     suspend fun takeOut(id: Long, entry: Long): List<FolderEntry> = fix(id, entry) { it.copy(fix = FolderEntry.GONE, fixedAt = clock(), confirmed = false) }
 
     private suspend fun fix(id: Long, entry: Long, to: (FolderEntry) -> FolderEntry): List<FolderEntry> = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return emptyList()
-        dao.updateEntries(listOf(to(old))); settled(id)
+        if (dao.one(id) == null) return@withLock emptyList()
+        val old = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock emptyList()
+        val updated = to(old)
+        if (updated.words != old.words || updated.value != old.value || updated.kind != old.kind) dropMoved(id, setOf(entry))
+        dao.updateEntries(listOf(updated)); settled(id)
         listOf(old)
     }
 
@@ -1124,59 +1158,76 @@ class FolderWork(
             // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
             val open = batches.flatten().groupingBy { it.mail.id }.eachCount().toMutableMap(); val found = HashMap<Long, List<FolderEntry>>(); val lost = HashSet<Long>(); val titles = HashMap<Long, String>()
             for (batch in batches) {
-                // Closed or deleted meanwhile.
-                if (dao.one(id)?.state != Folder.KEPT) return
                 val ids = batch.map { it.mail.id }.toSet()
                 suspend fun mark(from: String, to: String, read: Boolean = false) = writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in ids && it.why == from }.map { it.copy(why = to, readAt = if (read) clock() else it.readAt) }) }
+                suspend fun clearReading() = mark(FolderMail.READING, "")
+                // Closed or deleted meanwhile.
+                if (dao.one(id)?.state != Folder.KEPT) { clearReading(); return }
                 try {
                 val input = FolderRead.input(name, batch, zone, files, known)
                 // Marked only while the phone works on the answer, so a phone that ends the app while the server thinks marks nothing.
                 var raw = ""
                 suspend fun answer(): List<FolderEntry>? {
+                    clearReading()
                     raw = m.ask(system, input).also { mark("", FolderMail.READING) }
                     return FolderRead.parsed(raw, batch, zone)
                 }
-                val got = answer() ?: run { mark(FolderMail.READING, ""); answer() }
+                val got = answer() ?: run { clearReading(); answer() }
                 FolderRead.titles(raw, batch).forEach { (k, v) -> if (k !in titles) titles[k] = v }
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
                 if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
-                writing.withLock {
-                    val known = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
-                    dao.keepRead(ready.flatMap { i -> texts.getValue(i).let { m ->
-                        val checked = found[i].orEmpty().map { e ->
-                            if (m.isPaper && m.added && e.kind == "money" && e.label == "paid") {
-                                val pc = FolderExpenses.verifyPhotoAmount(e.value, m.text)
-                                if (pc.agreed) e else e.copy(
-                                    doubt = FolderEntry.COMPARE,
-                                    plan = FolderExpenses.encodeInfo(FolderExpenses.parseInfo(e).copy(otherAmount = pc.otherAmount, readings = 2)),
-                                )
-                            } else e
-                        }
-                        // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
-                        val saidPaper = BillPaper.read(checked, m.id)
-                        if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
-                        val readBill = if (m.isPaper || isBills) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
-                        // A mail whose attached paper already gave the bill does not make a second one when it is read again.
-                        val siblingPaperBill = isBills && !m.isPaper && papers.any { p -> p.part == m.id && known.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
-                        val replacedIds = if (isBills && m.isPaper && m.part != 0L && readBill != null) {
-                            // The attached PDF replaces any preliminary bill step read from the parent mail body.
-                            // Drop rather than mark GONE, because GONE tells FolderState.settle the person rejected it.
-                            val parentSteps = known.filter { it.source == FolderEntry.MAIL && it.sourceId == m.part && FolderBill.of(it) != null && !it.gone }
-                            if (parentSteps.isNotEmpty()) dao.dropEntries(parentSteps.map { it.id })
-                            parentSteps.map { it.id }.toSet()
-                        } else emptySet()
-                        val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper) else checked.filterNot { it.kind == BillJoin.KIND }
-                        val knownForFit = if (replacedIds.isEmpty()) known else known.filterNot { it.id in replacedIds }
-                        Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
-                            .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
-                    } }, dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[it.id] ?: it.title) })
-                    dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
-                    settled(id)
-                    outsideTrip(id, ready.toSet(), today)
+                val snapKnown = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
+                val dropIds = ArrayList<Long>()
+                val rows = ready.flatMap { i -> texts.getValue(i).let { m ->
+                    val checked = found[i].orEmpty().map { e ->
+                        if (m.isPaper && m.added && e.kind == "money" && e.label == "paid") {
+                            val pc = FolderExpenses.verifyPhotoAmount(e.value, m.text)
+                            if (pc.agreed) e else e.copy(
+                                doubt = FolderEntry.COMPARE,
+                                plan = FolderExpenses.encodeInfo(FolderExpenses.parseInfo(e).copy(otherAmount = pc.otherAmount, readings = 2)),
+                            )
+                        } else e
+                    }
+                    // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
+                    val saidPaper = BillPaper.read(checked, m.id)
+                    if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
+                    val readBill = if (m.isPaper || isBills) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
+                    // A mail whose attached paper already gave the bill does not make a second one when it is read again.
+                    val siblingPaperBill = isBills && !m.isPaper && papers.any { p -> p.part == m.id && snapKnown.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
+                    val replacedIds = if (isBills && m.isPaper && m.part != 0L && readBill != null) {
+                        // The attached PDF replaces any preliminary bill step read from the parent mail body.
+                        // Drop rather than mark GONE, because GONE tells FolderState.settle the person rejected it.
+                        val parentSteps = snapKnown.filter { it.source == FolderEntry.MAIL && it.sourceId == m.part && FolderBill.of(it) != null && !it.gone }
+                        dropIds += parentSteps.map { it.id }
+                        parentSteps.map { it.id }.toSet()
+                    } else emptySet()
+                    val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper) else checked.filterNot { it.kind == BillJoin.KIND }
+                    val knownForFit = if (replacedIds.isEmpty()) snapKnown else snapKnown.filterNot { it.id in replacedIds }
+                    Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
+                        .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
+                } }
+                val tempRows = rows.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
+                val asked = askMoved(id, snapKnown.filter { it.id !in dropIds } + tempRows, papers)
+                var stored = false
+                withContext(NonCancellable) {
+                    writing.withLock {
+                        if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                        if (dropIds.isNotEmpty()) dao.dropEntries(dropIds)
+                        val readMails = dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[it.id] ?: it.title) }
+                        val inserted = if (rows.isNotEmpty()) dao.keepReadIds(rows, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
+                        val remap = tempRows.mapIndexed { i, e -> e.id to inserted[i] }.toMap()
+                        mergeMoved(id, asked.answers, remap)
+                        dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
+                        settled(id)
+                        stored = true
+                    }
+                    if (asked.cancel == null && stored) outsideTrip(id, ready.toSet(), today)
                 }
+                if (!stored) clearReading()
+                asked.cancel?.let { throw it }
                 } catch (e: CancellationException) { mark(FolderMail.READING, ""); throw e
                 } catch (e: Exception) { mark(FolderMail.READING, ""); throw e
                 } catch (e: Throwable) {
@@ -1551,10 +1602,92 @@ class FolderWork(
         return l.map { e -> before[e]?.takeIf { same(it.words, e.words) == true }?.let { e.copy(words = it.words) } ?: e }
     }
 
+    private class Asked(val answers: Map<String, Boolean>, val cancel: CancellationException? = null)
+    private fun movedLive(entries: List<FolderEntry>, mails: List<FolderMail>): List<FolderEntry> {
+        val out = mails.filter { it.place != FolderMail.IN || (it.part != 0L && mails.none { p -> p.id == it.part && p.place == FolderMail.IN }) }.map { it.id }.toSet()
+        return entries.filter { it.source != FolderEntry.MAIL || it.sourceId !in out }
+    }
+    private fun movedPairs(entries: List<FolderEntry>, mails: List<FolderMail>): List<Pair<FolderEntry, FolderEntry>> {
+        val live = movedLive(entries, mails).filter { it.sure && (it.kind == "appointment" || it.kind == "deadline") }
+        val current = live.filter { it.id > 0 && it.current }
+        val fresh = live.filter { it.id < 0 }
+        val all = current + fresh
+        val out = ArrayList<Pair<FolderEntry, FolderEntry>>()
+        for (a in all) for (b in all) {
+            if (b.kind != a.kind || b.at <= a.at) continue
+            if (a.id > 0 && b.id > 0) continue
+            if (a.kind == "appointment" && FolderCheck.date(a.value)?.let { it < Instant.ofEpochMilli(b.at).atZone(zone).toLocalDate() } == true) continue
+            if (FolderState.equalMoved(a, b)) continue
+            out += a to b
+        }
+        return out
+    }
+    /** Asks the moved question for live pairs without a kept answer. Answers stay keyed by entry ids, and cancellation keeps what already came. */
+    private suspend fun askMoved(id: Long, entries: List<FolderEntry>, mails: List<FolderMail>): Asked {
+        val kept = dao.one(id)?.let { FolderTold.of(it).movedSame }.orEmpty()
+        val out = LinkedHashMap<String, Boolean>()
+        for ((a, b) in movedPairs(entries, mails)) {
+            val k = FolderState.pairKey(a.id, b.id)
+            if (k in kept || k in out) continue
+            val yes = try { moved(a, b) } catch (e: CancellationException) { return Asked(out, e) }
+            if (yes != null) out[k] = yes
+        }
+        return Asked(out)
+    }
+    private fun remapPairKey(key: String, remap: Map<Long, Long>): String? {
+        val p = key.split(':'); if (p.size != 2) return null
+        val a = p[0].toLongOrNull() ?: return null; val b = p[1].toLongOrNull() ?: return null
+        if (a < 0 && a !in remap) return null; if (b < 0 && b !in remap) return null
+        return FolderState.pairKey(remap[a] ?: a, remap[b] ?: b)
+    }
+    /** Entries that hold now, with links to entries whose mail is out cleared as the page shows them. */
+    internal suspend fun liveEntries(id: Long): List<FolderEntry> {
+        val mails = dao.mailsOnce(id)
+        val told = dao.one(id)?.let { FolderTold.of(it) }
+        val settled = FolderState.settle(dao.entriesOnce(id), mails, zone) { a, b ->
+            if (told != null && (a.kind == "appointment" || a.kind == "deadline") && a.kind == b.kind) told.movedSame[FolderState.pairKey(a.id, b.id)] else null
+        }.filter { !it.gone }
+        val ids = settled.map { it.id }.toSet()
+        return settled.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it }
+    }
+
+    /** Keeps new answers by entry pair ids; an answer already kept is never changed. */
+    private suspend fun mergeMoved(id: Long, answers: Map<String, Boolean>, remap: Map<Long, Long> = emptyMap()) {
+        if (answers.isEmpty()) return
+        val f = dao.one(id) ?: return
+        val told = FolderTold.of(f); var m = told.movedSame
+        for ((k, yes) in answers) {
+            val rk = remapPairKey(k, remap) ?: continue
+            if (rk !in m) m = m + (rk to yes)
+        }
+        if (m != told.movedSame) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
+    }
+
+    /** Forgets the kept answers of the entries [ids], so a changed or dropped entry is asked again at the next read. */
+    private suspend fun dropMoved(id: Long, ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        val f = dao.one(id) ?: return
+        val told = FolderTold.of(f)
+        val m = told.movedSame.filterKeys { k ->
+            val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() !in ids && p[1].toLongOrNull() !in ids
+        }
+        if (m.size != told.movedSame.size) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
+    }
+
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
     internal suspend fun settled(id: Long) {
         val old = dao.entriesOnce(id).associateBy { it.id }
-        dao.updateEntries(FolderState.settle(old.values.toList(), dao.mailsOnce(id), zone).filter { it != old[it.id] })
+        val entries = old.values.toList()
+        val told = dao.one(id)?.let { FolderTold.of(it) }
+        val ids = old.keys
+        val moved = told?.movedSame?.filterKeys { k ->
+            val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() in ids && p[1].toLongOrNull() in ids
+        }.orEmpty()
+        if (told != null && moved != told.movedSame) dao.setTold(id, FolderTold.write(told.copy(movedSame = moved)))
+        val updated = FolderState.settle(entries, dao.mailsOnce(id), zone) { a, b ->
+            if (told != null && (a.kind == "appointment" || a.kind == "deadline") && a.kind == b.kind) moved[FolderState.pairKey(a.id, b.id)] else null
+        }.filter { it != old[it.id] }
+        dao.updateEntries(updated)
         dao.setSaid(id, "")
     }
 
@@ -1596,7 +1729,10 @@ class FolderWork(
     }
 
     /** The person looked at a doubtful entry and it is right. */
-    suspend fun confirm(id: Long, entry: Long) = writing.withLock { dao.confirm(entry); settled(id) }
+    suspend fun confirm(id: Long, entry: Long) = writing.withLock {
+        if (dao.one(id) == null) return@withLock
+        dao.confirm(entry); settled(id)
+    }
 
     /**
      * The person's language is not the one the sentences on top were written in, so they are asked for again at the next look. The words
@@ -1980,6 +2116,16 @@ class FolderWork(
             entryMap[rb]?.let { mergedEntries[i] = mergedEntries[i].copy(replacedBy = it) }
         }
         // What the decision model says are two steps of one task stay once, with both sources kept.
+        val kt = FolderTold.of(k); val ot = FolderTold.of(o)
+        fun remapKey(key: String): String = key.split(':').mapIndexed { i, p -> if (i > 0) p.toLongOrNull()?.let { entryMap[it]?.toString() } ?: p else p }.joinToString(":")
+        fun remapMap(m: Map<String, String>) = m.mapKeys { remapKey(it.key) }
+        val keepIds = keepEntries.map { it.id }.toSet()
+        val otherIds = otherEntries.map { it.id }.toSet()
+        fun pair(key: String): Pair<Long, Long>? { val p = key.split(':'); if (p.size != 2) return null; val a = p[0].toLongOrNull() ?: return null; val b = p[1].toLongOrNull() ?: return null; return a to b }
+        fun remapPair(key: String): String? { val p = pair(key) ?: return null; val a = entryMap[p.first] ?: return null; val b = entryMap[p.second] ?: return null; return FolderState.pairKey(a, b) }
+        val mergedMoved = LinkedHashMap<String, Boolean>()
+        for ((key, yes) in kt.movedSame) pair(key)?.let { (a, b) -> if (a in keepIds && b in keepIds) mergedMoved[key] = yes }
+        for ((key, yes) in ot.movedSame) pair(key)?.let { (a, b) -> if (a in otherIds && b in otherIds) remapPair(key)?.let { mergedMoved.putIfAbsent(it, yes) } }
         val keepStepIds = keepEntries.filter { it.kind == "step" && !it.gone }.map { it.id }
         val crossTwin = ArrayList<Pair<Long, Long>>()
         val sameCache = HashMap<Pair<String, String>, Boolean>()
@@ -1993,22 +2139,27 @@ class FolderWork(
                 if (yes) crossTwin += aid to id
             }
         }
-        var settled = FolderState.settle(mergedEntries, mergedMails, zone) { a, b -> sameCache[a.words to b.words] }
+        val movedCache = HashMap(mergedMoved)
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone) { a, b ->
+            if (a.kind == "step" && b.kind == "step") sameCache[a.words to b.words]
+            else if (a.kind == b.kind && (a.kind == "appointment" || a.kind == "deadline")) movedCache[FolderState.pairKey(a.id, b.id)]
+            else null
+        }
         for ((aid, bid) in crossTwin) {
             val ai = settled.indexOfFirst { it.id == aid }; val bi = settled.indexOfFirst { it.id == bid }
             if (ai >= 0 && bi >= 0 && settled[ai].replacedBy == null && settled[bi].replacedBy == null) {
                 settled = settled.toMutableList().also { it[bi] = settled[bi].copy(replacedBy = aid) }
             }
         }
+        val finalIds = settled.map { it.id }.toSet()
+        val finalMoved = movedCache.filterKeys { key -> pair(key)?.let { (a, b) -> a in finalIds && b in finalIds } == true }
         // What the folders know: reminders off only if both were off.
-        val kt = FolderTold.of(k); val ot = FolderTold.of(o)
-        fun remapKey(key: String): String = key.split(':').mapIndexed { i, p -> if (i > 0) p.toLongOrNull()?.let { entryMap[it]?.toString() } ?: p else p }.joinToString(":")
-        fun remapMap(m: Map<String, String>) = m.mapKeys { remapKey(it.key) }
         val mergedTold = FolderTold(
             off = kt.off && ot.off,
             day = maxOf(kt.day, ot.day),
             said = remapMap(ot.said) + kt.said,
             moved = remapMap(ot.moved) + kt.moved,
+            movedSame = finalMoved,
             out = (kt.out + ot.out).distinct(),
             draft = kt.draft ?: ot.draft?.let { d -> d.copy(mail = mailMap[d.mail] ?: d.mail) },
             replies = (kt.replies + ot.replies.map { r -> r.copy(step = entryMap[r.step] ?: r.step, mail = mailMap[r.mail] ?: r.mail) }).distinct(),

@@ -50,6 +50,8 @@ data class FolderTold(
     val said: Map<String, String> = emptyMap(),
     /** What the person moved with Later, and to which day. */
     val moved: Map<String, String> = emptyMap(),
+    /** Answers whether two appointment or deadline entries are the same one moved, by their ids as "a:b". */
+    val movedSame: Map<String, Boolean> = emptyMap(),
     /** What the notice says that is out now. */
     val out: List<String> = emptyList(),
     val draft: FolderDraft? = null,
@@ -166,20 +168,24 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
         nudges(Nudge.Kind.Turn, about, e, listOf(Stage("before", at(by.minusDays(1)), at(by, LocalTime.MIN)), Stage("last", at(by), at(by.plusDays(1), LocalTime.MIN))))
     }
 
-    /** True when the day that the others promised has passed without a word from them. */
-    val late: Boolean get() = s.promised?.let { FolderCheck.date(it.value) }?.let { p -> p < today && last?.let { p > it } == true } == true
+    /** True when a day that the others promised has passed without a word from them. */
+    val late: Boolean get() = s.promisedAll.any { e -> FolderCheck.date(e.value)?.let { p -> p < today && last?.let { p > it } == true } == true }
 
     private fun silence(): List<Nudge> {
         val n = s.next; if (n?.yours == true) return emptyList()
-        val promise = n?.by ?: s.promised?.let { FolderCheck.date(it.value) }; val since = last ?: return emptyList()
-        if (n == null && promise == null) return emptyList()
+        val since = last ?: return emptyList()
+        val promised = s.promisedAll.mapNotNull { FolderCheck.date(it.value) }
+        if (n == null && promised.isEmpty()) return emptyList()
         // It may be the answer. The page shows it, and nobody can say that there is none.
         val known = FolderKey.of(s.mails).senders
         if (s.waiting.any { !it.failed && FolderFit.sender(it.sender) in known && s.day(it.at) > since }) return emptyList()
-        val first = if (promise != null && promise > since) promise.plusDays(1) else since.plusDays(WEEK)
-        val about = "silence:$since:${promise?.takeIf { it > since } ?: ""}"
-        val said = told.said.filterKeys { it.startsWith("$about:") }.values.minOrNull()?.let { LocalDate.parse(it) }
-        return nudges(Nudge.Kind.Silence, about, null, listOfNotNull(Stage("1", at(first), null), said?.let { Stage("2", at(it.plusDays(WEEK)), null) }))
+        val dates = (promised + listOfNotNull(n?.by)).filter { it > since }.distinct()
+        fun one(promise: LocalDate?, first: LocalDate): List<Nudge> {
+            val about = "silence:$since:${promise?.takeIf { it > since } ?: ""}"
+            val said = told.said.filterKeys { it.startsWith("$about:") }.values.minOrNull()?.let { LocalDate.parse(it) }
+            return nudges(Nudge.Kind.Silence, about, null, listOfNotNull(Stage("1", at(first), null), said?.let { Stage("2", at(it.plusDays(WEEK)), null) }))
+        }
+        return if (dates.isEmpty()) one(null, since.plusDays(WEEK)) else dates.flatMap { one(it, it.plusDays(1)) }
     }
 
     private fun appointments(): List<Nudge> = s.timeline.filter { it.current && it.kind == "appointment" && day(it.kind, it.value) !in cards }.flatMap { e ->
@@ -240,7 +246,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
 
     /** What is still open before the trip: the steps that are the person's and what the others promised. */
     private fun openWords(): List<String> = s.openSteps.map { e -> MailText.header(e.words) + (FolderCheck.date(e.due)?.let { ", by ${TripFrame.short(it)}" } ?: "") } +
-        listOfNotNull(s.promised?.let { e -> MailText.header(e.words).ifBlank { null }?.let { w -> w + (FolderCheck.date(e.value)?.let { ", by ${TripFrame.short(it)}" } ?: "") } })
+        s.promisedAll.mapNotNull { e -> MailText.header(e.words).ifBlank { null }?.let { w -> w + (FolderCheck.date(e.value)?.let { ", by ${TripFrame.short(it)}" } ?: "") } }
 
     private fun eve(j: Journey, p: TripPlan, t: FolderTrip?, d: LocalDate, a: LocalDate, b: LocalDate): String {
         fun stopOf(id: Long?) = id?.let { i -> t?.stops?.firstOrNull { it.entry.id == i } }

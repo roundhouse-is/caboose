@@ -28,7 +28,7 @@ class FolderCare(private val work: FolderWork) {
         if (f.kind != Folder.TRIP || f.state != Folder.KEPT) return null
         val data = TripData.of(f.trip); if (data.closed) return null
         val s = state(f.id); val last = s.frame(data, f.shown, now().toLocalDate())?.last ?: return null
-        return TripClose.day(last, (s.openSteps.map { it.due } + listOfNotNull(s.promised?.value)).map { FolderCheck.date(it) }, FolderTold.of(f).receipts.isNotEmpty())
+        return TripClose.day(last, (s.openSteps.map { it.due } + s.promisedAll.map { it.value }).map { FolderCheck.date(it) }, FolderTold.of(f).receipts.isNotEmpty())
     }
 
     /** Closes the trip folders whose time has come. Gives the ones that closed. */

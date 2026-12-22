@@ -85,7 +85,7 @@ class FolderRemindTest {
     }
 
     @Test fun aNoticeIsNotLostAtNightOrWhenTheFolderIsClosed() = base.following {
-        day("2027-01-04T23:00"); assertNull(lines()); assertEquals("", dao.one(id)!!.told)
+        day("2027-01-04T23:00"); assertNull(lines()); FolderTold.of(dao.one(id)!!).let { assertTrue(it.day.isEmpty() && it.said.isEmpty() && it.out.isEmpty()) }
         day("2027-01-05T10:00"); dao.setState(id, Folder.CLOSED); assertNull(lines()); assertNull(care().next(id)); dao.setState(id, Folder.KEPT); assertNotNull(lines())
     }
 

@@ -1,6 +1,7 @@
 package app.caboose.folders
 
 import app.caboose.mail.*
+import app.caboose.ui.FolderWords
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -37,9 +38,11 @@ class FolderCasesTest {
         val all = ten + later
         val mails = l.map { m -> row(all.indexOf(m) + 1L, m).copy(place = FolderMail.IN) }
         var kept = listOf<FolderEntry>(); var n = 0L
-        for (m in l) kept = FolderState.settle(kept + entries(all.indexOf(m) + 1L, m).map { it.copy(id = ++n) }, mails, zone)
+        for (m in l) kept = FolderState.settle(kept + entries(all.indexOf(m) + 1L, m).map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
         return FolderState(mails, kept, zone).also { this.kept = kept }
     }
+    private fun sameDeadline(a: FolderEntry, b: FolderEntry): Boolean? = if (a.kind == "deadline") true else null
+    private val sameDeadlineWords: suspend (String, String) -> Boolean? = { a, b -> if (a == "Repair ready" && b == "Repair ready") true else null }
     private var kept = listOf<FolderEntry>()
     private val inside = ten.filter { it.s("place") == "in" }
 
@@ -159,6 +162,45 @@ class FolderCasesTest {
         assertEquals("a blank summary uses the app's own words", sum.s("own"), both.summary(""))
     }
 
+    @Test fun appointmentsAndDeadlinesStayUnlessTheSameMoved() {
+        val dates = doc["turns"]!!.jsonObject["dates"]!!.jsonObject
+        for (c in dates.l("cases")) {
+            val about = c.s("about"); val decide = c["same"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
+            val mails = c.l("mails").mapIndexed { i, m -> row(i + 1L, m).copy(place = FolderMail.IN, readAt = 1) }
+            var n = 0L
+            val entries = c.l("mails").flatMapIndexed { i, m -> entries(i + 1L, m) }.map { it.copy(id = ++n) }
+            val l = FolderState.settle(entries, mails, zone) { _, _ -> decide }
+            val s = FolderState(mails, l, zone)
+            val current = s.timeline.filter { (it.kind == "appointment" || it.kind == "deadline") && it.current }.map { it.kind to it.value }.sortedBy { it.toString() }
+            assertEquals(about, c["current"]!!.jsonArray.map { it.jsonArray.map { v -> v.jsonPrimitive.content } }.map { it[0] to it[1] }.sortedBy { it.toString() }, current)
+            val replaced = l.filter { it.replacedBy != null && (it.kind == "appointment" || it.kind == "deadline") }.sortedBy { it.id }.map { e -> listOf(e.kind, e.value, s.changed(e)!!.value) }
+            assertEquals(about, c["replaced"]!!.jsonArray.map { r -> r.jsonArray.map { it.jsonPrimitive.content } }, replaced)
+            for (r in c["replaced"]!!.jsonArray.map { it.jsonArray.map { v -> v.jsonPrimitive.content } }) {
+                val moved = l.first { it.kind == r[0] && it.value == r[2] }
+                assertEquals(about, r[1], s.before(moved)?.value)
+                assertNotNull(about, FolderWords.struck(s.before(moved), moved))
+            }
+        }
+    }
+
+    @Test fun theFolderReadWorkAsksBeforeAnAppointmentOrDeadlineTakesThePlaceOfAnother() = runBlocking {
+        val dates = doc["turns"]!!.jsonObject["dates"]!!.jsonObject
+        for (c in dates.l("cases")) {
+            val about = c.s("about"); val decide = c["same"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
+            val caseMails = c.l("mails"); val dao = FakeFolders(); val model = Model(caseMails, mutableListOf("The matter goes on."))
+            val asked = ArrayList<Pair<String, String>>()
+            val b = box(caseMails)
+            val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { b }) }, { FolderModel(5_000, model::reply) }, { ms("2026-12-18T12:00:00+01:00") }, zone, "English", moved = { a, b2 -> asked += a.words to b2.words; decide })
+            val id = dao.insert(Folder(name = "Appointments", state = Folder.KEPT, createdAt = 1))
+            dao.insertMails(caseMails.mapIndexed { i, m -> row(i + 1L, m).copy(folderId = id, place = FolderMail.IN, readAt = 0) })
+            work.read(id)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            val current = s.timeline.filter { (it.kind == "appointment" || it.kind == "deadline") && it.current }.map { it.kind to it.value }.sortedBy { it.toString() }
+            assertEquals(about, c["current"]!!.jsonArray.map { it.jsonArray.map { v -> v.jsonPrimitive.content } }.map { it[0] to it[1] }.sortedBy { it.toString() }, current)
+            assertTrue(about, asked.isNotEmpty())
+        }
+    }
+
     @Test fun invitationsAreVisitsWithTheirPlace() {
         val v = doc["visits"]!!.jsonObject
         for (c in v.l("cases")) {
@@ -273,7 +315,7 @@ class FolderCasesTest {
         for (c in doc["decisions"]!!.jsonObject.l("cases")) {
             val about = c.s("about"); var clock = 1_000L; var n = 0L
             var mails = inside.map { row(id(it.s("id")), it).copy(place = FolderMail.IN, readAt = clock) }
-            var l = FolderState.settle(inside.flatMap { entries(id(it.s("id")), it) }.map { it.copy(id = ++n) }, mails, zone)
+            var l = FolderState.settle(inside.flatMap { entries(id(it.s("id")), it) }.map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
             for (x in c.l("steps")) {
                 clock++
                 fun change(to: (FolderEntry) -> FolderEntry) { val e = l.last { it.kind == x.s("kind") && held(it) == x.s("value") && it.replacedBy == null || it.kind == x.s("kind") && held(it) == x.s("value") }; l = l.map { if (it.id == e.id) to(it) else it } }
@@ -288,7 +330,7 @@ class FolderCasesTest {
                     else -> fail(about)
                 }
                 val gone = l.filter { o -> mails.any { it.id == o.sourceId && it.place != FolderMail.IN } }
-                l = FolderState.settle(l, mails, zone) + gone
+                l = FolderState.settle(l, mails, zone, ::sameDeadline) + gone
             }
             fun want(k: String) = c[k]!!.jsonArray.map { it.jsonPrimitive.content }
             val s = FolderState(mails, l, zone); val shown = (s.timeline + s.numbers).filter { it.kind == c.s("kind") }
@@ -324,9 +366,9 @@ class FolderCasesTest {
             // The message has the number of a mail, which must not be taken for it.
             val number = c["read"]!!.jsonArray.firstOrNull()?.let { id(it.jsonPrimitive.content) } ?: 1
             val words = if (c["back"] != null) emptyList() else c["earlier"]?.jsonObject?.let { told(it, 2).entries }.orEmpty() + told(c, number).entries
-            var l = FolderState.settle((inside.flatMap { entries(id(it.s("id")), it) } + words).map { it.copy(id = ++n) }, mails, zone)
+            var l = FolderState.settle((inside.flatMap { entries(id(it.s("id")), it) } + words).map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
             for (m in c["read"]!!.jsonArray.map { i -> all.first { it.s("id") == i.jsonPrimitive.content } }) {
-                mails = mails + row(id(m.s("id")), m).copy(place = FolderMail.IN, readAt = t + 1); l = FolderState.settle(l + entries(id(m.s("id")), m).map { it.copy(id = ++n) }, mails, zone)
+                mails = mails + row(id(m.s("id")), m).copy(place = FolderMail.IN, readAt = t + 1); l = FolderState.settle(l + entries(id(m.s("id")), m).map { it.copy(id = ++n) }, mails, zone, ::sameDeadline)
             }
             val s = FolderState(mails, l, zone)
             assertEquals(about, c["current"]!!.jsonArray.map { it.jsonPrimitive.content }, (s.timeline + s.numbers).filter { it.kind == c.s("kind") && it.current }.map(::held)); assertEquals(about, c["asks"]!!.jsonArray.map { it.jsonPrimitive.content }, s.asks.map(::held))
@@ -435,7 +477,7 @@ class FolderCasesTest {
     @Test fun onlyWhatCameAfterTheLastLookIsNew() {
         val mails = inside.mapIndexed { i, m -> row(i + 1L, m).copy(place = FolderMail.IN, readAt = 10) }; val late = inside.indexOfFirst { it.s("id") == "late" } + 1L
         val now = mails.map { if (it.id == late) it.copy(readAt = 20) else it } + row(30, ten[2]).copy(place = FolderMail.WAITS, foundAt = 20) + row(31, later[1]).copy(place = FolderMail.IN, readAt = 20)
-        var n = 0L; val l = FolderState.settle(inside.flatMapIndexed { i, m -> entries(i + 1L, m) }.map { it.copy(id = ++n) }, now, zone); val s = FolderState(now, l, zone)
+        var n = 0L; val l = FolderState.settle(inside.flatMapIndexed { i, m -> entries(i + 1L, m) }.map { it.copy(id = ++n) }, now, zone, ::sameDeadline); val s = FolderState(now, l, zone)
         val news = s.news(10)
         assertEquals(setOf(late), news.entries.map { it.sourceId }.toSet()); assertEquals(1, news.waiting); assertEquals("the mail of the person is no news", emptyList<FolderMail>(), news.mails)
         assertEquals("2027-01-04", s.before(news.entries.single { it.kind == "deadline" })!!.value)
@@ -500,7 +542,7 @@ class FolderCasesTest {
 
     private fun run(room: Int = 5_000, says: MutableList<String> = mutableListOf("The screen is late. Your laptop should be ready on Monday 11 January."), test: suspend (FolderWork, FakeFolders, Model) -> Unit) = runBlocking {
         val dao = FakeFolders(); val b = box(ten); val model = Model(ten, says)
-        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { b }) }, { FolderModel(room, model::reply) }, { 1_000 }, zone, "English")
+        val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { b }) }, { FolderModel(room, model::reply) }, { 1_000 }, zone, "English", same = sameDeadlineWords, moved = { a, b -> sameDeadlineWords(a.words, b.words) })
         test(work, dao, model)
     }
 
@@ -545,7 +587,7 @@ class FolderCasesTest {
     }
     internal inner class Follow(second: MailBackend?) {
         var id = 0L; var time = ms("2027-01-01T12:00:00+01:00"); val mail = ten.toMutableList(); val dao = FakeFolders(); val model = Model(ten + later + follow, MutableList(20) { "The repair goes on." }); val b = box(mail)
-        val work = FolderWork(dao, { listOfNotNull(Linked("1", own, MailStore(MapKv()), null) { b }, second?.let { Linked("2", "two@post.example", MailStore(MapKv()), null) { it } }) }, { FolderModel(5_000, model::reply) }, { time }, zone, "English")
+        val work = FolderWork(dao, { listOfNotNull(Linked("1", own, MailStore(MapKv()), null) { b }, second?.let { Linked("2", "two@post.example", MailStore(MapKv()), null) { it } }) }, { FolderModel(5_000, model::reply) }, { time }, zone, "English", same = sameDeadlineWords, moved = { a, b -> sameDeadlineWords(a.words, b.words) })
         suspend fun state() = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
         fun add(vararg ids: String) { mail += ids.map { i -> (later + follow).first { it.s("id") == i } } }
     }
@@ -619,7 +661,9 @@ class FolderCasesTest {
         add("moved"); time += FolderWork.LOOK_MS; work.look(id); work.read(id); work.correct(id, state().promised!!.copy(value = "2027-01-12"))
         add("again"); time++; work.look(id); work.read(id); work.takeOut(id, state().asks.single().id)
         assertEquals("2027-01-12", state().promised!!.value)
-        assertEquals("2027-01-12", state().timeline.single { it.kind == "deadline" && it.value == "2027-01-11" }.let { state().changed(it)!!.value }); assertTrue(state().news(1).mails.none { it.messageId == "<again@mail.example>" })
+        val old = state().timeline.single { it.kind == "deadline" && it.value == "2027-01-11" }
+        assertNull("the corrected entry drops the link that rested on its kept answer", state().changed(old)); assertTrue(old.current)
+        assertTrue(state().news(1).mails.none { it.messageId == "<again@mail.example>" })
     }
 
     @Test fun theSameMatterLeadsToTheFolderThatIsThere() = following {
@@ -634,6 +678,169 @@ class FolderCasesTest {
         work.takeOut(id, state().promised!!.id); val c = dao.copy(); val offer = dao.insert(Folder(name = "Trip", createdAt = 1)); assertTrue(offer !in dao.copy().folders.map { it.id })
         val back = Json.decodeFromString(FolderCopy.serializer(), Json.encodeToString(FolderCopy.serializer(), c)); val other = FakeFolders(); other.insert(Folder(name = "Old", createdAt = 1)); FolderWork.replace(other, back)
         assertEquals(c.folders, other.allOnce()); assertEquals(c.mails.toSet(), other.allMails().toSet()); assertEquals(c.entries.toSet(), other.allEntries().toSet())
+    }
+
+    @Test fun appointmentsAndDeadlinesUseKeptMovedAnswersOnEveryPath() = runBlocking {
+        fun movedMail(id: String, at: String, subject: String, text: String, kind: String = "appointment", words: String, value: String) = buildJsonObject {
+            put("id", id); put("date", at); put("from", "support@kestrel-laptops.example"); put("name", "Kestrel Laptops")
+            put("subject", subject); put("messageId", "<$id@mail.example>"); put("references", ""); put("auth", "pass")
+            put("newsletter", false); put("links", JsonArray(emptyList())); put("text", text)
+            put("sort", buildJsonObject { put("fits", "yes"); put("number", "KL-4471902") })
+            put("place", "in"); put("why", "")
+            put("entries", JsonArray(listOf(buildJsonObject { put("kind", kind); put("quote", text); put("words", words); put("value", value) })))
+        }
+        val a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", words = "Fitting", value = "2027-01-12")
+        val b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting", "The fitting moved to Wednesday 20 January 2027.", words = "Fitting", value = "2027-01-20")
+        val c = movedMail("fit-c", "2026-12-16T09:00:00+01:00", "Repair fitting", "The fitting moved again to Wednesday 27 January 2027.", words = "Fitting", value = "2027-01-27")
+        val plain = movedMail("call", "2026-12-17T09:00:00+01:00", "Repair call", "They called about the fitting.", kind = "event", words = "Called them", value = "")
+        val t0 = ms("2026-12-18T12:00:00+01:00")
+        suspend fun setup(vararg mails: JsonObject, moved: suspend (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null }, same: suspend (String, String) -> Boolean? = { _, _ -> null }): Triple<FolderWork, FakeFolders, Long> {
+            val dao = FakeFolders(); val model = Model(mails.toList(), MutableList(20) { "The fitting goes on." })
+            val list = mails.toList(); val backend = box(list)
+            val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend }) }, { FolderModel(5_000, model::reply) }, { t0 }, zone, "English", same = same, moved = moved)
+            val id = dao.insert(Folder(name = "Fitting", state = Folder.KEPT, createdAt = 1))
+            dao.insertMails(list.mapIndexed { i, m -> row(i + 1L, m).copy(folderId = id, place = FolderMail.IN, readAt = 0) })
+            return Triple(work, dao, id)
+        }
+        // 1. Same words on two days: the question carries days, labels and sentences, and answers apply per pair.
+        for (decide in listOf(false, true)) {
+            val asked = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            val (work, dao, id) = setup(a, b, moved = { x, y -> asked += x to y; decide })
+            work.read(id)
+            assertEquals("a moved pair is asked", 1, asked.size)
+            val (x, y) = asked.single()
+            val q = FolderRead.moved(x, y).toString()
+            assertTrue(q, "2027-01-12" in q && "2027-01-20" in q && x.quote in q && y.quote in q && "Fitting" in q)
+            for (k in listOf("kind", "label", "day", "time", "sentence")) assertTrue("$k in $q", "\"$k\"" in q)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            val current = s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value }.sorted()
+            if (decide) {
+                assertEquals(listOf("2027-01-20"), current)
+                val old = dao.entriesOnce(id).single { it.value == "2027-01-12" }
+                assertEquals("2027-01-20", s.changed(old)?.value); assertNotNull("the old day is shown", s.before(dao.entriesOnce(id).single { it.value == "2027-01-20" }))
+            } else assertEquals(listOf("2027-01-12", "2027-01-20"), current)
+        }
+        // 2. Take theirs after the person corrected the old day.
+        runBlocking {
+            val asked = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            var now = t0
+            var all = listOf<JsonObject>(a)
+            val dao = FakeFolders(); val model = Model(all, MutableList(20) { "The fitting goes on." }); val backend = box(all)
+            val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend }) }, { FolderModel(5_000, model::reply) }, { now }, zone, "English", moved = { x, y -> asked += x to y; true })
+            val id = dao.insert(Folder(name = "Fitting", state = Folder.KEPT, createdAt = 1))
+            dao.insertMails(listOf(row(1, a).copy(folderId = id, place = FolderMail.IN, readAt = 0)))
+            work.read(id)
+            val fit = dao.entriesOnce(id).single { it.kind == "appointment" }
+            now += 1000; work.correct(id, fit.copy(value = "2027-01-13"))
+            now += 1000; dao.insertMails(listOf(row(2, b).copy(folderId = id, place = FolderMail.IN, readAt = 0)))
+            model.all = listOf(a, b); val backend2 = box(model.all)
+            val work2 = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend2 }) }, { FolderModel(5_000, model::reply) }, { now }, zone, "English", moved = { x, y -> asked += x to y; true })
+            work2.read(id)
+            val ask = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).asks.single()
+            work2.confirm(id, ask.id)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+            assertEquals("2027-01-13", s.before(dao.entriesOnce(id).single { it.value == "2027-01-20" })?.value)
+            assertTrue("Take theirs asked or reused the kept answer", asked.isNotEmpty())
+        }
+        // A later unrelated appointment stands beside one the person corrected, and the question asks about the pair.
+        runBlocking {
+            val handover = movedMail("handover", "2026-12-15T09:00:00+01:00", "Handover", "The handover is on Wednesday 20 January 2027.", words = "Handover", value = "2027-01-20")
+            val asked = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            var now = t0
+            val dao = FakeFolders(); val model = Model(listOf(a), MutableList(20) { "The fitting goes on." }); val backend = box(listOf(a))
+            val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend }) }, { FolderModel(5_000, model::reply) }, { now }, zone, "English", moved = { x, y -> asked += x to y; false })
+            val id = dao.insert(Folder(name = "Fitting", state = Folder.KEPT, createdAt = 1))
+            dao.insertMails(listOf(row(1, a).copy(folderId = id, place = FolderMail.IN, readAt = 0)))
+            work.read(id)
+            val fit = dao.entriesOnce(id).single { it.kind == "appointment" }
+            now += 1000; work.correct(id, fit.copy(value = "2027-01-13"))
+            now += 1000; dao.insertMails(listOf(row(2, handover).copy(folderId = id, place = FolderMail.IN, readAt = 0)))
+            model.all = listOf(a, handover); val backend2 = box(model.all); val asked2 = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            val work2 = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend2 }) }, { FolderModel(5_000, model::reply) }, { now }, zone, "English", moved = { x, y -> asked2 += x to y; false })
+            work2.read(id)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-13", "2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value }.sorted())
+            assertTrue("no You decide for an unrelated appointment", s.asks.isEmpty())
+            assertTrue(asked2.isNotEmpty())
+        }
+        // 3. Take out and Undo uses the kept answer.
+        runBlocking {
+            val (work, dao, id) = setup(a, b, moved = { _, _ -> true })
+            work.read(id)
+            val newer = dao.entriesOnce(id).single { it.value == "2027-01-20" }
+            val old = work.takeOut(id, newer.id)
+            assertEquals(listOf("2027-01-12"), FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+            work.undo(id, entries = old)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+            assertNotNull(s.before(dao.entriesOnce(id).single { it.value == "2027-01-20" }))
+        }
+        // 4. A double move, with the last mail taken out, goes back to the day before.
+        runBlocking {
+            val (work, dao, id) = setup(a, b, c, moved = { _, _ -> true })
+            work.read(id)
+            assertEquals(listOf("2027-01-27"), FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone).timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+            val lastMail = dao.mailsOnce(id).first { it.messageId == "<fit-c@mail.example>" }
+            work.decide(id, lastMail.id, false)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+        }
+        // 5. A move told in chat asks and replaces the old day.
+        runBlocking {
+            val moved = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            val dao = FakeFolders(); val model = Model(listOf(a), MutableList(20) { "The fitting goes on." }); val backend = box(listOf(a))
+            val work = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { backend }) }, { FolderModel(5_000, model::reply) }, { t0 }, zone, "English", moved = { x, y -> moved += x to y; true })
+            val id = dao.insert(Folder(name = "Fitting", state = Folder.KEPT, createdAt = 1))
+            dao.insertMails(listOf(row(1, a).copy(folderId = id, place = FolderMail.IN, readAt = 0)))
+            work.read(id)
+            val said = "The fitting moved to Wednesday 20 January 2027."
+            model.heard = listOf(buildJsonObject { put("entries", JsonArray(listOf(buildJsonObject { put("mail", "1"); put("kind", "appointment"); put("quote", said); put("words", "Fitting"); put("value", "2027-01-20") }))) })
+            work.tell(id, ChatLine(70, t0 + 1, said, true))
+            assertTrue(moved.isNotEmpty())
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+        }
+        // 6. A second batch does not ask about an old pair again.
+        runBlocking {
+            val asked = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            val (work, dao, id) = setup(a, b, moved = { x, y -> asked += x to y; true })
+            work.read(id)
+            val first = asked.size
+            assertEquals(1, first)
+            val mails = box(listOf(a, b, plain))
+            val extra = row(3, plain).copy(folderId = id, place = FolderMail.IN, readAt = 0)
+            dao.insertMails(listOf(extra))
+            val model = Model(listOf(a, b, plain), MutableList(20) { "The fitting goes on." })
+            val work2 = FolderWork(dao, { listOf(Linked("1", own, MailStore(MapKv()), null) { mails }) }, { FolderModel(5_000, model::reply) }, { t0 }, zone, "English", moved = { x, y -> asked += x to y; true })
+            work2.read(id)
+            assertEquals("only the new batch is read, and no old pair is asked again", first, asked.size)
+        }
+        // 7. A move added as a letter or paper is asked and replaces the old day.
+        runBlocking {
+            val asked = ArrayList<Pair<FolderEntry, FolderEntry>>()
+            val (work, dao, id) = setup(a, moved = { x, y -> asked += x to y; true })
+            work.read(id)
+            val added = FolderEntry(folderId = id, kind = "appointment", words = "Fitting", value = "2027-01-20", quote = "The fitting moved to Wednesday 20 January 2027.", source = FolderEntry.LETTER, sourceId = -1, at = t0 + 1)
+            work.add(id, listOf(added))
+            assertTrue(asked.isNotEmpty())
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(listOf("2027-01-20"), s.timeline.filter { it.kind == "appointment" && it.current }.map { it.value })
+        }
+        // 8. Two current promised days: the first missed is late and its silence reminder comes on the next day.
+        runBlocking {
+            val p1 = movedMail("parts", "2026-12-14T09:00:00+01:00", "Parts", "The parts are promised by Sunday 10 January 2027.", kind = "deadline", words = "Parts arrive", value = "2027-01-10")
+            val p2 = movedMail("invoice", "2026-12-15T09:00:00+01:00", "Invoice", "The invoice is promised by Wednesday 20 January 2027.", kind = "deadline", words = "Invoice arrives", value = "2027-01-20")
+            val (work, dao, id) = setup(p1, p2, moved = { _, _ -> false })
+            work.read(id)
+            val s = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            assertEquals(setOf("2027-01-10", "2027-01-20"), s.timeline.filter { it.kind == "deadline" && it.current }.map { it.value }.toSet())
+            val jan11 = ms("2027-01-11T12:00:00+01:00")
+            val remind = FolderRemind(s, FolderTold(), seenAt = ms("2027-01-01T00:00:00+01:00"), now = java.time.Instant.ofEpochMilli(jan11).atZone(zone))
+            assertTrue("the missed promise is late", remind.late)
+            val silence = remind.due.filter { it.kind == Nudge.Kind.Silence }
+            assertTrue("a silence reminder for 10 January is due on 11 January: ${remind.due.map { it.key to it.at }}", silence.any { it.at.toLocalDate().toString() == "2027-01-11" })
+        }
     }
 
     @Test fun nothingFoundMakesNoFolder() = run { work, dao, _ -> assertNull(work.find("Bicycle", listOf("bicycle"))); assertTrue(dao.folders.isEmpty()) }

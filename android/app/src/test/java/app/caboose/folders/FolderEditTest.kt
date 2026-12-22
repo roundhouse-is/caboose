@@ -310,7 +310,7 @@ class FolderEditTest {
             kind = "appointment", words = "Dinner with Ana", value = cChange.s("laterValue"),
             quote = "Dinner is at 20:00.", at = ms("2027-03-18T13:00:00Z"),
         )
-        val settled = FolderState.settle(dao.entriesOnce(id) + later.copy(id = 99L), dao.mailsOnce(id), zone)
+        val settled = FolderState.settle(dao.entriesOnce(id) + later.copy(id = 99L), dao.mailsOnce(id), zone) { a, b -> a.kind == "appointment" && b.kind == "appointment" }
         assertEquals(cChange.s("expectLaterDoubt"), settled.first { it.id == 99L }.doubt)
 
         // change-only-from-user-message: tool words claim 22:00, but user message says "Dinner with Ana is fine" -> null

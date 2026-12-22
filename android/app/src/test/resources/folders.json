@@ -1639,15 +1639,15 @@
       {"about": "The last day", "came": [], "at": "2027-01-05T09:00", "lines": ["Today is the last day: Say yes or no to the repair of the hinge"], "next": ""},
       {"about": "A last day that has passed is not said", "came": [], "at": "2027-01-06T09:00", "lines": [], "next": ""},
       {"about": "Later brings the step back on the next day, also when its day has passed then", "came": [], "at": "2027-01-06T09:00", "moved": {"turn": "2027-01-06"}, "lines": ["Say yes or no to the repair of the hinge. It was due by Tuesday 5 January 2027"], "next": ""},
-      {"about": "The others promised a day, and it is today", "came": ["answer"], "at": "2027-01-11T20:00", "lines": [], "next": "2027-01-12T09:00"},
-      {"about": "The day after a promised day without a word", "came": ["answer"], "at": "2027-01-12T09:00", "lines": ["No news since 30 December."], "next": ""},
-      {"about": "Once more a week later", "came": ["answer"], "at": "2027-01-19T09:00", "said": {"silence 1": "2027-01-12"}, "lines": ["No news since 30 December."], "next": ""},
-      {"about": "Then never", "came": ["answer"], "at": "2027-01-28T09:00", "said": {"silence 1": "2027-01-12", "silence 2": "2027-01-19"}, "lines": [], "next": ""},
+      {"about": "The others promised a day, and it is today", "came": ["answer"], "at": "2027-01-11T20:00", "lines": ["No news since 30 December."], "next": "2027-01-12T09:00"},
+      {"about": "The day after a promised day without a word", "came": ["answer"], "at": "2027-01-12T09:00", "lines": ["No news since 30 December.", "No news since 30 December."], "next": ""},
+      {"about": "Once more a week later", "came": ["answer"], "at": "2027-01-19T09:00", "said": {"silence 1": "2027-01-12"}, "lines": ["No news since 30 December.", "No news since 30 December."], "next": ""},
+      {"about": "Then never", "came": ["answer"], "at": "2027-01-28T09:00", "said": {"silence 1": "2027-01-12", "silence 2": "2027-01-19"}, "lines": ["No news since 30 December."], "next": ""},
       {"about": "A mail that waits may be the answer", "came": ["answer", "pictures"], "at": "2027-01-12T09:00", "waits": ["pictures"], "lines": [], "next": ""},
-      {"about": "A new promise moves the day of silence", "came": ["answer", "moved"], "at": "2027-01-12T09:00", "seen": "2027-01-05T12:00", "lines": [], "next": "2027-01-15T09:00"},
-      {"about": "The last news are those of the new mail", "came": ["answer", "moved"], "at": "2027-01-15T09:00", "seen": "2027-01-05T12:00", "lines": ["No news since 4 January."], "next": ""},
-      {"about": "A changed day", "came": ["answer", "moved"], "at": "2027-01-04T09:30", "lines": ["New date: Thursday 14 January 2027, Repair ready"], "next": "2027-01-15T09:00"},
-      {"about": "What was seen on the page is not said", "came": ["answer", "moved"], "at": "2027-01-04T09:30", "seen": "2027-01-04T09:20", "lines": [], "next": "2027-01-15T09:00"},
+      {"about": "A new promise moves the day of silence", "came": ["answer", "moved"], "at": "2027-01-12T09:00", "seen": "2027-01-05T12:00", "lines": ["No news since 4 January."], "next": "2027-01-15T09:00"},
+      {"about": "The last news are those of the new mail", "came": ["answer", "moved"], "at": "2027-01-15T09:00", "seen": "2027-01-05T12:00", "lines": ["No news since 4 January.", "No news since 4 January."], "next": ""},
+      {"about": "A changed day", "came": ["answer", "moved"], "at": "2027-01-04T09:30", "lines": ["New date: Thursday 14 January 2027, Repair ready"], "next": "2027-01-12T09:00"},
+      {"about": "What was seen on the page is not said", "came": ["answer", "moved"], "at": "2027-01-04T09:30", "seen": "2027-01-04T09:20", "lines": [], "next": "2027-01-12T09:00"},
       {"about": "The same day said again is no change", "came": ["answer", "again"], "at": "2027-01-05T08:30", "lines": [], "next": "2027-01-12T09:00"},
       {"about": "A new step with its last day", "came": ["answer", "photos"], "at": "2027-01-04T11:30", "lines": ["Your turn: Send photos of the hinge, by Friday 15 January 2027"], "next": "2027-01-14T09:00"},
       {"about": "What the others do next is no news of its own", "came": ["answer", "ordered"], "at": "2027-01-04T10:30", "lines": [], "next": "2027-01-12T09:00"},
@@ -1664,7 +1664,8 @@
         {"at": "2027-01-04T09:00", "lines": ["Say yes or no to the repair of the hinge, by tomorrow"]},
         {"at": "2027-01-05T09:00", "lines": ["Today is the last day: Say yes or no to the repair of the hinge"]}]},
       {"about": "Two times of silence after a promised day, and then no more", "came": ["answer"], "at": "2027-01-02T12:00", "notices": [
-        {"at": "2027-01-12T09:00", "lines": ["No news since 30 December."], "unlooked": ["An answer was due yesterday. Open to see if it came."]},
+        {"at": "2027-01-05T09:00", "lines": ["No news since 30 December."], "unlooked": ["An answer was due yesterday. Open to see if it came."]},
+        {"at": "2027-01-12T09:00", "lines": ["No news since 30 December.", "No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came.", "An answer was due yesterday. Open to see if it came."]},
         {"at": "2027-01-19T09:00", "lines": ["No news since 30 December."], "unlooked": ["No news when Caboose last looked. Open to see if something came."]}]},
       {"about": "An appointment, and a week without a word where nothing was promised", "came": ["answer", "visit"], "at": "2027-01-11T12:30", "seen": "2027-01-11T12:00", "notices": [
         {"at": "2027-01-12T18:00", "lines": ["A technician comes tomorrow at 10:00"]},
@@ -3059,6 +3060,287 @@
       "Let them know about onboarding or hardware"
      ],
      "next": "Let them know about onboarding or hardware"
+    }
+   ]
+  },
+  "dates": {
+   "about": "Appointments and deadlines stand beside each other unless the decision model says the later one is the same moved.",
+   "cases": [
+    {
+     "about": "Two unrelated appointments: a fitting on 12 January and a handover on 20 January both stay",
+     "same": false,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your fitting",
+       "messageId": "<fit@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The fitting is on Tuesday 12 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The fitting is on Tuesday 12 January 2027.", "words": "Fitting", "value": "2027-01-12"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your handover",
+       "messageId": "<handover@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The handover is on Wednesday 20 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The handover is on Wednesday 20 January 2027.", "words": "Handover", "value": "2027-01-20"}
+       ]
+      }
+     ],
+     "current": [["appointment", "2027-01-12"], ["appointment", "2027-01-20"]],
+     "replaced": []
+    },
+    {
+     "about": "One appointment moved: the decision model says same, so the new one replaces the old and shows the old day",
+     "same": true,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your fitting",
+       "messageId": "<fit@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The fitting is on Tuesday 12 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The fitting is on Tuesday 12 January 2027.", "words": "Fitting", "value": "2027-01-12"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your fitting moved",
+       "messageId": "<fit2@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The fitting moved to Wednesday 20 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The fitting moved to Wednesday 20 January 2027.", "words": "Fitting", "value": "2027-01-20"}
+       ]
+      }
+     ],
+     "current": [["appointment", "2027-01-20"]],
+     "replaced": [["appointment", "2027-01-12", "2027-01-20"]]
+    },
+    {
+     "about": "Two sessions on one day both stay",
+     "same": false,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Morning session",
+       "messageId": "<morning@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The morning session is on Friday 15 January 2027 at 09:00.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The morning session is on Friday 15 January 2027 at 09:00.", "words": "Morning session", "value": "2027-01-15T09:00"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Afternoon session",
+       "messageId": "<afternoon@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The afternoon session is on Friday 15 January 2027 at 11:00.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The afternoon session is on Friday 15 January 2027 at 11:00.", "words": "Afternoon session", "value": "2027-01-15T11:00"}
+       ]
+      }
+     ],
+     "current": [["appointment", "2027-01-15T09:00"], ["appointment", "2027-01-15T11:00"]],
+     "replaced": []
+    },
+    {
+     "about": "Without an answer from the decision model the moved appointment and the old one both stay",
+     "same": null,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your fitting",
+       "messageId": "<fit@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The fitting is on Tuesday 12 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The fitting is on Tuesday 12 January 2027.", "words": "Fitting", "value": "2027-01-12"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your fitting moved",
+       "messageId": "<fit2@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The fitting moved to Wednesday 20 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "appointment", "quote": "The fitting moved to Wednesday 20 January 2027.", "words": "Fitting", "value": "2027-01-20"}
+       ]
+      }
+     ],
+     "current": [["appointment", "2027-01-12"], ["appointment", "2027-01-20"]],
+     "replaced": []
+    },
+    {
+     "about": "Two unrelated deadlines both stay",
+     "same": false,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your parts",
+       "messageId": "<parts@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The parts are promised by Sunday 10 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "deadline", "quote": "The parts are promised by Sunday 10 January 2027.", "words": "Parts arrive", "value": "2027-01-10"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your invoice",
+       "messageId": "<invoice@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The invoice is promised by Wednesday 20 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "deadline", "quote": "The invoice is promised by Wednesday 20 January 2027.", "words": "Invoice arrives", "value": "2027-01-20"}
+       ]
+      }
+     ],
+     "current": [["deadline", "2027-01-10"], ["deadline", "2027-01-20"]],
+     "replaced": []
+    },
+    {
+     "about": "One deadline moved: the decision model says same, so the new one replaces the old and shows the old day",
+     "same": true,
+     "mails": [
+      {
+       "id": 1,
+       "date": "2026-12-16T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your parts",
+       "messageId": "<parts@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The parts are promised by Sunday 10 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "deadline", "quote": "The parts are promised by Sunday 10 January 2027.", "words": "Parts arrive", "value": "2027-01-10"}
+       ]
+      },
+      {
+       "id": 2,
+       "date": "2026-12-18T09:00:00+01:00",
+       "from": "desk@werkstatt-beispiel.example",
+       "name": "Werkstatt Beispiel",
+       "subject": "Your parts moved",
+       "messageId": "<parts2@mail.example>",
+       "references": "",
+       "auth": "pass",
+       "newsletter": false,
+       "links": [],
+       "text": "The parts are now promised by Wednesday 20 January 2027.",
+       "sort": {"fits": "yes", "number": ""},
+       "place": "in",
+       "why": "",
+       "entries": [
+        {"kind": "deadline", "quote": "The parts are now promised by Wednesday 20 January 2027.", "words": "Parts arrive", "value": "2027-01-20"}
+       ]
+      }
+     ],
+     "current": [["deadline", "2027-01-20"]],
+     "replaced": [["deadline", "2027-01-10", "2027-01-20"]]
     }
    ]
   }},

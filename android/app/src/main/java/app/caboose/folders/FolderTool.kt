@@ -497,7 +497,7 @@ object FolderTool {
         val (hit, ask) = choose(name, work.all(), env); if (hit == null) return ask
         val f = hit.folder; checkOpen(f, env)?.let { return it }
         val title = MailText.header(f.shown)
-        val live = work.dao.entriesOnce(f.id).filter { !it.gone && it.replacedBy == null }
+        val live = work.liveEntries(f.id).filter { it.replacedBy == null }
         val (target, reply) = pickEntry(entryRef, said.text, live)
         if (target == null) return reply
         val contextLine = "Changing entry: ${target.words}" + FolderState.shown(target).let { if (it.isBlank()) "" else " ($it)" }
@@ -533,7 +533,7 @@ object FolderTool {
             FolderDesk.word(env.ctx, f.id) {}
             return "Taken out of $title: ${MailText.header(m.subject)}. A card with Undo is on the screen."
         }
-        val live = work.dao.entriesOnce(f.id).filter { !it.gone && it.replacedBy == null }
+        val live = work.liveEntries(f.id).filter { it.replacedBy == null }
         val ref = entryRef.ifEmpty { lines(env.db.dao().messagesOnce(env.chat)).lastOrNull { it.mine }?.text.orEmpty() }
         val (target, reply) = pickEntry(ref, ref, live)
         if (target == null) return reply
@@ -638,7 +638,7 @@ object FolderTool {
             val m = matches.singleOrNull() ?: return "No mail in ${from.shown} matches \"$mailArg\"."
             mailId = m.id
         } else {
-            val live = work.dao.entriesOnce(from.id).filter { !it.gone && it.replacedBy == null }
+            val live = work.liveEntries(from.id).filter { it.replacedBy == null }
             val ref = entryArg.ifEmpty { lines(env.db.dao().messagesOnce(env.chat)).lastOrNull { it.mine }?.text.orEmpty() }
             val (target, reply) = pickEntry(entryArg.ifEmpty { ref }, ref, live)
             if (target == null) return reply

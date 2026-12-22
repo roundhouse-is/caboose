@@ -287,6 +287,8 @@ interface FolderDao {
     @Query("UPDATE folders SET seenAt = MAX(seenAt, :at) WHERE id = :id") suspend fun setSeen(id: Long, at: Long)
     /** Both or none: entries without the mark would be made a second time. */
     @Transaction suspend fun keepRead(entries: List<FolderEntry>, mails: List<FolderMail>) { insertEntries(entries); updateMails(mails) }
+    /** The same as [keepRead], giving the ids of the inserted entries. */
+    @Transaction suspend fun keepReadIds(entries: List<FolderEntry>, mails: List<FolderMail>): List<Long> { val ids = insertEntries(entries); updateMails(mails); return ids }
     @Query("UPDATE folder_entries SET confirmed = 1 WHERE id = :entry") suspend fun confirm(entry: Long)
     @Query("DELETE FROM folders WHERE id = :id") suspend fun drop(id: Long)
     @Query("DELETE FROM folders") suspend fun clear()
