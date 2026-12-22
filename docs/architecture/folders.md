@@ -35,7 +35,7 @@ Before an offer is made, `FolderFit.twin` holds the mails against the folders th
 |---|---|
 | What is in common | A number of five signs or more from a subject, by the same sender. Else a thread. Else the sender, when the subjects name at most one number |
 | Enough of it | Two mails, or three for a sender alone, with three days between the first and the last. One was opened in this chat, and the last answer was about one of them |
-| Not counted | Own mails, newsletters, a failed sender check, and mails that talk to an assistant |
+| Not counted | Own mails, newsletters (the order look in Your shopping reads them too, the model decides), a failed sender check, and mails that talk to an assistant |
 | Nothing new | No folder has one of the mails or the number, whatever its state, and the matter was never offered before |
 | Does it go on | The decision model says yes with 0.6 or more. When there is none, two of the mails have to be opened for two messages, and a sender alone is not enough. When it does not answer, there is no line |
 
