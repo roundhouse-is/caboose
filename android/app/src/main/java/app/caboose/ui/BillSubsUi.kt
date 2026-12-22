@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.caboose.browser.Browser
+import app.caboose.browser.Errand
 import app.caboose.data.Prefs
 import app.caboose.folders.*
 import app.caboose.mail.*
@@ -40,6 +42,16 @@ import java.time.ZoneId
 
 private const val SUB_SEND = "email_send"
 private const val SUB_DRAFT = "email_draft"
+
+/** The words of the browser panel when Write to cancel opened the provider's cancel page. As on iPhone. */
+internal object CancelSubWords {
+    val ERRAND = Errand("Do what the page asks, then go back to the bill.", "Back to the bill")
+}
+
+/** Opens the provider's cancel page in Caboose's browser, with the way back to the bill. */
+internal fun openCancelPage(ctx: Context, url: String) {
+    Browser.openForUser(ctx, "", url, errand = CancelSubWords.ERRAND)
+}
 
 private fun subToolAllowed(ctx: Context, tool: String) = Prefs.get(ctx).value.let { it.toolOn[tool] != false && it.toolPerm[tool] != "off" }
 

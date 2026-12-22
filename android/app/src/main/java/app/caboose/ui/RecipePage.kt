@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.caboose.browser.Browser
 import app.caboose.data.AppLock
 import app.caboose.folders.*
 import kotlinx.coroutines.launch
@@ -189,7 +188,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
     var cancelSheet by rememberSaveable(c.id) { mutableStateOf(startCancel && c.section == BillSections.SUBSCRIPTIONS && c.info.sub.cancelUrl.value.isEmpty()) }
     var cancelOpened by rememberSaveable(c.id) { mutableStateOf(false) }
     LaunchedEffect(startCancel, sub?.cancelUrl) {
-        if (startCancel && sub != null && sub.cancelUrl.isNotEmpty() && !cancelOpened) { cancelOpened = true; Browser.openForUser(ctx, "", sub.cancelUrl) }
+        if (startCancel && sub != null && sub.cancelUrl.isNotEmpty() && !cancelOpened) { cancelOpened = true; openCancelPage(ctx, sub.cancelUrl) }
     }
     fun paid() { FolderDesk.word(ctx, f.id) { w ->
         val done = FolderCare(w).done(f.id, c.id) ?: return@word
@@ -288,7 +287,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                     } }
                     if (!closed) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlineButton("Write to cancel", Modifier.fillMaxWidth(), spoken = "Write to cancel ${c.name}") {
-                            if (sub.cancelUrl.isNotEmpty()) Browser.openForUser(ctx, "", sub.cancelUrl) else cancelSheet = true
+                            if (sub.cancelUrl.isNotEmpty()) openCancelPage(ctx, sub.cancelUrl) else cancelSheet = true
                         }
                         if (sub.end == "End date not known") OutlineButton("Add ${sub.name} contract", Modifier.fillMaxWidth()) { onAddContract() }
                     }
