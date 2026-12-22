@@ -1138,6 +1138,19 @@ struct FolderWork {
         save()
         await termsRead(id, onlyIds: [mailId])
     }
+
+    /// The person asks to read a mail or paper again, since it gave no bill: its entries go, and it is read from its own words as a new one.
+    /// Its place in the folder stays.
+    func readAgain(_ id: UUID, _ mailId: Int) {
+        guard let f = open(id), let mail = f.mails.first(where: { $0.id == mailId && $0.read && $0.place == .inside }) else { return }
+        // Its attached paper already gave the bill: reading the mail body again would make a second bill.
+        let paperBill = !mail.isPaper && f.mails.contains { p in p.part == mailId && f.entries.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
+        if paperBill { return }
+        let mine = f.entries.filter { $0.mail == mailId && ($0.fix == nil || $0.fix == .gone) }
+        if !mine.isEmpty { f.entries.removeAll { e in mine.contains { $0.id == e.id } } }
+        f.mails = f.mails.map { m in var m = m; if m.id == mailId { m.read = false; m.why = nil }; return m }
+        settle(f)
+    }
     @discardableResult private func change(_ f: Folder, _ id: Int, _ to: (inout FolderEntry) -> Void) -> [FolderEntry] {
         var all = f.entries
         guard let i = all.firstIndex(where: { $0.id == id }) else { return [] }
@@ -1195,6 +1208,8 @@ struct FolderWork {
         var changed = false
         for r in reads {
             let state = FolderState(f.mails, f.entries, zone: zone)
+            // A receipt that is its own case counts once; it does not also settle another case.
+            if state.bills.contains(where: { $0.0.mail == r.mailId && $0.1.paper == BillPaper.receipt && $0.1.join != BillJoin.same }) { continue }
             let cases = BillCases.of(state, zone: zone, today: today)
             guard let hit = BillMail.matchPaid(r, cases: cases),
                   let step = state.bills.first(where: { $0.0.id == hit })?.0 else { continue }
@@ -1934,9 +1949,12 @@ struct FolderWork {
                     out.plan = FolderExpenses.encodeInfo(info)
                     return out
                 }
-                // A paper that is a bill (or a mail in Your bills) gives its step and account by the rules of the bill card.
+                // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
+                let saidPaper = BillPaper.read(checked, paper: m.id)
                 if isBills, let paidRead = BillMail.readPaid(checked, mail: m, zone: zone) { pendingPaid.append(paidRead) }
-                let readBill = (m.isPaper || isBills) ? FolderBill.read(m.text, today: Day(at, zone)) : nil
+                let readBill = (m.isPaper || isBills) ? FolderBill.read(m.text, today: Day(at, zone), said: saidPaper) : nil
+                // A mail whose attached paper already gave the bill does not make a second one when it is read again.
+                let siblingPaperBill = isBills && !m.isPaper && mails.contains { p in p.part == m.id && known.contains { e in e.mail == p.id && !e.gone && FolderBill.of(e) != nil } }
                 var localReplaced = Set<Int>()
                 if isBills, m.isPaper, let parentId = m.part, readBill != nil {
                     for e in known where e.mail == parentId && FolderBill.of(e) != nil && !e.gone {
@@ -1944,7 +1962,7 @@ struct FolderWork {
                         replacedIds.insert(e.id)
                     }
                 }
-                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, readBill) : checked.filter { $0.kind != .bill }
+                let billed = (m.isPaper || isBills) ? FolderBill.merge(m, checked, siblingPaperBill ? nil : readBill, saidPaper) : checked.filter { $0.kind != .bill }
                 let knownForFit = localReplaced.isEmpty ? known : known.filter { !localReplaced.contains($0.id) }
                 let read = m.isPaper ? FolderPapers.fit(m, billed, mails, knownForFit, zone: zone) : Bookings.join(m, billed)
                 return read.map { e in

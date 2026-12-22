@@ -928,12 +928,17 @@ struct FolderPage: View {
     }
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
+        // A mail that was read and gave no bill can be read again, with the newest reading.
+        func noBill(_ m: FolderMail) -> Bool { folder?.isBills == true && BillMail.mailLine(m, entries: folder?.entries ?? [], today: Day(.now, state.zone), papers: folder?.mails ?? []) == BillMail.noBill }
         switch item {
         case .mail(let m):
             return (open ? [Choice(label: "Not this", detail: "Takes out the mail, its dates and amounts. You can undo.", icon: "minus.circle") { notThis(m) }] : [])
+                + (open && noBill(m) ? [Choice(label: "Read it again", detail: "Asks your server to read this mail once more", icon: "arrow.clockwise") { readAgain(m) }] : [])
                 + [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { startMove(mails: [m]) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick([m]) }]
         case .conversation(let t):
+            let again = open ? t.mails.last { noBill($0) } : nil
             return (open ? [Choice(label: "Not this", detail: ManyWords.out(t), icon: "minus.circle") { notThese(t.mails) }] : [])
+                + (again.map { m in [Choice(label: "Read it again", detail: "Asks your server to read this mail once more", icon: "arrow.clockwise") { readAgain(m) }] } ?? [])
                 + [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { startMove(mails: t.mails) }, Choice(label: "Select", detail: "Pick some to move together", icon: "checklist") { beginPick(t.mails) }]
         case .entry(let e):
             let manual = e.said || e.added
@@ -1006,6 +1011,12 @@ struct FolderPage: View {
         back = Back(said: said, undo: { desk.work.undoMove(r) }, open: { router.path.append(.folder(r.to)) })
     }
     private func notThis(_ m: FolderMail) { notThese([m]) }
+    /// A mail that gave no bill is read once more: its old entries go, and the reading runs on it.
+    private func readAgain(_ m: FolderMail) {
+        guard let folder else { return }
+        desk.work.readAgain(folder.id, m.id)
+        desk.look(folder.id, asked: true)
+    }
     /// Takes out several at once, such as a conversation or the rows of one paper, with one Undo.
     private func notThese(_ l: [FolderMail]) {
         guard let folder else { return }
@@ -1087,7 +1098,7 @@ struct FolderPage: View {
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
             FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, add: { addRequest = AddRequest(choice: .menu) },
-                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil) })
+                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone), papers: f.mails) } : nil) })
         } else {
             general(f)
         }
@@ -1358,7 +1369,7 @@ struct FolderPage: View {
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         paperPart(f, sp)
-        mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone)) } : nil)
+        mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone), papers: f.mails) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }

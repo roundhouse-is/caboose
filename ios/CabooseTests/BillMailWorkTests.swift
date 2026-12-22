@@ -111,6 +111,101 @@ import Testing
         #expect(!cases[0].state.contains("@"))
     }
 
+    @Test func aReceiptPaperReadByTheModelKeepsItsCheckedFieldsAndIsPaidByMail() async throws {
+        let store = try Store.temporary()
+        let join: JSON = try #require(try vectors("bills")["join"])
+        let vector: JSON = try #require((join["papers"]?.items ?? []).first { $0["id"]?.text == "receipt-with-day" })
+        let text = (vector["text"]?.items ?? []).compactMap(\.text).joined(separator: "\n")
+        let raw = vector["answer"].flatMap { $0.fields == nil ? nil : $0.encoded } ?? ""
+        let w = makeWork(store, model: { FolderModel(room: 4_000) { _, _ in raw } })
+        let f = w.startBills()
+        var paper = FolderPapers.added(.camera, "Receipt.pdf", nil, now: now, text: text)
+        paper.id = f.numbered()
+        f.mails = [paper]
+        try await w.read(f.id)
+        let cases = BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today)
+        #expect(cases.count == 1)
+        let c = try #require(cases.first)
+        #expect(c.info.paper == BillPaper.receipt)
+        #expect(c.info.payee == "" && c.info.amount == "84.00" && c.info.currency == "EUR")
+        #expect(c.info.paid == "2026-12-21" && c.info.number == "R-100")
+        #expect(c.state == "Paid 21 Dec, by mail")
+        #expect(!c.open)
+    }
+
+    @Test func aReceiptThatIsItsOwnCaseDoesNotAlsoSettleAnotherCase() async throws {
+        let store = try Store.temporary()
+        let invAt = now.addingTimeInterval(-5 * 86_400)
+        let rcptAt = now.addingTimeInterval(-86_400)
+        let invText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        let rcptText = "Stromwerk Beispiel\nThank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice Q-7."
+        let w = makeWork(store, model: {
+            FolderModel(room: 4_000) { _, user in
+                let hasInv = user.contains("R-100") && user.contains("Rechnungsbetrag")
+                let hasRcpt = user.contains("received on 21 Dec 2026")
+                var parts: [String] = []
+                if hasInv {
+                    parts.append(#"{"mail":"1","kind":"bill","label":"invoice","value":"Rechnung","quote":"Rechnung Nr. R-100"}"#)
+                    parts.append(#"{"mail":"1","kind":"bill","label":"payee","value":"Stromwerk Beispiel","quote":"Stromwerk Beispiel"}"#)
+                    parts.append(#"{"mail":"1","kind":"bill","label":"amount","value":"84.00 EUR","quote":"Rechnungsbetrag 84,00 EUR"}"#)
+                    parts.append(#"{"mail":"1","kind":"bill","label":"due","value":"2026-12-30","quote":"Zahlbar bis 30.12.2026"}"#)
+                    parts.append(#"{"mail":"1","kind":"bill","label":"account","value":"DE89 3704 0044 0532 0130 00","quote":"IBAN: DE89 3704 0044 0532 0130 00"}"#)
+                    parts.append(#"{"mail":"1","kind":"bill","label":"number","value":"R-100","quote":"Rechnung Nr. R-100"}"#)
+                }
+                if hasRcpt {
+                    let mId = hasInv ? "2" : "1"
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"receipt","value":"payment","quote":"Thank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice Q-7."}"#)
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"payee","value":"Stromwerk Beispiel","quote":"Stromwerk Beispiel"}"#)
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"amount","value":"84.00 EUR","quote":"payment of 84.00 EUR received on 21 Dec 2026"}"#)
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"paid","value":"84.00 EUR","quote":"payment of 84.00 EUR received on 21 Dec 2026"}"#)
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"paid_day","value":"2026-12-21","quote":"received on 21 Dec 2026"}"#)
+                    parts.append(#"{"mail":"\#(mId)","kind":"bill","label":"number","value":"Q-7","quote":"for invoice Q-7."}"#)
+                }
+                return #"{"entries":["# + parts.joined(separator: ",") + "]}"
+            }
+        })
+        let f = w.startBills(boxes: [1])
+        let m1 = FolderMail(id: f.numbered(), box: 1, uid: 1, messageId: "<inv@s.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Invoice R-100", at: invAt, text: invText, place: .inside)
+        let m2 = FolderMail(id: f.numbered(), box: 1, uid: 2, messageId: "<rcpt@s.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Payment received", at: rcptAt, text: rcptText, place: .inside)
+        f.mails = [m1, m2]
+        try await w.read(f.id)
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        let cases = BillCases.of(state, zone: zone, today: today)
+        #expect(cases.count == 2)
+        let invoice = try #require(cases.first { $0.info.number == "R-100" })
+        let receipt = try #require(cases.first { $0.info.paper == BillPaper.receipt })
+        #expect(invoice.open)
+        #expect(!receipt.open)
+        #expect(receipt.state == "Paid 21 Dec, by mail")
+        let line = BillTotals.line(BillTotals.month(cases, today: today)) ?? ""
+        #expect(line.contains("84.00 EUR paid"))
+        #expect(!line.contains("168.00"))
+    }
+
+    @Test func readingAMailAgainBesideItsAttachedPdfBillMakesNoSecondBill() async throws {
+        let store = try Store.temporary()
+        let mailText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        let w = makeWork(store, model: {
+            FolderModel(room: 4_000) { _, _ in
+                #"{"entries":[{"mail":"1","kind":"bill","label":"number","words":"Invoice number","value":"R-100","quote":"Rechnung Nr. R-100"}]}"#
+            }
+        })
+        let f = w.startBills(boxes: [1])
+        let mailId = f.numbered()
+        let m = FolderMail(id: mailId, box: 1, uid: 1, messageId: "<inv@s.example>", sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "Invoice R-100", at: now.addingTimeInterval(-2), text: mailText, place: .inside)
+        f.mails = [m]
+        try await w.read(f.id)
+        let paperId = f.numbered()
+        let pdfPaper = FolderMail(id: paperId, box: 0, uid: 0, sender: "billing@stromwerk.example", name: "Stromwerk Beispiel", subject: "invoice-R-100.pdf", at: now.addingTimeInterval(-1), text: mailText, place: .inside, paper: .mail, part: mailId, filed: now.addingTimeInterval(-1))
+        f.mails.append(pdfPaper)
+        try await w.read(f.id)
+        #expect(f.entries.filter { FolderBill.of($0) != nil && !$0.gone }.count == 1)
+        w.readAgain(f.id, mailId)
+        try await w.read(f.id)
+        #expect(f.entries.filter { FolderBill.of($0) != nil && !$0.gone }.count == 1)
+        #expect(BillCases.of(FolderState(f.mails, f.entries, zone: zone), zone: zone, today: today).count == 1)
+    }
+
     @Test func attachedPdfBillReplacesPreliminaryMailBillStep() async throws {
         let store = try Store.temporary()
         let mailText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"

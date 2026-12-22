@@ -10,7 +10,8 @@ import Testing
     private func info(_ o: JSON) -> FolderBill.Info {
         FolderBill.Info(payee: o["payee"]?.text ?? "", amount: o["amount"]?.text ?? "", currency: o["currency"]?.text ?? "", due: o["due"]?.text ?? "", account: o["account"]?.text ?? "",
                         doctor: o["doctor"]?.text ?? "", treated: o["treated"]?.text ?? "", kind: o["kind"]?.text ?? "", number: o["number"]?.text ?? "", names: o["names"]?.text ?? "",
-                        collector: o["collector"]?.text ?? "", lines: lines(o["lines"]), join: o["join"]?.text ?? "", into: o["into"]?.count ?? 0, ask: o["ask"]?.count ?? 0, rule: o["rule"]?.count ?? 0)
+                        collector: o["collector"]?.text ?? "", lines: lines(o["lines"]), join: o["join"]?.text ?? "", into: o["into"]?.count ?? 0, ask: o["ask"]?.count ?? 0, rule: o["rule"]?.count ?? 0,
+                        paper: o["paper"]?.text ?? "", paid: o["paid"]?.text ?? "")
     }
     private func step(_ id: Int, _ at: Int = 0, _ i: FolderBill.Info? = nil) -> FolderEntry {
         var e = FolderEntry(kind: .step, label: FolderBill.pay, words: i.map(FolderBill.words) ?? "", quote: "", mail: id, at: Date(milliseconds: at)); e.id = id
@@ -31,8 +32,32 @@ import Testing
         }
     }
 
-    @Test func theTableSaysWhichPapersAreOneCaseAndCompareIsOfferedWhereCodeIsNotSure() throws {
-        for c in try #require(try all()["match"]?.items) {
+    @Test func theModelSaysWhatAPaperIsAndCodeKeepsOnlyWhatThePaperSays() throws {
+        for c in try #require(try all()["papers"]?.items) {
+            let id = c["id"]?.text ?? "", e = try #require(c["expect"])
+            let text = (c["text"]?.items ?? []).compactMap(\.text).joined(separator: "\n")
+            var paper = FolderPapers.added(.shared, "Bill.pdf", nil, now: Date(timeIntervalSince1970: 1_700_000_000), text: text)
+            paper.id = 1
+            let raw = c["answer"].flatMap { $0.fields == nil ? nil : $0.encoded } ?? ""
+            let read = FolderRead.parsed(raw, [.init(mail: paper, text: text)], zone: TimeZone(identifier: "UTC")!) ?? []
+            let said = BillPaper.read(read, paper: paper.id)
+            #expect([said.kind, said.word, said.day, said.payee.value, said.amount.value] == [e["kind"]?.text ?? "", e["word"]?.text ?? "", e["day"]?.text ?? "", e["payee"]?.text ?? "", e["amount"]?.text ?? ""], "\(id)")
+            let bill = FolderBill.read(text, today: Day("2026-12-22")!, said: said)
+            // A paper that the model called no bill gives no case; any other kind may, by what the paper says.
+            let want = e["bill"]?.flag ?? (e["kind"]?.text != BillPaper.other)
+            #expect((bill != nil) == want, "\(id)")
+            guard want, let bill else { continue }
+            let info = try #require(FolderBill.merge(paper, read, bill, said).compactMap(FolderBill.of).first)
+            let money = BillMail.splitMoney(e["amount"]?.text ?? "")
+            let kind = e["kind"]?.text ?? ""
+            let day = [BillPaper.debit, BillPaper.receipt, BillPaper.paid].contains(kind) ? info.paid : info.due
+            #expect([info.payee, info.amount, info.currency, day, info.paper, info.paperWord] == [e["payee"]?.text ?? "", money.amount, money.currency, e["day"]?.text ?? "", kind, e["word"]?.text ?? ""], "\(id)")
+            if let a = e["account"]?.text { #expect(info.account == a, "\(id)") }
+            if let n = e["number"]?.text { #expect(info.number == n, "\(id)") }
+        }
+    }
+
+    @Test func theTableSaysWhichPapersAreOneCaseAndCompareIsOfferedWhereCodeIsNotSure() throws {        for c in try #require(try all()["match"]?.items) {
             let id = c["id"]?.text ?? "", e = try #require(c["expect"])
             let groups = BillJoin.groups((c["earlier"]?.items ?? []).map { x in let n = x["id"]?.count ?? 0; return (step(n, n), info(x)) })
             let paper = info(try #require(c["paper"]))
@@ -95,6 +120,24 @@ import Testing
         let g = BillJoin.groups([(step(1), i), (step(2), joined), (step(3), i)])
         #expect(BillJoin.superseded(g) == [1])
         #expect(g.map(\.newest.id) == [2, 3])
+    }
+
+    @Test func bothPromptsNameEveryKindOfPaperIncludingNotBill() {
+        let kinds = ["invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill"]
+        for prompt in [BillJoin.reading, BillPaper.reading] {
+            for k in kinds { #expect(prompt.contains(k), "missing \(k)") }
+        }
+    }
+
+    @Test func aMonthlyReceiptOrDebitWithoutANumberStartsANewCaseAndAReminderStillAsksToCompare() {
+        let earlier = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", due: "2026-11-15", number: "SB-1")
+        let groups = BillJoin.groups([(step(1, 1), earlier)])
+        for kind in [BillPaper.receipt, BillPaper.debit] {
+            let paper = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", kind: kind, paper: kind)
+            #expect(BillJoin.match(paper, groups) == .none, "\(kind)")
+        }
+        let reminder = FolderBill.Info(payee: "StreamBox", amount: "12.99", currency: "EUR", kind: BillJoin.reminder)
+        #expect(BillJoin.match(reminder, groups) == .ask(head: 1, rule: 4))
     }
 
     @Test func aStepKeptBeforeTheJoinFieldsWereThereStillReads() throws {

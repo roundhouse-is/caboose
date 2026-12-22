@@ -224,6 +224,7 @@ struct PaperGroupLine: View {
     var covered = false
     /// What every paper says about why it is not here, when it is said once above the list instead of on each row.
     var said: String? = nil
+    var noBill = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
@@ -238,6 +239,7 @@ struct PaperGroupLine: View {
                 Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
+                if noBill { Text(BillMail.noBill).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 if covered { Text(HealthWords.codesCovered).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 if let gone { Text(gone).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 if let n = app.folders.rereading, g.rows.contains(where: { $0.id == n }) {

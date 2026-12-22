@@ -1625,7 +1625,7 @@ enum Debug {
             return
         }
         if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
-        if billSeed == "yours" || billSeed == "medical" || billSeed == "join" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join") }
+        if billSeed == "yours" || billSeed == "medical" || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join", paid: billSeed == "bills-paid") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -1664,7 +1664,7 @@ enum Debug {
         router.path = [.folder(f.id)]
     }
     @MainActor
-    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false, join: Bool = false, subs: Bool = false) {
+    private static func seedYours(_ app: AppModel, router: Router, medical: Bool = false, join: Bool = false, subs: Bool = false, paid: Bool = false) {
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
         app.greeting = false
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
@@ -1766,7 +1766,13 @@ enum Debug {
             ("Kraftraum Studio", "29.00", today.plus(days: -40), nil, "K-90", "", "", false, none),
             ("Inkasso Beispiel GmbH", "46.60", today.plus(days: 8), nil, "K-90", "", "", false, none),
         ]
-        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = join ? joins : medical ? medicals : [
+        let seeded: [(payee: String, amount: String, due: Day?, paid: Day?, reference: String, section: String, how: String, check: Bool, visit: Visit)] = paid ? [
+            ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 8), nil, "2026-118804", "medical", "model", false, muster),
+            ("Telefon Beispiel GmbH", "19.99", nil, nil, "8812004", "one_off", "model", false, none),
+            ("StreamBox", "12.99", nil, nil, "SB-2041", "one_off", "model", false, none),
+            ("Kraftraum Studio", "29.00", nil, nil, "M-2211", "one_off", "model", false, none),
+            ("Stadtwerke Beispiel", "", nil, nil, "SW-9001", "", "model", false, none),
+        ] : join ? joins : medical ? medicals : [
             ("Abrechnungsstelle Nord GmbH", "189.90", today.plus(days: 11), nil, "2026-118804", "medical", "model", false, none),
             ("Stromwerk Beispiel", "84.00", today.plus(days: 2), nil, "KD 40021-7", "subscriptions", "model", false, none),
             ("Funkwelle Mobil", "44.99", today.plus(days: -4), nil, "RE 99812", "subscriptions", "model", false, none),
@@ -1778,6 +1784,9 @@ enum Debug {
         ]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        // With `bills-paid`: the brief's example. A debit and receipts have no account, and carry the day they were taken or paid.
+        let paperKind = paid ? ["", BillPaper.debit, BillPaper.receipt, BillPaper.receipt, BillPaper.other] : Array(repeating: "", count: seeded.count)
+        let paperDay = paid ? ["", today.iso, today.plus(days: -1).iso, today.plus(days: -1).iso, ""] : Array(repeating: "", count: seeded.count)
         var mails: [FolderMail] = [], entries: [FolderEntry] = [], steps: [Int] = []
         for (n, s) in seeded.enumerated() {
             let j = join ? jumps[n] : Joined()
@@ -1786,12 +1795,14 @@ enum Debug {
                          "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: \(s.reference)"].compactMap(\.self)
             // A camera scan, as on Android: a picture of the invented page, kept as the file of the paper.
             let file = (Self.scan(words)).flatMap { try? FolderFiles.put(app.store, $0, "image/jpeg") }
-            var paper = FolderPapers.added(.camera, BillWords.paper(s.payee), file, now: at, text: words.joined(separator: "\n"))
+            let title = paperKind[n] == BillPaper.other ? "Statement from \(s.payee)" : BillWords.paper(s.payee)
+            var paper = FolderPapers.added(.camera, title, file, now: at, text: words.joined(separator: "\n"))
             paper.id = f.numbered(); paper.read = true; paper.readAt = at
             mails.append(paper)
-            let base = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check,
+            let base = FolderBill.Info(payee: s.payee, amount: s.amount, currency: "EUR", due: s.due?.iso ?? "", account: paperKind[n] == BillPaper.debit || paperKind[n] == BillPaper.receipt || paperKind[n] == BillPaper.other ? "" : "DE89370400440532013000", reference: s.reference, section: s.section, how: s.how, check: s.check,
                                    creditor: s.visit.creditor, doctor: s.visit.doctor, treated: s.visit.treated?.iso ?? "",
-                                   kind: j.kind, word: j.kind, number: j.number, collector: j.collector, lines: j.lines, join: j.join.isEmpty && !j.number.isEmpty ? BillJoin.new : j.join)
+                                   kind: j.kind, word: j.kind, number: j.number, collector: j.collector, lines: j.lines, join: j.join.isEmpty && !j.number.isEmpty ? BillJoin.new : j.join,
+                                   paper: paperKind[n], paperWord: paperKind[n].capitalized, paid: paperDay[n])
             var info = base
             // A paper that joined or may belong to an earlier one names its step.
             if j.join == BillJoin.same { info.into = steps[j.to]; info.rule = j.rule } else if j.join == BillJoin.ask { info.ask = steps[j.to]; info.rule = j.rule }

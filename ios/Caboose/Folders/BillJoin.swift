@@ -8,15 +8,21 @@ import Foundation
 /// of the Android app.
 nonisolated enum BillJoin {
     static let reminder = "reminder", finalNotice = "final", collector = "collector"
+    /// The money is taken from the account by direct debit: nothing for the person to pay.
+    static let debit = "debit"
+    /// A confirmation that a payment was made, or an invoice that says it is paid already.
+    static let receipt = "receipt", paid = "paid_invoice"
+    /// The paper asks for no money: a statement, a contract, an advert, general terms.
+    static let notBill = "not_bill"
     static let new = "new", same = "same", ask = "ask"
 
     /// The labels of an entry of kind `bill` whose value is an amount, and those whose value is a number.
     static let amounts: Set = ["claim", "fee", "interest", "costs"]
     static let numbers: Set = ["number", "earlier"]
-    private static let what: Set = ["reminder", "final", "collector"]
+    private static let what: Set = ["invoice", reminder, finalNotice, collector, debit, receipt, paid, notBill]
 
     /// The words that the reading is asked with, after the entry kinds. Static, so that the prefix of a turn stays as it was.
-    static let reading = "bill: for a paper about a debt. label says what the paper is: invoice, reminder (it asks again for a bill that came earlier), final (the last paper before collection, court or other steps) or collector (an agency writes for the creditor). value is the paper's own word for it, copied sign by sign, like Zahlungserinnerung, and the agency's name for a collector. Never take a reminder from a higher amount alone. More entries of kind bill, each with its own quote, say what the paper lists: number (the invoice number of the paper, or of the bill it asks for again, never a customer, contract or account number), earlier (the number of an earlier invoice that the paper names), claim (the amount of that earlier invoice, when the paper lists it), and fee, interest or costs (a line that adds to the total). The value of those four is the amount and its currency."
+    static let reading = "bill: for a paper about a debt. label says what the paper is: invoice, reminder (it asks again for a bill that came earlier), final (the last paper before collection, court or other steps), collector (an agency writes for the creditor), debit (the money is taken from the person's account by direct debit, so nothing has to be paid), receipt (a confirmation that a payment was made), paid_invoice (an invoice that is already paid) or not_bill (not a bill: a statement, a contract, an advert or general terms). value is the paper's own word for it, copied sign by sign, like Zahlungserinnerung, and the agency's name for a collector. Never take a reminder from a higher amount alone. More entries of kind bill, each with its own quote, say what the paper lists: number (the invoice number of the paper, or of the bill it asks for again, never a customer, contract or account number), earlier (the number of an earlier invoice that the paper names), claim (the amount of that earlier invoice, when the paper lists it), and fee, interest or costs (a line that adds to the total). The value of those four is the amount and its currency."
 
     /// A line of a paper that adds to its total. `label` is claim, fee, interest or costs.
     struct Line: Codable, Equatable, Sendable { var label: String, amount: String }
@@ -28,14 +34,14 @@ nonisolated enum BillJoin {
     static func read(_ entries: [FolderEntry], paper: Int) -> Said {
         let mine = entries.filter { $0.kind == .bill && $0.mail == paper && $0.doubt == nil && !$0.gone && !$0.value.isBlank }
         func first(_ label: String) -> String { mine.first { $0.label == label }?.value.trimmingCharacters(in: .whitespaces) ?? "" }
-        let said = mine.first { what.contains($0.label) }
+        let said = mine.first { what.contains($0.label) && $0.label != "invoice" }
         let word = said?.value.trimmingCharacters(in: .whitespaces) ?? ""
         return Said(kind: said?.label ?? "", word: word, number: first("number"), names: first("earlier"), collector: said?.label == collector ? word : "",
                     lines: mine.filter { amounts.contains($0.label) }.map { Line(label: $0.label, amount: $0.value.trimmingCharacters(in: .whitespaces)) })
     }
 
-    /// One paper of a case: its step and its bill.
-    struct Item: Sendable { let id: Int, info: FolderBill.Info }
+    /// One paper of a case: its step and its bill, with the day of its mail.
+    struct Item: Sendable { let id: Int, info: FolderBill.Info; var at: Double = 0 }
 
     /// The papers of one case, oldest first. Its `head` is the first, whose step names the case.
     struct Group: Sendable {
@@ -44,12 +50,18 @@ nonisolated enum BillJoin {
         var newest: Item { items[items.count - 1] }
     }
 
+    /// The paper whose state decides the case: a receipt or paid paper that came in the same mail as, or after, the newest paper settles it.
+    static func deciding(_ g: Group) -> Item {
+        let newest = g.newest
+        return g.items.last { BillPaper.settled.contains($0.info.paper) && $0.at >= newest.at } ?? newest
+    }
+
     /// The cases of `bills`, oldest first: a paper that joined a case that is still there is one of its papers, any other starts a case.
     static func groups(_ bills: [(FolderEntry, FolderBill.Info)]) -> [Group] {
         var order: [Int] = [], by: [Int: [Item]] = [:]
         for (e, i) in bills {
-            if i.join == same, i.into != e.id, by[i.into] != nil { by[i.into]!.append(Item(id: e.id, info: i)) }
-            else { order.append(e.id); by[e.id] = [Item(id: e.id, info: i)] }
+            if i.join == same, i.into != e.id, by[i.into] != nil { by[i.into]!.append(Item(id: e.id, info: i, at: e.at.timeIntervalSince1970)) }
+            else { order.append(e.id); by[e.id] = [Item(id: e.id, info: i, at: e.at.timeIntervalSince1970)] }
         }
         return order.map { Group(items: by[$0]!) }
     }
@@ -86,7 +98,12 @@ nonisolated enum BillJoin {
         let newest = Array(groups.reversed()), isCollector = info.kind == collector
         let number = key(info.number), names = key(info.names)
         func any(_ g: Group, _ test: (FolderBill.Info) -> Bool) -> Bool { g.items.contains { test($0.info) } }
-        if !number.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == number && (isCollector || sender(info, $0)) } }) { return .same(head: g.head.id, rule: 1) }
+        // A receipt that names the invoice number is proof of that invoice even with no payee of its own, when the amount agrees.
+        let receiptNoSender = info.paper == BillPaper.receipt && BillSections.payeeKey(info.payee).isEmpty && BillSections.payeeKey(info.creditor).isEmpty && account(info.account).isEmpty
+        let receipt = info.paper == BillPaper.receipt
+        if !number.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == number && (isCollector || sender(info, $0) || receiptNoSender && sum(info, $0)?.ok == true) } }) {
+            return receipt && sum(info, g.newest.info)?.ok != true ? .ask(head: g.head.id, rule: 1) : .same(head: g.head.id, rule: 1)
+        }
         if !names.isEmpty, let g = newest.first(where: { g in any(g) { key($0.number) == names && (isCollector || sender(info, $0)) } }) {
             return sum(info, g.newest.info)?.ok == true ? .same(head: g.head.id, rule: 2) : .ask(head: g.head.id, rule: 2)
         }
@@ -94,7 +111,7 @@ nonisolated enum BillJoin {
            let g = newest.first(where: { g in any(g) { BillVisit.key($0.doctor) == BillVisit.key(info.doctor) && $0.treated == info.treated } }) {
             return sum(info, g.newest.info)?.ok == true ? .same(head: g.head.id, rule: 3) : .ask(head: g.head.id, rule: 3)
         }
-        let again = !info.kind.isEmpty || !info.lines.isEmpty
+        let again = [reminder, finalNotice, collector].contains(info.kind) || !info.lines.isEmpty
         if again, number.isEmpty, names.isEmpty, let g = newest.first(where: { g in any(g) { sender(info, $0) } && sum(info, g.newest.info)?.ok == true }) { return .ask(head: g.head.id, rule: 4) }
         return .none
     }

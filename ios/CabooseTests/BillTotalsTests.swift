@@ -8,8 +8,10 @@ import Testing
         for c in try #require(vectors("bills")["totals"]?.items) {
             let id = c["id"]?.text ?? "", today = try #require(Day(c["today"]?.text ?? ""))
             let cases = (c["bills"]?.items ?? []).map { x in
-                var k = BillCases.case(x["id"]?.count ?? 0, FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", check: x["check"]?.flag ?? false),
-                                       paid: (x["paid"]?.text).flatMap(Day.init), today: today)
+                var info = FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", check: x["check"]?.flag ?? false)
+                info.paper = x["paper"]?.text ?? ""
+                info.paid = x["paidDay"]?.text ?? ""
+                var k = BillCases.case(x["id"]?.count ?? 0, info, paid: (x["paid"]?.text).flatMap(Day.init), today: today)
                 // A paper that waits for Compare has a question open against the case of the bill with the id in `asks`.
                 if let asks = x["asks"]?.count { let p = CasePaper(step: k.id, mail: 0, label: "Reminder 1", day: nil, info: k.info); k.compare = Compare(rule: 4, why: "", here: p, there: p, other: asks) }
                 return k

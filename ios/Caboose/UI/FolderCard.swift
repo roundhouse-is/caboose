@@ -115,7 +115,11 @@ enum FolderWords {
         style.timeZone = zone
         return "Mail checked \(when) at \(d.formatted(style))"
     }
-    static func from(_ m: FolderMail) -> String { m.own ? "You" : m.name.isBlank ? m.sender : m.name }
+    static func from(_ m: FolderMail) -> String { m.own ? "You" : BillMail.tidyWho(m.name).isBlank ? BillMail.tidyWho(m.sender) : BillMail.tidyWho(m.name) }
+    /// Who wrote a mail and when, for the line under its subject in a folder.
+    static func byline(_ m: FolderMail, why: String) -> String {
+        why.isEmpty ? "\(from(m)), \(day(m.at))" : [m.own ? "You" : BillMail.tidyWho(m.name), day(m.at)].filter { !$0.isBlank }.joined(separator: ", ")
+    }
     static func subject(_ m: FolderMail) -> String {
         if m.isPaper {
             if let title = FolderPapers.title(m) { return title }
@@ -155,7 +159,7 @@ struct MailLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(mail.isPaper ? FolderWords.subject(mail) : Conversations.subject(mail.subject)).voice(.strong)
-            Text(why.isEmpty ? "\(FolderWords.from(mail)), \(FolderWords.day(mail.at))" : [mail.own ? "You" : mail.name, FolderWords.day(mail.at)].filter { !$0.isBlank }.joined(separator: ", ")).voice(.small, Ink.soft)
+            Text(FolderWords.byline(mail, why: why)).voice(.small, Ink.soft)
             if !why.isEmpty { Text(why).voice(.small, Ink.amberText) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)

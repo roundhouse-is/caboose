@@ -11,7 +11,8 @@ import Testing
         for c in all {
             let id = c["id"]?.text ?? "", today = try #require(Day(c["today"]?.text ?? ""))
             let cases = try (c["bills"]?.items ?? []).map { x in
-                let info = FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", counted: x["counted"]?.flag ?? false)
+                let info = FolderBill.Info(payee: x["payee"]?.text ?? "", amount: x["amount"]?.text ?? "", currency: x["currency"]?.text ?? "", due: x["due"]?.text ?? "", counted: x["counted"]?.flag ?? false,
+                                          paper: x["paper"]?.text ?? "", paid: x["paidDay"]?.text ?? "")
                 return BillCases.case(try #require(x["id"]?.count), info, paid: (x["paid"]?.text).flatMap(Day.init), today: today)
             }
             let rows = BillCases.order(cases).map { k in

@@ -19,7 +19,10 @@ nonisolated enum BillTotals {
     static func month(_ cases: [BillCase], today: Day) -> Month {
         func here(_ d: Day) -> Int { d.year * 12 + d.month - (today.year * 12 + today.month) }
         let open = cases.filter { c in c.open && c.due.map { here($0) <= 0 } == true }
-        let paid = cases.filter { c in !c.open && c.paid.map { here($0) == 0 } == true }
+        let paid = cases.filter { c in
+            guard !c.open, let d = c.paid, here(d) == 0 else { return false }
+            return c.info.paper != BillPaper.debit || d <= today
+        }
         func sure(_ c: BillCase) -> Bool { !c.info.check && cents(c.info.amount) != nil && c.compare == nil }
         func sum(_ l: [BillCase]) -> [Money] {
             Dictionary(grouping: l.filter(sure), by: { $0.info.currency }).sorted { $0.key < $1.key }.map { Money(currency: $0.key, cents: $0.value.reduce(0) { $0 + cents($1.info.amount)! }) }

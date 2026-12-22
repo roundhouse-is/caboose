@@ -63,19 +63,8 @@ nonisolated enum MailCard {
         return rows
     }
 
-    /// A step's word for a person: what it asks, never the raw label of the model.
-    private static func stepLabel(_ label: String) -> String {
-        switch label {
-        case "answer": "To answer"
-        case "pay": "To pay"
-        case "send": "To send"
-        case "visit": "Visit"
-        default: "To do"
-        }
-    }
-
     private static func plain(_ e: FolderEntry) -> Row? {
-        let label = e.kind == .step ? stepLabel(e.label) : e.label.isEmpty ? [FolderEntry.Kind.money: "Amount", .deadline: "Date", .number: "Number", .person: "Person"][e.kind] ?? "When" : e.label
+        let label = e.label.isEmpty ? [FolderEntry.Kind.money: "Amount", .deadline: "Date", .number: "Number", .person: "Person", .step: "To do"][e.kind] ?? "When" : e.label
         let value: String
         switch e.kind {
         case .deadline, .appointment, .event, .expect, .act: value = FolderCheck.date(e.value) != nil ? at(e.value) : (e.value.isEmpty ? e.words : e.value)

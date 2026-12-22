@@ -6,7 +6,9 @@ extension RecipeParts {
     @MainActor static func of(_ f: Folder, _ state: FolderState) -> [Part]? {
         guard let r = Recipes.of(f.recipe) else { return nil }
         let today = Day(.now, state.zone)
-        return of(r, BillCases.of(state, zone: state.zone, today: today), today: today)
+        // A folder that holds papers, mails or entries has found something, even when none of them gave a bill.
+        let none = state.mails.isEmpty && state.timeline.isEmpty
+        return of(r, BillCases.of(state, zone: state.zone, today: today), today: today, none: none)
     }
 }
 
@@ -256,10 +258,18 @@ struct BillCasePage: View {
         // The receipt of Paid stands in the page under the name, so it covers nothing and is seen with the state it changed.
         if let back { UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, inline: true) }
         VStack(alignment: .leading, spacing: 14) {
-            if !c.amount.isEmpty { line(c.open ? "Amount now" : "Amount paid") { Text(Self.keep(c.amount)).voice(.title).fixedSize(horizontal: false, vertical: true) } }
-            line("Pay by") {
-                Text(c.due.map { FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "No pay-by day").voice(.body).fixedSize(horizontal: false, vertical: true)
-                if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+            let futureDebit = c.info.paper == BillPaper.debit && c.paid.map { $0 > today } == true
+            if !c.amount.isEmpty { line(c.open || futureDebit ? "Amount now" : "Amount paid") { Text(Self.keep(c.amount)).voice(.title).fixedSize(horizontal: false, vertical: true) } }
+            if c.info.paper == BillPaper.debit {
+                line("Taken on") {
+                    Text(c.paid.map { FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "No pay-by day").voice(.body).fixedSize(horizontal: false, vertical: true)
+                    if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                }
+            } else if !c.settledByPaper && (c.open || c.due != nil) {
+                line("Pay by") {
+                    Text(c.due.map { FolderBill.day($0, today).replacingOccurrences(of: " ", with: "\u{00A0}") } ?? "No pay-by day").voice(.body).fixedSize(horizontal: false, vertical: true)
+                    if c.info.counted { Text("Counted from the date of the bill").voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
+                }
             }
             line("State") { BillState(c: c) }
             if !c.again.isEmpty {
@@ -333,7 +343,7 @@ struct BillCasePage: View {
            BillVisit.inHealth(c.info.treated, h.entries.filter { !$0.gone && $0.kind == .appointment }.map { (id: Int64($0.id), value: $0.value) }) != nil {
             Button("See the visit in Your health") { router.path.append(.folder(h.id)) }.buttonStyle(OutlineButton())
         }
-        let account = c.info.account.filter { !$0.isWhitespace }, reference = c.info.reference
+        let account = c.settledByPaper ? "" : c.info.account.filter { !$0.isWhitespace }, reference = c.settledByPaper ? "" : c.info.reference
         if !account.isEmpty || !reference.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Stencil(c.open ? "Pay to" : "Paid to").padding(.top, 6).accessibilityAddTraits(.isHeader)
@@ -346,8 +356,9 @@ struct BillCasePage: View {
             }
         }
         let receiptMail: FolderMail? = {
-            guard let proof = c.paidProof, proof.how == BillMail.howMail, proof.mail > 0 else { return nil }
-            return state.mails.first { $0.id == proof.mail }
+            guard let proof = c.paidProof, proof.how == BillMail.howMail, proof.mail > 0, let m = state.mails.first(where: { $0.id == proof.mail }),
+                  !c.papers.contains(where: { $0.mail == m.id }) else { return nil }
+            return m
         }()
         if c.papers.count > 1 || receiptMail != nil {
             VStack(alignment: .leading, spacing: 10) {
@@ -435,7 +446,7 @@ struct BillCasePage: View {
             if c.open {
                 // Pay first at every size, and the two stacked full width when they do not fit side by side.
                 Pair { payButton(c, source(state, step)); paidButton(f, c) }
-            } else {
+            } else if !c.settledByPaper {
                 Button("Not paid after all") { notPaid(f, step, state) }.buttonStyle(OutlineButton())
             }
         }

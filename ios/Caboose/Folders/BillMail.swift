@@ -112,13 +112,19 @@ nonisolated enum BillMail {
         today.plus(months: -max(1, months))
     }
 
-    /// Rejects any string containing `@` so an email address is never shown as a source.
+    /// Rejects any string containing `@` so an email address is never shown as a source. A template's leftover, like `{NoReply}`, says nothing about who wrote.
     static func cleanWho(_ raw: String, fallback: String = "") -> String {
-        let first = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = tidyWho(raw)
         if !first.isEmpty && !first.contains("@") { return first }
-        let second = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+        let second = tidyWho(fallback)
         if !second.isEmpty && !second.contains("@") { return second }
         return ""
+    }
+    /// `s` without a placeholder in braces, as a sender template leaves, and with its spaces made single.
+    static func tidyWho(_ s: String) -> String {
+        s.replacingOccurrences(of: #"\{[^{}]*\}"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static func writePaid(_ p: PaidProof) -> String {
@@ -254,34 +260,55 @@ nonisolated enum BillMail {
 
     /// Short readable summary line for a mail row in Your bills, built only from verified entries the model read for `mail`.
     /// Returns empty when `mail` is own, failed auth, or has no verified bill or payment confirmation entry. Never uses raw mail text.
-    static func mailLine(_ mail: FolderMail, entries: [FolderEntry], today: Day) -> String {
+    static func mailLine(_ mail: FolderMail, entries: [FolderEntry], today: Day, papers: [FolderMail] = []) -> String {
         if mail.own || mail.failed { return "" }
         let mine = entries.filter { !$0.said && !$0.added && !$0.posted && $0.mail == mail.id && !$0.gone && $0.doubt == nil }
-        if let bill = mine.compactMap(FolderBill.of).last {
+        let withPapers = mine + entries.filter { e in !e.said && !e.added && !e.posted && !e.gone && e.doubt == nil && papers.contains { $0.part == mail.id && $0.id == e.mail } }
+        if let bill = withPapers.compactMap(FolderBill.of).last {
             let kind: String
-            switch bill.kind {
-            case BillJoin.reminder: kind = "Reminder"
-            case BillJoin.finalNotice: kind = "Final notice"
-            case BillJoin.collector: kind = "Collector's letter"
-            default: kind = "Invoice"
+            if bill.paper == BillPaper.receipt { kind = "Receipt" }
+            else if bill.paper == BillPaper.debit { kind = "Direct debit" }
+            else {
+                switch bill.kind {
+                case BillJoin.reminder: kind = "Reminder"
+                case BillJoin.finalNotice: kind = "Final notice"
+                case BillJoin.collector: kind = "Collector's letter"
+                default: kind = "Invoice"
+                }
             }
             let money = [bill.amount, bill.currency].filter { !$0.isEmpty }.joined(separator: " ")
-            let due = bill.due.isEmpty ? "" : Day(bill.due).map { "pay by \(shortDay($0, today))" } ?? ""
+            let due = BillPaper.settled.contains(bill.paper) || bill.due.isEmpty ? "" : Day(bill.due).map { "pay by \(shortDay($0, today))" } ?? ""
             return [kind, money, due].filter { !$0.isEmpty }.joined(separator: ", ")
         }
         if let paid = mine.lazy.compactMap(paidOf).first {
             let day = paid.day.isEmpty ? nil : Day(paid.day)
             return day.map { "Paid \(shortDay($0, today))" } ?? "Paid"
         }
+        // A mail that was read and gave no bill says so, so it is not taken for one that was never read.
+        if mail.read && mail.why != .reading && mail.why != .unreadable && (!mail.isPaper || !mail.text.isBlank) { return noBill }
         return ""
     }
 
+    /// The line of a mail that was read and gave no bill.
+    static let noBill = "No bill found in it."
+
     static func splitMoney(_ raw: String) -> (amount: String, currency: String) {
-        let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isWhitespace).map(String.init)
-        guard let num = parts.first(where: { $0.contains(where: \.isNumber) }),
-              let normalized = normalizeAmount(num) else { return ("", "") }
-        let cur = parts.first(where: { $0.count == 3 && $0.allSatisfy(\.isLetter) })?.uppercased() ?? ""
-        return (normalized, cur)
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let normalized = normalizeAmount(trimmed) else { return ("", "") }
+        return (normalized, currencyOf(trimmed))
+    }
+
+    private static func currencyOf(_ raw: String) -> String {
+        let tokens = raw.split(whereSeparator: \.isWhitespace).map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: "(),;")) }
+        if let word = tokens.first(where: { $0.count == 3 && $0.allSatisfy(\.isLetter) }) { return word.uppercased() }
+        if raw.contains("€") { return "EUR" }
+        if raw.contains("£") { return "GBP" }
+        if raw.contains("$") { return "USD" }
+        if raw.contains("₹") { return "INR" }
+        let upper = raw.uppercased()
+        if upper.contains("CHF") || upper.contains("FR.") { return "CHF" }
+        if tokens.contains(where: { $0.lowercased() == "euro" }) { return "EUR" }
+        return ""
     }
 
     static func normalizeAmount(_ raw: String) -> String? {

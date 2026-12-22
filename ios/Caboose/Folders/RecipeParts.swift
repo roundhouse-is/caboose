@@ -18,12 +18,13 @@ nonisolated enum RecipeParts {
         case papers, mails
     }
 
-    /// The parts of `r` for a folder with `cases`, or nil when nothing of it can be drawn.
-    static func of(_ r: Recipe, _ cases: [BillCase], today: Day) -> [Part]? {
+    /// The parts of `r` for a folder with `cases`, or nil when nothing of it can be drawn. `none` is true when the folder holds nothing at
+    /// all, no paper and no mail: with papers found but no bill, the empty card would say "No bills yet" of a folder that has some.
+    static func of(_ r: Recipe, _ cases: [BillCase], today: Day, none: Bool = true) -> [Part]? {
         var parts: [Part] = [], shown = Set<Int>()
         func add(_ p: Part) { if !parts.contains(p) { parts.append(p) } }
         let hasSubs = r.blocks.contains { isSubs($0) }
-        if r.blocks.contains(where: { $0.block == "due" || isBills($0) || isSubs($0) }), cases.isEmpty { add(.empty) }
+        if r.blocks.contains(where: { $0.block == "due" || isBills($0) || isSubs($0) }), cases.isEmpty, none { add(.empty) }
         for b in r.blocks {
             if b.block == "due" {
                 let next = BillCases.next(cases, b.show ?? 3)

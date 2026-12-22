@@ -153,16 +153,77 @@ import Testing
         #expect(!sender.contains(where: { $0 == "@" }))
     }
 
+    @Test func senderNameDisplayDropsTemplateLeftover() {
+        var m = FolderMail(); m.sender = "service@stromwerk.example"; m.name = "{NoReply} Stromwerk Beispiel"
+        #expect(FolderWords.from(m) == "Stromwerk Beispiel")
+    }
+
+    @Test func unsureMailWithNoDisplayNameShowsOnlyItsDay() {
+        var m = FolderMail(); m.sender = "service@stromwerk.example"; m.name = ""; m.subject = "Receipt"; m.at = Date(timeIntervalSince1970: 1)
+        let line = FolderWords.byline(m, why: "It does not say clearly what it is about")
+        #expect(line == FolderWords.day(m.at))
+        #expect(!line.contains("@"))
+        m.name = "{NoReply} Stromwerk Beispiel"
+        #expect(FolderWords.byline(m, why: "From a sender that is new to this folder") == "Stromwerk Beispiel, \(FolderWords.day(m.at))")
+        m.name = ""
+        #expect(FolderWords.byline(m, why: "") == "service@stromwerk.example, \(FolderWords.day(m.at))")
+    }
+
+    @Test func senderWithoutDisplayNameShowsTheAddress() {
+        var m = FolderMail(); m.sender = "service@stromwerk.example"; m.name = ""
+        #expect(FolderWords.from(m) == "service@stromwerk.example")
+        m.name = "{NoReply}"
+        #expect(FolderWords.from(m) == "service@stromwerk.example")
+    }
+
+    @Test func splitMoneyReadsGroupedAmountsAndCurrencySigns() {
+        let cases: [(String, String, String)] = [
+            ("1 234,56 EUR", "1234.56", "EUR"),
+            ("12,99 €", "12.99", "EUR"),
+            ("€12.99", "12.99", "EUR"),
+            ("£12.99", "12.99", "GBP"),
+            ("$5.00", "5.00", "USD"),
+            ("CHF 48.50", "48.50", "CHF"),
+        ]
+        for (raw, amount, currency) in cases {
+            let got = BillMail.splitMoney(raw)
+            #expect(got.amount == amount && got.currency == currency, "\(raw)")
+        }
+    }
+
+    @Test func unreadableMailOrPaperDoesNotSayNoBillFound() throws {
+        let today = try #require(Day("2026-12-20"))
+        var unreadable = FolderMail(); unreadable.id = 7; unreadable.sender = "billing@stromwerk.example"; unreadable.subject = "Mail"; unreadable.at = Date(timeIntervalSince1970: 1)
+        unreadable.text = ""; unreadable.place = .inside; unreadable.read = true; unreadable.readAt = Date(timeIntervalSince1970: 1); unreadable.why = .unreadable
+        #expect(BillMail.mailLine(unreadable, entries: [], today: today) == "")
+        var emptyPaper = FolderMail(); emptyPaper.id = 8; emptyPaper.subject = "Scan"; emptyPaper.at = Date(timeIntervalSince1970: 1)
+        emptyPaper.text = ""; emptyPaper.place = .inside; emptyPaper.paper = .camera; emptyPaper.read = true; emptyPaper.readAt = Date(timeIntervalSince1970: 1)
+        #expect(BillMail.mailLine(emptyPaper, entries: [], today: today) == "")
+        var readPaper = emptyPaper; readPaper.text = "Your statement"
+        #expect(BillMail.mailLine(readPaper, entries: [], today: today) == BillMail.noBill)
+    }
+
+    @Test func mailLineReadsTheMailPapersToo() throws {
+        let today = try #require(Day("2026-12-20"))
+        var mail = FolderMail(); mail.id = 7; mail.sender = "billing@stromwerk.example"; mail.subject = "Invoice R-100"; mail.at = Date(timeIntervalSince1970: 1); mail.text = "See the attached invoice"; mail.place = .inside; mail.read = true; mail.readAt = Date(timeIntervalSince1970: 1)
+        var paper = FolderMail(); paper.id = 8; paper.sender = "billing@stromwerk.example"; paper.subject = "invoice.pdf"; paper.at = Date(timeIntervalSince1970: 2); paper.text = "Invoice"; paper.place = .inside; paper.paper = .mail; paper.part = mail.id; paper.read = true; paper.readAt = Date(timeIntervalSince1970: 2)
+        let info = FolderBill.Info(payee: "Stromwerk Beispiel", amount: "84.00", currency: "EUR", due: "2026-12-30")
+        var step = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "Invoice", mail: paper.id, at: Date(timeIntervalSince1970: 2))
+        step.plan = FolderBill.write(info)
+        #expect(BillMail.mailLine(mail, entries: [step], today: today, papers: [mail, paper]) == "Invoice, 84.00 EUR, pay by 30 Dec")
+    }
+
     @Test func mailLineMatchesVectors() throws {
         for o in try doc()["mailLine"]?.items ?? [] {
             let today = try #require(Day(s(o, "today")))
             var mail = FolderMail()
             mail.id = 7; mail.box = 1; mail.uid = 1; mail.sender = "billing@stromwerk.example"; mail.subject = "Mail"
             mail.text = "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue 31.12.2026"
-            mail.failed = b(o, "failed")
+            mail.failed = b(o, "failed"); if b(o, "isPaper") { mail.paper = .camera }
+            mail.read = b(o, "read"); mail.readAt = mail.read ? Date(timeIntervalSince1970: 1) : nil
             var entries: [FolderEntry] = []
             if let bo = o["bill"], bo.fields != nil {
-                let info = FolderBill.Info(amount: s(bo, "amount"), currency: s(bo, "currency"), due: s(bo, "due"), kind: s(bo, "kind"))
+                let info = FolderBill.Info(amount: s(bo, "amount"), currency: s(bo, "currency"), due: s(bo, "due"), kind: s(bo, "kind"), paper: s(bo, "paper"), paid: s(bo, "paid"))
                 var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "", mail: mail.id, at: .now)
                 if s(o, "doubt") == "compare" { e.doubt = .compare }
                 e.plan = FolderBill.write(info)

@@ -46,6 +46,11 @@ struct RecipePartsTests {
         #expect(RecipeParts.of(bills, [], today: today) == [.empty, .papers, .mails])
     }
 
+    @Test func aFolderWithPapersButNoBillDoesNotSayNoBillsYet() {
+        // A paper was found, and gave no bill: the papers and the mails are shown, and no empty card says nothing was found.
+        #expect(RecipeParts.of(bills, [], today: today, none: false) == [.papers, .mails])
+    }
+
     @Test func blocksThatCannotBeDrawnYetAreLeftOut() {
         let r = Recipe(blocks: [RecipeBlock("summary"), RecipeBlock("turn"), RecipeBlock("steps"),
                                 RecipeBlock("section", of: "subscriptions", rows: "subscription"), RecipeBlock("papers")])

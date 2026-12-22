@@ -77,6 +77,27 @@ import UIKit
         let kept = try #require(back.original)
         #expect(back == b && other.store.data(kept) == Data("pdf".utf8))
     }
+    @Test func anOldCardWithCollectedKindStillDecodesAndSurvivesARestore() async throws {
+        let s = try StandIn(), (a, c) = try saved(s)
+        var seed = Bill()
+        seed.kind = .pay
+        seed.payee = .init("Telefon Beispiel GmbH", .compare)
+        seed.amount = .init("19.99", .compare)
+        seed.account = .init("DE89370400440532013000", .sum)
+        let oldJSON = seed.text.replacingOccurrences(of: #""kind":"pay""#, with: #""kind":"collected""#)
+        let old = try #require(Bill(oldJSON), "an old card with kind collected still decodes")
+        #expect(old.kind.rawValue == "collected")
+        #expect(!old.ready)
+        _ = c.put(old)
+        let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/b.caboose")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await BackupMake.write(a, pass: "correct horse", pictures: true, to: file)
+        let (other, _) = try saved(s)
+        _ = try await BackupRestore.run(other, file, pass: "correct horse")
+        let back = try #require(try other.store.context.fetch(FetchDescriptor<Entry>()).first?.bill)
+        #expect(back.kind.rawValue == "collected")
+        #expect(back == old)
+    }
 
     private func paid(_ c: ChatModel, _ code: String = BillEyeTests.epc) -> Entry { let e = c.put(BillRead.read([], codes: [code], today: "2026-12-14")); c.handed(e); c.paid(e); return e }
     @Test func aNewPayeeIsNotKeptUntilKeep() throws {

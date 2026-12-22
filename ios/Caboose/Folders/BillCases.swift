@@ -21,6 +21,8 @@ nonisolated struct BillCase: Equatable, Identifiable, Sendable {
     var again = ""
     /// How the case was known to be paid (you, mail, statement, paper, debit), or nil when open or plain Done.
     var paidProof: BillMail.PaidProof?
+    /// True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action.
+    var settledByPaper: Bool { BillPaper.settled.contains(info.paper) }
 }
 
 /// One paper of a case: the step it made, the mail or file it came from, what it is and the day it came.
@@ -44,9 +46,18 @@ nonisolated enum BillCases {
         let name = !info.creditor.isEmpty ? info.creditor : info.payee.isEmpty ? "A bill" : info.payee
         let paidTo = !info.creditor.isEmpty && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee) ? info.payee : ""
         let amount = [info.amount, info.currency].filter { !$0.isEmpty }.joined(separator: " ")
+        // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
+        let settledByPaper = BillPaper.settled.contains(info.paper)
+        let own = settledByPaper ? Day(info.paid) : nil
+        // A receipt or a paid invoice is proof by itself that the money went, so its day says how it is known.
+        let proof = paidProof ?? (settledByPaper && info.paper != BillPaper.debit && !info.paid.isEmpty ? BillMail.PaidProof(how: BillMail.howMail, who: info.payee, day: info.paid) : nil)
         let left = due.map { today.days(to: $0) }
         let state: String, said: String, lamp: BillCase.Lamp
-        if !open {
+        if settledByPaper {
+            let w = info.paper == BillPaper.debit ? (own.map { $0 < today ? "Collected \(short($0, today)), not checked" : "Collected on \(short($0, today))" } ?? "Direct debit")
+                : (own.map { "Paid \(short($0, today)), by mail" } ?? "Paid, by mail")
+            (state, said, lamp) = (w, w, info.paper == BillPaper.debit ? .off : .green)
+        } else if !open {
             let w = BillMail.paidWords(paidProof, paid: paid, today: today, caseName: name)
             (state, said, lamp) = (w, w, .green)
         } else if info.kind == BillJoin.collector {
@@ -68,13 +79,17 @@ nonisolated enum BillCases {
             (state, said, lamp) = ("To pay", "To pay", .off)
         }
         let payBy: String, payBySaid: String?
-        if !open { (payBy, payBySaid) = ("", nil) }
+        if !open || settledByPaper { (payBy, payBySaid) = ("", nil) }
         else if let due, let left {
             (payBy, payBySaid) = left == 0 ? ("Pay by today", "Pay by today.") : ("Pay by \(FolderBill.day(due, today))", "Pay by \(long(due, today)).")
         } else { (payBy, payBySaid) = ("No pay-by day", "No pay-by day.") }
         let spoken = ["\(name).", "\(said).", spokenAmount(info).map { "\($0)." }, payBySaid].compactMap(\.self).joined(separator: " ")
-        return BillCase(id: id, info: info, due: due, paid: paid, open: open, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo, paidProof: paidProof)
+        // A settled case leaves the open list, so its day also stands in what orders it.
+        return BillCase(id: id, info: info, due: due, paid: settledByPaper ? own : paid, open: open && !settledByPaper, name: name, amount: amount, payBy: payBy, state: state, lamp: lamp, spoken: spoken, section: pick.section, how: pick.how, paidTo: paidTo, paidProof: proof)
     }
+
+    /// "10 Dec", with the year when it is not this year's.
+    static func short(_ d: Day, _ today: Day) -> String { "\(d.day) \(months[d.month - 1])" + (d.year == today.year ? "" : " \(d.year)") }
 
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.
     static func order(_ cases: [BillCase]) -> [BillCase] {
@@ -94,7 +109,7 @@ nonisolated enum BillCases {
         Array(cases.filter { $0.open && $0.due != nil }.sorted { ($0.due!, $0.id) < ($1.due!, $1.id) }.prefix(most))
     }
 
-    /// The cases of a folder: the papers that `BillJoin` puts together are one case. A case whose newest step is no longer open was paid, on the day the person said so.
+    /// The cases of a folder: the papers that `BillJoin` puts together are one case. A case whose newest step is no longer open was paid, on the day the person said so or on the day its receipt or direct debit gives.
     static func of(_ state: FolderState, zone: TimeZone, today: Day) -> [BillCase] {
         let open = Set(state.stepCards.map(\.id))
         let bills = state.bills, steps = Dictionary(bills.map { ($0.0.id, $0.0) }) { a, _ in a }
@@ -110,18 +125,27 @@ nonisolated enum BillCases {
                 return CasePaper(step: x.id, mail: e.mail, label: label(x.info, n), day: Day(e.at, zone), info: x.info)
             }
         }
+        func proofOf(_ i: FolderBill.Info, _ mail: Int) -> BillMail.PaidProof? {
+            guard [BillPaper.receipt, BillPaper.paid].contains(i.paper), !i.paid.isEmpty else { return nil }
+            return BillMail.PaidProof(how: BillMail.howMail, who: i.payee, day: i.paid, mail: mail)
+        }
         let cases: [BillCase] = groups.map { g in
-            let newest = steps[g.newest.id]!, head = g.head.info
-            let isOpen = open.contains(newest.id)
-            let paidEntry = isOpen ? nil : paidBy(newest, state)
-            let paidProof = paidEntry.flatMap(BillMail.paidOf)
+            let newest = steps[g.newest.id]!, head = g.head.info, controller = BillJoin.deciding(g)
+            // A receipt, a paid invoice or a direct debit settles its case, whatever file order it came in.
+            let byPaper = BillPaper.settled.contains(controller.info.paper)
+            let isOpen = open.contains(newest.id) && !byPaper
+            let paidEntry = isOpen || byPaper ? nil : paidBy(newest, state)
+            let paidProof = paidEntry.flatMap(BillMail.paidOf) ?? proofOf(controller.info, steps[controller.id]!.mail)
             let paid = paidProof.flatMap { $0.day.isEmpty ? nil : Day($0.day) } ?? paidEntry.map { Day($0.at, zone) }
-            var info = g.newest.info
+            let base = controller.info
+            var info = base
             if g.items.count > 1 {
-                info.creditor = head.creditor.isEmpty ? head.payee : head.creditor; info.section = head.section; info.how = head.how
+                if info.payee.isEmpty { info.payee = !head.payee.isEmpty ? head.payee : g.newest.info.payee }
+                info.creditor = head.creditor.isEmpty ? (head.payee.isEmpty ? (base.creditor.isEmpty ? g.newest.info.creditor : base.creditor) : head.payee) : head.creditor
+                info.section = head.section; info.how = head.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
-            let text = state.mails.first { $0.id == newest.mail }?.text ?? ""
+            let text = state.mails.first { $0.id == steps[controller.id]!.mail }?.text ?? ""
             let reminders = g.items.filter { $0.info.kind == BillJoin.reminder }.count
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
             c.papers = papers(g)
@@ -143,9 +167,15 @@ nonisolated enum BillCases {
         }
     }
 
-    /// "Invoice", "Reminder 2", "Final notice" or "Collector's letter": what a paper is. `n` counts the reminders up to it.
+    /// "Invoice", "Reminder 2", "Final notice", "Collector's letter", "Receipt", "Direct debit" or "Paid invoice": what a paper is. `n` counts the reminders up to it.
     static func label(_ i: FolderBill.Info, _ n: Int) -> String {
-        switch i.kind { case BillJoin.reminder: "Reminder \(n)"; case BillJoin.finalNotice: "Final notice"; case BillJoin.collector: "Collector's letter"; default: "Invoice" }
+        switch i.paper {
+        case BillPaper.receipt: return "Receipt"
+        case BillPaper.debit: return "Direct debit"
+        case BillPaper.paid: return "Paid invoice"
+        default:
+            switch i.kind { case BillJoin.reminder: return "Reminder \(n)"; case BillJoin.finalNotice: return "Final notice"; case BillJoin.collector: return "Collector's letter"; default: return "Invoice" }
+        }
     }
 
     /// What speaks for the two papers being one bill, by the row of the table that offered Compare.

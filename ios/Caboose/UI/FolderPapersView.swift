@@ -118,6 +118,7 @@ struct FolderPaperPart: View {
     @ViewBuilder private func line(_ g: PaperGroup, _ i: Int) -> some View {
         let p = g.rows.first { $0.file != nil } ?? g.words, title = ManyWords.title(g)
         let target = g.words ?? g.rows.first { $0.file != nil }
+        let bill = noBill(g)
         let showExplain = explain != nil && target.map { canExplain?($0) ?? true } == true
         let findTitle: String? = target.flatMap { m -> String? in guard let fn = findLabel else { return nil }; return fn(m) }
         let showFind = findDoctor != nil && findTitle != nil
@@ -129,7 +130,7 @@ struct FolderPaperPart: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said) }
+                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said, noBill: bill) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
             }
             if showExplain, let target, let explain {
@@ -153,8 +154,19 @@ struct FolderPaperPart: View {
             }
         }
     }
+    private func noBill(_ g: PaperGroup) -> Bool {
+        guard folder.isBills, let m = g.words ?? g.rows.first else { return false }
+        return BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: folder.mails) == BillMail.noBill
+    }
+    /// Reads a paper that gave no bill again, with the newest reading.
+    private func readAgain(_ g: PaperGroup) {
+        guard let m = g.words ?? g.rows.first else { return }
+        app.folders.work.readAgain(folder.id, m.id)
+        app.folders.look(folder.id, asked: true)
+    }
     private func choices(_ g: PaperGroup) -> [Choice] {
         (g.words.map { w in [Choice(label: "What it says", detail: "The words that were read in it", icon: "text.alignleft") { words(w) }] } ?? [])
+            + (open && noBill(g) ? [Choice(label: "Read it again", detail: "Asks your server to read this paper once more", icon: "arrow.clockwise") { readAgain(g) }] : [])
             + (open && g.rows.contains { $0.file != nil } && g.words != nil ? [Choice(label: "Read it again", detail: "With the best reader there is now", icon: "arrow.clockwise") { again(g) }] : [])
             + (open ? [Choice(label: "Not this", detail: ManyWords.out(g), icon: "minus.circle") { out(g.rows) }] : [])
             + (move.map { act in [Choice(label: "Move to another folder", detail: "Moves it, its dates and amounts to the folder you pick", icon: "folder") { act(g.rows) }] } ?? [])

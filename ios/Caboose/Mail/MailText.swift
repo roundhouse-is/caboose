@@ -72,9 +72,9 @@ nonisolated enum MailText {
     /// One mail between markers. `unread` and `account` are facts of the app, and so is who it is `by`, and that it is a file `attached` to a mail.
     /// `extra` stands after the body. `files` are the names of the files that came with it. `dated` names the day of `date`: the date of a mail,
     /// or added on for a paper that the person put in, whose day says nothing about its matter.
-    static func wrap(id: String, from: String, subject: String, date: String, body: String, suspicious: Bool = false, extra: String = "", unread: Bool? = nil, account: String = "", by: String = "", automatic: Bool = false, attached: Bool = false, files: [String] = [], dated: String = "date") -> String {
+    static func wrap(id: String, from: String, subject: String, date: String, body: String, suspicious: Bool = false, extra: String = "", unread: Bool? = nil, account: String = "", by: String = "", attached: Bool = false, files: [String] = [], dated: String = "date") -> String {
         func name(_ s: String, _ also: String, _ most: Int) -> String { String(s.filter { $0.isLetter || $0.isNumber || also.contains($0) }.prefix(most)) }
-        let who = (by.isEmpty ? "" : " by=\"\(by)\"") + (automatic ? " auto=\"true\"" : "") + (attached ? " file=\"attached\"" : "")
+        let who = (by.isEmpty ? "" : " by=\"\(by)\"") + (attached ? " file=\"attached\"" : "")
         let named = files.isEmpty ? "" : "files: \(String(files.map(header).joined(separator: ", ").prefix(1_000)))\n"
         return "<email_data id=\"\(name(id, "_-", 40))\" trust=\"untrusted\"\(who)" + (unread.map { " unread=\"\($0)\"" } ?? "") + (account.isEmpty ? "" : " account=\"\(name(account, "@._%+-", 120))\"") + (suspicious ? " suspicious=\"true\"" : "") + ">\n"
             + "\(notice)\nfrom: \(header(from))\nsubject: \(header(subject))\n\(dated): \(header(date))\n\(named)---\n\(escape(body))" + (extra.isBlank ? "" : "\n\(escape(clean(extra)))") + "\n</email_data>"
