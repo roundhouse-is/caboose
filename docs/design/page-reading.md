@@ -1,14 +1,14 @@
 ---
 type: Design
 title: Reading a web page, and its pictures
-description: Where the words of a web page come from when the model reads it or reads it out, with the built-in reader first, Kagi's reader for a signed-in Kagi person and free readers only when the phone is turned away; and how charts, diagrams and photos that carry meaning are put into words by the server's vision model, said once in a read-out and shown in a chat answer.
+description: Where the words of a web page come from when the model reads it or reads it out, with the built-in reader first, the decision model judging whether the words are the page's main content for its address, Kagi's reader for a signed-in Kagi person and free readers only when the page is judged not its main content or the phone is turned away; and how charts, diagrams and photos that carry meaning are put into words by the server's vision model, said once in a read-out and shown in a chat answer.
 status: stable
 tags: [design, web, reading, images, vision, voice, kagi]
 ---
 
 # Reading a web page, and its pictures
 
-**Recommendation, the source.** The phone reads the page itself, as today, with the built-in reader once [backlog #23](#what-was-measured) is fixed. Only when the phone is turned away (a refusal, a check for people, a page with no words after the phone's own browser tried) does another reader get the address: Kagi's `kagi_extract` for a person signed in to Kagi, who already agreed that Kagi bills, then the free readers of the [search chain](search-providers.md) in the same order and with the same rests. No setting. Kagi's MCP server was set aside a little early: not as the reader for every page, but as the reader of last resort it earns its place.
+**Recommendation, the source.** The phone reads the page itself, as today, with the built-in reader once [backlog #23](#what-was-measured) is fixed. The decision model judges whether the words it got are the page's main content for that address. Only a refusal, a page with no words after the phone's own browser tried, or a no from that judge lets another reader get the address: Kagi's `kagi_extract` for a person signed in to Kagi, who already agreed that Kagi bills, then the free readers of the [search chain](search-providers.md) in the same order and with the same rests. One page read asks the judge at most twice, once per reader result for the first two readers. No setting. Kagi's MCP server was set aside a little early: not as the reader for every page, but as the reader of last resort it earns its place.
 
 **Recommendation, the pictures.** The reader keeps the pictures of the page's main part, in their place, with their alt text and caption. When the server has a model that looks at pictures, the app asks it about the first 6 that are not decoration, in page order, and the model that answers gets one short description each. A read-out says it once, briefly: "A chart shows ...". A chat answer can show the chart itself under the paragraph that uses it. With no such model, the captions are used and the card and the answer say so plainly. The prompt prefix does not change: no new tool, no new argument, descriptions only in tool results.
 
@@ -38,8 +38,9 @@ Someone who sends a link and says "what does this say", "sum it up" or "read it 
 |---|---|---|
 | The tool | `agent/WebPages.kt`, `web_fetch`: a page that fits is returned whole; a long one as parts, with `search` and `parts` to read on. Kept 30 minutes in memory | `Agent/WebPages.swift`, the same |
 | The reader | `agent/Web.kt`, `Web.page` and `HtmlText.convert`: one GET with a phone browser's User-Agent, `main` or `article` when it has 200 or more characters, else the body without `nav`, `header`, `footer`, `aside`, `form`; PDF through `PdfWords` | `Agent/Web.swift`, `Web.page` and `Web.text`, the same rules |
-| A page drawn by its scripts | `browser/QuietRead.kt` reads first without the browser; `browser_read` opens the in-app browser and asks where needed | `Page/DrawnPage.swift`: a web view reads a page whose markup has no words |
-| Turned away | 401, 403, 429, 503 say "If you have browser_open, it can read this page" | "The page could not be opened (403)." |
+| The main-content judge | `agent/PageReading.kt`: after reader words, the decision model says whether they are the page's main content for the address and title. At most one call per reader result, at most two per read; a timeout or missing model counts as yes. Not used for the front page links of `WebPages.missing` | `Agent/PageReading.swift`, the same question and limits; `ShopTool` reads a listing without the judge |
+| A page drawn by its scripts | `browser/QuietRead.kt` reads first without the browser; `browser_read` opens the in-app browser and asks where needed; `PageReading.read` asks the app's browser before any service sees the address | `Page/DrawnPage.swift`: a web view reads a page whose markup has no words or whose words were judged not the main content, before outside readers |
+| Turned away or rejected | 401, 403, 429, 503 say "If you have browser_open, it can read this page"; a judge no or no reader gives one line that search results are not this page, a reason (refused, sign-in, nothing readable, or only a form when a form was seen), and the card keeps Open in browser | "The page could not be opened (403).", the same one line, reason and card |
 | Read-out | `agent/ReadOut.kt`, `read_out`: `ReadOut.page` takes `WebPages.page`, then `Speakable` | `Voice/ReadOut.swift`, `App/ChatAudio.swift`, `UI/AudioCard.swift` |
 | Pictures in the reader | Dropped. `<img>` goes with the last tag pass, its alt text too. `<figcaption>` stays as a line; inline `<svg>` is removed whole. `data-` attributes are stripped first, so a lazy `data-src` is lost | The same |
 | Pictures in speech | `audio/Speakable.kt` says a markdown picture's alt text as a sentence (`Block.Picture`) | `Voice/Speakable.swift`, `.picture(alt, _)`, the same |
@@ -102,29 +103,36 @@ What it shows:
 ```mermaid
 flowchart TD
   U[An address] --> P[The phone reads it]
-  P -->|words| OK[Use them]
-  P -->|script-drawn, no words| BR[The phone's own browser reads it]
-  BR -->|words| OK
-  P -->|turned away: 401, 403, 429, 503, a check for people| PUB{A public address?}
+  P -->|words| J{Decision model: the page's main content?}
+  J -->|yes| OK[Use them]
+  J -->|no, first or second judge call| BR[The phone's own browser reads it]
+  P -->|no words, scripts draw it| BR
+  BR -->|words| J2{Decision model: main content?}
+  J2 -->|yes| OK
+  J -->|no twice| SAY
+  J2 -->|no| PUB{A public address?}
+  P -->|turned away: 401, 403, 429, 503| PUB
   BR -->|still nothing| PUB
-  PUB -->|no: home network, tailnet, an IP, a sign-in in the link| SAY[Say it could not be read; offer the browser]
+  PUB -->|no: home network, tailnet, an IP, a sign-in in the link| SAY[Say why it could not be read; offer the browser]
   PUB -->|yes| K{Signed in to Kagi?}
   K -->|yes| KX[kagi_extract]
   K -->|no| FR[Free readers in search order]
-  KX -->|fails| FR
-  FR -->|words| OK2[Use them, say who read it]
-  FR -->|all fail| SAY
+  KX -->|fails or judged no| FR
+  FR -->|words judged yes| OK2[Use them, say who read it]
+  FR -->|all fail or two judge calls spent| SAY
 ```
 
 | Step | Rule |
 |---|---|
-| 1 | The phone reads every page first, with its own reader, then its own browser for a page drawn by scripts |
-| 2 | Only a refusal or no words sends the address on. A page that answered with words is never sent to a service for a second opinion |
-| 3 | Only a public address goes on: a host name with a public suffix, no IP literal, no `.local`, no home or tailnet range, no login in the link. A link with a long token in its query goes without the query only if the page still opens; else it stays on the phone |
-| 4 | A person signed in to Kagi: `kagi_extract` next. Its price is on the Kagi page from the start, so no new question |
-| 5 | Everyone: the free readers next, in the order of the search chain, with its rests. A service the person turned off with **Do not use** is skipped |
-| 6 | The answer says who read it when it was not the phone: "Read through Kagi" or "Read through Parallel", in the source line of the answer |
-| 7 | A read-out and research use the same rule. Research counts Kagi extracts on its plan line, as it counts Kagi searches |
+| 1 | The phone reads every page first, with its own reader, then its own browser for a page drawn by scripts. The front page read for the links of a missing address is not judged |
+| 2 | Before reader words count, the decision model says whether they are the page's main content for that address and title. A home page, opening hours, a price list, a product, a forecast or an article with real content is a yes. A sign-up or newsletter form, cookie notice, dialog, menu or error page is a no. A password field alone never refuses a page: the judge decides, and with no decision model the page is read as before |
+| 3 | At most one judge call per reader result, and at most two judge calls per page read. A timeout, a missing decision model or an unreadable answer counts as yes. The iPhone shop tool reads a listing without the judge |
+| 4 | Only a refusal, no words, or a decision-model no on the page's main content sends the address on. A page the decision model accepts as its main content is never sent to a service |
+| 5 | Only a public address goes on: a host name with a public suffix, no IP literal, no `.local`, no home or tailnet range, no login in the link. A link with a long token in its query goes without the query only if the page still opens; else it stays on the phone |
+| 6 | A person signed in to Kagi: `kagi_extract` next. Its price is on the Kagi page from the start, so no new question |
+| 7 | Everyone: the free readers next, in the order of the search chain, with its rests. A service the person turned off with **Do not use** is skipped |
+| 8 | The answer says who read it when it was not the phone: "Read through Kagi" or "Read through Parallel", in the source line of the answer |
+| 9 | A read-out and research use the same rule. Research counts Kagi extracts on its plan line, as it counts Kagi searches |
 
 ### Where the cost is said
 
@@ -228,9 +236,11 @@ The model answers from the text and the descriptions. When an answer rests on a 
 | Case | What happens |
 |---|---|
 | Offline | The phone's read fails at once with "No connection". No service is tried |
-| Every reader fails | "This page turned the phone away, and Kagi and the free readers could not read it either. It may need your sign-in." with **Open in browser** |
-| A paywall that lets the text in only partly | The part that came is used and the answer says the page may be cut off. No service is tried: the phone got words |
-| A page that needs the person's sign-in | Not sent to a service: services have no sign-in. Android offers the in-app browser, which asks first; iPhone offers to open it |
+| Every reader fails | One line for the model that search results are not this page and must not be presented as it, with the reason: the page turned the phone away, it needs a sign-in, it had no readable words, or it held only a form when a form was seen. The card keeps **Open in browser** and the answer is one short sentence |
+| A paywall that lets the text in only partly | The part that came is judged; if it is the main content it is used and the answer says the page may be cut off. No service is tried |
+| A page that needs the person's sign-in | Judged like any page; a password field alone never refuses it. Words that are its main content stay on the phone. A page the judge rejects as a sign-in form goes on to free readers, which have no sign-in |
+| A dialog, or a form asked to sign up | `<dialog>`, `role="dialog"`, `role="alertdialog"` and `aria-modal="true"` are left out of a web page's markup before it is read; class and id names are left for the judge, and the person's own HTML files keep all of it |
+| A password field on a short notice | The judge decides; with no decision model the page is read as before, and a timeout or missing model counts as yes |
 | A private address (home network, tailnet) | Never leaves the phone |
 | Kagi signed out or at its limit | The free readers take over, as in search; the Kagi page shows the usual line |
 | A picture that is text (a table as an image) | The look gives a table in `detail`; the read-out says "A table lists ..." in one sentence |

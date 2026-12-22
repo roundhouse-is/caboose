@@ -8,17 +8,25 @@ tags: [web, reading, pictures, vision, voice, usage]
 
 # Reading a web page and its pictures
 
-When you ask about a page or ask Caboose to read it aloud, the phone reads the page itself first, with its own browser's user agent and its own reader. A page drawn by scripts is read by the app's own browser before any other reader sees the address. If the page answers with words, those words are used and no service is asked for a second opinion.
+When you ask about a page or ask Caboose to read it aloud, the phone reads the page itself first, with its own browser's user agent and its own reader. A page drawn by scripts is read by the app's own browser before any other reader sees the address. If the page answers with words, the decision model judges whether they are the page's main content for that address under its title. A yes, or no answer at all, uses those words and no service is asked. A no, or a refusal, sends the address on to another reader.
+
+## When the words count
+
+The question asks whether the words are the page's main content for that address. A home page, opening hours, a price list, a product, a forecast or an article with real content is a yes; a sign-up or newsletter form, a cookie notice, a dialog, a menu or an error page is a no. A password field alone never refuses a page: the decision model decides, and with no decision model the page is read as before.
+
+Only `<dialog>`, `role="dialog"`, `role="alertdialog"` and `aria-modal="true"` are left out of a web page's markup before it is read. Class and id names are left for the decision model, and the same rule is not applied to the person's own HTML files.
+
+A read calls the decision model at most twice: once for each of the first two reader results, and never more. The front page that `web_fetch` reads for the links of a missing address, and a listing that the iPhone shop tool checks, are not judged.
 
 ## When the phone is turned away
 
-If a public address answers 401, 403, 429 or 503, gives no words after the phone and its own browser tried, or still has no words after a page drawn by scripts, Caboose sends only the address to the free readers of the [search chain](web-search.md), in the same order and with the same rests: Parallel `web_fetch`, Firecrawl, then Exa. A service marked **Do not use** is skipped, and a service that refuses rests like a search service. No new setting is added.
+If a public address answers 401, 403, 429 or 503, gives no words after the phone and its own browser tried, still has no words after a page drawn by scripts, or is judged not to be its main content, Caboose sends only the address to the free readers of the [search chain](web-search.md), in the same order and with the same rests: Parallel `web_fetch`, Firecrawl, then Exa. A service marked **Do not use** is skipped, and a service that refuses rests like a search service. No new setting is added.
 
-Kagi's `kagi_extract` is prepared behind the Kagi sign-in hook of [Kagi search without a key](../design/kagi-search.md). That sign-in is not built yet, so no Kagi call is made today; once it exists, a person signed in to Kagi gets Kagi's reader first after a refusal.
+Kagi's `kagi_extract` is prepared behind the Kagi sign-in hook of [Kagi search without a key](../design/kagi-search.md). That sign-in is not built yet, so no Kagi call is made today; once it exists, a person signed in to Kagi gets Kagi's reader first after a refusal or a no from the judge.
 
-Only a public address goes on: a host name with a public suffix, no IP literal, no `.local`, home network or tailnet name, and no sign-in in the link. A link with a long token in its query is tried without the query on the phone first, and stays on the phone if it does not open without it. A private address never leaves the phone. A page that needs your sign-in is not sent to a service.
+Only a public address goes on: a host name with a public suffix, no IP literal, no `.local`, home network or tailnet name, and no sign-in in the link. A link with a long token in its query is tried without the query on the phone first, and stays on the phone if it does not open without it. A private address never leaves the phone. A page that needs your sign-in is judged like any other: its words stay if they are the main content, and only a page the judge rejects as a sign-in form goes on to the free readers.
 
-When another reader read the page, the line under the answer names it: "Read through Parallel", or "Read through Kagi · about 0.4 cents". When every reader fails, Caboose says the page turned the phone away and may need your sign-in, and still offers the browser.
+When another reader read the page, the line under the answer names it: "Read through Parallel", or "Read through Kagi · about 0.4 cents". When every reader fails, the tool result says that search results are not this page and must not be presented as it. It says why: the page turned the phone away, it needs a sign-in, it had no readable words, or it held only a form when a form was seen. The answer is one short sentence; the card says why and keeps **Open in browser**.
 
 ## Pictures on the page
 
@@ -40,7 +48,7 @@ The prompt prefix stays byte-stable: no new tool, no new argument and no words i
 
 ## Read aloud
 
-A read-out starts at once, as before. The looks run ahead of the voice: a description ready before its place is used and said once, for example "A chart shows ..."; one not ready is replaced by its caption or left out.
+A read-out starts at once, as before. It reads the same judged words as a page read: a page whose words are only a form is not read aloud, and the error says why and offers Open in browser. The looks run ahead of the voice: a description ready before its place is used and said once, for example "A chart shows ..."; one not ready is replaced by its caption or left out.
 
 The audio card says what happened once in a small line under the title: "2 charts described by your server", or with no vision model: "8 pictures not described: your server has no model that looks at pictures".
 
