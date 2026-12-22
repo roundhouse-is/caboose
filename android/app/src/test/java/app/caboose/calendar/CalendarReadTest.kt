@@ -42,6 +42,10 @@ class CalendarReadTest {
         assertEquals("2026-12-18" to "2026-12-21", w("friday", "monday"))
         assertEquals("2026-12-13", CalendarRead.window("next week", "", false, now, DayOfWeek.SUNDAY).from.toLocalDate().toString())
     }
+    @Test fun aFromWithWordsIsStillThatDay() {
+        val w = CalendarRead.window("2026-12-13", "", true, now)
+        assertEquals(LocalDate.of(2026, 12, 14), w.to.toLocalDate())
+    }
     @Test fun aStartWithoutAnEndIsThatDay() {
         assertEquals(ms("2026-12-14T00:00"), CalendarRead.window("2026-12-13", "", false, now).to.toInstant().toEpochMilli())
         assertEquals(ms("2026-12-14T00:00"), CalendarRead.window("2026-12-13T15:00", "", false, now).to.toInstant().toEpochMilli())

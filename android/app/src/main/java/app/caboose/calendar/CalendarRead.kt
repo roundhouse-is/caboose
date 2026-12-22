@@ -6,13 +6,21 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import app.caboose.agent.Builtins
+import app.caboose.agent.ToolDef
 import app.caboose.agent.ToolEnv
+import app.caboose.agent.ToolLevels
+import app.caboose.data.AppLock
+import app.caboose.folders.HealthChats
+import app.caboose.mail.Linked
+import app.caboose.mail.MailHub
+import app.caboose.mail.MailOps
 import app.caboose.mail.MailText
 import app.caboose.net.RhException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -47,42 +55,141 @@ object CalendarRead {
     private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
     private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
-    suspend fun run(a: JsonObject, env: ToolEnv): String {
+    private sealed interface Reading {
+        data class Events(val text: String) : Reading
+        data class Empty(val notRead: String = "") : Reading
+        data class NoMatch(val notRead: String = "") : Reading
+        data class Unread(val why: String) : Reading
+    }
+
+    suspend fun run(a: JsonObject, env: ToolEnv, mailBoxes: List<Linked>? = null, mailSearch: (suspend (JsonObject) -> MailOps.SearchResult)? = null): String {
         fun arg(k: String) = (a[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
         val now = ZonedDateTime.now()
+        val today = now.toLocalDate()
         val words = arg("words")
         // Before the question, so that a bad call does not bring it up.
         val w = window(arg("from"), arg("to"), words.isNotEmpty(), now)
-        // Calendars of accounts only: hasReadable also counts a phone calendar that was never asked for, and then nobody would be asked.
-        val remoteExists = CalendarHub.enabled(env.ctx).isNotEmpty() || CalendarHub.protonLinks(env.ctx).isNotEmpty()
-        if (!CalendarAccess.has(env.ctx) && !remoteExists) {
-            if (!CalendarAccess.ensure(env.ctx, env.attended)) throw RhException(CalendarAccess.MISSING)
+        val read = readCalendar(env, w, words, now)
+        if (read is Reading.Events) return read.text
+        val cal = when (read) {
+            is Reading.Unread -> DayLookup.CalendarState.Unread(read.why)
+            is Reading.NoMatch -> DayLookup.CalendarState.NoMatch(read.notRead)
+            is Reading.Empty -> DayLookup.CalendarState.Empty(read.notRead)
+            is Reading.Events -> error("handled above")
         }
-        return withContext(Dispatchers.IO) {
-            val off = env.prefs.value
-            val shown = if (CalendarAccess.has(env.ctx)) calendars(env.ctx) else emptyList()
-            val use = shown.filter { it.id !in off.calendarsOff }
-            val remote = CalendarHub.all(env.ctx).filter { it.key !in off.remoteCalendarsOff }
-            val proton = CalendarHub.protonLinks(env.ctx)
-            if (shown.isEmpty() && remote.isEmpty() && proton.isEmpty()) {
-                if (remoteExists || CalendarHub.all(env.ctx).isNotEmpty() || CalendarHub.allProton(env.ctx).isNotEmpty())
-                    throw RhException("Not read. Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
-                throw RhException("There is no calendar to read: no account on this phone syncs one, or all are hidden in the calendar app.")
+        val first = w.from.toLocalDate()
+        val last = w.to.minusNanos(1).toLocalDate()
+        val from = w.from.toLocalDateTime()
+        val to = w.to.toLocalDateTime()
+        val span = span(w)
+        val folders = if (env.temporary) DayLookup.Folders.Skipped("This chat is temporary.")
+        else {
+            val ctx = env.ctx
+            val on = env.prefs.value.lockOn
+            val canLock = AppLock.hasScreenLock(ctx)
+            val shut = AppLock.shut(ctx)
+            val entries = DayLookup.entries(env.db, w.from.zone) { f ->
+                !AppLock.toolAnswers(on, canLock, shut, HealthChats.begunOn(ctx, env.chat, f.id), named = true)
             }
-            if (use.isEmpty() && remote.isEmpty() && proton.isEmpty())
-                throw RhException("Not read. Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
-            val all = ArrayList<Occurrence>()
-            if (use.isNotEmpty()) all += occurrences(env.ctx, w, use)
-            val (fromAccounts, missed) = CalendarHub.occurrences(env.ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, w.from.zone)
-            all += fromAccounts
-            text(all, w, words, now, missed)
+            DayLookup.Folders.Read(entries)
         }
+        val hit = (folders as? DayLookup.Folders.Read)?.let { DayLookup.dayEntries(it.entries, first, last, from, to) }.orEmpty()
+        if (hit.isNotEmpty() && DayLookup.matches(hit, words)) return DayLookup.text(span, cal, folders, first, last, words, DayLookup.Mail.Empty, from, to, today)
+        val mail = if (env.temporary) DayLookup.Mail.NotSearched("This chat is temporary.") else readMail(env, last, today, words, mailBoxes, mailSearch)
+        if (read is Reading.Unread && read.why == CalendarAccess.MISSING && mail !is DayLookup.Mail.Found && hit.isEmpty()) throw RhException(read.why)
+        return DayLookup.text(span, cal, folders, first, last, words, mail, from, to, today)
+    }
+
+    private suspend fun readCalendar(env: ToolEnv, w: TimeWindow, words: String, now: ZonedDateTime): Reading {
+        val ctx = env.ctx
+        // Calendars of accounts only: hasReadable also counts a phone calendar that was never asked for, and then nobody would be asked.
+        val remoteExists = CalendarHub.enabled(ctx).isNotEmpty() || CalendarHub.protonLinks(ctx).isNotEmpty()
+        if (!CalendarAccess.has(ctx) && !remoteExists) {
+            if (android.Manifest.permission.READ_CALENDAR in env.prefs.value.askedPerms || !CalendarAccess.ensure(ctx, env.attended)) return Reading.Unread(CalendarAccess.MISSING)
+        }
+        return try {
+            withContext(Dispatchers.IO) {
+                val off = env.prefs.value
+                val shown = if (CalendarAccess.has(ctx)) calendars(ctx) else emptyList()
+                val use = shown.filter { it.id !in off.calendarsOff }
+                val remote = CalendarHub.all(ctx).filter { it.key !in off.remoteCalendarsOff }
+                val proton = CalendarHub.protonLinks(ctx)
+                if (shown.isEmpty() && remote.isEmpty() && proton.isEmpty()) {
+                    return@withContext Reading.Unread(
+                        if (remoteExists || CalendarHub.all(ctx).isNotEmpty() || CalendarHub.allProton(ctx).isNotEmpty())
+                            "Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar."
+                        else "There is no calendar to read: no account on this phone syncs one, or all are hidden in the calendar app."
+                    )
+                }
+                if (use.isEmpty() && remote.isEmpty() && proton.isEmpty())
+                    return@withContext Reading.Unread("Every calendar is switched off for Caboose. Choose some on the Tools tab of Caboose, under Read the calendar.")
+                val all = ArrayList<Occurrence>()
+                if (use.isNotEmpty()) all += occurrences(ctx, w, use)
+                val (fromAccounts, missed) = CalendarHub.occurrences(ctx, w.from.toInstant(), w.to.toInstant(), off.remoteCalendarsOff, w.from.zone)
+                all += fromAccounts
+                val total = remote.size + proton.size
+                val readAny = use.isNotEmpty() || missed.size < total
+                if (!readAny) return@withContext Reading.Unread(missed.joinToString(" ").ifBlank { "The calendar did not answer." })
+                val (text, found) = render(all, w, words, now, missed)
+                if (found) Reading.Events(text)
+                else {
+                    val notRead = missed.joinToString(" ")
+                    val open = all.filter { inside(it, w) }.distinct()
+                    if (words.isNotBlank() && open.isNotEmpty()) Reading.NoMatch(notRead) else Reading.Empty(notRead)
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { Reading.Unread(e.message?.takeIf { it.isNotBlank() } ?: "The calendar did not answer.") }
+    }
+
+    private suspend fun readMail(env: ToolEnv, last: LocalDate, today: LocalDate, words: String, mailBoxes: List<Linked>?, mailSearch: (suspend (JsonObject) -> MailOps.SearchResult)?): DayLookup.Mail {
+        val ctx = env.ctx
+        if (words.isBlank()) return DayLookup.Mail.NotSearched("No words were given to search mail with. Call email_search to search mail yourself.")
+        val level = ToolLevels.level(env.prefs.value, "email_search")
+        if (env.prefs.value.toolOn["email_search"] == false || level == "off") return DayLookup.Mail.NotSearched("email_search is off.")
+        val offered = env.tools.any { it.name == "email_search" }
+        if (!offered) {
+            return when {
+                MailHub.accounts(ctx).all.isEmpty() -> DayLookup.Mail.NotSearched("No mail account is connected.")
+                !MailHub.offered(ctx) -> DayLookup.Mail.NotSearched("No mail account can be read.")
+                else -> DayLookup.Mail.NotSearched("email_search is not in this run's tools.")
+            }
+        }
+        if (level == "ask" && !env.prefs.value.autoMode) return DayLookup.Mail.NotSearched("email_search needs asking. Call email_search to ask.")
+        val boxes = mailBoxes ?: MailHub.linkedAll(ctx)
+        val search = mailSearch ?: { MailHub.ops(ctx).searchResult(it) }
+        return searchMail(last, words, boxes, today, search)
+    }
+
+    /** Searches mail received in the 60 days up to the earlier of [last] and today for [words], and never calls the asked day alone. */
+    internal suspend fun searchMail(last: LocalDate, words: String, boxes: List<Linked>, today: LocalDate = LocalDate.now(), search: suspend (JsonObject) -> MailOps.SearchResult): DayLookup.Mail {
+        if (boxes.isEmpty()) return DayLookup.Mail.NotSearched("No mail account is connected.")
+        return try {
+            val end = if (last.isBefore(today)) last else today
+            val from = end.minusDays(DayLookup.MAIL_DAYS - 1)
+            val args = buildJsonObject {
+                put("text", JsonPrimitive(words))
+                put("after", JsonPrimitive(from.toString())); put("before", JsonPrimitive(end.plusDays(1).toString()))
+                put("all", JsonPrimitive(true)); put("limit", JsonPrimitive(5))
+            }
+            val r = search(args)
+            val missed = r.gaps.trim().removePrefix("Not searched: ").trimEnd('.')
+            when {
+                r.found > 0 -> DayLookup.Mail.Found(r.text)
+                r.gaps.isNotBlank() && r.searched.isEmpty() -> DayLookup.Mail.NotSearched(missed + ".")
+                r.gaps.isNotBlank() -> DayLookup.Mail.EmptyPartial(r.searched.joinToString(", "), missed)
+                else -> DayLookup.Mail.Empty
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Exception) { DayLookup.Mail.NotSearched(e.message?.takeIf { it.isNotBlank() } ?: "Mail was not searched.") }
     }
 
     /** True when there is a calendar to read: on this phone, through a mail account, or by a Proton link. */
     fun exists(ctx: Context): Boolean = CalendarHub.hasReadable(ctx)
     /** True when at least one calendar can take new events. */
     fun canWrite(ctx: Context): Boolean = CalendarHub.hasWritable(ctx)
+    /** The tool stays in the block of a chat that has it, see ToolRegistry. */
+    fun given(usable: List<ToolDef>): Set<String> = if (usable.any { it.name == NAME }) setOf(NAME) else emptySet()
 
     /** The days [s] names, as first and last, or null when it is a time. Models count weekdays wrongly, so they may send the name. */
     private fun days(s: String, today: LocalDate, after: LocalDate, weekStart: DayOfWeek): Pair<LocalDate, LocalDate>? {
@@ -105,7 +212,7 @@ object CalendarRead {
         val start = if (from.isEmpty()) today.atStartOfDay(z) else first?.first?.atStartOfDay(z) ?: time(from)
         val end = when {
             to.isNotEmpty() -> days(to, today, start.toLocalDate(), weekStart)?.second?.plusDays(1)?.atStartOfDay(z) ?: time(to)
-            searching -> start.plusDays(MAX_DAYS)
+            searching && from.isEmpty() -> start.plusDays(MAX_DAYS)
             from.isEmpty() -> start.plusDays(7)
             else -> (first?.second ?: start.toLocalDate()).plusDays(1).atStartOfDay(z)
         }.let { if (it.isEqual(start)) start.plusDays(1) else it }
@@ -130,7 +237,10 @@ object CalendarRead {
     private fun tokens(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
     private fun hits(e: Occurrence, words: List<String>) = "${e.title} ${e.place} ${e.notes} ${e.calendar}".lowercase().let { t -> words.count { it in t } }
 
-    fun text(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): String {
+    fun text(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): String =
+        render(all, w, words, now, missed).first
+
+    internal fun render(all: List<Occurrence>, w: TimeWindow, words: String, now: ZonedDateTime, missed: List<String> = emptyList()): Pair<String, Boolean> {
         val z = w.from.zone
         val want = tokens(words)
         val open = all.filter { inside(it, w) }.distinct()
@@ -142,7 +252,7 @@ object CalendarRead {
         if (found.isEmpty()) {
             lines += if (want.isEmpty()) "No events." else "No event has the words \"$words\". It may be written in other words or another language: try those, or leave the words out."
             if (missed.isNotEmpty()) lines += "Not read: " + missed.joinToString(" ")
-            return lines.joinToString("\n")
+            return lines.joinToString("\n") to false
         }
         if (exact.isEmpty()) lines += "No event has all of the words \"$words\". These have some of them."
         var last: LocalDate? = null
@@ -155,7 +265,7 @@ object CalendarRead {
         if (missed.isNotEmpty()) lines += "Not read: " + missed.joinToString(" ")
         // Last, because the step in the chat shows the first lines.
         lines += DATA
-        return lines.joinToString("\n")
+        return lines.joinToString("\n") to true
     }
 
     private fun span(w: TimeWindow): String {

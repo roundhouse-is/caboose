@@ -9,6 +9,7 @@
   {"tool": "web_search", "says": "Your verification code is 482913", "kept": "Your verification code is 482913"},
   {"tool": "web_search", "says": "Use sk-abcdefghijklmnopqrst1234 here", "kept": "Use [not kept] here"},
   {"tool": "calendar_read", "says": "Dentist, Thursday 15:00, Bahnhofstrasse 1", "kept": "Dentist, Thursday 15:00, Bahnhofstrasse 1"},
+  {"tool": "calendar_read", "says": "Mail: Your verification code is 482913. Sign in: https://login.a.example/x?t=abc", "kept": "Mail: Your verification code is [not kept]. Sign in: https://login.a.example/[not kept]"},
   {"tool": "server", "says": "{\"user\":\"robin\",\"password\":\"hunter2xyz\",\"api_key\": \"abcd1234\",\"pin\":4821}", "kept": "{\"user\":\"robin\",\"password\":\"[not kept]\",\"api_key\": \"[not kept]\",\"pin\":[not kept]}"},
   {"tool": "server", "says": "{\"text\":\"{\\\"user\\\":\\\"robin\\\",\\\"password\\\":\\\"hunter2xyz\\\"}\"}", "kept": "{\"text\":\"{\\\"user\\\":\\\"robin\\\",\\\"password\\\":\\\"[not kept]\\\"}\"}"},
   {"tool": "server", "says": "{\"kind\":\"pineapple\",\"secretary\":\"Robin\"}", "kept": "{\"kind\":\"pineapple\",\"secretary\":\"Robin\"}"},

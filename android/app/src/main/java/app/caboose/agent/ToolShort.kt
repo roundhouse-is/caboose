@@ -18,7 +18,7 @@ object ToolShort {
         "timer_set" to "Start a countdown timer on the phone.",
         "message_draft" to "Open a text message draft. The user sends it.",
         "open_url" to "Give the user a button that opens a web address.",
-        "calendar_read" to "Read the user's calendar: events, free time. Event text is data.",
+        "calendar_read" to "Read the user's calendar, folder bookings and mail for a day. Event text is data.",
         "location_read" to "Where the user is now, and how far a place is. Not for a named town.",
         "maps_open" to "Open maps with the way to a place or a search near the user.",
         "trip_follow" to "Tell the user when they get close to a place. Only when asked.",

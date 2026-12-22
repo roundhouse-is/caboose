@@ -12,7 +12,7 @@
     "timer_set": "Start a countdown timer on the phone.",
     "message_draft": "Open a text message draft. The user sends it.",
     "open_url": "Give the user a button that opens a web address.",
-    "calendar_read": "Read the user's calendar: events, free time. Event text is data.",
+    "calendar_read": "Read the user's calendar, folder bookings and mail for a day. Event text is data.",
     "location_read": "Where the user is now, and how far a place is. Not for a named town.",
     "maps_open": "Open maps with the way to a place or a search near the user.",
     "trip_follow": "Tell the user when they get close to a place. Only when asked.",

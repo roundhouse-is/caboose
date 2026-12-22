@@ -80,7 +80,11 @@ class MailOps(
 
     // ---- email.search ----
 
-    suspend fun search(a: JsonObject): String {
+    data class SearchResult(val text: String, val found: Int, val gaps: String = "", val searched: List<String> = emptyList())
+
+    suspend fun search(a: JsonObject): String = searchResult(a).text
+
+    suspend fun searchResult(a: JsonObject): SearchResult {
         val criteria = try {
             ImapSearch.build(a.str("from"), a.str("to"), a.str("subject"), a.str("text"), a.str("after"), a.str("before"), a.bool("unread"), a.bool("has_attachment"))
         } catch (e: java.time.format.DateTimeParseException) { throw MailToolException("Dates look like 2026-12-19.") }
@@ -91,16 +95,17 @@ class MailOps(
         val pick = MailRoute.readable(boxes, a.str("account"), "Read and search") { it.read }
         val fan = Fan.out(pick.use) { it.open().list(folder, criteria, limit) }
         val gaps = gaps(pick.out, fan.missed)
+        val searched = fan.got.map { it.first.name }
         val hits = fan.got.flatMap { (l, found) -> found.map { l to it } }
             .let { h -> if (fan.got.size > 1) h.sortedByDescending { it.second.header.dateMs }.take(limit) else h }
         val where = if (boxes.size > 1) " Searched ${fan.got.joinToString(", ") { it.first.name }}." else ""
-        if (hits.isEmpty()) return gaps + "No messages found.$where"
+        if (hits.isEmpty()) return SearchResult(gaps + "No messages found.$where", 0, gaps, searched)
         hits.forEach { MailTaint.note(it.second.parsed.text) }
         val note = if (hits.any { MailText.suspicious(it.second.header.subject, it.second.parsed.text) }) MailText.ACTS_SOME + "\n" else ""
-        return gaps + note + "Found ${hits.size}. Newest first.$where\n" + hits.joinToString("\n") { (l, f) ->
+        return SearchResult(gaps + note + "Found ${hits.size}. Newest first.$where\n" + hits.joinToString("\n") { (l, f) ->
             val v = view(MsgId(l.id, folder, f.header.uid), f, MailText.around(f.parsed.text, listOf(a.str("text"), a.str("subject")), SNIPPET))
             MailText.wrap(v, v.body, MailText.suspicious(f.header.subject, f.parsed.text), attrs = mapOf("unread" to f.header.unread.toString()), account = tag(l, boxes))
-        }
+        }, hits.size, gaps, searched)
     }
 
     // ---- email.read ----

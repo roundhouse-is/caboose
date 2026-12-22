@@ -36,6 +36,7 @@ import app.caboose.actions.ActionBoard
 import app.caboose.actions.ActionsBuild
 import app.caboose.automation.ScreenRouteBuild
 import app.caboose.calendar.CalendarSeed
+import app.caboose.calendar.LookupBuild
 import app.caboose.actions.ActionsStore
 import app.caboose.browser.Browser
 import app.caboose.browser.BrowserApprovalBuild
@@ -229,6 +230,7 @@ class MainActivity : ComponentActivity() {
         var tidyTheme: String? = null
         var workSeed: String? = null
         var workTheme: String? = null
+        var lookupSeed: String? = null
         if (BuildConfig.DEBUG) intent?.let { i ->
             app.caboose.drive.DriveBuild.read(this, i)
             ServiceBuild.read(this, i)
@@ -276,6 +278,7 @@ class MainActivity : ComponentActivity() {
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
             }
             WorkBuild.read(i)?.let { (mode, theme) -> workSeed = mode; workTheme = theme }
+            lookupSeed = LookupBuild.read(i)
             TidyBuild.read(i)?.let { (mode, theme) ->
                 tidySeed = mode; tidyTheme = theme
                 Prefs.get(this).update { if (it.servers.isEmpty()) it.at("http://127.0.0.1:1/", "k").copy(onboarded = true, theme = theme ?: it.theme) else it.copy(onboarded = true, theme = theme ?: it.theme) }
@@ -479,6 +482,10 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     weatherSeed?.let { seedKind -> LaunchedEffect(seedKind) { WeatherBuild.read(this@MainActivity, intent, chat); goChat() } }
+                    lookupSeed?.let { mode -> LaunchedEffect(mode) {
+                        val (_, result) = LookupBuild.apply(this@MainActivity, mode, chat)
+                        if (result.contains("folder Trip to Kornmark")) goChat()
+                    } }
                     contactsSeed?.let { seedKind -> LaunchedEffect(seedKind) {
                         val id = ContactsBuild.read(this@MainActivity, intent, chat)
                         goChat()
