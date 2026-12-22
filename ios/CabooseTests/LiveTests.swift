@@ -177,7 +177,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
 
     @Test func readMeInTheOneAtATimeLoopCallsReadOutWithTheAddress() async throws {
         let listed = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
-        let s = try StandIn(.words("Playing."), models: listed)
+        let s = try StandIn(.call("web_fetch", #"{"url":"https://EXAMPLE.org/harbour/"}"#), .words("Playing."), models: listed)
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
         let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(listed.utf8), url: s.url), chatModel: "auto")

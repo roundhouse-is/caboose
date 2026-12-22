@@ -2267,7 +2267,7 @@ enum Debug {
         router.open(model)
     }
 
-    /// Seeds the state card (a fault and all well) and an app_change gate for screenshots (`CABOOSE_SEED_SELFHELP`).
+    /// Seeds the state card (a fault and all well), an app_change gate, or a read_out gate naming two tools for screenshots (`CABOOSE_SEED_SELFHELP`).
     @MainActor
     static func seedSelfHelp(_ app: AppModel, router: Router) {
         guard let mode = selfHelpSeed else { return }
@@ -2278,7 +2278,8 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         let ctx = app.store.context
         for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
-        let chat = Chat(title: mode == "change" || mode == "undo" ? "Use built-in search" : "Web search", system: "")
+        let title = mode == "change" || mode == "undo" ? "Use built-in search" : mode == "always" ? "Read the harbour page" : "Web search"
+        let chat = Chat(title: title, system: "")
         ctx.insert(chat)
         func entry(_ i: Int, _ role: Turn.Role, _ kind: Entry.Kind = .text, _ text: String) {
             let e = Entry(order: i, role: role, kind: kind, text: text); ctx.insert(e); e.chat = chat
@@ -2299,12 +2300,15 @@ enum Debug {
             let said = Entry(order: 1, role: .assistant, kind: .text, text: "The built-in search answers now.")
             said.steps = [Step(id: "seed-change-done", tool: SelfHelp.changeName, arguments: "{\"action\":\"use_builtin_search\"}", state: .done, result: "Built-in search in use. Kagi and its key stay saved.", seconds: 0.12, decision: .once, undo: SelfHelp.encodeUndo(SelfHelpUndo(action: "use_builtin_search", old: "kagi")))]
             ctx.insert(said); said.chat = chat
+        case "always":
+            entry(0, .user, .text, "Read me https://example.org/harbour")
         default: break
         }
         try? ctx.save()
         let model = router.model(chat)
         router.open(model)
         if mode == "change" { model.seedApproval("Use the built-in search instead of Kagi?\nEvery web search, in chats, runs and research. Kagi and its key stay saved.") }
+        if mode == "always" { model.seedApproval("Read the harbour page aloud?\nThe ferry timetable at example.org, read out in full.", tool: ReadOut.name, saves: [ReadOut.name, "web_fetch"]) }
     }
 
     private nonisolated static func faultState() -> SelfHelpState {
@@ -2357,17 +2361,22 @@ enum Debug {
         if mode == "ask" { ContactsConsent.shared.showForDebug() }
     }
 
-    /// Seeds invented page-reading states for screenshots (`CABOOSE_SEED_PAGES=readout|chart|novision`).
+    /// Seeds invented page-reading states for screenshots (`CABOOSE_SEED_PAGES=readout|chart|novision|library|again`).
     @MainActor
     static func seedPages(_ app: AppModel, router: Router) {
         guard let mode = pagesSeed else { return }
-        app.settings.servers = [ModelServer(id: ModelServer.first, url: "", name: "Roundhouse")]
+        let base = mode == "again" ? env["CABOOSE_SERVER_URL"].flatMap { $0.isEmpty ? nil : $0 } : nil
+        if let base {
+            app.states.set(base, link: .ok)
+        } else {
+            app.settings.servers = [ModelServer(id: ModelServer.first, url: "", name: "Roundhouse")]
+            app.states.set("", link: .ok)
+        }
         app.settings.out = false; app.greeting = false
-        app.states.set("", link: .ok)
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         let ctx = app.store.context
         let now = Date.now
-        let title = mode == "novision" ? "Solar in 2026" : "Lumen 3 news"
+        let title = mode == "novision" ? "Solar in 2026" : mode == "again" ? "Harbour news" : "Lumen 3 news"
         let chat = Chat(title: title, system: "")
         ctx.insert(chat)
         var n = 0
@@ -2384,6 +2393,11 @@ enum Debug {
             var note = AudioNote(title: "Lumen 3 is here", source: "https://example.com/blog/lumen-3", pictures: "2 charts described by your server")
             note.file = name; note.seconds = 100
             e.audio = note
+        } else if mode == "again" {
+            let pageUrl = (base ?? "https://example.org").trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/harbour"
+            _ = add(.user, .text, "Read me \(pageUrl)")
+            let e = add(.assistant, .audio, "")
+            e.audio = AudioNote(title: "Harbour news", source: pageUrl)
         } else if mode == "chart" {
             _ = add(.user, .text, "Is it really better than the others? example.com/blog/lumen-3")
             let chart = "https://example.com/blog/lumen-3/chart.png"

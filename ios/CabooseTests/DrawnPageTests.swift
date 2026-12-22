@@ -9,10 +9,11 @@ import Testing
     private let url = URL(string: "https://example.com/page")!
 
     @Test func aPageWithoutWordsSaysWhy() async throws {
-        let cases: [(FakeView.How, String)] = [(.empty, "no words for"), (.fails(-1004), "the load failed, NSURLErrorDomain -1004"), (.status(404), "the answer was 404 text/html"), (.ends, "its process ended")]
-        for (how, why) in cases {
+        let cases: [(FakeView.How, String, Bool)] = [(.empty, "no words for", false), (.fails(-1004), "the load failed, NSURLErrorDomain -1004", false), (.status(404), "the answer was 404 text/html", false), (.ends, "its process ended", true)]
+        for (how, why, didNotRun) in cases {
             let s = Stage([how]), got = try await s.reader.read(url, most: 10_000)
             #expect(got.page == nil && got.why.hasPrefix(why) && got.why.contains(". Seen: "), "\(got.why)")
+            #expect(got.isDidNotRun == didNotRun, "\(why)")
             #expect(s.doings.all.last == "close 1", "a view that lost its page is ended: \(s.doings.all)")
             let shown = await WebPages.show(Web.Page(url: url.absoluteString, text: "", why: got.why), "", "", 6_000)
             #expect(shown.hasSuffix("This page has no text of its own.") && shown.contains("Not drawn: \(why)"))
@@ -68,20 +69,178 @@ import Testing
         #expect(error.map { "\($0)" }?.contains("over the cap") == true && ContinuousClock.now - start < .seconds(3))
         try await until { s.doings.all.last == "close 1" }
     }
+
+    @MainActor private final class ChainHost: PageReadingHost {
+        let settings = Settings()
+        let draw: (URL) async throws -> BrowserOutcome
+        var freeCalls = 0
+        var articleYes = false
+        var phonePage: Web.Page?
+        init(_ draw: @escaping (URL) async throws -> BrowserOutcome) { self.draw = draw }
+        func look(_ model: String, _ system: String, _ user: String, _ jpeg: Data) async throws -> String { "" }
+        func image(_ url: String) async -> Data? { nil }
+        func phone(_ url: String) async throws -> Web.Page { phonePage ?? Web.Page(url: url, text: "") }
+        func browser(_ url: String) async throws -> BrowserOutcome { try await draw(URL(string: url)!) }
+        func freeRead(_ kind: SearchKind, _ url: String) async throws -> String? { freeCalls += 1; return "Words from Parallel." }
+        func isPublic(_ url: String) -> Bool { true }
+        func article(_ url: String, _ title: String, _ text: String) async -> Bool { articleYes }
+    }
+
+    private func chain(_ s: Stage) async -> (error: Error?, host: ChainHost) {
+        let host = ChainHost { [reader = s.reader!] url in try await reader.read(url, most: 10_000) }
+        do { _ = try await PageReading.read(url.absoluteString, host); return (nil, host) }
+        catch { return (error, host) }
+    }
+
+    @Test func aShortDrawnPageStopsTheChainAndCallsNoReader() async {
+        let s = Stage([.markup("<html><head><title>Hours</title></head><body><p>Open Mon to Fri, 9 to 17. Closed on holidays.</p></body></html>")])
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func aDrawnSignInPageStopsTheChainAndCallsNoReader() async {
+        let html = "<html><body><form><input type=\"password\"><p>Email</p><p>Password</p><button>Log in</button></form></body></html>"
+        let s = Stage([.markup(html)])
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.signIn && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func aSignInPageWithoutVisibleLettersStopsTheChainAndCallsNoReader() async {
+        let html = "<html><body><form><input type=\"password\" placeholder=\"Password\"><input type=\"submit\" value=\"Log in\"></form></body></html>"
+        let s = Stage([.markupBlank(html)])
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.signIn && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func inTheBackgroundTheBrowserDidNotRunAndNoReaderIsCalled() async {
+        let s = Stage([.words], background: true)
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+        #expect(s.doings.all.isEmpty)
+    }
+
+    @Test func backgroundDuringTheReadIsDidNotRunNotNothing() async throws {
+        let s = Stage([.empty])
+        s.flipToBackground = true
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.isDidNotRun && got.why.contains("background"), "\(got.why)")
+        let c = Stage([.empty])
+        c.flipToBackground = true
+        let (error, host) = await chain(c)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func lettersScriptFailureIsDidNotRunNotNothing() async throws {
+        let s = Stage([.noLetters])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.isDidNotRun && got.why.contains("letters"), "\(got.why)")
+        let c = Stage([.noLetters])
+        let (error, host) = await chain(c)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func aStallStopsTheChainAndCallsNoReader() async {
+        let s = Stage([.words, .words])
+        defer { s.stuck.free() }
+        s.stuckLook = true
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+        #expect(s.doings.all.last == "close 1")
+    }
+
+    @Test func aFailedLetterLookIsTriedAgainAndStillReads() async throws {
+        let s = Stage([.lettersFailOnce])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page?.title == "App", "\(got.why)")
+        #expect(got.page?.text.contains("first platform") == true)
+        #expect(!got.isDidNotRun)
+    }
+
+    @Test func aFailedEarlyLookThatIsFollowedByAnEmptyPageIsNothing() async throws {
+        let s = Stage([.lettersFailThenEmpty])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(!got.isDidNotRun && got.why.contains("no words"), "\(got.why)")
+    }
+
+    @Test func looksBeforeTheLoadEndsDoNotCountAsStill() async throws {
+        let s = Stage([.loadingThenReady(30)])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page?.title == "App", "\(got.why)")
+        #expect(got.page?.text.contains("first platform") == true)
+    }
+
+    @Test func aLongArticleBesideALoadThatNeverEndsIsReadAfterTheLongerWait() async throws {
+        let s = Stage([.longArticleHang]), start = ContinuousClock.now
+        let got = try await s.reader.read(url, most: 10_000)
+        let took = ContinuousClock.now - start
+        #expect(got.page?.title == "App" && got.page?.text.contains("first platform") == true, "\(got.why)")
+        #expect(took >= .milliseconds(180), "it waits the longer wait: \(took)")
+        #expect(took < .seconds(1), "it is read before the end of the time: \(took)")
+    }
+
+    @Test func wordsSeenBeforeA403OrPdfAreDidNotRun() async throws {
+        for how in [FakeView.How.wordsThen403, .wordsThenPdf] {
+            let s = Stage([how])
+            let got = try await s.reader.read(url, most: 10_000)
+            #expect(got.page == nil && got.isDidNotRun, "\(how): \(got.why)")
+        }
+    }
+
+    @Test func aFormPageStaysOnThePhone() async {
+        let html = "<html><body><form><input name=\"q\"><input type=\"submit\" value=\"Search\"></form></body></html>"
+        let s = Stage([.markupBlank(html)])
+        let (error, host) = await chain(s)
+        #expect(error is PageUnread && (error as? PageUnread)?.why == PageUnread.form && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
+    @Test func aFormPageFromThePhoneStaysOnThePhone() async {
+        let host = ChainHost { _ in .nothing(why: "") }
+        host.phonePage = Web.Page(url: url.absoluteString, text: "", form: true)
+        do {
+            _ = try await PageReading.read(url.absoluteString, host)
+            Issue.record("a form page did not stop")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.form && host.freeCalls == 0, "\(e) free \(host.freeCalls)")
+        } catch {
+            Issue.record("a form page threw \(error)")
+        }
+    }
+
+    @Test func aSignInPageWithoutVisibleLettersWithoutDecisionModelSaysSignIn() async {
+        let html = "<html><body><form><input type=\"password\" placeholder=\"Password\"><input type=\"submit\" value=\"Log in\"></form></body></html>"
+        let s = Stage([.markupBlank(html)])
+        let host = ChainHost { [reader = s.reader!] url in try await reader.read(url, most: 10_000) }
+        host.articleYes = true
+        do {
+            _ = try await PageReading.read(url.absoluteString, host)
+            Issue.record("a sign-in page without letters came back empty")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.signIn && host.freeCalls == 0, "\(e) free \(host.freeCalls)")
+        } catch {
+            Issue.record("a sign-in page threw \(error)")
+        }
+    }
 }
 
 /// What the views of one test did, in order, such as `load 1`.
 @Observable @MainActor final class Doings { var all: [String] = [] }
 
+/// Whether the app is in the background now; a test may turn it on mid-read.
+@MainActor final class Background { var on: Bool; init(_ on: Bool) { self.on = on } }
+
 /// A reader whose views stand in for WebKit, made as `hows` says.
 @MainActor final class Stage {
     let doings = Doings(), stuck = Stuck()
     var views: [FakeView] = [], stuckLook = false
+    let bg: Background
+    var flipToBackground = false
     private(set) var reader: DrawnPage!
     /// Short enough that a test takes a second at most.
     static let fast = DrawnPage.Pace(limit: .seconds(3), step: .milliseconds(10), settled: .milliseconds(50), unsure: .milliseconds(200), answers: 0.3, cap: .seconds(5))
-    init(_ hows: [FakeView.How], pace: DrawnPage.Pace = Stage.fast) {
-        reader = DrawnPage(pace: pace) { [unowned self] _, _ in
+    init(_ hows: [FakeView.How], pace: DrawnPage.Pace = Stage.fast, background: Bool = false) {
+        bg = Background(background)
+        let bg = self.bg
+        reader = DrawnPage(pace: pace, inBackground: { bg.on }) { [unowned self] _, _ in
             let v = FakeView(self.views.count + 1, hows[self.views.count], self)
             self.views.append(v)
             self.doings.all.append("new \(v.n)")
@@ -92,14 +251,15 @@ import Testing
 
 /// A view that answers at once, as WebKit would, or as `how` says.
 @MainActor final class FakeView: PageView {
-    enum How { case words, empty, growing, silent, status(Int), fails(Int), ends }
+    enum How { case words, empty, growing, silent, noLetters, status(Int), fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, loadingThenReady(Int), longArticleHang, wordsThen403, wordsThenPdf }
     weak var page: DrawnView?
     var url: URL?
     let n: Int
     var how: How, staysOnPage = false, stuckWipe = false
     /// Weak: a reading can still call the view after its test has ended and its stage is gone.
     private weak var stage: Stage?
-    private var count = 0
+    private var count = 0, looks = 0, failedOnce = false
+    private(set) var readied = false
     private static let html = "<html><head><title>App</title></head><body><main><h1>Departures</h1>" + String(repeating: "<p>A train leaves from the first platform, right behind the old clock tower.</p>", count: 6) + "</main></body></html>"
 
     init(_ n: Int, _ how: How, _ stage: Stage) { self.n = n; self.how = how; self.stage = stage }
@@ -120,7 +280,10 @@ import Testing
         if case .status(let s) = how { status = s }
         guard page.mayShow(main: true, type: "text/html", status: status, showable: true) else { return true }
         url = to; page.committed(); page.finished()
-        if case .empty = how { count = 0 } else { count = 400 }
+        switch how {
+        case .empty, .markupBlank: count = 0
+        default: count = 400
+        }
         return true
     }
     func blank() {
@@ -129,12 +292,40 @@ import Testing
         url = URL(string: "about:blank"); count = 0
         page.committed(); page.finished()
     }
-    func letters() async -> (count: Int, ready: Bool) {
+    func letters() async -> (count: Int, ready: Bool)? {
         if let stage, stage.stuckLook { await stage.stuck.here() }
-        if case .growing = how { count += 1 }
+        if let stage, stage.flipToBackground { stage.bg.on = true }
+        switch how {
+        case .noLetters: return nil
+        case .growing: count += 1
+        case .lettersFailOnce: if !failedOnce { failedOnce = true; return nil }
+        case .lettersFailThenEmpty: looks += 1; if looks == 1 { return nil }; return (0, true)
+        case .loadingThenReady(let n):
+            looks += 1
+            let now = looks > n
+            if now { readied = true }
+            return (now ? 400 : 100, now)
+        case .longArticleHang: return (count, false)
+        case .wordsThen403, .wordsThenPdf:
+            looks += 1
+            if looks == 2 {
+                switch how {
+                case .wordsThen403: page?.mayShow(main: true, type: "text/html", status: 403, showable: false)
+                default: page?.mayShow(main: true, type: "application/pdf", status: 200, showable: false)
+                }
+            }
+        default: break
+        }
         return (count, true)
     }
-    func markup(_ most: Int) async -> String? { url?.scheme == "https" ? Self.html : nil }
+    func markup(_ most: Int) async -> String? {
+        if case .markup(let html) = how { return html }
+        if case .markupBlank(let html) = how { return html }
+        if case .loadingThenReady = how {
+            return readied ? Self.html : "<html><head><title>Loading</title></head><body>Loading</body></html>"
+        }
+        return url?.scheme == "https" ? Self.html : nil
+    }
     func emptyStore() async { did("wipe"); if stuckWipe, let stage { await stage.stuck.here() } }
     func clearName() async -> Bool { did("name"); return true }
     func show() -> Bool { did("show"); return true }

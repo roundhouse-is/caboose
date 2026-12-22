@@ -1,10 +1,10 @@
 import XCTest
 
-/// Pictures of the article read aloud in the chat and of a page that is only a form. Invented data.
+/// Pictures of the article read aloud in the chat, of a failed read_out card, of Make it again after the page now fails, and of the approval card naming two tools. Invented data.
 final class ReadPageShotsUITests: ScreenTest {
     private static let listed = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
     private let harbour = "<html><head><title>Harbour news</title></head><body><main><h1>The new ferry</h1><p>The ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck.</p></main></body></html>"
-    private let signin = "<html><head><title>Sign in</title></head><body><main><div><h2>Welcome back</h2><p>Sign in to read the harbour letter.</p><form><input type=\"email\" placeholder=\"you@example.org\"><input type=\"password\"><button>Sign in</button></form></div></main></body></html>"
+    private let menu = "<html><head><title>Harbour menu</title></head><body><main><p>Home About Contact News Shop</p></main></body></html>"
 
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -37,12 +37,12 @@ final class ReadPageShotsUITests: ScreenTest {
     private func failed(_ size: String) {
         launch(size)
         server.models(Self.listed)
-        server.on("/signin") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(self.signin.utf8)]) }
+        server.on("/menu") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(self.menu.utf8)]) }
         server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0},"article":{"noul":0},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
-        server.add(.call("web_fetch", #"{"url":"\#(server.url)/signin"}"#), .words("I could not read that page."))
+        server.add(.call("read_out", #"{"source":"\#(server.url)/menu"}"#), .words("I could not read that page."))
         open()
-        say("What does \(server.url)/signin say?")
-        seen("Could not read this page. It needs a sign-in.")
+        say("Read me \(server.url)/menu")
+        seen("The page had words, but they did not look like its main content.")
         seen("Open in browser")
         if size == "largest" { app.swipeDown() }
         lightAndDark { look in ground(isDark: look == "dark"); shot("iphone-could-not-\(look)-\(size)") }
@@ -53,8 +53,48 @@ final class ReadPageShotsUITests: ScreenTest {
         }
     }
 
+    private func makeAgain(_ size: String) {
+        XCUIDevice.shared.appearance = .light
+        app.terminate()
+        app.launchArguments = textSize(size)
+        server.models(Self.listed)
+        server.on("/harbour") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(self.menu.utf8)]) }
+        server.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"article":{"noul":0},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchEnvironment["CABOOSE_SEED_PAGES"] = "again"
+        app.launchEnvironment["CABOOSE_SERVER_URL"] = server.url
+        app.launchEnvironment["CABOOSE_SERVER_KEY"] = ""
+        app.launch()
+        seen("Make it again")
+        tap("Make it again")
+        seen("The page had words, but they did not look like its main content.")
+        if size == "largest" { app.swipeUp() }
+        lightAndDark { look in ground(isDark: look == "dark"); shot("iphone-make-again-\(look)-\(size)") }
+    }
+
+    private func always(_ size: String) {
+        XCUIDevice.shared.appearance = .light
+        app.terminate()
+        app.launchArguments = textSize(size)
+        app.launchEnvironment["CABOOSE_FRESH"] = "1"
+        app.launchEnvironment["CABOOSE_SEED_THEME"] = "light"
+        app.launchEnvironment["CABOOSE_SEED_SELFHELP"] = "always"
+        app.launch()
+        let label = "Always for Read out a page or file and Read a web page"
+        seen(label)
+        let always = app.buttons[label].firstMatch
+        XCTAssertTrue(always.waitForExistence(timeout: patience), "the Two tools Always label is on the card")
+        XCTAssertTrue(always.isHittable, "Two tools Always is in reach")
+        lightAndDark { look in ground(isDark: look == "dark"); shot("iphone-always-two-tools-\(look)-\(size)") }
+    }
+
     func testPlayerNormal() { player("normal") }
     func testPlayerLargest() { player("largest") }
     func testFailedNormal() { failed("normal") }
     func testFailedLargest() { failed("largest") }
+    func testMakeAgainNormal() { makeAgain("normal") }
+    func testMakeAgainLargest() { makeAgain("largest") }
+    func testAlwaysNormal() { always("normal") }
+    func testAlwaysLargest() { always("largest") }
 }

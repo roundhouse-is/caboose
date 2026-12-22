@@ -50,7 +50,8 @@ enum WeatherTool {
                 let place = name + (a.region.isEmpty ? "" : ", \(a.region)")
                 let hits = try await search("weather forecast \(place)")
                 guard let r = hits.range(of: #"https?://[^\s<>"')\]]+"#, options: .regularExpression) else { throw NoAnswer() }
-                let url = String(hits[r]), page = (try? await read(url)) ?? ""
+                let url = String(hits[r]), raw = (try? await read(url)) ?? ""
+                let page = raw.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("Error:") ? "" : raw
                 return Found(text: "Weather for \(place) from a web search, because MET Norway did not answer. No card is shown, so give the main numbers in the answer and name the site.\n\n"
                     + "Search results:\n" + String(hits.prefix(2_000)) + (page.isBlank ? "" : "\n\nThe first page, \(url):\n" + String(page.prefix(4_000))), card: nil)
             }

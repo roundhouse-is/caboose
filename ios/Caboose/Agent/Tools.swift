@@ -3,6 +3,8 @@ import Foundation
 nonisolated enum Permission: String, Codable, CaseIterable {
     case auto, ask, off
     var word: String { switch self { case .auto: "Acts without asking"; case .ask: "Asks first"; case .off: "Off" } }
+    var strictness: Int { switch self { case .auto: 0; case .ask: 1; case .off: 2 } }
+    static func strictest(_ a: Permission, _ b: Permission) -> Permission { a.strictness >= b.strictness ? a : b }
 }
 
 /// One call of a tool and how it went. It is stored with the answer.
@@ -377,7 +379,16 @@ enum Tools {
         Tool(name: Clip.name, label: "Make an audio clip", icon: "waveform", description: Clip.description, usual: .auto,
              parameters: [("text", Clip.text, true)], ask: { $0.text("text") }) { a, c in try await c.audio(.clip(a.text("text").trimmingCharacters(in: .whitespacesAndNewlines))) },
         Tool(name: ReadOut.name, label: "Read out a page or file", icon: "speaker.wave.2", description: ReadOut.description, usual: .auto,
-             parameters: [("source", ReadOut.source, true)], ask: { "Read out \($0.text("source"))" }) { a, c in try await c.audio(.read(a.text("source"))) },
+             parameters: [("source", ReadOut.source, true)], ask: { "Read out \($0.text("source"))" }) { a, c in
+            let source = a.text("source")
+            do { return try await c.audio(.read(source)) }
+            catch let e as ReadPageFault {
+                if let s = ReadSource.of(source), case .web(let url) = s {
+                    c.onReadPage(ReadPageCard.failed(url, status: e.status, detail: e.detail, privateTask: c.privateByDefault))
+                }
+                throw e
+            }
+        },
         Tool(name: SelfHelp.statusName, label: "App status", icon: "stethoscope", description: SelfHelp.statusDescription, usual: .auto, levels: [.auto, .off], parameters: [], ask: { _ in "" }, schema: SelfHelp.statusSchema) { a, c in await c.appStatus(a.text("part")) },
         Tool(name: SelfHelp.changeName, label: "App change", icon: "wrench.and.screwdriver", description: SelfHelp.changeDescription, usual: .ask, parameters: [], ask: { SelfHelp.actionLine($0) }, schema: SelfHelp.changeSchema) { a, c in
             let r = await c.appChange(a, a.json)

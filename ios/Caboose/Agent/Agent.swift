@@ -7,6 +7,18 @@ struct Approval: Identifiable, Equatable {
     let step: Step, summary: String
     /// The events it is about, each with its own lines on the card.
     var plan: EventPlan?
+    /// Tools that "Always for this tool" saves, at least the step's own unless a swapped call's guard tool made it ask.
+    var saves: [String] = []
+    /// "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows.
+    var alwaysLabel: String {
+        var saved: [String] = []
+        for name in saves where !name.isEmpty && !saved.contains(name) { saved.append(name) }
+        if saved.isEmpty { saved = [step.tool] }
+        if saved == [step.tool] { return "Always for this tool" }
+        let names = saved.map { Tools.named($0)?.label ?? $0 }
+        let named = names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "") : (names.first ?? step.tool)
+        return "Always for \(named)"
+    }
 }
 
 /// What the turn loop tells the screen.
@@ -195,15 +207,16 @@ struct Agent {
             }
             // A call in words comes before the call the app would make in its place.
             if inWords, try await written() { continue }
-            if let first, let wish = first.release() {
+            if let first, let wish = await first.release() {
                 let source = wish == .read ? PageReading.address(question) : ""
-                let samePage = !source.isEmpty && calls.contains { c in
-                    c.name == WebPages.name && (Arguments(c.arguments)?.text("url").components(separatedBy: "#").first ?? "") == source.components(separatedBy: "#").first
+                let same = source.isEmpty ? nil : calls.first { c in
+                    c.name == WebPages.name && PageReading.samePage(Arguments(c.arguments)?.text("url") ?? "", source)
                 }
-                if calls.isEmpty || samePage {
+                if calls.isEmpty || same != nil {
                     // The model answered without the tool, or fetched the same page the person asked to hear: the wish wins.
                     text = ""; held = ""
-                    calls = [ToolCall(id: "\(wish.rawValue)_\(round)", name: wish.tool, arguments: await first.arguments(wish).encoded)]
+                    let arguments = await first.arguments(wish).encoded
+                    calls = [ToolCall(id: "\(wish.rawValue)_\(round)", name: wish.tool, arguments: arguments, guardTool: same?.name)]
                     try Task.checkCancellation()
                 } else if !held.isEmpty { say(held, &said, emit) }
             }
@@ -330,7 +343,10 @@ struct Agent {
         func show(_ s: Step) { live[at] = s; emit(.steps(live)) }
         func end(_ state: Step.State, _ words: String) { step.state = state; step.result = String(StepText.mail(step.tool, WebText.plain(Kept.step(step.tool, words, state))).prefix(400)); show(step) }
 
-        guard let tool, level(tool) != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
+        guard let tool else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
+        let guardPerm = c.guardTool.flatMap(Tools.named).map(level) ?? .auto
+        let toolPerm = Permission.strictest(level(tool), guardPerm)
+        guard toolPerm != .off else { end(.failed, "This tool is switched off or gone."); return "Error: that tool is not available." }
         guard var args = Arguments(c.arguments) else { end(.failed, "The model asked in a way that Caboose could not read."); return "Error: the arguments were not valid JSON." }
         if let check = tool.check {
             do { try check(args) } catch {
@@ -362,14 +378,19 @@ struct Agent {
         let selfRead = selfGate != nil && selfGate?.asks != true
         let forceAsk = selfGate?.evenInAuto == true
         // browser_open asks for the site itself on the browser card, so the chat does not ask for the tool first.
-        if open || (tool.name != BrowserTools.openName && (level(tool) == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
+        if open || (tool.name != BrowserTools.openName && (toolPerm == .ask || tool.name == SelfHelp.changeName) && !selfRead), !tool.plans {
             if autoMode(), !always, !forceAsk, !open { step.decision = .auto } else {
                 if tool.usual == .ask, await !checkAsked(tool, question) {
                     live.remove(at: at); emit(.steps(live))
                     return AskCheck.skipResult
                 }
                 step.state = .waiting; show(step)
-                switch await ask(Approval(step: step, summary: question, plan: plan)) {
+                let guardAsk = c.guardTool.flatMap(Tools.named).map { level($0) == .ask } ?? false
+                var saves: [String] = []
+                if level(tool) == .ask { saves.append(tool.name) }
+                if guardAsk, let guardTool = c.guardTool { saves.append(guardTool) }
+                if saves.isEmpty { saves = [tool.name] }
+                switch await ask(Approval(step: step, summary: question, plan: plan, saves: saves)) {
                 case .once: step.decision = .once
                 case .always: step.decision = .always
                 case .no: step.decision = .skipped; end(.skipped, "You said no."); return "The user said no. Do not try it again unless they ask."

@@ -44,9 +44,9 @@ final class WebKitView: NSObject, PageView {
     var url: URL? { web.url }
     func load(_ url: URL) -> Bool { web.load(URLRequest(url: url, timeoutInterval: 20)) != nil }
     func blank() { web.load(URLRequest(url: URL(string: "about:blank")!)) }
-    func letters() async -> (count: Int, ready: Bool) {
-        let said = await ask("return [document.body?.innerText.trim().length ?? 0, document.readyState === 'complete' ? 1 : 0]") as? [Int]
-        return (said?.first ?? 0, said?.last == 1)
+    func letters() async -> (count: Int, ready: Bool)? {
+        guard let said = await ask("return [document.body?.innerText.trim().length ?? 0, document.readyState === 'complete' ? 1 : 0]") as? [Int] else { return nil }
+        return (said.first ?? 0, said.last == 1)
     }
     func markup(_ most: Int) async -> String? { await ask("return document.documentElement.outerHTML.slice(0, most)", ["most": most + 1]) as? String }
     func emptyStore() async { await web.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }

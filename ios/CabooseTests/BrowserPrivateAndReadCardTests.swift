@@ -69,6 +69,15 @@ import Testing
         #expect(ReadPageCard.shownUrls(steps) == ["https://example.org/line-4/fares"])
     }
 
+    @Test func aFailedReadOutGetsTheReadCard() {
+        let url = "https://example.org/signin"
+        let card = ReadPageCard.failed(url, detail: "It needs a sign-in.")
+        let out = Step(id: "1", tool: "read_out", arguments: #"{"source":"\#(url)"}"#, state: .failed, result: "failed", readPage: card)
+        #expect(ReadPageCard.failedCard(out) == card)
+        let other = Step(id: "2", tool: "read_out", arguments: #"{"source":"\#(url)"}"#, state: .failed, result: "Error: Could not read this page.")
+        #expect(ReadPageCard.failedCard(other)?.host == "example.org")
+    }
+
     @Test func readCardSecretsAreKeptOutOfSavedSteps() throws {
         let card = ReadPageCard(
             url: "https://example.org/",

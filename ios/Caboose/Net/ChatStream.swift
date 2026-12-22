@@ -1,6 +1,9 @@
 import Foundation
 
-nonisolated struct ToolCall: Equatable, Sendable { var id: String, name: String, arguments: String }
+nonisolated struct ToolCall: Equatable, Sendable { var id: String, name: String, arguments: String
+    /// The tool whose call the app swapped for this one, so its stricter setting still counts.
+    var guardTool: String? = nil
+}
 
 nonisolated struct Usage: Equatable, Codable, Sendable {
     var prompt = 0, cached = 0, completion = 0

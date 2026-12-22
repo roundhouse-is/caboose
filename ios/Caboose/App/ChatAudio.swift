@@ -91,7 +91,7 @@ extension ChatModel {
     /// The words of a page and the pictures that begin to be looked at ahead of the voice.
     private func pagePlan(_ url: String) async throws -> PageWords {
         let p: Web.Page
-        do { p = try await app.page(url) } catch let e as PageUnread { throw ToolFault(WebPages.couldNot(url, why: e.why)) }
+        do { p = try await app.page(url) } catch let e as PageUnread { throw ReadPageFault(url: url, status: 0, detail: e.why) } catch let e as PageAnswered { throw ReadPageFault(url: url, status: e.status, detail: e.errorDescription ?? "") }
         let title = ReadOut.title(p.title, or: URL(string: p.url)?.host() ?? url)
         let full = ((p.title.isEmpty ? "" : "# \(p.title)\n\n") + p.text).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !p.pictures.isEmpty else { return PageWords(title: title, text: full, cardLine: "", chunks: [{ full }]) }

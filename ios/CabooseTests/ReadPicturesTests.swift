@@ -58,6 +58,7 @@ private final class ReadPicturesHere {}
         var now = Date(timeIntervalSince1970: 1_000)
         let publicURL: Bool, kagi: Bool, phoneMode: String
         let browserText: String?
+        let browserOutcome: BrowserOutcome?
         let free: [String: String]
         var calls: [String] = []
         var saved: [[String: SearchRest]] = []
@@ -68,8 +69,8 @@ private final class ReadPicturesHere {}
         var answer = #"{"kind":"chart","say":"A chart shows Nano ahead of four others.","detail":"Bars compare Nano and four others."}"#
         let page: Web.Page
 
-        init(_ s: Settings, publicURL: Bool = true, kagi: Bool = false, phone: String = "refuse", browser: String? = nil, free: [String: String] = [:], page: Web.Page = Web.Page(url: "https://example.com/a", text: "")) {
-            settings = s; self.publicURL = publicURL; self.kagi = kagi; phoneMode = phone; browserText = browser; self.free = free; self.page = page
+        init(_ s: Settings, publicURL: Bool = true, kagi: Bool = false, phone: String = "refuse", browser: String? = nil, browserOutcome: BrowserOutcome? = nil, free: [String: String] = [:], page: Web.Page = Web.Page(url: "https://example.com/a", text: "")) {
+            settings = s; self.publicURL = publicURL; self.kagi = kagi; phoneMode = phone; browserText = browser; self.browserOutcome = browserOutcome; self.free = free; self.page = page
         }
         func saveRests(_ rests: [String: SearchRest], _ last: [String: Date]) { saved.append(rests) }
         func caps() -> Caps { Caps(vision: capsVision, visionKnown: capsKnown) }
@@ -88,7 +89,7 @@ private final class ReadPicturesHere {}
         func prepareImage(_ data: Data) async -> Data? { data }
         func kagiSignedIn() -> Bool { kagi }
         func kagiRead(_ url: String) async -> String? { calls.append("kagi"); return "# Kagi page\n\nWords from Kagi." }
-        func freeRead(_ kind: SearchKind, _ url: String) async -> String? {
+        func freeRead(_ kind: SearchKind, _ url: String) async throws -> String? {
             calls.append(kind.id)
             switch free[kind.id] {
             case "ok": return "# \(kind.label) page\n\nWords from \(kind.label)."
@@ -102,7 +103,10 @@ private final class ReadPicturesHere {}
             if !page.text.isEmpty { return page }
             return Web.Page(url: url, title: "Phone", text: "Words from phone.")
         }
-        func browser(_ url: String) async throws -> Web.Page? { browserText.map { Web.Page(url: url, title: "Drawn", text: $0) } }
+        func browser(_ url: String) async throws -> BrowserOutcome {
+            if let browserOutcome { return browserOutcome }
+            return browserText.map { .words(Web.Page(url: url, title: "Drawn", text: $0)) } ?? .nothing(why: "")
+        }
         func isPublic(_ url: String) -> Bool { publicURL }
         func article(_ url: String, _ title: String, _ text: String) async -> Bool { await judge(url, title, text) }
     }
@@ -131,12 +135,55 @@ private final class ReadPicturesHere {}
         #expect(shown.contains("The ferry to the island") && !shown.contains("Get the harbour letter"))
     }
 
-    @Test func aFreeReaderIsTriedWhenThePhoneAndBrowserGiveOnlyTheForm() async throws {
-        let c = try judged("formUnmarked"), form = c["form"]?.text ?? "", article = c["article"]?.text ?? "", url = c["url"]?.text ?? ""
-        let host = FakeHost(Settings(), phone: "ok", free: ["parallel": "ok"], page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
-        host.judge = { _, _, text in text.contains("Words from Parallel.") }
+    @Test func aFreeReaderIsTriedWhenThePhoneIsRefused() async throws {
+        let url = "https://example.org/refused", host = FakeHost(Settings(), phone: "refuse", free: ["parallel": "ok"])
         let p = try await PageReading.read(url, host)
-        #expect(p.readBy == "Parallel" && p.text.contains("Words from Parallel.") && p.text != article && !p.text.contains("Get the harbour letter"))
+        #expect(p.readBy == "Parallel" && p.text.contains("Words from Parallel.") && host.calls == ["parallel"])
+    }
+
+    @Test func aFreeReaderIsTriedWhenThePhoneAndBrowserGiveNoWords() async throws {
+        let url = "https://example.org/empty", host = FakeHost(Settings(), phone: "empty", free: ["parallel": "ok"])
+        let p = try await PageReading.read(url, host)
+        #expect(p.readBy == "Parallel" && p.text.contains("Words from Parallel.") && host.calls == ["parallel"])
+    }
+
+    @Test func aRejectedPageWithWordsNeverGoesToAKagiOrFreeReader() async throws {
+        let url = "https://example.org/menu"
+        let host = FakeHost(Settings(), phone: "ok", free: ["parallel": "ok"], page: Web.Page(url: url, title: "Menu", text: "Home About Contact News Shop"))
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a rejected page with words was sent on")
+        } catch let e as PageUnread {
+            #expect(host.calls.isEmpty, "a reader was called: \(host.calls)")
+            #expect(e.why.contains("had words") && e.why.contains("main content") && !e.why.contains("no readable text"), "\(e.why)")
+        }
+    }
+
+    @Test func aRejectedBrowserPageWithWordsNeverGoesToAFreeReader() async throws {
+        let url = "https://example.org/menu"
+        let host = FakeHost(Settings(), phone: "empty", browser: "Home About Contact News Shop", free: ["parallel": "ok"])
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a rejected browser page with words was sent on")
+        } catch let e as PageUnread {
+            #expect(host.calls.isEmpty, "a reader was called: \(host.calls)")
+            #expect(e.why.contains("had words") && e.why.contains("main content"), "\(e.why)")
+        }
+    }
+
+    @Test func aCutPageNeverGoesToAFreeReader() async throws {
+        let url = "https://example.org/long"
+        let page = Web.Page(url: url, title: "Long", text: "", cut: true)
+        let host = FakeHost(Settings(), phone: "ok", free: ["parallel": "ok"], page: page)
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a cut page was sent on")
+        } catch is PageUnread {
+            #expect(host.calls.isEmpty, "a reader was called: \(host.calls)")
+        }
     }
 
     @Test func aFormOnlyPageSaysOneLineWithOpenInBrowser() async throws {
@@ -168,7 +215,7 @@ private final class ReadPicturesHere {}
     @Test func readOutDoesNotReadAFormAloud() async throws {
         let c = try judged("formOnlyUnmarked"), form = c["form"]?.text ?? "", url = c["url"]?.text ?? ""
         let (a, chat, heard) = try await voiced(try StandIn())
-        let host = FakeHost(Settings(), phone: "ok", page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form))
+        let host = FakeHost(Settings(), phone: "ok", page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form, form: true))
         host.judge = { _, _, _ in false }
         a.page = { url in try await PageReading.read(url, host) }
         do {
@@ -176,9 +223,39 @@ private final class ReadPicturesHere {}
             Issue.record("a form was read aloud")
         } catch {
             let line = error.told("")
-            #expect(line.contains("Open in browser") && line.contains(url) && line.lowercased().contains("could not read the page") && line.contains("Search results are not this page") && line.contains("must not be presented as it") && !line.contains("Welcome back"), "\(line)")
+            #expect(line.lowercased().contains("could not read this page") && line.contains("holds only a form") && !line.contains("Search results are not this page") && !line.contains("card offers") && !line.contains("Welcome back"), "\(line)")
         }
         #expect(heard.all.isEmpty)
+    }
+
+    @Test func aFailedReadOutOfAPageLeavesTheFailedCard() async throws {
+        let c = try judged("formOnlyUnmarked"), form = c["form"]?.text ?? "", url = c["url"]?.text ?? ""
+        let s = try StandIn(.call("read_out", #"{"source":"\#(url)"}"#), .words("I could not read it."))
+        let (a, chat, _) = try await voiced(s)
+        let host = FakeHost(Settings(), phone: "ok", page: Web.Page(url: url, title: c["title"]?.text ?? "", text: form, form: true))
+        host.judge = { _, _, _ in false }
+        a.page = { pageUrl in try await PageReading.read(pageUrl, host) }
+        chat.submit("Read me \(url)")
+        await chat.wait()
+        let step = try #require(chat.entries.flatMap(\.steps).first { $0.tool == ReadOut.name })
+        #expect(step.state == .failed)
+        let card = try #require(step.readPage)
+        #expect(card.failed && card.host == "example.org" && card.reason.contains("holds only a form"))
+        #expect(ReadPageCard.failedCard(step) == card)
+        #expect(!step.result.contains("Search results are not this page"), "\(step.result)")
+        let modelBody = s.requests.filter { $0.path == "/v1/chat/completions" }.map(\.body).joined()
+        #expect(modelBody.contains("Search results are not this page") && modelBody.contains("must not be presented as it"), "\(modelBody)")
+    }
+
+    @Test func aBrowserThatDidNotRunStopsWithItsOwnReasonAndCallsNoReader() async throws {
+        let url = "https://example.org/drawn"
+        let host = FakeHost(Settings(), phone: "empty", browserOutcome: .didNotRun(why: "the app is in the background"), free: ["parallel": "ok"])
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("an address went on after the browser did not run")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.noBrowser && host.calls.isEmpty, "\(e.why) calls \(host.calls)")
+        }
     }
 
     @Test func aGoodPageThatIsNotAnArticleIsReadAsThePagesMainContent() async throws {
@@ -271,7 +348,7 @@ private final class ReadPicturesHere {}
         }
     }
 
-    @Test func aRejectedPageWithAFormSaysOnlyAFormAndOneWithNoWordsSaysNothingReadable() async throws {
+    @Test func aRejectedPageWithAFormSaysOnlyAFormAndOneWithWordsSaysWordsWereNotItsMainContent() async throws {
         let url = "https://example.org/signin"
         let formPage = await Web.read(html: "<html><head><title>Sign in</title></head><body><main><h1>Welcome back</h1><form><p>Your e-mail</p><input name=\"email\"></form></main></body></html>", at: URL(string: url)!, cut: false)
         let formHost = FakeHost(Settings(), phone: "ok", page: formPage)
@@ -291,7 +368,7 @@ private final class ReadPicturesHere {}
             Issue.record("a rejected page without words was read")
         } catch {
             let line = error.told("")
-            #expect(line.contains("no readable text") && !line.contains("holds only a form"), "\(line)")
+            #expect(line.contains("had words") && line.contains("main content") && !line.contains("no readable text") && !line.contains("holds only a form"), "\(line)")
         }
     }
 

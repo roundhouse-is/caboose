@@ -18,6 +18,7 @@ import Foundation
         case .firecrawl: text = try await firecrawl(url, key, target)
         default: throw SearchFault(why: "it cannot read pages", kind: .other)
         }
+        try Task.checkCancellation()
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { throw SearchFault(why: "its answer had no words", kind: .fault) }
         return t
@@ -47,11 +48,13 @@ import Foundation
         } catch let e as SearchFault { throw e
         } catch is CancellationError { throw CancellationError()
         } catch let e as MCPFault {
+            if Task.isCancelled { throw CancellationError() }
             if e.code != 0, let f = SearchProvider.statusFault(kind, e.code, retryHeader: nil, body: e.said, hasKey: !key.isEmpty) { throw f }
             let m = e.message.lowercased()
             if m.contains("offline") || m.contains("not found") || m.contains("nothing answers") { throw SearchFault(why: "it could not be reached", kind: .offline, offline: true) }
             throw SearchFault(why: "it could not be reached", kind: .fault)
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             throw SearchFault(why: "it could not be reached", kind: .fault)
         }
     }
@@ -67,9 +70,12 @@ import Foundation
         if !key.isEmpty { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         r.httpBody = Data(JSON.obj(("url", .string(target)), ("formats", .array([.string("markdown")]))).encoded.utf8)
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: r) } catch let u as URLError where [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost].contains(u.code) {
+        do { (data, resp) = try await session.data(for: r) } catch is CancellationError { throw CancellationError()
+        } catch let u as URLError where u.code == .cancelled && Task.isCancelled { throw CancellationError()
+        } catch let u as URLError where [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .networkConnectionLost].contains(u.code) {
             throw SearchFault(why: "it could not be reached", kind: .offline, offline: true)
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             throw SearchFault(why: "it could not be reached", kind: .fault)
         }
         let http = resp as? HTTPURLResponse

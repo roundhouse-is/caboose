@@ -54,6 +54,17 @@ nonisolated enum ReadOut {
     }
 }
 
+/// A read of a page that failed, with the plain reason a person sees and the card that a read step shows.
+nonisolated struct ReadPageFault: Error, Told {
+    let url: String
+    let status: Int
+    let detail: String
+    var card: ReadPageCard { ReadPageCard.failed(url, status: status, detail: detail) }
+    var errorDescription: String? { card.reason }
+    /// The model still gets the warning that search results are not this page.
+    var said: String { WebPages.couldNot(url, why: detail) }
+}
+
 /// The words of `clip_make`, those of the Android app.
 nonisolated enum Clip {
     static let name = "clip_make"

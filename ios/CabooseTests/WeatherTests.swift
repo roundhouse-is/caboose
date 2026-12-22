@@ -131,6 +131,15 @@ struct WeatherTests {
         #expect(said == "Weather for Ostrelde, Nordmark from a web search, because MET Norway did not answer. No card is shown, so give the main numbers in the answer and name the site.\n\nSearch results:\n1. Ostrelde forecast https://weather.example/ostrelde (weather forecast Ostrelde, Nordmark)\n\nThe first page, https://weather.example/ostrelde:\nLight rain until 14:00 at https://weather.example/ostrelde.")
         #expect(got() == nil && asked(s).count == 1)
     }
+    @MainActor @Test func aFailedPageReadIsNotTakenAsPageText() async throws {
+        let s = try StandIn()
+        s.on("/weatherapi/locationforecast/2.0/complete") { _ in .json(500, "{}") }
+        var (c, _) = context(s, now: try date("2026-12-21T09:02:00Z"), web: true)
+        c.weatherPage = { url in "Error: Could not read the page at \(url): It needs a sign-in. Search results are not this page and must not be presented as it." }
+        let said = try await WeatherTool.tool.run(try #require(Arguments(#"{"place":"Ostrelde"}"#)), c)
+        #expect(!said.contains("The first page") && !said.contains("Could not read the page at"))
+    }
+
     @MainActor @Test func withNoSourceTheStepSaysSo() async throws {
         let s = try StandIn()
         s.on("/weatherapi/locationforecast/2.0/complete") { _ in .json(500, "{}") }

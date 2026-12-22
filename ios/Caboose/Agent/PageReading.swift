@@ -15,6 +15,21 @@ nonisolated struct PictureLook: Equatable, Sendable {
     var address: String, host: String, kind: String, say: String, detail: String, jpeg: Data, at: Date
 }
 
+/// The own browser's one answer about a page: words (however short, or a sign-in or form page), no words after it ran, or it did not run.
+nonisolated enum BrowserOutcome: Sendable {
+    case words(Web.Page)
+    case nothing(why: String)
+    case didNotRun(why: String)
+    var page: Web.Page? { if case .words(let p) = self { return p } else { return nil } }
+    var why: String {
+        switch self {
+        case .words: return ""
+        case .nothing(let w), .didNotRun(let w): return w
+        }
+    }
+    var isDidNotRun: Bool { if case .didNotRun = self { return true } else { return false } }
+}
+
 /// Where the words of a web page come from, and where its pictures go. See docs/design/page-reading.md.
 @MainActor protocol PageReadingHost: AnyObject {
     var settings: Settings { get }
@@ -28,9 +43,9 @@ nonisolated struct PictureLook: Equatable, Sendable {
     func prepareImage(_ data: Data) async -> Data?
     func kagiSignedIn() -> Bool
     func kagiRead(_ url: String) async -> String?
-    func freeRead(_ kind: SearchKind, _ url: String) async -> String?
+    func freeRead(_ kind: SearchKind, _ url: String) async throws -> String?
     func phone(_ url: String) async throws -> Web.Page
-    func browser(_ url: String) async throws -> Web.Page?
+    func browser(_ url: String) async throws -> BrowserOutcome
     func isPublic(_ url: String) -> Bool
     /// Whether the text, read from the address under the title, is the article. A doubt is a yes.
     func article(_ url: String, _ title: String, _ text: String) async -> Bool
@@ -47,11 +62,11 @@ extension PageReadingHost {
     }
     func kagiSignedIn() -> Bool { PageReading.KagiExtract.signedIn(settings) }
     func kagiRead(_ url: String) async -> String? { await PageReading.KagiExtract.read(url, settings) }
-    func freeRead(_ kind: SearchKind, _ url: String) async -> String? {
+    func freeRead(_ kind: SearchKind, _ url: String) async throws -> String? {
         let l = PageReading.login(kind, settings)
-        return try? await PageReaders.read(kind, url: l.url, key: l.key, target: url)
+        return try await PageReaders.read(kind, url: l.url, key: l.key, target: url)
     }
-    func browser(_ url: String) async throws -> Web.Page? { nil }
+    func browser(_ url: String) async throws -> BrowserOutcome { .nothing(why: "") }
     func isPublic(_ url: String) -> Bool { PageReading.isPublic(url) }
     func article(_ url: String, _ title: String, _ text: String) async -> Bool { true }
 }
@@ -178,6 +193,20 @@ extension PageReadingHost {
         return out
     }
 
+    /// Whether both addresses name the same page: host case and a final slash do not change it.
+    nonisolated static func samePage(_ a: String, _ b: String) -> Bool {
+        func key(_ raw: String) -> String? {
+            let head = raw.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "#").first ?? raw
+            guard let c = URLComponents(string: head), let scheme = c.scheme?.lowercased(), let host = c.host?.lowercased() else { return nil }
+            var path = c.percentEncodedPath
+            while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
+            if path.isEmpty { path = "/" }
+            var out = URLComponents(); out.scheme = scheme; out.host = host; out.port = c.port; out.percentEncodedPath = path; out.percentEncodedQuery = c.percentEncodedQuery
+            return out.string
+        }
+        return key(a).flatMap { x in key(b).map { x == $0 } } ?? false
+    }
+
     /// The address a question names: the first web address. Empty when it names none.
     nonisolated static func address(_ text: String) -> String { addressSpans(text).first?.address ?? "" }
 
@@ -222,12 +251,13 @@ extension PageReadingHost {
         var emptyPage: Web.Page?
         var rejected = false
         var signInSeen = false, formSeen = false, judgeCalls = 0
+        var wordsSeen = false, browserDidNotRun = false
         func note(_ p: Web.Page) {
             if p.signIn { signInSeen = true }
             if p.form { formSeen = true }
         }
         func unread() -> PageUnread {
-            let why = refusal?.status == 401 ? PageUnread.signIn : refusal != nil ? PageUnread.refused : signInSeen ? PageUnread.signIn : formSeen ? PageUnread.form : PageUnread.nothing
+            let why = refusal?.status == 401 ? PageUnread.signIn : refusal != nil ? PageUnread.refused : signInSeen ? PageUnread.signIn : formSeen ? PageUnread.form : rejected ? PageUnread.notArticle : browserDidNotRun ? PageUnread.noBrowser : PageUnread.nothing
             return PageUnread(url: url, why: why)
         }
         func judged(_ p: Web.Page) async -> Bool {
@@ -243,6 +273,7 @@ extension PageReadingHost {
             let p = try await host.phone(url)
             note(p)
             if Web.hasWords(p.text) || p.cut {
+                wordsSeen = true
                 if await judged(p) { return p }
             } else { emptyPage = p }
         } catch let e as PageAnswered where [401, 403, 429, 503].contains(e.status) {
@@ -252,24 +283,43 @@ extension PageReadingHost {
         } catch let e as ToolFault where (e.errorDescription ?? "").contains("could not be reached") {
             throw ToolFault("There is no site at this address, or the phone has no connection.")
         }
-        if refusal == nil, let drawn = try? await host.browser(url) {
-            note(drawn)
-            if Web.hasWords(drawn.text) || drawn.cut {
-                if await judged(drawn) { return drawn }
-            } else if emptyPage == nil { emptyPage = drawn }
+        if refusal == nil {
+            let tried: BrowserOutcome
+            do { tried = try await host.browser(url) }
+            catch is CancellationError { throw CancellationError() }
+            catch { tried = .didNotRun(why: "the browser could not open the page") }
+            switch tried {
+            case .words(let drawn):
+                note(drawn)
+                if Web.hasWords(drawn.text) || drawn.cut {
+                    wordsSeen = true
+                    if await judged(drawn) { return drawn }
+                } else if drawn.signIn || drawn.form {
+                    wordsSeen = true
+                    throw unread()
+                } else if emptyPage == nil { emptyPage = drawn }
+            case .nothing: break
+            case .didNotRun: browserDidNotRun = true
+            }
         }
-        if refusal == nil, let emptyPage, isSignIn(emptyPage) { return emptyPage }
+        if refusal == nil, let emptyPage, signInSeen, !wordsSeen { return emptyPage }
+        if refusal == nil, formSeen, !signInSeen, !wordsSeen, emptyPage != nil { throw unread() }
         if !host.isPublic(url) {
             if let refusal { throw refusal }
             if rejected { throw unread() }
+            if browserDidNotRun { throw unread() }
             return emptyPage ?? Web.Page(url: url, text: "")
         }
+        if wordsSeen { throw unread() }
+        if refusal == nil && browserDidNotRun { throw unread() }
         if spent() { throw unread() }
         if let clean = withoutQuery(url) {
-            if let p = try? await host.phone(clean) {
+            do {
+                let p = try await host.phone(clean)
                 note(p)
                 if Web.hasWords(p.text) || p.cut, await judged(p) { return p }
-            }
+            } catch is CancellationError { throw CancellationError() }
+            catch { }
             throw unread()
         }
         let s = host.settings, now = host.now
@@ -286,7 +336,7 @@ extension PageReadingHost {
             if s.searchOff.contains(kind.id) { continue }
             if let r = rests[kind.id], r.until > now { continue }
             do {
-                guard let text = await host.freeRead(kind, url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                guard let text = try await host.freeRead(kind, url), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw SearchFault(why: "its answer had no words", kind: .fault)
                 }
                 rests[kind.id] = nil; last[kind.id] = .now
@@ -305,8 +355,6 @@ extension PageReadingHost {
         }
         throw unread()
     }
-
-    nonisolated private static func isSignIn(_ p: Web.Page) -> Bool { p.signIn }
 
     // MARK: Pictures
 
@@ -405,6 +453,8 @@ nonisolated struct PageUnread: Error, Told {
     static let signIn = "It needs a sign-in."
     static let nothing = "The page had no readable text."
     static let form = "The page holds only a form, not the article."
+    static let notArticle = "The page had words, but they did not look like its main content."
+    static let noBrowser = "The page needs a browser, and the phone could not open it just now."
     let url: String
     let why: String
     init(url: String = "", why: String = PageUnread.nothing) { self.url = url; self.why = why }
@@ -477,11 +527,11 @@ nonisolated struct PageUnread: Error, Told {
     func image(_ url: String) async -> Data? { try? await WebPicture.fetch(url, most: PagePictures.maxBytes) }
     func phone(_ url: String) async throws -> Web.Page { try await Web.page(url) }
     /// The page as the app's own browser draws it, after its scripts run. Tests put their own here.
-    var draw: @MainActor (String) async throws -> Web.Page? = { url in
-        guard let u = URL(string: url) else { return nil }
-        return try await DrawnPage.shared.read(u, most: Web.most).page
+    var draw: @MainActor (String) async throws -> BrowserOutcome = { url in
+        guard let u = URL(string: url) else { return .didNotRun(why: "bad address") }
+        return try await DrawnPage.shared.read(u, most: Web.most)
     }
-    func browser(_ url: String) async throws -> Web.Page? { try await draw(url) }
+    func browser(_ url: String) async throws -> BrowserOutcome { try await draw(url) }
     func article(_ url: String, _ title: String, _ text: String) async -> Bool {
         guard let app else { return true }
         let state = JSON.object([.init("url", .string(url)), .init("title", .string(title)), .init("text", .string(String(text.prefix(PageReading.articleChars))))])

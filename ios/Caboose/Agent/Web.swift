@@ -214,7 +214,7 @@ nonisolated enum Web {
         let page = await Web.read(html: raw, at: resp.url ?? url, cut: cut)
         guard !Web.hasWords(page.text), !cut else { return tagged(page) }
         let drawn = try await DrawnPage.shared.read(resp.url ?? url, most: most)
-        return tagged(drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, form: page.form))
+        return tagged(drawn.page ?? Page(url: page.url, title: page.title, text: page.text, links: page.links, cut: page.cut, why: drawn.why, signIn: page.signIn, form: page.form))
     }
     @concurrent static func read(html: String, at: URL, cut: Bool) async -> Page {
         let t = text(html: html, at: at)

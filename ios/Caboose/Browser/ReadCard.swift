@@ -112,13 +112,14 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         switch raw {
         case "browser.open": return "browser_open"
         case "web.fetch": return "web_fetch"
+        case "read.out": return "read_out"
         default: return raw
         }
     }
 
     private static func parseArgs(_ step: Step) -> (url: String, privateTask: Bool)? {
         guard let args = JSON.parse(step.arguments), args.fields != nil else { return nil }
-        let raw = args["url"]?.text ?? ""
+        let raw = args["url"]?.text ?? args["source"]?.text ?? ""
         guard let url = (try? BrowserUrl.check(raw))?.absoluteString else { return nil }
         return (url, args["private"]?.flag == true)
     }
@@ -139,7 +140,7 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
 
     private static func isReadTool(_ raw: String) -> Bool {
         let n = name(raw)
-        return n == "browser_open" || n == "web_fetch"
+        return n == "browser_open" || n == "web_fetch" || n == "read_out"
     }
 
     private static func isSearchTool(_ raw: String) -> Bool {
@@ -189,7 +190,7 @@ nonisolated struct ReadPageCard: Codable, Equatable, Sendable {
         }
         for step in steps {
             let tool = name(step.tool)
-            guard tool == "browser_open" || tool == "web_fetch" else { continue }
+            guard tool == "browser_open" || tool == "web_fetch" || tool == "read_out" else { continue }
             switch step.state {
             case .done:
                 let card = step.readPage ?? (tool == "browser_open" && step.result.hasPrefix(QuietRead.READ) ? legacy(step) : nil)

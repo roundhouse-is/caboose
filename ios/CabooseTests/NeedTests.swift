@@ -151,6 +151,115 @@ struct NeedTests {
         #expect(reads == 1 && !heard.isEmpty && heard.joined().contains("ferry to the island"))
     }
 
+    @Test func aBareFetchOfTheAskedPageReadsItOnceAndPlays() async throws {
+        let look = StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"web_fetch","arguments":"{\"url\":\"https://EXAMPLE.org/harbour/\"}"}}]}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#),
+            Data("data: [DONE]\n\n".utf8),
+        ])
+        let s = try server(0, 0, look, .words("Playing."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
+        var heard: [String] = []
+        a.phone.installed = { [voice] }; a.phone.make = { t, _, _ in heard.append(t); return (Data(count: 200), 24_000) }
+        await a.phone.look()
+        a.settings.phoneSpeaks = true
+        var reads = 0
+        a.page = { url in
+            reads += 1
+            return Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes.", links: [], cut: false)
+        }
+        c.submit("Read me https://example.org/harbour"); await c.wait()
+        let steps = c.entries.flatMap(\.steps)
+        let call = try #require(steps.first { $0.tool == ReadOut.name })
+        #expect(JSON.parse(call.arguments)?["source"]?.text == "https://example.org/harbour")
+        #expect(!steps.contains { $0.tool == WebPages.name })
+        #expect(reads == 1 && !heard.isEmpty && heard.joined().contains("ferry to the island"))
+    }
+
+    @Test func theSwapAsksWhenWebFetchAsksEvenIfReadOutIsAllowed() async throws {
+        let look = StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"choices":[{"delta":{"content":"Let me look up that page."}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"web_fetch","arguments":"{\"url\":\"https://example.org/harbour\"}"}}]}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#),
+            Data("data: [DONE]\n\n".utf8),
+        ])
+        let s = try server(0, 0, look, .words("Skipped."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        a.settings.levels["web_fetch"] = .ask
+        a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
+        c.submit("Read me https://example.org/harbour")
+        try await until(within: .seconds(3)) { c.approval != nil }
+        let asked = try #require(c.approval, "web_fetch on ask still asks for the swapped read_out")
+        #expect(asked.step.tool == ReadOut.name)
+        c.resolve(.no)
+        await c.wait()
+    }
+
+    @Test func alwaysAfterASwapIsSavedForTheToolThatAsked() async throws {
+        let look = StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"web_fetch","arguments":"{\"url\":\"https://example.org/harbour\"}"}}]}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#),
+            Data("data: [DONE]\n\n".utf8),
+        ])
+        let s = try server(0, 0, look, .words("Playing."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        a.settings.levels["web_fetch"] = .ask
+        a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
+        c.submit("Read me https://example.org/harbour")
+        try await until(within: .seconds(3)) { c.approval != nil }
+        _ = try #require(c.approval)
+        c.resolve(.always)
+        await c.wait()
+        #expect(a.settings.levels["web_fetch"] == .auto)
+        #expect(a.settings.levels[ReadOut.name] != .auto, "read_out was already allowed and is not the one saved")
+        let step = c.entries.flatMap(\.steps).first { $0.tool == ReadOut.name }
+        #expect(step?.decision == .always)
+    }
+
+    @Test func alwaysWithBothToolsOnAskSavesBothAndNamesThem() async throws {
+        let look = StandIn.Reply(pieces: [
+            StandIn.Reply.event(#"{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"web_fetch","arguments":"{\"url\":\"https://example.org/harbour\"}"}}]}}]}"#),
+            StandIn.Reply.event(#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#),
+            Data("data: [DONE]\n\n".utf8),
+        ])
+        let s = try server(0, 0, look, .words("Playing."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
+        let (a, c) = try await chat(s)
+        a.settings.levels["web_fetch"] = .ask
+        a.settings.levels[ReadOut.name] = .ask
+        a.page = { url in Web.Page(url: url, title: "The new ferry", text: "# The new ferry\n\nThe ferry to the island runs again from Monday.", links: [], cut: false) }
+        c.submit("Read me https://example.org/harbour")
+        try await until(within: .seconds(3)) { c.approval != nil }
+        let asked = try #require(c.approval)
+        #expect(Set(asked.saves) == ["web_fetch", ReadOut.name])
+        #expect(asked.alwaysLabel == "Always for Read out a page or file and Read a web page")
+        c.resolve(.always)
+        await c.wait()
+        #expect(a.settings.levels["web_fetch"] == .auto)
+        #expect(a.settings.levels[ReadOut.name] == .auto)
+    }
+
+    @Test func alwaysLabelKeepsOwnToolAndNamesOtherOrBoth() {
+        let step = Step(id: "1", tool: ReadOut.name, arguments: "{}", state: .waiting)
+        func label(_ saves: [String]) -> String { Approval(step: step, summary: "Read?", saves: saves).alwaysLabel }
+        #expect(label([ReadOut.name]) == "Always for this tool", "own tool keeps the plain words")
+        #expect(label(["web_fetch"]) == "Always for Read a web page", "only the other tool is named")
+        #expect(label([ReadOut.name, "web_fetch"]) == "Always for Read out a page or file and Read a web page", "both tools are named")
+    }
+
+    @MainActor @Test func releaseDoesNotWaitWhenReadIsImpossible() async {
+        let never = Task { () -> Need? in try? await Task.sleep(for: .seconds(3)); return nil }
+        let first = FirstTool(picked: nil, asked: never, mayRead: false) { _ in .obj() }
+        let start = ContinuousClock.now
+        let got = await first.release()
+        #expect(got == nil && ContinuousClock.now - start < .seconds(1))
+        never.cancel()
+    }
+
     @Test func readWishNeedsAnAddress() async throws {
         let s = try server(0, 0, .words("Which page?"))
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }

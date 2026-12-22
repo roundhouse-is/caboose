@@ -90,13 +90,14 @@ nonisolated enum Need: String, CaseIterable, Sendable {
 /// One turn that may owe the person a tool call. While one is owed nothing is shown, since an answer without it would look like one with it.
 final class FirstTool {
     private var wish: Need?, asked: Task<Need?, Never>?
+    private let mayRead: Bool
     private let found: (Need) -> Void
     /// The arguments of a call that the model left out.
     let arguments: (Need) async -> JSON
 
     /// `asked` runs beside the first round and is known before the first word is shown. `found` hears a wish that nobody picked.
-    init(picked: Need?, asked: Task<Need?, Never>? = nil, found: @escaping (Need) -> Void = { _ in }, arguments: @escaping (Need) async -> JSON) {
-        wish = picked; self.asked = asked; self.found = found; self.arguments = arguments
+    init(picked: Need?, asked: Task<Need?, Never>? = nil, mayRead: Bool = true, found: @escaping (Need) -> Void = { _ in }, arguments: @escaping (Need) async -> JSON) {
+        wish = picked; self.asked = asked; self.mayRead = mayRead; self.found = found; self.arguments = arguments
     }
 
     /// Whether `text` of the answer has to wait.
@@ -104,6 +105,15 @@ final class FirstTool {
         if let a = asked, !text.isBlank { asked = nil; wish = await withTaskCancellationHandler { await a.value } onCancel: { a.cancel() }; if let wish { found(wish) } }
         return wish != nil
     }
-    /// At the end of a round: the wish for which text was held back. The model has had its chance, so nothing is held from here on.
-    func release() -> Need? { asked = nil; defer { wish = nil }; return wish }
+    /// At the end of a round: the wish that was decided, or that held back the text. The model has had its chance, so nothing is held from here on.
+    func release() async -> Need? {
+        let a = asked
+        asked = nil
+        defer { wish = nil }
+        if wish == nil, mayRead, let a {
+            let decided = await withTaskCancellationHandler { await a.value } onCancel: { a.cancel() }
+            if decided == .read, let decided { wish = decided; found(decided) }
+        }
+        return wish
+    }
 }

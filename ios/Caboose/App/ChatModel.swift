@@ -583,10 +583,11 @@ import SwiftData
         return waitsFor ?? (full.isEmpty ? "Working" : "Writing")
     }
     #if DEBUG
-    /// Opens a pending approval for the self-help screenshots.
-    func seedApproval(_ summary: String) {
-        let step = Step(id: "seed-change", tool: SelfHelp.changeName, arguments: "{\"action\":\"use_builtin_search\"}", state: .waiting)
-        approval = Approval(step: step, summary: summary, plan: nil)
+    /// Opens a pending approval for the self-help and approval-card screenshots.
+    func seedApproval(_ summary: String, tool: String = SelfHelp.changeName, saves: [String] = []) {
+        let arguments = tool == SelfHelp.changeName ? "{\"action\":\"use_builtin_search\"}" : "{\"source\":\"https://example.org/harbour\"}"
+        let step = Step(id: "seed-change", tool: tool, arguments: arguments, state: .waiting)
+        approval = Approval(step: step, summary: summary, plan: nil, saves: saves)
         approvalAt = .now
         work = Task { try? await Task.sleep(for: .seconds(3600)) }
     }
@@ -1238,7 +1239,7 @@ import SwiftData
             if askMail, Sensor.wantsMailOffer(said), !Task.isCancelled, let askedId { self?.pendingMailOfferForAsked = askedId }
             return need
         }
-        return FirstTool(picked: picked ? .search : nil, asked: heard, found: { if $0 == .search { asked?.found = true } }) { [weak self] wish in
+        return FirstTool(picked: picked ? .search : nil, asked: heard, mayRead: able.contains(.read), found: { if $0 == .search { asked?.found = true } }) { [weak self] wish in
             guard let self else { return JSON.obj() }
             return switch wish {
             case .picture: .obj(("prompt", .string(text)))
@@ -1481,7 +1482,7 @@ import SwiftData
 
     func resolve(_ answer: Approval.Answer) {
         guard let waiting, let approval else { return }
-        if answer == .always { app.settings.levels[approval.step.tool] = .auto }
+        if answer == .always { for tool in approval.saves.isEmpty ? [approval.step.tool] : approval.saves { app.settings.levels[tool] = .auto } }
         self.waiting = nil; self.approval = nil; self.approvalAt = nil
         waiting.resume(returning: answer)
     }
