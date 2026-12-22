@@ -88,9 +88,9 @@ import Testing
         try await came(t, 1, at: "2026-11-30T12:00:00+01:00")
         var complaint = try entry(t, "C-30117"), case_ = try entry(t, "77810452")
         t.time = date("2026-12-01T08:00:00+01:00")
-        complaint.label = "other"; complaint.words = "Complaint ID"; t.work.correct(t.folder, complaint)
-        case_.label = "case"; case_.words = "Case number"; t.work.correct(t.folder, case_)
-        t.work.takeOut(t.folder, try #require(t.folder.entries.first { $0.kind == .person }).id)
+        complaint.label = "other"; complaint.words = "Complaint ID"; await t.work.correct(t.folder, complaint)
+        case_.label = "case"; case_.words = "Case number"; await t.work.correct(t.folder, case_)
+        await t.work.takeOut(t.folder, try #require(t.folder.entries.first { $0.kind == .person }).id)
         #expect(t.work.done(t.folder) != nil, "the step was the person's")
         let seen = t.time
         try await came(t, 2, at: "2026-12-02T12:00:00+01:00"); try await came(t, 3, at: "2026-12-04T18:00:00+01:00")
@@ -109,7 +109,7 @@ import Testing
         try await came(t, 1, at: "2026-11-30T12:00:00+01:00")
         var complaint = try entry(t, "C-30117")
         t.time = date("2026-12-01T08:00:00+01:00")
-        complaint.label = "other"; complaint.words = "Complaint ID"; t.work.correct(t.folder, complaint); t.work.done(t.folder)
+        complaint.label = "other"; complaint.words = "Complaint ID"; await t.work.correct(t.folder, complaint); t.work.done(t.folder)
         try await came(t, 2, at: "2026-12-02T12:00:00+01:00")
         let reads = zip(t.model.asked, t.model.inputs).filter { $0.0.hasPrefix("You read mails") }
         try #require(reads.count == 2)

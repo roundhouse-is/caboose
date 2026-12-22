@@ -546,7 +546,7 @@ final class ActionsDesk {
                 guard let old = folders.work.markCollected(f, entryId: entryId, on: today) else { return nil }
                 undo = { [weak self] in
                     if let f = store.folder(fid) {
-                        folders.work.undo(f, entries: [old])
+                        Task { await folders.work.undo(f, entries: [old]) }
                     }
                     self?.bump()
                 }

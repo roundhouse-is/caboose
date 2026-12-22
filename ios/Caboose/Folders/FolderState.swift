@@ -41,7 +41,8 @@ nonisolated struct FolderState: Sendable {
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
         let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
-        let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let visible = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(visible.map(\.id))
+        let kept = visible.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
         let all = kept.filter { !healthOnly($0) && $0.kind != .term }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
@@ -80,6 +81,8 @@ nonisolated struct FolderState: Sendable {
     func dayless(_ e: FolderEntry) -> Bool { e.kind == .plan && mail(e).map { !PlanCheck.dayIn(e.value, $0.text) } == true }
     var empty: Bool { newest.isEmpty }
     var promised: FolderEntry? { now.first { $0.kind == .deadline } }
+    /// Every current promise of the others, newest first.
+    var promisedAll: [FolderEntry] { now.filter { $0.kind == .deadline } }
     /// The day they promised, when it is no earlier than `since`, the day the turn began. One before it was of an earlier round.
     private func promise(_ since: Day) -> Day? { promised.flatMap { FolderCheck.date($0.value) }.flatMap { $0 >= since ? $0 : nil } }
 
@@ -89,9 +92,19 @@ nonisolated struct FolderState: Sendable {
     func chain(_ e: FolderEntry) -> [FolderEntry] { newest.filter { $0.replaced == e.id && $0.sure && $0.id != e.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [e] }
     /// A day alone says nothing new about a booking that had a time on that day.
     static func held(_ old: String, _ new: String) -> String { new.count == 10 && old.hasPrefix(new) ? old : new }
+    /// True when an appointment or deadline has the same kind, day, time and words: the same one, settled in code.
+    static func equalMoved(_ a: FolderEntry, _ b: FolderEntry) -> Bool {
+        let ta = FolderCheck.time(a.value), tb = FolderCheck.time(b.value)
+        return a.kind == b.kind && FolderCheck.date(a.value) == FolderCheck.date(b.value) && ta?.hour == tb?.hour && ta?.minute == tb?.minute && plain(a.words) == plain(b.words)
+    }
 
     /// What took the place of `e`, when it says something else.
-    func changed(_ e: FolderEntry) -> FolderEntry? { e.replaced.flatMap { byId[$0] }.flatMap { $0.value != e.value || $0.kind == .step ? $0 : nil } }
+    func changed(_ e: FolderEntry) -> FolderEntry? {
+        guard var x = e.replaced.flatMap({ byId[$0] }) else { return nil }
+        var seen: Set<Int> = []
+        while let r = x.replaced, seen.insert(x.id).inserted, let n = byId[r] { x = n }
+        return x.id != e.id && (x.value != e.value || x.kind == .step) ? x : nil
+    }
     /// What `e` took the place of, when that said something else. A step is only the same thing told anew when it is of the same side and its
     /// mail gave no other step of that side: else the old one was about something else.
     func before(_ e: FolderEntry) -> FolderEntry? {
@@ -345,8 +358,9 @@ nonisolated struct FolderState: Sendable {
         let out = Set(mails.filter { $0.place != .inside || FolderPapers.gone($0, mails) }.map(\.id))
         return entries.filter { $0.said || !out.contains($0.mail) }
     }
-    /// Of these a folder has one at a time, and a newer one takes the place of the one before.
+    /// Of these a later mail of the same kind speaks against the person's earlier word, so they have to decide.
     private static let single: Set<FolderEntry.Kind> = [.deadline, .appointment, .step]
+    static func pairKey(_ a: Int, _ b: Int) -> String { a <= b ? "\(a):\(b)" : "\(b):\(a)" }
     private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
     private static func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
     private static func equal(_ kind: FolderEntry.Kind, _ a: String, _ b: String) -> Bool {
@@ -368,9 +382,14 @@ nonisolated struct FolderState: Sendable {
     /// What the person wrote or took out stands above that. A mail that they did not know of when they decided and that says otherwise only
     /// asks, see `FolderEntry.Doubt`.
     static func settle(_ entries: [FolderEntry], _ mails: [FolderMail], zone: TimeZone = .current, sameTask: @escaping (FolderEntry, FolderEntry) -> Bool? = { _, _ in nil }) -> [FolderEntry] {
-        let now = live(entries, mails), ids = Set(now.map(\.id))
+        let now = live(entries, mails), ids = Set(now.map(\.id)), stored = Set(entries.map(\.id))
+        let prior = Dictionary(entries.compactMap { e in e.replaced.map { (e.id, $0) } }, uniquingKeysWith: { a, _ in a })
         var settling = Settling(now, mails, zone, sameTask)
-        return entries.filter { !ids.contains($0.id) } + settling.result()
+        let settled = settling.result().map { e -> FolderEntry in
+            guard e.replaced == nil, e.kind == .appointment || e.kind == .deadline, let r = prior[e.id], stored.contains(r), !ids.contains(r) else { return e }
+            var e = e; e.replaced = r; return e
+        }
+        return entries.filter { !ids.contains($0.id) } + settled
     }
 
     private struct Settling {
@@ -422,8 +441,12 @@ nonisolated struct FolderState: Sendable {
         /// What took the place of `e`.
         private func over(_ e: FolderEntry, _ sure: [FolderEntry]) -> Int? {
             let after = sure.filter { $0.kind == e.kind && $0.at > e.at }
+            func moved(_ n: FolderEntry) -> Bool { FolderState.equalMoved(e, n) || sameTask(e, n) == true }
             switch e.kind {
-            case .deadline, .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
+            // A newer deadline takes the place of an older one only when it is the same promise moved.
+            case .deadline:
+                return after.first { moved($0) }?.id
+            case .expect, .returns: return after.last.flatMap { l in after.first { $0.at == l.at } }?.id
             // A newer step of the person takes the place of an older one of theirs only when it is the same task.
             case .step:
                 // A bill is its own case: paying one, or a newer bill, never closes another.
@@ -434,8 +457,8 @@ nonisolated struct FolderState: Sendable {
                 }
                 let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
-            // One that was over when the newer mail came has taken place.
-            case .appointment: return after.last { n in FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true }?.id
+            // One that was over when the newer mail came has taken place, and only a moved appointment takes its place.
+            case .appointment: return after.first { n in (FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true) && moved(n) }?.id
             case .notice: return nil
             // What the person wrote comes first where two say the same.
             case .number, .person:
@@ -451,31 +474,40 @@ nonisolated struct FolderState: Sendable {
             return m.readAt ?? .distantPast > d.fixed ?? .distantPast
         }
         /// What the person wrote and what still counts when `e` comes. A day that has passed and a step that was answered are history.
-        private func holder(_ e: FolderEntry, _ before: [FolderEntry]) -> FolderEntry? {
-            guard let h = all.last(where: { $0.mine && $0.kind == e.kind && $0.at < e.at }) else { return nil }
-            // That the others would do something next is no word against what they then ask for.
-            if h.said, (h.was ?? "").isEmpty, h.kind == .step, !h.yours { return nil }
-            if all.contains(where: { $0.kind == h.kind && $0.confirmed && !$0.gone && $0.at > h.at }) { return nil }
-            if before.contains(where: { $0.kind == h.kind && $0.sure && $0.at > h.at && !later($0, h) }) { return nil }
-            if let last = FolderCheck.date(h.kind == .step ? h.due : h.value), last < Day(e.at, zone) { return nil }
-            guard h.kind == .step else { return h }
-            let from = max(h.at, h.fixed ?? h.at)
-            func between(_ d: Date) -> Bool { d > from && d < e.at }
-            let answered = mails.contains { $0.own && $0.place == .inside && between($0.at) } || all.contains { $0.said && $0.label == FolderEntry.done && !$0.gone && between($0.at) }
-            return answered ? nil : h
+        private func holders(_ e: FolderEntry, _ before: [FolderEntry]) -> [FolderEntry] {
+            all.filter { h in
+                guard h.mine, h.kind == e.kind, h.at < e.at else { return false }
+                // That the others would do something next is no word against what they then ask for.
+                if h.said, (h.was ?? "").isEmpty, h.kind == .step, !h.yours { return false }
+                if all.contains(where: { $0.kind == h.kind && $0.confirmed && !$0.gone && $0.at > h.at }) { return false }
+                if before.contains(where: { $0.kind == h.kind && $0.sure && $0.at > h.at && !later($0, h) }) { return false }
+                if let last = FolderCheck.date(h.kind == .step ? h.due : h.value), last < Day(e.at, zone) { return false }
+                guard h.kind == .step else { return true }
+                let from = max(h.at, h.fixed ?? h.at)
+                func between(_ d: Date) -> Bool { d > from && d < e.at }
+                let answered = mails.contains { $0.own && $0.place == .inside && between($0.at) } || all.contains { $0.said && $0.label == FolderEntry.done && !$0.gone && between($0.at) }
+                return !answered
+            }
         }
         /// Notes in `follows` when `e` only repeats a word of the person. True when it says otherwise and they have to decide.
         private mutating func speaksAgainst(_ e: FolderEntry, _ before: [FolderEntry]) -> Bool {
             let named = e.kind == .number || e.kind == .person, single = FolderState.single.contains(e.kind)
-            let h = single ? holder(e, before).flatMap { later(e, $0) ? $0 : nil } : nil
-            if let h, agrees(e, h) { follows[e.id] = h.id; return false }
+            let holds = single ? holders(e, before).filter { later(e, $0) } : []
+            let h = holds.last
+            let known = e.kind == .appointment || e.kind == .deadline ? holds.last { agrees(e, $0) } : h.flatMap { agrees(e, $0) ? $0 : nil }
+            if let known { follows[e.id] = known.id; return false }
             // A mail whose word the person took after that has settled it.
             let word = all.last { d in
                 d.fix != nil && repeats(e, d) && (d.gone || named || !single && later(e, d))
                     && !all.contains { $0.confirmed && !$0.gone && $0.at > d.at && $0.kind == e.kind && equal(e.kind, held(e), held($0)) }
             }
-            // The next thing the others do is no word against what the person wrote.
-            guard let d = word else { return h != nil && (e.kind != .step || e.yours) }
+            // The next thing the others do is no word against what the person wrote. An unrelated appointment or deadline stands beside theirs.
+            guard let d = word else {
+                guard !holds.isEmpty else { return false }
+                if e.kind == .step { return e.yours }
+                if e.kind == .appointment || e.kind == .deadline { return holds.contains { sameTask(e, $0) == true } }
+                return h.map { sameTask(e, $0) == true } ?? false
+            }
             // It was history before that decision, and stays so.
             if single, all.contains(where: { $0.mine && $0.kind == e.kind && $0.at > e.at && $0.at < d.at }) { return false }
             if !named, later(e, d) { return true }

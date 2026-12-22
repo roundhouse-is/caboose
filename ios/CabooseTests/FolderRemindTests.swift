@@ -87,7 +87,7 @@ extension FolderTests {
     }
     @Test func aNoticeIsNotLostAtNightOrWhenTheFolderIsClosed() async throws {
         let (f, folder) = try await following()
-        try day(f, "2027-01-04T23:00"); #expect(lines(f, folder) == nil && folder.toldText.isEmpty)
+        try day(f, "2027-01-04T23:00"); #expect(lines(f, folder) == nil && folder.told.day.isEmpty && folder.told.said.isEmpty)
         try day(f, "2027-01-05T10:00"); folder.state = .closed; #expect(lines(f, folder) == nil)
         folder.state = .kept; #expect(lines(f, folder) != nil)
     }

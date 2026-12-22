@@ -246,7 +246,7 @@ struct FolderPage: View {
         .sheet(isPresented: $sharing) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheet(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, words: read)
-        .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { let old = desk.word(folder) { $0.correct(folder, new) }; back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } } } } }
+        .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
         .sheet(item: $addRequest) { req in
             if let folder {
                 FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day, onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil) { msg, undoId in
@@ -419,10 +419,12 @@ struct FolderPage: View {
                         for (e, info) in keep {
                             var e = e
                             e.plan = HealthOrders.encode(info)
-                            _ = desk.word(folder) { $0.correct(folder, e) }
-                            desk.work.confirm(folder, e.id)
+                            Task {
+                                _ = await desk.act(folder) { await $0.correct(folder, e) }
+                                await desk.work.confirm(folder, e.id)
+                            }
                         }
-                        for e in leave { _ = desk.work.takeOut(folder, e.id) }
+                        Task { for e in leave { _ = await desk.work.takeOut(folder, e.id) } }
                         back = Back(said: "Saved", undo: nil)
                     }
                 }
@@ -456,7 +458,7 @@ struct FolderPage: View {
                 if let folder { PersonRoleSheet(person: person) { role in
                     let old = desk.word(folder) { $0.setPersonRole(folder, entryId: person.id, role: role) }
                     rolePerson = nil
-                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                    back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
                 } }
             }
             .sheet(item: $bookingEntry) { e in
@@ -624,7 +626,7 @@ struct FolderPage: View {
         if let folder {
             LinkDiagnosisSheet(medicine: med, diagnoses: state.diagnoses) { diag in
                 let old = desk.work.linkMedicine(folder, medicineId: med.id, diagnosisId: diag.id, on: Day(.now, .current))
-                back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
             }
         }
     }
@@ -642,7 +644,7 @@ struct FolderPage: View {
                 open: folder.state == .kept,
                 onToggleChronic: {
                     let old = desk.work.toggleChronic(folder, entryIds: row.entries.map(\.id))
-                    back = Back(said: "Saved") { desk.word(folder) { $0.undo(folder, entries: old) } }
+                    back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
                 },
                 onOpenPaper: { read($0) },
                 onExplain: explainAction
@@ -961,7 +963,7 @@ struct FolderPage: View {
         }, heading: { stop = $0; stopAsks = true }, folder: acts(open), state: state)
     }
     private func acts(_ open: Bool) -> FolderActs {
-        FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { desk.word(folder) { $0.confirm(folder, e.id) } } }
+        FolderActs(open: open, read: read, more: { row = $0; asks = true }) { e in if let folder { Task { await desk.act(folder) { await $0.confirm(folder, e.id) } } } }
     }
     private func read(_ e: FolderEntry) {
         if e.added { if folder?.state == .kept { fixing = e }; return }
@@ -1021,12 +1023,14 @@ struct FolderPage: View {
     private func notThese(_ l: [FolderMail]) {
         guard let folder else { return }
         let old = desk.word(folder) { $0.decide(folder, Set(l.map(\.id)), belongs: false) }
-        back = Back(said: "Taken out of this folder") { desk.word(folder) { $0.undo(folder, mails: old) } }
+        back = Back(said: "Taken out of this folder") { Task { await desk.act(folder) { await $0.undo(folder, mails: old) } } }
     }
     private func takeOut(_ e: FolderEntry, _ said: String) {
         guard let folder else { return }
-        let old = desk.word(folder) { $0.takeOut(folder, e.id) }
-        back = Back(said: said) { desk.word(folder) { $0.undo(folder, entries: old) } }
+        Task {
+            let old = await desk.act(folder) { await $0.takeOut(folder, e.id) }
+            back = Back(said: said) { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } }
+        }
     }
     /// Reading a picture is offered when the server has a model that reads pictures, or while its model list is not known, so nothing is hidden for that.
     private var readsMedicinePictures: Bool {
@@ -1059,8 +1063,7 @@ struct FolderPage: View {
             e.value = name
             e.words = strength
             e.plan = HealthOrders.encode(info)
-            let old = desk.word(f) { $0.correct(f, e) }
-            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+            Task { let old = await desk.act(f) { await $0.correct(f, e) }; back = Back(said: "Saved") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
         } else {
             let created = desk.work.addTyped(f, FolderEntry(kind: .medicine, words: strength, value: name, quote: "Added by you", mail: 0, at: .now, plan: HealthOrders.encode(info)))
             back = Back(said: "Saved") { desk.work.dropTyped(f, [created.id]) }
@@ -1076,7 +1079,7 @@ struct FolderPage: View {
     }
     private func markMedicineCollected(_ f: Folder, _ e: FolderEntry) {
         guard let old = desk.work.markCollected(f, entryId: e.id, on: Day(.now, .current)) else { return }
-        back = Back(said: HealthWords.markedAsCollected) { desk.work.undo(f, entries: [old]) }
+        back = Back(said: HealthWords.markedAsCollected) { Task { await desk.work.undo(f, entries: [old]) } }
     }
 
     // MARK: Deleted
@@ -1141,7 +1144,7 @@ struct FolderPage: View {
             pick: { rows in togglePick(rows.map(\.id)) },
             showAddButton: showAdd && sp?.isShopping != true,
             replaced: { swap in
-                back = Back(said: "The new picture is in, and the poor one is out") { desk.word(f) { $0.undo(f, mails: swap.undo) } }
+                back = Back(said: "The new picture is in, and the poor one is out") { Task { await desk.act(f) { await $0.undo(f, mails: swap.undo) } } }
             },
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
             canExplain: f.isHealth ? { canExplain($0) } : nil,
@@ -1245,7 +1248,7 @@ struct FolderPage: View {
                         state: state,
                         onKeep: { e in
                             let old = desk.work.keepWaiting(f, entryId: e.id)
-                            back = Back(said: "Saved") { desk.word(f) { $0.undo(f, entries: old) } }
+                            back = Back(said: "Saved") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } }
                         },
                         onNotRight: { e in takeOut(e, "Taken out") },
                         onOpenPaper: { read($0) }
@@ -1520,7 +1523,7 @@ struct FolderPage: View {
             }
             if let trip = trip(f) { TimelineView(.periodic(from: .now, by: 30)) { TripTop(trip: trip, now: tripNow($0.date) ?? $0.date, acts: tripActs(f.state == .kept)) } } else if !f.isHealth {
                 let said = state.empty ? nil : FolderBill.page(boxes: f.boxIds, said: f.said, state, today: Day(.now, state.zone)) ?? state.summary(f.said, hasMail: hasMail)
-                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, hasMail: hasMail && FolderBill.readsMail(f), fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in desk.word(f) { $0.confirm(f, e.id) } } : nil)
+                FolderSummary(said: said, numbers: state.numbers, threads: threads, papers: FolderPapers.groups(state.papers).count, reading: f.state == .kept && desk.busy[f.id]?.runs == true, hasMail: hasMail && FolderBill.readsMail(f), fix: f.state == .kept ? { fixing = $0 } : nil, sure: f.state == .kept ? { e in Task { await desk.act(f) { await $0.confirm(f, e.id) } } } : nil)
             }
             if let p = tripPlan(f), f.state == .kept {
                 // Before the trip every gap is said once; during it, those of today; after it, none.

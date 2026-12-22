@@ -106,7 +106,7 @@ import Testing
         let step = try #require(f.entries.first { FolderBill.of($0)?.payee == "Malerbetrieb Lindner" })
         let old = try #require(w.moveBill(f, step: step.id, to: "taxes"))
         #expect(sections(f)["Malerbetrieb Lindner"] == ["taxes", "person"])
-        w.undo(f, entries: [old])
+        await w.undo(f, entries: [old])
         #expect(sections(f)["Malerbetrieb Lindner"] == ["one_off", "model"])
         #expect(w.moveBill(f, step: step.id, to: "hobby") == nil)
         w.moveBill(f, step: step.id, to: "taxes")

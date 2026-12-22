@@ -85,7 +85,22 @@ import SwiftData
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
     /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
-    func settle(_ zone: TimeZone = .current) { entries = FolderState.settle(entries, mails, zone: zone); said = isHealth || isBills ? Self.none : "" }
+    func settle(_ zone: TimeZone = .current, sameTask: ((FolderEntry, FolderEntry) -> Bool?)? = nil) {
+        let ids = Set(entries.map(\.id))
+        var t = told
+        let pruned = t.movedSame.filter { k in
+            let p = k.key.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            return p.count == 2 && ids.contains(p[0]) && ids.contains(p[1])
+        }
+        if pruned.count != t.movedSame.count { t.movedSame = pruned; told = t }
+        let known = t.movedSame
+        entries = FolderState.settle(entries, mails, zone: zone) { a, b in
+            if let sameTask { return sameTask(a, b) }
+            guard (a.kind == .appointment || a.kind == .deadline), a.kind == b.kind else { return nil }
+            return known[FolderState.pairKey(a.id, b.id)]
+        }
+        said = isHealth || isBills ? Self.none : ""
+    }
     /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.
     func letter(_ letter: UUID, done: [FolderEntry]) {
         func same(_ a: FolderEntry, _ b: FolderEntry) -> Bool { a.words == b.words && a.quote == b.quote }

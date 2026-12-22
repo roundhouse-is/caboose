@@ -36,11 +36,11 @@ extension FolderTests {
                 if let before = c["earlier"], before.fields != nil { told += try #require(self.told(before)).entries }
                 told += try #require(self.told(c)).entries
             }
-            var l = FolderState.settle(given(try inside.flatMap { try entries(number(s($0, "id")), $0) } + told), mails, zone: zone)
+            var l = FolderState.settle(given(try inside.flatMap { try entries(number(s($0, "id")), $0) } + told), mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
             for id in words(c, "read") {
                 let m = try named(id)
                 mails.append(row(number(id), m) { $0.place = .inside; $0.read = true; $0.readAt = t + 0.001 })
-                l = FolderState.settle(l + given(try entries(number(id), m)), mails, zone: zone)
+                l = FolderState.settle(l + given(try entries(number(id), m)), mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
             }
             let state = FolderState(mails, l, zone: zone)
             #expect((state.timeline + state.numbers).filter { $0.kind.rawValue == s(c, "kind") && $0.current }.map(held) == words(c, "current"), about)
@@ -237,14 +237,14 @@ extension FolderTests {
         #expect(FolderTool.tidyCount(FolderTool.tidyCard(got.proposals.count)) == 2)
         #expect(trip.mails == beforeTrip && car.mails == beforeCar && trip.entries == beforeTripEntries && car.entries == beforeCarEntries)
     }
-    @Test func moveInAChatHasUndo() throws {
+    @Test func moveInAChatHasUndo() async throws {
         let (a, trip, car) = try chatApp()
         let beforeTrip = trip.mails, beforeCar = car.mails
         let got = FolderTool.chatMove(work: a.folders.work, from: trip, mailId: 11, to: car)
         #expect(got.line == "Moved to Car service" && got.receipt?.action == "move" && got.receipt?.move != nil)
         #expect(trip.mails.first { $0.id == 11 }?.place == .out && trip.mails.first { $0.id == 11 }?.byPerson == true)
         #expect(car.mails.contains { $0.messageId == "<taxi@taxis.example>" && $0.place == .inside })
-        FolderTool.undoChatMove(work: a.folders.work, receipt: try #require(got.receipt))
+        await FolderTool.undoChatMove(work: a.folders.work, receipt: try #require(got.receipt))
         #expect(trip.mails == beforeTrip && car.mails == beforeCar)
     }
     @Test func promptPrefixEqualAcrossATidy() async throws {

@@ -46,7 +46,7 @@ import Testing
         var kept: [FolderEntry] = [], n = 0
         for m in l {
             kept += try entries(number(m), m).map { e in n += 1; var e = e; e.id = n; return e }
-            kept = FolderState.settle(kept, mails, zone: zone)
+            kept = FolderState.settle(kept, mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
         }
         return (FolderState(mails, kept, zone: zone), kept)
     }
@@ -350,7 +350,10 @@ import Testing
         var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
         b.id = 1
         let box = Box(ten.enumerated().map { mail($0.offset + 1, $0.element) }, own: own)
-        return FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: room) { m.ask($0, $1) } }, now: { Date(timeIntervalSince1970: 1_000) }, zone: zone, language: "English")
+        var w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: room) { m.ask($0, $1) } }, now: { Date(timeIntervalSince1970: 1_000) }, zone: zone, language: "English")
+        w.same = { a, b in a == "Repair ready" && b == "Repair ready" ? true : nil }
+        w.moved = { a, b in a.words == "Repair ready" && b.words == "Repair ready" ? true : nil }
+        return w
     }
     func insiders(_ f: Folder) -> Set<Int> { Set(f.mails.filter { $0.place == .inside }.map(\.id)) }
 
@@ -382,7 +385,7 @@ import Testing
         w.decide(f, forged.id, belongs: false)
         #expect(f.mails.first { $0.id == forged.id }?.place == .out && f.mails.first(where: \.failed)?.place == .waits)
         let doubt = try #require(f.entries.first { $0.doubt == .compare })
-        w.confirm(f, doubt.id)
+        await w.confirm(f, doubt.id)
         #expect(f.entries.first { $0.id == doubt.id }?.sure == true && f.said.isEmpty)
     }
     @Test func aMailThatCannotBeReadIsSaidAndReadLater() async throws {

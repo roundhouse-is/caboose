@@ -61,7 +61,7 @@ import UIKit
         #expect(state(f).papers.isEmpty && !state(f).numbers.contains { $0.value == "2027-118" })
         let mail = try #require(f.mails.first { $0.id == n }?.part)
         #expect(state(f).inside.contains { $0.id == mail }, "the mail stays")
-        w.undo(f, mails: old)
+        await w.undo(f, mails: old)
         #expect(state(f).numbers.contains { $0.value == "2027-118" })
         w.decide(f, mail, belongs: false)
         #expect(state(f).papers.isEmpty && !state(f).numbers.contains { $0.value == "2027-118" }, "a paper goes with its mail")

@@ -187,7 +187,7 @@ import UIKit
         a.store.context.insert(card); card.chat = c
         func event(_ words: String, _ place: Int, _ letter: UUID?) -> FolderEntry { FolderEntry(kind: .event, words: words, quote: words, mail: place, letter: letter, at: Date(timeIntervalSince1970: 5)) }
         let one = -f.numbered(), two = -f.numbered()
-        a.folders.work.add(f, [event("Came", one, card.id), event("Asked", one, card.id), event("Gone", two, UUID())])
+        await a.folders.work.add(f, [event("Came", one, card.id), event("Asked", one, card.id), event("Gone", two, UUID())])
         _ = try await BackupMake.write(a, pass: "a good passphrase", pictures: true, to: file)
         let saved = try JSONDecoder().decode(BackupDoc.self, from: try await BackupFile.open(file, pass: "a good passphrase", to: file.deletingLastPathComponent().appending(path: "look")).doc)
         let message = try #require(saved.messages.first { $0.kind == "letter" }), rows = try #require(saved.folders?.entries)

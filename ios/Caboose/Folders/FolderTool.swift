@@ -72,7 +72,7 @@ enum FolderTool {
         case removeAction: return try await remove(s("name"), s("entry"), s("mail"), c, desk)
         case moveAction: return try await move(s("name"), s("mail"), s("entry"), s("to"), c, desk)
         case tidyAction: return try await tidy(s("name"), a.yes("all") || s("all").lowercased() == "yes", c, desk)
-        case undoAction: return undo(c, desk)
+        case undoAction: return await undo(c, desk)
         case readAction: return try await read(s("name"), s("search"), c, desk)
         case doctorAction: return doctor(s("name"), s("doctor"), c, desk)
         default:
@@ -430,7 +430,7 @@ enum FolderTool {
         guard let f = hit?.folder else { return ask }
         if isBlockedLocked(f, c) { return HealthWords.folderIsLockedTool }
         if f.state == .closed { return closedReply(f, c, verb: "noted") }
-        let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+        let live = desk.work.liveEntries(f.id).filter { $0.replaced == nil }
         let (target, reply) = pickEntry(entryRef, fallback: said.text, live: live)
         guard let target else { return reply }
         let shown = FolderState.shown(target)
@@ -440,7 +440,7 @@ enum FolderTool {
         guard let updated = applyChange(target: target, saidText: said.text, parsed: parsed, zone: desk.work.zone) else {
             return "Nothing was changed: the user's message gives no new value for \(MailText.header(target.words))." + StepText.forModel("Ask the user what changed.")
         }
-        let old = desk.work.correct(f, updated)
+        let old = await desk.work.correct(f, updated)
         let receipt = FolderReceipt(folder: f.id, action: changeAction, entries: [target.id], oldEntries: old, call: c.call)
         c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
         desk.word(f) { _ in }
@@ -467,11 +467,11 @@ enum FolderTool {
             desk.word(f) { _ in }
             return "Taken out of \(title): \(MailText.header(m.subject)). A card with Undo is on the screen."
         }
-        let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+        let live = desk.work.liveEntries(f.id).filter { $0.replaced == nil }
         let ref = entryRef.isEmpty ? (c.lines.last(where: \.mine)?.text ?? "") : entryRef
         let (target, reply) = pickEntry(ref, fallback: ref, live: live)
         guard let target else { return reply }
-        let old = desk.work.takeOut(f, target.id)
+        let old = await desk.work.takeOut(f, target.id)
         let receipt = FolderReceipt(folder: f.id, action: removeAction, entries: [target.id], oldEntries: old, call: c.call)
         c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
         desk.word(f) { _ in }
@@ -556,12 +556,12 @@ enum FolderTool {
     }
 
     /// Takes back the newest receipt or noted card of the chat, as Undo on it does.
-    private static func undo(_ c: Chat, _ desk: FolderDesk) -> String {
+    private static func undo(_ c: Chat, _ desk: FolderDesk) async -> String {
         for s in c.cards().reversed() {
             guard let f = desk.folder(s.folder) else { continue }
             if let r = s.receipt {
                 if r.undone { continue }
-                let detail = undoReceiptWork(r, f, desk)
+                let detail = await undoReceiptWork(r, f, desk)
                 return "Taken back from the folder \(MailText.header(f.shown))\(detail). It is no longer in the folder. Say so in one short sentence."
             }
             if !s.noted.isEmpty {
@@ -575,20 +575,20 @@ enum FolderTool {
     }
 
     @discardableResult
-    static func undoReceiptWork(_ r: FolderReceipt, _ f: Folder, _ desk: FolderDesk) -> String {
+    static func undoReceiptWork(_ r: FolderReceipt, _ f: Folder, _ desk: FolderDesk) async -> String {
         switch r.action {
         case addAction:
             desk.word(f) { $0.unadd(f, mailIds: r.mails, oldMails: r.oldMails, entryIds: r.entries) }
             return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
         case changeAction, removeAction:
-            desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
+            await desk.act(f) { await $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
             let label = r.oldEntries.first?.words ?? r.mailTitle
             return label.isEmpty ? "" : ": \(MailText.header(label))"
         case "order":
             if r.created == true {
                 _ = desk.shop.removeOrder(f)
             } else {
-                desk.word(f) { $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
+                await desk.act(f) { await $0.undo(f, mails: r.oldMails, entries: r.oldEntries) }
             }
             return r.mailTitle.isEmpty ? "" : ": \(MailText.header(r.mailTitle))"
         case moveAction:
@@ -603,7 +603,7 @@ enum FolderTool {
     /// Takes back what a slip says (whether legacy noted ids or a structured receipt).
     static func undoSlip(_ s: FolderSlip, _ f: Folder, _ desk: FolderDesk) {
         if let r = s.receipt {
-            if !r.undone { undoReceiptWork(r, f, desk) }
+            if !r.undone { Task { _ = await undoReceiptWork(r, f, desk) } }
         } else {
             desk.word(f) { $0.untell(f, s.noted) }
         }
@@ -674,14 +674,14 @@ enum FolderTool {
     }
 
     /// Takes one mail or entry out of the folder for good.
-    static func chatMoveOut(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil) -> ChatMoveResult {
+    static func chatMoveOut(work: FolderWork, from: Folder, mailId: Int? = nil, entryId: Int? = nil) async -> ChatMoveResult {
         if let mailId, let m = from.mails.first(where: { $0.id == mailId }) {
             let old = work.decide(from, mailId, belongs: false)
             let r = FolderReceipt(folder: from.id, action: removeAction, mails: [mailId], oldMails: old, mailTitle: m.subject)
             return ChatMoveResult(line: "Taken out of \(from.shown)", receipt: r)
         }
         if let entryId, let e = from.entries.first(where: { $0.id == entryId }) {
-            let old = work.takeOut(from, entryId)
+            let old = await work.takeOut(from, entryId)
             let r = FolderReceipt(folder: from.id, action: removeAction, entries: [entryId], oldEntries: old, mailTitle: e.words)
             return ChatMoveResult(line: "Taken out of \(from.shown)", receipt: r)
         }
@@ -689,9 +689,9 @@ enum FolderTool {
     }
 
     /// Takes back a move made in a chat.
-    static func undoChatMove(work: FolderWork, receipt: FolderReceipt) {
+    static func undoChatMove(work: FolderWork, receipt: FolderReceipt) async {
         if let move = receipt.move { work.undoMove(move); return }
-        if let f = work.store.folder(receipt.folder) { work.undo(f, mails: receipt.oldMails, entries: receipt.oldEntries) }
+        if let f = work.store.folder(receipt.folder) { await work.undo(f, mails: receipt.oldMails, entries: receipt.oldEntries) }
     }
 
     private static func move(_ name: String, _ mailArg: String, _ entryArg: String, _ toArg: String, _ c: Chat, _ desk: FolderDesk) async throws -> String {
@@ -712,7 +712,7 @@ enum FolderTool {
             guard let m = matches.first else { return "No mail in \(MailText.header(f.shown)) matches \"\(mailArg)\"." }
             mailId = m.id
         } else {
-            let live = f.entries.filter { !$0.gone && $0.replaced == nil }
+            let live = desk.work.liveEntries(f.id).filter { $0.replaced == nil }
             let ref = entryArg.isEmpty ? (c.lines.last(where: \.mine)?.text ?? "") : entryArg
             let (target, reply) = pickEntry(entryArg.isEmpty ? ref : entryArg, fallback: ref, live: live)
             guard let target else { return reply }
@@ -722,7 +722,7 @@ enum FolderTool {
         if dest.lowercased() == "new" {
             result = chatMoveNew(work: desk.work, from: f, mailId: mailId, entryId: entryId)
         } else if dest.lowercased() == "none" {
-            result = chatMoveOut(work: desk.work, from: f, mailId: mailId, entryId: entryId)
+            result = await chatMoveOut(work: desk.work, from: f, mailId: mailId, entryId: entryId)
         } else {
             let hits = FolderAsk.pick(dest, desk.work.all)
             if hits.isEmpty { return "No folder named \"\(dest)\"." }

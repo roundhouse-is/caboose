@@ -70,6 +70,8 @@ struct FolderWork {
     var request: (_ line: String) async -> Bool? = { _ in nil }
     /// Whether two words for a step ask for the same thing, by the decision model. Nil when it has no answer.
     var same: (_ before: String, _ now: String) async -> Bool? = { _, _ in nil }
+    /// Whether a later appointment or deadline is the same one moved, by the decision model. Nil when it has no answer.
+    var moved: (_ a: FolderEntry, _ b: FolderEntry) async -> Bool? = { _, _ in nil }
     /// The chances that the decision model gives the sections of a bill, by key. Nil when it has no answer: the reading rules decide then.
     var section: (_ facts: BillSections.Facts) async -> [String: Double]? = { _ in nil }
     /// The chances that the decision model gives whom a bill is owed to: `paid_to` or a line on top of the paper. Nil when it has no answer.
@@ -684,11 +686,19 @@ struct FolderWork {
         if told.entries.isEmpty { return told }
         guard let f = open(id) else { return nil }
         // A model that calls twice for one message does not note it twice.
-        let old = f.entries.filter { $0.message == l.id }
+        let seeds = told.entries.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }
+        let res = await askMovedKeys(f.entries + seeds, f.mails, f.told.movedSame)
+        guard let cur = open(id) else { return nil }
+        let old = cur.entries.filter { $0.message == l.id }
         func twin(_ e: FolderEntry) -> FolderEntry? { old.first { $0.kind == e.kind && $0.label == e.label && $0.value == e.value && $0.due == e.due && (!e.value.isEmpty || $0.quote == e.quote) } }
-        let new = told.entries.filter { twin($0) == nil }.map { e in var e = e; e.id = f.numbered(); return e }
-        told.entries = told.entries.compactMap(twin).grouped { $0.id }.map { $0.all[0] } + new
-        if !new.isEmpty { f.entries += new; settle(f) }
+        var live: [FolderEntry] = [], remap: [Int: Int] = [:]
+        for seed in seeds where twin(seed) == nil {
+            var e = seed; e.id = cur.numbered(); remap[seed.id] = e.id; live.append(e)
+        }
+        cur.entries += live
+        storeMoved(cur, res.answers, remap: remap)
+        told.entries = told.entries.compactMap(twin).grouped { $0.id }.map { $0.all[0] } + live
+        if !live.isEmpty { settle(cur) }
         return told
     }
     /// Takes back what `tell` kept, as if it had not been said.
@@ -923,13 +933,31 @@ struct FolderWork {
                 if cache[k] == true { crossTwin.append((aid, bid)) }
             }
         }
-        var settled = FolderState.settle(mergedEntries, mergedMails, zone: zone) { a, b in cache[key(a.words, b.words)] }
+        let kt = keep.told, ot = other.told
+        let keepIds = Set(keepEntries.map(\.id)), otherIds = Set(otherEntries.map(\.id))
+        func ids(_ k: String) -> (Int, Int)? {
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            return p.count == 2 ? (p[0], p[1]) : nil
+        }
+        func remapPair(_ k: String) -> String? {
+            guard let (a, b) = ids(k), let na = entryMap[a], let nb = entryMap[b] else { return nil }
+            return FolderState.pairKey(na, nb)
+        }
+        var movedSame: [String: Bool] = [:]
+        for (k, yes) in kt.movedSame { if let (a, b) = ids(k), keepIds.contains(a), keepIds.contains(b) { movedSame[k] = yes } }
+        for (k, yes) in ot.movedSame { if let (a, b) = ids(k), otherIds.contains(a), otherIds.contains(b), let nk = remapPair(k) { movedSame[nk] = yes } }
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone: zone) { a, b in
+            if a.kind == .step, b.kind == .step { return cache[key(a.words, b.words)] }
+            if a.kind == b.kind, a.kind == .appointment || a.kind == .deadline { return movedSame[FolderState.pairKey(a.id, b.id)] }
+            return nil
+        }
+        let finalIds = Set(settled.map(\.id))
+        movedSame = movedSame.filter { k in ids(k.key).map { finalIds.contains($0.0) && finalIds.contains($0.1) } == true }
         for (aid, bid) in crossTwin {
             guard let ai = settled.firstIndex(where: { $0.id == aid }), let bi = settled.firstIndex(where: { $0.id == bid }),
                   settled[ai].replaced == nil, settled[bi].replaced == nil else { continue }
             settled[bi].replaced = aid
         }
-        let kt = keep.told, ot = other.told
         func remapKey(_ k: String) -> String {
             let p = k.split(separator: ":", omittingEmptySubsequences: false).enumerated().map { i, part -> String in
                 if i > 0, let n = Int(part), let mapped = entryMap[n] { return String(mapped) }
@@ -943,6 +971,7 @@ struct FolderWork {
         told.day = max(kt.day, ot.day)
         told.said = remapMap(ot.said).merging(kt.said) { _, new in new }
         told.moved = remapMap(ot.moved).merging(kt.moved) { _, new in new }
+        told.movedSame = movedSame
         told.draft = kt.draft ?? ot.draft.map { d in var d = d; d.mail = mailMap[d.mail] ?? d.mail; return d }
         told.replies = (kt.replies + ot.replies.map { r in var r = r; r.step = entryMap[r.step] ?? r.step; r.mail = mailMap[r.mail] ?? r.mail; return r }).reduce(into: []) { out, r in if !out.contains(r) { out.append(r) } }
         told.more = max(kt.more, ot.more)
@@ -1076,11 +1105,23 @@ struct FolderWork {
     }
     /// Undo of `rename`: puts back what `given` was.
     func restoreGiven(_ f: Folder, _ given: String) { if f.given != given { f.given = given; save() } }
+    /// The folder as it is now, unless it is gone.
+    private func editable(_ f: Folder) -> Folder? {
+        guard let cur = store.folder(f.id), cur.state != .removed else { return nil }
+        return cur
+    }
     /// Puts back mails and entries as they were before the last word of the person.
-    func undo(_ f: Folder, mails: [FolderMail] = [], entries: [FolderEntry] = []) {
-        if !mails.isEmpty { f.mails = f.mails.map { m in mails.first { $0.id == m.id } ?? m } }
-        if !entries.isEmpty { f.entries = f.entries.map { e in entries.first { $0.id == e.id } ?? e } }
-        settle(f)
+    func undo(_ f: Folder, mails: [FolderMail] = [], entries: [FolderEntry] = []) async {
+        guard let cur = editable(f) else { return }
+        let had = Dictionary(uniqueKeysWithValues: cur.entries.map { ($0.id, $0) })
+        let changed = Set(entries.compactMap { e -> Int? in
+            guard let old = had[e.id] else { return e.id }
+            return e.words != old.words || e.value != old.value || e.kind != old.kind ? e.id : nil
+        })
+        if !changed.isEmpty { dropMoved(cur, ids: changed) }
+        if !mails.isEmpty { cur.mails = cur.mails.map { m in mails.first { $0.id == m.id } ?? m } }
+        if !entries.isEmpty { cur.entries = cur.entries.map { e in entries.first { $0.id == e.id } ?? e } }
+        settle(cur)
     }
     /// Adds an entry typed directly on the folder page or copied from a receipt, with no model.
     @discardableResult func addTyped(_ f: Folder, _ entry: FolderEntry) -> FolderEntry {
@@ -1102,17 +1143,28 @@ struct FolderWork {
         settle(f)
     }
     /// What is right, as `new` with other words, value, day or turn. No later reading changes it. Gives the entry as it was.
-    @discardableResult func correct(_ f: Folder, _ new: FolderEntry) -> [FolderEntry] {
-        change(f, new.id) { e in
-            let was = e.was.flatMap { $0.isEmpty ? nil : $0 } ?? (e.value.isEmpty ? e.words : e.value)
-            e.words = new.words; e.value = new.value; e.label = new.label; e.yours = new.yours; e.due = new.due; e.plan = new.plan
-            e.confirmed = false; e.fix = .mine; e.fixed = now(); e.was = was
-        }
+    @discardableResult func correct(_ f: Folder, _ new: FolderEntry) async -> [FolderEntry] {
+        guard let cur = editable(f), let old = cur.entries.first(where: { $0.id == new.id }) else { return [] }
+        let was = old.was.flatMap { $0.isEmpty ? nil : $0 } ?? (old.value.isEmpty ? old.words : old.value)
+        var updated = old
+        updated.words = new.words; updated.value = new.value; updated.label = new.label; updated.yours = new.yours; updated.due = new.due; updated.plan = new.plan
+        updated.confirmed = false; updated.fix = .mine; updated.fixed = now(); updated.was = was
+        if updated.words != old.words || updated.value != old.value || updated.kind != old.kind { dropMoved(cur, ids: [new.id]) }
+        guard let i = cur.entries.firstIndex(where: { $0.id == new.id }) else { return [] }
+        cur.entries[i] = updated
+        settle(cur)
+        return [old]
     }
     /// The person says that this is not so.
-    @discardableResult func takeOut(_ f: Folder, _ id: Int) -> [FolderEntry] { change(f, id) { $0.fix = .gone; $0.fixed = now(); $0.confirmed = false } }
+    @discardableResult func takeOut(_ f: Folder, _ id: Int) async -> [FolderEntry] {
+        guard let cur = editable(f) else { return [] }
+        return change(cur, id) { $0.fix = .gone; $0.fixed = now(); $0.confirmed = false }
+    }
     /// The person looked at a doubtful entry and it is right.
-    func confirm(_ f: Folder, _ id: Int) { change(f, id) { $0.confirmed = true } }
+    func confirm(_ f: Folder, _ id: Int) async {
+        guard let cur = editable(f) else { return }
+        change(cur, id) { $0.confirmed = true }
+    }
     /// The person picked one side of a Compare of two terms: the other goes, and the chosen one stays.
     @discardableResult func chooseTerm(_ f: Folder, keep: Int, drop: Int) -> [FolderEntry] {
         let ids: Set<Int> = [keep, drop], old = f.entries.filter { ids.contains($0.id) }, at = now()
@@ -1164,15 +1216,95 @@ struct FolderWork {
     }
 
     /// Puts in what a letter says, which counts like what a mail says.
-    func add(_ f: Folder, _ new: [FolderEntry]) {
-        f.entries += new.map { var e = $0; e.id = f.numbered(); return e }
-        settle(f)
+    func add(_ f: Folder, _ new: [FolderEntry]) async {
+        guard let cur = editable(f) else { return }
+        let seeds = new.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }
+        let res = await askMovedKeys(cur.entries + seeds, cur.mails, cur.told.movedSame)
+        guard let live = editable(f) else { return }
+        var added: [FolderEntry] = [], remap: [Int: Int] = [:]
+        for (i, e) in new.enumerated() {
+            var x = e; x.id = live.numbered(); added.append(x); remap[-(i + 1)] = x.id
+        }
+        live.entries += added
+        storeMoved(live, res.answers, remap: remap)
+        settle(live)
     }
 
     // MARK: Reading
 
     func settle(_ f: Folder) { f.settle(zone); save() }
     func save() { try? store.context.save() }
+    private static func movedLive(_ entries: [FolderEntry], _ mails: [FolderMail]) -> [FolderEntry] {
+        let out = Set(mails.filter { $0.place != .inside || FolderPapers.gone($0, mails) }.map(\.id))
+        return entries.filter { $0.said || !out.contains($0.mail) }
+    }
+    private func movedPairs(_ entries: [FolderEntry], _ mails: [FolderMail]) -> [(FolderEntry, FolderEntry)] {
+        let live = Self.movedLive(entries, mails).filter { $0.sure && ($0.kind == .appointment || $0.kind == .deadline) }
+        let current = live.filter { $0.id > 0 && $0.current }, fresh = live.filter { $0.id < 0 }, all = current + fresh
+        var out: [(FolderEntry, FolderEntry)] = []
+        for a in all { for b in all {
+            guard b.kind == a.kind, b.at > a.at, a.id < 0 || b.id < 0 else { continue }
+            if a.kind == .appointment, let d = FolderCheck.date(a.value), d < Day(b.at, zone) { continue }
+            if FolderState.equalMoved(a, b) { continue }
+            out.append((a, b))
+        } }
+        return out
+    }
+    /// Asks the moved question for live pairs without a kept answer. Answers stay keyed by entry ids, and cancellation keeps what already came.
+    private func askMovedKeys(_ entries: [FolderEntry], _ mails: [FolderMail], _ kept: [String: Bool]) async -> (answers: [String: Bool], cancelled: Bool) {
+        var answers: [String: Bool] = [:]
+        for (a, b) in movedPairs(entries, mails) {
+            let k = FolderState.pairKey(a.id, b.id)
+            if kept[k] != nil || answers[k] != nil { continue }
+            if Task.isCancelled { return (answers, true) }
+            if let yes = await moved(a, b) { answers[k] = yes }
+            if Task.isCancelled { return (answers, true) }
+        }
+        return (answers, false)
+    }
+    private static func remapPairKey(_ key: String, _ remap: [Int: Int]) -> String? {
+        let p = key.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+        guard p.count == 2 else { return nil }
+        let a = p[0], b = p[1]
+        if a < 0, remap[a] == nil { return nil }; if b < 0, remap[b] == nil { return nil }
+        return FolderState.pairKey(remap[a] ?? a, remap[b] ?? b)
+    }
+    /// Keeps new answers by entry pair ids; an answer already kept is never changed.
+    private func storeMoved(_ f: Folder, _ answers: [String: Bool], remap: [Int: Int] = [:]) {
+        guard !answers.isEmpty else { return }
+        var t = f.told, m = t.movedSame, changed = false
+        for (k, yes) in answers {
+            guard let rk = Self.remapPairKey(k, remap), m[rk] == nil else { continue }
+            m[rk] = yes; changed = true
+        }
+        if changed { t.movedSame = m; f.told = t }
+    }
+    private func askMovedStore(_ f: Folder, _ entries: [FolderEntry], _ mails: [FolderMail]) async -> Bool {
+        let res = await askMovedKeys(entries, mails, f.told.movedSame)
+        storeMoved(f, res.answers)
+        return res.cancelled
+    }
+    /// Forgets the kept answers of the entries `ids`, so a changed or dropped entry is asked again at the next read.
+    private func dropMoved(_ f: Folder, ids: Set<Int>) {
+        guard !ids.isEmpty else { return }
+        var t = f.told
+        let m = t.movedSame.filter { k in
+            let p = k.key.split(separator: ":", omittingEmptySubsequences: false).compactMap { Int($0) }
+            return p.count != 2 || (!ids.contains(p[0]) && !ids.contains(p[1]))
+        }
+        if m.count != t.movedSame.count { t.movedSame = m; f.told = t }
+    }
+    /// Entries that hold now, with links to entries whose mail is out cleared as the page shows them.
+    func liveEntries(_ id: UUID) -> [FolderEntry] {
+        guard let f = store.folder(id) else { return [] }
+        let moved = f.told.movedSame
+        let settled = FolderState.settle(f.entries, f.mails, zone: zone) { a, b in
+            if (a.kind == .appointment || a.kind == .deadline), a.kind == b.kind { return moved[FolderState.pairKey(a.id, b.id)] }
+            return nil
+        }.filter { !$0.gone }
+        let ids = Set(settled.map(\.id))
+        return settled.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }
+    }
     /// The folder while it is open. Nothing is looked for and nothing is read for another one.
     private func open(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
     private func one(_ id: UUID) throws -> Folder { if let f = open(id) { f } else { throw CancellationError() } }
@@ -1914,13 +2046,16 @@ struct FolderWork {
             let input = FolderRead.input(name, batch, zone: zone, files: files, known: known), ids = Set(batch.map(\.mail.id))
             // Marked only while the phone works on an answer, so an app that ends while the server thinks marks nothing.
             func mark(_ from: FolderMail.Why?, _ to: FolderMail.Why?) throws {
-                let f = try one(id)
+                guard let f = store.folder(id), f.state != .removed else { return }
                 f.mails = f.mails.map { old in var o = old; if ids.contains(o.id), o.why == from { o.why = to }; return o }
                 save()
             }
+            defer { try? mark(.reading, nil) }
             var got: [FolderEntry]?, raw = ""
             for _ in 0..<2 where got == nil {
+                try? mark(.reading, nil)
                 do { raw = try await m.ask(system, input) } catch { try? mark(.reading, nil); throw error }
+                guard self.open(id) != nil else { try? mark(.reading, nil); throw CancellationError() }
                 try mark(nil, .reading)
                 let answer = raw
                 got = await Self.beside { FolderRead.parsed(answer, batch, zone: zone) }
@@ -1936,11 +2071,11 @@ struct FolderWork {
             } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }
             if !ready.isEmpty { let had = try one(id).entries; for i in ready { found[i] = await again(found[i] ?? [], had) } }
-            let at = now(), f = try one(id)
-            let mails = f.mails, known = f.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
+            let at = now(), snap = try one(id)
+            let mails = snap.mails, known = snap.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
             var replacedIds = Set<Int>()
-            let newEntries = ready.flatMap { id -> [FolderEntry] in
+            let rawEntries = ready.flatMap { id -> [FolderEntry] in
                 guard let m = byId[id] else { return found[id] ?? [] }
                 let checked = (found[id] ?? []).map { e -> FolderEntry in
                     guard m.isPaper, m.added, e.kind == .money, e.label == "paid" else { return e }
@@ -1971,11 +2106,19 @@ struct FolderWork {
                     guard e.mail == m.id, !e.quote.isEmpty, FolderCheck.find(m.text, e.quote) == nil else { return e }
                     var x = e; x.doubt = .compare; return x
                 }
-            }.map { e in var e = e; e.id = f.numbered(); return e }
+            }
+            let tempEntries = rawEntries.enumerated().map { i, e in var x = e; x.id = -(i + 1); return x }
+            let res = await askMovedKeys(known.filter { !replacedIds.contains($0.id) } + tempEntries, mails, snap.told.movedSame)
+            // The folder may have closed or changed while the model was asked.
+            let f = try one(id)
             if !replacedIds.isEmpty {
                 f.entries.removeAll { replacedIds.contains($0.id) }
             }
-            f.entries += newEntries
+            var finals: [FolderEntry] = [], remap: [Int: Int] = [:]
+            for t in tempEntries {
+                var x = t; x.id = f.numbered(); finals.append(x); remap[t.id] = x.id
+            }
+            f.entries += finals
             f.mails = f.mails.map { old in
                 var o = old
                 if ready.contains(o.id) {
@@ -1984,12 +2127,15 @@ struct FolderWork {
                 }
                 return o
             }
+            storeMoved(f, res.answers, remap: remap)
             if let payee = FolderBill.name(name: f.name, given: f.given, boxes: f.boxIds, f.mails, f.entries) { f.name = payee }
-            settle(f)
+            f.settle(zone)
+            save()
             outsideTrip(id, Set(ready), Day(at, zone))
             // What is not done yet, or that the server did not answer, is no longer being read.
             try mark(.reading, nil)
             progress(open.count { $0.value == 0 }, todo.count)
+            if res.cancelled || Task.isCancelled { throw CancellationError() }
         }
         if !lost.isEmpty { throw ToolFault(lost.count == 1 ? "1 mail could not be read." : "\(lost.count) mails could not be read.") }
         return pendingPaid

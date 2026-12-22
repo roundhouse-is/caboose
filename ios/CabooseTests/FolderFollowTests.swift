@@ -13,7 +13,7 @@ extension FolderTests {
         let mails = inside.map { row(number(s($0, "id")), $0) { $0.place = .inside; $0.read = true; $0.readAt = at } }
         var n = 0
         let l = try inside.flatMap { try entries(number(s($0, "id")), $0) }.map { e in n += 1; var e = e; e.id = n; return e }
-        return (mails, FolderState.settle(l, mails, zone: zone))
+        return (mails, FolderState.settle(l, mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil }))
     }
 
     @Test func whatThePersonSaidHoldsAgainstLaterMails() throws {
@@ -35,7 +35,7 @@ extension FolderTests {
                     }
                 default: Issue.record(about)
                 }
-                l = FolderState.settle(l, mails, zone: zone).sorted { $0.id < $1.id }
+                l = FolderState.settle(l, mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil }).sorted { $0.id < $1.id }
             }
             let state = FolderState(mails, l, zone: zone), shown = (state.timeline + state.numbers).filter { $0.kind.rawValue == s(c, "kind") }
             #expect(shown.filter(\.current).map(held).sorted() == words(c, "current"), about)
@@ -62,7 +62,7 @@ extension FolderTests {
         var (mails, l) = try read(then)
         for i in mails.indices where mails[i].id == late { mails[i].readAt = now }
         mails += [row(40, ten[2]) { $0.place = .waits; $0.found = now }, row(41, later[1]) { $0.place = .inside; $0.read = true; $0.readAt = now }]
-        l = FolderState.settle(l, mails, zone: zone)
+        l = FolderState.settle(l, mails, zone: zone, sameTask: { a, _ in a.kind == .deadline ? true : nil })
         let state = FolderState(mails, l, zone: zone), news = state.news(then)
         #expect(Set(news.entries.map(\.mail)) == [late] && news.waiting == 1 && news.mails.isEmpty, "the mail of the person is no news")
         #expect(try state.before(#require(news.entries.first { $0.kind == .deadline }))?.value == "2027-01-04")
@@ -80,7 +80,7 @@ extension FolderTests {
     final class Following {
         let store: Store, box: Box, second: Box, model: Model, tests: FolderTests
         var time: Date, two = false
-        private(set) var work: FolderWork!
+        var work: FolderWork!
         init(_ t: FolderTests) async throws {
             tests = t; store = try Store.temporary(); time = t.date("2027-01-01T12:00:00+01:00"); model = t.model(Array(repeating: "The repair goes on.", count: 20), t.ten + t.later + t.follow)
             let box = Box(t.ten.enumerated().map { t.mail($0.offset + 1, $0.element) }, own: t.own), second = Box([], own: t.own), model = model
@@ -90,6 +90,8 @@ extension FolderTests {
             let boxes = [one, other]
             let desk = MailDesk(boxes: { [unowned self] in two ? boxes : [one] }, works: { _ in true }, found: FoundAddresses(), open: { $0.id == 1 ? box : second })
             work = FolderWork(store: store, mail: desk, model: { FolderModel(room: 5_000) { model.ask($0, $1) } }, now: { [unowned self] in time }, zone: t.zone, language: "English")
+            work.same = { a, b in a == "Repair ready" && b == "Repair ready" ? true : nil }
+            work.moved = { a, b in a.words == "Repair ready" && b.words == "Repair ready" ? true : nil }
         }
         func add(_ ids: String...) throws { for i in ids { box.items.append(tests.mail(box.items.count + 1, try tests.named(i))) } }
     }
@@ -169,22 +171,22 @@ extension FolderTests {
         f.time += FolderWork.pause
         _ = try await f.work.look(folder.id); try await f.work.read(folder.id)
         #expect(state(folder).promised?.value == "2027-01-04", "a look does not bring it back")
-        f.work.undo(folder, mails: old)
+        await f.work.undo(folder, mails: old)
         #expect(Set(folder.entries) == was)
     }
     @Test func aCorrectionHoldsAndCanBeUndone() async throws {
         let (f, folder) = try await following(), ready = try #require(state(folder).promised)
         var new = ready
         new.value = "2027-01-12"
-        let old = f.work.correct(folder, new)
+        let old = await f.work.correct(folder, new)
         #expect(state(folder).promised?.value == "2027-01-12" && state(folder).promised?.mine == true)
         try f.add("moved"); f.time += FolderWork.pause
         _ = try await f.work.look(folder.id); try await f.work.read(folder.id)
         let ask = try #require(state(folder).asks.first)
         #expect(state(folder).promised?.value == "2027-01-12" && state(folder).against(ask)?.value == "2027-01-12" && state(folder).asks.count == 1)
-        f.work.takeOut(folder, ask.id)
+        await f.work.takeOut(folder, ask.id)
         #expect(state(folder).asks.isEmpty && state(folder).promised?.value == "2027-01-12")
-        f.work.undo(folder, entries: old)
+        await f.work.undo(folder, entries: old)
         #expect(state(folder).promised?.value == "2027-01-11" && folder.entries.first { $0.id == ready.id } == ready)
     }
     /// `day` of January is the date of the letter.
@@ -195,16 +197,16 @@ extension FolderTests {
         let f = try await Following(self), folder = Folder(name: "Income", at: f.time)
         folder.state = .kept; f.store.context.insert(folder)
         f.time = date("2027-01-03T12:00:00+01:00")
-        f.work.add(folder, [letter(folder, 2, "Send proof of income", due: "2027-01-20")])
+        await f.work.add(folder, [letter(folder, 2, "Send proof of income", due: "2027-01-20")])
         var new = try #require(state(folder).next?.entry)
         #expect(new.posted && !new.said && new.sure)
         new.due = "2027-01-25"
-        f.work.correct(folder, new)
+        await f.work.correct(folder, new)
         #expect(folder.entries.first?.letter == new.letter && folder.entries.first?.mine == true)
-        f.work.add(folder, [letter(folder, 5, "Send the form", due: "2027-01-22", label: "form")])
+        await f.work.add(folder, [letter(folder, 5, "Send the form", due: "2027-01-22", label: "form")])
         let ask = try #require(state(folder).asks.first)
         #expect(state(folder).next?.words == "Send proof of income" && state(folder).against(ask)?.due == "2027-01-25")
-        f.work.confirm(folder, ask.id)
+        await f.work.confirm(folder, ask.id)
         #expect(state(folder).asks.isEmpty && state(folder).next?.words == "Send the form")
         #expect(FolderAsk.page(FolderWhole(folder, zone: zone), room: 16_000).contains("[letter on paper, "))
     }
@@ -215,9 +217,9 @@ extension FolderTests {
         let step = letter(folder, 2, "Send proof of income", due: "2027-01-20")
         var done = step
         done.kind = .event; done.label = FolderEntry.done; done.words = FolderState.did(step.words); done.due = ""; done.at = date("2027-01-04T12:00:00+01:00")
-        f.work.add(folder, [step]); #expect(state(folder).next?.yours == true)
-        f.work.add(folder, [done]); #expect(state(folder).next?.yours == false)
-        f.work.add(folder, [letter(folder, 5, "Send the form", due: "")]); #expect(state(folder).next?.words == "Send the form", "a later one is another")
+        await f.work.add(folder, [step]); #expect(state(folder).next?.yours == true)
+        await f.work.add(folder, [done]); #expect(state(folder).next?.yours == false)
+        await f.work.add(folder, [letter(folder, 5, "Send the form", due: "")]); #expect(state(folder).next?.words == "Send the form", "a later one is another")
     }
     @Test func whatWasHistoryBeforeAnAnswerStaysHistory() async throws {
         let (f, folder) = try await following()
@@ -225,12 +227,13 @@ extension FolderTests {
         _ = try await f.work.look(folder.id); try await f.work.read(folder.id)
         var new = try #require(state(folder).promised)
         new.value = "2027-01-12"
-        f.work.correct(folder, new)
+        await f.work.correct(folder, new)
         try f.add("again"); f.time += 1
         _ = try await f.work.look(folder.id); try await f.work.read(folder.id)
-        f.work.takeOut(folder, try #require(state(folder).asks.first).id)
+        await f.work.takeOut(folder, try #require(state(folder).asks.first).id)
         let now = state(folder), old = try #require(now.timeline.first { $0.kind == .deadline && $0.value == "2027-01-11" })
-        #expect(now.promised?.value == "2027-01-12" && now.changed(old)?.value == "2027-01-12")
+        #expect(now.promised?.value == "2027-01-12")
+        #expect(now.changed(old) == nil && old.current, "the corrected entry drops the link that rested on its kept answer")
         #expect(!now.news(.distantPast).mails.contains { $0.messageId == "<again@mail.example>" })
     }
     @Test func theSameMatterLeadsToTheFolderThatIsThere() async throws {
@@ -243,6 +246,378 @@ extension FolderTests {
         let one = try #require(try await f.work.find("Laptop repair", ["laptop"])).id, two = try #require(try await f.work.find("Laptop repair", ["laptop"])).id
         #expect(one != two && f.store.everyFolder.map(\.id) == [two], "a card that nobody answered makes way")
     }
+    @Test func appointmentsAndDeadlinesStayUnlessTheSameMoved() throws {
+        let dates = try #require(doc["turns"]?["dates"])
+        for c in list(dates, "cases") {
+            let about = Comment(rawValue: s(c, "about")), decide = c["same"]?.flag
+            let mails = list(c, "mails").enumerated().map { i, m in row(i + 1, m) { $0.place = .inside; $0.read = true; $0.readAt = date("2026-12-18T12:00:00+01:00") } }
+            var n = 0
+            let entries = try list(c, "mails").enumerated().flatMap { i, m in try entries(i + 1, m) }.map { e in n += 1; var e = e; e.id = n; return e }
+            let l = FolderState.settle(entries, mails, zone: zone, sameTask: { _, _ in decide })
+            let state = FolderState(mails, l, zone: zone)
+            let current = state.timeline.filter { ($0.kind == .appointment || $0.kind == .deadline) && $0.current }.map { [$0.kind.rawValue, $0.value] }.sorted { $0.joined() < $1.joined() }
+            let want = list(c, "current").map { $0.items?.compactMap(\.text) ?? [] }.sorted { $0.joined() < $1.joined() }
+            #expect(current == want, about)
+            let replaced = l.filter { $0.replaced != nil && ($0.kind == .appointment || $0.kind == .deadline) }.sorted { $0.id < $1.id }.map { [$0.kind.rawValue, $0.value, state.changed($0)?.value ?? ""] }
+            let wantReplaced = list(c, "replaced").map { $0.items?.compactMap(\.text) ?? [] }
+            #expect(replaced == wantReplaced, about)
+            for r in wantReplaced {
+                let moved = try #require(l.first { $0.kind.rawValue == r[0] && $0.value == r[2] }, about)
+                #expect(state.before(moved)?.value == r[1], about)
+                #expect(FolderWords.struck(state.before(moved), moved) != nil, about)
+            }
+        }
+    }
+
+    @Test func theFolderReadWorkAsksBeforeAnAppointmentOrDeadlineTakesThePlaceOfAnother() async throws {
+        let dates = try #require(doc["turns"]?["dates"])
+        for c in list(dates, "cases") {
+            let about = Comment(rawValue: s(c, "about")), decide = c["same"]?.flag
+            let caseMails = list(c, "mails"), store = try Store.temporary(), time = date("2026-12-18T12:00:00+01:00")
+            let folder = Folder(name: "Appointments", at: time)
+            folder.state = .kept; store.context.insert(folder)
+            let box = Box(caseMails.enumerated().map { i, m in mail(i + 1, m) }, own: own)
+            var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s"))
+            b.id = 1
+            let m = model(["The matter goes on."], caseMails)
+            var w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }), model: { FolderModel(room: 5_000) { m.ask($0, $1) } }, now: { time }, zone: zone, language: "English")
+            var asked: [[String]] = []
+            w.moved = { a, b in asked.append([a.words, b.words]); return decide }
+            folder.mails = caseMails.enumerated().map { i, m in row(i + 1, m) { $0.place = .inside; $0.read = false; $0.readAt = nil } }
+            try await w.read(folder.id)
+            let state = FolderState(folder.mails, folder.entries, zone: zone)
+            let current = state.timeline.filter { ($0.kind == .appointment || $0.kind == .deadline) && $0.current }.map { [$0.kind.rawValue, $0.value] }.sorted { $0.joined() < $1.joined() }
+            let want = list(c, "current").map { $0.items?.compactMap(\.text) ?? [] }.sorted { $0.joined() < $1.joined() }
+            #expect(current == want, about)
+            #expect(!asked.isEmpty, about)
+        }
+    }
+
+    final class MovedTick: @unchecked Sendable { var at: Date; init(_ at: Date) { self.at = at } }
+    final class MovedAsked: @unchecked Sendable { var pairs: [(FolderEntry, FolderEntry)] = [] }
+    func movedMail(_ id: String, _ at: String, _ subject: String, _ text: String, kind: String = "appointment", _ words: String, _ value: String) -> JSON {
+        JSON.object([
+            .init("id", .string(id)), .init("date", .string(at)), .init("from", .string("support@kestrel-laptops.example")), .init("name", .string("Kestrel Laptops")),
+            .init("subject", .string(subject)), .init("messageId", .string("<\(id)@mail.example>")), .init("references", .string("")), .init("auth", .string("pass")),
+            .init("newsletter", .bool(false)), .init("links", .array([])), .init("text", .string(text)),
+            .init("sort", .obj(("fits", .string("yes")), ("number", .string("KL-4471902")))), .init("place", .string("in")), .init("why", .string("")),
+            .init("entries", .array([.object([.init("kind", .string(kind)), .init("quote", .string(text)), .init("words", .string(words)), .init("value", .string(value))])])),
+        ])
+    }
+    func movedFixture(_ all: [JSON], _ says: [String] = [], _ moved: @escaping (FolderEntry, FolderEntry) async -> Bool?) async throws -> (work: FolderWork, folder: Folder, tick: MovedTick, model: FolderTests.Model) {
+        let store = try Store.temporary(), at = date("2026-12-18T12:00:00+01:00"), tick = MovedTick(at)
+        let folder = Folder(name: "Fitting", at: at)
+        folder.state = .kept; store.context.insert(folder); try store.context.save()
+        var box = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s")); box.id = 1
+        let b = Box(all.enumerated().map { mail($0.offset + 1, $0.element) }, own: own)
+        let m = model(says.isEmpty ? Array(repeating: "The fitting goes on.", count: 20) : says, all)
+        var w = FolderWork(store: store, mail: MailDesk(boxes: { [box] }, works: { _ in true }, found: FoundAddresses(), open: { _ in b }), model: { FolderModel(room: 5_000) { m.ask($0, $1) } }, now: { tick.at }, zone: zone, language: "English")
+        w.moved = moved
+        return (w, folder, tick, m)
+    }
+    func putMails(_ f: Folder, _ all: [JSON], _ ids: [Int]) {
+        f.mails = ids.map { id in row(id, all[id - 1]) { $0.place = .inside; $0.read = false; $0.readAt = nil } }
+    }
+    func currentAppointments(_ folder: Folder) -> [String] { state(folder).timeline.filter { $0.kind == .appointment && $0.current }.map(\.value).sorted() }
+
+    @Test func movedAppointmentsAndDeadlinesUseKeptAnswersOnEveryPath() async throws {
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting", "The fitting moved to Wednesday 20 January 2027.", "Fitting", "2027-01-20")
+        let c = movedMail("fit-c", "2026-12-16T09:00:00+01:00", "Repair fitting", "The fitting moved again to Wednesday 27 January 2027.", "Fitting", "2027-01-27")
+        let plain = movedMail("call", "2026-12-17T09:00:00+01:00", "Repair call", "They called about the fitting.", kind: "event", "Called them", "")
+        // 1. Same words on two days: the question carries the day and the sentence, and answers apply per pair.
+        for decide in [false, true] {
+            let asked = MovedAsked()
+            let f = try await movedFixture([a, b], [], { x, y in asked.pairs.append((x, y)); return decide })
+            putMails(f.folder, [a, b], [1, 2])
+            try await f.work.read(f.folder.id)
+            #expect(asked.pairs.count == 1)
+            let (x, y) = try #require(asked.pairs.first), q = FolderRead.moved(x, y).encoded
+            #expect(q.contains("2027-01-12") && q.contains("2027-01-20") && q.contains(x.quote) && q.contains(y.quote) && q.contains("Fitting"))
+            for k in ["kind", "label", "day", "time", "sentence"] { #expect(q.contains("\"\(k)\"")) }
+            let s = state(f.folder)
+            #expect(currentAppointments(f.folder) == (decide ? ["2027-01-20"] : ["2027-01-12", "2027-01-20"]))
+            if decide {
+                let old = try #require(f.folder.entries.first { $0.value == "2027-01-12" }), newer = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+                #expect(s.changed(old)?.value == "2027-01-20" && s.before(newer)?.value == "2027-01-12")
+            }
+        }
+        // 2. Take theirs after the person corrected the old day.
+        do {
+            let asked = MovedAsked()
+            let f = try await movedFixture([a, b], [], { x, y in asked.pairs.append((x, y)); return true })
+            putMails(f.folder, [a], [1])
+            try await f.work.read(f.folder.id)
+            var fit = try #require(f.folder.entries.first { $0.kind == .appointment })
+            fit.value = "2027-01-13"
+            f.tick.at += 1; await f.work.correct(f.folder, fit)
+            f.tick.at += 1; f.folder.mails = f.folder.mails + [row(2, b) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+            try await f.work.read(f.folder.id)
+            let ask = try #require(state(f.folder).asks.first)
+            await f.work.confirm(f.folder, ask.id)
+            #expect(currentAppointments(f.folder) == ["2027-01-20"])
+            let newer = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+            #expect(state(f.folder).before(newer)?.value == "2027-01-13")
+            #expect(!asked.pairs.isEmpty)
+        }
+        // A later unrelated appointment stands beside one the person corrected, and the question asks about the pair.
+        do {
+            let handover = movedMail("handover", "2026-12-15T09:00:00+01:00", "Handover", "The handover is on Wednesday 20 January 2027.", "Handover", "2027-01-20")
+            let asked = MovedAsked()
+            let f = try await movedFixture([a, handover], [], { x, y in asked.pairs.append((x, y)); return false })
+            putMails(f.folder, [a], [1])
+            try await f.work.read(f.folder.id)
+            var fit = try #require(f.folder.entries.first { $0.kind == .appointment })
+            fit.value = "2027-01-13"
+            f.tick.at += 1; await f.work.correct(f.folder, fit)
+            f.tick.at += 1; f.folder.mails = f.folder.mails + [row(2, handover) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+            try await f.work.read(f.folder.id)
+            let s = state(f.folder)
+            #expect(s.timeline.filter { $0.kind == .appointment && $0.current }.map(\.value).sorted() == ["2027-01-13", "2027-01-20"])
+            #expect(s.asks.isEmpty && !asked.pairs.isEmpty)
+        }
+        // 3. Take out and Undo use the kept answer.
+        do {
+            let f = try await movedFixture([a, b], [], { _, _ in true })
+            putMails(f.folder, [a, b], [1, 2])
+            try await f.work.read(f.folder.id)
+            let newer = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+            let old = await f.work.takeOut(f.folder, newer.id)
+            #expect(currentAppointments(f.folder) == ["2027-01-12"])
+            await f.work.undo(f.folder, entries: old)
+            let restored = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+            #expect(currentAppointments(f.folder) == ["2027-01-20"] && state(f.folder).before(restored)?.value == "2027-01-12")
+        }
+        // 4. A double move, with the last mail taken out, goes back to the day before.
+        do {
+            let f = try await movedFixture([a, b, c], [], { _, _ in true })
+            putMails(f.folder, [a, b, c], [1, 2, 3])
+            try await f.work.read(f.folder.id)
+            #expect(currentAppointments(f.folder) == ["2027-01-27"])
+            let last = try #require(f.folder.mails.first { $0.messageId == "<fit-c@mail.example>" })
+            f.work.decide(f.folder, last.id, belongs: false)
+            #expect(currentAppointments(f.folder) == ["2027-01-20"])
+        }
+        // 5. A move told in chat asks and replaces the old day.
+        do {
+            let asked = MovedAsked()
+            let f = try await movedFixture([a], [], { x, y in asked.pairs.append((x, y)); return true })
+            putMails(f.folder, [a], [1])
+            try await f.work.read(f.folder.id)
+            let said = "The fitting moved to Wednesday 20 January 2027."
+            let chat = JSON.object([.init("entries", .array([.object([.init("mail", .string("1")), .init("kind", .string("appointment")), .init("quote", .string(said)), .init("words", .string("Fitting")), .init("value", .string("2027-01-20"))])]))])
+            f.model.heard = answer([chat])
+            _ = try await f.work.tell(f.folder.id, ChatLine(id: UUID(), at: f.tick.at + 1, text: said, mine: true))
+            #expect(!asked.pairs.isEmpty && currentAppointments(f.folder) == ["2027-01-20"])
+        }
+        // 6. A second batch does not ask about an old pair again.
+        do {
+            let asked = MovedAsked()
+            let f = try await movedFixture([a, b, plain], [], { x, y in asked.pairs.append((x, y)); return true })
+            putMails(f.folder, [a, b], [1, 2])
+            try await f.work.read(f.folder.id)
+            let first = asked.pairs.count
+            #expect(first == 1)
+            f.folder.mails = f.folder.mails + [row(3, plain) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+            try await f.work.read(f.folder.id)
+            #expect(asked.pairs.count == first)
+        }
+        // 7. A move added as a letter or paper asks and replaces the old day.
+        do {
+            let asked = MovedAsked()
+            let f = try await movedFixture([a], [], { x, y in asked.pairs.append((x, y)); return true })
+            putMails(f.folder, [a], [1])
+            try await f.work.read(f.folder.id)
+            let added = FolderEntry(kind: .appointment, words: "Fitting", value: "2027-01-20", quote: "The fitting moved to Wednesday 20 January 2027.", mail: -1, letter: UUID(), at: f.tick.at + 1)
+            await f.work.add(f.folder, [added])
+            #expect(!asked.pairs.isEmpty && currentAppointments(f.folder) == ["2027-01-20"])
+        }
+        // 8. Two current promised days: the first missed is late and its silence reminder comes on the next day.
+        do {
+            let p1 = movedMail("parts", "2026-12-14T09:00:00+01:00", "Parts", "The parts are promised by Sunday 10 January 2027.", kind: "deadline", "Parts arrive", "2027-01-10")
+            let p2 = movedMail("invoice", "2026-12-15T09:00:00+01:00", "Invoice", "The invoice is promised by Wednesday 20 January 2027.", kind: "deadline", "Invoice arrives", "2027-01-20")
+            let f = try await movedFixture([p1, p2], [], { _, _ in false })
+            putMails(f.folder, [p1, p2], [1, 2])
+            try await f.work.read(f.folder.id)
+            let s = state(f.folder)
+            #expect(Set(s.timeline.filter { $0.kind == .deadline && $0.current }.map(\.value)) == ["2027-01-10", "2027-01-20"])
+            let remind = FolderRemind(s, FolderTold(), seen: date("2027-01-01T00:00:00+01:00"), now: Moment(date("2027-01-11T12:00:00+01:00"), zone))
+            #expect(remind.late)
+            #expect(remind.due.contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
+        }
+    }
+
+    final class DoneFlag: @unchecked Sendable { var value = false }
+
+    @Test func aRepeatedMailOfTheSameAppointmentStaysOnce() async throws {
+        let text = "The fitting is on Tuesday 12 January 2027 at 09:00."
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", text, "Fitting", "2027-01-12T09:00")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting again", text, "Fitting", "2027-01-12T09:00")
+        let asked = MovedAsked()
+        let f = try await movedFixture([a, b], [], { x, y in asked.pairs.append((x, y)); return nil })
+        putMails(f.folder, [a, b], [1, 2])
+        try await f.work.read(f.folder.id)
+        #expect(asked.pairs.isEmpty, "equal appointments are settled in code and not asked")
+        #expect(currentAppointments(f.folder) == ["2027-01-12T09:00"])
+    }
+
+    @Test func aMoveOfTimeOnTheSameDayIsAskedAsMovedOrToldAgain() async throws {
+        #expect(FolderRead.moved.words.contains("told again") && FolderRead.moved.words.contains("time"))
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027 at 10:00.", "Fitting", "2027-01-12T10:00")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting moved", "The fitting moved to Tuesday 12 January 2027 at 11:00.", "Fitting", "2027-01-12T11:00")
+        let asked = MovedAsked()
+        let f = try await movedFixture([a, b], [], { x, y in asked.pairs.append((x, y)); return true })
+        putMails(f.folder, [a, b], [1, 2])
+        try await f.work.read(f.folder.id)
+        #expect(asked.pairs.count == 1 && currentAppointments(f.folder) == ["2027-01-12T11:00"])
+    }
+
+    @Test func aCorrectionDropsItsKeptAnswerAndLink() async throws {
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting moved", "The fitting moved to Wednesday 20 January 2027.", "Fitting", "2027-01-20")
+        let f = try await movedFixture([a, b], [], { _, _ in true })
+        putMails(f.folder, [a, b], [1, 2])
+        try await f.work.read(f.folder.id)
+        #expect(currentAppointments(f.folder) == ["2027-01-20"])
+        var newer = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+        newer.words = "Handover"
+        f.tick.at += 1; await f.work.correct(f.folder, newer)
+        #expect(currentAppointments(f.folder) == ["2027-01-12", "2027-01-20"])
+        #expect(f.folder.told.movedSame.isEmpty, "the kept answer of the changed entry is gone")
+    }
+
+    @Test func aNewEntryIsHeldAgainstEveryCorrectedEntry() async throws {
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let h = movedMail("handover", "2026-12-15T09:00:00+01:00", "Repair handover", "The handover is on Wednesday 20 January 2027.", "Handover", "2027-01-20")
+        let c = movedMail("fit-c", "2026-12-16T09:00:00+01:00", "Repair fitting moved", "The fitting moved to Monday 25 January 2027.", "Fitting", "2027-01-25")
+        let f = try await movedFixture([a, h, c], [], { x, y in Set([x.value, y.value]) == Set(["2027-01-13", "2027-01-25"]) })
+        putMails(f.folder, [a], [1])
+        try await f.work.read(f.folder.id)
+        var fit = try #require(f.folder.entries.first { $0.kind == .appointment })
+        fit.value = "2027-01-13"; f.tick.at += 1; await f.work.correct(f.folder, fit)
+        f.tick.at += 1; f.folder.mails.append(row(2, h) { $0.place = .inside; $0.read = false; $0.readAt = nil })
+        try await f.work.read(f.folder.id)
+        var handover = try #require(f.folder.entries.first { $0.value == "2027-01-20" })
+        handover.value = "2027-01-21"; f.tick.at += 1; await f.work.correct(f.folder, handover)
+        f.tick.at += 1; f.folder.mails.append(row(3, c) { $0.place = .inside; $0.read = false; $0.readAt = nil })
+        try await f.work.read(f.folder.id)
+        let s = state(f.folder)
+        #expect(s.asks.contains { $0.value == "2027-01-25" }, "the move is held against the corrected fitting")
+        #expect(currentAppointments(f.folder) == ["2027-01-13", "2027-01-21"])
+    }
+
+    @Test func aChainShowsTheDayThatHoldsOnTheOldRow() async throws {
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting moved", "The fitting moved to Wednesday 20 January 2027.", "Fitting", "2027-01-20")
+        let c = movedMail("fit-c", "2026-12-16T09:00:00+01:00", "Repair fitting moved again", "The fitting moved again to Wednesday 27 January 2027.", "Fitting", "2027-01-27")
+        let f = try await movedFixture([a, b, c], [], { _, _ in true })
+        putMails(f.folder, [a, b, c], [1, 2, 3])
+        try await f.work.read(f.folder.id)
+        let s = state(f.folder), old = try #require(f.folder.entries.first { $0.value == "2027-01-12" })
+        #expect(s.changed(old)?.value == "2027-01-27")
+        #expect(FolderWords.now(s.changed(old), old) == "Wed 27 Jan")
+    }
+
+    @Test func silenceFollowsEveryPromiseWhenThereIsANextStep() throws {
+        var other = FolderMail(id: 1, box: 1, uid: 1, messageId: "<m1@mail.example>", sender: "help@shop.example", name: "Shop", subject: "Contract", at: date("2027-01-01T10:00:00+01:00"), text: "The contract is settled.")
+        other.place = .inside; other.read = true; other.readAt = other.at
+        var answer = FolderMail(id: 2, box: 1, uid: 2, messageId: "<m2@mail.example>", sender: own, name: "You", subject: "Re: Contract", at: date("2027-01-02T10:00:00+01:00"), text: "I answered about the contract.")
+        answer.place = .inside; answer.own = true; answer.read = true; answer.readAt = answer.at
+        let entries = [
+            FolderEntry(id: 1, kind: .step, label: "answer", words: "Answer about the contract", value: "", yours: true, due: "2027-01-05", quote: "The contract is settled.", mail: 1, at: other.at),
+            FolderEntry(id: 2, kind: .deadline, words: "Parts arrive", value: "2027-01-10", quote: "The parts are promised by 10 January.", mail: 1, at: other.at),
+            FolderEntry(id: 3, kind: .deadline, words: "Invoice arrives", value: "2027-01-20", quote: "The invoice is promised by 20 January.", mail: 1, at: other.at),
+        ]
+        let s = FolderState([other, answer], entries, zone: zone)
+        #expect(s.next?.words == "You answered. Wait for Shop" && s.next?.by?.iso == "2027-01-20")
+        let remind = FolderRemind(s, .init(), seen: other.at, now: try #require(Moment("2027-01-11T12:00:00+01:00")))
+        #expect(remind.due.contains { $0.kind == .silence && $0.at.day.iso == "2027-01-11" })
+    }
+
+    @Test func aPersonsEditIsImmediateWhenTheDecisionModelDoesNotAnswer() async throws {
+        let f = try await Following(self)
+        let a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let b = movedMail("fit-b", "2026-12-15T09:00:00+01:00", "Repair fitting moved", "The fitting moved to Wednesday 20 January 2027.", "Fitting", "2027-01-27")
+        let folder = Folder(name: "Fitting", at: f.time)
+        folder.state = .kept
+        folder.mails = [row(1, a) { $0.place = .inside; $0.read = true; $0.readAt = $0.at }, row(2, b) { $0.place = .inside; $0.read = true; $0.readAt = $0.at }]
+        folder.entries = [
+            FolderEntry(id: 1, kind: .appointment, words: "Fitting", value: "2027-01-12", quote: "The fitting is on Tuesday 12 January 2027.", mail: 1, at: date("2026-12-14T09:00:00+01:00")),
+            FolderEntry(id: 2, kind: .appointment, words: "Fitting", value: "2027-01-20", quote: "The fitting moved to Wednesday 20 January 2027.", mail: 2, at: date("2026-12-15T09:00:00+01:00")),
+        ]
+        f.store.context.insert(folder); try? f.store.context.save()
+        let asked = intBox()
+        f.work.moved = { _, _ in asked.value += 1; try? await Task.sleep(for: .seconds(30)); return nil }
+        let edited = folder.entries[0]
+        try await done("correct", within: .seconds(1)) { _ = await f.work.correct(folder, { var e = edited; e.value = "2027-01-13"; return e }()) }
+        try await done("take out", within: .seconds(1)) { _ = await f.work.takeOut(folder, 2) }
+        try await done("undo", within: .seconds(1)) { await f.work.undo(folder, entries: [folder.entries[0]]) }
+        try await done("confirm", within: .seconds(1)) { await f.work.confirm(folder, 1) }
+        #expect(asked.value == 0 && folder.entries.contains { $0.value == "2027-01-13" })
+    }
+    private func intBox() -> IntBox { IntBox() }
+    final class IntBox: @unchecked Sendable { var value = 0 }
+
+    @Test func aFolderClosedDuringTheCallsLeavesTheMailToBeRead() async throws {
+        let store = try Store.temporary(), at = date("2026-12-18T12:00:00+01:00"), a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let folder = Folder(name: "Fitting", at: at)
+        folder.state = .kept; folder.mails = [row(1, a) { $0.place = .inside; $0.read = false; $0.readAt = nil }]
+        folder.entries = [FolderEntry(id: 1, kind: .appointment, words: "Fitting", value: "2027-01-05", quote: "The fitting is on 5 January.", mail: 0, at: at.addingTimeInterval(-86_400))]
+        store.context.insert(folder); try store.context.save()
+        var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let box = Box([mail(1, a)], own: own), base = model(["The fitting goes on."], [a])
+        var close = true
+        var desk = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }),
+            model: { FolderModel(room: 5_000) { system, user in base.ask(system, user) } }, now: { at }, zone: zone, language: "English")
+        desk.moved = { _, _ in
+            if close { close = false; folder.state = .closed; try? store.context.save() }
+            return nil
+        }
+        try? await desk.read(folder.id)
+        #expect(folder.mails.first?.why == nil, "no mark stays on the mail")
+        #expect(!folder.entries.contains { $0.value == "2027-01-12" })
+        folder.state = .kept; try? store.context.save()
+        try await desk.read(folder.id)
+        #expect(currentAppointments(folder).contains("2027-01-12"))
+    }
+
+    @Test func aRestoredAppointmentIsFoundByTheChatTools() throws {
+        let store = try Store.temporary(), at = date("2026-12-18T12:00:00+01:00"), folder = Folder(name: "Fitting", at: at)
+        var old = FolderEntry(id: 3, kind: .appointment, words: "Fitting", value: "2027-01-12", quote: "The fitting is on 12 January.", mail: 0, at: at)
+        old.replaced = 5
+        let newer = FolderEntry(id: 5, kind: .appointment, words: "Fitting", value: "2027-01-20", quote: "The fitting moved to 20 January.", mail: 0, at: at.addingTimeInterval(1_000))
+        folder.state = .kept; folder.entries = [old, newer]
+        store.context.insert(folder); try store.context.save()
+        var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let box = Box([], own: own)
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }),
+            model: { FolderModel(room: 5_000) { _, _ in "{}" } }, now: { at }, zone: zone, language: "English")
+        let live = w.liveEntries(folder.id).filter { $0.replaced == nil }
+        #expect(live.filter { $0.kind == .appointment }.map(\.value).sorted() == ["2027-01-12", "2027-01-20"])
+        let (picked, reply) = FolderTool.pickEntry("2027-01-12", fallback: "", live: live)
+        #expect(reply == "" && picked?.value == "2027-01-12")
+    }
+
+    @Test func aCancelledReadLeavesTheMailToBeRead() async throws {
+        let store = try Store.temporary(), at = date("2026-12-18T12:00:00+01:00"), a = movedMail("fit-a", "2026-12-14T09:00:00+01:00", "Repair fitting", "The fitting is on Tuesday 12 January 2027.", "Fitting", "2027-01-12")
+        let folder = Folder(name: "Fitting", at: at)
+        folder.state = .kept; folder.mails = [row(1, a) { $0.place = .inside; $0.read = false; $0.readAt = nil }]; folder.next = 2
+        store.context.insert(folder); try store.context.save()
+        var b = Mailbox(own, Provider(name: "Other", imap: "i", smtp: "s")); b.id = 1
+        let box = Box([mail(1, a)], own: own), base = model(Array(repeating: "The fitting goes on.", count: 5), [a])
+        var cancels = true
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box }),
+                           model: { FolderModel(room: 5_000) { system, user in
+                               if system == FolderRead.entries("English"), cancels { cancels = false; throw CancellationError() }
+                               return base.ask(system, user)
+                           } }, now: { at }, zone: zone, language: "English")
+        do { try await w.read(folder.id); Issue.record("the read was cancelled") } catch is CancellationError {}
+        #expect(folder.mails.first?.why == nil && folder.mails.first?.read == false)
+        try await w.read(folder.id)
+        #expect(folder.mails.first?.why == nil && folder.mails.first?.read == true)
+        #expect(currentAppointments(folder) == ["2027-01-12"])
+    }
+
     /// A folder of the version before, whose data has none of the newer fields.
     @Test func anOlderFolderIsStillRead() throws {
         let mail = #"[{"id":1,"box":1,"uid":7,"messageId":"<a>","refs":[],"sender":"a@b.example","name":"","subject":"S","at":10,"text":"Hello","hosts":[],"own":false,"newsletter":false,"failed":false,"number":"","place":"in","byPerson":true,"read":true}]"#

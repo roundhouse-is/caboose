@@ -139,11 +139,17 @@ extension ChatModel {
         return true
     }
     /// Puts what the letter says into the folder that has its number.
-    func file(_ e: Entry) {
+    func file(_ e: Entry) async {
         guard let n = e.letter, !n.kept, let f = n.home.flatMap(store.folder), f.state == .kept else { return }
         // Its entries name no mail, and the minus keeps them apart from the mails.
         let place = -f.numbered()
-        app.folders.work.add(f, LetterSteps.entries(n.letter, mail: place, now: .now).map { var i = $0; i.letter = e.id; return i })
+        let entries = LetterSteps.entries(n.letter, mail: place, now: .now).map { var i = $0; i.letter = e.id; return i }
         book.change(e) { var n = $0; n.kept = true; return n }
+        guard let cur = store.folder(f.id) else { return }
+        await app.folders.work.add(cur, entries)
+        if let now = e.letter, let cur = store.folder(f.id) {
+            cur.letter(e.id, done: LetterSteps.did(now, now: .now))
+            try? store.context.save()
+        }
     }
 }

@@ -488,7 +488,7 @@ struct BillCasePage: View {
     }
     private func join(_ f: Folder, _ c: BillCase, _ same: Bool) {
         guard let old = desk.word(f, { $0.joinBill(f, step: c.id, same: same) }) else { return }
-        back = Back(said: same ? "Joined to the bill" : "Kept apart") { desk.word(f) { $0.undo(f, entries: [old]) } }
+        back = Back(said: same ? "Joined to the bill" : "Kept apart") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
     }
 
     private func source(_ state: FolderState, _ step: FolderEntry) -> FolderMail? { state.mails.first { $0.id == step.mail && $0.isPaper } }
@@ -528,15 +528,17 @@ struct BillCasePage: View {
     private func move(_ f: Folder, _ c: BillCase, _ section: String) {
         moving = false
         guard let old = desk.word(f, { $0.moveBill(f, step: c.id, to: section) }) else { return }
-        back = Back(said: "Moved to \(BillSections.heading(section))") { desk.word(f) { $0.undo(f, entries: [old]) } }
+        back = Back(said: "Moved to \(BillSections.heading(section))") { Task { await desk.act(f) { await $0.undo(f, entries: [old]) } } }
     }
     private func earlierPaid(_ c: BillCase, _ state: FolderState) -> FolderEntry? {
         guard c.open, c.papers.count > 1 else { return nil }
         return c.papers.dropLast().lazy.compactMap { p in state.bills.first { $0.0.id == p.step }?.0 }.compactMap { BillCases.paidBy($0, state) }.first
     }
     private func notPaidEntry(_ f: Folder, _ done: FolderEntry) {
-        let old = desk.word(f) { $0.takeOut(f, done.id) }
-        if !old.isEmpty { back = Back(said: "Marked unpaid") { desk.word(f) { $0.undo(f, entries: old) } } }
+        Task {
+            let old = await desk.act(f) { await $0.takeOut(f, done.id) }
+            if !old.isEmpty { back = Back(said: "Marked unpaid") { Task { await desk.act(f) { await $0.undo(f, entries: old) } } } }
+        }
     }
     private func notPaid(_ f: Folder, _ step: FolderEntry, _ state: FolderState) {
         guard let done = BillCases.paidBy(step, state) else { return }

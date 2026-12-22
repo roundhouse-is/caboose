@@ -219,7 +219,7 @@ import Testing
         fixedDinner.was = dinner.value
         let laterMail = FolderMail(id: 11, box: 1, uid: 11, messageId: "<d2@x>", sender: "ana@x", name: "Ana", subject: "Dinner", at: parseDate("2027-03-18T13:00:00Z"), text: "Dinner at 20:00.", place: .inside, read: true, readAt: parseDate("2027-03-18T13:00:00Z"))
         let laterEntry = FolderEntry(id: 2, kind: .appointment, words: "Dinner with Ana", value: s(cChange, "laterValue"), quote: "Dinner at 20:00.", mail: 11, at: parseDate("2027-03-18T13:00:00Z"))
-        let settled = FolderState.settle([fixedDinner, laterEntry], [laterMail], zone: zone)
+        let settled = FolderState.settle([fixedDinner, laterEntry], [laterMail], zone: zone) { a, b in a.kind == .appointment && b.kind == .appointment ? true : nil }
         #expect(settled.first { $0.id == 2 }?.doubt?.rawValue == s(cChange, "expectLaterDoubt"))
 
         // change-only-from-user-message: tool words ignored when user message gives no new value

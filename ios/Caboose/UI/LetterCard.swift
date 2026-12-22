@@ -175,7 +175,7 @@ struct LetterCard: View {
     private var tools: some View {
         actionGroup {
             if !chat.temporary, times.isEmpty, !LetterSteps.plan(letter, Moment(.now, .current)).isEmpty { Button("Remind me") { Task { bellOff = await !chat.remindLetter(entry) } }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
-            if !chat.temporary, !note.kept, let folder { Button("Keep in \"\(folder)\"") { chat.file(entry) }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
+            if !chat.temporary, !note.kept, let folder { Button("Keep in \"\(folder)\"") { Task { await chat.file(entry) } }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
             if letter.wants || !times.isEmpty { Button(several ? "All done" : "Done") { chat.done(entry) }.buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
             if !note.files.isEmpty { Button("Show the letter", action: look).buttonStyle(BillWord(wide: type.isAccessibilitySize)) }
             if !explains { Button("How this was read") { explains = true }.buttonStyle(BillWord(color: Ink.soft, wide: type.isAccessibilitySize)) }

@@ -87,6 +87,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.personal = { [app] state in await app.decide([FolderRead.personal], state, seconds: FolderDesk.wait).chance(FolderRead.personal.name).map { $0 >= FolderRead.personalEnough } }
         w.request = { [app] line in await app.decide([FolderRead.request], FolderRead.asked(line), seconds: FolderDesk.wait).chance(FolderRead.request.name).map { $0 >= FolderRead.requestEnough } }
         w.same = { [app] before, now in await app.decide([FolderRead.same], FolderRead.same(before, now), seconds: FolderDesk.wait).chance(FolderRead.same.name).map { $0 >= FolderRead.sameEnough } }
+        w.moved = { [app] a, b in await app.decide([FolderRead.moved], FolderRead.moved(a, b), seconds: FolderDesk.wait).chance(FolderRead.moved.name).map { $0 >= FolderRead.movedEnough } }
         w.creditor = { [app] facts in
             guard let q = BillVisit.question(facts) else { return nil }
             return await app.decide([q], BillVisit.state(facts), seconds: FolderDesk.wait).odds(BillVisit.askedCreditor)
@@ -330,6 +331,12 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// Does a decision of the person at once and then reads what it brought in. Gives what `act` gave, for Undo.
     @discardableResult func word<T>(_ f: Folder, _ act: (FolderWork) -> T) -> T {
         let out = act(work)
+        read(f.id)
+        return out
+    }
+    /// The same for an action that asks the decision model: it awaits before reading what changed.
+    @discardableResult func act<T>(_ f: Folder, _ act: (FolderWork) async -> T) async -> T {
+        let out = await act(work)
         read(f.id)
         return out
     }

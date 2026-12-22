@@ -18,7 +18,7 @@ extension FolderWork {
         guard f.kindName == Folder.tripKind, f.state == .kept, !f.trip.closed else { return nil }
         let s = FolderState(f.mails, f.entries, zone: zone)
         guard let last = s.frame(f.trip, line: f.shown, today: moment.day)?.last else { return nil }
-        let open = (s.openSteps.map(\.due) + [s.promised?.value].compactMap(\.self)).map { FolderCheck.date($0) }
+        let open = (s.openSteps.map(\.due) + s.promisedAll.map(\.value)).map { FolderCheck.date($0) }
         return TripClose.day(last: last, open: open, receipts: !f.told.receipts.isEmpty)
     }
     /// Closes the trip folders whose time has come. Gives the ones that closed.
@@ -122,7 +122,10 @@ extension FolderWork {
     }
 
     func restoreHealthOrdered(_ f: Folder, entry: FolderEntry, healthOrdered: String) {
-        undo(f, entries: [entry])
+        if let i = f.entries.firstIndex(where: { $0.id == entry.id }) {
+            var all = f.entries; all[i] = entry; f.entries = all
+        }
+        settle(f)
         note(f) { $0.healthOrdered = healthOrdered }
     }
 

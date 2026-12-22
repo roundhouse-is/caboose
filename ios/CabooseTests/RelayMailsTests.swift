@@ -95,6 +95,9 @@ struct RelayMailsTests {
 /// A mail that was being read when the app ended is not read again, so one mail can never hold the reading in a loop. Android has the same.
 @MainActor struct FolderReadSafetyTests {
     private final class Asked: @unchecked Sendable { var all: [String] = [] }
+    private final class AskState: @unchecked Sendable { var calls = 0; var saw: FolderMail.Why? = nil }
+    private final class CloseOnce: @unchecked Sendable { var open = true }
+    private struct Ended: Error {}
 
     @Test func aMailThatWasBeingReadWhenTheAppEndedIsNotReadAgain() async throws {
         let store = try Store.temporary(), asked = Asked()
@@ -113,5 +116,61 @@ struct RelayMailsTests {
         #expect(after[1]?.why == .unreadable && after[1]?.read == true)
         #expect(!asked.all.contains { $0.contains("Pick-up 27 December 2026") })
         #expect(after[2]?.read == true && after[2]?.why == nil)
+    }
+
+    @Test func anAppEndDuringTheModelAskLeavesNoMarkAndTheNextReadGetsTheAppointment() async throws {
+        let store = try Store.temporary(), state = AskState()
+        let reply = #"{"entries":[{"mail":"1","kind":"appointment","quote":"The fitting is on Tuesday 12 January 2027.","words":"Fitting","value":"2027-01-12"}]}"#
+        let f = Folder(name: "Fitting", at: Date(milliseconds: 10))
+        f.state = .kept
+        var mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<1@repair.example>", refs: [], sender: "support@kestrel-laptops.example", name: "Kestrel Laptops", subject: "Repair fitting", at: Date(milliseconds: 20), text: "The fitting is on Tuesday 12 January 2027.")
+        mail.place = .inside
+        f.mails = [mail]; f.next = 2
+        store.context.insert(f)
+        let w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+                           model: { FolderModel(room: 8_000) { system, _ in
+                               if system == FolderRead.entries("English") {
+                                   state.calls += 1
+                                   if state.calls == 1 { return "not json" }
+                                   if state.calls == 2 { state.saw = f.mails.first?.why; throw Ended() }
+                                   return reply
+                               }
+                               return system == FolderRead.say("English") ? "The fitting goes on." : "{}"
+                           } }, now: { Date(milliseconds: 100) }, zone: .init(identifier: "UTC")!, language: "English")
+        do { try await w.read(f.id); Issue.record("the app ended while the model was asked") } catch is Ended {}
+        #expect(state.saw == nil, "the reading mark is cleared before the ask")
+        #expect(f.mails.first?.why == nil && f.mails.first?.read == false)
+        try await w.read(f.id)
+        #expect(f.mails.first?.why == nil && f.mails.first?.read == true)
+        let s = FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!)
+        #expect(s.timeline.contains { $0.kind == .appointment && $0.value == "2027-01-12" && $0.current })
+    }
+
+    @Test func aFolderClosedDuringTheCallsReadsTheMailWhenReopened() async throws {
+        let store = try Store.temporary(), once = CloseOnce()
+        let reply = #"{"entries":[{"mail":"1","kind":"appointment","quote":"The fitting is on Tuesday 12 January 2027.","words":"Fitting","value":"2027-01-12"},{"mail":"1","kind":"todo","quote":"Please bring the receipt.","words":"Bring the receipt"}]}"#
+        let f = Folder(name: "Repair fitting", at: Date(milliseconds: 10))
+        f.state = .kept
+        var mail = FolderMail(id: 1, box: 1, uid: 1, messageId: "<1@repair.example>", refs: [], sender: "support@kestrel-laptops.example", name: "Kestrel Laptops", subject: "Repair fitting", at: Date(milliseconds: 20), text: "The fitting is on Tuesday 12 January 2027. Please bring the receipt.")
+        mail.place = .inside
+        f.mails = [mail]; f.next = 2
+        store.context.insert(f)
+        var w = FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in fatalError("no mailbox") }),
+                           model: { FolderModel(room: 8_000) { system, _ in
+                               if system == FolderRead.entries("English") { return reply }
+                               return system == FolderRead.say("English") ? "The fitting goes on." : "{}"
+                           } }, now: { Date(milliseconds: 100) }, zone: .init(identifier: "UTC")!, language: "English")
+        w.owner = { _, _ in
+            if once.open { once.open = false; f.state = .closed; try? store.context.save() }
+            return nil
+        }
+        do { try await w.read(f.id) } catch is CancellationError {}
+        #expect(f.mails.first?.why == nil && f.mails.first?.read == false, "a closed folder leaves the mail for the next read")
+        #expect(!FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!).timeline.contains { $0.kind == .appointment && $0.value == "2027-01-12" })
+        f.state = .kept; try store.context.save()
+        try await w.read(f.id)
+        #expect(f.mails.first?.why == nil && f.mails.first?.read == true)
+        let s = FolderState(f.mails, f.entries, zone: .init(identifier: "UTC")!)
+        #expect(s.timeline.contains { $0.kind == .appointment && $0.value == "2027-01-12" && $0.current })
     }
 }

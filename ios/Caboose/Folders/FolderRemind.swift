@@ -50,6 +50,8 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     var said: [String: String] = [:]
     /// What the person moved with Later, and to which day.
     var moved: [String: String] = [:]
+    /// Answers whether two appointment or deadline entries are the same one moved, by their ids as "a:b".
+    var movedSame: [String: Bool] = [:]
     var draft: FolderDraft?
     /// The replies that the server wrote for steps, kept until the step or the choice changes.
     var replies: [FolderReplyDraft] = []
@@ -88,7 +90,7 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     init() {}
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
+        off = try c.get(.off, false); day = try c.get(.day, ""); said = try c.get(.said, [:]); moved = try c.get(.moved, [:]); movedSame = try c.get(.movedSame, [:]); draft = try c.decodeIfPresent(FolderDraft.self, forKey: .draft)
         replies = try c.get(.replies, [])
         more = try c.get(.more, "")
         receipts = try c.get(.receipts, []); notReceipts = try c.get(.notReceipts, [])
@@ -117,6 +119,12 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
         func keys(_ d: [String: String]) -> [String: String] { Dictionary(d.compactMap { k, v in key(k).map { ($0, v) } }) { a, _ in a } }
         var t = self
         t.said = keys(said); t.moved = keys(moved)
+        func pair(_ k: String) -> String? {
+            let p = k.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+            guard p.count == 2, let a = Int(p[0]), let b = Int(p[1]), let na = entries[a], let nb = entries[b] else { return nil }
+            return FolderState.pairKey(na, nb)
+        }
+        t.movedSame = Dictionary(movedSame.compactMap { k, v in pair(k).map { ($0, v) } }) { a, _ in a }
         if let d = draft { t.draft = mails[d.mail].map { var d = d; d.mail = $0; return d } }
         t.replies = replies.compactMap { r in
             guard let s = entries[r.step], let m = mails[r.mail] else { return nil }
@@ -263,19 +271,22 @@ nonisolated struct FolderRemind: Sendable {
         }
     }
 
-    private var promise: Day? { s.promised.flatMap { FolderCheck.date($0.value) } }
     /// The day that the others promised has passed without a word from them.
-    var late: Bool { if let p = promise, let last { p < now.day && p > last } else { false } }
+    var late: Bool { if let last { s.promisedAll.contains { e in FolderCheck.date(e.value).map { $0 < now.day && $0 > last } == true } } else { false } }
 
     private var silence: [Nudge] {
-        let n = s.next, promise = n?.by ?? promise
-        guard n?.yours != true, let since = last, n != nil || promise != nil else { return [] }
+        let n = s.next, since = last, promised = s.promisedAll.compactMap { FolderCheck.date($0.value) }
+        guard n?.yours != true, let since, n != nil || !promised.isEmpty else { return [] }
         // It may be the answer. The page shows it, and nobody can say that there is none.
         let known = FolderKey(s.mails).senders
         if s.waiting.contains(where: { !$0.failed && known.contains(FolderFit.sender($0.sender)) && s.day($0.at) > since }) { return [] }
-        let promised = promise.flatMap { $0 > since ? $0 : nil }, about = "silence:\(since.iso):\(promised?.iso ?? "")"
-        let said = told.said.filter { $0.key.hasPrefix("\(about):") }.values.min().flatMap { Day($0) }
-        return nudges(.silence, about, nil, [Stage(name: "1", at: Moment(promised?.plus(days: 1) ?? since.plus(days: 7), Self.morning), end: nil)] + (said.map { [Stage(name: "2", at: Moment($0.plus(days: 7), Self.morning), end: nil)] } ?? []))
+        let dates = Array(Set(promised + (n?.by.map { [$0] } ?? [])).filter { $0 > since }).sorted()
+        func one(_ promise: Day?, _ first: Day) -> [Nudge] {
+            let about = "silence:\(since.iso):\(promise?.iso ?? "")"
+            let said = told.said.filter { $0.key.hasPrefix("\(about):") }.values.min().flatMap { Day($0) }
+            return nudges(.silence, about, nil, [Stage(name: "1", at: Moment(first, Self.morning), end: nil)] + (said.map { [Stage(name: "2", at: Moment($0.plus(days: 7), Self.morning), end: nil)] } ?? []))
+        }
+        return dates.isEmpty ? one(nil, since.plus(days: 7)) : dates.flatMap { one($0, $0.plus(days: 1)) }
     }
 
     private var appointments: [Nudge] {
@@ -361,7 +372,7 @@ nonisolated struct FolderRemind: Sendable {
     /// What is still open before the trip: the steps that are the person's and what the others promised.
     private var openWords: [String] {
         func by(_ v: String) -> String { FolderCheck.date(v).map { ", by \(TripFrame.short($0))" } ?? "" }
-        return s.openSteps.map { MailText.header($0.words) + by($0.due) } + (s.promised.flatMap { e -> String? in let w = MailText.header(e.words); return w.isBlank ? nil : w + by(e.value) }.map { [$0] } ?? [])
+        return s.openSteps.map { MailText.header($0.words) + by($0.due) } + s.promisedAll.compactMap { e -> String? in let w = MailText.header(e.words); return w.isBlank ? nil : w + by(e.value) }
     }
 
     private func eve(_ j: Journey, _ p: TripPlan, _ t: FolderTrip?, _ d: Day, _ a: Day, _ b: Day) -> String {

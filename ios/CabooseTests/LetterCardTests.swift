@@ -14,6 +14,11 @@ import UserNotifications
     private static func quoted(_ s: String) -> String { String(decoding: try! JSONEncoder().encode(s), as: UTF8.self) }
     private static let said = #"{"sender":"Amt Beispielstadt","date":"\#(today.plus(days: -3).iso)","date_quote":\#(quoted(office[2])),"country":"DE","country_quote":\#(quoted(office[1])),"about":"The office needs proof of your income.","items":[{"kind":"do","label":"send","words":"Send proof of income","last_day":"\#(last.iso)","quote":\#(quoted(ask))},{"kind":"contact","label":"phone","value":"030 555 0142","quote":\#(quoted(office[5]))}]}"#
     private static let text = office.joined(separator: "\n")
+    private nonisolated static let withDecider = StandIn.models.replacingOccurrences(
+        of: #""data":["#,
+        with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#
+    )
+    final class TapFlag: @unchecked Sendable { var done = false }
 
     private func settled(_ c: ChatModel) async { while c.scanning != nil { await c.scan?.value; await Task.yield() } }
     private func shown(_ c: ChatModel) throws -> (Entry, LetterNote) { let e = try #require(c.entries.last); return (e, try #require(e.letter)) }
@@ -179,7 +184,7 @@ import UserNotifications
         c.scan(pdf(Self.office)); await settled(c)
         let (e, n) = try shown(c)
         #expect(n.home == f.id && !n.kept)
-        c.file(e); c.file(e)
+        await c.file(e); await c.file(e)
         #expect(e.letter?.kept == true && f.entries.count { $0.letter == e.id && $0.mail < 0 } == 2 && FolderState(f.mails, f.entries).next?.by == Self.last)
         // What is done on the card is done there, and open again when that is taken back.
         func yours() -> Bool? { FolderState(f.mails, f.entries).next?.yours }
@@ -192,13 +197,36 @@ import UserNotifications
         c.undone(e)
         #expect(yours() == true)
     }
+    @Test func twoTapsOnKeepInPutTheLetterInOnce() async throws {
+        let s = try StandIn(.words(Self.said))
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.withDecider.utf8), url: s.url), chatModel: "auto")
+        let c = ChatModel(a), f = Folder(name: "Income", at: .now)
+        f.state = .kept
+        f.entries = [
+            FolderEntry(id: 2, kind: .number, label: "case", value: "35502-0012345", quote: "q", mail: 1, at: .now),
+            FolderEntry(id: 1, kind: .appointment, words: "Talk at the office", value: "2027-01-15T10:30", quote: "Termin", mail: 2, at: .now.addingTimeInterval(-3_600)),
+        ]
+        a.store.context.insert(f); try a.store.context.save()
+        let e = try card(c), expected = LetterSteps.entries(try #require(e.letter).letter, mail: -999, now: .now).count
+        LetterBook(store: a.store).change(e) { var n = $0; n.home = f.id; return n }
+        s.hold("/v1/systemone")
+        let first = Task { await c.file(e) }
+        try await until { s.waiting("/v1/systemone") == 1 }
+        let flag = TapFlag(), second = Task { await c.file(e); flag.done = true }
+        for _ in 0..<100 where !flag.done && s.waiting("/v1/systemone") < 2 { await Task.yield() }
+        s.release("/v1/systemone")
+        await first.value; await second.value
+        #expect(f.entries.count { $0.letter == e.id && $0.mail < 0 } == expected)
+        #expect(s.requests.filter { $0.path == "/v1/systemone" }.count == 1)
+    }
     @Test func whatWasDoneBeforeItWasKeptIsDoneInTheFolder() async throws {
         let s = try StandIn(), (a, c) = try saved(s), f = Folder(name: "Income", at: .now), e = try card(c)
         f.state = .kept; a.store.context.insert(f)
         LetterBook(store: a.store).change(e) { var n = $0; n.home = f.id; return n }
         c.done(e, e.letter?.letter.items.first)
         #expect(f.entries.isEmpty, "it is not kept there yet")
-        c.file(e)
+        await c.file(e)
         #expect(f.entries.contains { $0.label == FolderEntry.done } && FolderState(f.mails, f.entries).next?.yours == false)
     }
     @Test func aNewAnswerLeavesTheCardOfAPerson() async throws {

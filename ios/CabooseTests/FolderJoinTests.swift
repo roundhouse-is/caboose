@@ -99,6 +99,20 @@ import Testing
         }
     }
 
+    @Test func aJoinLeavesOutAnswersOfDroppedEntries() async throws {
+        let store = try Store.temporary()
+        let keep = folder("Fitting", created: 2000), other = folder("Handover", created: 1000)
+        keep.next = 5
+        var answer = FolderTold(); answer.movedSame = ["3:5": true]; other.told = answer
+        let fitting = FolderEntry(id: 3, kind: .appointment, words: "Fitting", value: "2027-01-12", quote: "The fitting is on 12 January.", mail: 0, at: day)
+        let handover = FolderEntry(id: 4, kind: .appointment, words: "Handover", value: "2027-01-20", quote: "The handover is on 20 January.", mail: 0, at: day.addingTimeInterval(1_000))
+        add(keep, store, entries: [fitting]); add(other, store, entries: [handover])
+        _ = try #require(await work(store).join(keep: keep, other: other))
+        let values = keep.entries.filter { $0.kind == .appointment && $0.current }.map(\.value).sorted()
+        #expect(values == ["2027-01-12", "2027-01-20"])
+        #expect(keep.told.movedSame.isEmpty, "an answer whose entry is not mapped is left out")
+    }
+
     @Test func undoBringsBothBack() async throws {
         let store = try Store.temporary()
         var t1 = FolderTold(); t1.off = true; t1.moved = ["turn:50:2026-12-20": "2026-12-21"]
