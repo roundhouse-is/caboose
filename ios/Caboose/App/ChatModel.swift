@@ -639,6 +639,7 @@ import SwiftData
             let id = chat.id.uuidString.lowercased()
             let all = try await offered(caps, id, another: another != nil), tools = self.run.map { RunTools.hold(all, $0.tools) } ?? all
             func has(_ name: String) -> Bool { tools.contains { $0.name == name } }
+            let emailOffered = has(MailTools.search)
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
@@ -732,6 +733,7 @@ import SwiftData
                     c.browser = { [weak self] in self?.browser() }
                     c.mayQuietRead = Tools.named(WebPages.name).map { app.settings.level($0) == .auto } ?? true
                     c.privateByDefault = temporary || app.settings.privateBrowser
+                    c.calendarAccess = app.calendarAccess
                     c.quietPage = { [app] in try await app.page($0) }
                     c.knowsCookies = { host in await BrowserStore.shared.hasCookies(host) }
                     c.browserInUse = { [weak self] in self?.browserTask != nil }
@@ -740,6 +742,41 @@ import SwiftData
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
+                    c.lookupFolders = { [app] first, last in
+                        if self.temporary { return .skipped("This chat is temporary.") }
+                        let about = self.about
+                        return .read(DayLookup.entries(app.folders.work.all, locked: { f in !app.lock.toolAllows(f, about: about == f.id) }))
+                    }
+                    c.lookupMail = { [app] _, last, words in
+                        if self.temporary { return .notSearched("This chat is temporary.") }
+                        if words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .notSearched("No words were given to search mail with. Call email_search to search mail yourself.") }
+                        guard let search = Tools.named(MailTools.search) else { return .notSearched("email_search is off.") }
+                        let level = app.settings.level(search)
+                        if level == .off { return .notSearched("email_search is off.") }
+                        guard emailOffered else {
+                            if app.mail.all.isEmpty { return .notSearched("No mail account is connected.") }
+                            if !app.mail.offered.contains(MailTools.search) { return .notSearched("No mail account can be read.") }
+                            return .notSearched("email_search is not in this run's tools.")
+                        }
+                        if level == .ask && !app.settings.autoMode { return .notSearched("email_search needs asking. Call email_search to ask.") }
+                        let desk = app.mailDesk ?? app.mail.desk
+                        let boxes = desk.boxes()
+                        guard !boxes.isEmpty else { return .notSearched("No mail account is connected.") }
+                        let today = Day(Date.now, .current)
+                        let end = DayLookup.mailEnd(last, today: today)
+                        do {
+                            var fields: [JSON.Field] = [.init("text", .string(words)), .init("after", .string(DayLookup.mailAfter(end).iso)),
+                                                        .init("before", .string(end.plus(days: 1).iso)), .init("all", .bool(true)), .init("limit", .int(5))]
+                            guard let args = Arguments(JSON.object(fields).encoded) else { return .notSearched("Mail was not searched.") }
+                            let r = try await desk.searchResult(args)
+                            if r.found > 0 { return .found(r.text) }
+                            if !r.gaps.isEmpty {
+                                if r.searched.isEmpty { return .notSearched(r.gaps.joined(separator: ", ") + ".") }
+                                return .emptyPartial(searched: r.searched.joined(separator: ", "), missed: r.gaps.joined(separator: ", ") + ".")
+                            }
+                            return .empty
+                        } catch { return .notSearched(error.told("")) }
+                    }
                     c.setUpLink = app.setUpReach
                     #if DEBUG
                     if Debug.weatherSeed { c.weatherSources = [.init(name: "MET Norway") { _ in let w = Debug.seededWeather; return .init(text: w.text, card: w) }] }

@@ -115,7 +115,11 @@ struct MailDesk {
 
     // MARK: Read
 
-    func search(_ a: Arguments) async throws -> String {
+    struct SearchResult { var text: String, found: Int; var gaps: [String] = []; var searched: [String] = [] }
+
+    func search(_ a: Arguments) async throws -> String { try await searchResult(a).text }
+
+    func searchResult(_ a: Arguments) async throws -> SearchResult {
         let criteria = try ImapSearch.build(from: a.text("from"), to: a.text("to"), subject: a.text("subject"), text: a.text("text"), after: a.text("after"), before: a.text("before"), unread: a.yes("unread"), attachment: a.yes("has_attachment"))
         let all = a.yes("all"), limit = min(max(a.int("limit") ?? 10, 1), 10), named = try named(a.text("account"))
         let use = named.filter { works($0) && $0.read }
@@ -125,10 +129,11 @@ struct MailDesk {
         let out = named.filter { !works($0) }.map { "\($0.address) (\(signInLine($0)))" } + missed.map { "\($0.box.address) (\($0.why))" }, gaps = out.isEmpty ? "" : "Not searched: \(out.joined(separator: ", ")).\n"
         let hits = Array(got.flatMap { b, l in l.map { (b, $0) } }.sorted { got.count > 1 && ($0.1.date ?? .distantPast) > ($1.1.date ?? .distantPast) }.prefix(limit))
         let place = boxes().count > 1 ? " Searched \(names(got.map(\.0)))." : ""
-        if hits.isEmpty { return "\(gaps)No messages found.\(place)" }
+        let searched = got.map(\.0.address)
+        if hits.isEmpty { return SearchResult(text: "\(gaps)No messages found.\(place)", found: 0, gaps: out, searched: searched) }
         hits.forEach { found.note($0.1.parsed.text, now: now()) }
         let acts = hits.contains { MailText.suspicious($0.1.subject, $0.1.parsed.text) } ? MailText.actsSome + "\n" : ""
-        return "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n")
+        return SearchResult(text: "\(gaps)\(acts)Found \(hits.count). Newest first.\(place)\n" + hits.map { b, m in wrapped(b, all, m, body: MailText.around(m.parsed.text, words: [a.text("text"), a.text("subject")], most: MailDesk.snippet), unread: m.unread) }.joined(separator: "\n"), found: hits.count, gaps: out, searched: searched)
     }
 
     /// With `attachment` it is the words of that file, in as many characters as there is `room` for.

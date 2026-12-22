@@ -105,6 +105,29 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         #expect(told == 0 && asked == 0 && c.entries.last?.text == "It is long.")
         c.talking = nil; c.submit("And now?"); await c.wait(); #expect(told == 1)
     }
+    @Test func aLiveTurnReadsTheFolderForADay() async throws {
+        let s = try StandIn(.call("calendar_read", #"{"from":"tomorrow","words":"train"}"#), .words("Your train leaves at 10:30."))
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
+        let cal = try a.mail.keep(Mailbox("live-cal@example.test", Provider(name: "Other", imap: "i", smtp: "s")), "pw")
+        a.mail.change(cal) {
+            $0.kind = .oauth
+            $0.caldavCalendars = [RemoteCalendar(id: "work", name: "Work", href: "https://caldav.example.test/work/", account: "live-cal@example.test")]
+        }
+        let now = Date.now, day = Day(now, .current).plus(days: 1)
+        let f = Folder(name: "Trip to Kornmark", at: now)
+        f.state = .kept; f.kindName = Folder.tripKind; f.checked = now
+        a.store.context.insert(f); a.store.number(f)
+        f.entries = [FolderEntry(id: f.numbered(), kind: .plan, words: "Train to Kornmark", value: "\(day.iso)T10:30", quote: "Train R 41 on \(day.long) at 10:30.", mail: 0, at: now,
+                                plan: Leg(type: Leg.train, number: "R 41", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Kornmark"), end: "\(day.iso)T12:10").text)]
+        try a.store.context.save()
+        let c = ChatModel(a), (l, _, _) = live(c)
+        await l.turn("when is my train tomorrow")
+        let second = try #require(s.chats.dropFirst().first)
+        #expect(second.body.contains("Train R 41 to Kornmark") && second.body.contains("10:30"))
+        #expect(c.entries.last?.text == "Your train leaves at 10:30.")
+    }
+
     @Test func closingATemporaryChatEndsIt() throws {
         let (a, _) = try saved(try StandIn()), c = ChatModel(a, store: try .temporary()), (l, _, _) = live(c)
         c.talking = l; c.close(); #expect(l.over)

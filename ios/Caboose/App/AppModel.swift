@@ -189,6 +189,9 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
     /// Whether this chat is open on screen right now, set by `Router`.
     @ObservationIgnored var viewing: ((UUID) -> Bool)?
     @ObservationIgnored var position = Position()
+    @ObservationIgnored var calendarAccess = CalendarAccess()
+    /// The mail desk a test puts here, so it does not reach a mail server.
+    @ObservationIgnored var mailDesk: MailDesk?
     let near = NearAlerts()
     @ObservationIgnored private(set) lazy var backups = Backups(self, secrets: secrets)
     @ObservationIgnored private(set) lazy var mem = Mem(self, secrets)

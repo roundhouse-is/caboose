@@ -35,6 +35,7 @@ enum Debug {
     /// The weather tool answers with the invented Ostrelde card, without the network.
     static var weatherSeed: Bool { env["CABOOSE_WEATHER_SEED"] == "1" }
     static var tidySeed: String? { env["CABOOSE_SEED_TIDY"]?.lowercased() }
+    static var lookupSeed: String? { env["CABOOSE_SEED_LOOKUP"]?.lowercased() }
     static var healthSeed: String? { env["CABOOSE_SEED_HEALTH"] }
     static var healthOpenSheet: String?
     /// Where a seeded screen opens (`CABOOSE_SEED_SCROLL`): the part with that id at the top, `<id>@end` with the end of the part at the bottom,
@@ -931,6 +932,50 @@ enum Debug {
             break
         }
         try? ctx.save()
+    }
+
+    /// An invented trip folder with a train tomorrow and the real lookup's answer in a chat (`CABOOSE_SEED_LOOKUP=train`).
+    @MainActor
+    static func seedLookup(_ app: AppModel, router: Router) {
+        guard lookupSeed == "train" else { return }
+        let offline = env["CABOOSE_SERVER_URL"] ?? "http://127.0.0.1:1/"
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: offline, name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        app.states.set(offline, list: ModelList(models: [ServerModel(id: "auto", tools: true)], url: offline))
+        app.states.set(offline, link: .ok)
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        for f in app.store.folders { ctx.delete(f) }
+        let now = Date.now, zone = TimeZone.current
+        let day = Day(now, zone).plus(days: 1)
+        let folder = Folder(name: "Trip to Kornmark", at: now)
+        folder.state = .kept; folder.kindName = Folder.tripKind; folder.checked = now
+        ctx.insert(folder)
+        app.store.number(folder)
+        folder.entries = [
+            FolderEntry(id: folder.numbered(), kind: .plan, words: "Train to Kornmark", value: "\(day.iso)T10:30",
+                        quote: "Train R 41 Selvhaven to Kornmark on \(day.long) at 10:30.", mail: 0, at: now,
+                        plan: Leg(type: Leg.train, number: "R 41", from: TripSpot(name: "Selvhaven"), to: TripSpot(name: "Kornmark"), end: "\(day.iso)T12:10").text),
+        ]
+        let chat = Chat(title: "When is my train", system: "")
+        chat.created = now.addingTimeInterval(-60); chat.changed = now.addingTimeInterval(-40)
+        ctx.insert(chat)
+        let ask = Entry(order: 0, role: .user, text: "when is my train tomorrow")
+        ctx.insert(ask); ask.chat = chat
+        try? ctx.save()
+        Task { @MainActor in
+            let result = (try? await CalendarRead.run("tomorrow", "", "train", off: [], askUser: false,
+                folders: { [app] _, _ in .read(DayLookup.entries(app.folders.work.all, locked: { f in !app.lock.toolAllows(f, about: false) })) },
+                mail: { _, _, _ in .notSearched("No mail account is connected.") })) ?? ""
+            guard result.contains("Train R 41 to Kornmark"), result.contains("10:30"), result.contains("folder Trip to Kornmark") else { return }
+            let answer = Entry(order: 1, role: .assistant, text: "Your train R 41 to Kornmark leaves tomorrow at 10:30. It comes from the folder Trip to Kornmark.")
+            answer.created = now.addingTimeInterval(-40)
+            ctx.insert(answer); answer.chat = chat
+            try? ctx.save()
+            router.open(router.model(chat))
+        }
     }
 
     /// Invented folders for the Chats shelf and the Folders page (`CABOOSE_SEED_FOLDERS=thirty`).
