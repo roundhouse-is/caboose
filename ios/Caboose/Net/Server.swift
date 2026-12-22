@@ -271,12 +271,28 @@ nonisolated struct Server: ChatBackend, Sendable {
         AsyncThrowingStream { out in
             let task = Task {
                 var started = false
+                var signs = SameSignGuard()
+                func send(_ e: ChatEvent) throws {
+                    started = true
+                    if e == .unsaid { signs = SameSignGuard() }
+                    let trips: Bool
+                    switch e {
+                    case .text(let t): trips = signs.add(t)
+                    case .done, .calls: trips = signs.end()
+                    default: trips = false
+                    }
+                    if trips {
+                        out.yield(.unsaid)
+                        throw SameSignFault()
+                    }
+                    out.yield(e)
+                }
                 do {
-                    if service == .chatGpt { try await responses(ask) { out.yield($0) }; out.finish(); return }
-                    if responsesOnly.contains(ask.model) { try await answers(ask) { out.yield($0) }; out.finish(); return }
-                    do { try await once(ask) { started = true; out.yield($0) } } catch let e as ServerError where e.kind != .refused && !started {
+                    if service == .chatGpt { try await responses(ask, send); out.finish(); return }
+                    if responsesOnly.contains(ask.model) { try await answers(ask, send); out.finish(); return }
+                    do { try await once(ask, send) } catch let e as ServerError where e.kind != .refused && !started {
                         // Nothing was shown yet, so one more try costs nothing the user can see.
-                        try await once(ask) { out.yield($0) }
+                        try await once(ask, send)
                     }
                     out.finish()
                 } catch { out.finish(throwing: error) }
@@ -324,12 +340,12 @@ nonisolated struct Server: ChatBackend, Sendable {
     private static let spent = Mutex<[String: (at: Date, why: ServerError)]>([:])
     private static let rest: TimeInterval = 600
 
-    private func responses(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+    private func responses(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         if ask.intent != "interactive", let s = Self.spent.withLock({ $0[url] }), s.at.distance(to: .now) < Self.rest { throw s.why }
         var begun = false, waits = Self.waits[...], again = true
         while true {
             do {
-                try await answer(ask) { begun = true; emit($0) }
+                try await answer(ask) { begun = true; try emit($0) }
                 Self.spent.withLock { $0[url] = nil }
                 return
             } catch let e as ServerError {
@@ -342,7 +358,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     /// How long to wait before each new try when ChatGPT cannot say whether it may answer.
     @TaskLocal static var waits: [Duration] = [.seconds(1), .seconds(4)]
 
-    private func answer(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+    private func answer(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         var model = ask.model
         if model == Job.chat.usual {
             // Nobody has chosen and no list has come yet. The first model of the list is the one to begin with. A sign-in that ended says so first.
@@ -366,8 +382,8 @@ nonisolated struct Server: ChatBackend, Sendable {
         }
         var reader = ResponsesReader()
         do {
-            for try await line in bytes.lines { for e in reader.take(line) { emit(e) }; if reader.end != nil { break } }
-        } catch { try Task.checkCancellation(); throw ServerError.lost }
+            for try await line in bytes.lines { for e in reader.take(line) { try emit(e) }; if reader.end != nil { break } }
+        } catch is SameSignFault { bytes.task.cancel(); throw SameSignFault() } catch { try Task.checkCancellation(); throw ServerError.lost }
         try Task.checkCancellation()
         switch reader.end {
         case .whole, .short: return
@@ -377,7 +393,7 @@ nonisolated struct Server: ChatBackend, Sendable {
     }
 
     /// `once` for a model that its server's list says it serves only in the Responses format, with a key.
-    private func answers(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+    private func answers(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         var r = try request(service?.responses ?? path(.chat).replacing(/chat\/completions$/, with: "responses"), intent: ask.intent)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -398,8 +414,8 @@ nonisolated struct Server: ChatBackend, Sendable {
         }
         var reader = ResponsesReader()
         do {
-            for try await line in bytes.lines { Silence.current?.heard(); for e in reader.take(line) { emit(e) }; if reader.end != nil { break } }
-        } catch { try Task.checkCancellation(); throw ServerError.lost.by(name) }
+            for try await line in bytes.lines { Silence.current?.heard(); for e in reader.take(line) { try emit(e) }; if reader.end != nil { break } }
+        } catch is SameSignFault { bytes.task.cancel(); throw SameSignFault() } catch { try Task.checkCancellation(); throw ServerError.lost.by(name) }
         try Task.checkCancellation()
         switch reader.end {
         case .whole, .short: return
@@ -408,7 +424,7 @@ nonisolated struct Server: ChatBackend, Sendable {
         }
     }
 
-    private func once(_ ask: ChatRequest, _ emit: (ChatEvent) -> Void) async throws {
+    private func once(_ ask: ChatRequest, _ emit: (ChatEvent) throws -> Void) async throws {
         if ask.model.isEmpty { throw Job.chat.unnamed }
         var r = try request(path(.chat), intent: ask.intent, timeout: ask.timeout)
         r.httpMethod = "POST"
@@ -433,15 +449,15 @@ nonisolated struct Server: ChatBackend, Sendable {
         do {
             for try await line in bytes.lines {
                 Silence.current?.heard()
-                for e in try stream.read(line) { if case .usage(let u) = e { CostMeter.current?.add(u.cost) }; emit(e) }
+                for e in try stream.read(line) { if case .usage(let u) = e { CostMeter.current?.add(u.cost) }; try emit(e) }
                 if stream.ended { break }
             }
-        } catch {
+        } catch is SameSignFault { bytes.task.cancel(); throw SameSignFault() } catch {
             try Task.checkCancellation()
-            stream.rest(lost: true).forEach(emit)
+            try stream.rest(lost: true).forEach(emit)
             throw await explained(error as? ServerError ?? .lost)
         }
-        stream.rest().forEach(emit)
+        try stream.rest().forEach(emit)
         try stream.close().forEach(emit)
     }
 

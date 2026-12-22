@@ -16,6 +16,8 @@ nonisolated final class StandIn: @unchecked Sendable {
         var drops = false
         /// Ends the connection without an answer.
         var silent = false
+        /// Sends `pieces` again and again, never ending, until the client closes.
+        var endless = false
 
         static func words(_ text: String, gap: Double = 0, chunk: Int = 12) -> Reply {
             var rest = Substring(text), cut: [String] = []
@@ -33,6 +35,8 @@ nonisolated final class StandIn: @unchecked Sendable {
         }
         static func raw(_ text: String, drops: Bool = false) -> Reply { Reply(pieces: [Data(text.utf8)], drops: drops) }
         static func json(_ code: Int, _ text: String) -> Reply { Reply(code: code, type: "application/json", pieces: [Data(text.utf8)]) }
+        /// The same words again and again, without an end, for a stream that only stops when the client does.
+        static func forever(_ text: String, gap: Double = 0.01) -> Reply { Reply(pieces: [event(#"{"choices":[{"delta":{"content":\#(quoted(text))}}]}"#)], gap: gap, endless: true) }
 
         static func event(_ json: String) -> Data { Data("data: \(json)\n\n".utf8) }
         private static let done = Data("data: [DONE]\n\n".utf8)
@@ -53,6 +57,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     private var own: [String: @Sendable (Request) -> Reply] = [:]
     private var held: [String: [@Sendable () -> Void]] = [:]
     private var open: [ObjectIdentifier: NWConnection] = [:]
+    private var closeCount = 0
     private var away = false
     /// Takes over a connection that asks for a realtime session, see `RealtimeStandIn`.
     var realtime: RealtimeStandIn? { get { lock.withLock { talks } } set { lock.withLock { talks = newValue } } }
@@ -61,6 +66,8 @@ nonisolated final class StandIn: @unchecked Sendable {
     var chats: [Request] { lock.withLock { kept.filter { $0.path == "/v1/chat/completions" } } }
     var requests: [Request] { lock.withLock { kept } }
     var paths: [String] { lock.withLock { kept.map(\.path) } }
+    /// How many connections have ended, either side.
+    var closed: Int { lock.withLock { closeCount } }
 
     init(_ replies: Reply..., models: String = StandIn.models) throws {
         self.replies = replies; list = models
@@ -75,7 +82,15 @@ nonisolated final class StandIn: @unchecked Sendable {
         active.forEach { $0.cancel() }
     }
     private func track(_ c: NWConnection) { lock.withLock { open[ObjectIdentifier(c)] = c } }
-    private func close(_ c: NWConnection) { lock.withLock { _ = open.removeValue(forKey: ObjectIdentifier(c)) }; c.cancel() }
+    private func close(_ c: NWConnection) {
+        let was = lock.withLock { () -> Bool in
+            let yes = open.removeValue(forKey: ObjectIdentifier(c)) != nil
+            if yes { closeCount += 1 }
+            return yes
+        }
+        c.cancel()
+        if was { Self.tell() }
+    }
     func add(_ reply: Reply...) { lock.withLock { replies += reply } }
     /// Answers `/v1/models` with this list from now on.
     func models(_ body: String) { lock.withLock { list = body } }
@@ -155,13 +170,34 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     private func send(_ r: Reply, _ c: NWConnection) {
         if r.silent { close(c); return }
-        let size = r.drops ? "Transfer-Encoding: chunked" : "Content-Length: \(r.pieces.reduce(0) { $0 + $1.count })"
+        let size = r.drops || r.endless ? "Transfer-Encoding: chunked" : "Content-Length: \(r.pieces.reduce(0) { $0 + $1.count })"
         let head = Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8)
         let finish: @Sendable () -> Void = { [weak self] in
             c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
                 guard let self else { c.cancel(); return }
                 drain(c)
             })
+        }
+        if r.endless {
+            c.send(content: head, completion: .contentProcessed { _ in })
+            // The peer closing its write side is how a cancelled request reaches the stand-in.
+            c.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] _, _, end, error in
+                guard let self else { c.cancel(); return }
+                if end || error != nil { self.close(c) }
+            }
+            let pieces = r.pieces
+            func more(_ i: Int) {
+                guard lock.withLock({ open[ObjectIdentifier(c)] != nil }) else { return }
+                let p = pieces[i % pieces.count]
+                let frame = Data("\(String(p.count, radix: 16))\r\n".utf8) + p + Data("\r\n".utf8)
+                c.send(content: frame, contentContext: .defaultMessage, isComplete: false, completion: .contentProcessed { [weak self] error in
+                    guard let self else { c.cancel(); return }
+                    if error != nil { self.close(c); return }
+                    queue.asyncAfter(deadline: .now() + r.gap) { more(i + 1) }
+                })
+            }
+            more(0)
+            return
         }
         if !r.drops, r.gap == 0 {
             let payload = head + r.pieces.reduce(Data(), +)

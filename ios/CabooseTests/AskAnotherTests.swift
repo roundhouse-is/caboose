@@ -46,6 +46,22 @@ import Testing
         c.entries[2].model = nil
         #expect(c.entries[2].about == "Caboose asked big-70b for another answer. Your server did not say which model wrote it." && s.chats.count == 2)
     }
+    @Test func aStoppedAnswerHasNoModelNameAndAnotherAnswerNamesItsOwnModel() async throws {
+        let slow = StandIn.Reply.words(String(repeating: "slow ", count: 200), gap: 0.05)
+        let (s, _, c) = try start(slow, .words("Whole."))
+        c.submit("Tea?")
+        try await until { !c.streaming.isEmpty }
+        c.stop(); await c.wait()
+        let stopped = try #require(c.entries.last)
+        #expect(stopped.kind == .text && stopped.text.hasPrefix("slow"))
+        #expect(stopped.model == nil && stopped.foot.isEmpty && c.heads(stopped) == nil, "the stopped answer keeps no name")
+        c.ask(another: "big-70b"); await c.wait()
+        let added = try #require(c.entries.last)
+        #expect(added.another == "big-70b" && c.heads(added) == "big-70b")
+        #expect(added.foot == "stand-in-9b", "the model that wrote it is named under its own answer")
+        #expect(stopped.foot.isEmpty && c.heads(stopped) == nil && s.chats.count == 2, "the stopped answer still keeps no name")
+    }
+
     @Test func theNextMessageGoesToTheUsualModel() async throws {
         let (s, _, c) = try start(.words("First."), .words("Second."), .words("Third."))
         c.submit("Tea?"); await c.wait()

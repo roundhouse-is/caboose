@@ -610,6 +610,7 @@ import SwiftData
         guard let chat else { return }
         let documents = DocTurn(chat, again: again)
         var served: String?, why: String?, service: ServiceFault?, room: (budget: Budget, block: Int)?
+        var sameSignFault = false
         let another = asking, on = askingAt, model = another ?? app.model(.chat), caps = app.caps(of: model, on: on)
         let at = entries.lastIndex { $0.role == .user } ?? 0, above = entries[at...].dropFirst().filter { $0.kind == .text && !$0.text.isEmpty }
         let turnAskedId = entries.last { $0.role == .user }?.id
@@ -882,7 +883,7 @@ import SwiftData
                 if app.link(of: there) != .down { await app.refresh(there, quiet: true) }
                 if let typed, app.link(of: there) == .down, full.isEmpty, steps.isEmpty, rounds.isEmpty, takeBack(typed) { held = true; return }
             }
-            why = app.told(error, Self.unknown); service = (error as? ServerError)?.service
+            why = app.told(error, Self.unknown); service = (error as? ServerError)?.service; sameSignFault = error is SameSignFault
             let serverId = (on ?? app.settings.of(.chat)).id
             if let service { SelfHelpFaults.record("server", serverId, service.rawValue) } else if (error as? ServerError)?.kind == .unreachable { SelfHelpFaults.record("server", serverId, "not_answering") }
         }
@@ -924,7 +925,7 @@ import SwiftData
         remembered = []
         // Stop is for the research too. What iOS ended can go on.
         if let q = planned, !Task.isCancelled || cut == .time { research(q) }
-        if let why { fault(why, cut: !words.isEmpty, service, asked: model) }
+        if let why { fault(why, cut: !words.isEmpty && !sameSignFault, service, asked: model) }
         else if another == nil, self.run == nil, !Task.isCancelled { offerFolder(); offerGift() }
         if let room { tidy(room.budget, room.block) }
     }

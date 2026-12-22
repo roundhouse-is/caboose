@@ -1680,6 +1680,7 @@ enum Debug {
     }
 
     static var selfHelpSeed: String? { env["CABOOSE_SEED_SELFHELP"].flatMap { $0.isEmpty ? nil : $0 } }
+    static var slashSeed: String? { env["CABOOSE_SEED_SLASH"].flatMap { $0.isEmpty ? nil : $0 } }
     static var contactsSeed: String? { env["CABOOSE_SEED_CONTACTS"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeSeed: String? { env["CABOOSE_SEED_PROBE"].flatMap { $0.isEmpty ? nil : $0 } }
     static var probeBusy: Bool { env["CABOOSE_SEED_PROBE"] == "running" }
@@ -2179,6 +2180,31 @@ enum Debug {
         }
     }
 
+
+    /// Seeds the Did not run row after two same-sign trips (`CABOOSE_SEED_SLASH=row`).
+    @MainActor
+    static func seedSlash(_ app: AppModel, router: Router) {
+        guard let mode = slashSeed, mode == "row" else { return }
+        app.settings.servers = [ModelServer(id: ModelServer.first, url: "http://127.0.0.1:1/", name: "Roundhouse")]
+        app.settings.out = false
+        app.greeting = false
+        if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
+        let ctx = app.store.context
+        for c in (try? ctx.fetch(FetchDescriptor<Chat>())) ?? [] { ctx.delete(c) }
+        let chat = Chat(title: "Tea kettle", system: "")
+        ctx.insert(chat)
+        func entry(_ i: Int, _ role: Turn.Role, _ kind: Entry.Kind = .text, _ text: String, asked: String? = nil) {
+            let e = Entry(order: i, role: role, kind: kind, text: text)
+            e.asked = asked
+            ctx.insert(e)
+            e.chat = chat
+        }
+        entry(0, .user, .text, "Where is the kettle?")
+        entry(1, .system, .fault, SameSign.words, asked: "auto")
+        try? ctx.save()
+        let model = router.model(chat)
+        router.open(model)
+    }
 
     /// Seeds the state card (a fault and all well) and an app_change gate for screenshots (`CABOOSE_SEED_SELFHELP`).
     @MainActor
