@@ -98,7 +98,7 @@ class ReadPicturesVectorsTest {
             if (phoneMode == "empty") return Web.Page(url, "", "", emptyList(), false)
             return Web.Page(url, "Phone", "Words from phone.", emptyList(), false)
         }
-        override suspend fun browser(url: String): Web.Page? = browserText?.let { Web.Page(url, "Drawn", it, emptyList(), false) }
+        override suspend fun browser(url: String): BrowserOutcome = browserText?.let { BrowserOutcome.Words(Web.Page(url, "Drawn", it, emptyList(), false)) } ?: BrowserOutcome.Nothing
         override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = "{}"
         override suspend fun image(url: String): ByteArray? = null
     }

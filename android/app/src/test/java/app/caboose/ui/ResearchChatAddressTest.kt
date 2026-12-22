@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
 import app.caboose.TestKeyStore
+import app.caboose.agent.BrowserOutcome
 import app.caboose.agent.PageReading
 import app.caboose.agent.PlanAvenue
 import app.caboose.agent.PlanLine
@@ -91,7 +92,7 @@ class ResearchChatAddressTest {
                 if (throwOn(url)) throw RhException("no")
                 return Web.Page(url, title, text, emptyList(), false)
             }
-            override suspend fun browser(url: String): Web.Page? = null
+            override suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
             override suspend fun article(url: String, title: String, text: String): Boolean = true
         }
     }

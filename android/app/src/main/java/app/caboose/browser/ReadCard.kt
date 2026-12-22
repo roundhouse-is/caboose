@@ -179,14 +179,14 @@ data class ReadPageCard(
 
         private fun parseArgs(step: ToolStep): Pair<String, Boolean>? {
             val args = runCatching { Json.parseToJsonElement(step.args).jsonObject }.getOrNull() ?: return null
-            val rawUrl = (args["url"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val rawUrl = ((args["url"] ?: args["source"]) as? JsonPrimitive)?.contentOrNull.orEmpty()
             val url = runCatching { BrowserUrl.check(rawUrl).toString() }.getOrNull() ?: return null
             val priv = (args["private"] as? JsonPrimitive)?.booleanOrNull == true
             return url to priv
         }
 
         private fun isOpenTool(name: String): Boolean = name == "browser.open" || name == "browser_open"
-        private fun isReadTool(name: String): Boolean = isOpenTool(name) || name == "web.fetch" || name == "web_fetch"
+        private fun isReadTool(name: String): Boolean = isOpenTool(name) || name == "web.fetch" || name == "web_fetch" || name == "read.out" || name == "read_out"
         private fun isSearchTool(name: String): Boolean = name == "web.search" || name == "web_search"
         private fun isBrowserDriveTool(name: String): Boolean =
             name == "browser.read" || name == "browser_read" ||
@@ -443,6 +443,16 @@ private fun FailedReadCard(card: ReadPageCard, chat: String?, temporary: Boolean
             val copyTarget = remember(card) { ReadCardActions.copyUrl(card) }
             ButtonPair {
                 OutlineButton(
+                    text = if (copied) "Copied" else "Copy link",
+                    enabled = copyTarget != null,
+                    spoken = if (copied) "Copied link" else "Copy link for ${card.host}",
+                ) {
+                    copyTarget?.let {
+                        clip.setText(AnnotatedString(it))
+                        copied = true
+                    }
+                }
+                OutlineButton(
                     text = "Open in browser",
                     enabled = openDecision != ReadCardActions.OpenDecision.Invalid,
                     spoken = "Open ${card.host} in browser",
@@ -451,16 +461,6 @@ private fun FailedReadCard(card: ReadPageCard, chat: String?, temporary: Boolean
                         ReadCardActions.OpenDecision.Direct -> Browser.openForUser(ctx, chat.orEmpty(), card.url, card.privateTask || temporary)
                         ReadCardActions.OpenDecision.Confirm -> confirmUrl = card.url
                         ReadCardActions.OpenDecision.Invalid -> {}
-                    }
-                }
-                OutlineButton(
-                    text = if (copied) "Copied" else "Copy link",
-                    enabled = copyTarget != null,
-                    spoken = if (copied) "Copied link" else "Copy link for ${card.host}",
-                ) {
-                    copyTarget?.let {
-                        clip.setText(AnnotatedString(it))
-                        copied = true
                     }
                 }
             }

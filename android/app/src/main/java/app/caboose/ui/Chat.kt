@@ -203,7 +203,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
     // The heading and question must be in view whatever the window: the thread itself only scrolls to the top of its last item.
     val top = remember { BringIntoViewRequester() }
     if (stealFocus) InViewOnceTheKeyboardLeaves(top, rememberWin())
-    val always = GateRule.canAlways(g.step.risk) && g.tool.isNotBlank()
+    val always = gateAlwaysText(g)
     val picked = g.picks?.state?.collectAsState()?.value
     val ready = picked == null || picked.open == 0
     Column(Modifier.fillMaxWidth().clip(CardShape).border(2.dp, C.amber, CardShape)
@@ -230,7 +230,7 @@ fun GateCard(g: GateReq, onAllow: () -> Unit, onDeny: () -> Unit, onAlways: () -
                 else g.summary.substringAfter('\n', "").lines().filter { it.isNotBlank() }.forEach { Text(it, style = T.small, color = C.text, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
-        ApprovalButtons(Modifier, "Always for this tool".takeIf { always }, g.yes, ready, onDeny, onAlways, onAllow)
+        ApprovalButtons(Modifier, always, g.yes, ready, onDeny, onAlways, onAllow)
     }
 }
 

@@ -534,7 +534,7 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures, form = isHtml && formField.containsMatchIn(raw), via = via.toList())
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && Web.hasSignIn(raw, doc.text), more = doc.more, pictures = doc.pictures, form = isHtml && Web.hasForm(raw), via = via.toList())
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }
@@ -555,6 +555,11 @@ object Web {
         while (buf.size < most) { if (src.read(buf, minOf(8192L, most - buf.size)) < 0) return buf.readByteArray() to false }
         return buf.readByteArray() to !src.exhausted()
     }
+
+    /** A page that wants a password and has little else is for the browser, where the person signs in. */
+    fun hasSignIn(html: String, text: String): Boolean = text.length < SIGN_IN_CHARS && password.containsMatchIn(html)
+    /** The markup has a form or an input field. */
+    fun hasForm(html: String): Boolean = formField.containsMatchIn(html)
 
     /** Letters or digits outside markdown picture lines, so a page with only unlabelled pictures still counts as no words. */
     fun hasWords(text: String): Boolean = text.lines().filterNot { Regex("^\\s*!\\[[^\\]]*\\]\\([^\\s)]+\\)\\s*$").containsMatchIn(it) }.any { l -> l.any { it.isLetterOrDigit() } }

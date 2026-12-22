@@ -51,6 +51,9 @@ object ReadOut {
         data class Answer(val id: Long = 0) : Source
     }
 
+    /** A failed page read: [message] is the plain reason a person sees, [said] is the warning the model reads. */
+    class PageFault(message: String, said: String) : RhException(message, said = said)
+
     private val web = Regex("^(https?://|www\\.)", RegexOption.IGNORE_CASE)
 
     /** What [s] names. Null when it is empty. */
@@ -142,10 +145,19 @@ object ReadOut {
     /** The first line of a text without its marks, short enough for a card. */
     fun title(text: String): String = Speakable.of(text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).replace(Regex("\\s+"), " ").trim().trimEnd('.', ':').let { if (it.length > 60) it.take(60).substringBeforeLast(' ') + "..." else it }.ifBlank { "Answer" }
 
-    /** The words of the page at [url], fetched now. The same judged text as web_fetch: a page that is only a form is not read. */
-    suspend fun page(url: String, env: ToolEnv? = null): Words = try { words(WebPages.page(url), env) } catch (e: PageAnswered) { throw RhException("The page answered ${e.status}. It may want a sign-in or a browser.") }
-        catch (e: PageUnread) { throw RhException(WebPages.couldNot(url, e.reason).removePrefix("Error: ")) }
-        .also { if (Speakable.of(it.text).isBlank()) throw RhException("That page has no words to read.") }
+    /** The words of the page at [url], fetched now. The same judged text as web_fetch: a page that is only a form is not read. A failure leaves its card on the step and says why in plain words. */
+    suspend fun page(url: String, env: ToolEnv? = null): Words {
+        suspend fun failed(status: Int, detail: String): RhException {
+            val card = app.caboose.browser.ReadPageCard.failed(url, status, detail, privateTask = env != null && (env.temporary || env.prefs.value.privateBrowser))
+            if (env != null && url.isNotBlank()) env.step { it.copy(readPage = card) }
+            return PageFault(card.reason.ifBlank { "Could not read this page." }, WebPages.couldNot(url, detail.ifBlank { card.reason }))
+        }
+        val w = try { words(WebPages.page(url), env) }
+            catch (e: PageAnswered) { throw failed(e.status, e.message.orEmpty()) }
+            catch (e: PageUnread) { throw failed(0, e.reason) }
+        if (Speakable.of(w.text).isBlank()) throw RhException("That page has no words to read.")
+        return w
+    }
 
     suspend fun words(src: Source, env: ToolEnv): Words = when (src) {
         is Source.Page -> page(src.url, env)
@@ -185,7 +197,7 @@ object ReadOut {
     private suspend fun run(arg: String, env: ToolEnv): String {
         val src = source(arg) ?: return "Error: say what to read: a web address, the name of a file, or $ANSWER."
         if (WhoSpeaks.now(env.prefs.value).isEmpty()) return "Error: neither the server nor this phone has a voice."
-        val w = try { words(src, env) } catch (e: CancellationException) { throw e } catch (e: Exception) { return "Error: ${e.message ?: "that could not be read."}" }
+        val w = try { words(src, env) } catch (e: CancellationException) { throw e } catch (e: PageFault) { throw e } catch (e: Exception) { return "Error: ${e.message ?: "that could not be read."}" }
         if (Speakable.of(w.text).isBlank()) return "Error: there is nothing to read aloud in ${w.title}."
         val f = file(env)
         begin(env, w, f, env.chat.removeSuffix(".think").takeIf { !env.temporary && it.isNotEmpty() })

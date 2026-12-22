@@ -92,7 +92,7 @@ class SkillTestVm(app: Application) : AndroidViewModel(app) {
                         is AgentEvent.Unsay -> { ev.from(out); live.update { it?.copy(text = out.toString()) } }
                         is AgentEvent.Steps -> { steps = ev.steps; live.update { (it ?: LiveTurn()).stepped(ev.steps) } }
                         is AgentEvent.Working -> live.update { (it ?: LiveTurn()).said(ev.text) }
-                        is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks)) }
+                        is AgentEvent.Gate -> live.update { (it ?: LiveTurn()).copy(gate = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own)) }
                         else -> Unit
                     }
                 }

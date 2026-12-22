@@ -27,6 +27,7 @@ import androidx.arch.core.executor.TaskExecutor
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -209,16 +210,16 @@ class TurnLoopTest {
         return Attempt(Turn(events.toList(), text.toString()), error)
     }
 
-    private class PageHost(override val settings: Settings, private val page: Web.Page) : PageReading.Host {
+    private class PageHost(override val settings: Settings, private val page: Web.Page, private val judged: Boolean = true) : PageReading.Host {
         var phoneCalls = 0
         var judgeCalls = 0
         override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
         override suspend fun image(url: String): ByteArray? = null
         override suspend fun phone(url: String): Web.Page { phoneCalls++; return page }
-        override suspend fun browser(url: String): Web.Page? = null
+        override suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
         override suspend fun freeRead(kind: SearchKind, url: String): String? = null
         override fun isPublic(url: String): Boolean = false
-        override suspend fun article(url: String, title: String, text: String): Boolean { judgeCalls++; return true }
+        override suspend fun article(url: String, title: String, text: String): Boolean { judgeCalls++; return judged }
     }
 
     private fun readAnswer() = """{"answers":{"needs_tools":{"noul":0.9},"tool:read_out":{"noul":0.95},"tool:web_fetch":{"noul":0.95},"Picture":{"noul":0},"Read":{"noul":0.95},"Report":{"noul":0},"Weather":{"noul":0},"Search":{"noul":0},"document":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"""
@@ -336,6 +337,256 @@ class TurnLoopTest {
         } finally {
             PageReading.host = old
         }
+    }
+
+    @Test fun aBareFetchOfTheAskedPageStillReadsItOut() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> calls(call("call_1", "web_fetch", """{"url":"https://EXAMPLE.org/harbour/"}"""))
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            val t = say("read-wish-bare", "Read me $url")
+            val step = t.steps.firstOrNull { it.name == ReadOut.LABEL }
+            assertNotNull("a bare web_fetch call still becomes read_out", step)
+            assertEquals(url, Json.parseToJsonElement(step!!.args).jsonObject["source"]!!.jsonPrimitive.content)
+            assertTrue("web_fetch is not run as well", t.steps.none { it.name == "web_fetch" })
+            assertEquals("the page is read once", 1, host.phoneCalls)
+            assertEquals("the page is judged once", 1, host.judgeCalls)
+            assertTrue("the article is played", t.events.any { it is AgentEvent.Clip })
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun aBareFetchInLiveStillReadsTheAskedPageOut() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> calls(call("call_1", "web_fetch", """{"url":"$url"}"""))
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            val t = say("read-live-bare", "Read me $url", action = Action.Live)
+            val step = t.steps.firstOrNull { it.name == ReadOut.LABEL }
+            assertNotNull("a bare call in Live becomes read_out", step)
+            assertEquals(url, Json.parseToJsonElement(step!!.args).jsonObject["source"]!!.jsonPrimitive.content)
+            assertTrue("web_fetch is not run as well", t.steps.none { it.name == "web_fetch" })
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun theSwapAsksWhenWebFetchAsksEvenIfReadOutIsAllowed() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY, perm = mapOf("web_fetch" to "ask"))
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> stream(delta { put("content", "Let me look up that page.") }, call("call_1", "web_fetch", """{"url":"$url"}"""), finish = "tool_calls")
+                    1 -> words("Skipped.")
+                    else -> none(n)
+                }
+            }
+            var gate: AgentEvent.Gate? = null
+            say("read-swap-ask", "Read me $url") { e -> if (e is AgentEvent.Gate) gate = e }
+            assertNotNull("web_fetch on ask still asks for the swapped read_out", gate)
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun alwaysAfterASwapIsSavedForTheToolThatAsked() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY, perm = mapOf("web_fetch" to "ask"))
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> stream(delta { put("content", "Let me look up that page.") }, call("call_1", "web_fetch", """{"url":"$url"}"""), finish = "tool_calls")
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            var resolved = false
+            val t = say("read-swap-always", "Read me $url") { e ->
+                if (e is AgentEvent.Gate && !resolved) {
+                    resolved = true
+                    assertEquals("the gate names the tool that asked", "web_fetch", e.tool)
+                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.picks))
+                    e.decide.complete(true)
+                }
+            }
+            assertEquals("web_fetch was the tool that asked", "auto", prefs.value.toolPerm["web_fetch"])
+            assertNull("read_out was already allowed and is not the one saved", prefs.value.toolPerm["read_out"])
+            assertEquals("always", t.steps.first { it.name == ReadOut.LABEL }.decision)
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun aSingleYesOnASwapIsNotRecordedAsAlways() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY, perm = mapOf("web_fetch" to "ask"))
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> stream(delta { put("content", "Let me look up that page.") }, call("call_1", "web_fetch", """{"url":"$url"}"""), finish = "tool_calls")
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            var resolved = false
+            val t = say("read-swap-once", "Read me $url") { e ->
+                if (e is AgentEvent.Gate && !resolved) {
+                    resolved = true
+                    assertEquals("the gate names the tool that asked", "web_fetch", e.tool)
+                    e.decide.complete(true)
+                }
+            }
+            assertEquals("web_fetch still asks", "ask", prefs.value.toolPerm["web_fetch"])
+            assertEquals("a single yes is once, not always", "once", t.steps.first { it.name == ReadOut.LABEL }.decision)
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun aFailedReadOutOfAPageLeavesTheFailedCard() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/signin"
+        val form = Web.Page(url, "Sign in", "Welcome back\nSign in to read the harbour letter.", emptyList(), false, form = true)
+        val host = PageHost(prefs.value, form, judged = false)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> calls(call("call_1", "read_out", """{"source":"$url"}"""))
+                    1 -> words("I could not read it.")
+                    else -> none(n)
+                }
+            }
+            val t = say("read-out-failed-card", "Read me $url")
+            val step = t.steps.first { it.name == ReadOut.LABEL }
+            assertEquals("failed", step.status)
+            val card = step.readPage
+            assertNotNull("the failed read_out step carries a card", card)
+            assertTrue(card!!.failed)
+            assertEquals("example.org", card.host)
+            assertTrue(card.reason, "holds only a form" in card.reason)
+            assertNotNull("the card is the one web_fetch would show", app.caboose.browser.ReadPageCard.failedCard(step))
+            assertTrue("no instructions for the model in the person's result", "Search results are not this page" !in step.result)
+            val toldModel = chats[1].messages().last().str("content")
+            assertTrue("the model is told that search results are not the page: $toldModel", "Search results are not this page" in toldModel && "must not be presented as it" in toldModel)
+            assertFalse("no doubled error prefix: $toldModel", "Error: Error:" in toldModel)
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun aFailedReadOutOnceKeepsTheCardAndTellsTheModelTheWarning() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/signin"
+        val form = Web.Page(url, "Sign in", "Welcome back\nSign in to read the harbour letter.", emptyList(), false, form = true)
+        val host = PageHost(prefs.value, form, judged = false)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            val def = Builtins.all.first { it.name == ReadOut.NAME }
+            val step = ToolStep("c1", ReadOut.LABEL, """{"source":"$url"}""", "running")
+            val (ended, told) = Agent(ctx, db).once(def, step, "chat-once", Builtins.all, auto = false, voice = true) {}
+            assertEquals("failed", ended.status)
+            val card = ended.readPage
+            assertNotNull("the failed read_out step keeps its card", card)
+            assertTrue(card!!.failed)
+            assertTrue(card.reason, "holds only a form" in card.reason)
+            assertTrue("the model gets the warning: $told", "Search results are not this page" in told && "must not be presented as it" in told)
+            assertFalse("no doubled error prefix: $told", "Error: Error:" in told || told.startsWith("Error: Error"))
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun alwaysWithBothToolsOnAskSavesBoth() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY, perm = mapOf("web_fetch" to "ask", "read_out" to "ask"))
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> stream(delta { put("content", "Let me look up that page.") }, call("call_1", "web_fetch", """{"url":"$url"}"""), finish = "tool_calls")
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            var resolved = false
+            say("read-swap-both-ask", "Read me $url") { e ->
+                if (e is AgentEvent.Gate && !resolved) {
+                    resolved = true
+                    assertEquals("the gate names both tools it saves", setOf("web_fetch", "read_out"), e.saves.toSet())
+                    app.caboose.ui.rememberApproval(prefs, app.caboose.ui.GateReq(e.step, e.summary, e.decide, e.tool, e.yes, e.picks, e.saves))
+                    e.decide.complete(true)
+                }
+            }
+            assertEquals("web_fetch is saved as always", "auto", prefs.value.toolPerm["web_fetch"])
+            assertEquals("read_out is saved as always", "auto", prefs.value.toolPerm["read_out"])
+            val gate = app.caboose.ui.GateReq(ToolStep("1", "read.out", risk = "read"), "Read?", CompletableDeferred(), "read_out", saves = listOf("read_out", "web_fetch"))
+            assertEquals("the card names both tools", "Always for Read out a page or file and Read a web page", app.caboose.ui.gateAlwaysText(gate))
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun alwaysTextKeepsThisToolAndNamesOtherOrBoth() {
+        val own = ToolStep("1", "read.out", risk = "read")
+        fun text(saves: List<String>, tool: String) = app.caboose.ui.gateAlwaysText(app.caboose.ui.GateReq(own, "Read?", CompletableDeferred(), tool, saves = saves, own = "read_out"))
+        assertEquals("own tool keeps the plain words", "Always for this tool", text(listOf("read_out"), "read_out"))
+        assertEquals("only the other tool is named", "Always for Read a web page", text(listOf("web_fetch"), "web_fetch"))
+        assertEquals("both tools are named", "Always for Read out a page or file and Read a web page", text(listOf("read_out", "web_fetch"), "read_out"))
     }
 
     @Test fun readMeInLiveCallsReadOutWithTheAddress() = runBlocking {

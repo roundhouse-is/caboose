@@ -51,14 +51,14 @@ class BrowserPrivateAndReadCardTest {
 
         override fun supported(): Boolean = isSupported
 
-        override fun open(name: String): JarHandle {
+        override suspend fun open(name: String): JarHandle {
             created += name
             cookies[name] = mutableMapOf()
             storage[name] = mutableMapOf()
             return object : JarHandle {
                 override val name: String = name
                 override fun attach(w: WebView) {}
-                override fun clear(w: WebView) {
+                override suspend fun clear(w: WebView) {
                     cookies[name]?.clear()
                     storage[name]?.clear()
                 }
@@ -138,7 +138,7 @@ class BrowserPrivateAndReadCardTest {
         assertTrue(task.privateTask)
         assertTrue(task.ui.value.privateTask)
 
-        val handle = task.openJar()
+        val handle = runBlocking { task.openJar() }
         assertTrue(PrivateJar.isPrivateProfile(handle.name))
         assertTrue(fake.cookies.getValue(handle.name).isEmpty())
         assertTrue(fake.storage.getValue(handle.name).isEmpty())
@@ -163,7 +163,7 @@ class BrowserPrivateAndReadCardTest {
 
         val job = Job()
         val task = Browser.begin(job, chat = "c-stop", privateTask = true)
-        val handle = task.openJar()
+        val handle = runBlocking { task.openJar() }
         fake.cookies.getValue(handle.name)["rooms.example"] = "sid=abc"
 
         task.stop()
@@ -180,7 +180,7 @@ class BrowserPrivateAndReadCardTest {
 
         val job = Job()
         val task = Browser.begin(job, chat = "c-unsup", privateTask = true)
-        val err = runCatching { task.openJar() }.exceptionOrNull()
+        val err = runBlocking { runCatching { task.openJar() }.exceptionOrNull() }
         assertTrue(err is RhException)
         assertTrue(fake.created.isEmpty())
         job.complete()
@@ -203,6 +203,16 @@ class BrowserPrivateAndReadCardTest {
     }
 
     @Test
+    fun aFailedReadOutGetsTheReadCard() {
+        val url = "https://example.org/signin"
+        val card = ReadPageCard.failed(url, detail = "It needs a sign-in.")
+        val out = ToolStep("1", "read.out", """{"source":"$url"}""", "failed", readPage = card)
+        assertEquals(card, ReadPageCard.failedCard(out))
+        val other = ToolStep("2", "read_out", """{"source":"$url"}""", "failed")
+        assertEquals("example.org", ReadPageCard.failedCard(other)?.host)
+    }
+
+    @Test
     fun quietReadSkipsSavedSignInsWhenPrivateAndCarriesFlagToBrowser() = runBlocking {
         web.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("<title>Fares</title><body><p>Day pass is 9.50.</p></body>"))
         val lane = FakeLane("c-qr", signedIn = true)
@@ -221,8 +231,8 @@ class BrowserPrivateAndReadCardTest {
     fun crashSweepDeletesLeftoverProfilesExceptActiveOnes() {
         val fake = FakeProfileJar()
         PrivateJar.backend = fake
-        fake.open("private-crashed-1")
-        fake.open("private-active-2")
+        runBlocking { fake.open("private-crashed-1") }
+        runBlocking { fake.open("private-active-2") }
 
         PrivateJar.sweep(null, keep = setOf("private-active-2"))
 

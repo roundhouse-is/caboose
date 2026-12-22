@@ -110,7 +110,7 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
             setup.ask(p, id, question, inChat) { ev ->
                 when (ev) {
                     is AgentEvent.Steps -> { turnSteps.clear(); turnSteps += before + ev.steps; vm.steps.value = turnSteps.toList(); vm.gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, temporary) }
+                    is AgentEvent.Gate -> { vm.gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own); Away.ask(ev, Away.front.map { !it }, id, temporary) }
                     is AgentEvent.Card -> dao.insert(Message(conversationId = id, role = "system", content = ev.stored ?: UiShow.textCard(ev.fallback.orEmpty()), createdAt = System.currentTimeMillis(), kind = "ui"))
                     is AgentEvent.Doc -> dao.insert(ev.card.row(id, System.currentTimeMillis()))
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.Offer, is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }

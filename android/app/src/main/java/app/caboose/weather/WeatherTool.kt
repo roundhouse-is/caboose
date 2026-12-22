@@ -83,7 +83,7 @@ object WeatherTool {
             val where = ask.place.name.ifEmpty { ask.words }.ifEmpty { throw MetFault("No name to search for.") } + ask.place.region.takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
             val hits = search("weather forecast $where")
             val url = Regex("https?://[^\\s<>\"')\\]]+").find(hits)?.value ?: throw MetFault("The web search found no forecast.")
-            val page = runCatching { read(url) }.getOrNull().orEmpty()
+            val page = runCatching { read(url) }.getOrNull().orEmpty().takeUnless { it.trimStart().startsWith("Error:") }.orEmpty()
             return Found("Weather for $where from a web search, because MET Norway did not answer. No card is shown, so give the main numbers in the answer and name the site.\n\n" +
                 "Search results:\n" + hits.take(2_000) + if (page.isNotBlank()) "\n\nThe first page, $url:\n" + page.take(4_000) else "")
         }

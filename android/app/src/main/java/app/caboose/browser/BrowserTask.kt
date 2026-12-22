@@ -99,6 +99,7 @@ class BrowserTask internal constructor(
     @Volatile private var reopened = false
     /** It crashed after that, so nobody knows how the last step ended. */
     @Volatile internal var unsure = false; private set
+    @Volatile private var released = false
     /** The agent can look for a code in the mail. */
     private var mailTool = false
     @Volatile private var pending: CompletableDeferred<String>? = null
@@ -122,7 +123,7 @@ class BrowserTask internal constructor(
     /** A Stop holds for the reply it stopped and ends here. */
     internal fun begin(job: Job) {
         owner = job; stopSignal = CompletableDeferred(); handOver.reset()
-        changed = false; reopened = false; unsure = false
+        changed = false; reopened = false; unsure = false; released = false
         // A page kept from the last reply is the person's until this one may work on it.
         driving = web == null
         update { it.begin() }
@@ -139,7 +140,7 @@ class BrowserTask internal constructor(
 
     /** The reply goes on in parts. Its own page stays, but holds no site and no place while they work. */
     internal fun rest() { if (_ui.value.mode.active) { driving = false; snap = null; update { it.finish() }; Browser.desk.leave(this) } }
-    internal fun wake() = update { it.woken() }
+    internal fun wake() { released = false; update { it.woken() } }
 
     // ---- user controls (panel, cards, notification) ----
 
@@ -164,7 +165,7 @@ class BrowserTask internal constructor(
 
     // ---- WebView ----
 
-    internal fun openJar(): JarHandle {
+    internal suspend fun openJar(): JarHandle {
         if (!PrivateJar.backend.supported()) throw RhException("Private browsing needs a newer Android System WebView so your saved sign-ins stay separate.")
         val pname = PrivateJar.profileName(id)
         home?.let { PrivateJar.recordOpen(it, pname) }
@@ -185,7 +186,16 @@ class BrowserTask internal constructor(
                 setGeolocationEnabled(false)
             }
             if (privateTask) {
-                openJar().attach(w)
+                val opened = openJar()
+                opened.attach(w)
+                if (released || stopped() || (!allowOver && over)) {
+                    jar = null
+                    runCatching { opened.clear(w) }
+                    runCatching { w.destroy() }
+                    if (PrivateJar.backend.delete(opened.name)) home?.let { PrivateJar.recordClosed(it, opened.name) }
+                    if (stopped()) need()
+                    throw CancellationException("the page was closed")
+                }
             } else {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(w, false)
             }
@@ -222,6 +232,7 @@ class BrowserTask internal constructor(
 
     /** The end of the page, and of what was allowed for it. */
     internal fun release() {
+        released = true
         oneShot.clear(); snap = null; _still.value = null
         val at = _ui.value.url
         if (over && !temporary && !privateTask && lane == null && at.isNotEmpty() && at != mailed) QuietRead.leave(chat, at)
@@ -231,19 +242,17 @@ class BrowserTask internal constructor(
             main.launch {
                 _page.value?.let { w ->
                     _page.value = null
-                    if (privateTask) handle?.clear(w)
+                    if (privateTask) runCatching { handle?.clear(w) }
                     drop(w)
                     if (privateTask && handle != null) {
-                        PrivateJar.backend.delete(handle.name)
-                        home?.let { PrivateJar.recordClosed(it, handle.name) }
+                        if (PrivateJar.backend.delete(handle.name)) home?.let { PrivateJar.recordClosed(it, handle.name) }
                     } else if (!privateTask) {
                         CookieManager.getInstance().flush()
                     }
                 }
             }
         } else if (privateTask && handle != null) {
-            PrivateJar.backend.delete(handle.name)
-            home?.let { PrivateJar.recordClosed(it, handle.name) }
+            if (PrivateJar.backend.delete(handle.name)) home?.let { PrivateJar.recordClosed(it, handle.name) }
         }
         update { it.emptied() }
     }

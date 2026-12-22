@@ -44,7 +44,7 @@ class BrowserStore private constructor(ctx: Context) {
         CookieManager.getInstance().removeAllCookies(null)
         WebStorage.getInstance().deleteAllData()
         CookieManager.getInstance().flush()
-        PrivateJar.sweep(appCtx, Browser.activePrivateProfiles())
+        PrivateJar.sweep(appCtx, Browser.activePrivateProfiles() + PageBrowser.activeProfiles())
     }
 
     companion object {

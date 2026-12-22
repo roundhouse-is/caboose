@@ -3,6 +3,7 @@ package app.caboose.agent
 import app.caboose.data.JobPick
 import app.caboose.data.ModelJob
 import app.caboose.data.ModelServer
+import app.caboose.data.SearchRest
 import app.caboose.data.Settings
 import app.caboose.net.Decide
 import app.caboose.net.RhException
@@ -77,24 +78,44 @@ class ReadJudgeTest {
     private class Host(
         override val settings: Settings,
         private val phonePage: Web.Page? = null,
-        private val browserPage: Web.Page? = null,
         private val freeArticle: String? = null,
         private val publicURL: Boolean = true,
         private val refuse: Int? = null,
+        private val browserOutcome: BrowserOutcome = BrowserOutcome.Nothing,
     ) : PageReading.Host {
         var freeCalls = 0
+        var browserCalls = 0
         override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
         override suspend fun image(url: String): ByteArray? = null
         override suspend fun phone(url: String): Web.Page {
             if (refuse != null) throw PageAnswered(refuse)
             return phonePage ?: Web.page(url)
         }
-        override suspend fun browser(url: String): Web.Page? = browserPage
+        override suspend fun browser(url: String): BrowserOutcome { browserCalls++; return browserOutcome }
         override suspend fun freeRead(kind: SearchKind, url: String): String? {
             freeCalls++
             return freeArticle?.takeIf { kind == SearchKind.Parallel }
         }
         override fun isPublic(url: String): Boolean = publicURL
+    }
+
+    private class CancelHost(override val settings: Settings, private val at: String, private val original: String) : PageReading.Host {
+        val saved = mutableListOf<Map<String, SearchRest>>()
+        override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+        override suspend fun image(url: String): ByteArray? = null
+        override fun saveRests(rests: Map<String, SearchRest>, last: Map<String, Long>) { saved += rests }
+        override suspend fun phone(url: String): Web.Page {
+            if (at == "phone" || at == "clean" && url != original) throw kotlinx.coroutines.CancellationException("stop")
+            return Web.Page(url, "", "", emptyList(), false)
+        }
+        override suspend fun browser(url: String): BrowserOutcome {
+            if (at == "browser") throw kotlinx.coroutines.CancellationException("stop")
+            return BrowserOutcome.Nothing
+        }
+        override suspend fun freeRead(kind: SearchKind, url: String): String? {
+            if (at == "free") throw kotlinx.coroutines.CancellationException("stop")
+            return null
+        }
     }
 
     private fun case(name: String) = judged(name).let { c ->
@@ -108,7 +129,7 @@ class ReadJudgeTest {
     @Test fun theFormBeforeTheArticleIsNotCountedAndTheBrowserArticleIsRead() = runBlocking {
         val d = decision(0.0, 1.0)
         val (_, form, article) = case("formUnmarked")
-        val h = Host(settings(d.server), form, article)
+        val h = Host(settings(d.server), form, browserOutcome = BrowserOutcome.Words(article))
         val p = PageReading.read(form.url, h)
         assertEquals(article.text, p.text)
         assertEquals(2, d.asked.size)
@@ -118,7 +139,7 @@ class ReadJudgeTest {
     @Test fun theToolShowsTheArticleAndLeavesTheFormOut() = runBlocking {
         val d = decision(0.0, 1.0)
         val (_, form, article) = case("formUnmarked")
-        val h = Host(settings(d.server), form, article)
+        val h = Host(settings(d.server), form, browserOutcome = BrowserOutcome.Words(article))
         PageReading.host = h
         val out = WebPages.read(kotlinx.serialization.json.buildJsonObject { put("url", kotlinx.serialization.json.JsonPrimitive(form.url)) }, 6_000)
         assertTrue(out, "The ferry to the island" in out)
@@ -128,20 +149,121 @@ class ReadJudgeTest {
     @Test fun readOutReadsTheJudgedArticleNotTheForm() = runBlocking {
         val d = decision(0.0, 1.0)
         val (_, form, article) = case("formUnmarked")
-        val h = Host(settings(d.server), form, article)
+        val h = Host(settings(d.server), form, browserOutcome = BrowserOutcome.Words(article))
         PageReading.host = h
         val w = ReadOut.page(form.url)
         assertTrue(w.text, "The ferry to the island" in w.text)
         assertFalse(w.text, "Get the harbour letter" in w.text)
     }
 
-    @Test fun aFreeReaderIsTriedWhenThePhoneAndBrowserGiveOnlyTheForm() = runBlocking {
-        val d = decision(0.0, 1.0)
+    @Test fun aFreeReaderIsTriedWhenThePhoneIsRefused() = runBlocking {
+        val d = decision(1.0)
         val (_, form, article) = case("formUnmarked")
-        val h = Host(settings(d.server), form, browserPage = null, freeArticle = article.text)
+        val h = Host(settings(d.server), refuse = 403, freeArticle = article.text)
         val p = PageReading.read(form.url, h)
         assertEquals(SearchKind.Parallel.label, p.readBy)
         assertEquals(article.text, p.text)
+    }
+
+    @Test fun aFreeReaderIsTriedWhenThePhoneAndBrowserGiveNoWords() = runBlocking {
+        val d = decision(1.0)
+        val (_, form, article) = case("formUnmarked")
+        val empty = Web.Page(form.url, "", "", emptyList(), false)
+        val h = Host(settings(d.server), empty, freeArticle = article.text)
+        val p = PageReading.read(form.url, h)
+        assertEquals(SearchKind.Parallel.label, p.readBy)
+        assertEquals(article.text, p.text)
+    }
+
+    @Test fun aRejectedPageWithWordsNeverGoesToAFreeReader() = runBlocking {
+        val d = decision(0.0, 1.0)
+        val url = "https://example.org/menu"
+        val page = Web.Page(url, "Menu", "Home About Contact News Shop", emptyList(), false)
+        val h = Host(settings(d.server), page, freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals("no reader is called after a page with words", 0, h.freeCalls)
+        assertTrue(e!!.message.orEmpty(), "had words" in e.message.orEmpty() && "main content" in e.message.orEmpty())
+        assertFalse(e.message.orEmpty(), "no readable text" in e.message.orEmpty())
+        assertEquals(1, d.asked.size)
+    }
+
+    @Test fun aRejectedBrowserPageWithWordsNeverGoesToAFreeReader() = runBlocking {
+        val d = decision(0.0, 1.0)
+        val url = "https://example.org/menu"
+        val empty = Web.Page(url, "", "", emptyList(), false)
+        val browser = Web.Page(url, "Menu", "Home About Contact News Shop", emptyList(), false)
+        val h = Host(settings(d.server), empty, browserOutcome = BrowserOutcome.Words(browser), freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals("no reader is called after browser words", 0, h.freeCalls)
+        assertTrue(e!!.message.orEmpty(), "had words" in e.message.orEmpty() && "main content" in e.message.orEmpty())
+        assertFalse(e.message.orEmpty(), "no readable text" in e.message.orEmpty())
+        assertEquals(1, d.asked.size)
+    }
+
+    @Test fun aCutPageNeverGoesToAFreeReader() = runBlocking {
+        val d = decision(0.0, 1.0)
+        val url = "https://example.org/long"
+        val page = Web.Page(url, "Long", "", emptyList(), true)
+        val h = Host(settings(d.server), page, freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals(0, h.freeCalls)
+    }
+
+    @Test fun whenTheBrowserDidNotRunAnEmptyPageStaysOnThePhoneButARefusalGoesOn() = runBlocking {
+        val url = "https://example.org/drawn"
+        val empty = Web.Page(url, "", "", emptyList(), false)
+        val h = Host(settings(decision(0.0).server), empty, browserOutcome = BrowserOutcome.DidNotRun, freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals("an empty page without its browser stays on the phone", 0, h.freeCalls)
+        assertEquals("the browser step says it did not run", PageUnread.NO_BROWSER, e!!.message)
+        val ok = decision(1.0)
+        val refused = Host(settings(ok.server), refuse = 403, browserOutcome = BrowserOutcome.DidNotRun, freeArticle = "Words from Parallel.")
+        val p = PageReading.read(url, refused)
+        assertEquals(SearchKind.Parallel.label, p.readBy)
+        assertEquals("a refusal still goes on", 1, refused.freeCalls)
+        assertEquals("a refusal does not ask the browser", 0, refused.browserCalls)
+    }
+
+    @Test fun aDrawnSignInPageStopsTheChainEvenWithoutWords() = runBlocking {
+        val d = decision(0.0)
+        val url = "https://example.org/login"
+        val empty = Web.Page(url, "", "", emptyList(), false)
+        val login = Web.Page(url, "Sign in", "", emptyList(), false, signIn = true, form = true)
+        val h = Host(settings(d.server), empty, browserOutcome = BrowserOutcome.Words(login), freeArticle = "Words from Parallel.")
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue(e is PageUnread)
+        assertEquals("no reader is called for a drawn sign-in page", 0, h.freeCalls)
+        assertEquals(PageUnread.SIGN_IN, e!!.message)
+    }
+
+    @Test fun aFormWithNoWordsIsNotAnEmptyPageSuccess() = runBlocking {
+        val url = "https://example.org/input"
+        val empty = Web.Page(url, "", "", emptyList(), false)
+        val form = Web.Page(url, "Form", "", emptyList(), false, form = true)
+        val h = Host(Settings(), empty, browserOutcome = BrowserOutcome.Words(form))
+        val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
+        assertTrue("a form with no words ends with the form reason: $e", e is PageUnread)
+        assertEquals(PageUnread.FORM, e!!.message)
+        val privateForm = Web.Page(url, "Form", "", emptyList(), false, form = true)
+        val p = Host(Settings(), privateForm, publicURL = false)
+        val f = runCatching { PageReading.read(url, p) }.exceptionOrNull()
+        assertTrue("a private form with no words is no empty success: $f", f is PageUnread)
+        assertEquals(PageUnread.FORM, f!!.message)
+    }
+
+    @Test fun aStopDuringEachReadStepSavesNoRests() = runBlocking {
+        val plain = "https://example.org/page"
+        val token = "https://example.org/a?token=12345678901234567890123456789012"
+        for ((at, original) in listOf("phone" to plain, "browser" to plain, "free" to plain, "clean" to token)) {
+            val h = CancelHost(Settings(searchRests = mapOf("exa" to SearchRest(9_999_999_999_999L, "fault"))), at, original)
+            val e = runCatching { PageReading.read(original, h) }.exceptionOrNull()
+            assertTrue("$at: $e", e is kotlinx.coroutines.CancellationException)
+            assertTrue("$at: ${h.saved}", h.saved.isEmpty())
+        }
     }
 
     @Test fun aGoodPageThatIsNotAnArticleIsAcceptedAsThePagesMainContent() = runBlocking {
@@ -194,7 +316,7 @@ class ReadJudgeTest {
     @Test fun atMostTwoJudgeCallsAndOnePerReaderResult() = runBlocking {
         val d = decision(0.0, 0.0, 1.0)
         val (_, form, article) = case("formUnmarked")
-        val h = Host(settings(d.server), form, browserPage = form, freeArticle = article.text)
+        val h = Host(settings(d.server), form, browserOutcome = BrowserOutcome.Words(form), freeArticle = article.text)
         val e = runCatching { PageReading.read(form.url, h) }.exceptionOrNull()
         assertTrue(e is PageUnread)
         assertEquals(2, d.asked.size)
@@ -241,14 +363,15 @@ class ReadJudgeTest {
         assertTrue(out, "holds only a form" in out)
     }
 
-    @Test fun aRejectedPageWithoutAFormSaysNothingReadable() = runBlocking {
+    @Test fun aRejectedPageWithoutAFormSaysWordsWereNotItsMainContent() = runBlocking {
         val d = decision(0.0)
         val url = "https://example.org/menu"
         val page = Web.Page(url, "Menu", "Home About Contact News Shop", emptyList(), false)
         val h = Host(settings(d.server), page)
         val e = runCatching { PageReading.read(url, h) }.exceptionOrNull()
         assertTrue(e is PageUnread)
-        assertTrue(e!!.message.orEmpty(), "no readable text" in e.message.orEmpty())
+        assertTrue(e!!.message.orEmpty(), "had words" in e.message.orEmpty() && "main content" in e.message.orEmpty())
+        assertFalse("must not say it had no text", "no readable text" in e.message.orEmpty())
     }
 
     @Test fun aRefusedPageSaysItWasRefusedNotEmptyForm() = runBlocking {
@@ -264,13 +387,13 @@ class ReadJudgeTest {
     @Test fun readOutDoesNotReadAFormAloud() = runBlocking {
         val d = decision(0.0)
         val (_, form, _) = case("formOnlyUnmarked")
-        val h = Host(settings(d.server), form)
+        val h = Host(settings(d.server), form.copy(form = true))
         PageReading.host = h
         val e = runCatching { ReadOut.page(form.url) }.exceptionOrNull()
         assertTrue(e is RhException)
         val m = e!!.message.orEmpty()
-        assertTrue(m, form.url in m && "Open in browser" in m && "could not read the page" in m.lowercase())
-        assertTrue(m, "Search results are not this page" in m)
+        assertTrue(m, "holds only a form" in m && "could not read this page" in m.lowercase())
+        assertFalse("no instructions for the model", "Search results are not this page" in m || "card offers" in m)
         assertFalse(m, "Welcome back" in m)
     }
 

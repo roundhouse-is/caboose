@@ -64,9 +64,24 @@ fun splitDocs(content: String): Pair<String, List<Pair<String, String>>> {
 fun liveWait(model: String, ms: Long, busy: Boolean): String =
     if (busy || ms < 8_000) "" else "$model took ${ms / 1_000} seconds to begin. You can pick another chat model in Settings, Models."
 
-/** "Always for this tool": only for classes [GateRule] allows. The caller has already checked the user's choice. */
+/** "Always for ...": saves every tool the card names, only for classes [GateRule] allows. The caller has already checked the user's choice. */
 fun rememberApproval(prefs: app.caboose.data.Prefs, g: GateReq) {
-    if (g.tool.isNotBlank() && app.caboose.agent.GateRule.canAlways(g.step.risk)) prefs.update { it.copy(toolPerm = it.toolPerm + (g.tool to "auto")) }
+    if (app.caboose.agent.GateRule.canAlways(g.step.risk)) {
+        val save = g.saves.ifEmpty { listOf(g.tool) }.filter { it.isNotBlank() }
+        if (save.isNotEmpty()) prefs.update { it.copy(toolPerm = it.toolPerm + save.map { n -> n to "auto" }) }
+    }
+}
+
+/** The "Always" button: "Always for this tool" when it saves only its own step's tool, else the plain names of the tools it allows; null when this gate cannot be remembered. */
+fun gateAlwaysText(g: GateReq): String? {
+    if (!app.caboose.agent.GateRule.canAlways(g.step.risk)) return null
+    val names = g.saves.ifEmpty { listOf(g.tool) }.filter { it.isNotBlank() }.distinct()
+    if (names.isEmpty()) return null
+    val own = g.own.ifBlank { app.caboose.agent.Builtins.all.firstOrNull { it.label == g.step.name }?.name ?: g.tool }
+    if (names == listOf(own)) return "Always for this tool"
+    val plain = names.map { app.caboose.agent.ToolNames.plain(it) }
+    val named = if (plain.size == 1) plain[0] else plain.dropLast(1).joinToString(", ") + " and " + plain.last()
+    return "Always for $named"
 }
 
 /** The last words of [text], at most [max] characters, for a caption that follows speech. It starts with a whole word. */

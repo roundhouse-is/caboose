@@ -3,32 +3,63 @@ package app.caboose.browser
 import android.content.Context
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
+import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import app.caboose.net.RhException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** One isolated browser profile (cookies, storage and cache) owned by a single private task. */
 internal interface JarHandle {
     val name: String
     fun attach(w: WebView)
-    fun clear(w: WebView)
+    suspend fun clear(w: WebView)
 }
 
 internal interface ProfileJar {
     fun supported(): Boolean
-    fun open(name: String): JarHandle
+    suspend fun open(name: String): JarHandle
     fun delete(name: String): Boolean
     fun names(): List<String>
 }
 
-private object AndroidProfileJar : ProfileJar {
+internal object AndroidProfileJar : ProfileJar {
+    private const val CLEAR_MS = 5_000L
     override fun supported(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
 
-    override fun open(name: String): JarHandle {
-        val profile = ProfileStore.getInstance().getOrCreateProfile(name)
+    @Volatile internal var deleteBrowsingData: suspend (Profile) -> Unit = { profile ->
+        suspendCancellableCoroutine<Unit> { c ->
+            try {
+                WebStorageCompat.deleteBrowsingData(profile.webStorage) { if (c.isActive) c.resume(Unit) }
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { if (c.isActive) c.resumeWithException(e) }
+        }
+    }
+
+    private suspend fun wipe(profile: Profile) {
         profile.cookieManager.removeAllCookies(null)
-        profile.webStorage.deleteAllData()
         profile.cookieManager.flush()
+        if (PrivateJar.fullClearSupported()) {
+            val done = withTimeoutOrNull(CLEAR_MS) {
+                deleteBrowsingData(profile)
+                true
+            }
+            if (done != true) throw RhException("The private browser could not be cleared.")
+        } else {
+            profile.webStorage.deleteAllData()
+        }
+    }
+
+    override suspend fun open(name: String): JarHandle {
+        val profile = ProfileStore.getInstance().getOrCreateProfile(name)
+        withContext(NonCancellable) { wipe(profile) }
         return object : JarHandle {
             override val name = name
 
@@ -40,13 +71,13 @@ private object AndroidProfileJar : ProfileJar {
                 run { w.settings.saveFormData = false }
             }
 
-            override fun clear(w: WebView) {
-                profile.cookieManager.removeAllCookies(null)
-                profile.cookieManager.flush()
-                profile.webStorage.deleteAllData()
-                w.clearCache(true)
-                w.clearHistory()
-                w.clearFormData()
+            override suspend fun clear(w: WebView) {
+                withContext(NonCancellable) {
+                    wipe(profile)
+                    w.clearCache(true)
+                    w.clearHistory()
+                    w.clearFormData()
+                }
             }
         }
     }
@@ -67,6 +98,9 @@ object PrivateJar {
 
     @Volatile internal var backend: ProfileJar = AndroidProfileJar
 
+    @Volatile internal var fullClearOverride: Boolean? = null
+    fun fullClearSupported(): Boolean = fullClearOverride ?: runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA) }.getOrDefault(false)
+
     fun profileName(taskId: String): String = "$PREFIX$taskId"
     fun isPrivateProfile(name: String): Boolean = name.startsWith(PREFIX)
 
@@ -74,6 +108,10 @@ object PrivateJar {
 
     /** Checks SharedPreferences only, without initializing WebView on a normal cold start. */
     fun hasPending(ctx: Context): Boolean = sp(ctx).getStringSet(PREF_KEY, emptySet()).orEmpty().isNotEmpty()
+
+    /** Whether [name] is recorded as active or kept after an unsure clear. */
+    @Synchronized
+    fun isPending(ctx: Context, name: String): Boolean = name in sp(ctx).getStringSet(PREF_KEY, emptySet()).orEmpty()
 
     @Synchronized
     fun recordOpen(ctx: Context, name: String) {
@@ -89,14 +127,15 @@ object PrivateJar {
         prefs.edit().putStringSet(PREF_KEY, (cur - name).toSet()).apply()
     }
 
-    /** Deletes any private profile not in [keep], including profiles left behind by a killed process. */
+    /** Deletes any private profile not in [keep], including profiles left behind by a killed process. A record stays while delete fails. */
     @Synchronized
     fun sweep(ctx: Context?, keep: Set<String> = emptySet()) {
         val pending = ctx?.let { sp(it).getStringSet(PREF_KEY, emptySet()).orEmpty() }.orEmpty()
+        val failed = mutableSetOf<String>()
         if (backend.supported()) {
             val all = (pending + backend.names().filter(::isPrivateProfile)) - keep
-            all.forEach { backend.delete(it) }
+            all.forEach { if (!backend.delete(it)) failed += it }
         }
-        ctx?.let { sp(it).edit().putStringSet(PREF_KEY, (pending intersect keep).toSet()).apply() }
+        ctx?.let { sp(it).edit().putStringSet(PREF_KEY, pending.filter { it in keep || it in failed }.toSet()).apply() }
     }
 }

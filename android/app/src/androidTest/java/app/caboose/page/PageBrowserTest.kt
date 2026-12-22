@@ -1,0 +1,539 @@
+package app.caboose.page
+
+import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.webkit.ProfileStore
+import app.caboose.agent.BrowserOutcome
+import app.caboose.agent.PageReading
+import app.caboose.agent.SearchKind
+import app.caboose.agent.Web
+import app.caboose.browser.AndroidProfileJar
+import app.caboose.browser.BrowserTask
+import app.caboose.browser.JarHandle
+import app.caboose.browser.PageBrowser
+import app.caboose.browser.PrivateJar
+import app.caboose.browser.ProfileJar
+import app.caboose.data.Settings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Needs a device: the WebView that draws the page and its separate profile are the phone's own. */
+@RunWith(AndroidJUnit4::class)
+class PageBrowserTest {
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val server = MockWebServer()
+    private val words = "The ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. " +
+        "The old boat went to the museum in spring, where visitors can walk on its deck alongside the crew and the ticket collector who has worked the route since the bridge was repaired."
+
+    @Before fun up() {
+        server.start()
+        PageBrowser.attach(ctx)
+    }
+
+    @After fun down() { server.shutdown() }
+
+    private fun page(script: String) = "<html><head><title>Drawn</title></head><body><div id='out'></div><script>$script</script></body></html>"
+
+    private fun outcomeWords(o: BrowserOutcome): Web.Page? = (o as? BrowserOutcome.Words)?.page
+
+    /** Main thread, without swallowing an error of the profile list. */
+    private fun profileNames(): List<String> {
+        val out = mutableListOf<String>()
+        inst.runOnMainSync { out += ProfileStore.getInstance().allProfileNames }
+        return out
+    }
+
+    private fun clearPrivateProfiles() {
+        inst.runOnMainSync {
+            val store = ProfileStore.getInstance()
+            store.allProfileNames.filter { it.startsWith("private-page-") }.forEach { runCatching { store.deleteProfile(it) } }
+        }
+    }
+
+    private class ReadingHost(private val onBrowser: suspend (String) -> BrowserOutcome) : PageReading.Host {
+        override val settings = Settings()
+        var freeCalls = 0
+        override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+        override suspend fun image(url: String): ByteArray? = null
+        override suspend fun phone(url: String): Web.Page = Web.Page(url, "", "", emptyList(), false)
+        override suspend fun browser(url: String): BrowserOutcome = onBrowser(url)
+        override suspend fun freeRead(kind: SearchKind, url: String): String? { freeCalls++; return "Words from Parallel." }
+        override fun isPublic(url: String): Boolean = true
+        override suspend fun article(url: String, title: String, text: String): Boolean = false
+    }
+
+    @Test fun readsAPageDrawnByScriptFromABackgroundDispatcher() {
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody(page("document.getElementById('out').textContent = '$words';")))
+        val url = server.url("/drawn").toString()
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("a background thread still runs the own browser", p)
+        assertTrue(p!!.text, "ferry to the island" in p.text && "forty people" in p.text)
+    }
+
+    @Test fun theInAppBrowserCookieIsNotSentToThePageBrowser() {
+        val url = server.url("/cookies").toString()
+        CookieManager.getInstance().setCookie(url, "inapp=secret")
+        CookieManager.getInstance().flush()
+        val script = "var c=document.cookie; document.getElementById('out').textContent = (c ? 'cookie was ' + c : 'no cookie') + ' $words';"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("the page is read", p)
+        assertTrue(p!!.text, "no cookie" in p.text)
+        assertFalse("the in-app browser cookie is not sent", "inapp=secret" in p.text)
+    }
+
+    @Test fun aShortDrawnPageIsWordsAndNoReaderIsCalled() = runBlocking {
+        val short = "Open Mon to Fri, 9 to 17. Closed on holidays."
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody(page("document.getElementById('out').textContent = '$short';")))
+        val url = server.url("/short").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("drawn words stop the chain: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a short drawn page", 0, h.freeCalls)
+    }
+
+    @Test fun aDrawnSignInPageStopsTheChainAndNoReaderIsCalled() = runBlocking {
+        val script = "document.getElementById('out').innerHTML = \"<form><input type='password'><p>Email</p><p>Password</p><button>Log in</button></form>\";"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val url = server.url("/login").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a drawn sign-in page stops the chain: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a drawn sign-in page", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.SIGN_IN, e!!.message)
+    }
+
+    @Test fun theSecondReadSeesNoCookieOrLocalStorageOfTheFirst() {
+        val url = server.url("/storage").toString()
+        val first = "document.cookie = 'pagecookie=secret; path=/'; localStorage.setItem('k', 'secret'); document.getElementById('out').textContent = 'Stored and drawn words.';"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(first)))
+        val one = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("the first page is read", one)
+        val second = "var c = document.cookie; var s = localStorage.getItem('k') || 'empty'; document.getElementById('out').textContent = 'Cookie ' + (c || 'none') + ' Storage ' + s + ' words';"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(second)))
+        val two = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("the second page is read", two)
+        assertTrue(two!!.text, "Cookie none" in two.text && "Storage empty" in two.text)
+        assertFalse("no cookie or storage of the first read is left", "secret" in two.text)
+    }
+
+    @Test fun tenReadsLeaveAtMostTwoFixedProfiles() {
+        clearPrivateProfiles()
+        repeat(10) { i ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody(page("document.getElementById('out').textContent = 'page $i words';")))
+        }
+        val url = server.url("/many").toString()
+        repeat(10) { i ->
+            val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+            assertNotNull("read $i", p)
+        }
+        val left = profileNames().filter { it.startsWith("private-page-") }
+        assertTrue("ten reads leave at most two profiles: $left", left.size <= 2)
+        assertTrue("the profiles have fixed names: $left", left.all { it == "private-page-1" || it == "private-page-2" })
+    }
+
+    @Test fun aCancelledReadLeavesAtMostTwoFixedProfiles() {
+        val started = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                started.countDown()
+                return MockResponse().setHeader("Content-Type", "text/html").setBody("<script>for(;;){}</script>")
+            }
+        }
+        val url = server.url("/slow").toString()
+        runBlocking(Dispatchers.Default) {
+            val job = launch(Dispatchers.Default) { runCatching { PageBrowser.read(url) } }
+            assertTrue("the page was asked for", started.await(10, TimeUnit.SECONDS))
+            job.cancelAndJoin()
+        }
+        val left = profileNames().filter { it.startsWith("private-page-") }
+        assertTrue("the fixed profiles stay at most two: $left", left.size <= 2 && left.all { it == "private-page-1" || it == "private-page-2" })
+    }
+
+    @Test fun aStalledLoadStopsTheChainAndNoReaderIsCalled() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val url = server.url("/stall").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a stalled browser stops the chain: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a browser stall", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun aGoneWebProcessEndsTheReadAsDidNotRun() {
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read("chrome://crash") }
+        assertEquals(BrowserOutcome.DidNotRun, o)
+    }
+
+    @Test fun aPageThatLoadsThenHangsIsDidNotRunAndNoReaderIsCalled() = runBlocking {
+        val script = "setTimeout(function(){for(;;){}}, 50);"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val url = server.url("/hang").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("a hung look is did not run: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after a hung look", 0, h.freeCalls)
+        assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun looksBeforeTheLoadEndsDoNotCountAsStill() {
+        val loading = "Loading ".repeat(40)
+        val script = "var out=document.getElementById('out'); out.textContent='$loading'; setTimeout(function(){ out.textContent='$words'; }, 4000);"
+        val html = "<html><head><title>Loading</title></head><body><div id='out'></div><img src='/slow.png'><script>$script</script></body></html>"
+        val png = android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", android.util.Base64.DEFAULT)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/page" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(html)
+                else -> MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(png))
+                    .setBodyDelay(3000, TimeUnit.MILLISECONDS)
+            }
+        }
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/page").toString()) })
+        assertNotNull("the drawn words are read", p)
+        assertTrue("the words, not Loading: ${p!!.text.take(80)}", "ferry to the island" in p.text && "Loading" !in p.text)
+    }
+
+    @Test fun theRecordStaysWhenWorkersAndCachesWereNotSurelyCleared() {
+        val prefs = ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+        prefs.edit().remove("private_active").commit()
+        val oldOverride = PrivateJar.fullClearOverride
+        try {
+            PrivateJar.fullClearOverride = false
+            val script = "Promise.all=function(){return new Promise(function(){});}; document.getElementById('out').textContent='$words';"
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+            val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/not-sure").toString()) })
+            assertNotNull("the page is read", p)
+            assertTrue("the record stays when workers and caches were not surely cleared", PrivateJar.hasPending(ctx))
+        } finally {
+            PrivateJar.fullClearOverride = oldOverride
+            prefs.edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun aPrivateClearThatTakesTooLongClearsCookiesFirstAndSaysWhy() = runBlocking {
+        val oldBackend = PrivateJar.backend
+        val oldOverride = PrivateJar.fullClearOverride
+        val oldDelete = AndroidProfileJar.deleteBrowsingData
+        val name = "private-slow-clear"
+        val profile = withContext(Dispatchers.Main) { ProfileStore.getInstance().getOrCreateProfile(name) }
+        try {
+            PrivateJar.backend = AndroidProfileJar
+            PrivateJar.fullClearOverride = true
+            profile.cookieManager.setCookie("https://example.org/", "secret=1")
+            profile.cookieManager.flush()
+            AndroidProfileJar.deleteBrowsingData = { awaitCancellation() }
+            val e = withContext(Dispatchers.Main) { runCatching { PrivateJar.backend.open(name) }.exceptionOrNull() }
+            assertTrue("a plain reason, not a silent end: $e", e is app.caboose.net.RhException && e.message == "The private browser could not be cleared.")
+            assertNull("cookies were cleared first", profile.cookieManager.getCookie("https://example.org/"))
+        } finally {
+            AndroidProfileJar.deleteBrowsingData = oldDelete
+            PrivateJar.fullClearOverride = oldOverride
+            PrivateJar.backend = oldBackend
+            withContext(Dispatchers.Main) { runCatching { ProfileStore.getInstance().deleteProfile(name) } }
+        }
+    }
+
+    @Test fun aPrivateReplyWokenAfterItsPageClosedLoadsAgain() = runBlocking {
+        val oldBackend = PrivateJar.backend
+        val fake = object : ProfileJar {
+            override fun supported(): Boolean = true
+            override suspend fun open(name: String): JarHandle = object : JarHandle {
+                override val name = name
+                override fun attach(w: WebView) {}
+                override suspend fun clear(w: WebView) {}
+            }
+            override fun delete(name: String): Boolean = true
+            override fun names(): List<String> = emptyList()
+        }
+        val job = Job()
+        try {
+            PrivateJar.backend = fake
+            val url = server.url("/wake").toString()
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody(page("document.getElementById('out').textContent = '$words';")))
+            val task = app.caboose.browser.Browser.begin(job, chat = "c-wake", privateTask = true)
+            task.openAsUser(ctx, url)
+            assertNotNull("the private page opened", task.page.value)
+            task.rest()
+            app.caboose.browser.Browser.tidy(task)
+            withContext(Dispatchers.Main) { }
+            assertNull("the closed page is gone", task.page.value)
+            val again = app.caboose.browser.Browser.begin(job, chat = "c-wake", privateTask = true)
+            assertTrue("the same task goes on", again === task)
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody(page("document.getElementById('out').textContent = '$words';")))
+            task.openAsUser(ctx, url)
+            assertNotNull("the woken reply opens its page again", task.page.value)
+        } finally {
+            job.complete()
+            withContext(Dispatchers.Main) { }
+            PrivateJar.backend = oldBackend
+            ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE).edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun aPageThatShowedWordsThenMovedToAFailedAddressIsDidNotRun() {
+        val short = "Ferry runs on Monday."
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+                    "<html><head><title>Start</title></head><body><div id='out'>$short</div><img src='/hang.png'>" +
+                        "<script>setTimeout(function(){ location.href='http://127.0.0.1:1/failed'; }, 2500);</script></body></html>")
+                else -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/start").toString()) }
+        assertEquals("words seen before a failed move are did not run", BrowserOutcome.DidNotRun, o)
+    }
+
+    @Test fun aClosedPrivatePageAttachesBeforeItIsCleared() = runBlocking {
+        val oldBackend = PrivateJar.backend
+        val entered = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        var attachCalled = false
+        var clearSawAttach = false
+        var cleared = false
+        val fake = object : ProfileJar {
+            override fun supported(): Boolean = true
+            override suspend fun open(name: String): JarHandle {
+                entered.countDown()
+                withContext(Dispatchers.IO) { go.await(10, TimeUnit.SECONDS) }
+                return object : JarHandle {
+                    override val name = name
+                    override fun attach(w: WebView) { attachCalled = true }
+                    override suspend fun clear(w: WebView) { cleared = true; clearSawAttach = attachCalled }
+                }
+            }
+            override fun delete(name: String): Boolean = true
+            override fun names(): List<String> = emptyList()
+        }
+        val task = BrowserTask(ctx, "closed-attach", temporary = false, attended = true, privateTask = true)
+        try {
+            PrivateJar.backend = fake
+            app.caboose.browser.Browser.debugSetTask(task)
+            app.caboose.browser.Browser.show(task)
+            val job = launch(Dispatchers.Default) { runCatching { task.openAsUser(ctx, "https://example.org/closed") } }
+            assertTrue("the open began", entered.await(10, TimeUnit.SECONDS))
+            app.caboose.browser.Browser.hide()
+            go.countDown()
+            job.join()
+            assertTrue("the closed page was cleared", cleared)
+            assertTrue("the private profile was attached before the clear", clearSawAttach)
+        } finally {
+            go.countDown()
+            app.caboose.browser.Browser.debugSetTask(null)
+            PrivateJar.backend = oldBackend
+            ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE).edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun aCleanReadWithoutThePlatformClearKeepsAnUnsureRecord() {
+        val prefs = ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+        prefs.edit().remove("private_active").commit()
+        val oldOverride = PrivateJar.fullClearOverride
+        try {
+            PrivateJar.fullClearOverride = false
+            val sabotage = "Promise.all=function(){return new Promise(function(){});}; document.getElementById('out').textContent='$words';"
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(sabotage)))
+            val one = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/unsure").toString()) })
+            assertNotNull("the unsure page is read", one)
+            assertTrue("the unsure read keeps its record", PrivateJar.hasPending(ctx))
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody(page("document.getElementById('out').textContent='$words';")))
+            val two = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/clean").toString()) })
+            assertNotNull("the later clean page is read", two)
+            assertTrue("a later clean read does not drop the unsure record", PrivateJar.hasPending(ctx))
+        } finally {
+            PrivateJar.fullClearOverride = oldOverride
+            prefs.edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun aLongArticleBesideAHangingRequestIsReadAfterTheLongerWait() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/frame" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Frame</title></head><body><div id='out'>$words $words</div><img src='/hang.png'></body></html>")
+                else -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val start = System.nanoTime()
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/frame").toString()) })
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertNotNull("a long steady article beside a hanging request is read", p)
+        assertTrue(p!!.text, "ferry to the island" in p.text)
+        assertTrue("read after the longer wait, not before: $ms ms", ms >= 3_000)
+        assertTrue("read before the end of the ten seconds: $ms ms", ms < 8_000)
+    }
+
+    @Test fun aPrivatePageClosedDuringTheClearDoesNotLoad() = runBlocking {
+        val oldBackend = PrivateJar.backend
+        val entered = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val fake = object : ProfileJar {
+            override fun supported(): Boolean = true
+            override suspend fun open(name: String): JarHandle {
+                entered.countDown()
+                withContext(Dispatchers.IO) { go.await(10, TimeUnit.SECONDS) }
+                return object : JarHandle {
+                    override val name = name
+                    override fun attach(w: WebView) {}
+                    override suspend fun clear(w: WebView) {}
+                }
+            }
+            override fun delete(name: String): Boolean = true
+            override fun names(): List<String> = emptyList()
+        }
+        val task = BrowserTask(ctx, "closed-private", temporary = false, attended = true, privateTask = true)
+        try {
+            PrivateJar.backend = fake
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                .setBody(page("document.getElementById('out').textContent = '$words';")))
+            val url = server.url("/closed").toString()
+            app.caboose.browser.Browser.debugSetTask(task)
+            app.caboose.browser.Browser.show(task)
+            val job = launch(Dispatchers.Default) { runCatching { task.openAsUser(ctx, url) } }
+            assertTrue("the clear began", entered.await(10, TimeUnit.SECONDS))
+            app.caboose.browser.Browser.hide()
+            go.countDown()
+            job.join()
+            assertNull("a closed page does not load unseen", task.page.value)
+        } finally {
+            go.countDown()
+            app.caboose.browser.Browser.debugSetTask(null)
+            PrivateJar.backend = oldBackend
+            ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE).edit().remove("private_active").commit()
+        }
+    }
+
+    @Test fun loadsThenShowsTheArticleAfterTwoSeconds() {
+        val script = "var out=document.getElementById('out'); out.textContent='Loading'; setTimeout(function(){ out.textContent='$words'; }, 2000);"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val url = server.url("/late").toString()
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("the drawn page is read", p)
+        assertTrue("the article, not Loading: ${p!!.text.take(80)}", "ferry to the island" in p.text && "Loading" !in p.text)
+    }
+
+    @Test fun blankForFiveSecondsThenWordsIsNotSentToAReader() = runBlocking {
+        val script = "var out=document.getElementById('out'); out.textContent=''; setTimeout(function(){ out.textContent='$words'; }, 5000);"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val url = server.url("/blank-then-words").toString()
+        val h = ReadingHost { PageBrowser.read(it) }
+        val e = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, h) }.exceptionOrNull() }
+        assertTrue("drawn words stop the chain: $e", e is app.caboose.agent.PageUnread)
+        assertEquals("no reader is called after blank looks then words", 0, h.freeCalls)
+    }
+
+    @Test fun aPageWithAnImageThatNeverAnswersStillGivesItsWords() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/frame" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Frame</title></head><body><div id='out'>$words</div><img src='/hang.png'></body></html>")
+                else -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val url = server.url("/frame").toString()
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(url) })
+        assertNotNull("a hanging subresource does not lose the drawn words", p)
+        assertTrue(p!!.text, "ferry to the island" in p.text)
+    }
+
+    @Test fun theServiceWorkerAndCacheOfTheFirstReadAreGoneInTheSecond() {
+        val first = "var out=document.getElementById('out');" +
+            "navigator.serviceWorker.register('/sw.js').then(function(){return caches.open('page-cache');})" +
+            ".then(function(c){return c.put('/secret', new Response('secret'));})" +
+            ".then(function(){out.textContent='$words';}).catch(function(e){out.textContent='failed '+e;});"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/sw.js" -> MockResponse().setHeader("Content-Type", "application/javascript").setBody("self.addEventListener('install',function(){self.skipWaiting();});")
+                "/first" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(first))
+                else -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody(page("Promise.all([navigator.serviceWorker.getRegistrations(), caches.keys()]).then(function(r){document.getElementById('out').textContent='workers '+r[0].length+' caches '+r[1].length+' $words';});"))
+            }
+        }
+        val firstUrl = server.url("/first").toString()
+        val secondUrl = server.url("/second").toString()
+        val one = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(firstUrl) })
+        assertNotNull("the first page is read", one)
+        assertTrue(one!!.text, "ferry to the island" in one.text)
+        val two = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(secondUrl) })
+        assertNotNull("the second page is read", two)
+        assertTrue("no worker or cache of the first read is left: ${two!!.text.take(120)}", "workers 0 caches 0" in two.text)
+    }
+
+    @Test fun aNormalReadLeavesNoPendingProfileRecord() {
+        val prefs = ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+        prefs.edit().remove("private_active").commit()
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+            .setBody(page("document.getElementById('out').textContent = '$words';")))
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/clean").toString()) })
+        assertNotNull("the page is read", p)
+        assertFalse("a normal read leaves no record for the next start sweep", PrivateJar.hasPending(ctx))
+    }
+
+    @Test fun aGoneWebProcessEndsTheDrawnReadToo() {
+        val html = runBlocking(Dispatchers.Default) { PageBrowser.html("chrome://crash") { false } }
+        assertEquals(null, html)
+    }
+
+    @Test fun aPrivateTaskKeepsItsRecordWhenDeleteFails() {
+        val prefs = ctx.getSharedPreferences("browser_sites", Context.MODE_PRIVATE)
+        prefs.edit().remove("private_active").commit()
+        val old = PrivateJar.backend
+        var deleteOk = false
+        val name = "private-fail-delete"
+        val fake = object : ProfileJar {
+            override fun supported(): Boolean = true
+            override suspend fun open(name: String): JarHandle = object : JarHandle {
+                override val name = name
+                override fun attach(w: WebView) {}
+                override suspend fun clear(w: WebView) {}
+            }
+            override fun delete(name: String): Boolean = deleteOk
+            override fun names(): List<String> = listOf(name)
+        }
+        try {
+            PrivateJar.backend = fake
+            val task = BrowserTask(ctx, "private-record", temporary = false, attended = true, privateTask = true)
+            runBlocking { task.openJar() }
+            task.release()
+            assertTrue("a failed delete keeps the record for the next start", PrivateJar.hasPending(ctx))
+            deleteOk = true
+            PrivateJar.sweep(ctx)
+            assertFalse("the next sweep removes it after delete succeeds", PrivateJar.hasPending(ctx))
+        } finally {
+            PrivateJar.backend = old
+            prefs.edit().remove("private_active").commit()
+        }
+    }
+}

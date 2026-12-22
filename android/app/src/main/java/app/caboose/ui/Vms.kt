@@ -68,7 +68,7 @@ import kotlinx.serialization.json.*
 import java.io.File
 import java.util.UUID
 
-data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val picks: app.caboose.calendar.DayPicks? = null)
+data class GateReq(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", val yes: String = Approvals.YES, val picks: app.caboose.calendar.DayPicks? = null, val saves: List<String> = emptyList(), val own: String = "")
 data class LiveTurn(val text: String = "", val steps: List<ToolStep> = emptyList(), val gate: GateReq? = null, val working: String = "", /** What the person should know now and not only at the end. */ val note: String = "", val kept: app.caboose.data.TurnLog? = null, /** Documents this answer writes, see [DocLive]. */ val docs: List<DocLive> = emptyList(), /** What [working] says whenever the model is waited for again. */ val waits: String = THINKING, /** The server has sent nothing for a while, see [app.caboose.net.Silence]. */ val quiet: Boolean = false) {
     /** One entry for each document, whatever the number of calls. One without a name came to nothing. */
     fun wrote(d: DocLive) = docs.filter { it.key != d.key && (d.doc == null || it.doc != d.doc) }.let { l -> copy(docs = if (d.name.isEmpty()) l else l + d, working = "", waits = THINKING) }
@@ -1076,7 +1076,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     private suspend fun touch(dao: ChatDao, id: String) { dao.conversation(id)?.let { dao.upsert(it.copy(updatedAt = System.currentTimeMillis())) } }
 
     private suspend fun gate(s: Here, g: AgentEvent.Gate) {
-        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.picks)) }
+        s.live.update { (it ?: LiveTurn()).copy(gate = GateReq(g.step, g.summary, g.decide, g.tool, g.yes, g.picks, g.saves, g.own)) }
         g.decide.invokeOnCompletion { s.live.update { l -> if (l?.gate?.decide === g.decide) l.copy(gate = null) else l } }
         if (!s.turn.onScreen) Away.ask(g, Turns.away(s.turn), s.turn.chat, s.temp)
     }
@@ -1843,7 +1843,7 @@ class LiveVm(app: Application) : AndroidViewModel(app) {
                         voice.unsay(); saying.value = ""; phase.value = LivePhase.Thinking
                     }
                     is AgentEvent.Steps -> { steps.value = ev.steps; gate.update { g -> g?.takeUnless { it.decide.isCompleted } } }
-                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
+                    is AgentEvent.Gate -> { gate.value = GateReq(ev.step, ev.summary, ev.decide, ev.tool, ev.yes, ev.picks, ev.saves, ev.own); Away.ask(ev, Away.front.map { !it }, id, here?.turn?.temporary == true) }
                     is AgentEvent.Image, is AgentEvent.Clip, is AgentEvent.Remembered, is AgentEvent.Events, is AgentEvent.Bill, is AgentEvent.Letter, is AgentEvent.ShopDraft, is AgentEvent.ShopListing, is AgentEvent.ShopIdeas -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.SelfHelp -> MadeRows.row(ev, id, System.currentTimeMillis())?.let { dao.insert(it) }
                     is AgentEvent.Offer -> if (ev.late) folders += ev else MadeRows.row(ev, id, System.currentTimeMillis())?.let { folder.value = it.copy(id = dao.insert(it)) }

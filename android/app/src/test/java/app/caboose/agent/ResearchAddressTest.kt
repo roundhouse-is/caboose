@@ -280,7 +280,7 @@ class ResearchAddressTest {
                             if (url in failPages) throw PageAnswered(404)
                             return Web.Page(finalUrls[url] ?: url, titles[url] ?: url, pages[url].orEmpty(), emptyList(), false)
                         }
-                        override suspend fun browser(url: String): Web.Page? = null
+                        override suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
                         override suspend fun article(url: String, title: String, text: String): Boolean = true
                     }
                     s.dispatcher = object : Dispatcher() {

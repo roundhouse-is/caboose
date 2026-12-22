@@ -38,7 +38,29 @@ class ReadOutTest {
     @Test fun aPageThatIsShutSaysWhy() = runBlocking {
         web.enqueue(MockResponse().setResponseCode(403))
         val e = runCatching { ReadOut.page(web.url("/shut").toString()) }.exceptionOrNull()
-        assertTrue(e is RhException); assertTrue(e!!.message!!.contains("403"))
+        assertTrue(e is RhException)
+        assertTrue(e!!.message.orEmpty(), "sign-in" in e.message.orEmpty())
+    }
+
+    @Test fun aPageThatIsOnlyAFormSaysThePlainReasonAndNotModelInstructions() = runBlocking {
+        val old = PageReading.host
+        val url = "https://example.org/signin"
+        val page = Web.Page(url, "Sign in", "Welcome back\nSign in to read the harbour letter.", emptyList(), false, form = true)
+        PageReading.host = object : PageReading.Host {
+            override val settings = app.caboose.data.Settings()
+            override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+            override suspend fun image(url: String): ByteArray? = null
+            override suspend fun phone(url: String): Web.Page = page
+            override suspend fun article(url: String, title: String, text: String): Boolean = false
+        }
+        try {
+            val e = runCatching { ReadOut.page(url) }.exceptionOrNull()
+            assertTrue(e is RhException)
+            val m = e!!.message.orEmpty()
+            assertTrue(m, "holds only a form" in m)
+            assertFalse("no instructions for the model", "Search results are not this page" in m)
+            assertFalse("no card hint", "card offers" in m)
+        } finally { PageReading.host = old }
     }
 
     @Test fun aPageWithoutWordsIsNotRead() = runBlocking {

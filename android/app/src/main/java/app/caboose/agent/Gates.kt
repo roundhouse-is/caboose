@@ -66,8 +66,9 @@ object Gates {
             return false
         }
         if (allow && g.picks?.state?.value?.open?.let { it > 0 } == true) return false
-        if (allow && always && prefs != null && g.tool.isNotBlank() && GateRule.canAlways(g.step.risk)) {
-            prefs.update { it.copy(toolPerm = it.toolPerm + (g.tool to "auto")) }
+        if (allow && always && prefs != null && GateRule.canAlways(g.step.risk)) {
+            val save = g.saves.ifEmpty { listOf(g.tool) }.filter { it.isNotBlank() }
+            if (save.isNotEmpty()) prefs.update { it.copy(toolPerm = it.toolPerm + save.map { n -> n to "auto" }) }
         }
         g.answer = if (allow) Answer.Yes else Answer.No
         val ok = g.decide.complete(allow)

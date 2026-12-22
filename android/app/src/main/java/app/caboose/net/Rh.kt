@@ -90,7 +90,7 @@ sealed interface ChatEvent {
     /** Prompt size, how much of it the engine served from its prefix cache, and tokens generated. [told]: it said something about the cache. */
     data class Usage(val prompt: Int, val cached: Int, val completion: Int, val told: Boolean = true) : ChatEvent
 }
-data class ToolCall(val id: String, val name: String, val args: String)
+data class ToolCall(val id: String, val name: String, val args: String, /** The tool whose call the app swapped for this one, so its stricter setting still counts. */ val guardTool: String? = null)
 
 object Http {
     /** A name of its own. A library's name can get a request refused by a service that tells its clients apart. */

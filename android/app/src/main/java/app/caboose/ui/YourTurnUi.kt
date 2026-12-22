@@ -163,6 +163,8 @@ private fun ApprovalActionRow(
             tool = g?.tool ?: row.input.gateTool,
             yes = g?.yes ?: row.input.gateYes,
             picks = g?.picks,
+            saves = g?.saves ?: emptyList(),
+            own = g?.own.orEmpty(),
         )
     }
     var menu by remember { mutableStateOf(false) }

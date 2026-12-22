@@ -4,6 +4,7 @@ import app.caboose.data.Message
 import app.caboose.net.Scored
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -91,6 +92,11 @@ class WishTest {
         assertEquals("image_generate", c.name); assertEquals("Draw a fox", Json.parseToJsonElement(c.args).jsonObject["prompt"]!!.jsonPrimitive.content)
         assertEquals("research", FirstTool.call(Wish.Report, app.caboose.data.Settings(), listOf("Research tea"), "s").name)
     }
+    @Test fun releaseDoesNotWaitWhenReadIsImpossible() = runBlocking {
+        val f = FirstTool(null, CompletableDeferred<Heard>(), mayRead = false) { kept++ }
+        assertNull(withTimeout(500) { f.release() })
+    }
+
     @Test fun readMeThePageCallsReadOutWithTheAddress() = runBlocking {
         val text = "Read me the page at <https://example.org/harbour>."
         val said = Scored.Of(buildJsonObject { put("Read", buildJsonObject { put("noul", 0.9) }) })

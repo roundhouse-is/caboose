@@ -31,7 +31,7 @@ sealed interface AgentEvent {
     /** The last [chars] characters of the text were thinking and not a part of the answer. */
     data class Unsay(val chars: Int) : AgentEvent { fun from(text: StringBuilder) = text.setLength(maxOf(0, text.length - chars)) }
     data class Steps(val steps: List<ToolStep>) : AgentEvent
-    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null) : AgentEvent {
+    data class Gate(val step: ToolStep, val summary: String, val decide: CompletableDeferred<Boolean>, val tool: String = "", /** The words of the button that says yes. */ val yes: String = Approvals.YES, /** The days to pick before this can be allowed. */ val picks: app.caboose.calendar.DayPicks? = null, /** The tools that "Always for this tool" saves. */ val saves: List<String> = emptyList(), /** The card's own step tool name, for "Always for this tool". */ val own: String = "") : AgentEvent {
         /** Why [decide] was completed with false. Set it first when that was not the user. */
         @Volatile var answer = Answer.No
     }
@@ -472,9 +472,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 var decision = ""
                 var answer = Answer.No
                 var told = ""
-                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, picks: app.caboose.calendar.DayPicks? = null): Boolean {
+                suspend fun asked(summary: String, tool: String, yes: String = Approvals.YES, picks: app.caboose.calendar.DayPicks? = null, saves: List<String> = emptyList()): Boolean {
                     step = step.copy(status = "waiting"); steps[steps.lastIndex] = step; emit(AgentEvent.Steps(steps.toList()))
-                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, picks)
+                    val gate = AgentEvent.Gate(step, summary, CompletableDeferred(), tool, yes, picks, saves, own = def.name)
                     val ok = Gates.ask(gate, chatId = conversationId, chatTitle = conv?.title.orEmpty(), isRun = action == Action.Scheduled, temporary = temporary) { emit(gate); ScreenLane.question(conversationId, true) }; answer = gate.answer
                     ScreenLane.question(conversationId, false)
                     // The time a person takes to answer is not the time the step took.
@@ -494,7 +494,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     return Used(step, result, t0)
                 }
                 val forceAsk = selfGate?.evenInAuto == true
-                val ask = if (selfGate != null) selfGate.asks else (registry.perm(def) == "ask" || doubt)
+                val ask = if (selfGate != null) selfGate.asks else ToolGate.asks(prefs.value, def, c, doubt)
                 if (ask && !doubt && interactive && prefs.value.autoMode && !forceAsk && !app.caboose.mail.MailHub.mustAsk(ctx, def.name, args)) {
                     decision = "auto"
                 } else if (ask && !interactive) {
@@ -506,11 +506,14 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                     if (!checkAsked(def, userTexts.lastOrNull().orEmpty(), history, askSummary, unrestrained, usual, s, session)) {
                         return Used(step, AskCheck.SKIP_RESULT, t0, dropped = true)
                     }
-                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else asked(askSummary, def.name)
+                    val askTool = ToolGate.asking(prefs.value, def, c)
+                    val askDef = if (askTool == def.name) def else Builtins.all.firstOrNull { it.name == askTool } ?: def
+                    val saves = ToolGate.saves(prefs.value, def, c)
+                    allowed = if (picks != null) asked(askSummary, "", picks = picks) else asked(askSummary, askTool, saves = saves)
                     // What is written is what the card showed after the picks.
                     if (allowed && picks != null) args = picks.settled() ?: run { allowed = false; answer = Answer.CannotAsk; args }
                     // The UI writes "auto" only for classes GateRule allows, so a changed permission means "always".
-                    decision = if (!allowed) "skipped" else if (registry.perm(def) == "auto" && !doubt) "always" else "once"
+                    decision = if (!allowed) "skipped" else if (registry.perm(askDef) == "auto" && !doubt) "always" else "once"
                 }
                 val download = allowed && PyOffer.needed(def.name, args, conversationId, attended && interactive) { Builtins.python(ctx).installed() }
                 // The card names no tool, so it has no "Always" that would let code run unasked.
@@ -529,8 +532,9 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                         r
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e
                     } catch (e: Exception) {
-                        step = step.copy(status = "failed", result = e.told("It did not work."))
-                        "Error: ${e.message}"
+                        step = steps.last().copy(status = "failed", result = e.told("It did not work."))
+                        val said = if (e is ReadOut.PageFault) e.said else e.message.orEmpty()
+                        "Error: ${said.removePrefix("Error: ")}"
                     }
                 }
             }
@@ -722,25 +726,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
                 // A call in words comes before the call the app would make in its place.
                 if (protocol && written()) continue
                 if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
-                first.release()?.let { w ->
-                    val source = if (w == Wish.Read) PageReading.address(userTexts.last()) else ""
-                    val samePage = source.isNotEmpty() && calls.any { c ->
-                        c.name == WebPages.NAME && runCatching {
-                            val url = Json.parseToJsonElement(c.args).jsonObject["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                            url.trim().substringBefore('#') == source.substringBefore('#')
-                        }.getOrDefault(false)
-                    }
-                    if (samePage) {
-                        // The wish wins over the model's fetch of the same page: one judged read and the player.
-                        text = StringBuilder()
-                        calls = listOf(FirstTool.call(w, if (elsewhere) usual else s, userTexts, session))
-                    } else if (calls.isNotEmpty() || !tooled()) say(text.toString())
-                    else {
-                        // Some servers ignore a tool choice in the request, so the app makes the call the model left out.
-                        text = StringBuilder()
-                        calls = listOf(FirstTool.call(w, if (elsewhere) usual else s, userTexts, session))
-                    }
-                }
+                PageSwap.afterRound(first, calls, text, userTexts, if (elsewhere) usual else s, session, tooled()) { say(it) }.let { text = it.first; calls = it.second }
                 if (!protocol && written()) continue
                 if (calls.isEmpty()) {
                     if (tooled() && net.again(text.toString(), steps, usual, msgs) { emit(AgentEvent.Unsay(said.unsay())) }) { maxRounds = maxOf(maxRounds, round + 2); continue }
@@ -868,14 +854,18 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             emit(AgentEvent.Working(PyOffer.NOTE))
         }
         val t0 = System.currentTimeMillis()
+        var cur = step
         return try {
             if (download) Builtins.python(ctx).install()
-            var cur = step
             val env = registry.env(chat = chat, tools = all, step = { change -> cur = change(cur) }, voice = voice) { emit(it) }
             val r = def.run(args, env)
             cur.copy(status = if (r.startsWith("Error:")) "failed" else "done", result = StepText.mail(def.label, r).take(400), keep = StepText.mail(def.label, KeepRules.result(def.name, r)).take(400), decision = decision, ms = System.currentTimeMillis() - t0, undo = env.undo) to r
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
-        } catch (e: Exception) { no(step.copy(status = "failed", result = e.told("It did not work."), decision = decision)) }
+        } catch (e: Exception) {
+            val failed = cur.copy(status = "failed", result = e.told("It did not work."), decision = decision)
+            val said = if (e is ReadOut.PageFault) e.said else "Error: ${failed.result}"
+            failed to if (said.startsWith("Error:")) said else "Error: $said"
+        }
     }
 
     private suspend fun summarize(label: String, a: JsonObject): String = when (label) {

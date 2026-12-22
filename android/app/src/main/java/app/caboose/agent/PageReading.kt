@@ -42,6 +42,13 @@ data class PictureLook(val kind: String, val say: String, val detail: String) {
 /** One picture that is kept in memory for the chat answer that shows it. */
 data class KeptPicture(val address: String, val host: String, val kind: String, val say: String, val detail: String, val jpeg: ByteArray, val at: Long)
 
+/** The own browser's one answer about a page: words (however short, or a sign-in or form page), no words after it ran, or it did not run. */
+sealed interface BrowserOutcome {
+    data class Words(val page: Web.Page) : BrowserOutcome
+    data object Nothing : BrowserOutcome
+    data object DidNotRun : BrowserOutcome
+}
+
 /**
  * Where the words of a web page come from, and where its pictures go. The phone reads first, its own browser reads a page drawn by
  * scripts, and only a public address that turned the phone away goes on to Kagi (when its sign-in exists) and the free readers of the
@@ -77,7 +84,7 @@ object PageReading {
         suspend fun kagiRead(url: String): String? = KagiExtract.read(url, settings)
         suspend fun freeRead(kind: SearchKind, url: String): String? = PageReaders.read(kind, settings.searchLogin(kind), url)
         suspend fun phone(url: String): Web.Page = Web.page(url)
-        suspend fun browser(url: String): Web.Page? = PageBrowser.read(url)
+        suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
         fun isPublic(url: String): Boolean = PageReading.isPublic(url)
         /** Whether [text], read from [url] under [title], is the article. A doubt is a yes: only a clear no sends the address on. */
         suspend fun article(url: String, title: String, text: String): Boolean = PageReading.article(Decide.of(settings), url, title, text)
@@ -106,6 +113,7 @@ object PageReading {
                 b.readByteArray()
             }
         }.getOrNull()
+        override suspend fun browser(url: String): BrowserOutcome = PageBrowser.read(url)
     }
 
     /** A Kagi person. Its MCP sign-in is not built yet (docs/design/kagi-search.md), so this hook stays closed until it is. */
@@ -205,6 +213,16 @@ object PageReading {
         return out
     }
 
+    /** Whether both addresses name the same page: host case and a final slash do not change it. */
+    fun samePage(a: String, b: String): Boolean {
+        fun key(raw: String): String? {
+            val u = raw.trim().substringBefore('#').toHttpUrlOrNull() ?: return null
+            val path = u.encodedPath.trimEnd('/').ifEmpty { "/" }
+            return u.newBuilder().scheme(u.scheme.lowercase()).host(u.host.lowercase()).encodedPath(path).build().toString()
+        }
+        return key(a)?.let { it == key(b) } == true
+    }
+
     /** The address a question names, if it names one: the first web address. Empty when it names none. */
     fun address(text: String): String = addressSpans(text).firstOrNull()?.address.orEmpty()
 
@@ -249,7 +267,7 @@ object PageReading {
         return p >= ARTICLE_AT
     }
 
-    /** The page at [url], read by the phone first, then its browser, then the public readers. Each read counts only when its words are the page's main content; else the next reader is tried. At most two judge calls are made. */
+    /** The page at [url], read by the phone first, then its browser, then the public readers. A page that gave words stops the chain when its words are not the article. At most two judge calls are made. */
     suspend fun read(url: String, h: Host? = null, judge: Boolean = true): Web.Page {
         val host = h ?: host ?: return Web.page(url)
         var refusal: PageAnswered? = null
@@ -257,6 +275,8 @@ object PageReading {
         var rejected = false
         var signInSeen = false
         var formSeen = false
+        var wordsSeen = false
+        var browserDidNotRun = false
         var judgeCalls = 0
         fun note(p: Web.Page) {
             if (p.signIn) signInSeen = true
@@ -267,6 +287,8 @@ object PageReading {
             refusal != null -> PageUnread.REFUSED
             signInSeen -> PageUnread.SIGN_IN
             formSeen -> PageUnread.FORM
+            rejected -> PageUnread.NOT_ARTICLE
+            browserDidNotRun -> PageUnread.NO_BROWSER
             else -> PageUnread.NOTHING
         })
         suspend fun judged(p: Web.Page): Boolean {
@@ -282,6 +304,7 @@ object PageReading {
             val p = host.phone(url)
             note(p)
             if (Web.hasWords(p.text) || p.cut) {
+                wordsSeen = true
                 if (judged(p)) return p
             } else emptyPage = p
         } catch (e: PageAnswered) {
@@ -292,20 +315,34 @@ object PageReading {
         }
         // A page drawn by its scripts is read by the app's own browser before any service sees the address.
         if (refusal == null) {
-            val drawn = try { host.browser(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (drawn != null) {
-                note(drawn)
-                if (Web.hasWords(drawn.text) || drawn.cut) {
-                    if (judged(drawn)) return drawn
-                } else if (emptyPage == null) emptyPage = drawn
+            val tried = try { host.browser(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { BrowserOutcome.DidNotRun }
+            when (tried) {
+                is BrowserOutcome.Words -> {
+                    val drawn = tried.page
+                    note(drawn)
+                    if (Web.hasWords(drawn.text) || drawn.cut) {
+                        wordsSeen = true
+                        if (judged(drawn)) return drawn
+                    } else if (drawn.signIn || drawn.form) {
+                        wordsSeen = true
+                        throw unread()
+                    } else if (emptyPage == null) emptyPage = drawn
+                }
+                BrowserOutcome.Nothing -> {}
+                BrowserOutcome.DidNotRun -> browserDidNotRun = true
             }
         }
-        if (refusal == null && emptyPage?.signIn == true) return emptyPage
+        if (refusal == null && signInSeen && !wordsSeen && emptyPage != null) return emptyPage
+        if (refusal == null && formSeen && !signInSeen && !wordsSeen && emptyPage != null) throw unread()
         if (!host.isPublic(url)) {
             if (refusal != null) throw refusal
             if (rejected) throw unread()
+            if (browserDidNotRun) throw unread()
             return emptyPage ?: Web.Page(url, titleOf("", url), "", emptyList(), false)
         }
+        // Words that were found stay on the phone, also when they are not the article. Without the browser's try, an empty page does too.
+        if (wordsSeen) throw unread()
+        if (refusal == null && browserDidNotRun) throw unread()
         if (spent()) throw unread()
         // A link with a long token in its query goes on without the query only if the page still opens; else it stays on the phone.
         withoutQuery(url)?.let { clean ->
@@ -473,6 +510,8 @@ class PageUnread(val reason: String = NOTHING) : RhException(reason) {
         const val SIGN_IN = "It needs a sign-in."
         const val NOTHING = "The page had no readable text."
         const val FORM = "The page holds only a form, not the article."
+        const val NOT_ARTICLE = "The page had words, but they did not look like its main content."
+        const val NO_BROWSER = "The page needs a browser, and the phone could not open it just now."
     }
 }
 

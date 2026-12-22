@@ -53,7 +53,7 @@ class PagePicturesTest {
         override suspend fun image(url: String): ByteArray = byteArrayOf(1, 2, 3)
         override suspend fun prepareImage(bytes: ByteArray): ByteArray? = bytes
         override suspend fun phone(url: String): Web.Page = page
-        override suspend fun browser(url: String): Web.Page? = null
+        override suspend fun browser(url: String): BrowserOutcome = BrowserOutcome.Nothing
     }
 
     private fun read(p: Web.Page, host: Host): String = runBlocking {

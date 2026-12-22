@@ -111,14 +111,16 @@ object Wishes {
  * [asked] runs beside the first round and is known before the first word is shown. [keep] marks a message that needs the web, so that its
  * answer is checked like that to a pick by hand.
  */
-class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val keep: suspend () -> Unit) {
+class FirstTool(picked: Wish?, asked: Deferred<Heard>?, private val mayRead: Boolean = true, private val keep: suspend () -> Unit) {
     private var wish = picked
     private var open = true
+    private var asked: Deferred<Heard>? = asked
     val owed get() = wish != null
 
     /** Whether [delta] of the answer has to wait. */
     suspend fun holds(delta: String): Boolean {
-        if (open && asked != null && delta.isNotBlank()) { open = false; wish = asked.await().wish; if (wish == Wish.Search) keep() }
+        val a = asked
+        if (open && a != null && delta.isNotBlank()) { open = false; wish = a.await().wish; if (wish == Wish.Search) keep() }
         return owed
     }
 
@@ -128,8 +130,18 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
     /** What can be said about the message while the model is silent. Null when there is nothing to say, and after the first round. */
     suspend fun line(): String? = if (open) asked?.await()?.line else null
 
-    /** At the end of a round: the wish for which text was held back. The model has had its chance, so nothing is held from here on. */
-    fun release(): Wish? { open = false; return wish.also { wish = null } }
+    /** At the end of a round: the wish that was decided, or that held back the text. The model has had its chance, so nothing is held from here on. */
+    suspend fun release(): Wish? {
+        val first = open
+        open = false
+        val a = asked
+        if (first && wish == null && mayRead && a != null) {
+            val decided = a.await().wish
+            if (decided == Wish.Read) wish = decided
+            if (wish == Wish.Search) keep()
+        }
+        return wish.also { wish = null }
+    }
 
     companion object {
         /** [has]: the chat has the tool with this name. Only a chat turn asks, and not about a message that already says what it is. A photo that comes along can only be changed. [document]: the chat has one. */
@@ -139,13 +151,13 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
             val text = texts.last()
             val able = Wish.entries.filter { has(it.tool) && (!photo || it == Wish.Picture) && (!passing || it != Wish.Report) && (it != Wish.Read || PageReading.address(text).isNotEmpty()) }
             val ask = (action == Action.Main || action == Action.Live) && m != null && (photo || m.mediaPath == null)
-            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, text, able, has(DocWrite.NAME), Wishes.seen(history, document)) } else null) {
+            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, text, able, has(DocWrite.NAME), Wishes.seen(history, document)) } else null, mayRead = Wish.Read in able) {
                 withContext(Dispatchers.IO) { dao.update(m!!.copy(mediaPath = Modes.FOUND)) }
             }
         }
 
         /** The call that the model left out. */
-        suspend fun call(w: Wish, s: Settings, texts: List<String>, session: String) = ToolCall("${w.tool}-${System.nanoTime().toString(36)}", w.tool, buildJsonObject {
+        suspend fun call(w: Wish, s: Settings, texts: List<String>, session: String, guardTool: String? = null) = ToolCall("${w.tool}-${System.nanoTime().toString(36)}", w.tool, buildJsonObject {
             when (w) {
                 Wish.Picture -> put("prompt", texts.last())
                 Wish.Read -> put("source", PageReading.address(texts.last()))
@@ -153,6 +165,6 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
                 Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session))
                 Wish.Weather -> SearchCheck.place(Rh(s), s, texts, session).takeIf { it.isNotEmpty() }?.let { put("place", it) }
             }
-        }.toString())
+        }.toString(), guardTool)
     }
 }

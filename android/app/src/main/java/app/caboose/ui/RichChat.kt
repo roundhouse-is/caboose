@@ -498,11 +498,24 @@ private fun AudioClip(m: Message, making: Boolean, chat: String?, files: () -> F
             }
             when {
                 (path == AudioStore.MAKING && making) || (read && empty && path in made) -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.amber, pulse = true); Stencil("Making audio", C.text); LinearProgressIndicator(Modifier.weight(1f), color = C.accent) }
-                failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.accent); Text(failedOnes[path] ?: "Could not make audio.", style = T.small, color = C.text, modifier = Modifier.weight(1f)); TextAction("Try again", onClick = onRemake) }
-                !AudioStore.sound(path).exists() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(C.text3); Text("Audio no longer stored.", style = T.small, color = C.text2, modifier = Modifier.weight(1f)); TextAction("Make it again", onClick = onRemake) }
+                failed -> AudioGone(C.accent, failedOnes[path] ?: "Could not make audio.", C.text, "Try again", onRemake)
+                !AudioStore.sound(path).exists() -> AudioGone(C.text3, "Audio no longer stored.", C.text2, "Make it again", onRemake)
                 else -> AudioPlayer(path, m.content.lineSequence().first().take(60).ifBlank { "Clip" }, chat, files)
             }
         }
+    }
+}
+
+/** A missing or failed sound: the reason, and the action to make it again, stacked at the largest text. */
+@Composable
+private fun AudioGone(lamp: Color, reason: String, ink: Color, action: String, onRemake: () -> Unit) {
+    if (bigText()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(lamp); Text(reason, style = T.small, color = ink) }
+            TextAction(action, onClick = onRemake)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Lamp(lamp); Text(reason, style = T.small, color = ink, modifier = Modifier.weight(1f)); TextAction(action, onClick = onRemake) }
     }
 }
 

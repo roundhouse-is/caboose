@@ -5,6 +5,7 @@ import app.caboose.place.Spot
 import app.caboose.place.Town
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -45,6 +46,17 @@ class WeatherToolTest {
     @Test fun theWebAnswersWhenMetDoesNotAndHasNoCard() {
         val (text, card) = ask("Ostrelde", metDown, web)
         assertTrue(text, text.startsWith("Weather for Ostrelde, Nordmark from a web search") && "https://example.org/ostrelde" in text && "light rain, 4 °C" in text)
+        assertNull(card)
+    }
+
+    @Test fun aFailedPageReadIsNotTakenAsPageText() {
+        val failed = WeatherTool.WebSource(search = { q -> "1. $q - https://example.org/ostrelde" }, read = { url ->
+            "Error: Could not read the page at $url: It needs a sign-in. Search results are not this page and must not be presented as it. Say one short sentence; the card offers Open in browser."
+        })
+        val (text, card) = ask("Ostrelde", metDown, failed)
+        assertTrue(text, text.startsWith("Weather for Ostrelde, Nordmark from a web search"))
+        assertFalse("the error must not be appended as the page", "The first page" in text)
+        assertFalse("no error text as page words", "Could not read the page at" in text)
         assertNull(card)
     }
 
