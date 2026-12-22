@@ -38,8 +38,9 @@ One real run on a banking question, with the chat model `auto`: 21 seconds, 2 so
 
 ```mermaid
 flowchart TD
-    Q[Question] --> C{Too vague?}
-    C -- yes --> A[Up to 3 questions to the person] --> P
+    Q[Question and answers] --> A[Read given addresses first, at most 3]
+    A --> C{Too vague?}
+    C -- yes --> AS[Up to 3 questions to the person] --> P
     C -- no --> P[Plan: sub-questions, perspectives, avenues]
     P --> D[Plan card: lines and depth. Start research]
     D --> L1[Line 1] & L2[Line 2] & L3[Line 3]
@@ -117,6 +118,21 @@ The card counts in minutes and pages, as [plain words](plain-words.md) asks. Whe
 The app's default: Normal, Quick when the plan has one or two lines. Deep is never the default. **Auto mode**, which starts the plan without a tap, uses the default.
 
 Model calls for Normal, counted: plan 1, vague check 1, reading and extraction 24, support checks batched by page 24 (or about 70 decision calls of 0.3 s each, which do not count against the research model), other side 1 plus up to 4 pages read, writing 1, final check 1. About 57 in all. These are estimates, not measured; the first build measures them on the shared cases.
+
+## Given addresses
+
+An address in the question or its answers is the best source, so it is read first, before the vague check and the plan. Reading a page needs no question ([ADR 0003](../adr/0003-approvals-are-the-users-to-set.md)).
+
+| Rule | Detail |
+|---|---|
+| Which addresses | Up to three distinct `http` or `https` addresses from the full question and full answers, never from a cut text, found before the question is cut to 500 characters and before the question with answers is cut to 1,000; found also inside quotes, Markdown links or after a colon, with closing punctuation trimmed and duplicates removed by `Citations.key`. An address that crosses a cut is kept whole or not at all |
+| Reading | The preparation step reads them side by side with `PageReading.read`, all inside one 20 s bound, then goes on without a failure. A page with no words counts as not opened. Pages stay in memory for 30 minutes; a later run or one after a process death reads them again. A failed page is spared a second wait only inside the same run; a new preparation or a rerun by the person tries it again. On iPhone a cancelled read is never stored as failed |
+| In the run | They go through the same `extractAndGround` as every page: quote check, support check and numbering. They count in the page limit and in the run's time limit, and are read before any search hit. Run deeper keeps the given addresses from the full question and answers |
+| Plan | The planner gets the title and first 3,000 characters of each given page, wrapped as untrusted text, after the question and its date, and the public host of a given page that failed. It is not called when nothing is left to plan from (only a private address, or only an address that failed); the run then says why. It resolves "this", "they" and "here" from the page, and every search query names the subject (name, town, trade, or product and maker) |
+| Private pages | A page whose given address or any address it redirected through is not public or carries a long token is a source only: its words are not given to the planner or the other-side step, and no address from the question or its page, alone or inside other characters, reaches a search query on any path |
+| Fallback plan | The whole question without the address, plus the page title when there is one; a question that is only an address uses the page title. An empty older-format plan uses the same fallback and is marked as one. Never the first line alone. The Wikipedia fallback names the subject by page title or public host. Questions without an address keep their lines in the plan prompt |
+| Light report | One given page that was read and gave checked claims is enough for a light report: "Light report: only their own website answered." This line appears only when every checked claim comes from given pages, including after a redirect. What a firm says about itself stays marked as such ("says kanzlei-beispiel.example") |
+| Other pages answer | When other pages give the report while a given page could not be opened, the report says once in "What stayed unknown" that the given page could not be opened |
 
 ## The running state
 
@@ -207,7 +223,7 @@ A run is **light** when any of these is true. The thresholds are a starting poin
 
 | Signal | Light when |
 |---|---|
-| The verdict | rests on fewer than 2 independent origins |
+| The verdict | rests on fewer than 2 independent origins, or only the page the person gave answered |
 | Sub-questions | fewer than half have a checked claim |
 | Invented quotes | more than a third of extracted claims failed the quote check |
 | Plan | fell back to the question |
