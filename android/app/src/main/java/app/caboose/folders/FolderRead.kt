@@ -28,13 +28,13 @@ object FolderRead {
         "words: every entry needs them. Up to 12 words in $language that can be understood alone, without dates, amounts and numbers. For a todo they begin with what to do, like: Say yes or no to the new price.\n" +
         "kind is one of these:\n" +
         "event: something that happened or was decided.\n" +
-        "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. A mail that asks the owner a question, or asks them to answer, tell, confirm, choose, decide, send, bring or pay, is always a todo with who owner, also when the mail says \"we\" or \"us\" and even when it names a day. A mail that asks the owner to come, attend or be somewhere on a day is also a todo with who owner and label visit, with that day as last_day, besides the appointment. Only what the sender or another party will do has who others. Advice that holds only in some case, like who to contact for urgent matters or in an emergency, is no todo. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one. reply: true when the person does this todo by writing back to the one who asked, such as answering a question, confirming, deciding or choosing. A question with no choices still has reply true. options: for a reply, the choices the mail offers, at most 4, each {\"words\":\"\",\"quote\":\"\"}: words are the choice in up to 6 words in $language, quote is the part of the mail it comes from, copied sign by sign. Leave options out when the mail offers no choices.\n" +
+        "todo: what has to be done next. who: owner when the owner of the folder has to do it, others when somebody else has to. A mail that asks the owner a question, or asks them to answer, tell, confirm, choose, decide, send, bring or pay, is always a todo with who owner, also when the mail says \"we\" or \"us\" and even when it names a day. A mail that asks the owner to come, attend or be somewhere on a day is also a todo with who owner and label visit, with that day as last_day, besides the appointment. Only what the sender or another party will do has who others. label: pay, answer, send, visit or other. last_day: YYYY-MM-DD, if there is one. reply: true when the person does this todo by writing back to the one who asked, such as answering a question, confirming, deciding or choosing. A question with no choices still has reply true. options: for a reply, the choices the mail offers, at most 4, each {\"words\":\"\",\"quote\":\"\"}: words are the choice in up to 6 words in $language, quote is the part of the mail it comes from, copied sign by sign. Leave options out when the mail offers no choices.\n" +
         "promise: the day by which the others say that something will be ready, sent or there. value: YYYY-MM-DD. label: travel or stay when the others say that they book or send the travel or the room.\n" +
         "appointment: a day or time at which somebody comes or the owner has to be somewhere. value: YYYY-MM-DD or YYYY-MM-DDTHH:MM. at, address and town: the place, copied, when the mail gives it. label: treatment for the day that a bill or a letter gives as the day the owner was treated.\n" +
         "number: value: the number, copied sign by sign. label: case, order, booking, serial, tracking, phone, account, address or other: what the mail itself calls it, and other when it is none of these. Write down only a number of the owner's own matter that they would need to call or write about it: their booking, order, case, claim, account or parcel, or the phone or address for this matter. Never a number that is the same for every customer, such as the register or tax number of a company or a number in general terms and conditions, and never an amount, a price, a fee or a penalty: an amount is money.\n" +
         "for: of a number in a mail with more than one booking, the booking number, or the flight or train number, of the booking it belongs to, copied. Leave it out when it belongs to none of them.\n" +
         "person: value: the name of the company or person to deal with. words: who that is. label: doctor for the doctor who treated the owner, as a bill or a letter names them, with or without a title.\n" +
-        BillJoin.READING + BillMail.READING + "\n" + BillSubs.READING + "\n" +
+        BillJoin.READING + "\n" + BillPaper.READING + BillMail.READING + "\n" + BillSubs.READING + "\n" +
         "money: value: the amount and its currency, like 89.00 EUR. label: offer, asked, paid or refund. For paid expenses also merchant, day (YYYY-MM-DD) and paid_with (like card ending 4417) when printed. What something costs or would cost is an offer. It is asked only when that mail tells the owner to pay it now.\n" +
         "plan: one part of a journey, a stay or a table that is booked: a flight, a train, a hotel, a rental car, a restaurant, a ticket. Way out and way back are two, and so is each flight of a journey with a change. Never for an offer, an advert or something that can still be booked. It has fields of its own, taken from anywhere in that mail: " +
         "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. " +
@@ -43,11 +43,11 @@ object FolderRead {
         "For a rental car: at is the rental company, as it names itself, never the town or a team that signs the mail. from is the branch where the car is picked up, with address its street address and hours its opening hours, and to is the branch where it goes back, with to_address its street address. Copy them only when the mail gives them. start is the pick-up and until the return. people: [{\"name\":\"\",\"seat\":\"\"}], who travels, with the coach of a train before the seat as 27/64. state: booked, changed, cancelled or offered. The quote is the line with the start time. On a timetable or reservation table each row is one stop: from is the first stop and to is the last stop. start is the departure time of the first stop (ab, dep, departs) on its row, and until is the arrival time of the last stop (an, arr, arrives) on its row. Never pair a time with a station or date from another row. When you cannot tell which time is the departure or the arrival, leave that time out and copy the row. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n" +
         "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n" +
         "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n" +
-        "A mail marked by=\"person\" was written by the owner of the folder. A mail marked auto=\"true\" was sent by a program, as an automatic reply that someone is away. It asks nothing of anybody: take no step and no promise from it, and no advice that holds only in some case, like who to contact for urgent matters. Write down only what it says about an absence: an event with who is away and until when, like: HR is away until 4 January (quote: I am out of office until 4 January), and the person to go to instead, as a person with the address as value.\n" +
+        "A mail marked by=\"person\" was written by the owner of the folder.\n" +
         "files: the names of the files that came with that mail, from the one who wrote it. They are there already: a mail that names them or says that they are attached asks nobody to send them. " +
         "A mail marked file=\"attached\" is the words read from such a file: from is who sent the file, subject is its name.\n" +
         "A paper of the person has added on in place of date. The day on which the person added a paper is never the day of a booking, a journey or a stay. Take those days only from the words of the paper.\n" +
-        "A paper of the person or a file attached to a mail may have a title on it or a title a person would give it, such as Train ticket, Hamburg to Munich. Also answer with \"titles\":[{\"mail\":\"1\",\"title\":\"\"}] for every such paper, in $language, at most 8 words. Leave out an ordinary mail, and never copy its file name as the title.\n" +
+        "A paper of the person or a file attached to a mail may have a title on it or a title a person would give it, such as Train ticket, Hamburg to Munich. Also answer with \"titles\":[{\"mail\":\"1\",\"title\":\"\"}] for every such paper, in $language, at most 8 words. Leave out an ordinary mail, and never copy its file name as the title. A bill, a receipt or a direct debit is titled by what it is and from whom, with the day it names: \"Receipt from Example, 21 Dec\".\n" +
         "After the mails can come what the folder knows already, one JSON object a line. owner set: the owner put it right, so it holds; give the same number or person the same label and words. " +
         "owner not so: the owner said that it is not so; leave it out. owner done: the owner did it; a mail that asks for it again is no new todo, unless it says that it did not arrive or has to be done once more, and then the words say so, like: Send the photos again. Take nothing from it that the mails do not say. " + PersonLanguage.line(language)
 
@@ -200,7 +200,7 @@ object FolderRead {
      */
     fun input(name: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), files: Map<Long, List<String>> = emptyMap(), known: String = ""): String = "The matter: ${MailText.header(name)}\n\n" + pieces.withIndex().joinToString("\n") { (i, p) ->
         val m = p.mail; val attached = m.isPaper && !m.added
-        val attrs = listOfNotNull(("by" to "person").takeIf { m.own }, ("file" to "attached").takeIf { attached }, ("auto" to "true").takeIf { m.auto }).toMap()
+        val attrs = listOfNotNull(("by" to "person").takeIf { m.own }, ("file" to "attached").takeIf { attached }).toMap()
         MailText.wrap(MailView("${i + 1}", if (m.added) "a paper of the person" else "${m.senderName} <${m.sender}>".trim(), m.subject, Instant.ofEpochMilli(m.at).atZone(zone).format(day), p.text), attrs = attrs, files = if (m.isPaper) emptyList() else files[m.id].orEmpty(), dated = if (m.added) "added on" else "date")
     } + if (known.isEmpty()) "" else "\n" + known
 
@@ -270,9 +270,9 @@ object FolderRead {
     /** The words a model is asked with. On a real one, "deadline" also took what the person had to do. */
     private val names = mapOf("todo" to "step", "promise" to "deadline")
     private val mine = setOf("owner", "person", "user", "me", "you")
-    private val kinds = setOf("event", "deadline", "appointment", "step", "number", "person", "money", BillJoin.KIND, BillSubs.KIND)
+    private val kinds = setOf("event", "deadline", "appointment", "step", "number", "person", "money", BillJoin.KIND, BillPaper.KIND, BillSubs.KIND)
     private val dated = setOf("deadline", "appointment")
-    private val valued = setOf("deadline", "appointment", "number", "person", "money", BillJoin.KIND, BillSubs.KIND)
+    private val valued = setOf("deadline", "appointment", "number", "person", "money", BillJoin.KIND, BillPaper.KIND, BillSubs.KIND)
     private val idle = setOf("offered", "offer", "pending", "unconfirmed")
     /** The kinds of number that the reading may give, see [entries]. */
     private val numbers = setOf("case", "order", "booking", "serial", "tracking", "phone", "account", "address", "other")
@@ -332,6 +332,9 @@ object FolderRead {
         }
     }
 
+    /** The fields of a paper that are a day. */
+    private val PAPER_DAYS = setOf("due", "paid_day")
+
     /** The entries in [raw], each held against its sentence. [said]: the pieces are messages of the person and no mails. Null when the answer cannot be read. */
     fun parsed(raw: String, pieces: List<Piece>, zone: ZoneId = ZoneId.systemDefault(), said: Boolean = false): List<FolderEntry>? {
         val list = items(raw, "entries")?.mapNotNull { o ->
@@ -339,15 +342,13 @@ object FolderRead {
             val asked = o.s("kind").lowercase(); val done = said && asked == FolderEntry.DONE
             val kind = if (done) "event" else names[asked] ?: asked; val value = o.s("value").take(120); val words = MailText.header(o.s("words")); val quote = o.s("quote").take(600)
             if (kind == Leg.KIND) return@mapNotNull plan(o, m, zone, said)
-            // An automatic reply asks nothing and promises nothing: it only says that somebody is away, and who to go to instead.
-            if (m.auto && (kind == "step" || kind == "deadline")) return@mapNotNull null
             if (kind !in kinds || quote.isEmpty() || (if (kind in valued) value.isEmpty() else words.isEmpty())) return@mapNotNull null
             // A step whose sentence is not in its mail has nothing that the person could hold it against, and would only ask them to look.
             if (kind == "step" && FolderCheck.find(m.text, quote) == null) return@mapNotNull null
             // An amount is money, never a number of the matter.
             if (kind == "number" && Amounts.money(value)) return@mapNotNull null
             val rawLabel = o.s("label").lowercase()
-            val label = if (done) FolderEntry.DONE else (if (kind == BillSubs.KIND) rawLabel.filter { it.isLetterOrDigit() || it == '_' }.take(20) else rawLabel.takeWhile(Char::isLetter).take(20)).takeUnless { it == FolderEntry.DONE }.orEmpty()
+            val label = if (done) FolderEntry.DONE else (if (kind == BillSubs.KIND || kind == BillPaper.KIND) rawLabel.filter { it.isLetterOrDigit() || it == '_' }.take(20) else rawLabel.takeWhile(Char::isLetter).take(20)).takeUnless { it == FolderEntry.DONE }.orEmpty()
                 .let { if (kind == "number" && it !in numbers) "other" else it }
             val info = if (kind == "money" && label == "paid") {
                 val day = o.s("day").take(10).takeIf { FolderCheck.date(it) != null }.orEmpty()
@@ -355,10 +356,12 @@ object FolderRead {
                 val paidWith = MailText.header(o.s("paid_with")).take(60)
                 if (day.isNotEmpty() || merchant.isNotEmpty() || paidWith.isNotEmpty()) Json.encodeToString(ExpenseInfo.serializer(), ExpenseInfo(day, merchant, paidWith)) else ""
             } else if (kind == "number") NumberFor(Leg.clean(o.s("for"), 40)).text else ""
+            // A paper's day is what it is about, kept on the entry like a step's last day: the day an ISO day.
+            val paperDay = if (kind == BillPaper.KIND && label in PAPER_DAYS) value.take(10) else value
             val answer = kind == "step" && !m.isPaper && ((o["reply"] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull?.lowercase() in setOf("true", "yes")) } ?: false)
             val choices = FolderReply.clean(o["options"], m.text, answer)
             val spot = if (kind == "appointment") place(o, m.text) else null
-            FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) value else "",
+            FolderCheck.of(FolderEntry(folderId = m.folderId, kind = kind, label = label, words = words, value = if (kind in valued) paperDay else "",
                 who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
                 reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), m.text, zone, said)
         } ?: return null

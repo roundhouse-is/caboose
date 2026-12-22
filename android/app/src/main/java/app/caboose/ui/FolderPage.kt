@@ -241,6 +241,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     fun reread(p: FolderMail) { if (rereading == null) scope.launch { rereading = p.id; try { FolderFiles.again(ctx, p)?.let { snack.showSnackbar(it) } } finally { rereading = null } } }
     fun notThis(m: FolderMail) = away("Taken out of this folder") { w -> val old = w.decide(id, m.id, false); { it.undo(id, mails = old) } }
     fun notThese(l: List<FolderMail>) = away("Taken out of this folder") { w -> val old = w.decide(id, l.map { it.id }.toSet(), false); { it.undo(id, mails = old) } }
+    /** Reads a mail again that gave no bill: its entries go, and the next reading of the folder asks the server once more. */
+    fun againMail(m: FolderMail) { scope.launch { withContext(Dispatchers.IO) { FolderDesk.work(ctx).readAgain(id, m.id) }; FolderDesk.look(ctx, id) } }
     fun startMove(mails: List<FolderMail> = emptyList(), entries: List<FolderEntry> = emptyList(), title: String = "") { moving = moveTargetFor(mails, entries, title) }
     fun togglePick(ids: List<Long>) { picked = if (ids.isNotEmpty() && ids.all { it in picked }) picked - ids.toSet() else picked + ids.toSet() }
     fun beginPick(initial: List<FolderMail> = emptyList()) { picking = true; picked = initial.map { it.id }.toSet() }
@@ -453,8 +455,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val workPart: @Composable () -> Unit = { WorkPart(work, onOpen = { ask(it.id) }, onRetry = { ask(it.id, retry = true) }) { workAll = true } }
             if (shopRole == null && !isHealth && RecipePage(f, state, files, today, closed, onAddBill = { addingAt = AddChoice.Photo to null },
                     onOpenPaper = { open = it to "" }, onPay = onPay,
-                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add) { snack.showSnackbar(it) } },
-                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
+                    papers = { add -> PapersPart(id, groups, 0, PaperActs(!closed, { viewed.value = it.id }, { open = it.id to "" }, ::notThis, null, ::reread, rereading), showAddButton = add,
+                        billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
+                        billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null) { snack.showSnackbar(it) } },
+                    mails = { ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onAgain = if (f.kind == Folder.BILLS) ({ m: FolderMail -> againMail(m) }) else null) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) } },
                     work = workPart,
                     health = healthLink, onOpenFolder = onOpenFolder,
                     startCase = at.removePrefix("bill:").removePrefix("cancel:").toLongOrNull()?.takeIf { at.startsWith("bill:") || at.startsWith("cancel:") },
@@ -678,9 +682,11 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 onBring = if (isHealth && !closed) ::startBring else null,
                 showDriveHint = isHealth && !closed && !hasDrive,
                 replaced = { sw -> if (snack.offerUndo(ctx, "The new picture is in, and the poor one is out")) FolderDesk.word(ctx, id) { it.undo(id, mails = sw.undo) } },
+                billLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null,
+                billAgain = if (f.kind == Folder.BILLS) ({ m -> againMail(m) }) else null,
             ) { snack.showSnackbar(it) }
             Box(Modifier.onGloballyPositioned { mailsY = it.positionInParent().y }) {
-                ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
+                ThreadsPart(inside, !closed, { t -> open = t.latest.id to "" }, shortDates = f.kind == Folder.BILLS, mailLine = if (f.kind == Folder.BILLS) ({ m -> BillMail.mailLine(m, entries, today, mails) }) else null, onMove = { t -> startMove(mails = t.mails.filter { it.place == FolderMail.IN }) },
                     picking = picking, isPicked = { t -> t.mails.filter { it.place == FolderMail.IN }.let { l -> l.isNotEmpty() && l.all { it.id in picked } } }, onPick = { t -> togglePick(t.mails.filter { it.place == FolderMail.IN }.map { it.id }) },
                     onSelect = { t -> beginPick(t.mails.filter { it.place == FolderMail.IN }) }) { t -> notThese(t.mails.filter { it.place == FolderMail.IN }) }
             }

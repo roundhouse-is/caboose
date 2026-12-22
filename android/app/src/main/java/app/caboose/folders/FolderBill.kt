@@ -28,47 +28,86 @@ object FolderBill {
         /** Whether the paper joins an earlier bill, see [BillJoin]: blank until decided; [into] is the step of the case it joined, [ask] the one it may belong to, [rule] the row of the matching table that decided, 0 for the person. */
         val join: String = "", val into: Long = 0, val ask: Long = 0, val rule: Int = 0,
         /** The subscription contract read from the paper, see [BillSubs]. */
-        val sub: BillSubs.Data = BillSubs.Data())
+        val sub: BillSubs.Data = BillSubs.Data(),
+        /** What the model said the paper is, see [BillPaper]: [BillPaper.PAY] for a bill to pay, a debit, a paid invoice, a receipt or other, blank when it said nothing; its own [word]. */
+        val paper: String = "", val paperWord: String = "",
+        /** The day the money is taken (a debit) or was paid (a receipt), ISO. Blank when the paper gives none. */
+        val paid: String = "")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     const val DEFAULT_NAME = "New folder"
     /** The name of the folder of all bills, see [FolderWork.bills]. */
     const val YOURS = "Your bills"
 
-    /** The bill on [text], or null when it asks for nothing to be paid to an account. */
-    fun read(text: String, today: LocalDate): Bill? =
-        BillRead.read(listOf(text), emptyList(), today).takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }
+    /**
+     * The bill on [text], or null when the model said it is no bill. A paper is a bill when the model said so ([said], see [BillPaper]) and
+     * the code checked what it gave against the page. An account is needed only for a bill the person has to pay: a direct debit, a paid
+     * invoice and a receipt have none. Without a model's word, only a bill to pay with an account and an amount counts, as before.
+     */
+    fun read(text: String, today: LocalDate, said: BillPaper.Read? = null): Bill? {
+        val rule = BillRead.read(listOf(text), emptyList(), today)
+        if (said?.kind == BillPaper.OTHER) return null
+        val kind = said?.kind?.takeIf { it in BillPaper.kinds }
+        // Without a kind from the model, the bill's own rule still decides: a bill to pay only, with account and amount.
+        if (said == null || kind == null) return rule.takeIf { it.kind == Bill.PAY && it.account != null && it.amount != null }
+        val (modelAmount, modelCurrency) = BillMail.splitMoney(said.amount.value)
+        val currencyModel = said.currency.value.trim().ifEmpty { modelCurrency }
+        if (kind != BillPaper.PAY) {
+            // A direct debit, a paid invoice and a receipt take their fields from the model's checked reading alone: no account to pay into.
+            return Bill(kind = Bill.PAY, payee = said.payee.value.ifEmpty { null }, amount = modelAmount.ifEmpty { null },
+                currency = currencyModel.ifEmpty { null }, reference = said.reference.value.ifEmpty { null }, due = said.due.value.ifEmpty { null })
+        }
+        val currency = currencyModel.ifEmpty { rule.currency.orEmpty() }.ifEmpty { null }
+        val account = said.account.value.filterNot(Char::isWhitespace).uppercase().ifEmpty { rule.account }
+        val bill = rule.copy(
+            kind = Bill.PAY,
+            payee = said.payee.value.ifEmpty { rule.payee },
+            account = account,
+            amount = modelAmount.ifEmpty { rule.amount },
+            currency = currency,
+            reference = said.reference.value.ifEmpty { rule.reference },
+            due = said.due.value.ifEmpty { rule.due },
+        )
+        // A bill to pay needs an account and an amount, from the model's checked reading or from the bill rules.
+        return bill.takeIf { it.account != null && it.amount != null }
+    }
 
     /** [i] as it is kept on its step. */
     fun write(i: Info): String = json.encodeToString(Info.serializer(), i)
 
     /** The bill of a step that this reading made, or null for any other entry. */
-    fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY || e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()
+    fun of(e: FolderEntry): Info? = if (e.kind != "step" || e.label != PAY || e.plan.isEmpty()) null else runCatching { json.decodeFromString<Info>(e.plan) }.getOrNull()?.takeIf { it.paper != BillPaper.OTHER }
 
     /**
      * What the folder keeps of [paper]: the bill's own step and account take the place of what the model read for them, since they were
      * checked by rule. Everything else the model read stays.
      */
-    fun merge(paper: FolderMail, model: List<FolderEntry>, bill: Bill?): List<FolderEntry> {
-        if (bill == null) return model.filterNot { it.kind == BillJoin.KIND }
+    fun merge(paper: FolderMail, model: List<FolderEntry>, bill: Bill?, saidPaper: BillPaper.Read? = null): List<FolderEntry> {
+        if (bill == null) return model.filterNot { it.kind == BillJoin.KIND || it.kind == BillPaper.KIND }
         val lines = paper.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val due = bill.due?.let(LocalDate::parse)
         val visit = BillVisit.of(model, paper.id); val said = BillJoin.read(model, paper.id); val subs = BillSubs.read(model, paper.id, paper.sender)
         val info = Info(bill.payee.orEmpty(), bill.amount.orEmpty(), bill.currency.orEmpty(), bill.due.orEmpty(), bill.marks.due == Mark.counted, bill.account.orEmpty(), bill.reference.orEmpty(), check = bill.marks.amount == Mark.compare,
             doctor = visit?.doctor.orEmpty(), treated = visit?.day.orEmpty(),
-            kind = said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines, sub = subs)
+            kind = said.kind, word = said.word, number = said.number, names = said.names, collector = said.collector, lines = said.lines, sub = subs,
+            paper = saidPaper?.kind.orEmpty(), paperWord = saidPaper?.word.orEmpty(),
+            paid = saidPaper?.takeIf { it.kind in BillPaper.settled }?.day.orEmpty())
         fun entry(kind: String, label: String, words: String, quote: String, value: String = "", who: String = "", due: String = "", plan: String = "") =
             FolderEntry(folderId = paper.folderId, kind = kind, label = label, who = who, words = words, value = value, due = due, quote = quote, source = FolderEntry.MAIL, sourceId = paper.id, at = paper.at, plan = plan)
         val step = entry("step", PAY, pay(info), quote(lines, due, bill.amount), who = "person", due = bill.due.orEmpty(), plan = json.encodeToString(Info.serializer(), info))
         // In groups of four, as banks print it, so that it breaks between groups at a large text size.
         val account = bill.account?.let { a -> lines.firstOrNull { Checks.compact(it).contains(a) }?.let { entry("number", "account", "Account", it, value = a.chunked(4).joinToString(" ")) } }
         // What the model said of the paper is kept in the step, not as entries of their own.
-        val kept = model.filterNot { it.kind == BillJoin.KIND || it.kind == BillSubs.KIND || it.sourceId == paper.id && (it.kind == "step" && it.label == PAY || it.kind == "number" && it.label == "account") }
+        val kept = model.filterNot { it.kind == BillJoin.KIND || it.kind == BillPaper.KIND || it.kind == BillSubs.KIND || it.sourceId == paper.id && (it.kind == "step" && it.label == PAY || it.kind == "number" && it.label == "account") }
         return kept + listOfNotNull(step, account)
     }
 
-    /** The words of the step: who and how much. The day stands beside them wherever a step is shown. */
-    fun pay(i: Info): String = listOfNotNull("Pay", i.payee.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
+    /** The words of the step: who and how much. The day stands beside them wherever a step is shown. A direct debit or a receipt says what happened, not what to do. */
+    fun pay(i: Info): String = when (i.paper) {
+        BillPaper.DEBIT -> listOfNotNull("Collected", i.payee.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
+        BillPaper.RECEIPT, BillPaper.PAID -> listOfNotNull("Paid", i.payee.ifEmpty { null }?.let { "$it," }, money(i)).joinToString(" ")
+        else -> listOfNotNull("Pay", i.payee.ifEmpty { null }?.let { "$it," }, money(i) ?: "the bill").joinToString(" ")
+    }
 
     private fun money(i: Info) = i.amount.ifEmpty { null }?.let { listOf(it, i.currency).filter(String::isNotEmpty).joinToString(" ") }
 
@@ -102,7 +141,12 @@ object FolderBill {
         val head = (i.payee.ifEmpty { null }?.let { "A bill from $it" } ?: "A bill") + (money(i)?.let { ", $it" } ?: "")
         val open = state.stepCards.any { it.id == e.id }
         val due = i.due.ifEmpty { null }?.let(LocalDate::parse)
+        val paid = i.paid.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         return when {
+            i.paper == BillPaper.DEBIT -> "$head, " + (paid?.let { d ->
+                if (d < today) "collected ${BillCases.short(d, today)}, not checked." else "collected on ${BillCases.short(d, today)}."
+            } ?: "collected.")
+            i.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) -> "$head, " + (paid?.let { "paid ${BillCases.short(it, today)}, by mail." } ?: "paid, by mail.")
             !open -> "$head, paid, you said."
             due == null -> "$head. It names no day."
             due < today -> "$head. The pay-by day was ${day(due, today)}."

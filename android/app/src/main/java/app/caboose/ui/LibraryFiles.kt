@@ -293,8 +293,8 @@ internal fun LibraryPane(e: LibraryEntry, act: LibraryActions, onFull: () -> Uni
     LibraryFoot(e, act, C.text) { TextAction("Full screen", C.text, onFull) }
 }
 
-/** Hands [all] to another app. Documents go as Markdown, tables as CSV and attached files as their words. [left] counts those that could not be made. Null when none could. Call it away from the main thread. */
-internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Pair<Intent?, Int> {
+/** Hands [all] to another app. Documents go as Markdown, tables as CSV and attached files as their words. Call it away from the main thread. */
+internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Intent? {
     val dir = ShareFiles.folder(ctx, null); val names = mutableSetOf<String>()
     fun free(name: String) = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { names.add(it.lowercase()) }
     val out = all.mapNotNull { e -> runCatching {
@@ -311,12 +311,11 @@ internal suspend fun shareEntries(ctx: Context, all: List<LibraryEntry>): Pair<I
             else ShareFiles.pass(ctx, dir, free(app.caboose.share.ChatText.fileName(e.name.substringBeforeLast('.'))), "text/plain") { it.write(text.toByteArray()) }.let { it.uri to it.mime }
         } else uriOf(ctx, e.media.path)?.let { it to if (e.picture) "image/*" else e.media.mime.ifBlank { "*/*" } }
     }.getOrNull() }
-    val left = all.size - out.size
-    if (out.isEmpty()) return null to left
+    if (out.isEmpty()) return null
     val uris = ArrayList(out.map { it.first }); val mimes = out.map { it.second }.distinct()
     val mime = mimes.singleOrNull() ?: mimes.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
     val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-    return i.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newUri(ctx.contentResolver, "files", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } } } to left
+    return i.setType(mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newUri(ctx.contentResolver, "files", uris[0]).also { c -> uris.drop(1).forEach { c.addItem(ClipData.Item(it)) } } }
 }
 
 /** What [e] puts into a folder: a document as its words, a picture as itself, an attached file as its PDF or else its words. Call it away from the main thread. */

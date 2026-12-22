@@ -215,13 +215,8 @@ class SkillsVm(app: Application) : AndroidViewModel(app) {
     suspend fun exportFile(ids: List<String>?): File? = withContext(Dispatchers.IO) {
         val all = repo.all().filter { ids == null || it.row.id in ids }
         if (all.isEmpty()) return@withContext null
-        val dir = File(ctx.cacheDir, EXPORT_DIR).apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val dir = File(ctx.cacheDir, "skills").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         File(dir, if (all.size == 1) "${all[0].row.name}.zip" else "caboose-skills.zip").also { it.writeBytes(SkillPack.toZip(all.map { f -> f.content })) }
-    }
-
-    companion object {
-        /** Where an exported skill zip is written, to hand it to another app. */
-        const val EXPORT_DIR = "skills"
     }
 
     // ---- actions on one skill ------------------------------------------------------------------

@@ -13,7 +13,8 @@ class BillCasesTest {
     @Test fun `each bill is one case with its row, state and lamp`() = all.getValue("cases").jsonArray.forEach { c ->
         val o = c.jsonObject; val today = LocalDate.parse(o.str("today"))
         val cases = o.getValue("bills").jsonArray.map { b -> b.jsonObject.let { x ->
-            BillCases.case(x.getValue("id").jsonPrimitive.long, FolderBill.Info(x.str("payee"), x.str("amount"), x.str("currency"), x.str("due"), x["counted"]?.jsonPrimitive?.boolean ?: false),
+            BillCases.case(x.getValue("id").jsonPrimitive.long, FolderBill.Info(x.str("payee"), x.str("amount"), x.str("currency"), x.str("due"), x["counted"]?.jsonPrimitive?.boolean ?: false,
+                paper = x.str("paper"), paid = x.str("paidDay")),
                 x.str("paid").ifEmpty { null }?.let(LocalDate::parse), today)
         } }
         val rows = BillCases.order(cases).map { k -> buildJsonObject {

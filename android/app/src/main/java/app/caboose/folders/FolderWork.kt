@@ -1155,9 +1155,12 @@ class FolderWork(
                                 )
                             } else e
                         }
-                        // A paper that is a bill (or a mail in Your bills) gives its step and account by the rules of the bill card.
+                        // A paper is a bill when the model said so: a debit, a paid invoice and a receipt need no account, and code checked its fields.
+                        val saidPaper = BillPaper.read(checked, m.id)
                         if (isBills) BillMail.readPaid(checked, m, zone)?.let { pendingPaid += it }
-                        val readBill = if (m.isPaper || isBills) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()) else null
+                        val readBill = if (m.isPaper || isBills) FolderBill.read(m.text, Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate(), saidPaper) else null
+                        // A mail whose attached paper already gave the bill does not make a second one when it is read again.
+                        val siblingPaperBill = isBills && !m.isPaper && papers.any { p -> p.part == m.id && known.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
                         val replacedIds = if (isBills && m.isPaper && m.part != 0L && readBill != null) {
                             // The attached PDF replaces any preliminary bill step read from the parent mail body.
                             // Drop rather than mark GONE, because GONE tells FolderState.settle the person rejected it.
@@ -1165,7 +1168,7 @@ class FolderWork(
                             if (parentSteps.isNotEmpty()) dao.dropEntries(parentSteps.map { it.id })
                             parentSteps.map { it.id }.toSet()
                         } else emptySet()
-                        val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, readBill) else checked.filterNot { it.kind == BillJoin.KIND }
+                        val billed = if (m.isPaper || isBills) FolderBill.merge(m, checked, if (siblingPaperBill) null else readBill, saidPaper) else checked.filterNot { it.kind == BillJoin.KIND }
                         val knownForFit = if (replacedIds.isEmpty()) known else known.filterNot { it.id in replacedIds }
                         Bookings.join(m, billed).let { if (m.isPaper) FolderPapers.fit(m, it, papers, knownForFit, zone) else it }
                             .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == m.id && e.quote.isNotBlank() && FolderCheck.find(m.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
@@ -1202,6 +1205,8 @@ class FolderWork(
         val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
         for (r in reads) {
             val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+            // A receipt that is its own case counts once; it does not also settle another case.
+            if (state.bills.any { (e, i) -> e.sourceId == r.mailId && i.paper == BillPaper.RECEIPT && i.join != BillJoin.SAME }) continue
             val cases = BillCases.of(state, zone, today)
             val hit = BillMail.matchPaid(r, cases) ?: continue
             val step = state.bills.firstOrNull { it.first.id == hit }?.first ?: continue
@@ -1572,6 +1577,22 @@ class FolderWork(
     suspend fun retryTerms(id: Long, mailId: Long) {
         writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == mailId }.map { it.copy(termsAt = 0, termsWhy = "") }) }
         termsRead(id, setOf(mailId))
+    }
+
+    /**
+     * The person asks to read a mail or paper again, since it gave no bill: its entries go, and it is read from its own words as a new one.
+     * Its place in the folder stays. A mail that is still being read does nothing.
+     */
+    suspend fun readAgain(id: Long, mailId: Long) = writing.withLock {
+        val mail = dao.mailsOnce(id).firstOrNull { it.id == mailId && it.readAt > 0 && it.place == FolderMail.IN && it.why != FolderMail.READING } ?: return@withLock
+        val entries = dao.entriesOnce(id)
+        // Its attached paper already gave the bill: reading the mail body again would make a second bill.
+        val paperBill = !mail.isPaper && dao.mailsOnce(id).any { p -> p.part == mailId && entries.any { e -> e.source == FolderEntry.MAIL && e.sourceId == p.id && !e.gone && FolderBill.of(e) != null } }
+        if (paperBill) return@withLock
+        val mine = entries.filter { it.source == FolderEntry.MAIL && it.sourceId == mailId && (it.fix.isEmpty() || it.fix == FolderEntry.GONE) }
+        if (mine.isNotEmpty()) dao.dropEntries(mine.map { it.id })
+        dao.updateMails(listOf(mail.copy(readAt = 0, why = "")))
+        settled(id)
     }
 
     /** The person looked at a doubtful entry and it is right. */

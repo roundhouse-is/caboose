@@ -2030,6 +2030,36 @@
         1,
         2
       ]
+    },
+    {
+      "id": "direct-debit-and-receipt",
+      "why": "A direct debit and a receipt are settled by the paper itself: no Pay button, no pay-by day, and the day the paper gives stands in the state. A paid invoice that the person did not mark is settled too, and a bill to pay keeps its Pay.",
+      "today": "2026-12-19",
+      "bills": [
+        { "id": 1, "payee": "Telefon Beispiel GmbH", "amount": "19.99", "currency": "EUR", "due": "2026-12-15", "paidDay": "2026-12-15", "paper": "debit", "counted": false },
+        { "id": 2, "payee": "StreamBox", "amount": "12.99", "currency": "EUR", "due": "", "paidDay": "2026-12-18", "paper": "receipt", "counted": false },
+        { "id": 3, "payee": "Stromwerk Beispiel", "amount": "84.00", "currency": "EUR", "due": "2026-12-10", "paidDay": "2026-12-10", "paper": "paid_invoice", "counted": false },
+        { "id": 4, "payee": "Kraftraum Studio", "amount": "29.00", "currency": "EUR", "due": "2026-12-30", "paper": "invoice", "counted": false }
+      ],
+      "rows": [
+        { "id": 4, "name": "Kraftraum Studio", "amount": "29.00 EUR", "payBy": "Pay by Wed 30 Dec", "state": "To pay", "lamp": "", "spoken": "Kraftraum Studio. To pay. 29 euros. Pay by Wednesday 30 December." },
+        { "id": 2, "name": "StreamBox", "amount": "12.99 EUR", "payBy": "", "state": "Paid 18 Dec, by mail", "lamp": "green", "spoken": "StreamBox. Paid 18 Dec, by mail. 12 euros 99." },
+        { "id": 1, "name": "Telefon Beispiel GmbH", "amount": "19.99 EUR", "payBy": "", "state": "Collected 15 Dec, not checked", "lamp": "", "spoken": "Telefon Beispiel GmbH. Collected 15 Dec, not checked. 19 euros 99." },
+        { "id": 3, "name": "Stromwerk Beispiel", "amount": "84.00 EUR", "payBy": "", "state": "Paid 10 Dec, by mail", "lamp": "green", "spoken": "Stromwerk Beispiel. Paid 10 Dec, by mail. 84 euros." }
+      ],
+      "next": [4]
+    },
+    {
+      "id": "paid-invoice-without-day",
+      "why": "A paid invoice is settled by its paper even without a printed paid day: it says Paid, by mail, never what the person said.",
+      "today": "2026-12-19",
+      "bills": [
+        { "id": 1, "payee": "Stromwerk Beispiel", "amount": "84.00", "currency": "EUR", "due": "", "paidDay": "", "paper": "paid_invoice", "counted": false }
+      ],
+      "rows": [
+        { "id": 1, "name": "Stromwerk Beispiel", "amount": "84.00 EUR", "payBy": "", "state": "Paid, by mail", "lamp": "green", "spoken": "Stromwerk Beispiel. Paid, by mail. 84 euros." }
+      ],
+      "next": []
     }
   ],
   "sections": {
@@ -2606,6 +2636,39 @@
       "waiting": [
         2
       ]
+    },
+    {
+      "id": "future-debit-not-paid-yet",
+      "why": "A direct debit whose day has not come is collected only on its day, so it is not yet in the paid total; a receipt paid earlier in the month is.",
+      "today": "2026-12-22",
+      "bills": [
+        {
+          "id": 1,
+          "payee": "Telefon Beispiel GmbH",
+          "amount": "19.99",
+          "currency": "EUR",
+          "due": "",
+          "paidDay": "2026-12-28",
+          "paper": "debit",
+          "counted": false
+        },
+        {
+          "id": 2,
+          "payee": "StreamBox",
+          "amount": "12.99",
+          "currency": "EUR",
+          "due": "",
+          "paidDay": "2026-12-21",
+          "paper": "receipt",
+          "counted": false
+        }
+      ],
+      "line": "December: 12.99 EUR paid.",
+      "open": [],
+      "paid": [
+        2
+      ],
+      "check": []
     }
   ],
   "medical": {
@@ -3305,6 +3368,151 @@
           "collector": "",
           "lines": []
         }
+      },
+      {
+        "id": "bill-words-with-digits-kept",
+        "why": "A bill entry's words are the state's, not the value's: digits in them do not make the entry doubtful.",
+        "text": [
+          "Abrechnungsstelle Nord GmbH",
+          "Zahlungserinnerung",
+          "Gesamtbetrag 189,90 EUR"
+        ],
+        "answer": {
+          "entries": [
+            {
+              "mail": "1",
+              "kind": "bill",
+              "label": "reminder",
+              "value": "Zahlungserinnerung",
+              "quote": "Zahlungserinnerung",
+              "words": "Reminder 2"
+            }
+          ]
+        },
+        "expect": {
+          "kind": "reminder",
+          "word": "Zahlungserinnerung",
+          "number": "",
+          "names": "",
+          "collector": "",
+          "lines": []
+        }
+      }
+    ],
+    "papers": [
+      {
+        "id": "debit-with-day",
+        "why": "A direct debit: the model says so and gives the day the money is taken, in a sentence of the paper. No account is needed.",
+        "text": [
+          "Telefon Beispiel GmbH",
+          "Rechnung Nr. 8812004",
+          "Rechnungsbetrag 19,99 EUR",
+          "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab."
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "debit", "value": "Lastschrift", "quote": "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab.", "words": "Direct debit" },
+            { "mail": "1", "kind": "bill", "label": "payee", "value": "Telefon Beispiel GmbH", "quote": "Telefon Beispiel GmbH", "words": "The payee" },
+            { "mail": "1", "kind": "bill", "label": "amount", "value": "19.99 EUR", "quote": "Rechnungsbetrag 19,99 EUR", "words": "The amount" },
+            { "mail": "1", "kind": "bill", "label": "paid_day", "value": "2026-12-15", "quote": "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab.", "words": "The day it is taken" }
+          ]
+        },
+        "expect": { "kind": "debit", "word": "Lastschrift", "day": "2026-12-15", "payee": "Telefon Beispiel GmbH", "amount": "19.99 EUR" }
+      },
+      {
+        "id": "debit-paid-day-wins-over-due",
+        "why": "For a debit, paid_day is the day the money is taken; a due date on the paper does not win over it.",
+        "text": [
+          "Telefon Beispiel GmbH",
+          "Rechnung Nr. 8812005",
+          "Rechnungsbetrag 24,99 EUR",
+          "Zahlbar bis 20.12.2026.",
+          "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab."
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "debit", "value": "Lastschrift", "quote": "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab.", "words": "Direct debit" },
+            { "mail": "1", "kind": "bill", "label": "payee", "value": "Telefon Beispiel GmbH", "quote": "Telefon Beispiel GmbH", "words": "The payee" },
+            { "mail": "1", "kind": "bill", "label": "amount", "value": "24.99 EUR", "quote": "Rechnungsbetrag 24,99 EUR", "words": "The amount" },
+            { "mail": "1", "kind": "bill", "label": "due", "value": "2026-12-20", "quote": "Zahlbar bis 20.12.2026.", "words": "The pay-by day" },
+            { "mail": "1", "kind": "bill", "label": "paid_day", "value": "2026-12-15", "quote": "Den Rechnungsbetrag buchen wir am 15.12.2026 per SEPA-Lastschrift von Ihrem Konto ab.", "words": "The day it is taken" }
+          ]
+        },
+        "expect": { "kind": "debit", "word": "Lastschrift", "day": "2026-12-15", "payee": "Telefon Beispiel GmbH", "amount": "24.99 EUR" }
+      },
+      {
+        "id": "invoice-with-fields",
+        "why": "A bill to pay read by the model: its payee, amount, due day, account and number are the checked model entries, not the bill's word rules.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Rechnung Nr. R-100",
+          "Rechnungsdatum: 01.12.2026",
+          "Gesamtbetrag 84,00 EUR",
+          "Zahlbar bis 30.12.2026.",
+          "Zahlungsempfänger: Stromwerk Beispiel",
+          "IBAN: DE89 3704 0044 0532 0130 00"
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "invoice", "value": "Rechnung", "quote": "Rechnung Nr. R-100", "words": "An invoice" },
+            { "mail": "1", "kind": "bill", "label": "payee", "value": "Stromwerk Beispiel", "quote": "Zahlungsempfänger: Stromwerk Beispiel", "words": "The payee" },
+            { "mail": "1", "kind": "bill", "label": "amount", "value": "84.00 EUR", "quote": "Gesamtbetrag 84,00 EUR", "words": "The amount" },
+            { "mail": "1", "kind": "bill", "label": "currency", "value": "EUR", "quote": "Gesamtbetrag 84,00 EUR", "words": "The currency" },
+            { "mail": "1", "kind": "bill", "label": "due", "value": "2026-12-30", "quote": "Zahlbar bis 30.12.2026.", "words": "The pay-by day" },
+            { "mail": "1", "kind": "bill", "label": "account", "value": "DE89 3704 0044 0532 0130 00", "quote": "IBAN: DE89 3704 0044 0532 0130 00", "words": "The account to pay into" },
+            { "mail": "1", "kind": "bill", "label": "number", "value": "R-100", "quote": "Rechnung Nr. R-100", "words": "The invoice number" }
+          ]
+        },
+        "expect": { "kind": "invoice", "word": "Rechnung", "day": "2026-12-30", "payee": "Stromwerk Beispiel", "amount": "84.00 EUR", "account": "DE89370400440532013000", "number": "R-100" }
+      },
+      {
+        "id": "receipt-with-day",
+        "why": "A receipt: paid on the day it names, with the invoice it pays. Code checks that the amount is one of the amounts of its sentence and the day one of its days.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Thank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice R-100."
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "receipt", "value": "payment", "quote": "Thank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice R-100.", "words": "A receipt" },
+            { "mail": "1", "kind": "bill", "label": "amount", "value": "84.00 EUR", "quote": "payment of 84.00 EUR received on 21 Dec 2026", "words": "What was paid" },
+            { "mail": "1", "kind": "bill", "label": "paid_day", "value": "2026-12-21", "quote": "received on 21 Dec 2026", "words": "The day it was paid" },
+            { "mail": "1", "kind": "bill", "label": "number", "value": "R-100", "quote": "for invoice R-100.", "words": "The invoice it pays" }
+          ]
+        },
+        "expect": { "kind": "receipt", "word": "payment", "day": "2026-12-21", "payee": "", "amount": "84.00 EUR" }
+      },
+      {
+        "id": "not-a-bill",
+        "why": "The model says that the paper is no bill, so it gives no case, whatever else the words hold.",
+        "text": [
+          "StreamBox",
+          "Your monthly statement",
+          "This month you used 120 hours of streaming. Total 12.99 EUR."
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "not_bill", "value": "statement", "quote": "Your monthly statement", "words": "A statement" }
+          ]
+        },
+        "expect": { "kind": "not_bill", "word": "statement", "day": "", "payee": "", "amount": "" }
+      },
+      {
+        "id": "checks-drop-what-the-paper-does-not-say",
+        "why": "The day that the model gives is not in its sentence, or not one of the days of the paper, so it is dropped.",
+        "text": [
+          "Stromwerk Beispiel",
+          "Rechnung 84,00 EUR",
+          "Zahlbar bis 30.12.2026"
+        ],
+        "answer": {
+          "entries": [
+            { "mail": "1", "kind": "bill", "label": "invoice", "value": "Rechnung", "quote": "Rechnung 84,00 EUR", "words": "An invoice" },
+            { "mail": "1", "kind": "bill", "label": "amount", "value": "84.00 EUR", "quote": "Rechnung 84,00 EUR", "words": "The amount" },
+            { "mail": "1", "kind": "bill", "label": "due", "value": "2027-01-04", "quote": "Zahlbar bis 30.12.2026", "words": "The pay-by day" }
+          ]
+        },
+        "expect": { "kind": "invoice", "word": "Rechnung", "day": "", "payee": "", "amount": "84.00 EUR", "bill": false }
       }
     ],
     "match": [
@@ -3921,6 +4129,91 @@
           "verdict": "none"
         },
         "message": ""
+      },
+      {
+        "id": "receipt-no-payee-number-agrees",
+        "why": "A receipt that names the invoice number joins that invoice also when it has no payee, as long as the amount agrees.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "number": "R-100"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "",
+          "amount": "84.00",
+          "currency": "EUR",
+          "due": "",
+          "paper": "receipt",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "same",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
+      },
+      {
+        "id": "receipt-no-payee-amount-differs",
+        "why": "A receipt with no payee and a different amount does not join the invoice by its number.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "number": "R-100"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "",
+          "amount": "50.00",
+          "currency": "EUR",
+          "due": "",
+          "paper": "receipt",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "none"
+        },
+        "message": ""
+      },
+      {
+        "id": "receipt-part-payment-asks",
+        "why": "A receipt from the same payee with the invoice's number but a smaller amount settles nothing by itself: Compare is offered, row 1.",
+        "earlier": [
+          {
+            "id": 1,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-11-30",
+            "number": "R-100"
+          }
+        ],
+        "paper": {
+          "id": 2,
+          "payee": "Stromwerk Beispiel",
+          "amount": "50.00",
+          "currency": "EUR",
+          "due": "",
+          "paper": "receipt",
+          "number": "R-100"
+        },
+        "expect": {
+          "verdict": "ask",
+          "head": 1,
+          "rule": 1
+        },
+        "message": ""
       }
     ],
     "cases": [
@@ -4487,6 +4780,55 @@
             "state": "To pay",
             "lamp": "",
             "papers": [
+              "Invoice"
+            ],
+            "sums": "",
+            "again": "",
+            "compare": null
+          }
+        ]
+      },
+      {
+        "id": "receipt-before-invoice-in-one-mail",
+        "why": "The receipt comes before the invoice in one mail. The receipt still settles the case: the state does not depend on the file order.",
+        "today": "2026-12-22",
+        "papers": [
+          {
+            "id": 1,
+            "at": 1000,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "",
+            "number": "R-100",
+            "paper": "receipt",
+            "paid": "2026-12-21",
+            "join": "new"
+          },
+          {
+            "id": 2,
+            "at": 1000,
+            "payee": "Stromwerk Beispiel",
+            "amount": "84.00",
+            "currency": "EUR",
+            "due": "2026-12-30",
+            "number": "R-100",
+            "join": "same",
+            "into": 1,
+            "rule": 1
+          }
+        ],
+        "done": [],
+        "expect": [
+          {
+            "id": 2,
+            "name": "Stromwerk Beispiel",
+            "amount": "84.00 EUR",
+            "payBy": "",
+            "state": "Paid 21 Dec, by mail",
+            "lamp": "green",
+            "papers": [
+              "Receipt",
               "Invoice"
             ],
             "sums": "",

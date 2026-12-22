@@ -13,6 +13,7 @@ import app.caboose.data.Prefs
 import app.caboose.folders.Folder
 import app.caboose.folders.BillJoin
 import app.caboose.folders.BillMail
+import app.caboose.folders.BillPaper
 import app.caboose.folders.BillSubs
 import app.caboose.folders.FolderBill
 import app.caboose.folders.FolderFile
@@ -85,7 +86,9 @@ object BillBuild {
         /** For `seed_bill=join`: days since the paper came, what it is and its lines, and the earlier paper (its index) that it joined or may belong to. */
         val ago: Int = 25, val number: String = "", val kind: String = "", val collector: String = "", val lines: List<BillJoin.Line> = emptyList(), val join: String = "", val to: Int = 0, val rule: Int = 0,
         /** For `seed_bill=subscriptions`: the contract fields and the sender of its mail. */
-        val sub: BillSubs.Data = BillSubs.Data(), val sender: String = "")
+        val sub: BillSubs.Data = BillSubs.Data(), val sender: String = "",
+        /** For `seed_bill=bills-paid`: what the paper is (a debit, a receipt, no bill), and the day it was taken or paid. */
+        val paper: String = "", val day: LocalDate? = null)
 
     /** One bill of each state around [today], with the payees and amounts of the `one-of-each` case of bills.json, then three more for the other sections. */
     fun yours(today: LocalDate) = listOf(
@@ -143,28 +146,39 @@ object BillBuild {
         Seeded("Inkasso Beispiel GmbH", "46.60", today.plusDays(8), reference = "K-90", ago = 1, number = "K-90", kind = BillJoin.COLLECTOR, collector = "Inkasso Beispiel GmbH", join = BillJoin.SAME, to = 9, rule = 1, lines = listOf(BillJoin.Line("claim", "29.00 EUR"), BillJoin.Line("costs", "17.60 EUR"))),
     )
 
+    /** The bills of `seed_bill=bills-paid`: the brief's example. An invoice to pay, a direct debit, two receipts and a mail that gave no bill. */
+    fun paid(today: LocalDate) = listOf(
+        Seeded("Abrechnungsstelle Nord GmbH", "189.90", today.plusDays(8), reference = "2026-118804", section = "medical", creditor = "Praxis Dr. Muster", ago = 20, number = "2026-118"),
+        Seeded("Telefon Beispiel GmbH", "19.99", null, reference = "8812004", section = "one_off", ago = 3, paper = BillPaper.DEBIT, day = today),
+        Seeded("StreamBox", "12.99", null, reference = "SB-2041", section = "one_off", ago = 3, paper = BillPaper.RECEIPT, day = today.minusDays(1)),
+        Seeded("Kraftraum Studio", "29.00", null, reference = "M-2211", section = "one_off", ago = 2, paper = BillPaper.RECEIPT, day = today.minusDays(1)),
+        Seeded("Stadtwerke Beispiel", "", null, reference = "SW-9001", section = "", ago = 2, paper = BillPaper.OTHER),
+    )
+
     /** The scanned paper of [s], some weeks before [today]. */
     fun paper(folder: Long, s: Seeded, today: LocalDate, zone: ZoneId): FolderMail {
         val at = today.minusDays(s.ago.toLong()).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         val words = listOfNotNull(s.payee, "Rechnung", "Betrag ${s.amount} EUR", s.due?.let { "Bitte zahlen Sie bis zum ${it.format(DAY)}." }, "IBAN: DE89 3704 0044 0532 0130 00", "Verwendungszweck: ${s.reference}")
-        return FolderPapers.added(folder, FolderMail.CAMERA, "A bill from ${s.payee}", at, words.joinToString("\n")).copy(readAt = at, sender = s.sender)
+        val title = if (s.paper == BillPaper.OTHER) "Statement from ${s.payee}" else "A bill from ${s.payee}"
+        return FolderPapers.added(folder, FolderMail.CAMERA, title, at, words.joinToString("\n")).copy(readAt = at, sender = s.sender)
     }
 
     /** What reading [paper] leaves, and the person's Paid when [s] was paid. */
     fun entries(paper: FolderMail, s: Seeded, zone: ZoneId): List<FolderEntry> {
-        val bill = Bill(payee = s.payee, account = IBAN_YOURS, amount = s.amount, currency = "EUR", reference = s.reference, due = s.due?.toString())
+        val bill = Bill(payee = s.payee, account = IBAN_YOURS.takeIf { s.paper != BillPaper.DEBIT && s.paper != BillPaper.RECEIPT && s.paper != BillPaper.OTHER }, amount = s.amount.ifEmpty { null }, currency = "EUR", reference = s.reference, due = s.due?.toString())
         val made = FolderBill.merge(paper, emptyList(), bill)
         val first = made.first { it.kind == "step" }
         val step = first.copy(plan = FolderBill.write(FolderBill.of(first)!!.copy(section = s.section, how = if (s.section.isEmpty()) "" else s.how, check = s.check, creditor = s.creditor, doctor = s.doctor, treated = s.treated?.toString().orEmpty(),
-            number = s.number, kind = s.kind, collector = s.collector, word = if (s.kind.isEmpty()) "" else s.kind, lines = s.lines, join = if (s.join.isEmpty() && s.number.isNotEmpty()) BillJoin.NEW else s.join, sub = s.sub)))
+            number = s.number, kind = s.kind, collector = s.collector, word = if (s.kind.isEmpty()) "" else s.kind, lines = s.lines, join = if (s.join.isEmpty() && s.number.isNotEmpty()) BillJoin.NEW else s.join, sub = s.sub,
+            paper = s.paper, paperWord = s.paper.replaceFirstChar(Char::uppercase), paid = s.day?.toString().orEmpty())))
         val done = s.paid?.let { d -> d.atTime(18, 0).atZone(zone).toInstant().toEpochMilli().let { at ->
             FolderEntry(folderId = paper.folderId, kind = "event", label = FolderEntry.DONE, words = FolderState.did(step.words), quote = "Done", source = FolderEntry.SAID, sourceId = -at, at = at, fix = FolderEntry.MINE, fixedAt = at)
         } }
         return made.map { if (it === first) step else it } + listOfNotNull(done)
     }
 
-    /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. */
-    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false, subs: Boolean = false): Long = runBlocking(Dispatchers.IO) {
+    /** With `seed_bill=yours`: Your bills with eight invented bills, one of each state and three more. Gives its id. `paidMode` is `seed_bill=bills-paid`, the brief's example. */
+    fun yoursFolder(ctx: Context, theme: String?, medical: Boolean = false, join: Boolean = false, subs: Boolean = false, paidMode: Boolean = false): Long = runBlocking(Dispatchers.IO) {
         Prefs.get(ctx).update { st -> st.copy(servers = if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers, onboarded = true, theme = theme ?: st.theme) }
         val dao = AppDb.get(ctx).folders(); val zone = ZoneId.systemDefault(); val today = LocalDate.now()
         dao.allOnce().filter { it.kind == Folder.BILLS }.forEach { dao.drop(it.id) }
@@ -184,7 +198,7 @@ object BillBuild {
             }
         }
         val steps = mutableListOf<Long>()
-        for (s in if (subs) subscriptions(today) else if (join) joined(today) else if (medical) medical(today) else yours(today)) {
+        for (s in if (subs) subscriptions(today) else if (join) joined(today) else if (medical) medical(today) else if (paidMode) paid(today) else yours(today)) {
             val base = paper(id, s, today, zone)
             val p = base.let { it.copy(id = dao.insertMail(it)) }.let { row ->
                 if (!subs) row else {

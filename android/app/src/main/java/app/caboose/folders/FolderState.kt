@@ -1,6 +1,5 @@
 package app.caboose.folders
 
-import app.caboose.mail.MailText
 import app.caboose.mail.Mime
 import java.time.DayOfWeek
 import java.time.Instant
@@ -13,12 +12,10 @@ import java.util.Locale
 data class NextStep(val yours: Boolean, val words: String, /** The last day, or the day that was promised. */ val by: LocalDate?, val since: LocalDate, val entry: FolderEntry?)
 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
-class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault(),
-    /** The day it is, for what stands now: an absence whose day has passed is over. */
-    private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
+class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
     private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); l.filter { it.id !in gone && it.replacedBy !in gone } }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
-    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && !quiet(it) }
+    private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND }
     private val now = newest.filter { it.current }
     private val byId = entries.associateBy { it.id }
     /** Term facts, oldest first, including person edits. */
@@ -31,8 +28,6 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val patient: String = health.firstOrNull { it.kind == "person" && it.label == "patient" && !it.gone }?.value?.trim().orEmpty()
     fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     fun mail(e: FolderEntry): FolderMail? = mails.firstOrNull { e.source == FolderEntry.MAIL && it.id == e.sourceId }
-    /** True for a step or a promise of an automatic reply, which is no step at all: the reply says only that somebody is away. */
-    fun quiet(e: FolderEntry): Boolean = quiet(e, mail(e))
     /** What [e] came from, in a word: paper, letter or mail. */
     fun from(e: FolderEntry) = if (e.source == FolderEntry.LETTER) "letter" else if (mail(e)?.isPaper == true) "paper" else "mail"
     /**
@@ -55,20 +50,6 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The bills read from papers, oldest first, with what each said. See [FolderBill]. */
     val bills: List<Pair<FolderEntry, FolderBill.Info>> = entries.filter { !it.gone }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { e -> FolderBill.of(e)?.let { e to it } }
     val numbers: List<FolderEntry> = newest.filter { (it.kind == "number" || it.kind == "person") && (it.replacedBy == null || !it.sure) }.sortedWith(compareBy({ it.at }, { it.id }))
-
-    /** The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day. */
-    val away: List<Pair<String, LocalDate?>> = mails.filter { it.auto && it.place == FolderMail.IN }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { m ->
-        val said = entries.filter { it.source == FolderEntry.MAIL && it.sourceId == m.id && it.sure }
-        // A reply that says it in two languages gives two events of one absence: the earliest by time, then id, is the one shown.
-        val e = said.filter { it.kind == "event" }.minWithOrNull(compareBy({ it.at }, { it.id })) ?: return@mapNotNull null
-        val sent = day(m.at)
-        // The day is the one that an entry gives, else the one that its own sentence names. Without a year it is the next such day.
-        fun named(s: SeenDay): LocalDate? = runCatching { LocalDate.of(s.year ?: sent.year, s.month, s.day) }.getOrNull()?.let { d -> if (s.year == null && d < sent) d.plusYears(1) else d }
-        val until = said.flatMap { listOfNotNull(FolderCheck.date(it.value), FolderCheck.date(it.due)) + FolderDates.find(it.quote).mapNotNull(::named) }.maxOrNull()
-        // A notice stands until its day has passed, and not after a later mail that is no automatic reply from the same sender.
-        val over = until != null && until < today || mails.any { it.id != m.id && it.place == FolderMail.IN && !it.auto && it.sender.equals(m.sender, true) && it.at > m.at }
-        if (over) null else MailText.header(e.words) to until
-    }.distinctBy { it.first to it.second }.sortedWith(compareBy<Pair<String, LocalDate?>>({ it.second ?: LocalDate.MAX }, { it.first }))
     /** The mails that belong. The papers stand apart, since one says nothing about who wrote last. */
     val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }
     val papers = mails.filter { it.isPaper && !gone(it, mails) }
@@ -143,7 +124,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** The steps of bills that a later paper of their case has taken over, see [BillJoin.superseded]. */
     private val taken: Set<Long> = BillJoin.superseded(BillJoin.groups(bills))
-    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken }
+    /** The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail. */
+    private val settledCases: Set<Long> = BillJoin.groups(bills).filter { BillJoin.deciding(it).info.paper in BillPaper.settled }.flatMap { g -> g.items.map { it.id } }.toSet()
+    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */
@@ -217,11 +200,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             }
         }
         val then = promised?.let { p -> (if (n == null) FolderCheck.date(p.value) else promise(n.since))?.let { "${p.words.ifBlank { "Promised for" }}: ${on(it)}." } }
-        return listOfNotNull(first, then, awayLine()).joinToString(" ")
+        return listOfNotNull(first, then).joinToString(" ")
     }
-
-    /** What is known about an absence, as information: "HR is away until 4 January." Empty when nobody is away. */
-    fun awayLine(): String? = away.firstOrNull()?.let { (words, until) -> if (until == null || FolderDates.namesDay(words)) "$words." else "$words, until ${on(until)}." }
 
     /** The sentences on top, with the count line in front once when several steps are open. */
     fun summary(said: String, hasMail: Boolean = true): String {
@@ -256,14 +236,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** True when every day, amount and number in [text] stands in an entry that holds now. */
     fun holds(text: String): Boolean {
-        // The count line is the page's own, and it is true when it counts the open steps.
-        val count = if (stepCards.size > 1) "${stepCards.size} open steps. " else ""
-        val plain = if (count.isNotEmpty() && text.startsWith(count)) text.drop(count.length) else text
-        val days = (now.flatMap { listOf(it.value.takeIf { _ -> it.kind in dated }, it.due, Leg.of(it)?.end) }.mapNotNull { it?.let(FolderCheck::date) } + now.map { day(it.at) } + away.mapNotNull { it.second } + listOfNotNull(next?.since)).toSet()
-        val seen = FolderDates.find(plain)
+        val days = (now.flatMap { listOf(it.value.takeIf { _ -> it.kind in dated }, it.due, Leg.of(it)?.end) }.mapNotNull { it?.let(FolderCheck::date) } + now.map { day(it.at) } + listOfNotNull(next?.since)).toSet()
+        val seen = FolderDates.find(text)
         if (seen.any { s -> s.unsure || days.none { s.names(it) && (s.weekday == null || s.weekday == it.dayOfWeek) } }) return false
-        if (FolderDates.weekdays(plain).any { w -> days.none { it.dayOfWeek == w } }) return false
-        val rest = seen.foldRight(plain) { s, t -> t.replaceRange(s.at, " ") }
+        if (FolderDates.weekdays(text).any { w -> days.none { it.dayOfWeek == w } }) return false
+        val rest = seen.foldRight(text) { s, t -> t.replaceRange(s.at, " ") }
         val amounts = now.filter { it.kind == "money" }.mapNotNull { FolderCheck.amount(it.value) }
         val known = now.flatMap { tokens(it.words + " " + (if (it.kind == "number" || it.kind == "person") it.value else if (it.kind == Leg.KIND) shown(it) else "")) + listOfNotNull(FolderCheck.time(it.value)?.toString()) }.toSet()
         return tokens(rest).all { t -> t in known || FolderCheck.amounts(t).singleOrNull()?.let { a -> amounts.any { it.compareTo(a) == 0 } } == true && t.none(Char::isLetter) }
@@ -329,8 +306,6 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
         private fun repeats(e: FolderEntry, d: FolderEntry) = e.kind == d.kind && (d.gone && equal(e.kind, held(e), held(d)) || d.was.isNotEmpty() && !equal(e.kind, held(d), d.was) && equal(e.kind, held(e), d.was) ||
             d.gone && e.kind == "step" && e.due.isNotEmpty() && e.due == d.due && e.label == d.label)
         private fun agrees(e: FolderEntry, d: FolderEntry) = equal(e.kind, held(e), held(d)) && e.due == d.due
-        /** True for a step or a promise of an automatic reply, which is no step at all: the reply says only that somebody is away. */
-        private fun quiet(e: FolderEntry, m: FolderMail?) = (e.kind == "step" || e.kind == "deadline") && m?.auto == true
 
         /**
          * Marks what a stranger could have asked for and says which entry took the place of which. Only the time of the mail counts, so
@@ -384,8 +359,6 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             val marked = ArrayList<FolderEntry>(); val follows = HashMap<Long, Long>()
             for (e in l) {
                 if (health(e) || e.kind == TermFact.KIND) { marked += e; continue }
-                // A step or a promise of an automatic reply is no step: it asks nothing and takes nothing. It stays marked as it is.
-                if (quiet(e, mail(e))) { marked += e.copy(replacedBy = null, doubt = if (e.doubt == FolderEntry.COMPARE) e.doubt else ""); continue }
                 val named = e.kind == "number" || e.kind == "person"; val free = e.fix.isEmpty() && !e.confirmed; var asks = false
                 if (free && e.kind == Leg.KIND) {
                     // What the person said about this very booking, unless they took the word of a later mail since.
@@ -410,7 +383,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 marked += e.copy(doubt = if (e.doubt == FolderEntry.COMPARE) e.doubt else if (asked(e, marked)) FolderEntry.NEW else if (asks) FolderEntry.ASKS else "", replacedBy = null)
             }
             // What the person wrote comes first where two say the same.
-            val sure = marked.filter { it.sure && !health(it) && it.id !in follows && !quiet(it, mail(it)) }.sortedByDescending { it.mine }
+            val sure = marked.filter { it.sure && !health(it) && it.id !in follows }.sortedByDescending { it.mine }
             fun after(e: FolderEntry) = sure.filter { it.kind == e.kind && it.at > e.at }.sortedWith(compareBy({ it.at }, { it.id }))
             val legs = marked.filter { it.kind == Leg.KIND }; val ahead = Leg.follow(legs.filter { !it.gone }) { it.sure && it.id !in follows }
             val byMarked = marked.associateBy { it.id }
@@ -422,11 +395,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                     // A bill is its own case: paying one, or a newer bill, never closes another.
                     "step" -> if (FolderBill.of(e) != null) null else {
                         val doneAfter = l.any { it.said && it.label == FolderEntry.DONE && it.at > e.at }
-                        // A step of the other side takes the place of this one only when the decision model says that it is the same task,
-                        // or when a newer mail says that this one is done. Never only because it is newer.
-                        fun replaces(n: FolderEntry) = FolderBill.of(n) == null && !quiet(n, mail(n)) &&
-                            (if (e.who != n.who) sameTask(e, n) == true || doneAfter && e.who == "person"
-                            else e.who != "person" || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
+                        fun replaces(n: FolderEntry) = FolderBill.of(n) == null && (!(e.who == "person" && n.who == "person") || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
                         after(e).filter(::replaces).maxOfOrNull { it.at }?.let { t -> after(e).filter(::replaces).first { it.at == t } }
                     }
                     // One that was over when the newer mail came has taken place.

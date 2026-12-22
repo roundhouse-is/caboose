@@ -168,7 +168,7 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null,
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null, onAgain: ((FolderMail) -> Unit)? = null,
     picking: Boolean = false, isPicked: (Thread) -> Boolean = { false }, onPick: ((Thread) -> Unit)? = null, onSelect: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
@@ -182,6 +182,10 @@ internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) 
         } else {
             val actions = buildList {
                 if (open) add(MsgAction("Not this", note = if (t.mails.size == 1) "Takes out the mail, its dates and amounts. You can undo." else "Takes out ${t.mails.size} mails, their dates and amounts. You can undo.") { onOut(t) })
+                // A mail that gave no bill can be read again, with the newest reading, also in a thread of several mails.
+                val again = if (open && onAgain != null && mailLine != null) t.mails.lastOrNull { mailLine(it) == BillMail.NO_BILL } else null
+                val askAgain = onAgain
+                if (again != null && askAgain != null) add(MsgAction("Read it again", note = "Asks your server to read this mail once more") { askAgain(again) })
                 if (onMove != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { onMove(t) })
                 if (onSelect != null) add(MsgAction("Select", note = "Pick some to move together") { onSelect(t) })
             }
@@ -212,7 +216,8 @@ private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = fal
 
 /** Every paper once, with how many mails it came with. */
 @Composable
-internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, look: (() -> Unit)? = null) {
+internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, acts: PaperActs, look: (() -> Unit)? = null,
+    billLine: ((FolderMail) -> String)? = null, billAgain: ((FolderMail) -> Unit)? = null) {
     if (groups.isEmpty() && missing == 0) return
     // The paper in view, by the id of its newest row, so that it stays the same one when a paper comes or goes.
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -226,9 +231,12 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
         Some(groups, 3, whole = true) { g ->
             val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current
-            val ex = acts.explain?.takeIf { canExplain(ctx, g.words ?: g.latest, listOfNotNull(f)) }
+            val findTarget = g.words ?: g.latest
+            val ex = acts.explain?.takeIf { canExplain(ctx, findTarget, listOfNotNull(f)) }
+            val noBill = billLine?.invoke(findTarget) == BillMail.NO_BILL
             val menu = buildList {
                 g.words?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                if (noBill && acts.open && billAgain != null) add(MsgAction("Read it again", note = "Asks your server to read this paper once more") { billAgain.invoke(findTarget) })
                 if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(g.words!!) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper, its dates and amounts. You can undo." else "Takes out this paper from ${g.mails} mails, its dates and amounts. You can undo.") { g.rows.forEach(acts.out) })
                 if (acts.move != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { acts.move.invoke(g.rows) })
@@ -243,6 +251,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                         Text(ManyWords.title(g), style = T.bold, color = C.text)
                         ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                         Text(ManyWords.from(g), style = T.small, color = C.text2)
+                        if (noBill) Text(BillMail.NO_BILL, style = T.small, color = C.text2)
                         if (acts.covered.isNotEmpty() && g.rows.any { it.id in acts.covered }) Text(HealthWords.CODES_COVERED, style = T.small, color = C.text2)
                         gone?.let { Text(it, style = T.small, color = C.text2) }
                         if (acts.rereading != null && g.rows.any { it.id == acts.rereading }) TaskLine("Reading again")
@@ -260,7 +269,6 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                         Row(Modifier.fillMaxWidth().background(if (selected) C.surface2 else Color.Transparent), verticalAlignment = Alignment.CenterVertically) { PickTick(selected) { acts.pick?.invoke(g.rows) }; Box(Modifier.weight(1f)) { Box(m) { body() } } }
                     } else Box(m) { body() }
                 }
-                val findTarget = g.words ?: g.latest
                 val findText = acts.findLabel?.invoke(findTarget)?.takeIf { it.isNotBlank() }
                 if (ex != null || findText != null) {
                     ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {

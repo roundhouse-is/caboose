@@ -15,7 +15,8 @@ class BillTotalsTest {
     @Test fun `what is due and what was paid this month, per currency, checked amounts only`() = all.forEach { c ->
         val o = c.jsonObject; val today = LocalDate.parse(o.str("today"))
         val cases = o.getValue("bills").jsonArray.map { it.jsonObject }.map { x ->
-            BillCases.case(x.getValue("id").jsonPrimitive.long, FolderBill.Info(x.str("payee"), x.str("amount"), x.str("currency"), x.str("due"), check = x["check"]?.jsonPrimitive?.boolean ?: false),
+            BillCases.case(x.getValue("id").jsonPrimitive.long, FolderBill.Info(x.str("payee"), x.str("amount"), x.str("currency"), x.str("due"), check = x["check"]?.jsonPrimitive?.boolean ?: false,
+                paper = x.str("paper"), paid = x.str("paidDay")),
                 x.str("paid").ifEmpty { null }?.let(LocalDate::parse), today).let { k ->
                 // A paper that waits for Compare has a question open against the case of the bill with the id in `asks`.
                 val asks = x["asks"]?.jsonPrimitive?.longOrNull

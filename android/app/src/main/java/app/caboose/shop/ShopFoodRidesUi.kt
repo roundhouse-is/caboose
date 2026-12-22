@@ -244,7 +244,7 @@ internal fun ShopSpendTop(id: Long, f: Folder, mails: List<FolderMail>, entries:
             scope.launch {
                 val out = withContext(Dispatchers.IO) { runCatching { ShopSpendShare.file(ctx, f, s, live, own, paper, files) }.getOrNull() }
                 if (out == null) onSnack("Could not make the receipt.")
-                else ShopSpendShare.send(ctx, out).let { why -> if (why.isNotEmpty()) onSnack(why) }
+                else if (!ShopSpendShare.send(ctx, out)) onSnack("No app on this phone can take it.")
             }
         }
     }

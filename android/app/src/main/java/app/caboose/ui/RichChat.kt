@@ -1,6 +1,7 @@
 package app.caboose.ui
 
 import androidx.compose.ui.text.style.TextOverflow
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -524,7 +525,6 @@ internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -
     val playing = mine?.playing == true
     val at = mine?.at ?: 0L
     val speeds = listOf(1f, 1.25f, 1.5f, 2f)
-    var said by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(48.dp).clip(CircleShape).background(if (playing) C.accent else C.surface2).clickable(role = Role.Button) { if (mine == null) Listen.play(ctx, path, title, chat) else Listen.toggle(ctx) }
@@ -544,19 +544,16 @@ internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextAction("${speed.toString().removeSuffix(".0")}x", C.text, "Speed ${speed.toString().removeSuffix(".0")} times") { Listen.setSpeed(speeds[(speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size]) }
-            if (!making) TextAction("Share", C.text) { scope.launch { said = shareAudio(ctx, path, title, files()).orEmpty() } }
+            if (!making) TextAction("Share", C.text) { scope.launch { shareAudio(ctx, path, title, files()) } }
         }
-        if (said.isNotEmpty()) Text(said, style = T.small, color = C.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 
-/** Sends a copy named after its title, such as "The Old Bridge.m4a", so the other side does not get the name it is kept under. Gives what to say when it did not go, or null. */
-internal suspend fun shareAudio(ctx: android.content.Context, path: String, title: String, dir: File?): String? {
+/** Sends a copy named after its title, such as "The Old Bridge.m4a", so the other side does not get the name it is kept under. */
+internal suspend fun shareAudio(ctx: android.content.Context, path: String, title: String, dir: File?) {
     val f = AudioStore.sound(path)
-    val sent = ShareFiles.hand(ctx, make = { ShareFiles.copy(ctx, ShareFiles.folder(ctx, dir), AudioStore.shareName(title, f), AudioStore.mime(f.path), f) })
-    return when (sent) {
-        ShareFiles.Sent.DONE -> null
-        ShareFiles.Sent.NO_APP -> ShareFiles.Sent.NO_APP.why
-        else -> "Could not share the recording."
-    }
+    val k = withContext(Dispatchers.IO) {
+        runCatching { ShareFiles.copy(ctx, ShareFiles.folder(ctx, dir), AudioStore.shareName(title, f), AudioStore.mime(f.path), f) }.getOrNull()
+    } ?: return
+    ctx.startActivity(Intent.createChooser(ShareFiles.send(ctx, k), "Share audio"))
 }

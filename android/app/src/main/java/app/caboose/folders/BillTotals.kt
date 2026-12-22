@@ -24,7 +24,10 @@ object BillTotals {
     fun month(cases: List<BillCase>, today: LocalDate): Month {
         val here = YearMonth.from(today)
         val open = cases.filter { it.open && it.due != null && YearMonth.from(it.due) <= here }
-        val paid = cases.filter { !it.open && it.paid != null && YearMonth.from(it.paid) == here }
+        val paid = cases.filter { c ->
+            !c.open && c.paid != null && YearMonth.from(c.paid) == here &&
+                (c.info.paper != BillPaper.DEBIT || c.paid <= today)
+        }
         fun sure(c: BillCase) = !c.info.check && cents(c.info.amount) != null && c.compare == null
         fun sum(l: List<BillCase>) = l.filter(::sure).groupBy { it.info.currency }.toSortedMap().map { (cur, v) -> Money(cur, v.sumOf { cents(it.info.amount)!! }) }
         return Month(today.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH), BillCases.order(open), BillCases.order(paid), BillCases.order((open + paid).filter { !sure(it) && it.compare == null }), BillCases.order((open + paid).filter { it.compare != null }),

@@ -479,14 +479,6 @@
     "2027-01-05"
    ],
    [
-    "step",
-    "2026-12-18"
-   ],
-   [
-    "step",
-    ""
-   ],
-   [
     "money",
     "89.00 EUR"
    ],
@@ -988,8 +980,6 @@
      }
     ],
     "current": [
-     "Call them about the hinge",
-     "Hand the laptop to Swiftbox",
      "Order the hinge"
     ],
     "asks": []
@@ -1012,9 +1002,7 @@
      }
     ],
     "current": [
-     "Call them about the hinge",
-     "Hand the laptop to Swiftbox",
-     "Order the screen"
+     "Call them about the hinge"
     ],
     "asks": [
      "Send photos of the hinge"
@@ -1543,8 +1531,7 @@
     ],
     "kind": "step",
     "current": [
-     "Send photos of the hinge",
-     "Order the screen"
+     "Send photos of the hinge"
     ],
     "asks": [],
     "yours": true,
@@ -1578,8 +1565,7 @@
     ],
     "kind": "step",
     "current": [
-     "Send the receipt",
-     "Order the screen"
+     "Send the receipt"
     ],
     "asks": [
      "Send photos of the hinge"
@@ -1610,8 +1596,7 @@
     "read": [],
     "kind": "step",
     "current": [
-     "Pay for the parcel",
-     "Order the screen"
+     "Pay for the parcel"
     ],
     "asks": [],
     "yours": true,
@@ -1634,14 +1619,11 @@
     ],
     "kind": "step",
     "current": [
-     "Send photos of the hinge",
-     "Order the hinge",
-     "Say yes or no to the repair of the hinge",
-     "Hand the laptop to Swiftbox"
+     "Send photos of the hinge"
     ],
     "asks": [],
     "yours": true,
-    "next": "Say yes or no to the repair of the hinge"
+    "next": "Send photos of the hinge"
    }
   ]
  },

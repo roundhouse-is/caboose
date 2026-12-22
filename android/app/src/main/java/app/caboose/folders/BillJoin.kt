@@ -17,15 +17,22 @@ import kotlinx.serialization.json.put
 object BillJoin {
     const val KIND = "bill"
     const val REMINDER = "reminder"; const val FINAL = "final"; const val COLLECTOR = "collector"
+    /** The money is taken from the account by direct debit: nothing for the person to pay. */
+    const val DEBIT = "debit"
+    /** A confirmation that a payment was made, or an invoice that says it is paid already. */
+    const val RECEIPT = "receipt"; const val PAID = "paid_invoice"
+    /** The paper asks for no money: a statement, a contract, an advert, general terms. */
+    const val NOT_BILL = "not_bill"
     const val NEW = "new"; const val SAME = "same"; const val ASK = "ask"
 
     /** The labels of an entry of kind [KIND] whose value is an amount, and those whose value is a number. */
     val AMOUNTS = setOf("claim", "fee", "interest", "costs")
     val NUMBERS = setOf("number", "earlier")
-    private val WHAT = setOf("invoice", REMINDER, FINAL, COLLECTOR)
+    private val WHAT = setOf("invoice", REMINDER, FINAL, COLLECTOR, DEBIT, RECEIPT, PAID, NOT_BILL)
 
     /** The words that the reading is asked with, after the entry kinds. Static, so that the prefix of a turn stays as it was. */
-    const val READING = "bill: for a paper about a debt. label says what the paper is: invoice, reminder (it asks again for a bill that came earlier), final (the last paper before collection, court or other steps) or collector (an agency writes for the creditor). " +
+    const val READING = "bill: for a paper about a debt. label says what the paper is: invoice, reminder (it asks again for a bill that came earlier), final (the last paper before collection, court or other steps), collector (an agency writes for the creditor), " +
+        "debit (the money is taken from the person's account by direct debit, so nothing has to be paid), receipt (a confirmation that a payment was made), paid_invoice (an invoice that is already paid) or not_bill (not a bill: a statement, a contract, an advert or general terms). " +
         "value is the paper's own word for it, copied sign by sign, like Zahlungserinnerung, and the agency's name for a collector. Never take a reminder from a higher amount alone. " +
         "More entries of kind bill, each with its own quote, say what the paper lists: number (the invoice number of the paper, or of the bill it asks for again, never a customer, contract or account number), " +
         "earlier (the number of an earlier invoice that the paper names), claim (the amount of that earlier invoice, when the paper lists it), and fee, interest or costs (a line that adds to the total). The value of those four is the amount and its currency."
@@ -40,13 +47,14 @@ object BillJoin {
     fun read(entries: List<FolderEntry>, paper: Long): Said {
         val mine = entries.filter { it.kind == KIND && it.sourceId == paper && it.doubt.isEmpty() && !it.gone && it.value.isNotBlank() }
         fun first(label: String) = mine.firstOrNull { it.label == label }?.value?.trim().orEmpty()
+        // The kind, as the paper's own reading names it: an invoice is the plain kind, and not_bill says the paper is none.
         val what = mine.firstOrNull { it.label in WHAT && it.label != "invoice" }
         return Said(what?.label.orEmpty(), what?.value?.trim().orEmpty(), first("number"), first("earlier"), if (what?.label == COLLECTOR) what.value.trim() else "",
             mine.filter { it.label in AMOUNTS }.map { Line(it.label, it.value.trim()) })
     }
 
-    /** One paper of a case: its step and its bill. */
-    data class Item(val id: Long, val info: FolderBill.Info)
+    /** One paper of a case: its step and its bill, with the day of its mail. */
+    data class Item(val id: Long, val info: FolderBill.Info, val at: Long = 0)
 
     /** The papers of one case, oldest first. Its [head] is the first, whose step names the case. */
     data class Group(val items: List<Item>) {
@@ -54,12 +62,18 @@ object BillJoin {
         val newest get() = items.last()
     }
 
+    /** The paper whose state decides the case: a receipt or paid paper that came in the same mail as, or after, the newest paper settles it. */
+    fun deciding(g: Group): Item {
+        val newest = g.newest
+        return g.items.lastOrNull { it.info.paper in BillPaper.settled && it.at >= newest.at } ?: newest
+    }
+
     /** The cases of [bills], oldest first: a paper that joined a case that is still there is one of its papers, any other starts a case. */
     fun groups(bills: List<Pair<FolderEntry, FolderBill.Info>>): List<Group> {
         val heads = linkedMapOf<Long, MutableList<Item>>()
         for ((e, i) in bills) {
             val into = i.into.takeIf { i.join == SAME && it != e.id && it in heads }
-            if (into != null) heads.getValue(into) += Item(e.id, i) else heads[e.id] = mutableListOf(Item(e.id, i))
+            if (into != null) heads.getValue(into) += Item(e.id, i, e.at) else heads[e.id] = mutableListOf(Item(e.id, i, e.at))
         }
         return heads.values.map { Group(it) }
     }
@@ -101,7 +115,14 @@ object BillJoin {
         val newest = groups.asReversed()
         val collector = info.kind == COLLECTOR
         val number = key(info.number); val names = key(info.names)
-        if (number.isNotEmpty()) newest.firstOrNull { g -> any(g) { key(it.number) == number && (collector || sender(info, it)) } }?.let { return Verdict.Same(it.head.id, 1) }
+        // A receipt that names the invoice number is proof of that invoice even with no payee of its own, when the amount agrees.
+        val receiptNoSender = info.paper == BillPaper.RECEIPT && BillSections.payeeKey(info.payee).isEmpty() && BillSections.payeeKey(info.creditor).isEmpty() && account(info.account).isEmpty()
+        val receipt = info.paper == BillPaper.RECEIPT
+        if (number.isNotEmpty()) newest.firstOrNull { g ->
+            any(g) { other -> key(other.number) == number && (collector || sender(info, other) || receiptNoSender && sum(info, other)?.ok == true) }
+        }?.let { g ->
+            return if (receipt && sum(info, g.newest.info)?.ok != true) Verdict.Ask(g.head.id, 1) else Verdict.Same(g.head.id, 1)
+        }
         if (names.isNotEmpty()) newest.firstOrNull { g -> any(g) { key(it.number) == names && (collector || sender(info, it)) } }?.let { g ->
             return if (sum(info, g.newest.info)?.ok == true) Verdict.Same(g.head.id, 2) else Verdict.Ask(g.head.id, 2)
         }
@@ -109,7 +130,7 @@ object BillJoin {
         if (visit) newest.firstOrNull { g -> any(g) { BillVisit.key(it.doctor) == BillVisit.key(info.doctor) && it.treated == info.treated } }?.let { g ->
             return if (sum(info, g.newest.info)?.ok == true) Verdict.Same(g.head.id, 3) else Verdict.Ask(g.head.id, 3)
         }
-        val again = info.kind.isNotEmpty() || info.lines.isNotEmpty()
+        val again = info.kind in setOf(REMINDER, FINAL, COLLECTOR) || info.lines.isNotEmpty()
         if (again && number.isEmpty() && names.isEmpty()) newest.firstOrNull { g -> any(g) { sender(info, it) } && sum(info, g.newest.info)?.ok == true }?.let { return Verdict.Ask(it.head.id, 4) }
         return Verdict.None
     }

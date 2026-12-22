@@ -90,13 +90,10 @@ object BankApps {
         return runCatching { ctx.startActivity(ShareFiles.send(ctx, k).setComponent(to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
-    /** The payment picture as a file, straight into the app [id]. Null when it went, else what the person reads: the picture could not be made, could not be written or addressed, or the app did not take it. */
-    suspend fun handPicture(ctx: Context, id: String, b: Bill, pdf: Boolean, temp: File?): String? {
-        // A code too large to draw throws in the middle, and the person must read why rather than see nothing.
-        val p = try { PaymentPicture.draw(b) } catch (_: Exception) { null } ?: return ShareFiles.Sent.NO_PICTURE.why
-        return ShareFiles.hand(ctx, choose = false, give = { k -> send(ctx, id, k) }, make = {
-            ShareFiles.pass(ctx, ShareFiles.folder(ctx, temp), "payment-${System.currentTimeMillis()}", if (pdf) ShareFiles.PDF else ShareFiles.PNG) { if (pdf) PaymentPicture.pdf(p, it) else PaymentPicture.png(p, it) }
-        }).let { if (it == ShareFiles.Sent.DONE) null else it.why }
+    /** The payment picture as a file for another app. The name says nothing about the bill. Null when the picture does not read back right. */
+    fun file(ctx: Context, b: Bill, pdf: Boolean, temp: File?): Kept? {
+        val p = PaymentPicture.draw(b) ?: return null
+        return ShareFiles.pass(ctx, ShareFiles.folder(ctx, temp), "payment-${System.currentTimeMillis()}", if (pdf) ShareFiles.PDF else ShareFiles.PNG) { if (pdf) PaymentPicture.pdf(p, it) else PaymentPicture.png(p, it) }
     }
 
     /** Puts the payment picture into the photos of the phone, where a bank app can pick it. Null when that did not work. */

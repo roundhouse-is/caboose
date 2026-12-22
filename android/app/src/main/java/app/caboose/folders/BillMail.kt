@@ -94,14 +94,17 @@ object BillMail {
 
     fun sinceDate(today: LocalDate, months: Int = 12): LocalDate = today.minusMonths(months.coerceAtLeast(1).toLong())
 
-    /** Rejects any string containing `@` so an email address is never shown as a source. */
+    /** Rejects any string containing `@` so an email address is never shown as a source. A template's leftover, like `{NoReply}`, says nothing about who wrote. */
     fun cleanWho(raw: String, fallback: String = ""): String {
-        val first = raw.trim()
+        val first = tidyWho(raw)
         if (first.isNotEmpty() && '@' !in first) return first
-        val second = fallback.trim()
+        val second = tidyWho(fallback)
         if (second.isNotEmpty() && '@' !in second) return second
         return ""
     }
+
+    /** [s] without a placeholder in braces, as a sender template leaves, and with its spaces made single. */
+    internal fun tidyWho(s: String): String = s.replace(Regex("\\{[^{}]*\\}"), " ").replace(Regex("\\s+"), " ").trim()
 
     fun writePaid(p: PaidProof): String = json.encodeToString(PaidProof.serializer(), p)
 
@@ -226,19 +229,22 @@ object BillMail {
      * Short readable summary line for a mail row in Your bills, built only from verified entries the model read for [mail].
      * Returns empty when [mail] is own, failed auth, or has no verified bill or payment confirmation entry. Never uses raw mail text.
      */
-    fun mailLine(mail: FolderMail, entries: List<FolderEntry>, today: LocalDate): String {
+    fun mailLine(mail: FolderMail, entries: List<FolderEntry>, today: LocalDate, papers: List<FolderMail> = emptyList()): String {
         if (mail.own || mail.failed) return ""
         val mine = entries.filter { it.source == FolderEntry.MAIL && it.sourceId == mail.id && !it.gone && it.doubt.isEmpty() }
-        val bill = mine.mapNotNull(FolderBill::of).lastOrNull()
+        val withPapers = mine + entries.filter { e -> e.source == FolderEntry.MAIL && !e.gone && e.doubt.isEmpty() && papers.any { p -> p.part == mail.id && p.id == e.sourceId } }
+        val bill = withPapers.mapNotNull(FolderBill::of).lastOrNull()
         if (bill != null) {
-            val kind = when (bill.kind) {
-                BillJoin.REMINDER -> "Reminder"
-                BillJoin.FINAL -> "Final notice"
-                BillJoin.COLLECTOR -> "Collector's letter"
+            val kind = when {
+                bill.paper == BillPaper.RECEIPT -> "Receipt"
+                bill.paper == BillPaper.DEBIT -> "Direct debit"
+                bill.kind == BillJoin.REMINDER -> "Reminder"
+                bill.kind == BillJoin.FINAL -> "Final notice"
+                bill.kind == BillJoin.COLLECTOR -> "Collector's letter"
                 else -> "Invoice"
             }
             val money = listOf(bill.amount, bill.currency).filter(String::isNotEmpty).joinToString(" ")
-            val due = bill.due.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "pay by ${shortDay(it, today)}" }.orEmpty()
+            val due = if (bill.paper in BillPaper.settled) "" else bill.due.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { "pay by ${shortDay(it, today)}" }.orEmpty()
             return listOf(kind, money, due).filter(String::isNotEmpty).joinToString(", ")
         }
         val paid = mine.firstNotNullOfOrNull(::paidOf)
@@ -246,16 +252,32 @@ object BillMail {
             val day = paid.day.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             return day?.let { "Paid ${shortDay(it, today)}" } ?: "Paid"
         }
+        // A mail that was read and gave no bill says so, so it is not taken for one that was never read.
+        if (mail.readAt > 0 && mail.why != FolderMail.READING && mail.why != FolderMail.UNREADABLE && (!mail.isPaper || mail.text.isNotBlank())) return NO_BILL
         return ""
     }
 
+    /** The line of a mail that was read and gave no bill. */
+    const val NO_BILL = "No bill found in it."
+
     internal fun splitMoney(raw: String): Pair<String, String> {
         val trimmed = raw.trim()
-        val parts = trimmed.split(Regex("\\s+"))
-        val num = parts.firstOrNull { p -> p.any(Char::isDigit) } ?: return "" to ""
-        val cur = parts.firstOrNull { p -> p.length == 3 && p.all(Char::isLetter) }?.uppercase().orEmpty()
-        val normalized = normalizeAmount(num) ?: return "" to ""
-        return normalized to cur
+        val amount = normalizeAmount(trimmed) ?: return "" to ""
+        return amount to currencyOf(trimmed)
+    }
+
+    private fun currencyOf(raw: String): String {
+        val tokens = raw.split(Regex("\\s+")).map { it.trim('(', ')', ',', ';') }
+        val word = tokens.firstOrNull { p -> p.length == 3 && p.all(Char::isLetter) }
+        if (word != null) return word.uppercase()
+        if ("€" in raw) return "EUR"
+        if ("£" in raw) return "GBP"
+        if ("\$" in raw) return "USD"
+        if ("₹" in raw) return "INR"
+        val upper = raw.uppercase()
+        if ("CHF" in upper || "FR." in upper) return "CHF"
+        if (tokens.any { it.equals("euro", true) }) return "EUR"
+        return ""
     }
 
     internal fun normalizeAmount(raw: String): String? {

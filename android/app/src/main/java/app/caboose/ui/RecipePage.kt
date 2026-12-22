@@ -50,7 +50,9 @@ internal fun RecipePage(
     val recipe = remember(f.recipe) { Recipes.of(f.recipe) } ?: return false
     val zone = remember { ZoneId.systemDefault() }
     val cases = remember(state, today) { BillCases.of(state, zone, today) }
-    val parts = remember(recipe, cases, today) { RecipeParts.of(recipe, cases, today) } ?: return false
+    // A folder that holds papers, mails or entries has found something, even when none of them gave a bill.
+    val none = remember(state) { state.mails.isEmpty() && state.timeline.isEmpty() }
+    val parts = remember(recipe, cases, today, none) { RecipeParts.of(recipe, cases, today, none) } ?: return false
     var opened by rememberSaveable(f.id) { mutableStateOf<Long?>(startCase) }
     LaunchedEffect(startCase) { if (startCase != null) opened = startCase }
     // The sections whose Show all was tapped, as "|key|".
@@ -227,6 +229,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
     }
     val receiptMail = remember(state, c.paidProof) {
         c.paidProof?.takeIf { it.how == BillMail.HOW_MAIL && it.mail > 0L }?.let { proof -> state.mails.firstOrNull { it.id == proof.mail } }
+            ?.takeIf { m -> c.papers.none { it.mail == m.id } }
     }
     fun notPaidAgain() {
         val done = earlierPaid ?: return
@@ -244,8 +247,13 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                 SnackbarHost(snack, Modifier.fillMaxWidth().padding(bottom = if (snack.currentSnackbarData != null) 8.dp else 0.dp)) { Snackbar(it, actionOnNewLine = bigText()) }
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (c.amount.isNotEmpty()) CaseLine(if (c.open) "Amount now" else "Amount paid") { Text(glue(c.amount), style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
-                    CaseLine("Pay by") {
+                    val debit = c.info.paper == BillPaper.DEBIT
+                    val futureDebit = debit && c.paid?.let { it > today } == true
+                    if (c.amount.isNotEmpty()) CaseLine(if (c.open || futureDebit) "Amount now" else "Amount paid") { Text(glue(c.amount), style = T.bold.copy(fontSize = 20.sp, lineHeight = 26.sp), color = C.text) }
+                    if (debit) CaseLine("Taken on") {
+                        Text(c.paid?.let { FolderBill.day(it, today).replace(' ', '\u00A0') } ?: "No pay-by day", style = T.body, color = C.text)
+                        if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
+                    } else if (!c.settledByPaper && (c.open || c.due != null)) CaseLine("Pay by") {
                         Text(c.due?.let { FolderBill.day(it, today).replace(' ', '\u00A0') } ?: "No pay-by day", style = T.body, color = C.text)
                         if (c.info.counted) Text("Counted from the date of the bill", style = T.small, color = C.text2)
                     }
@@ -301,7 +309,7 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                 // The visit is in Your health already: this links to it and holds no copy.
                 val visit = health?.takeIf { c.section == "medical" && BillVisit.inHealth(c.info.treated, it.appointments) != null }
                 if (visit != null) OutlineButton("See the visit in Your\u00A0health", Modifier.fillMaxWidth(), spoken = "See the visit in Your health") { onOpenFolder(visit.folderId) }
-                val account = c.info.account.takeIf { it.isNotEmpty() }; val reference = c.info.reference.takeIf { it.isNotEmpty() }
+                val account = c.info.account.takeIf { !c.settledByPaper && it.isNotEmpty() }; val reference = c.info.reference.takeIf { !c.settledByPaper && it.isNotEmpty() }
                 if (account != null || reference != null) Part(if (c.open) "Pay to" else "Paid to") {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text(c.paidTo.ifEmpty { c.name }, style = T.bold, color = C.text)
@@ -353,11 +361,11 @@ private fun CasePage(f: Folder, c: BillCase, step: FolderEntry?, paper: FolderMa
                     }
                 }
                 if (!closed) {
-                    // Pay first at every size: side by side when both fit, else stacked full width.
+                    // Pay first at every size: side by side when both fit, else stacked full width. A settled paper has no payment action.
                     if (c.open) ButtonPair {
                         PrimaryButton("Pay", spoken = "Pay ${c.name}", onClick = onPay)
                         OutlineButton("Paid", spoken = "Paid, mark it paid") { paid() }
-                    } else OutlineButton("Not paid after all", Modifier.fillMaxWidth()) { notPaid() }
+                    } else if (!c.settledByPaper) OutlineButton("Not paid after all", Modifier.fillMaxWidth()) { notPaid() }
                 }
             }
             }

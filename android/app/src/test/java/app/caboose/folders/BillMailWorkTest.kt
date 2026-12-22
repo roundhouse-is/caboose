@@ -124,6 +124,84 @@ class BillMailWorkTest {
         assertFalse('@' in cases[0].state)
     }
 
+    @Test fun `a receipt that is its own case does not also settle another case`() = runBlocking {
+        val dao = FakeFolders()
+        val invAt = now - 5 * 86_400_000L
+        val rcptAt = now - 86_400_000L
+        val invText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        val rcptText = "Stromwerk Beispiel\nThank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice Q-7."
+        val w = FolderWork(
+            dao,
+            { emptyList() },
+            {
+                FolderModel(4_000) { _, user ->
+                    val hasInv = "R-100" in user && "Rechnungsbetrag" in user
+                    val hasRcpt = "received on 21 Dec 2026" in user
+                    val parts = ArrayList<String>()
+                    if (hasInv) {
+                        parts += """{"mail":"1","kind":"bill","label":"invoice","value":"Rechnung","quote":"Rechnung Nr. R-100"}"""
+                        parts += """{"mail":"1","kind":"bill","label":"payee","value":"Stromwerk Beispiel","quote":"Stromwerk Beispiel"}"""
+                        parts += """{"mail":"1","kind":"bill","label":"amount","value":"84.00 EUR","quote":"Rechnungsbetrag 84,00 EUR"}"""
+                        parts += """{"mail":"1","kind":"bill","label":"due","value":"2026-12-30","quote":"Zahlbar bis 30.12.2026"}"""
+                        parts += """{"mail":"1","kind":"bill","label":"account","value":"DE89 3704 0044 0532 0130 00","quote":"IBAN: DE89 3704 0044 0532 0130 00"}"""
+                        parts += """{"mail":"1","kind":"bill","label":"number","value":"R-100","quote":"Rechnung Nr. R-100"}"""
+                    }
+                    if (hasRcpt) {
+                        val mId = if (hasInv) "2" else "1"
+                        parts += """{"mail":"$mId","kind":"bill","label":"receipt","value":"payment","quote":"Thank you for your payment of 84.00 EUR received on 21 Dec 2026 for invoice Q-7."}"""
+                        parts += """{"mail":"$mId","kind":"bill","label":"payee","value":"Stromwerk Beispiel","quote":"Stromwerk Beispiel"}"""
+                        parts += """{"mail":"$mId","kind":"bill","label":"amount","value":"84.00 EUR","quote":"payment of 84.00 EUR received on 21 Dec 2026"}"""
+                        parts += """{"mail":"$mId","kind":"bill","label":"paid","value":"84.00 EUR","quote":"payment of 84.00 EUR received on 21 Dec 2026"}"""
+                        parts += """{"mail":"$mId","kind":"bill","label":"paid_day","value":"2026-12-21","quote":"received on 21 Dec 2026"}"""
+                        parts += """{"mail":"$mId","kind":"bill","label":"number","value":"Q-7","quote":"for invoice Q-7."}"""
+                    }
+                    """{"entries":[${parts.joinToString(",")}]}"""
+                }
+            },
+            clock = { now },
+            zone = zone,
+        )
+        val id = w.bills(boxes = setOf("g1"))
+        dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 1, messageId = "<inv@s.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Invoice R-100", at = invAt, text = invText, place = FolderMail.IN))
+        dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 2, messageId = "<rcpt@s.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Payment received", at = rcptAt, text = rcptText, place = FolderMail.IN))
+        w.read(id)
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
+        val cases = BillCases.of(state, zone, today)
+        assertEquals(2, cases.size)
+        val invoice = cases.first { it.info.number == "R-100" }
+        val receipt = cases.first { it.info.paper == BillPaper.RECEIPT }
+        assertTrue(invoice.open)
+        assertFalse(receipt.open)
+        assertEquals("Paid 21 Dec, by mail", receipt.state)
+        val month = BillTotals.month(cases, today)
+        val line = BillTotals.line(month).orEmpty()
+        assertTrue(line, line.contains("84.00 EUR paid"))
+        assertFalse(line, line.contains("168.00"))
+    }
+
+    @Test fun `reading a mail again beside its attached PDF bill makes no second bill`() = runBlocking {
+        val dao = FakeFolders()
+        val mailText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
+        val w = FolderWork(
+            dao,
+            { emptyList() },
+            { FolderModel(4_000) { _, _ -> """{"entries":[{"mail":"1","kind":"bill","label":"number","words":"Invoice number","value":"R-100","quote":"Rechnung Nr. R-100"}]}""" } },
+            clock = { now },
+            zone = zone,
+        )
+        val id = w.bills(boxes = setOf("g1"))
+        val mailId = dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 1, messageId = "<inv@s.example>", sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "Invoice R-100", at = now - 2_000, text = mailText, place = FolderMail.IN))
+        w.read(id)
+        val pdfPaper = FolderMail(folderId = id, account = "", box = FolderPapers.BOX, uid = 0, sender = "billing@stromwerk.example", senderName = "Stromwerk Beispiel", subject = "invoice-R-100.pdf", at = now - 1_000, text = mailText, place = FolderMail.IN, paper = FolderMail.ATTACHED, part = mailId, file = 1, filesAt = now - 1_000)
+        dao.insertMail(pdfPaper)
+        w.read(id)
+        assertEquals(1, dao.entriesOnce(id).count { FolderBill.of(it) != null && !it.gone })
+        w.readAgain(id, mailId)
+        w.read(id)
+        assertEquals(1, dao.entriesOnce(id).count { FolderBill.of(it) != null && !it.gone })
+        assertEquals(1, BillCases.of(FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone), zone, today).size)
+    }
+
     @Test fun `attached PDF bill replaces preliminary mail bill step`() = runBlocking {
         val dao = FakeFolders()
         val mailText = "Stromwerk Beispiel\nRechnung Nr. R-100\nRechnungsbetrag 84,00 EUR\nZahlbar bis 30.12.2026\nIBAN: DE89 3704 0044 0532 0130 00"
@@ -194,6 +272,24 @@ class BillMailWorkTest {
     }
 
     private fun w(dao: FakeFolders) = FolderWork(dao, { emptyList() }, { FolderModel(4_000) { _, _ -> """{"entries":[]}""" } }, clock = { now }, zone = zone)
+
+    @Test fun `reading a mail again drops its entries and asks for it once more, but not one still being read`() = runBlocking {
+        val dao = FakeFolders()
+        val w = w(dao)
+        val id = w.bills()
+        val done = dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 1, sender = "billing@stromwerk.example", subject = "Statement",
+            at = now - 86_400_000, text = "Your statement", place = FolderMail.IN, readAt = now - 86_400_000))
+        val reading = dao.insertMail(FolderMail(folderId = id, account = "g1", box = "all", uid = 2, sender = "billing@stromwerk.example", subject = "Invoice",
+            at = now - 2 * 86_400_000, text = "Invoice", place = FolderMail.IN, readAt = 0, why = FolderMail.READING))
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "event", words = "Something of the statement", quote = "Your statement", source = FolderEntry.MAIL, sourceId = done, at = now - 86_400_000)))
+
+        w.readAgain(id, done)
+        assertEquals(0L, dao.mailsOnce(id).first { it.id == done }.readAt)
+        assertTrue(dao.entriesOnce(id).none { it.sourceId == done })
+
+        w.readAgain(id, reading)
+        assertEquals(FolderMail.READING, dao.mailsOnce(id).first { it.id == reading }.why)
+    }
 
     @Test fun `checkStatement reports serverError without fallback`() = runBlocking {
         val dao = FakeFolders()

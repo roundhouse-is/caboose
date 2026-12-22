@@ -58,9 +58,7 @@ internal fun FolderFileView(f: FolderFile, onClose: () -> Unit) {
                 FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                     if (f.mime != FolderFile.PASS) TextAction(if (large) "Smaller" else "Larger", C.text) { large = !large }
                     TextAction("Open in another app", C.text) {
-                        val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name }) } catch (_: Exception) {
-                            android.widget.Toast.makeText(ctx, ShareFiles.Sent.NO_FILE.why, android.widget.Toast.LENGTH_LONG).show(); return@TextAction
-                        }
+                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file, f.name.ifBlank { file.name })
                         if (!ShareFiles.start(ctx, ShareFiles.view(Kept(uri, f.name, f.mime)), false)) android.widget.Toast.makeText(ctx, "No app on this phone opens this file.", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }

@@ -22,13 +22,13 @@ object RecipeParts {
     data object Papers : Part
     data object Mails : Part
 
-    /** The parts of [r] for a folder with [cases], or null when nothing of it can be drawn. */
-    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate): List<Part>? {
+    /** The parts of [r] for a folder with [cases], or null when nothing of it can be drawn. [none] is true when the folder holds nothing at all, no paper and no mail: with papers found but no bill, the empty card would say "No bills yet" of a folder that has some. */
+    fun of(r: Recipe, cases: List<BillCase>, today: java.time.LocalDate, none: Boolean = true): List<Part>? {
         val bills = r.blocks.any { it.block == "due" || it.isBills || it.isSubs }
         val hasSubs = r.blocks.any { it.isSubs }
         val shown = mutableSetOf<Long>()
         val parts = buildList {
-            if (bills && cases.isEmpty()) add(Empty)
+            if (bills && cases.isEmpty() && none) add(Empty)
             for (b in r.blocks) when {
                 b.block == "due" -> BillCases.next(cases, b.show ?: 3).takeIf { it.isNotEmpty() }?.let { add(Due(it)); shown += it.map(BillCase::id) }
                 // Each case once on the page: what To pay next has, the section leaves out, and with nothing left there is no section.

@@ -126,7 +126,11 @@ object FolderWords {
     fun checked(ms: Long, now: Long = System.currentTimeMillis()): String =
         if (ms <= 0L) "Mail not checked yet"
         else "Mail checked " + when (at(now).toLocalDate().toEpochDay() - at(ms).toLocalDate().toEpochDay()) { 0L -> "today"; 1L -> "yesterday"; else -> "on ${day(ms, now)}" } + " at ${at(ms).format(time)}"
-    fun from(m: FolderMail) = if (m.own) "You" else m.senderName.ifBlank { m.sender }
+    fun from(m: FolderMail) = if (m.own) "You" else BillMail.tidyWho(m.senderName).ifBlank { BillMail.tidyWho(m.sender) }
+    /** Who wrote a mail and when, for the line under its subject in a folder. */
+    fun byline(m: FolderMail, why: String) =
+        if (why.isEmpty()) "${from(m)}, ${day(m.at)}"
+        else listOf(if (m.own) "You" else BillMail.tidyWho(m.senderName), day(m.at)).filter { it.isNotBlank() }.joinToString(", ")
     /** Where a folder stands, in one line: whose turn and by when, else the day of the last mail. */
     fun stands(f: Folder, s: FolderState, today: LocalDate = LocalDate.now(), short: Boolean = false): String {
         val n = s.next
@@ -462,7 +466,7 @@ internal fun MailLines(m: FolderMail, why: String, modifier: Modifier = Modifier
     } else Conversations.subject(m.subject).ifBlank { "No subject" }
     Text(name, style = T.bold, color = C.text)
     // A mail under Not sure about is never named by its address: its name, or only its day.
-    Text(if (why.isEmpty()) "${FolderWords.from(m)}, ${FolderWords.day(m.at)}" else listOf(if (m.own) "You" else m.senderName, FolderWords.day(m.at)).filter { it.isNotBlank() }.joinToString(", "), style = T.small, color = C.text2)
+    Text(FolderWords.byline(m, why), style = T.small, color = C.text2)
     if (why.isNotEmpty()) Text(why, style = T.small, color = C.amberText)
 }
 

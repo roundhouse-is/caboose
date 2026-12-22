@@ -31,6 +31,8 @@ data class BillCase(
     val again: String = "",
     /** How the case was known to be paid (you, mail, statement, paper, debit), or null when open or plain Done. */
     val paidProof: BillMail.PaidProof? = null,
+    /** True when the paper itself settles the case (receipt, paid invoice, direct debit), so it has no payment action. */
+    val settledByPaper: Boolean = false,
 )
 
 /** One paper of a case: the step it made, the mail or file it came from, what it is and the day it came. */
@@ -47,14 +49,27 @@ object BillCases {
     /** Bills due in this many days or fewer are due soon. */
     private const val SOON = 3L
 
-    /** The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null. */
+    /**
+     * The case of the bill [info] of step [id], which the person said was paid on [paid], or that is still open when that is null.
+     * A direct debit and a receipt are settled by their paper, so they have no Pay button, and the day their paper gives stands in
+     * place of a pay-by day.
+     */
     fun case(id: Long, info: FolderBill.Info, paid: LocalDate?, today: LocalDate, open: Boolean = paid == null, pick: BillSections.Pick = BillSections.of(info, ""), reminders: Int = 1, paidProof: BillMail.PaidProof? = null): BillCase {
         val due = info.due.ifEmpty { null }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
         val name = info.creditor.ifEmpty { info.payee }.ifEmpty { "A bill" }
         val paidTo = if (info.creditor.isNotEmpty() && BillSections.payeeKey(info.creditor) != BillSections.payeeKey(info.payee)) info.payee else ""
         val amount = listOf(info.amount, info.currency).filter(String::isNotEmpty).joinToString(" ")
+        // A direct debit names the day it takes the money, and a receipt the day it was paid: neither is a day to pay by.
+        val settledByPaper = info.paper in BillPaper.settled
+        val own = info.paid.takeIf { settledByPaper }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        // A receipt or a paid invoice is proof by itself that the money went, so its day says how it is known.
+        val proof = paidProof ?: info.paid.takeIf { settledByPaper && info.paper != BillPaper.DEBIT && it.isNotEmpty() }?.let { BillMail.PaidProof(how = BillMail.HOW_MAIL, who = info.payee, day = it) }
         val left = due?.let { ChronoUnit.DAYS.between(today, it) }
         val (state, said, lamp) = when {
+            settledByPaper -> when {
+                info.paper == BillPaper.DEBIT -> (own?.let { d -> if (d < today) "Collected ${short(d, today)}, not checked" else "Collected on ${short(d, today)}" } ?: "Direct debit").let { Triple(it, it, Lamp.none) }
+                else -> (own?.let { "Paid ${short(it, today)}, by mail" } ?: "Paid, by mail").let { Triple(it, it, Lamp.green) }
+            }
             !open -> BillMail.paidWords(paidProof, paid, today, name).let { Triple(it, it, Lamp.green) }
             info.kind == BillJoin.COLLECTOR -> "With ${info.collector.ifEmpty { "a collector" }}".let { Triple(it, it, Lamp.red) }
             info.kind == BillJoin.FINAL -> Triple("Final notice", "Final notice", Lamp.red)
@@ -64,10 +79,11 @@ object BillCases {
             left == 0L -> Triple("Due today", "Due today", Lamp.amber)
             else -> Triple("Due ${FolderBill.day(due!!, today)}", "Due ${long(due, today)}", Lamp.amber)
         }
-        val payBy = when { !open -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
-        val payBySaid = when { !open -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
+        val payBy = when { !open || settledByPaper -> ""; due == null -> "No pay-by day"; left == 0L -> "Pay by today"; else -> "Pay by ${FolderBill.day(due, today)}" }
+        val payBySaid = when { !open || settledByPaper -> null; due == null -> "No pay-by day."; left == 0L -> "Pay by today."; else -> "Pay by ${long(due, today)}." }
         val spoken = listOfNotNull("$name.", "$said.", spokenAmount(info)?.let { "$it." }, payBySaid).joinToString(" ")
-        return BillCase(id, info, due, paid, open, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = paidProof)
+        // A settled case leaves the open list, so its day also stands in what orders it.
+        return BillCase(id, info, due, if (settledByPaper) own else paid, open && !settledByPaper, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = proof, settledByPaper = settledByPaper)
     }
 
     /** The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first. */
@@ -78,15 +94,19 @@ object BillCases {
     /** To pay next: open cases with a pay-by day, soonest first, late ones included, [most] at most. */
     fun next(cases: List<BillCase>, most: Int): List<BillCase> = cases.filter { it.open && it.due != null }.sortedWith(compareBy({ it.due }, { it.id })).take(most)
 
-    /** The cases of a folder: the papers that [BillJoin] puts together are one case. A case whose newest step is no longer open was paid, on the day the person said so. */
+    /**
+     * The cases of a folder: the papers that [BillJoin] puts together are one case. A case whose newest step is no longer open was
+     * paid, on the day the person said so or on the day its receipt or direct debit gives.
+     */
     fun of(state: FolderState, zone: ZoneId, today: LocalDate): List<BillCase> {
         val open = state.stepCards.map { it.id }.toSet()
-        val steps = state.bills.associate { it.first.id to it.first }
-        val groups = BillJoin.groups(state.bills).filter { g ->
-            val newest = steps.getValue(g.newest.id)
-            !(newest.doubt == FolderEntry.NEW && !newest.sure)
+        val bills = state.bills
+        val groups = BillJoin.groups(bills).filter { g ->
+            val newest = g.newest.info
+            !(state.bills.firstOrNull { it.first.id == g.newest.id }?.first?.let { e -> e.doubt == FolderEntry.NEW && !e.sure } == true)
         }
         fun day(e: FolderEntry) = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
+        val steps = bills.associate { it.first.id to it.first }
         fun papers(g: BillJoin.Group): List<CasePaper> {
             var n = 0
             return g.items.map { x ->
@@ -95,15 +115,24 @@ object BillCases {
                 CasePaper(x.id, e.sourceId, label(x.info, n), day(e), x.info)
             }
         }
+        fun proofOf(i: FolderBill.Info, mail: Long) = i.paid.takeIf { i.paper in setOf(BillPaper.RECEIPT, BillPaper.PAID) && it.isNotEmpty() }?.let {
+            BillMail.PaidProof(how = BillMail.HOW_MAIL, who = i.payee, day = it, mail = mail)
+        }
         val cases = groups.map { g ->
-            val newest = steps.getValue(g.newest.id); val head = g.head.info
-            val isOpen = newest.id in open
-            val paidEntry = if (isOpen) null else paidBy(state, newest)
-            val paidProof = paidEntry?.let(BillMail::paidOf)
+            val newest = steps.getValue(g.newest.id); val head = g.head.info; val controller = BillJoin.deciding(g)
+            // A receipt, a paid invoice or a direct debit settles its case, whatever file order it came in.
+            val byPaper = controller.info.paper in BillPaper.settled
+            val isOpen = newest.id in open && !byPaper
+            val paidEntry = if (isOpen || byPaper) null else paidBy(state, newest)
+            val paidProof = paidEntry?.let(BillMail::paidOf) ?: proofOf(controller.info, steps.getValue(controller.id).sourceId)
             val paid = paidProof?.day?.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: paidEntry?.let(::day)
-            val info = if (g.items.size == 1) g.newest.info else g.newest.info.copy(creditor = head.creditor.ifEmpty { head.payee }, section = head.section, how = head.how,
-                doctor = g.newest.info.doctor.ifEmpty { head.doctor }, treated = g.newest.info.treated.ifEmpty { head.treated })
-            val text = state.mails.firstOrNull { it.id == newest.sourceId }?.text.orEmpty()
+            val base = controller.info
+            val info = if (g.items.size == 1) base else base.copy(
+                payee = base.payee.ifEmpty { head.payee.ifEmpty { g.newest.info.payee } },
+                creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
+                section = head.section, how = head.how,
+                doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
+            val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.text.orEmpty()
             val reminders = g.items.count { it.info.kind == BillJoin.REMINDER }
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof)
             val before = g.items.getOrNull(g.items.size - 2)
@@ -121,9 +150,13 @@ object BillCases {
             c.copy(compare = Compare(ask.rule, why(ask.rule, here.info, there.info), here, there, cases[at].id))
         }
     }
-
-    /** "Invoice", "Reminder 2", "Final notice" or "Collector's letter": what a paper is. [n] counts the reminders up to it. */
-    fun label(i: FolderBill.Info, n: Int): String = when (i.kind) { BillJoin.REMINDER -> "Reminder $n"; BillJoin.FINAL -> "Final notice"; BillJoin.COLLECTOR -> "Collector's letter"; else -> "Invoice" }
+    /** "Invoice", "Reminder 2", "Final notice", "Collector's letter", "Receipt", "Direct debit" or "Paid invoice": what a paper is. [n] counts the reminders up to it. */
+    fun label(i: FolderBill.Info, n: Int): String = when (i.paper) {
+        BillPaper.RECEIPT -> "Receipt"
+        BillPaper.DEBIT -> "Direct debit"
+        BillPaper.PAID -> "Paid invoice"
+        else -> when (i.kind) { BillJoin.REMINDER -> "Reminder $n"; BillJoin.FINAL -> "Final notice"; BillJoin.COLLECTOR -> "Collector's letter"; else -> "Invoice" }
+    }
 
     /** What speaks for the two papers being one bill, by the row of the table that offered Compare. */
     private fun why(rule: Int, here: FolderBill.Info, there: FolderBill.Info): String = when (rule) {
@@ -137,7 +170,8 @@ object BillCases {
     fun paidBy(state: FolderState, e: FolderEntry): FolderEntry? =
         state.timeline.filter { it.kind == "event" && it.label == FolderEntry.DONE && !it.gone && it.words == FolderState.did(e.words) && it.at >= e.at }.maxByOrNull { it.at }
 
-    private fun paidWords(paid: LocalDate?, today: LocalDate) = paid?.let { "Paid ${it.format(if (it.year == today.year) DAY else DAY_YEAR)}, you said" } ?: "Paid, you said"
+    /** A day as "21 Dec", with the year when it is not this year's. */
+    fun short(d: LocalDate, today: LocalDate): String = d.format(if (d.year == today.year) DAY else DAY_YEAR)
 
     /** "Wednesday 30 December", with the year when it is not this year's. */
     private fun long(d: LocalDate, today: LocalDate) = d.format(if (d.year == today.year) LONG else LONG_YEAR)

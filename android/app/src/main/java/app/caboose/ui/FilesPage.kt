@@ -68,14 +68,8 @@ fun FilesPage(chat: ChatVm, onBack: () -> Unit, onDocument: (DocItem) -> Unit, o
         },
         chat = ::go,
         share = { l -> scope.launch {
-            val (i, left) = withContext(Dispatchers.IO) { shareEntries(ctx, l) }
-            val why = when {
-                i == null -> "Could not make the file to share."
-                !ShareFiles.start(ctx, i, true) -> ShareFiles.Sent.NO_APP.why
-                else -> ""
-            }
-            if (why.isNotEmpty()) snack.showSnackbar(why)
-            else { chosen = null; if (left > 0) snack.showSnackbar(if (left == 1) "One file was left out." else "$left files were left out.") }
+            val i = withContext(Dispatchers.IO) { shareEntries(ctx, l) }
+            if (i == null || !ShareFiles.start(ctx, i, true)) snack.showSnackbar("Could not share it.") else chosen = null
         } },
         delete = { l -> scope.launch {
             val shown = l.filter { it.picture }.flatMap { documents.showing(it.media!!.path.substringAfterLast('/')) }.distinct().filter { n -> l.none { it.doc?.name == n } }

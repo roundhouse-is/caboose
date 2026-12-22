@@ -15,7 +15,8 @@ class BillJoinTest {
     private fun JsonObject.lines() = (this["lines"] as? JsonArray).orEmpty().map { it.jsonObject.let { l -> BillJoin.Line(l.str("label"), l.str("amount")) } }
     private fun info(o: JsonObject) = FolderBill.Info(o.str("payee"), o.str("amount"), o.str("currency"), o.str("due"), account = o.str("account"), doctor = o.str("doctor"), treated = o.str("treated"),
         kind = o.str("kind"), number = o.str("number"), names = o.str("names"), collector = o.str("collector"), lines = o.lines(),
-        join = o.str("join"), into = o["into"]?.jsonPrimitive?.long ?: 0, ask = o["ask"]?.jsonPrimitive?.long ?: 0, rule = o["rule"]?.jsonPrimitive?.int ?: 0)
+        join = o.str("join"), into = o["into"]?.jsonPrimitive?.long ?: 0, ask = o["ask"]?.jsonPrimitive?.long ?: 0, rule = o["rule"]?.jsonPrimitive?.int ?: 0,
+        paper = o.str("paper"), paid = o.str("paid"))
 
     @Test fun `the model says what a paper is, and the checks of the reading keep what the paper says`() = all.getValue("read").jsonArray.forEach { c ->
         val o = c.jsonObject; val e = o.getValue("expect").jsonObject
@@ -25,6 +26,29 @@ class BillJoinTest {
         val raw = (o["answer"] as? JsonObject)?.toString().orEmpty()
         val read = FolderRead.parsed(raw, listOf(FolderRead.Piece(paper, text)), ZoneOffset.UTC).orEmpty().map { it.copy(sourceId = paper.id) }
         assertEquals(o.str("id"), BillJoin.Said(e.str("kind"), e.str("word"), e.str("number"), e.str("names"), e.str("collector"), e.lines()), BillJoin.read(read, paper.id))
+    }
+
+    @Test fun `the model says what a paper is, and code keeps only what the paper says`() = all.getValue("papers").jsonArray.forEach { c ->
+        val o = c.jsonObject; val e = o.getValue("expect").jsonObject
+        val text = o.getValue("text").jsonArray.joinToString("\n") { it.jsonPrimitive.content }
+        val paper = FolderMail(id = 1, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Bill.pdf", at = 1_700_000_000_000L, text = text,
+            place = FolderMail.IN, readAt = 1, paper = FolderMail.SHARED, byPerson = true, filesAt = 1)
+        val raw = (o["answer"] as? JsonObject)?.toString().orEmpty()
+        val read = FolderRead.parsed(raw, listOf(FolderRead.Piece(paper, text)), ZoneOffset.UTC).orEmpty().map { it.copy(sourceId = paper.id) }
+        val said = BillPaper.read(read, paper.id)
+        assertEquals(o.str("id"), listOf(e.str("kind"), e.str("word"), e.str("day"), e.str("payee"), e.str("amount")), listOf(said.kind, said.word, said.day, said.payee.value, said.amount.value))
+        val bill = FolderBill.read(text, LocalDate.parse("2026-12-22"), said)
+        // A paper that the model called no bill gives no case; any other kind may, by what the paper says. A paper with no kind at all is
+        // still read by the bill's own rules, as before the model had a word for it.
+        val wantBill = e["bill"]?.jsonPrimitive?.boolean ?: (e.str("kind") != BillPaper.OTHER)
+        assertEquals(o.str("id"), wantBill, bill != null)
+        if (!wantBill) return@forEach
+        val info = FolderBill.merge(paper, read, bill, said).mapNotNull(FolderBill::of).single()
+        val (amount, currency) = BillMail.splitMoney(e.str("amount"))
+        val day = when (e.str("kind")) { BillPaper.DEBIT, BillPaper.RECEIPT, BillPaper.PAID -> info.paid else -> info.due }
+        assertEquals(o.str("id"), listOf(e.str("payee"), amount, currency, e.str("day"), e.str("kind"), e.str("word")), listOf(info.payee, info.amount, info.currency, day, info.paper, info.paperWord))
+        e["account"]?.takeIf { it !is JsonNull }?.let { assertEquals(o.str("id"), it.jsonPrimitive.content, info.account) }
+        e["number"]?.takeIf { it !is JsonNull }?.let { assertEquals(o.str("id"), it.jsonPrimitive.content, info.number) }
     }
 
     @Test fun `the table says which papers are one case, and Compare is offered where code is not sure`() = all.getValue("match").jsonArray.forEach { c ->
@@ -76,6 +100,24 @@ class BillJoinTest {
         assertEquals(listOf("case_1", "none"), q.getValue("criteria").jsonObject.keys.toList())
         assertEquals(setOf("payee", "amount", "kind", "invoice_number", "names_the_earlier_number", "lines"), BillJoin.state(a).keys)
         assertEquals(null, BillJoin.options(emptyList()))
+    }
+
+    @Test fun `both prompts name every kind of paper, including not_bill`() {
+        val kinds = listOf("invoice", "reminder", "final", "collector", "debit", "receipt", "paid_invoice", "not_bill")
+        for (prompt in listOf(BillJoin.READING, BillPaper.READING)) for (k in kinds) {
+            assertTrue("missing $k in $prompt", prompt.contains(k))
+        }
+    }
+
+    @Test fun `a monthly receipt or debit without a number starts a new case, a reminder still asks to compare`() {
+        val earlier = FolderBill.Info("StreamBox", "12.99", "EUR", "2026-11-15", number = "SB-1")
+        val groups = BillJoin.groups(listOf(FolderEntry(id = 1, folderId = 1, kind = "step", quote = "", at = 1) to earlier))
+        for (kind in listOf(BillPaper.RECEIPT, BillPaper.DEBIT)) {
+            val paper = FolderBill.Info("StreamBox", "12.99", "EUR", "", kind = kind, paper = kind)
+            assertEquals(kind, BillJoin.Verdict.None, BillJoin.match(paper, groups))
+        }
+        val reminder = FolderBill.Info("StreamBox", "12.99", "EUR", "", kind = BillJoin.REMINDER)
+        assertEquals(BillJoin.Verdict.Ask(1, 4), BillJoin.match(reminder, groups))
     }
 
     @Test fun `a step of an older paper is taken over by the newest of its case`() {

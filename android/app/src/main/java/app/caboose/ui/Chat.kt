@@ -170,7 +170,6 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.ChatFiles
 import app.caboose.data.Message
-import app.caboose.share.ShareFiles
 import app.caboose.vision.Photo
 import app.caboose.data.ModelJob
 import app.caboose.agent.ResearchJob
@@ -615,9 +614,8 @@ private fun MemoryChip(m: Message, onUndo: () -> Unit) {
 }
 
 internal fun shareImage(ctx: Context, path: String) {
-    val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path)) } catch (_: Exception) { android.widget.Toast.makeText(ctx, ShareFiles.Sent.NO_FILE.why, android.widget.Toast.LENGTH_LONG).show(); return }
-    val chooser = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image")
-    if (!ShareFiles.start(ctx, chooser, false)) android.widget.Toast.makeText(ctx, ShareFiles.Sent.NO_APP.why, android.widget.Toast.LENGTH_LONG).show()
+    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(path))
+    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share image"))
 }
 internal fun saveImage(ctx: Context, path: String) {
     val cv = ContentValues().apply {

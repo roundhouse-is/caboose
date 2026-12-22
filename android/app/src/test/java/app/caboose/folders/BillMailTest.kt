@@ -144,15 +144,71 @@ class BillMailTest {
         assertFalse('@' in s2["sender"]!!.jsonPrimitive.content)
     }
 
+    @Test fun senderNameDisplayDropsTemplateLeftover() {
+        val mail = FolderMail(account = "a", box = "INBOX", uid = 1, sender = "service@stromwerk.example", senderName = "{NoReply} Stromwerk Beispiel", subject = "Receipt", at = 1, text = "x")
+        assertEquals("Stromwerk Beispiel", app.caboose.ui.FolderWords.from(mail))
+    }
+
+    @Test fun unsureMailWithNoDisplayNameShowsOnlyItsDay() {
+        val mail = FolderMail(account = "a", box = "INBOX", uid = 1, sender = "service@stromwerk.example", senderName = "", subject = "Receipt", at = 1, text = "x")
+        val line = app.caboose.ui.FolderWords.byline(mail, "It does not say clearly what it is about")
+        assertEquals(app.caboose.ui.FolderWords.day(mail.at), line)
+        assertFalse('@' in line)
+        val named = mail.copy(senderName = "{NoReply} Stromwerk Beispiel")
+        assertEquals("Stromwerk Beispiel, ${app.caboose.ui.FolderWords.day(mail.at)}", app.caboose.ui.FolderWords.byline(named, "From a sender that is new to this folder"))
+        assertEquals("service@stromwerk.example, ${app.caboose.ui.FolderWords.day(mail.at)}", app.caboose.ui.FolderWords.byline(mail, ""))
+    }
+
+    @Test fun senderWithoutDisplayNameShowsTheAddress() {
+        val mail = FolderMail(account = "a", box = "INBOX", uid = 1, sender = "service@stromwerk.example", senderName = "", subject = "Receipt", at = 1, text = "x")
+        assertEquals("service@stromwerk.example", app.caboose.ui.FolderWords.from(mail))
+        val placeholder = mail.copy(senderName = "{NoReply}")
+        assertEquals("service@stromwerk.example", app.caboose.ui.FolderWords.from(placeholder))
+    }
+
+    @Test fun splitMoneyReadsGroupedAmountsAndCurrencySigns() {
+        assertEquals("1234.56" to "EUR", BillMail.splitMoney("1 234,56 EUR"))
+        assertEquals("12.99" to "EUR", BillMail.splitMoney("12,99 \u20AC"))
+        assertEquals("12.99" to "EUR", BillMail.splitMoney("\u20AC12.99"))
+        assertEquals("12.99" to "GBP", BillMail.splitMoney("\u00A312.99"))
+        assertEquals("5.00" to "USD", BillMail.splitMoney("$5.00"))
+        assertEquals("48.50" to "CHF", BillMail.splitMoney("CHF 48.50"))
+    }
+
+    @Test fun unreadableMailOrPaperDoesNotSayNoBillFound() {
+        val today = LocalDate.parse("2026-12-20")
+        val unreadable = FolderMail(id = 7, account = "a", box = "INBOX", uid = 1, sender = "billing@stromwerk.example", subject = "Mail", at = 1,
+            text = "", place = FolderMail.IN, readAt = 1, why = FolderMail.UNREADABLE)
+        assertEquals("", BillMail.mailLine(unreadable, emptyList(), today))
+        val emptyPaper = FolderMail(id = 8, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "", subject = "Scan", at = 1,
+            text = "", place = FolderMail.IN, paper = FolderMail.CAMERA, readAt = 1)
+        assertEquals("", BillMail.mailLine(emptyPaper, emptyList(), today))
+        val readPaper = emptyPaper.copy(text = "Your statement")
+        assertEquals(BillMail.NO_BILL, BillMail.mailLine(readPaper, emptyList(), today))
+    }
+
+    @Test fun mailLineReadsTheMailPapersToo() {
+        val today = LocalDate.parse("2026-12-20")
+        val mail = FolderMail(id = 7, account = "a", box = "INBOX", uid = 1, sender = "billing@stromwerk.example", subject = "Invoice R-100", at = 1,
+            text = "See the attached invoice", place = FolderMail.IN, readAt = 1)
+        val paper = FolderMail(id = 8, folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "billing@stromwerk.example", subject = "invoice.pdf", at = 2,
+            text = "Invoice", place = FolderMail.IN, paper = FolderMail.ATTACHED, part = mail.id, readAt = 1)
+        val info = FolderBill.Info(payee = "Stromwerk Beispiel", amount = "84.00", currency = "EUR", due = "2026-12-30")
+        val step = FolderEntry(folderId = 1, kind = "step", label = FolderBill.PAY, words = FolderBill.pay(info), quote = "Invoice", source = FolderEntry.MAIL, sourceId = paper.id, at = 2,
+            plan = FolderBill.write(info))
+        assertEquals("Invoice, 84.00 EUR, pay by 30 Dec", BillMail.mailLine(mail, listOf(step), today, listOf(mail, paper)))
+    }
+
     @Test fun mailLineMatchesVectors() {
         for (e in all.getValue("mailLine").jsonArray) {
             val o = e.jsonObject
             val today = LocalDate.parse(o.str("today"))
             val mail = FolderMail(id = 7, account = "a", box = "INBOX", uid = 1, sender = "billing@stromwerk.example", subject = "Mail", at = 1,
-                text = "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue 31.12.2026", failed = o.bool("failed"))
+                text = "Zahlungserinnerung\nInvoice 2026-118804\n187.40 + 2.50 = 189.90 EUR\nDue 31.12.2026", failed = o.bool("failed"), readAt = if (o.bool("read")) 1 else 0,
+                paper = if (o.bool("isPaper")) FolderMail.CAMERA else "")
             val entries = buildList {
                 (o["bill"] as? JsonObject)?.let { b ->
-                    val info = FolderBill.Info(kind = b.str("kind"), amount = b.str("amount"), currency = b.str("currency"), due = b.str("due"))
+                    val info = FolderBill.Info(kind = b.str("kind"), amount = b.str("amount"), currency = b.str("currency"), due = b.str("due"), paper = b.str("paper"), paid = b.str("paid"))
                     add(FolderEntry(folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(info), quote = "", source = FolderEntry.MAIL, sourceId = mail.id, at = 1, doubt = o.str("doubt"), plan = FolderBill.write(info)))
                 }
                 if (o.containsKey("paidDay")) {

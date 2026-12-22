@@ -78,14 +78,16 @@ object FolderCheck {
             BillJoin.KIND -> when {
                 e.label in BillJoin.AMOUNTS || e.label == "paid" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
                 e.label in BillJoin.NUMBERS -> has(e.quote, e.value)
-                e.label == "paid_day" -> day(e.value, e.quote, sent, said)
-                else -> e.quote.contains(e.value, ignoreCase = true)
+                e.label == "paid_day" || e.label == "due" -> day(e.value, e.quote, sent, said)
+                // The other fields of a paper, and the kind it says it is, see [BillPaper].
+                else -> BillPaper.right(e, sent, said)
             }
             "money" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
             else -> true
         }
         val digits = runs(e.quote)
-        return e.copy(doubt = if (right && runs(e.words).all { it in digits }) "" else FolderEntry.COMPARE)
+        // A bill entry's value is checked by the bill's own rules, and its words are the state's, not the value's.
+        return e.copy(doubt = if (right && (e.kind == BillJoin.KIND || runs(e.words).all { it in digits })) "" else FolderEntry.COMPARE)
     }
 
     private val run = Regex("\\d+")

@@ -75,11 +75,13 @@ internal fun PapersPart(
     onBring: (() -> Unit)? = null,
     showDriveHint: Boolean = false,
     replaced: suspend (FolderFiles.Swap) -> Unit = {},
+    billLine: ((FolderMail) -> String)? = null,
+    billAgain: ((FolderMail) -> Unit)? = null,
     say: suspend (String) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     LaunchedEffect(id) { FolderDesk.told.value?.takeIf { it.first == id }?.let { FolderDesk.told.value = null; say(it.second) } }
     val ctx = LocalContext.current
-    PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null)
+    PaperGroupsPart(groups, missing, acts, if (acts.open) ({ FolderDesk.look(ctx, id, now = true) }) else null, billLine, billAgain)
     if (bringState?.active == true) {
         TaskLine(HealthWords.readingProgress(bringState.reading, bringState.total))
     } else if (!bringState?.endLine.isNullOrBlank()) {

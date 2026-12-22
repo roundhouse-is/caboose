@@ -504,8 +504,8 @@ class MainActivity : ComponentActivity() {
                         goChat()
                     } }
                     billSeed?.let { mode -> LaunchedEffect(mode, billTheme) {
-                        if (mode == "yours" || mode == "medical" || mode == "join" || mode == "subscriptions" || mode == "subscriptions_turn") {
-                            val id = BillBuild.yoursFolder(this@MainActivity, billTheme, medical = mode == "medical", join = mode == "join", subs = mode.startsWith("subscriptions"))
+                        if (mode == "yours" || mode == "medical" || mode == "join" || mode == "subscriptions" || mode == "subscriptions_turn" || mode == "bills-paid") {
+                            val id = BillBuild.yoursFolder(this@MainActivity, billTheme, medical = mode == "medical", join = mode == "join", subs = mode.startsWith("subscriptions"), paidMode = mode == "bills-paid")
                             if (mode == "subscriptions_turn") goDest(Dest.Timetable) else if (id > 0) nav.navigate("folder/$id") { launchSingleTop = true }
                         } else if (mode in setOf("mail", "mail-slow", "mail-where", "statement", "start-mail")) {
                             val id = BillBuild.mailFolder(this@MainActivity, mode, billTheme)

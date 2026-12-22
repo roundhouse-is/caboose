@@ -76,7 +76,4 @@ object FolderDates {
 
     /** The weekdays that [text] names in full, also without a date. */
     fun weekdays(text: String): Set<DayOfWeek> = word.findAll(text).mapNotNull { days[key(it.value)] }.map(DayOfWeek::of).toSet()
-
-    /** True when [text] already names a day, so that a line about an absence must not add its day again. */
-    fun namesDay(text: String): Boolean = find(text).isNotEmpty() || weekdays(text).isNotEmpty()
 }

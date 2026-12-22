@@ -15,7 +15,9 @@
     { "id": "plain-name", "raw": "Stromwerk Beispiel", "fallback": "Fallback GmbH", "expect": "Stromwerk Beispiel" },
     { "id": "email-rejected-uses-fallback", "raw": "billing@stromwerk.example", "fallback": "Stromwerk Beispiel", "expect": "Stromwerk Beispiel" },
     { "id": "both-emails-blank", "raw": "billing@stromwerk.example", "fallback": "info@stromwerk.example", "expect": "" },
-    { "id": "empty-uses-fallback", "raw": "  ", "fallback": "Praxis Dr. Muster", "expect": "Praxis Dr. Muster" }
+    { "id": "empty-uses-fallback", "raw": "  ", "fallback": "Praxis Dr. Muster", "expect": "Praxis Dr. Muster" },
+    { "id": "leftover-braces-dropped", "raw": "{NoReply} Stromwerk Beispiel", "fallback": "", "expect": "Stromwerk Beispiel" },
+    { "id": "template-leftover-dropped", "raw": "Stromwerk Beispiel {NoReply}", "fallback": "", "expect": "Stromwerk Beispiel" }
   ],
   "paidRead": [
     {
@@ -258,6 +260,42 @@
     { "id": "paid-without-day", "today": "2026-12-20", "paidDay": "", "expect": "Paid" },
     { "id": "no-entries-blank", "today": "2026-12-20", "expect": "" },
     { "id": "doubtful-blank", "today": "2026-12-20", "doubt": "compare", "bill": { "kind": "reminder", "amount": "189.90", "currency": "EUR", "due": "2026-12-31" }, "expect": "" },
-    { "id": "failed-auth-blank", "today": "2026-12-20", "failed": true, "bill": { "kind": "reminder", "amount": "189.90", "currency": "EUR", "due": "2026-12-31" }, "expect": "" }
+    { "id": "failed-auth-blank", "today": "2026-12-20", "failed": true, "bill": { "kind": "reminder", "amount": "189.90", "currency": "EUR", "due": "2026-12-31" }, "expect": "" },
+    { "id": "no-bill-says-so", "today": "2026-12-20", "read": true, "expect": "No bill found in it." },
+    { "id": "paper-no-bill-says-so", "today": "2026-12-20", "read": true, "isPaper": true, "expect": "No bill found in it." },
+    { "id": "receipt-row", "today": "2026-12-20", "bill": { "paper": "receipt", "amount": "84.00", "currency": "EUR", "paid": "2026-12-18" }, "expect": "Receipt, 84.00 EUR" },
+    { "id": "direct-debit-row", "today": "2026-12-20", "bill": { "paper": "debit", "amount": "19.99", "currency": "EUR", "paid": "2026-12-22" }, "expect": "Direct debit, 19.99 EUR" },
+    { "id": "not-read-yet-blank", "today": "2026-12-20", "read": false, "expect": "" }
+  ],
+  "paidCases": [
+    {
+      "id": "the-example",
+      "why": "The brief's example: an invoice, a direct debit and two receipts. One case each: the invoice to pay, the debit as collected, and each receipt as paid on its own day, counted in the month. A receipt that is the proof of an invoice is that bill's proof, not a second row.",
+      "today": "2026-12-22",
+      "bills": [
+        { "id": 1, "payee": "Telefon Beispiel GmbH", "amount": "19.99", "currency": "EUR", "paper": "debit", "paid": "2026-12-22" },
+        { "id": 2, "payee": "StreamBox", "amount": "12.99", "currency": "EUR", "paper": "receipt", "paid": "2026-12-21" },
+        { "id": 3, "payee": "Kraftraum Studio", "amount": "29.00", "currency": "EUR", "paper": "receipt", "paid": "2026-12-21" }
+      ],
+      "rows": [
+        { "id": 1, "name": "Telefon Beispiel GmbH", "amount": "19.99 EUR", "payBy": "", "state": "Collected on 22 Dec", "lamp": "" },
+        { "id": 3, "name": "Kraftraum Studio", "amount": "29.00 EUR", "payBy": "", "state": "Paid 21 Dec, by mail", "lamp": "green" },
+        { "id": 2, "name": "StreamBox", "amount": "12.99 EUR", "payBy": "", "state": "Paid 21 Dec, by mail", "lamp": "green" }
+      ],
+      "next": []
+    },
+    {
+      "id": "an-invoice-with-its-receipt",
+      "why": "A receipt with no payee joins the invoice it pays by number and amount, through BillJoin.match. The pair is one case, and the receipt's day is when it was paid.",
+      "today": "2026-12-22",
+      "bills": [
+        { "id": 1, "payee": "Stromwerk Beispiel", "amount": "84.00", "currency": "EUR", "number": "R-100" },
+        { "id": 2, "payee": "", "amount": "84.00", "currency": "EUR", "number": "R-100", "paper": "receipt", "paid": "2026-12-21" }
+      ],
+      "rows": [
+        { "id": 2, "name": "Stromwerk Beispiel", "amount": "84.00 EUR", "payBy": "", "state": "Paid 21 Dec, by mail", "lamp": "green" }
+      ],
+      "next": []
+    }
   ]
 }

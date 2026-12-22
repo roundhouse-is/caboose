@@ -36,6 +36,11 @@ class RecipePartsTest {
         assertEquals(listOf(RecipeParts.Empty, RecipeParts.Papers, RecipeParts.Mails), RecipeParts.of(bills, emptyList(), today))
     }
 
+    @Test fun `a folder with papers but no bill does not say No bills yet`() {
+        // A paper was found, and gave no bill: the papers and the mails are shown, and no empty card says nothing was found.
+        assertEquals(listOf(RecipeParts.Papers, RecipeParts.Mails), RecipeParts.of(bills, emptyList(), today, none = false))
+    }
+
     @Test fun `the cases sit in their sections, in the order of the page, and a section with nothing in it is not drawn`() {
         fun in_(id: Long, due: String, section: String, paid: String? = null) =
             BillCases.case(id, FolderBill.Info("Payee $id", "10.00", "EUR", due), paid?.let(LocalDate::parse), today, pick = BillSections.Pick(section, "model"))
