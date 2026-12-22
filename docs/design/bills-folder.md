@@ -109,6 +109,14 @@ A billing service (a medical billing office, a collection agency) collects for s
 | Pay | Account, reference, amount, **Open in my bank app**, **Show the code**, **Copy details** | The bill card |
 | Paid to | Abrechnungsstelle Nord, DE89 3704 0044 0532 0130 00 | The paper, checked as in Pay a bill |
 
+### What a paper is
+
+What a paper is comes from the server's model, never from a word list: a bill to pay, a direct debit, a paid invoice, a receipt, or not a bill at all. It gives each field with the sentence it stands in, and code keeps only what stands on the paper: the amount among its amounts, a day among its days, the account among its accounts that check out, and every other value in its quote. An account is needed only for a bill the person has to pay, never for a direct debit, a paid invoice or a receipt.
+
+A direct debit is a case whose money is taken on its day: "Collected on 2 Jan", no Pay button and no reminder to pay. A receipt or a paid invoice with no bill to join is a paid case of its own, "Paid 21 Dec, by mail", counted in the month's sum. And when an invoice, its receipt and the mail about it are all there, they are one bill, not two or three: a receipt that names the invoice's number joins it by row 1.
+
+A mail or paper that gave no bill says so on its row, "No bill found in it.", and offers **Read it again**, which drops what it gave and reads it once more with the newest reading. The empty card, "No bills yet", shows only when the folder holds nothing at all: with papers found but no bill, the papers are shown without it.
+
 ### Medical bills
 
 Medical bills are grouped twice: each case by its numbers as above, and cases of one treatment together under a visit line, "Dr. Muster, treatment 14 October", by the treatment days and the doctor's name as printed. A lab bill that names the same doctor as sender of the sample and the same day sits under the same line. Nothing is grouped by what the treatment was.
