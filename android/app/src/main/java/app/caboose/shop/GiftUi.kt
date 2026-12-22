@@ -31,6 +31,7 @@ import app.caboose.calendar.CalendarAccess
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.data.Prefs
+import app.caboose.folders.FolderWatch
 import app.caboose.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ fun GiftCalendarHost() {
                         scope.launch(Dispatchers.IO) {
                             Prefs.get(ctx).update { it.copy(shopGifts = true, giftCalendars = picked) }
                             ActionsStore.bump()
+                            FolderWatch.refresh(ctx)
                         }
                         GiftDesk.calendarSheet.value = false
                     })

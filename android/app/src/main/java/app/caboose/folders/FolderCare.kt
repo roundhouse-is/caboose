@@ -44,14 +44,14 @@ class FolderCare(private val work: FolderWork) {
     private suspend fun note(id: Long, to: (FolderTold) -> FolderTold) { val f = dao.one(id) ?: return; val old = FolderTold.of(f); val new = to(old); if (new != old) dao.setTold(id, FolderTold.write(new)) }
     suspend fun tell(id: Long, to: (FolderTold) -> FolderTold) = FolderWork.writing.withLock { note(id, to) }
 
-    /** A notice for a folder: its [lines], the first [lead] is what it opens at and what its buttons mean. [mail]: a follow-up can be read. [quiet]: it takes the place of the one that is out. [write]: a follow-up can be written. */
-    class Notice(val folder: Folder, val lines: List<String>, val lead: Nudge, val canMove: Boolean, val mail: Boolean, val quiet: Boolean, val write: Boolean)
+    /** A notice for a folder: its [lines], the first [lead] is what it opens at and what its buttons mean. [mail]: a follow-up can be read. [quiet]: it takes the place of the one that is out. [write]: a follow-up can be written. [keys]: the notices it says. */
+    class Notice(val folder: Folder, val lines: List<String>, val lead: Nudge, val canMove: Boolean, val mail: Boolean, val quiet: Boolean, val write: Boolean, val keys: List<String> = emptyList())
 
     /**
      * What has to be said about the folder now, marked as said. Null when there is nothing, in the quiet hours, and after the one notice of the
-     * day, unless that one is still [out] and takes in the rest. A booking that changed in its last day may speak up once more. [looked]: the mailbox was asked just now, and only then can anybody say that no answer came.
+     * day, unless that one is still [out] and takes in the rest. A booking that changed in its last day may speak up once more. [looked]: the mailbox was asked just now, and only then can anybody say that no answer came. With [mark] false nothing is marked, for [mark].
      */
-    suspend fun notice(id: Long, looked: Boolean, out: Boolean): Notice? {
+    suspend fun notice(id: Long, looked: Boolean, out: Boolean, mark: Boolean = true): Notice? {
         val t = now(); if (FolderRemind.asleep(t)) return null
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null
         val today = "${t.toLocalDate()}"
@@ -66,10 +66,26 @@ class FolderCare(private val work: FolderWork) {
             // Beside the one notice of the day only what cannot wait is said once more.
             val l = r.notice.filter { (it.kind != Nudge.Kind.Silence || sure) && (!again || out || it.urgent(t)) }; if (l.none { it in r.due }) return null
             val all = (r.all.filter { out && again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
-            note(id) { it.say(all.map(Nudge::key), t.toLocalDate()).copy(day = today, out = all.map(Nudge::key), more = if (once) today else it.more) }
-            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id)) != null)
+            val keys = all.map(Nudge::key)
+            if (mark) note(id) { it.say(keys, t.toLocalDate()).copy(day = today, out = keys, more = if (once) today else it.more) }
+            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id)) != null, keys)
         }
     }
+
+    /** Marks [keys] of a notice as said on today. With [whole] it is also the folder's notice for today and takes the rest with it. */
+    suspend fun mark(id: Long, keys: Collection<String>, whole: Boolean) = FolderWork.writing.withLock {
+        if (keys.isEmpty()) return@withLock
+        val t = now(); val g = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return@withLock; val r = rules(g); val today = "${t.toLocalDate()}"
+        val marked = r.together(keys)
+        val again = FolderTold.of(g).day == today; val once = again && FolderTold.of(g).more != today && r.due.any { it.urgent(t) }
+        note(id) { old ->
+            val s = old.say(marked, t.toLocalDate())
+            if (whole) s.copy(day = today, out = marked.toList(), more = if (once) today else old.more) else s
+        }
+    }
+
+    /** The keys that [keys] speak for, see [FolderRemind.together]. */
+    suspend fun together(id: Long, keys: Collection<String>): Set<String> = dao.one(id)?.let { rules(it).together(keys) } ?: keys.toSet()
 
     /** The notice that was out before the phone was started anew, or null. */
     suspend fun lost(id: Long): Notice? {

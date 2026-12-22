@@ -323,6 +323,15 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     /** What a notice says about [l], one line for each thing. A step, a day and its change are one thing. */
     fun lines(l: List<Nudge>): List<String> = l.sortedBy { n -> if (n.kind == Nudge.Kind.Change && n.entry?.let(FolderBill::of)?.kind?.isNotEmpty() == true) 0 else 1 }.distinctBy { if (it.about.startsWith("tight:")) it.about else it.entry?.id ?: it.about }.map(::words)
 
+    /** The keys that say the same as [keys]: a change of a step goes with its turn unless it says something of its own, as a fee reminder does. */
+    fun together(keys: Collection<String>): Set<String> {
+        val out = keys.toMutableSet()
+        val steps = all.filter { it.key in out && it.kind == Nudge.Kind.Turn && it.entry != null }.mapNotNull { it.entry?.id }.toSet()
+        if (steps.isEmpty()) return out
+        for (n in all) if (n.kind == Nudge.Kind.Change && n.entry?.id in steps && n.entry?.let { FolderBill.of(it)?.let(::paperCame) } == null) out += n.key
+        return out
+    }
+
     fun words(n: Nudge): String {
         if (n.kind == Nudge.Kind.Medicine) {
             val e = n.entry ?: return ""

@@ -127,6 +127,9 @@ data class MorningCandidate(
     val snoozedUntil: LocalDate? = null,
     /** The day from which it is worth saying once more. Null when once is enough. */
     val again: LocalDate? = null,
+    /** What it says when it is the only morning item, or null when it only joins the gathered notice. */
+    val alone: String? = null,
+    val aloneLocked: String = "",
 )
 
 /** What the gathered notice said last: its day, and for each thing the day on which it was said. Days as they are written, see [LocalDate.toString]. */
@@ -395,6 +398,17 @@ object MorningNotice {
 
     /** What is kept once [g] was said. A thing that is no longer there is forgotten. */
     fun said(g: MorningGathered, today: LocalDate) = MorningSaid(today.toString(), g.items.associate { it.id to today.toString() })
+
+    /** The notice of one morning item that speaks on its own, as a gift does when it is the only one. */
+    fun solo(c: MorningCandidate) = MorningGathered(
+        title = c.label,
+        body = c.alone.orEmpty(),
+        at = c.at,
+        count = 1,
+        lockedTitle = c.aloneLocked.ifEmpty { LOCKED_TITLE },
+        lockedBody = LOCKED_BODY,
+        items = listOf(c),
+    )
 
     fun plan(candidates: List<MorningCandidate>, today: LocalDate): MorningPlan {
         val active = candidates.filter { !it.done && (it.snoozedUntil == null || it.snoozedUntil <= today) }

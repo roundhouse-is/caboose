@@ -59,6 +59,7 @@ import app.caboose.drive.DriveAuth
 import app.caboose.drive.DriveBackup
 import app.caboose.drive.DriveSignIn
 import app.caboose.drive.DriveStore
+import app.caboose.folders.FolderWatch
 import app.caboose.messages.MessagesEntry
 import app.caboose.messages.canListen
 import app.caboose.messages.messagesState
@@ -223,6 +224,7 @@ fun SettingsScreen(app: AppVm, onBack: () -> Unit, onServer: (String) -> Unit, o
                     "Birthdays come to Your turn two weeks ahead, end-of-year gifts from 1 December. Off ends the steps; your gift lists stay.",
                 ) { v ->
                     app.prefs.update { it.copy(shopGifts = v) }
+                    scope.launch(Dispatchers.IO) { FolderWatch.refresh(ctx) }
                     if (v && s.giftCalendars.isEmpty()) GiftDesk.calendarSheet.value = true
                 }
                 ActionRow("Calendars for birthdays", when (s.giftCalendars.size) { 0 -> "None"; 1 -> "1 chosen"; else -> "${s.giftCalendars.size} chosen" }, "Choose") {

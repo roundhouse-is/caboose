@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.time.ZonedDateTime
 
 /** The state of one mailbox, see [MailBackend.mark], and since when it has been so. */
 @Serializable
@@ -84,11 +85,22 @@ object FolderWatch {
         retry(ctx)
     }
 
-    /** One alarm for the next thing that any folder has to say. It needs no exact time. */
+    /** One alarm for the next thing that any folder or gift has to say. It needs no exact time. */
     private suspend fun arm(ctx: Context, open: List<Folder>) {
         val am = ctx.getSystemService(AlarmManager::class.java); val due = act(ctx, ACTION_DUE, 0)
-        val at = if (Reminders.canShow(ctx)) care(ctx).let { c -> open.mapNotNull { c.next(it.id) }.minOrNull() } else null
+        val at = if (Reminders.canShow(ctx)) listOfNotNull(
+            care(ctx).let { c -> open.mapNotNull { c.next(it.id) }.minOrNull() },
+            nextGiftMorning(ctx),
+        ).minOrNull() else null
         if (at == null) am.cancel(due) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), due)
+    }
+
+    /** The next 09:00 while a gift row may speak, also without a folder or a mailbox. */
+    private suspend fun nextGiftMorning(ctx: Context): ZonedDateTime? {
+        if (!Prefs.get(ctx).value.shopGifts || app.caboose.shop.GiftDesk.rows(ctx).isEmpty()) return null
+        val now = ZonedDateTime.now()
+        val morning = now.toLocalDate().atTime(9, 0).atZone(now.zone)
+        return if (morning.isAfter(now)) morning else morning.plusDays(1)
     }
 
     /** After a restart of the phone or an update, which take the alarm and the notices away. */
@@ -114,7 +126,12 @@ object FolderWatch {
      * when no mailbox could be reached and it is worth another try. With [last] there is none, so what needs no mailbox is said now.
      */
     suspend fun pass(ctx: Context, last: Boolean = false): Boolean = turn.withLock {
-        val dao = FolderDesk.dao(ctx); val open = dao.keptOnce().ifEmpty { refresh(ctx); return true }; val now = System.currentTimeMillis()
+        val dao = FolderDesk.dao(ctx); val open = dao.keptOnce(); val now = System.currentTimeMillis()
+        if (open.isEmpty()) {
+            say(ctx, emptyList(), emptySet())
+            refresh(ctx)
+            return true
+        }
         val answer = marks(ctx, now); if (answer == null && !last) return false
         val looked = HashSet<Long>()
         if (answer != null && answer.first.isNotEmpty()) {
@@ -143,11 +160,15 @@ object FolderWatch {
 
     private fun saved(ctx: Context): Map<String, Mark> = runCatching { Json.decodeFromString<Map<String, Mark>>(kv(ctx).getString("marks", null).orEmpty()) }.getOrDefault(emptyMap())
 
-    private suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>) {
+    internal suspend fun say(ctx: Context, open: List<Folder>, looked: Set<Long>) {
         if (!Reminders.canShow(ctx)) return
         val active = out(ctx)
         val gathered = app.caboose.actions.MorningAlarm.gatherForFolders(ctx, open, looked, active)
-        for (f in open) if (f.id !in gathered && !app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) care(ctx).notice(f.id, f.id in looked, f.id.toInt() in active)?.let { show(ctx, it) }
+        val c = care(ctx)
+        for (f in open) if (f.id !in gathered && !app.caboose.shop.ShopLook.skipWatch(ctx, f.id)) {
+            val n = c.notice(f.id, f.id in looked, f.id.toInt() in active, mark = false) ?: continue
+            if (show(ctx, n)) c.mark(f.id, n.keys, whole = true)
+        }
     }
 
     /** The alarm rang. The mailbox is asked before anything is said, so the work goes to a job, which Android gives the network. */
@@ -209,7 +230,7 @@ object FolderWatch {
     private fun pile(id: Long) = Pile.alone("$TAG:$id")
     private fun hide(ctx: Context, id: Long) { if (id.toInt() in out(ctx)) Shade.cancel(ctx, pile(id), id.toInt(), TAG) }
 
-    internal fun show(ctx: Context, n: FolderCare.Notice) {
+    internal fun show(ctx: Context, n: FolderCare.Notice): Boolean {
         val id = n.folder.id; val text = n.lines.joinToString("\n")
         fun at(place: String) = Links.pending(ctx, "$TAG:$id:$place".hashCode(), Links.of(Place.Folder(id, place)))
         fun b() = NotificationCompat.Builder(ctx, Notif.CH_REMIND).setSmallIcon(R.drawable.ic_stat_caboose)
@@ -220,7 +241,7 @@ object FolderWatch {
             .setContentIntent(at(FolderSpot.of(n.lead))).setDeleteIntent(act(ctx, ACTION_GONE, id))
         if (n.lead.kind == Nudge.Kind.Silence && n.write) b.addAction(0, FolderRemind.mailButton(n.mail), at(FolderSpot.READ))
         noticeActions(n.lead.kind, n.lead.entry?.kind, n.canMove).forEach { (label, action) -> b.addAction(0, label, act(ctx, action, id)) }
-        Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
+        return Shade.post(ctx, pile(id), id.toInt(), b, tag = TAG)
     }
 
     /** The buttons after Read it. A medicine notice has only I ordered and Later, as the iPhone health notice does. */

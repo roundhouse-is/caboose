@@ -761,7 +761,7 @@ object ActionsStore {
             )
         }
 
-        if (Prefs.get(ctx).value.shopGifts) {
+        if (Prefs.get(ctx).value.shopGifts && now.hour >= 9) {
             for (g in app.caboose.shop.GiftDesk.rows(ctx)) {
                 val day = runCatching { LocalDate.parse(g.dueDay) }.getOrNull() ?: continue
                 out += MorningCandidate(
@@ -772,6 +772,8 @@ object ActionsStore {
                     ownTime = false,
                     done = false,
                     again = day.minusDays(3),
+                    alone = "Open Your turn to see what to do.",
+                    aloneLocked = ActionRules.lockedWords(ActionKind.GIFT),
                 )
             }
         }

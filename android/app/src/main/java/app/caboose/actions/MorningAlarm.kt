@@ -8,7 +8,6 @@ import app.caboose.folders.Folder
 import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderRemind
-import app.caboose.folders.Nudge
 import app.caboose.remind.Reminders
 import app.caboose.surfaces.Links
 import app.caboose.surfaces.NoticeText
@@ -41,7 +40,7 @@ object MorningAlarm {
             .setContentIntent(Links.timetable(ctx, ID))
     }
 
-    /** Posts one gathered morning notice if 2+ morning items are due today and one of them is news, once a day and never in the quiet hours, returning folder IDs whose morning nudges were gathered. */
+    /** Posts one gathered morning notice if 2+ morning items are due today, or one gift is the only one, and one of them is news, once a day and never in the quiet hours, returning folder IDs whose morning nudges were gathered. */
     suspend fun gatherForFolders(ctx: Context, open: List<Folder>, looked: Set<Long>, outIds: List<Int>): Set<Long> {
         if (!Reminders.canShow(ctx)) return emptySet()
         val now = ZonedDateTime.now()
@@ -50,20 +49,28 @@ object MorningAlarm {
         val db = AppDb.get(ctx)
         val candidates = ActionsStore.morningCandidates(ctx, db, now)
         val plan = MorningNotice.plan(candidates, now.toLocalDate())
-        val g = plan.gathered ?: return emptySet()
+        val g = plan.gathered ?: plan.separate.singleOrNull { it.alone != null }?.let(MorningNotice::solo) ?: return emptySet()
         if (!MorningNotice.speaks(g, said, now.toLocalDate())) return emptySet()
         val care = FolderCare(FolderDesk.work(ctx))
         val gatheredFolders = HashSet<Long>()
+        val marks = ArrayList<Triple<Long, List<String>, Boolean>>()
         val inMorning = g.items.map { it.id }.toSet()
         for (f in open) {
             if (f.id.toInt() in outIds) continue
-            if (inMorning.none { it.startsWith("folder:${f.id}:") }) continue
-            val notice = care.notice(f.id, f.id in looked, out = false) ?: continue
-            if (notice.lead.kind == Nudge.Kind.Turn || notice.lead.kind == Nudge.Kind.Silence) {
-                gatheredFolders += f.id
-            }
+            val shown = inMorning.filter { it.startsWith("folder:${f.id}:") }.map { it.removePrefix("folder:${f.id}:") }.toSet()
+            if (shown.isEmpty()) continue
+            val notice = care.notice(f.id, f.id in looked, out = false, mark = false) ?: continue
+            val picked = notice.keys.filter { it in shown }
+            if (picked.isEmpty()) continue
+            val keys = care.together(f.id, picked).toList()
+            if (keys.isEmpty()) continue
+            val whole = notice.keys.all { it in keys }
+            if (whole) gatheredFolders += f.id
+            marks += Triple(f.id, keys, whole)
         }
-        if (Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)) keep(ctx, MorningNotice.said(g, now.toLocalDate()))
+        if (!Shade.post(ctx, pile(), ID, buildNotification(ctx, g), tag = TAG)) return emptySet()
+        keep(ctx, MorningNotice.said(g, now.toLocalDate()))
+        for ((id, keys, whole) in marks) care.mark(id, keys, whole)
         return gatheredFolders
     }
 
