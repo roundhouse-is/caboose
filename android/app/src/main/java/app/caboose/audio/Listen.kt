@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.PlaybackParams
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,7 +39,11 @@ object Listen {
     val failed = MutableStateFlow<Map<String, String>>(emptyMap())
     val speed = MutableStateFlow(1f)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob())
+    /** Runs making and playing; tests give another one so playback can be joined or driven. */
+    @Volatile internal var dispatcher: CoroutineDispatcher = Dispatchers.IO
+    /** Builds the track the sound goes to; tests give a fake so no AudioTrack is built. */
+    @Volatile internal var player: ListenPlayer = AndroidPlayer
     private val jobs = ConcurrentHashMap<String, Job>()
 
     // ----- making -----
@@ -51,7 +56,7 @@ object Listen {
         val path = file.path
         val wavFile = AudioStore.making(path).also { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(0)) }
         failed.update { it - path }; making.update { it + (path to 0L) }
-        return scope.launch {
+        return scope.launch(dispatcher) {
             val wav = GrowingWav(wavFile)
             var whole = false
             try { whole = ReadAloud.keep(words, maker, wav) { n -> making.update { if (path in it) it + (path to n) else it } } }
@@ -70,7 +75,7 @@ object Listen {
         val path = file.path
         val wavFile = AudioStore.making(path).also { it.parentFile?.mkdirs(); it.writeBytes(ByteArray(0)) }
         failed.update { it - path }; making.update { it + (path to 0L) }
-        return scope.launch {
+        return scope.launch(dispatcher) {
             val wav = GrowingWav(wavFile)
             var whole = false
             try { whole = ReadAloud.keepChunks(chunks, maker, wav, numbers) { n -> making.update { if (path in it) it + (path to n) else it } } }
@@ -96,8 +101,8 @@ object Listen {
 
     private class Ctl(val playing: Boolean = true, val seek: Long? = null, val stop: Boolean = false)
     private val ctl = MutableStateFlow(Ctl())
-    @Volatile private var track: AudioTrack? = null
-    private var player: Job? = null
+    @Volatile private var track: ListenTrack? = null
+    private var playing: Job? = null
     private var focus: AudioFocusRequest? = null
     @Volatile private var lost = false
 
@@ -108,21 +113,29 @@ object Listen {
         val app = ctx.applicationContext
         speed?.let { setSpeed(it) }
         val n = now.value
-        if (n != null && n.path == path && player?.isActive == true) { fromMs?.let { seek(it) }; resume(app); return }
+        if (n != null && n.path == path && playing?.isActive == true) { fromMs?.let { seek(it) }; resume(app); return }
         stopPlayer()
         ctl.value = Ctl(seek = fromMs?.let { bytesAt(path, it) })
         now.value = Now(path, title, chat, true, fromMs ?: 0, lengthOf(path), path in making.value)
         if (!askFocus(app)) { now.value = now.value?.copy(playing = false); ctl.value = Ctl(playing = false) }
         ListenService.start(app)
-        player = scope.launch { try { loop(path) } finally { synchronized(this@Listen) { if (now.value?.path == path && ctl.value.stop.not()) { now.value = null; giveUpFocus(app) } } } }
+        playing = scope.launch(dispatcher) {
+            try { loop(path) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { }
+            finally { synchronized(this@Listen) { if (now.value?.path == path && ctl.value.stop.not()) { now.value = null; giveUpFocus(app) } } }
+        }
     }
+
+    /** Waits for the current playback to finish; tests call it after stopping so none outlive them. */
+    internal suspend fun join() { playing?.join() }
 
     fun resume(ctx: Context) {
         val n = now.value ?: return
         if (n.playing) return
         if (!askFocus(ctx.applicationContext)) return
         ctl.update { Ctl(true, it.seek) }; now.value = n.copy(playing = true)
-        runCatching { track?.play() }
+        runCatching { track?.start() }
         ListenService.start(ctx.applicationContext)
     }
 
@@ -144,14 +157,14 @@ object Listen {
 
     fun skip(ms: Long) { now.value?.let { seek((it.at + ms).coerceAtLeast(0)) } }
 
-    fun setSpeed(s: Float) { speed.value = s; runCatching { track?.playbackParams = PlaybackParams().setSpeed(s).setPitch(1f) } }
+    fun setSpeed(s: Float) { speed.value = s; runCatching { track?.speed(s) } }
 
     fun stop(ctx: Context) { synchronized(this) { stopPlayer(); now.value = null }; giveUpFocus(ctx.applicationContext) }
 
     @Synchronized private fun stopPlayer() {
         ctl.value = Ctl(playing = false, stop = true)
         runCatching { track?.pause(); track?.flush() }
-        player?.cancel(); player = null
+        playing?.cancel()
     }
 
     private fun rateOf(path: String) = AudioStore.info(path).first
@@ -173,38 +186,32 @@ object Listen {
 
     private suspend fun play(path: String, src: PcmSource) {
         val rate = src.rate.takeIf { it > 0 } ?: return
-        val t = AudioTrack.Builder().setAudioAttributes(attrs)
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 4 * 2))
-            .setTransferMode(AudioTrack.MODE_STREAM).build()
+        val t = player.open(rate)
         track = t
         val drained = MutableStateFlow(0)
-        t.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
-            override fun onMarkerReached(track: AudioTrack) { drained.update { it + 1 } }
-            override fun onPeriodicNotification(track: AudioTrack) {}
-        }, android.os.Handler(android.os.Looper.getMainLooper()))
-        runCatching { if (speed.value != 1f) t.playbackParams = PlaybackParams().setSpeed(speed.value).setPitch(1f) }
+        t.onMarker { drained.update { it + 1 } }
+        runCatching { if (speed.value != 1f) t.speed(speed.value) }
         var pos = 0L; var base = 0L; var head0 = 0L; var sent = 0L; var marked = -1L; var dry = false
-        fun at() = (base + (t.playbackHeadPosition.toLong() and 0xffffffffL) - head0).coerceAtLeast(base) * 1000 / rate
+        fun at() = (base + t.head - head0).coerceAtLeast(base) * 1000 / rate
         fun tell(making: Boolean = path in this.making.value) = now.update { n -> if (n?.path == path) n.copy(at = at(), length = GrowingWav.ms(ready(path, src), rate), making = making) else n }
         try {
             run {
                 val buf = ByteArray(rate / 10 * 2)
-                if (ctl.value.playing) t.play()
+                if (ctl.value.playing) t.start()
                 while (true) {
                     val c = ctl.value
                     if (c.stop) return
                     if (c.seek != null) {
                         runCatching { t.pause(); t.flush() }
-                        pos = c.seek and 1L.inv(); base = pos / 2; dry = false; head0 = t.playbackHeadPosition.toLong() and 0xffffffffL; sent = 0; marked = -1
+                        pos = c.seek and 1L.inv(); base = pos / 2; dry = false; head0 = t.head; sent = 0; marked = -1
                         ctl.update { if (it.seek == c.seek) Ctl(it.playing, null, it.stop) else it }
-                        if (ctl.value.playing) t.play()
+                        if (ctl.value.playing) t.start()
                         tell(); continue
                     }
                     if (!c.playing) {
                         runCatching { t.pause() }; tell()
                         ctl.first { it.playing || it.seek != null || it.stop }
-                        if (ctl.value.playing && ctl.value.seek == null) t.play()
+                        if (ctl.value.playing && ctl.value.seek == null) t.start()
                         continue
                     }
                     val end = ready(path, src)
@@ -215,11 +222,11 @@ object Listen {
                             dry = false; continue
                         }
                         // All of it is written: the track says when the last of it has been heard.
-                        if (marked < 0) { marked = head0 + sent; t.notificationMarkerPosition = marked.toInt().coerceAtLeast(1); tell(false) }
+                        if (marked < 0) { marked = head0 + sent; t.marker = marked.toInt().coerceAtLeast(1); tell(false) }
                         val seen = drained.value
-                        if ((t.playbackHeadPosition.toLong() and 0xffffffffL) >= marked) break
+                        if (t.head >= marked) break
                         // The bound is the time that a full buffer takes to play, and a second for a track that never says so.
-                        val ended = withTimeoutOrNull(t.bufferSizeInFrames * 1000L / rate + 1_000L) {
+                        val ended = withTimeoutOrNull(t.bufferFrames * 1000L / rate + 1_000L) {
                             combine(drained, ctl) { d, k -> if (d != seen) true else if (k !== c) false else null }.first { it != null }
                         }
                         if (ended != false) break
@@ -256,4 +263,48 @@ object Listen {
     }
 
     private fun giveUpFocus(ctx: Context) { focus?.let { ctx.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(it) }; lost = false }
+
+    /** Builds the track that the sound goes to; tests hand [player] a fake so no AudioTrack is built. */
+    internal interface ListenPlayer { fun open(rate: Int): ListenTrack }
+
+    internal interface ListenTrack {
+        val bufferFrames: Int
+        val head: Long
+        var marker: Int
+        fun onMarker(reached: () -> Unit)
+        fun start()
+        fun pause()
+        fun flush()
+        fun stop()
+        fun release()
+        fun write(buf: ByteArray, offset: Int, size: Int): Int
+        fun speed(s: Float)
+    }
+
+    private object AndroidPlayer : ListenPlayer { override fun open(rate: Int): ListenTrack = AndroidTrack(rate) }
+
+    private class AndroidTrack(rate: Int) : ListenTrack {
+        private val t = AudioTrack.Builder().setAudioAttributes(attrs)
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), rate / 4 * 2))
+            .setTransferMode(AudioTrack.MODE_STREAM).build()
+        override val bufferFrames: Int get() = t.bufferSizeInFrames
+        override val head: Long get() = t.playbackHeadPosition.toLong() and 0xffffffffL
+        override var marker: Int
+            get() = t.notificationMarkerPosition
+            set(value) { t.notificationMarkerPosition = value }
+        override fun onMarker(reached: () -> Unit) {
+            t.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                override fun onMarkerReached(track: AudioTrack) { reached() }
+                override fun onPeriodicNotification(track: AudioTrack) {}
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        }
+        override fun start() { t.play() }
+        override fun pause() { t.pause() }
+        override fun flush() { t.flush() }
+        override fun stop() { t.stop() }
+        override fun release() { t.release() }
+        override fun write(buf: ByteArray, offset: Int, size: Int): Int = t.write(buf, offset, size)
+        override fun speed(s: Float) { t.playbackParams = PlaybackParams().setSpeed(s).setPitch(1f) }
+    }
 }

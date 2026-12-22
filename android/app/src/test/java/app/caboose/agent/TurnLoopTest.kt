@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.MockWebServer
+import app.caboose.audio.Listen
 import app.caboose.data.Conversation
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
@@ -32,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -78,6 +80,25 @@ class TurnLoopTest {
     /** The answer of the decision model, see [app.caboose.net.Decide]. Busy unless a test says otherwise, so each feature takes its fallback. */
     @Volatile private var decide: (JsonObject) -> MockResponse = { MockResponse().setResponseCode(503) }
     private var mailAccount: String? = null
+    private lateinit var oldPlayer: Listen.ListenPlayer
+
+    /** Builds and writes no AudioTrack: the playback loop runs against this and ends before the test does. */
+    private class SilentTrack : Listen.ListenTrack {
+        private var written = 0L
+        override val bufferFrames: Int get() = 4_800
+        override val head: Long get() = written
+        override var marker: Int = 0
+        override fun onMarker(reached: () -> Unit) {}
+        override fun start() {}
+        override fun pause() {}
+        override fun flush() {}
+        override fun stop() {}
+        override fun release() {}
+        override fun write(buf: ByteArray, offset: Int, size: Int): Int { written += size / 2; return size }
+        override fun speed(s: Float) {}
+    }
+
+    private object SilentPlayer : Listen.ListenPlayer { override fun open(rate: Int): Listen.ListenTrack = SilentTrack() }
 
     /** The tools each fake MCP server at /mcp/<name> lists. */
     private val mcpTools = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
@@ -109,9 +130,13 @@ class TurnLoopTest {
         server.start()
         url = server.url("/").toString().trimEnd('/')
         saved = prefs.value
+        oldPlayer = Listen.player
+        Listen.player = SilentPlayer
     }
 
     @After fun down() {
+        val playback = runCatching { runBlocking { Listen.stop(ctx); withTimeout(5_000) { Listen.join() } } }
+        Listen.player = oldPlayer
         prefs.update { saved }
         savedLists[ModelServer.FIRST]?.let { Catalog.put(ModelServer.FIRST, it, keep = false) } ?: Catalog.forget(ModelServer.FIRST)
         mailAccount?.let { MailHub.accounts(ctx).remove(it) }
@@ -119,6 +144,7 @@ class TurnLoopTest {
         server.shutdown()
         db.close()
         resetSharedTools()
+        playback.getOrThrow()
     }
 
     /** The tool registry shares one server cache with the database of the first test that touched it; each test has its own. */
