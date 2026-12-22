@@ -60,12 +60,14 @@ struct TripTop: View {
             VStack(alignment: .leading, spacing: 6) {
                 Stencil("Next: " + nextDay(first.day), Ink.text)
                 Text(s.leg.type == Leg.car ? street(first.words) : first.words).voice(.lead).fontWeight(.bold)
+                if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
                 if first.words.contains(where: \.isNumber), s.time != nil { Text(capital(zone)).voice(.small) }
                 if s.leg.moves, !first.words.contains(title) { Text(title).voice(.body) }
                 if s.leg.type == Leg.car { TripBranch(leg: s.leg, ends: first.ends) }
                 if let then {
                     let day = then.day == first.day ? "" : ", " + named(then.day, now).replacing("Today", with: "today").replacing("Tomorrow", with: "tomorrow")
                     Text("After that\(day): \(then.words)").voice(.body)
+                    if then.stop.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
                 }
             }
             // At the largest text the card is taller than the screen, and its lines must wrap rather than end in dots.
@@ -138,6 +140,8 @@ struct TripFreeDay: View {
 /// Gaps in the folder, said once: a night without a stay, a hop without a way. A night has **I have a place**; a hop has no button yet.
 struct TripGapsPanel: View {
     let gaps: [TripGap], open: Bool, hide: (TripGap) -> Void
+    var missing: [TripTickets.Missing] = []
+    var addMissing: ((TripTickets.Missing) -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Stencil("Not booked yet", Ink.text)
@@ -146,6 +150,14 @@ struct TripGapsPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(TripFrameLine.nbsp(g.words)).voice(.body).fixedSize(horizontal: false, vertical: true)
                     if g.canHide, open { Button("I have a place") { hide(g) }.buttonStyle(OutlineButton()).accessibilityLabel("I have a place: \(g.words)") }
+                }
+            }
+            ForEach(Array(missing.enumerated()), id: \.offset) { i, m in
+                if i > 0 || !gaps.isEmpty { Rule() }
+                let words = TripTickets.line(m)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(TripFrameLine.nbsp(words)).voice(.body).fixedSize(horizontal: false, vertical: true)
+                    if open, let addMissing { Button("Add it") { addMissing(m) }.buttonStyle(OutlineButton()).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Add it: \(words)") }
                 }
             }
         }
@@ -191,6 +203,8 @@ private struct TripStopRow: View {
                 }
             }
             Text(row.ends ? car ? street(l.giveBack()) : "Check out: \(l.name.isEmpty ? title : l.name)" : car ? street(l.pickUp()) : stay ? "Check in: \(l.name.isEmpty ? title : l.name)" : title).voice(.strong, ink)
+            if s.doubtful { Text("Compare: it does not agree with its paper.").voice(.small, Ink.amberText).fontWeight(.bold) }
+            if !row.ends, !s.coverLine.isEmpty { Text(s.coverLine).voice(.body) }
             if car {
                 TripBranch(leg: l, ends: row.ends)
             } else if l.moves {

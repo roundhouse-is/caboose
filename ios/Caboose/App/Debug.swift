@@ -768,7 +768,7 @@ enum Debug {
     /// Towns the geocoder is said to know, for UI tests with invented places (`CABOOSE_SEED_PLACES=Selvhaven,Tindvik`).
     static var places: Set<String>? { env["CABOOSE_SEED_PLACES"].map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) } }
     /// The nav seeds of trips: the page of one, step 1, 2 or 3 of a new one, a trip that asks When?, and one whose days a booking gave.
-    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
+    static let tripSeeds: Set<String> = ["trip", "tripstart", "tripcalendar", "tripwhere", "tripwhen", "tripknown", "tripother", "tripoutside", "triptickets", "tripreceipts", "tripnomail", "tripfailmail", "tripboarding1", "tripboarding2", "tripboardingcutout", "trippass", "triprental", "terms", "termschat", "tripnumbers", "tripbybooking"]
     static var navSeed: String? { env["CABOOSE_SEED_NAV"].flatMap { $0.isEmpty ? nil : $0 } }
     static var foldersSeed: String? { env["CABOOSE_SEED_FOLDERS"].flatMap { $0.isEmpty ? nil : $0 } }
     /// Invented data shared by the shell redesign screenshots on both phones (`home18`, `settings17`, `folders19`, `chat4`).
@@ -1094,6 +1094,67 @@ enum Debug {
         if let look = env["CABOOSE_SEED_THEME"]?.lowercased(), let l = Settings.Look(rawValue: look) { app.settings.look = l }
         if navSeed == "tripreceipts" {
             seedTripReceipts(app, router: router)
+            return
+        }
+        // The invented Ammerfeld to Tindvik pair of tickets on the day of the way out, with Next, both cards and Not booked yet.
+        if navSeed == "triptickets" {
+            let ctx = app.store.context
+            for old in app.store.everyFolder where old.name == "Ammerfeld to Tindvik" { ctx.delete(old) }
+            let f = Folder(name: "Ammerfeld to Tindvik", at: .now)
+            f.given = "Ammerfeld to Tindvik"; f.state = .kept; f.said = Folder.none; f.kindName = Folder.tripKind
+            f.trip = TripData(stops: [TripStated(place: "Tindvik", from: "2027-02-09", to: "2027-02-14", source: TripStated.mine)], from: "2027-02-09", to: "2027-02-14", seen: ["Tindvik"])
+            ctx.insert(f); app.store.number(f)
+            let pAt = When.date("2026-12-22T09:00:00Z") ?? .now
+            let coverQuote = "Die Fahrkarte ist für diesen Abschnitt nicht gültig."
+            let outText = "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr\nAuftragsnummer: 700100200300\n\(coverQuote)"
+            let backText = "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr\nAuftragsnummer: 700100200300\n\(coverQuote)"
+            func paper(_ name: String, _ text: String) -> FolderMail {
+                var p = FolderPapers.added(.shared, name, nil, now: pAt, text: text)
+                p.id = f.numbered(); p.read = true; p.readAt = pAt; return p
+            }
+            let out = paper("way-out.pdf", outText), back = paper("way-back.pdf", backText)
+            func plan(_ source: Int, _ start: String, _ words: String, _ leg: Leg) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .plan, words: words, value: start, quote: words, mail: source, at: pAt.addingTimeInterval(1))
+                e.plan = leg.text; return e
+            }
+            func term(_ source: Int, _ n: Int, _ topic: String, _ label: String, _ summary: String, _ quote: String, detail: [String: String] = [:]) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .term, label: label, words: label, value: summary, quote: quote, mail: source, at: pAt.addingTimeInterval(Double(10 + n)))
+                e.plan = TermFact(agreementKind: "train", agreementId: "700100200300", parties: "Fahrkarte Beispielbahn", topic: topic, effect: TermFact.base, scope: TermFact.agreement, leg: "", item: "", label: label, summary: summary, detail: detail, quote: quote, termsLink: "").text
+                return e
+            }
+            let iceOut = Leg(type: Leg.train, number: "ICE 9903", booking: "700100200300", from: TripSpot(name: "Ammerfeld Hbf"), to: TripSpot(name: "Nordhafen Hbf"), end: "2027-02-09T17:52")
+            var reOut = Leg(type: Leg.train, number: "RE96", booking: "700100200300", from: TripSpot(name: "Nordhafen Hbf", gate: "3"), to: TripSpot(name: "Tindvik"), end: "2027-02-09T20:47")
+            reOut.notCovered = true; reOut.coverQuote = coverQuote
+            var reBack = Leg(type: Leg.train, number: "RE95", booking: "700100200300", from: TripSpot(name: "Tindvik"), to: TripSpot(name: "Kornmark Hbf"), end: "2027-02-14T10:43")
+            reBack.notCovered = true; reBack.coverQuote = coverQuote
+            let doubt = Leg(type: Leg.train, number: "RE97", booking: "700100200300", from: TripSpot(name: "Tindvik"), to: TripSpot(name: "Kornmark Hbf"), end: "2027-02-10T10:13")
+            let stay = Leg(type: Leg.stay, name: "Hotel Fjord", booking: "700100200300", from: TripSpot(name: "Hotel Fjord", address: "Fjordvegen 4, Tindvik", zone: "Europe/Oslo"), end: "2027-02-14T10:00")
+            func coverStep(_ source: Int, _ n: Int, _ leg: Leg, _ start: String) -> FolderEntry {
+                var e = FolderEntry(id: f.numbered(), kind: .step, label: "cover", words: leg.coverStep(start), quote: coverQuote, mail: source, at: pAt.addingTimeInterval(Double(20 + n)))
+                e.yours = true; e.plan = CoverPart(start: start, from: leg.from.name.isEmpty ? leg.from.code : leg.from.name, to: leg.to.name.isEmpty ? leg.to.code : leg.to.name).text
+                return e
+            }
+            f.mails = [out, back]
+            f.entries = [
+                plan(out.id, "2027-02-09T13:14", "Train to Nordhafen Hbf", iceOut),
+                { var e = plan(out.id, "2027-02-09T14:00", "Train to Tindvik", Leg(type: Leg.train, number: "RE98", booking: "700100200300", from: TripSpot(name: "Ammerfeld Hbf"), to: TripSpot(name: "Tindvik"), end: "2027-02-09T17:30")); e.doubt = .compare; return e }(),
+                plan(out.id, "2027-02-09T18:09", "Train to Tindvik", reOut),
+                plan(back.id, "2027-02-14T09:33", "Train to Kornmark Hbf", reBack),
+                plan(out.id, "2027-02-09T15:00", "Hotel Fjord", stay),
+                { var e = plan(out.id, "2027-02-10T09:03", "Train to Kornmark Hbf", doubt); e.doubt = .compare; return e }(),
+                coverStep(out.id, 1, reOut, "2027-02-09T18:09"),
+                coverStep(back.id, 2, reBack, "2027-02-14T09:33"),
+                term(out.id, 1, "plan_tier", "Fare", "Sparpreis Beispiel (Hinfahrt)", "Sparpreis Beispiel (Hinfahrt)", detail: ["direction": "out"]),
+                term(out.id, 2, "dates_term", "Valid", "9 Feb 2027, 00:00 to 10 Feb 2027, 10:00", "09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr", detail: ["start": "2027-02-09T00:00", "end": "2027-02-10T10:00", "direction": "out"]),
+                term(out.id, 3, "rights.changes", "Train binding", "Fixed to ICE 9903", "Zugbindung ICE 9903, 13:14 Uhr am 09.02.2027", detail: ["departs": "2027-02-09T13:14", "leaves_from": "Ammerfeld Hbf"]),
+                term(out.id, 4, "bring", "What to bring", "Photo ID", "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis."),
+                term(back.id, 5, "plan_tier", "Fare", "Sparpreis Beispiel (Rückfahrt)", "Sparpreis Beispiel (Rückfahrt)", detail: ["direction": "back"]),
+                term(back.id, 6, "dates_term", "Valid", "14 Feb 2027, 00:00 to 15 Feb 2027, 10:00", "14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr", detail: ["start": "2027-02-14T00:00", "end": "2027-02-15T10:00", "direction": "back"]),
+                term(back.id, 7, "rights.changes", "Train binding", "Fixed to ICE 9598", "Zugbindung ICE 9598, 11:03 Uhr am 14.02.2027", detail: ["departs": "2027-02-14T11:03", "leaves_from": "Kornmark Hbf"]),
+                term(back.id, 8, "bring", "What to bring", "Photo ID", "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis."),
+            ]
+            try? ctx.save()
+            router.path = [.folder(f.id)]
             return
         }
         // The invented Nordhafen car hire with its booking mail, read before numbers were held to the person's own matter. Its rental

@@ -129,7 +129,7 @@ struct FolderPage: View {
         let deal: ShopDeal?
     }
     @State private var addRequest: AddRequest?
-    private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil }
+    private struct AddRequest: Identifiable { let id = UUID(); let choice: FolderAddChoice; var day: Day? = nil; var missing: TripTickets.Missing? = nil }
     @State private var editingMedicine: MedicineSheetTarget?
     private struct MedicineSheetTarget: Identifiable { let id = UUID(); let entry: FolderEntry? }
     @State private var orderingMedicine: FolderEntry?
@@ -249,7 +249,11 @@ struct FolderPage: View {
         .sheet(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
         .sheet(item: $addRequest) { req in
             if let folder {
-                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day, onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil) { msg, undoId in
+                FolderAddSheet(folder: folder, initialChoice: req.choice, dayPrefill: req.day,
+                               timePrefill: req.missing.map { String(format: "%02d:%02d", $0.time.hour, $0.time.minute) } ?? "",
+                               titlePrefill: req.missing.map { $0.kind.prefix(1).uppercased() + $0.kind.dropFirst() } ?? "", bookingForm: req.missing != nil,
+                               bookingType: req.missing?.kind ?? Leg.train,
+                               onCheckStatement: folder.isBills && folder.state == .kept ? { statementPick = true } : nil) { msg, undoId in
                     if let undoId {
                         back = Back(said: msg) { desk.word(folder) { $0.dropTyped(folder, [undoId]) } }
                     } else {
@@ -1538,7 +1542,11 @@ struct FolderPage: View {
             if let p = tripPlan(f), f.state == .kept {
                 // Before the trip every gap is said once; during it, those of today; after it, none.
                 let gaps = p.phase.name == TripPhase.during ? p.plan.gaps.filter { $0.day == tripToday } : p.phase.name == TripPhase.after ? [] : p.plan.gaps
-                if !gaps.isEmpty { TripGapsPanel(gaps: gaps, open: true) { hide($0, f) } }
+                let terms = AgreementTerms.of(f.entries, mails: f.mails, zone: state.zone)
+                let missing = p.phase.name == TripPhase.after ? [] : TripTickets.missing(terms, state)
+                if !gaps.isEmpty || !missing.isEmpty {
+                    TripGapsPanel(gaps: gaps, open: true, hide: { hide($0, f) }, missing: missing, addMissing: { m in addRequest = AddRequest(choice: .event, day: m.day, missing: m) })
+                }
             }
             ForEach(Array(state.stepCards.enumerated()), id: \.element.id) { i, e in
                 stepCard(e).id(i == 0 ? AnyHashable(FolderSpot.Part.next) : AnyHashable("step-\(e.id)"))

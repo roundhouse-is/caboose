@@ -55,6 +55,13 @@ nonisolated enum TermsView {
         }
     }
 
+    /// The value a row shows: a departure day and time is said as departure, never as a bare time.
+    static func factValue(_ f: TermFact) -> String {
+        guard let raw = f.detail["departs"], !raw.isEmpty, let t = FolderCheck.time(raw) ?? FolderTrip.clock(raw).map({ (hour: $0 / 60, minute: $0 % 60) }) else { return f.summary }
+        let from = (f.detail["leaves_from"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return "Leaves \(Leg.clock(t))" + (from.isEmpty ? "" : " at \(from)")
+    }
+
     private static let dateKeys = ["until", "end", "start", "window", "date", "cancel_by"]
     static func dateOf(_ f: TermFact) -> Day? {
         for k in dateKeys { if let v = f.detail[k], let d = FolderCheck.date(v) { return d } }
@@ -115,15 +122,15 @@ nonisolated enum TermsView {
             for line in matches {
                 if rows.count >= 4 { break }
                 if let dl, line.entry.id == dl.line.entry.id { continue }
-                rows.append(Row(label: line.fact.plainLabel, value: line.fact.summary, line: line, conflict: conflictsById[line.entry.id]))
+                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: conflictsById[line.entry.id]))
             }
         }
         if rows.isEmpty, !a.effective.isEmpty {
             for line in a.effective.filter({ dl == nil || $0.entry.id != dl?.line.entry.id }).prefix(4) {
-                rows.append(Row(label: line.fact.plainLabel, value: line.fact.summary, line: line, conflict: conflictsById[line.entry.id]))
+                rows.append(Row(label: line.fact.plainLabel, value: factValue(line.fact), line: line, conflict: conflictsById[line.entry.id]))
             }
         }
-        return Card(title: title(kind), id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today)
+        return Card(title: a.name.isEmpty ? title(kind) : a.name, id: a.id, deadline: dl, rows: rows, count: a.effective.count, agreement: a, today: today)
     }
 
     static func scopeText(_ fact: TermFact, kind: String) -> String {

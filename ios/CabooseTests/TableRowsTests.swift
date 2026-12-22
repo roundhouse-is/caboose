@@ -32,7 +32,8 @@ import Testing
     @Test func theArrivalTimeNeverBecomesTheDeparture() throws {
         let e = try #require(parsed(paper(), start: "2026-12-18T00:31", end: "2026-12-18T00:31"))
         #expect(e.doubt == .compare && e.value == "2026-12-18" && FolderCheck.time(e.value) == nil)
-        #expect(FolderTrip.of(FolderState([paper()], [e], zone: zone), zone, least: 1) == nil, "left out of the trip until checked")
+        let trip = try #require(FolderTrip.of(FolderState([paper()], [e], zone: zone), zone, least: 1), "shown as doubtful in the folder, never vanished")
+        #expect(trip.stops.first?.entry.sure == false)
     }
 
     @Test func aTimeIsNeverPairedWithAStationFromAnotherRow() throws {

@@ -28,7 +28,8 @@ import Testing
         #expect(!data.isEmpty)
         let wrong = try #require(parsed(m, start: "2026-12-18T00:31", quote: "Leipzig Hbf an 00:31"))
         #expect(wrong.doubt == .compare)
-        #expect(FolderTrip.of(FolderState([m], [wrong], zone: zone), zone, least: 1) == nil, "not on the trip")
+        let doubtful = try #require(FolderTrip.of(FolderState([m], [wrong], zone: zone), zone, least: 1), "shown as doubtful in the folder, never vanished")
+        #expect(doubtful.stops.first?.entry.sure == false)
         let joined = Bookings.join(m, [wrong])
         #expect(joined.count == 1)
         let e = joined[0]

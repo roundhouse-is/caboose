@@ -42,6 +42,19 @@ nonisolated struct TripSpot: Hashable, Sendable {
 
 nonisolated struct Rider: Hashable, Sendable { var name: String, seat = "" }
 
+/// The part of a ticket that another ticket has to cover, kept on the open step of an uncovered train.
+nonisolated struct CoverPart: Codable, Hashable, Sendable {
+    var start = "", from = "", to = ""
+    var text: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    static func parse(_ s: String?) -> CoverPart? {
+        guard let s, !s.isEmpty, let data = s.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(CoverPart.self, from: data)
+    }
+}
+
 /// One thing that is booked for a time at a place: a flight, a stay, a table. It stands in `FolderEntry.plan`, and `FolderEntry.value` is when
 /// it starts. All times are those of the place they are about. The text is the one of the Android app, so a backup carries it to either.
 nonisolated struct Leg: Hashable, Sendable {
@@ -60,10 +73,26 @@ nonisolated struct Leg: Hashable, Sendable {
     var cancelled = false
     /// It was in the booking data of the mail and was read by code.
     var data = false
+    /// The ticket that names this part says that it is not valid for it, and the sentence that says so.
+    var notCovered = false, coverQuote = ""
 
     var moves: Bool { Self.ways.contains(type) }
     /// Where it ends: a flight in another place, the rest where they began.
     var last: TripSpot { moves || to.known ? to : from }
+    /// "This ticket does not cover the 18:09 train to Tindvik. You need another one."
+    func coverLine(_ start: String) -> String {
+        let t = FolderCheck.time(start).map(Self.clock) ?? FolderTrip.clock(start).map(FolderTrip.shown)
+        let noun = type == Self.flight ? "flight" : type == Self.train ? "train" : type == Self.bus ? "bus" : type == Self.boat ? "boat" : "train"
+        let where_ = to.name.isEmpty ? to.code : to.name
+        return "This ticket does not cover the \(t ?? "next") \(noun)" + (where_.isEmpty ? "" : " to \(where_)") + ". You need another one."
+    }
+    /// The open step before the trip: "Get a ticket for the 18:09 train to Tindvik".
+    func coverStep(_ start: String) -> String {
+        let t = FolderCheck.time(start).map(Self.clock) ?? FolderTrip.clock(start).map(FolderTrip.shown)
+        let noun = type == Self.flight ? "flight" : type == Self.train ? "train" : type == Self.bus ? "bus" : type == Self.boat ? "boat" : "ticket"
+        let where_ = to.name.isEmpty ? to.code : to.name
+        return "Get a ticket for the " + (t.map { "\($0) " } ?? "") + noun + (where_.isEmpty ? "" : " to \(where_)")
+    }
 
     var text: String {
         var f: [JSON.Field] = []
@@ -74,16 +103,20 @@ nonisolated struct Leg: Hashable, Sendable {
         if !people.isEmpty { f.append(.init("people", .array(people.map { p in .object([.init("name", .string(p.name))] + (p.seat.isEmpty ? [] : [.init("seat", .string(p.seat))])) }))) }
         if cancelled { f.append(.init("cancelled", .bool(true))) }
         if data { f.append(.init("data", .bool(true))) }
+        if notCovered { f.append(.init("notCovered", .bool(true))) }
+        if !coverQuote.isEmpty { f.append(.init("coverQuote", .string(coverQuote))) }
         return JSON.object(f).encoded
     }
-    init(type: String = Leg.other, number: String = "", name: String = "", booking: String = "", from: TripSpot = TripSpot(), to: TripSpot = TripSpot(), end: String = "", boards: String = "", closes: String = "", people: [Rider] = [], cancelled: Bool = false, data: Bool = false) {
+    init(type: String = Leg.other, number: String = "", name: String = "", booking: String = "", from: TripSpot = TripSpot(), to: TripSpot = TripSpot(), end: String = "", boards: String = "", closes: String = "", people: [Rider] = [], cancelled: Bool = false, data: Bool = false, notCovered: Bool = false, coverQuote: String = "") {
         self.type = type; self.number = number; self.name = name; self.booking = booking; self.from = from; self.to = to; self.end = end; self.boards = boards; self.closes = closes; self.people = people; self.cancelled = cancelled; self.data = data
+        self.notCovered = notCovered; self.coverQuote = coverQuote
     }
     init?(text: String) {
         guard let j = JSON.parse(text), j.fields != nil else { return nil }
         func s(_ k: String) -> String { j[k]?.text ?? "" }
         self.init(type: s("type").isEmpty ? Self.other : s("type"), number: s("number"), name: s("name"), booking: s("booking"), from: TripSpot(j["from"]), to: TripSpot(j["to"]), end: s("end"), boards: s("boards"), closes: s("closes"),
-                  people: (j["people"]?.items ?? []).map { Rider(name: $0["name"]?.text ?? "", seat: $0["seat"]?.text ?? "") }, cancelled: j["cancelled"]?.flag ?? false, data: j["data"]?.flag ?? false)
+                  people: (j["people"]?.items ?? []).map { Rider(name: $0["name"]?.text ?? "", seat: $0["seat"]?.text ?? "") }, cancelled: j["cancelled"]?.flag ?? false, data: j["data"]?.flag ?? false,
+                  notCovered: j["notCovered"]?.flag ?? false, coverQuote: s("coverQuote"))
     }
     static func of(_ e: FolderEntry) -> Leg? { e.kind == .plan ? Leg(text: e.plan ?? "") : nil }
 
@@ -102,7 +135,17 @@ nonisolated struct Leg: Hashable, Sendable {
         out.people = both ? people + n.people : n.people.isEmpty ? people : n.people.map { p in
             p.seat.isEmpty ? Rider(name: p.name, seat: people.first { Self.plain($0.name) == Self.plain(p.name) }?.seat ?? "") : p
         }
+        out.notCovered = keepCover(booking, n)
+        out.coverQuote = out.notCovered ? (n.notCovered ? n.coverQuote : coverQuote) : ""
         return out
+    }
+    /// A mail of the same order never clears the uncovered note; a ticket with a booking number of its own does.
+    private func keepCover(_ booking: String, _ n: Leg) -> Bool {
+        let sameOrder = !booking.isEmpty && !n.booking.isEmpty && Self.match(booking, n.booking)
+        let distinct = !n.booking.isEmpty && (booking.isEmpty || !Self.match(booking, n.booking))
+        if sameOrder { return notCovered || n.notCovered }
+        if distinct { return notCovered && n.notCovered }
+        return notCovered || n.notCovered
     }
 
     /// What it is, in a few words.
@@ -168,6 +211,7 @@ nonisolated struct Leg: Hashable, Sendable {
     /// number when it is moved by a day, and within one booking another number on the same way at about the same time stands in for it.
     static func rank(_ x: FolderEntry, _ y: FolderEntry) -> Int {
         guard let a = of(x), let b = of(y), a.type == b.type, a.booking.isEmpty || b.booking.isEmpty || match(a.booking, b.booking) else { return 0 }
+        if a.notCovered != b.notCovered && !(!a.booking.isEmpty && !b.booking.isEmpty && match(a.booking, b.booking)) { return 0 }
         let booked = match(a.booking, b.booking), apart = day(x).flatMap { d in day(y).map { abs(d.days(to: $0)) } }
         if a.moves {
             if match(a.number, b.number) { return apart == nil ? 2 : apart == 0 ? 4 : apart == 1 ? 3 : booked && (route(a, b) || !a.to.known || !b.to.known) ? 1 : 0 }

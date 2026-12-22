@@ -4,7 +4,7 @@ import Foundation
 nonisolated enum TermsCheck {
     private static let run = Finder(#"\d+"#)
     private static func runs(_ s: String) -> Set<String> { Set(run.groups(s).compactMap { $0[0].map { String($0.drop { $0 == "0" }) } }) }
-    private static let dateKeys: Set = ["start", "end", "until", "window"]
+    private static let dateKeys: Set = ["start", "end", "until", "window", "departs"]
     private static let amountKeys: Set = ["price", "amount", "excess"]
 
     /// A link is kept only when it stands in the paper, is a public address, has no long token and carries no agreement number.
@@ -43,7 +43,7 @@ nonisolated enum TermsCheck {
         let sent = Day(at, zone)
         var right = runs(summary).isSubset(of: runs(quote))
         for (k, v) in checked.detail {
-            if dateKeys.contains(k), FolderCheck.date(v) != nil, !FolderCheck.named(v, quote, sent, false) { right = false }
+            if dateKeys.contains(k), FolderCheck.date(v) != nil, !FolderCheck.named(v, quote, sent, false, paper: text) { right = false }
             if amountKeys.contains(k), let want = FolderCheck.amount(v) {
                 if !FolderCheck.amounts(quote).contains(want) { right = false }
             }

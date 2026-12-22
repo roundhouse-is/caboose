@@ -13,6 +13,9 @@ nonisolated struct Stop: Sendable {
     var endTime: Int? { FolderCheck.time(leg.end).map { $0.hour * 60 + $0.minute } ?? FolderTrip.clock(leg.end) }
     /// Two lines on the page: a stay on the day it begins and on the day it ends.
     var returns: Bool { (leg.type == Leg.stay || leg.type == Leg.car) && endDay != nil }
+    var doubtful: Bool { !entry.sure }
+    /// "This ticket does not cover the 18:09 train to Tindvik. You need another one."
+    var coverLine: String { leg.notCovered ? leg.coverLine(start) : "" }
     func with(_ leg: Leg) -> Stop { Stop(entry: entry, leg: leg, start: start, before: before, endBefore: endBefore, firstStart: firstStart, firstEnd: firstEnd) }
 }
 
@@ -83,7 +86,7 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             for (word, t) in [("Boarding", l.boards), ("Gate closes", l.closes)] {
                 if let c = Self.clock(t), let m = early(s, c) { out.append(one("\(word) \(Self.shown(c))\(where_)", m.day, at(m, from), at(m, from))) }
             }
-            out.append(one(l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, s.day, start, s.time == nil ? end(s.day, from) : start))
+            out.append(one(([l.title(s.entry.words) + (s.time.map { " leaves \(Self.shown($0))" } ?? "") + where_, l.notCovered ? l.coverLine(s.start) : ""].filter { !$0.isEmpty }).joined(separator: ". "), s.day, start, s.time == nil ? end(s.day, from) : start))
             if let t = s.endTime, let a = lands(s) {
                 let to = l.to.name.isEmpty ? l.to.code : l.to.name
                 out.append(one((l.type == Leg.flight ? "Lands " : "Arrives ") + Self.shown(t) + (to.isEmpty ? "" : " in \(to)"), s.endDay!, a, a))
@@ -108,9 +111,16 @@ nonisolated final class FolderTrip: @unchecked Sendable {
     /// The bookings that hold and begin on `day`, in the order of the day.
     func beginning(_ day: Day) -> [Stop] { legs.filter { !$0.leg.cancelled && $0.day == day }.sorted { begins($0) < begins($1) } }
 
-    /// What comes next, and what comes after that for another booking.
+    /// What comes next, and what comes after that for another booking. Two with the same day, time and place are one line.
     func next(_ now: Date) -> [TripMoment] {
-        let l = stops.filter { !$0.leg.cancelled }.flatMap(moments).filter { $0.until > now }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        let sorted = stops.filter { !$0.leg.cancelled }.flatMap(moments).filter { $0.until > now }.enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        func placeOf(_ m: TripMoment) -> TripSpot { let l = m.stop.leg, s = l.type == Leg.car && !m.ends ? l.branch(false) : l.from; return s.known ? s : { var x = s; x.name = l.name; return x }() }
+        func samePlace(_ a: TripSpot, _ b: TripSpot) -> Bool {
+            (!a.address.isEmpty && !b.address.isEmpty && Leg.plain(a.address) == Leg.plain(b.address)) ||
+            (!a.name.isEmpty && !b.name.isEmpty && Leg.plain(a.name) == Leg.plain(b.name))
+        }
+        func same(_ m: TripMoment, _ o: TripMoment) -> Bool { m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to)) }
+        let l = sorted.enumerated().filter { i, m in !sorted[..<i].contains { same($0, m) } }.map(\.element)
         guard let first = l.first else { return [] }
         let n = first.stop.leg.number
         let then = l.first { $0.stop.entry.id != first.stop.entry.id && ($0.stop.leg.number.isEmpty || $0.stop.leg.number != n) }
@@ -209,9 +219,23 @@ nonisolated final class FolderTrip: @unchecked Sendable {
         return [h == 0 ? "" : h == 1 ? "1 hour" : "\(h) hours", m == 0 && h > 0 ? "" : m == 1 ? "1 minute" : "\(m) minutes"].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// True when the booking `o` covers the part that `s`'s ticket says it does not.
+    private static func covers(_ o: Stop, _ s: Stop) -> Bool {
+        guard o.entry.sure, !o.leg.cancelled, o.leg.moves, !o.leg.notCovered, s.leg.notCovered, o.day == s.day else { return false }
+        if !o.leg.booking.isEmpty && !s.leg.booking.isEmpty && Leg.plain(o.leg.booking) == Leg.plain(s.leg.booking) { return false }
+        func place(_ l: Leg, _ from: Bool) -> String { let p = from ? l.from : l.to; return Leg.plain(p.name.isEmpty ? p.code : p.name) }
+        let of = place(o.leg, true), ot = place(o.leg, false), sf = place(s.leg, true), st = place(s.leg, false)
+        return !of.isEmpty && !ot.isEmpty && of == sf && ot == st
+    }
+    private static func coverPart(_ part: CoverPart, _ start: String, _ l: Leg) -> Bool {
+        guard FolderCheck.date(part.start) == FolderCheck.date(start) else { return false }
+        func same(_ a: String, _ b: String) -> Bool { !a.isEmpty && !b.isEmpty && Leg.plain(a) == Leg.plain(b) }
+        return same(part.from, l.from.name.isEmpty ? l.from.code : l.from.name) && same(part.to, l.to.name.isEmpty ? l.to.code : l.to.name)
+    }
+
     /// The journey, when at least two bookings that hold have a day and a place. With `least` 1 also a single one, to know when it is.
-    static func of(_ state: FolderState, _ home: TimeZone, least: Int = 2) -> FolderTrip? {
-        let stops = state.plans.compactMap { e -> Stop? in
+    static func of(_ state: FolderState, _ home: TimeZone, least: Int = 2, doubts: Bool = true) -> FolderTrip? {
+        let stops = (doubts ? state.planEntries : state.plans).compactMap { e -> Stop? in
             var steps: [(String, Leg)] = []
             for n in state.chain(e) {
                 guard let l = Leg.of(n) else { if let last = steps.last { steps.append(last) }; continue }
@@ -235,11 +259,18 @@ nonisolated final class FolderTrip: @unchecked Sendable {
             s.zone = zones.count == 1 ? zones[0] : ""
             return s
         }
-        return FolderTrip(state, stops.map { s in
+        let fixed = stops.map { s in
             var l = found(s.entry, s.leg)
             l.from = zoned(l.from, l.moves ? "" : l.name); l.to = zoned(l.to, "")
             return s.with(l)
-        }, home)
+        }
+        let cleared = fixed.map { s -> Stop in
+            guard s.leg.notCovered else { return s }
+            let done = state.coverSteps.contains { e in state.stepDone(e) && CoverPart.parse(e.plan).map { coverPart($0, s.start, s.leg) } == true }
+            guard done || fixed.contains(where: { $0.entry.id != s.entry.id && covers($0, s) }) else { return s }
+            var l = s.leg; l.notCovered = false; l.coverQuote = ""; return s.with(l)
+        }
+        return FolderTrip(state, cleared, home)
     }
     /// A rental's branch with the address that `RentalBranch` found, while no mail gives one.
     private static func found(_ e: FolderEntry, _ l: Leg) -> Leg {

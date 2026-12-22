@@ -35,7 +35,7 @@ nonisolated struct FolderState: Sendable {
 
     /// Where and when the trip is, from what the person set, the bookings and the `line`. Nil while nothing gives a place or a day.
     func frame(_ data: TripData, line: String, today: Day, calendar: [TripEvent] = []) -> TripFrame? {
-        let f = TripFrame.of(data, FolderTrip.of(self, zone, least: 1)?.booked() ?? [], line: line, calendar: calendar, today: today)
+        let f = TripFrame.of(data, FolderTrip.of(self, zone, least: 1, doubts: false)?.booked() ?? [], line: line, calendar: calendar, today: today)
         return f.empty ? nil : f
     }
 
@@ -61,8 +61,8 @@ nonisolated struct FolderState: Sendable {
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
         papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
-        trip = FolderTrip.of(self, zone)
-        dayTrip = trip ?? FolderTrip.of(self, zone, least: 1)
+        trip = FolderTrip.of(self, zone, doubts: true)
+        dayTrip = trip ?? FolderTrip.of(self, zone, least: 1, doubts: true)
     }
 
     func day(_ d: Date) -> Day { Day(d, zone) }
@@ -88,6 +88,20 @@ nonisolated struct FolderState: Sendable {
 
     /// The bookings that hold now, one entry for each.
     var plans: [FolderEntry] { now.filter { $0.kind == .plan } }
+    /// Every booking read from a source, including one replaced later and a doubtful one.
+    var bookedEntries: [FolderEntry] { newest.filter { $0.kind == .plan && !$0.gone } }
+    /// Every booking read from a source, including one taken out, for deciding what a ticket term has already been read as.
+    var writtenBookings: [FolderEntry] { Self.live(given, mails).filter { $0.kind == .plan } }
+    /// The cover steps of uncovered trains, open or done.
+    var coverSteps: [FolderEntry] { newest.filter { $0.kind == .step && $0.label == "cover" } }
+    /// True when the person marked `e` done, by a word or by the card of a letter.
+    func stepDone(_ e: FolderEntry) -> Bool {
+        guard e.kind == .step else { return false }
+        let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
+        return ended(e) != nil || redone(e) != nil || didAt(e, since) != nil
+    }
+    /// The bookings of the trip, including a doubtful one that must show as doubtful instead of vanishing.
+    var planEntries: [FolderEntry] { newest.filter { $0.kind == .plan && ($0.current || ($0.replaced == nil && $0.doubt == .compare)) } }
     /// The entries about the booking of `e`, oldest first, and `e` itself last. Doubtful ones are not in it.
     func chain(_ e: FolderEntry) -> [FolderEntry] { newest.filter { $0.replaced == e.id && $0.sure && $0.id != e.id }.sorted { ($0.at, $0.id) < ($1.at, $1.id) } + [e] }
     /// A day alone says nothing new about a booking that had a time on that day.
@@ -196,10 +210,31 @@ nonisolated struct FolderState: Sendable {
     private var taken: Set<Int> { BillJoin.superseded(BillJoin.groups(bills)) }
     /// The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail.
     private var settledCases: Set<Int> { Set(BillJoin.groups(bills).filter { BillPaper.settled.contains(BillJoin.deciding($0).info.paper) }.flatMap { $0.items.map(\.id) }) }
+    /// The start and leg of `x` as the chain of newer readings leaves it, as `FolderTrip.of` reads them.
+    private func effective(_ x: FolderEntry) -> (String, Leg)? {
+        var old: (String, Leg)?
+        for n in chain(x) {
+            guard let l = Leg.of(n) else { continue }
+            if let o = old {
+                let held = Self.held(o.0, n.value)
+                old = (held, o.1.with(l, sameStart: held == o.0))
+            } else { old = (n.value, l) }
+        }
+        return old
+    }
+    /// True when a ticket for the part of this uncovered train is in the folder now.
+    private func covered(_ e: FolderEntry) -> Bool {
+        guard e.kind == .step, e.label == "cover", let part = CoverPart.parse(e.plan), let day = FolderCheck.date(part.start) else { return false }
+        func same(_ a: String, _ b: String) -> Bool { !a.isEmpty && !b.isEmpty && Self.plain(a) == Self.plain(b) }
+        return plans.contains { x in
+            guard let (start, l) = effective(x) else { return false }
+            return l.moves && !l.cancelled && !l.notCovered && FolderCheck.date(start) == day && same(part.from, l.from.name.isEmpty ? l.from.code : l.from.name) && same(part.to, l.to.name.isEmpty ? l.to.code : l.to.name)
+        }
+    }
     private var activeSteps: [FolderEntry] {
         let taken = taken, settled = settledCases
         return now.filter { e in
-            guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id) else { return false }
+            guard e.kind == .step, !over(e), !taken.contains(e.id), !settled.contains(e.id), !covered(e) else { return false }
             return true
         }
     }

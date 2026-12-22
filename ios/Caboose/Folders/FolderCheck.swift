@@ -83,16 +83,16 @@ nonisolated enum FolderCheck {
         let sent = Day(e.at, zone)
         if e.kind == .plan { return PlanCheck.of(e, text, at, sent, said: e.said, fixedDay: fixedDay) }
         let right = switch e.kind {
-        case .deadline, .appointment: named(e.value, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay)
-        case .step: e.due.isEmpty || named(e.due, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay)
+        case .deadline, .appointment: named(e.value, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay, paper: text)
+        case .step: e.due.isEmpty || named(e.due, e.said ? worth(text, e.quote) : e.quote, sent, e.said, fixedDay, paper: text)
         case .number: has(e.quote, e.value)
         case .person, .route: e.quote.range(of: e.value, options: .caseInsensitive) != nil
         case .money: amount(e.value).map { amounts(e.quote).contains($0) } ?? false
         case .bill:
             if BillJoin.amounts.contains(e.label) || e.label == "paid" { amount(e.value).map { amounts(e.quote).contains($0) } ?? false }
             else if BillJoin.numbers.contains(e.label) { has(e.quote, e.value) }
-            else if e.label == "paid_day" || e.label == "due" { named(e.value, e.quote, sent, e.said) }
-            else { BillPaper.right(e, sent, said: e.said) }        case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said) : true
+            else if e.label == "paid_day" || e.label == "due" { named(e.value, e.quote, sent, e.said, paper: text) }
+            else { BillPaper.right(e, sent, said: e.said) }        case .subscription: (e.label == "start" || e.label == "cancel_by") ? named(e.value, e.quote, sent, e.said, paper: text) : true
         case .event, .plan, .stage, .item, .expect, .returns, .act, .invoice, .medicine, .diagnosis, .notice, .candidate, .term, .spend: true
         }
         // The digits of what a person said have to stand in its sentence. A bill entry's value is checked by the bill's own case rules, and its
@@ -105,10 +105,10 @@ nonisolated enum FolderCheck {
     private static func runs(_ s: String) -> Set<String> { Set(run.groups(s).compactMap { $0[0].map { String($0.drop { $0 == "0" }) } }) }
 
     /// `said`: the person wrote it in a chat, on the day `sent`. Then "tomorrow" counts too, and a weekday does not on that same weekday. `fixedDay`: a day already settled from the folder's known days, never the model's month.
-    static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool, _ fixedDay: Day? = nil) -> Bool {
+    static func named(_ value: String, _ quote: String, _ sent: Day, _ said: Bool, _ fixedDay: Day? = nil, paper: String? = nil) -> Bool {
         guard let d = date(value) else { return false }
         if let fixedDay { return d == fixedDay && (time(value).map { clock(quote, $0) } ?? true) }
-        let all = FolderDates.find(quote), seen = all.filter { $0.names(d) }
+        let all = FolderDates.find(quote, paper ?? quote), seen = all.filter { $0.names(d) }
         if seen.isEmpty {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
             let week = FolderDates.weekdays(quote), near = said ? FolderDates.near(quote).map { sent.plus(days: $0) } : []

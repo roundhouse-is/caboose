@@ -3,7 +3,7 @@ import Foundation
 /// Bookings as a call of the calendar tool. It checks them, shows them and writes them after one yes, like for a chat.
 nonisolated enum TripEvents {
     static func call(_ stops: [Stop]) -> JSON {
-        .obj(("events", .array(stops.filter { !$0.leg.cancelled }.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map { event($0.element) })))
+        .obj(("events", .array(stops.filter { !$0.leg.cancelled && $0.entry.sure }.enumerated().sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }.map { event($0.element) })))
     }
     static func arguments(_ stops: [Stop]) -> Arguments? { Arguments(call(stops).encoded) }
 

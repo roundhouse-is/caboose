@@ -10,6 +10,9 @@ struct FolderAddSheet: View {
     let folder: Folder
     var initialChoice: FolderAddChoice = .menu
     var dayPrefill: Day? = nil
+    var timePrefill = "", titlePrefill = ""
+    var bookingForm = false
+    var bookingType = Leg.train
     var onCheckStatement: (() -> Void)? = nil
     let onAdded: (String, Int?) -> Void
     @Environment(AppModel.self) private var app
@@ -52,16 +55,24 @@ struct FolderAddSheet: View {
     // Note form
     @State private var noteWords = ""
 
-    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
+    init(folder: Folder, initialChoice: FolderAddChoice = .menu, dayPrefill: Day? = nil, timePrefill: String = "", titlePrefill: String = "", bookingForm: Bool = false, bookingType: String = Leg.train, onCheckStatement: (() -> Void)? = nil, onAdded: @escaping (String, Int?) -> Void) {
         self.folder = folder
         self.initialChoice = initialChoice
         self.dayPrefill = dayPrefill
+        self.timePrefill = timePrefill
+        self.titlePrefill = titlePrefill
+        self.bookingForm = bookingForm
+        self.bookingType = bookingType
         self.onCheckStatement = onCheckStatement
         self.onAdded = onAdded
         _step = State(initialValue: initialChoice)
         let d = dayPrefill.flatMap { Self.gregorian.date(from: DateComponents(year: $0.year, month: $0.month, day: $0.day, hour: 12)) } ?? .now
         _evDay = State(initialValue: d)
         _expDay = State(initialValue: d)
+        _evTitle = State(initialValue: titlePrefill)
+        let parts = timePrefill.split(separator: ":").compactMap { Int($0) }
+        _evHasTime = State(initialValue: parts.count == 2)
+        if parts.count == 2 { _evTime = State(initialValue: Self.gregorian.date(from: DateComponents(year: 2000, month: 1, day: 1, hour: parts[0], minute: parts[1])) ?? .now) }
     }
 
     private static let gregorian = Calendar(identifier: .gregorian)
@@ -101,7 +112,7 @@ struct FolderAddSheet: View {
         case .menu: "Add to \(folder.shown)"
         case .mail: "Add a mail"
         case .photo: "Add a photo or file"
-        case .event: "Add an event"
+        case .event: bookingForm ? "Add the booking" : "Add an event"
         case .place: "Add a place"
         case .expense: "Add an expense"
         case .note: "Add a note"
@@ -191,7 +202,7 @@ struct FolderAddSheet: View {
     }
 
     @ViewBuilder private var eventBody: some View {
-        field("Title", "Dinner, talk, museum", $evTitle)
+        field("Title", bookingForm ? (titlePrefill.isEmpty ? "Train" : titlePrefill) : "Dinner, talk, museum", $evTitle)
         DatePicker("Day", selection: $evDay, displayedComponents: .date).datePickerStyle(.row).tint(Ink.redText).frame(minHeight: 48)
         Toggle("Add time", isOn: $evHasTime).tint(Ink.button).frame(minHeight: 48)
         if evHasTime {
@@ -284,10 +295,10 @@ struct FolderAddSheet: View {
         } else { val = dayIso }
         let cleanTitle = MailText.line(evTitle)
         var e = FolderEntry(kind: .plan, words: cleanTitle, value: val, quote: "", mail: 0, at: .now)
-        e.plan = Leg(type: Leg.other, name: cleanTitle, from: TripSpot(address: MailText.line(evAddress))).text
+        e.plan = Leg(type: bookingForm ? bookingType : Leg.other, name: cleanTitle, from: TripSpot(address: MailText.line(evAddress))).text
         let added = app.folders.word(folder) { $0.addTyped(folder, e) }
         dismiss()
-        onAdded("Added event", added.id)
+        onAdded(bookingForm ? "Added booking" : "Added event", added.id)
     }
 
     private func savePlace() {

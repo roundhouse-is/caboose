@@ -247,7 +247,7 @@ struct TermsAllSheet: View {
         let used = Set(keyRows.map { $0.line.entry.id })
             .union(deadlines.map { $0.0.entry.id })
             .union(Set(a.conflicts.flatMap { [$0.first.entry.id, $0.second.entry.id] }))
-        let moreRows = a.effective.filter { !used.contains($0.entry.id) }.map { TermsView.Row(label: $0.fact.plainLabel, value: $0.fact.summary, line: $0) }
+        let moreRows = a.effective.filter { !used.contains($0.entry.id) }.map { TermsView.Row(label: $0.fact.plainLabel, value: TermsView.factValue($0.fact), line: $0) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {

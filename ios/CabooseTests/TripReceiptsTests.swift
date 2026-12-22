@@ -33,8 +33,10 @@ import Testing
 
     private final class Box: MailBackend, @unchecked Sendable {
         let items: [Mail], own: String, gate: Gate?
+        var queries: [String] = []
         init(_ items: [Mail], own: String, gate: Gate? = nil) { self.items = items; self.own = own; self.gate = gate }
         func list(all: Bool, _ c: String, _ limit: Int) async throws -> [Mail] {
+            queries.append(c)
             let w = c.split(separator: "\"").dropFirst().first.map(String.init) ?? ""
             if c.lowercased().contains("receipt"), let gate { await gate.arrive() }
             return Array(items.filter { c.hasPrefix("TO") ? $0.from == own : c.hasPrefix("FROM") ? $0.from.localizedCaseInsensitiveContains(w) : ($0.subject + "\n" + $0.parsed.text).localizedCaseInsensitiveContains(w) }.prefix(limit))
@@ -66,6 +68,16 @@ import Testing
         b.id = 1
         let desk = MailDesk(boxes: { [b] }, works: { _ in true }, found: FoundAddresses(), open: { _ in box })
         return FolderWork(store: store, mail: desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, now: now, zone: zone, language: "English")
+    }
+
+    @Test func doubtfulBookingsStartNoReceiptSearch() async throws {
+        let store = try Store.temporary(), f = try tripFolder(store)
+        f.entries = f.entries.map { e in var x = e; x.doubt = .compare; return x }
+        try store.context.save()
+        let box = Box([], own: own)
+        let w = work(store, box)
+        try await w.look(f.id)
+        #expect(!box.queries.contains { $0.lowercased().contains("receipt") }, "doubtful bookings make no receipt search: \(box.queries)")
     }
 
     @Test func tripExpensesOnlyCountTripDatesAndRefundsAreMoneyBackOutsideTotals() throws {

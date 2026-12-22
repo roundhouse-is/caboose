@@ -36,7 +36,7 @@ nonisolated enum FolderRead {
             "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. ",
             "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. ",
             "terminal, gate, arrival_terminal. boards and closes: HH:MM, when boarding begins and when the gate closes. ",
-            "For a rental car: at is the rental company, as it names itself, never the town or a team that signs the mail. from is the branch where the car is picked up, with address its street address and hours its opening hours, and to is the branch where it goes back, with to_address its street address. Copy them only when the mail gives them. start is the pick-up and until the return. people: [{\"name\":\"\",\"seat\":\"\"}], who travels, with the coach of a train before the seat as 27/64. state: booked, changed, cancelled or offered. The quote is the line with the start time. On a timetable or reservation table each row is one stop: from is the first stop and to is the last stop. start is the departure time of the first stop (ab, dep, departs) on its row, and until is the arrival time of the last stop (an, arr, arrives) on its row. Never pair a time with a station or date from another row. When you cannot tell which time is the departure or the arrival, leave that time out and copy the row. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n",
+            "For a rental car: at is the rental company, as it names itself, never the town or a team that signs the mail. from is the branch where the car is picked up, with address its street address and hours its opening hours, and to is the branch where it goes back, with to_address its street address. Copy them only when the mail gives them. start is the pick-up and until the return. people: [{\"name\":\"\",\"seat\":\"\"}], who travels, with the coach of a train before the seat as 27/64. state: booked, changed, cancelled or offered. The quote is the line with the start time. On a timetable or reservation table each row is one stop: from is the first stop and to is the last stop. start is the departure time of the first stop (ab, dep, departs) on its row, and until is the arrival time of the last stop (an, arr, arrives) on its row. Never pair a time with a station or date from another row. When you cannot tell which time is the departure or the arrival, leave that time out and copy the row. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well. When a paper says that the ticket is not valid for this part and another ticket is needed, set not_covered true on that plan and put that sentence, copied sign by sign, in not_covered_quote. Otherwise leave both out. A hint in the request names a day and time from the terms of the paper: look again in the paper for a booking that leaves then, take its fields only from the paper, and never write a booking from the hint alone.\n",
             "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n",
             "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n",
             "A mail marked by=\"person\" was written by the owner of the folder.\n",
@@ -422,7 +422,19 @@ nonisolated enum FolderRead {
     static func parsed(_ raw: String, _ pieces: [Piece], zone: TimeZone = .current) -> [FolderEntry]? {
         guard let all = items(raw, "entries") else { return nil }
         var seen = Set<FolderEntry>()
-        return Leg.once(linked(all.compactMap { entry($0, pieces, zone) })).filter { seen.insert($0).inserted }
+        return covers(Leg.once(linked(all.compactMap { entry($0, pieces, zone) }))).filter { seen.insert($0).inserted }
+    }
+    /// Each uncovered train is also the open step to get another ticket for its part.
+    private static func covers(_ entries: [FolderEntry]) -> [FolderEntry] {
+        var out = entries
+        for e in entries where e.kind == .plan && e.doubt == nil {
+            guard let l = Leg.of(e), l.notCovered, !l.coverQuote.isEmpty else { continue }
+            var s = FolderEntry(kind: .step, label: "cover", words: l.coverStep(e.value), quote: l.coverQuote, mail: e.mail, message: e.message, at: e.at)
+            s.yours = true
+            s.plan = CoverPart(start: e.value, from: l.from.name.isEmpty ? l.from.code : l.from.name, to: l.to.name.isEmpty ? l.to.code : l.to.name).text
+            out.append(s)
+        }
+        return out
     }
     private static func entry(_ o: JSON, _ pieces: [Piece], _ zone: TimeZone) -> FolderEntry? {
         guard let n = Int(word(o, "mail")), pieces.indices.contains(n - 1) else { return nil }
@@ -488,8 +500,10 @@ nonisolated enum FolderRead {
             if p.fields != nil { return Rider(name: Leg.clean(word(p, "name"), 60), seat: Leg.clean(word(p, "seat"), 8)) }
             return p.text.map { Rider(name: Leg.clean($0, 60)) }
         }.filter { !$0.name.isEmpty || !$0.seat.isEmpty }.prefix(9)
+        let note = String(Leg.clean(word(o, "not_covered_quote"), 600)), uncovered = (o["not_covered"]?.flag == true || ["true", "yes"].contains(word(o, "not_covered").lowercased())) && !note.isEmpty && FolderCheck.find(m.text, note) != nil
         let leg = Leg(type: type, number: c("number", 20), name: moves ? "" : c("at"), booking: c("booking", 30), from: from, to: to, end: String(word(o, "until").replacing(" ", with: "T").prefix(16)),
-                      boards: String(word(o, "boards").prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"))
+                      boards: String(word(o, "boards").prefix(5)), closes: String(word(o, "closes").prefix(5)), people: Array(people), cancelled: state.hasPrefix("cancel"),
+                      notCovered: uncovered, coverQuote: uncovered ? note : "")
         var e = FolderEntry(kind: .plan, words: c("words"), value: start, quote: quote, mail: message == nil ? m.id : 0, message: message, at: m.at)
         e.plan = leg.text
         return FolderCheck.of(e, in: m.text, zone: zone).map { x in var x = x; x.words = (Leg.of(x) ?? leg).title(x.words); return x }

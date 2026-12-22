@@ -211,10 +211,13 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     private var termsTime: Date?
     /// Why the terms read failed: timeout, unreadable or server. Nil when it worked or was not asked.
     private var termsProblem: String?
+    /// When the reading was asked once more for a booking at a day and time from the terms.
+    private var hintTime: Date?
     /// A program sent it by itself, as an answer that someone is away (RFC 3834).
     var auto: Bool { get { automatic ?? false } set { automatic = newValue ? true : nil } }
     var termsAt: Date { get { termsTime ?? .distantPast } set { termsTime = newValue.timeIntervalSince1970 > 0 ? newValue : nil } }
     var termsWhy: String { get { termsProblem ?? "" } set { termsProblem = newValue.isEmpty ? nil : newValue } }
+    var hintAt: Date { get { hintTime ?? .distantPast } set { hintTime = newValue.timeIntervalSince1970 > 0 ? newValue : nil } }
 
     /// The Reply-To header as the mail gave it, when there was one.
     var replyTo: String?

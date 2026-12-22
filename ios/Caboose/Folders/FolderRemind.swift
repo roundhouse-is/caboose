@@ -302,10 +302,10 @@ nonisolated struct FolderRemind: Sendable {
     /// The evening before each booking, and what a later mail did to one. The evening is that of the phone, since it tells where the person is,
     /// and it is counted from the moment itself, whatever day the place has then. With one booking it is no trip, and it has its evening all the same.
     private var bookings: (nudges: [Nudge], said: [String: Said]) {
-        guard let t = FolderTrip.of(s, s.zone, least: 1) else { return ([], [:]) }
+        guard let t = FolderTrip.of(s, s.zone, least: 1, doubts: false) else { return ([], [:]) }
         let came = self.came, zone = s.zone, now = self.now.date(zone)
         var said: [String: Said] = [:]
-        let old = t.stops.contains { came[$0.entry.mail] != nil } ? FolderTrip.of(s.without(Set(came.keys)), zone, least: 1) : nil
+        let old = t.stops.contains { came[$0.entry.mail] != nil } ? FolderTrip.of(s.without(Set(came.keys)), zone, least: 1, doubts: false) : nil
         func before(_ x: Stop) -> Stop? { let ids = Set(s.chain(x.entry).map(\.id)); return old?.stops.first { ids.contains($0.entry.id) } }
         func end(_ x: Stop) -> Moment { let m = Moment(t.begins(x), zone); return x.time == nil ? Moment(m.day.plus(days: 1), 0) : m }
         func late(_ end: Moment) -> (Day) -> Stage { { x in Stage(name: x.iso, at: max(Moment(x, Self.quietEnd), min(Moment(x, Self.morning), end.earlier(Self.ahead))), end: end) } }
@@ -339,7 +339,7 @@ nonisolated struct FolderRemind: Sendable {
     /// The days a trip notice is for: the first day, each hop day and the last day.
     private func plan(_ j: Journey) -> (plan: TripPlan, days: [Day], trip: FolderTrip?)? {
         guard let a = j.frame.first, !j.frame.month else { return nil }
-        let t = FolderTrip.of(s, s.zone, least: 1), p = TripPlan.of(j.frame, t?.booked() ?? [], hidden: j.hidden)
+        let t = FolderTrip.of(s, s.zone, least: 1, doubts: false), p = TripPlan.of(j.frame, t?.booked() ?? [], hidden: j.hidden)
         return (p, Array(Set([a] + p.sections.dropFirst().compactMap(\.stop.from) + [j.frame.last].compactMap(\.self))).sorted(), t)
     }
     /// The days of the notices of a trip, so the booking notices of their evenings are left out.

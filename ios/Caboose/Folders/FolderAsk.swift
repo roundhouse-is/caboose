@@ -165,12 +165,13 @@ enum FolderAsk {
     /// What the folder holds, in at most `room` characters. The newest and what holds now come first, so a small window loses the oldest.
     static func page(_ w: FolderWhole, room: Int) -> String {
         let s = w.state, top = Self.top(w), termLines = termPageLines(w)
+        let unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: \(TripTickets.line($0))" }
         let list = s.numbers + s.asks + s.timeline.filter { $0.replaced == nil || !$0.sure }
         let old = s.timeline.filter { $0.replaced != nil && $0.sure && $0.kind != .step && s.changed($0) != nil }
         let mailLines = (s.inside + s.papers).sorted { $0.at < $1.at }.map { "m\($0.id): \(MailText.header($0.subject))" }
         func body(_ l: some Sequence<String>, _ o: [String] = [], _ t: [String] = termLines) -> String {
             let l = Array(l), ms = mailLines.isEmpty ? [] : ["Mails: " + mailLines.joined(separator: "; ")]
-            return (top + (t.isEmpty ? [] : ["Terms:"]) + t + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
+            return (top + (t.isEmpty ? [] : ["Terms:"]) + t + unbooked + (l.isEmpty ? [] : ["Entries:"]) + l + (o.isEmpty ? [] : ["No longer so:"]) + o + ms).joined(separator: "\n")
         }
         func fenced(_ b: String) -> String { fence(tag(w), from: "The folder of the user, made from mails", w.folder.shown, b) }
         let frame = fenced("").count

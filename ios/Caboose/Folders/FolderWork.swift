@@ -228,7 +228,7 @@ struct FolderWork {
     func trips(_ folders: [Folder]) {
         var changed = false
         for f in folders where f.kindName.isEmpty && f.state == .kept && !f.trip.not {
-            if FolderTrip.of(FolderState(f.mails, f.entries, zone: zone), zone) != nil { f.kindName = Folder.tripKind; changed = true }
+            if FolderTrip.of(FolderState(f.mails, f.entries, zone: zone), zone, doubts: false) != nil { f.kindName = Folder.tripKind; changed = true }
         }
         if changed { save() }
     }
@@ -540,7 +540,7 @@ struct FolderWork {
 
     private func tripSearch(_ f: Folder, _ mails: [FolderMail], today: Day) -> TripLook {
         let data = f.trip
-        let bookings = FolderTrip.of(FolderState(mails, f.entries, zone: zone), zone, least: 1)?.booked() ?? []
+        let bookings = FolderTrip.of(FolderState(mails, f.entries, zone: zone), zone, least: 1, doubts: false)?.booked() ?? []
         let made = TripFrame.of(data, bookings, line: f.shown, calendar: [], today: today)
         let frame = made.empty ? nil : made, window = TripSearch.window(frame, today: today)
         return TripLook(frame: frame, window: window, words: frame.map { TripSearch.words($0, bookings) } ?? [], again: window.map { $0.key != data.searched } ?? false)
@@ -566,7 +566,7 @@ struct FolderWork {
         guard !sourceIds.isEmpty, let f = open(id), f.kindName == Folder.tripKind else { return }
         let state = FolderState(f.mails, f.entries, zone: zone)
         guard let frame = state.frame(f.trip, line: f.shown, today: today) else { return }
-        let stops = FolderTrip.of(state, zone, least: 1)?.stops ?? []
+        let stops = FolderTrip.of(state, zone, least: 1, doubts: false)?.stops ?? []
         var changed = false
         f.mails = f.mails.map { m in
             guard sourceIds.contains(m.id), m.place == .inside else { return m }
@@ -585,7 +585,7 @@ struct FolderWork {
         let existingMails = f.mails
         let state = FolderState(existingMails, f.entries, zone: zone)
         let isTrip = f.kindName == Folder.tripKind, day = Day(at, zone)
-        guard let trip = isTrip ? state.dayTrip : state.trip else { return }
+        guard let trip = (isTrip ? FolderTrip.of(state, zone, least: 1, doubts: false) : FolderTrip.of(state, zone, doubts: false)) else { return }
         // The days of a trip folder are its frame's, also those that no booking holds.
         guard let win = (isTrip ? TripSearch.receipts(state.frame(f.trip, line: f.shown, today: day), today: day).map { (from: $0.from, before: $0.until) } : nil) ?? FolderExpenses.receiptWindow(trip: trip, today: day) else { return }
         let told = f.told
@@ -1164,6 +1164,17 @@ struct FolderWork {
     func confirm(_ f: Folder, _ id: Int) async {
         guard let cur = editable(f) else { return }
         change(cur, id) { $0.confirmed = true }
+        guard let e = cur.entries.first(where: { $0.id == id }) else { return }
+        if e.kind == .plan, let l = Leg.of(e), l.notCovered, !l.coverQuote.isEmpty {
+            let part = CoverPart(start: e.value, from: l.from.name.isEmpty ? l.from.code : l.from.name, to: l.to.name.isEmpty ? l.to.code : l.to.name)
+            let has = cur.entries.contains { x in x.kind == .step && x.label == "cover" && CoverPart.parse(x.plan).map { $0.start == part.start && $0.from == part.from && $0.to == part.to } == true }
+            if !has {
+                var s = FolderEntry(kind: .step, label: "cover", words: l.coverStep(e.value), quote: l.coverQuote, mail: e.mail, message: e.message, at: e.at)
+                s.yours = true; s.plan = part.text; s.id = cur.numbered()
+                cur.entries.append(s)
+                settle(cur)
+            }
+        }
     }
     /// The person picked one side of a Compare of two terms: the other goes, and the chosen one stays.
     @discardableResult func chooseTerm(_ f: Folder, keep: Int, drop: Int) -> [FolderEntry] {
@@ -1191,6 +1202,7 @@ struct FolderWork {
         f.mails = f.mails.map { m in var m = m; if m.id == mailId { m.termsAt = .distantPast; m.termsWhy = "" }; return m }
         save()
         await termsRead(id, onlyIds: [mailId])
+        await hintRead(id)
     }
 
     /// The person asks to read a mail or paper again, since it gave no bill: its entries go, and it is read from its own words as a new one.
@@ -1331,10 +1343,63 @@ struct FolderWork {
         if open(id)?.isBills == true { await joinBills(id); settlePaid(id, pendingPaid); await sectionBills(id); subscribeBills(id) }
         if let cur = open(id) {
             let st = FolderState(cur.mails, cur.entries, zone: zone)
-            if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil { await termsRead(id) }
+            if cur.kindName == Folder.tripKind || !st.plans.isEmpty || st.trip != nil || st.dayTrip != nil {
+                await termsRead(id)
+                await hintRead(id)
+            }
         }
         if open(id)?.said == "" { progress(0, 0); try await say(id) }
         if open(id)?.isHealth == true { try await readHealth(id) }
+    }
+
+    /// When a ticket's terms name a departure day and time no booking of the folder has, reads that paper once more for its bookings with
+    /// that day and time as the hint. Code only finds the missing time and compares it with the bookings; the model reads the booking from
+    /// the paper. No booking is ever made from a term alone, and each source is asked once.
+    func hintRead(_ id: UUID) async {
+        guard let f = open(id) else { return }
+        let state = FolderState(f.mails, f.entries, zone: zone)
+        let missing = TripTickets.missing(AgreementTerms.of(f.entries, mails: f.mails, zone: zone), state)
+        guard !missing.isEmpty else { return }
+        let bySource = Dictionary(grouping: missing, by: \.sourceId)
+        let todo = f.mails.filter { m in bySource[m.id] != nil && m.hintAt.timeIntervalSince1970 <= 0 && m.place == .inside && !m.text.isBlank && FolderPapers.ready(m, f.mails) }.sorted { $0.at < $1.at }
+        guard !todo.isEmpty else { return }
+        let m: FolderModel
+        do { m = try await model() } catch { if Task.isCancelled { return }; return }
+        let system = FolderRead.entries(language)
+        for source in todo {
+            guard let cur = open(id), let hints = bySource[source.id], !hints.isEmpty else { return }
+            let pieces = [FolderRead.Piece(mail: source, text: source.text)]
+            let input = FolderRead.input(cur.shown, pieces, zone: zone, known: FolderRead.known(cur.entries)) + "\n" + TripTickets.hint(hints)
+            var parsed: [FolderEntry]?
+            var failed = false
+            do {
+                for _ in 0..<2 {
+                    let raw = try await m.ask(system, input)
+                    parsed = FolderRead.parsed(raw, pieces, zone: zone)
+                    if parsed != nil { break }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                failed = true
+            }
+            if failed { continue }
+            let got = parsed.map { TripTickets.onlyHint($0, hints) } ?? []
+            let turned: [FolderEntry] = got.isEmpty ? [] : await TripNumbers.asked(await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, pieces,
+                                                              generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(cur.shown, e)) }), needed)
+            guard let nowOpen = open(id) else { return }
+            let existing = nowOpen.entries
+            let fresh = turned.filter { e in !existing.contains { $0.kind == e.kind && $0.quote == e.quote && $0.label == e.label && $0.value == e.value && ($0.plan ?? "") == (e.plan ?? "") } }
+                .map { e -> FolderEntry in
+                    guard e.mail == source.id, !e.quote.isEmpty, FolderCheck.find(source.text, e.quote) == nil else { return e }
+                    var x = e; x.doubt = .compare; return x
+                }
+            let joined = FolderPapers.fit(source, Bookings.join(source, fresh), nowOpen.mails, existing, zone: zone)
+            nowOpen.mails = nowOpen.mails.map { o in var o = o; if o.id == source.id { o.hintAt = now() }; return o }
+            if !joined.isEmpty {
+                nowOpen.entries += joined.map { e in var e = e; e.id = nowOpen.numbered(); return e }
+                settle(nowOpen)
+            } else { save() }
+        }
     }
 
     /// Matches verified creditor payment confirmations against open cases and records DONE events with proof.
@@ -1408,7 +1473,7 @@ struct FolderWork {
         guard let f = open(id), f.kindName == Folder.tripKind else { return }
         let state = FolderState(f.mails, f.entries, zone: zone), today = Day(now(), zone)
         var done = Set<Int>()
-        for st in FolderTrip.of(state, zone, least: 1)?.stops ?? [] where RentalBranch.wanted(st.leg, st.entry) && done.insert(st.entry.id).inserted {
+        for st in FolderTrip.of(state, zone, least: 1, doubts: false)?.stops ?? [] where RentalBranch.wanted(st.leg, st.entry) && done.insert(st.entry.id).inserted {
             let p = await RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), Providers.domain(state.mail(st.entry)?.sender ?? ""), today, web)
             // The folder may have changed while the web was asked: only the same booking, as it was, takes the place.
             guard let now = open(id) else { return }

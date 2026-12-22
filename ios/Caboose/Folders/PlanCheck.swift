@@ -52,16 +52,16 @@ nonisolated enum PlanCheck {
             switch dep {
             case .ambiguous: startBad = true
             case .one(let t): if let startMinute, t != startMinute { startBad = true }
-            case .none: if startMinute != nil { startBad = true }
+            case .none: if let startMinute, !rolePrinted(text, startMinute, .depart) { startBad = true }
             }
-            if let time, !fromDates.isEmpty, !FolderCheck.named(e.value, rows.fromLine, sent, said, fixedDay) { startBad = true }
+            if let time, !fromDates.isEmpty, !FolderCheck.named(e.value, rows.fromLine, sent, said, fixedDay, paper: text) { startBad = true }
             switch arr {
             case .ambiguous: endBad = true
             case .one(let t): if let endTime, t != endTime { endBad = true }
-            case .none: if endTime != nil { endBad = true }
+            case .none: if let endTime, !rolePrinted(text, endTime, .arrive) { endBad = true }
             }
             let endDay = FolderCheck.date(l.end) ?? FolderCheck.date(end)
-            if endTime != nil, let endDay, !toDates.isEmpty, !FolderDates.find(rows.toLine).contains(where: { $0.names(endDay) && !$0.unsure }) { endBad = true }
+            if endTime != nil, let endDay, !toDates.isEmpty, !FolderDates.find(rows.toLine, text).contains(where: { $0.names(endDay) && !$0.unsure }) { endBad = true }
         }
         if startBad || endBad {
             var out = e
@@ -172,15 +172,20 @@ nonisolated enum PlanCheck {
         return roles.contains { $0 == opposite } && !roles.contains { $0 == wanted }
     }
 
+    /// True when a role word stands beside `minute` somewhere in the text, as "ab 23:17" in a column table.
+    private static func rolePrinted(_ text: String, _ minute: Int, _ wanted: Role) -> Bool {
+        text.components(separatedBy: "\n").flatMap { line in timesIn(line).filter { $0.minute == minute }.map { roleNear(line, $0.at) } }.contains { $0 == wanted }
+    }
+
     /// True when the sentence names `d`, or when it names no day and `d` is the one that stands nearest above it, as in a table.
     private static func named(_ d: Day, _ quote: String, _ text: String, _ at: NSRange, _ sent: Day, said: Bool = false, fixedDay: Day? = nil) -> Bool {
         if let fixedDay { return d == fixedDay }
-        if !FolderDates.find(quote).isEmpty || !FolderDates.weekdays(quote).isEmpty || (said && !FolderDates.near(quote).isEmpty) { return FolderCheck.named(d.iso, quote, sent, said) }
+        if !FolderDates.find(quote, text).isEmpty || !FolderDates.weekdays(quote).isEmpty || (said && !FolderDates.near(quote).isEmpty) { return FolderCheck.named(d.iso, quote, sent, said, paper: text) }
         let whole = text as NSString, above = whole.substring(to: at.location) as NSString
-        guard let last = FolderDates.find(above as String).last else { return false }
+        guard let last = FolderDates.find(above as String, text).last else { return false }
         let from = above.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: last.at.location)), lineStart = from.location == NSNotFound ? 0 : from.upperBound
         let to = above.range(of: "\n", range: NSRange(location: last.at.upperBound - 1, length: above.length - last.at.upperBound + 1)), lineEnd = to.location == NSNotFound ? above.length : to.location
-        return FolderCheck.named(d.iso, above.substring(with: NSRange(location: lineStart, length: lineEnd - lineStart)), sent, false)
+        return FolderCheck.named(d.iso, above.substring(with: NSRange(location: lineStart, length: lineEnd - lineStart)), sent, false, paper: text)
     }
 
     /// When it ends, as far as the mail says so. "" when it does not, and a time without a day when the day is not clear. Nil when the mail

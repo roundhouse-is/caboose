@@ -85,7 +85,17 @@ nonisolated enum FolderDates {
     private static let dayFirst = Finder(#"(?<![\d.,])(\d{1,2})(?:st|nd|rd|th|er|\.|º)?\s+(?:of |de |d')?(\p{L}{3,12})\b\.?,?(?:\s+(?:de )?(\d{4})(?!\d))?"#)
     private static let monthFirst = Finder(#"(?<!\p{L})(\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?![\d:.,]?\d)(?:,?\s+(\d{4})(?!\d))?"#)
     private static let numeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)"#)
+    private static let fullNumeric = Finder(#"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?!\d)"#)
     private static let dayMonth = Finder(#"(?<![\d./-])(\d{1,2})\.(\d{1,2})\.(?![\d])"#)
+    /// 1 when a full date on the paper puts the day first, 2 when it puts the month first, 0 when the paper gives no order.
+    private static func order(_ paper: String) -> Int {
+        var day = false, month = false
+        for m in fullNumeric.all(in: paper) {
+            let a = Int(m.groups[1] ?? "") ?? 0, sep = m.groups[2] ?? "", b = Int(m.groups[3] ?? "") ?? 0
+            if sep == "." || a > 12 { day = true } else if b > 12 { month = true }
+        }
+        return day && !month ? 1 : month && !day ? 2 : 0
+    }
     private static let before = Finder(#"(?i)(\p{L}+)\.?,?\s+(?:the |den |dem |le |el |il |de )?$"#)
     private static let after = Finder(#"^\s*\((\p{L}+)\.?\)"#)
     private static let word = Finder(#"\p{L}+"#)
@@ -93,8 +103,8 @@ nonisolated enum FolderDates {
     /// The month that `word` names, 1 to 12, in the same languages.
     static func month(_ word: String) -> Int? { months[key(word)] }
 
-    static func find(_ text: String) -> [SeenDay] {
-        let whole = text as NSString
+    static func find(_ text: String, _ paper: String? = nil) -> [SeenDay] {
+        let whole = text as NSString, order = order(paper ?? text)
         var out: [SeenDay] = []
         func add(_ at: NSRange, _ d: Int?, _ m: Int?, _ y: Int?, unsure: Bool = false) {
             guard let d, let m, (1...31).contains(d), (1...12).contains(m), !out.contains(where: { NSIntersectionRange($0.at, at).length > 0 }) else { return }
@@ -108,11 +118,12 @@ nonisolated enum FolderDates {
             guard let a = n(m.groups[1]), let b = n(m.groups[3]), let y = n(m.groups[4]) else { continue }
             let year = y < 100 ? 2000 + y : y
             // With a dot the day comes first. With a slash it depends on the country of the writer.
-            if m.groups[2] == "." || a > 12 { add(m.at, a, b, year) } else if b > 12 { add(m.at, b, a, year) } else { add(m.at, a, b, year, unsure: a != b) }
+            if m.groups[2] == "." || a > 12 || (b <= 12 && order == 1) { add(m.at, a, b, year) } else if b > 12 || order == 2 { add(m.at, b, a, year) } else { add(m.at, a, b, year, unsure: a != b) }
         }
         for m in dayMonth.all(in: text) {
             guard let a = n(m.groups[1]), let b = n(m.groups[2]) else { continue }
-            add(m.at, a, b, nil, unsure: a != b && a <= 12 && b <= 12)
+            // A dotted date is day then month, also on a paper whose full dates use month first. A full date elsewhere settles when both are <= 12.
+            if order == 1 || order == 2 { add(m.at, a, b, nil) } else { add(m.at, a, b, nil, unsure: a != b && a <= 12 && b <= 12) }
         }
         for m in dayFirst.all(in: text) { add(m.at, n(m.groups[1]), m.groups[2].flatMap { months[key($0)] }, n(m.groups[3])) }
         for m in monthFirst.all(in: text) { add(m.at, n(m.groups[2]), m.groups[1].flatMap { months[key($0)] }, n(m.groups[3])) }
