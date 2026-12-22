@@ -9,6 +9,8 @@ import app.caboose.data.Settings
 import app.caboose.net.Http
 import app.caboose.net.Rh
 import app.caboose.net.RhException
+import app.caboose.net.Decide
+import app.caboose.net.Scored
 import app.caboose.docs.DocText
 import app.caboose.net.whole
 import kotlinx.coroutines.CancellationException
@@ -50,6 +52,15 @@ object PageReading {
     const val NO_VISION_TAIL = "No model on this server looks at pictures, so only their captions are given."
     const val MORE_PICTURES = "Ask to see more of the pictures"
     const val LOOK_SYSTEM = "Look at one picture from a web page. Answer in JSON: kind (chart, diagram, photo, screenshot, table, map, other, skip), say (one sentence, at most 25 words, in the language of the page, that starts by naming the kind, for a listener), detail (up to 80 words for a reader: what it shows, axis and units, the values the picture states). Give only numbers that the picture shows. skip for a picture that adds nothing to the text."
+    /**
+     * Asked of the decision model before the words of a read count. A page that opens with a sign-up form, a
+     * cookie notice or a dialog has words too, and they are not the page's main content.
+     */
+    const val ARTICLE = "Are these words the main content of the page at this address under this title? Answer yes for the main content of a home page, opening hours, a price list, a product page, a forecast or an article when it has real content. Answer no when the text is mostly a sign-up or newsletter form, a cookie notice, a dialog, a menu, an error page or unrelated to this address, even when some words of the main content are there too. A short main content counts as yes."
+    /** From here on the answer is that the words are the article. */
+    const val ARTICLE_AT = 0.5
+    private const val ARTICLE_CHARS = 4_000
+    private const val ARTICLE_WAIT_MS = 1_500L
 
     /** What the app gives this code. Tests put their own. */
     interface Host {
@@ -68,6 +79,8 @@ object PageReading {
         suspend fun phone(url: String): Web.Page = Web.page(url)
         suspend fun browser(url: String): Web.Page? = PageBrowser.read(url)
         fun isPublic(url: String): Boolean = PageReading.isPublic(url)
+        /** Whether [text], read from [url] under [title], is the article. A doubt is a yes: only a clear no sends the address on. */
+        suspend fun article(url: String, title: String, text: String): Boolean = PageReading.article(Decide.of(settings), url, title, text)
     }
 
     @Volatile var host: Host? = null
@@ -168,15 +181,67 @@ object PageReading {
     private fun titleOf(raw: String, url: String): String = raw.lineSequence().map { it.trim() }.firstOrNull { it.startsWith("# ") }
         ?.removePrefix("# ")?.trim()?.take(200).orEmpty().ifBlank { url.toHttpUrlOrNull()?.host.orEmpty() }
 
-    /** The page at [url], read by the phone first, then its browser, then the public readers. */
-    suspend fun read(url: String, h: Host? = null): Web.Page {
+    /** The address a question names, if it names one: the first word that is a web address. Empty when it names none. */
+    fun address(text: String): String {
+        for (raw in text.split(Regex("\\s+"))) {
+            var s = raw.trimStart('(', '[', '<', '"', '\'', ',', ';', '!', '?')
+            if (!s.contains("://") && !s.startsWith("www.", true)) continue
+            while (s.isNotEmpty()) {
+                val c = s.last()
+                if (c in ".,;:!?'\"`") { s = s.dropLast(1); continue }
+                val open = when (c) { ')' -> '('; ']' -> '['; '}' -> '{'; '>' -> '<'; else -> null }
+                if (open != null && s.count { it == c } > s.count { it == open }) { s = s.dropLast(1); continue }
+                break
+            }
+            if (s.startsWith("www.", true)) s = "https://$s"
+            if (s.toHttpUrlOrNull() != null) return s
+        }
+        return ""
+    }
+
+    /** Whether [text], read from [url] under [title], is the article: the decision model's answer, and a yes when it has none. */
+    suspend fun article(decide: Decide, url: String, title: String, text: String): Boolean {
+        val state = buildJsonObject { put("url", url); put("title", title); put("text", text.take(ARTICLE_CHARS)) }
+        val said = decide.score(ARTICLE, state, ARTICLE_WAIT_MS, "interactive")
+        val p = (said as? Scored.Of)?.p() ?: return true
+        return p >= ARTICLE_AT
+    }
+
+    /** The page at [url], read by the phone first, then its browser, then the public readers. Each read counts only when its words are the page's main content; else the next reader is tried. At most two judge calls are made. */
+    suspend fun read(url: String, h: Host? = null, judge: Boolean = true): Web.Page {
         val host = h ?: host ?: return Web.page(url)
         var refusal: PageAnswered? = null
         var emptyPage: Web.Page? = null
+        var rejected = false
+        var signInSeen = false
+        var formSeen = false
+        var judgeCalls = 0
+        fun note(p: Web.Page) {
+            if (p.signIn) signInSeen = true
+            if (p.form) formSeen = true
+        }
+        fun unread(): PageUnread = PageUnread(when {
+            refusal?.status == 401 -> PageUnread.SIGN_IN
+            refusal != null -> PageUnread.REFUSED
+            signInSeen -> PageUnread.SIGN_IN
+            formSeen -> PageUnread.FORM
+            else -> PageUnread.NOTHING
+        })
+        suspend fun judged(p: Web.Page): Boolean {
+            if (!judge) return true
+            if (judgeCalls >= 2) return false
+            judgeCalls++
+            val ok = host.article(url, p.title, p.text)
+            if (!ok) rejected = true
+            return ok
+        }
+        fun spent() = judge && judgeCalls >= 2
         try {
             val p = host.phone(url)
-            if (Web.hasWords(p.text) || p.cut) return p
-            emptyPage = p
+            note(p)
+            if (Web.hasWords(p.text) || p.cut) {
+                if (judged(p)) return p
+            } else emptyPage = p
         } catch (e: PageAnswered) {
             if (e.status !in WebPages.shut) throw e
             refusal = e
@@ -184,27 +249,43 @@ object PageReading {
             throw RhException("There is no site at this address, or the phone has no connection.")
         }
         // A page drawn by its scripts is read by the app's own browser before any service sees the address.
-        if (refusal == null && emptyPage != null && emptyPage.signIn) return emptyPage
         if (refusal == null) {
             val drawn = try { host.browser(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (drawn != null && (Web.hasWords(drawn.text) || drawn.cut)) return drawn
+            if (drawn != null) {
+                note(drawn)
+                if (Web.hasWords(drawn.text) || drawn.cut) {
+                    if (judged(drawn)) return drawn
+                } else if (emptyPage == null) emptyPage = drawn
+            }
         }
+        if (refusal == null && emptyPage?.signIn == true) return emptyPage
         if (!host.isPublic(url)) {
             if (refusal != null) throw refusal
+            if (rejected) throw unread()
             return emptyPage ?: Web.Page(url, titleOf("", url), "", emptyList(), false)
         }
+        if (spent()) throw unread()
         // A link with a long token in its query goes on without the query only if the page still opens; else it stays on the phone.
         withoutQuery(url)?.let { clean ->
             val p = try { host.phone(clean) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (p != null && (Web.hasWords(p.text) || p.cut)) return p
-            throw PageUnread()
+            if (p != null) {
+                note(p)
+                if (Web.hasWords(p.text) || p.cut) {
+                    if (judged(p)) return p
+                }
+            }
+            throw unread()
         }
         val s = host.settings
         var rests = s.searchRests.filterValues { it.until > host.now() }.toMutableMap()
         val last = s.searchLast.toMutableMap()
         if (host.kagiSignedIn()) {
             val text = try { host.kagiRead(url) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (!text.isNullOrBlank()) return Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = KagiExtract.LABEL)
+            if (!text.isNullOrBlank()) {
+                val p = Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = KagiExtract.LABEL)
+                if (judged(p)) return p
+                if (spent()) throw unread()
+            }
         }
         for (kind in readerKinds()) {
             if (kind.id in s.searchOff) continue
@@ -214,15 +295,18 @@ object PageReading {
                 val text = host.freeRead(kind, url) ?: throw SearchFault("its answer could not be read", kind = SearchFaultKind.Fault)
                 if (text.isBlank()) throw SearchFault("its answer had no words", kind = SearchFaultKind.Fault)
                 rests.remove(kind.id); last[kind.id] = host.now(); host.saveRests(rests.toMap(), last.toMap())
-                return Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = kind.label)
+                val p = Web.Page(url, titleOf(text, url), text.trim(), emptyList(), false, readBy = kind.label)
+                if (judged(p)) return p
+                if (spent()) throw unread()
             } catch (e: CancellationException) { throw e
+            } catch (e: PageUnread) { throw e
             } catch (e: Exception) {
                 val f = faultOf(e)
                 if (f.offline) throw RhException("The web cannot be reached from this phone right now. Check the connection.")
                 rests[kind.id] = restOf(f, host.now()); host.saveRests(rests.toMap(), last.toMap())
             }
         }
-        throw PageUnread()
+        throw unread()
     }
 
     // ---- the pictures ----
@@ -340,8 +424,15 @@ object PageReading {
     fun partOf(pictures: List<HtmlText.Picture>, text: String, rawPart: Int): Set<Int> = setOf(rawPart)
 }
 
-/** A page that turned the phone away, and every reader that could have helped failed too. */
-class PageUnread : RhException("This page turned the phone away, and Kagi and the free readers could not read it either. It may need your sign-in. If you have browser_open, it can read this page.")
+/** A page whose words are only a form or a dialog, or that turned the phone away, and no reader gave its main content. */
+class PageUnread(val reason: String = NOTHING) : RhException(reason) {
+    companion object {
+        const val REFUSED = "The page turned the phone away."
+        const val SIGN_IN = "It needs a sign-in."
+        const val NOTHING = "The page had no readable text."
+        const val FORM = "The page holds only a form, not the article."
+    }
+}
 
 /** The pictures of a page that are described for a part read. */
 object PagePictures {

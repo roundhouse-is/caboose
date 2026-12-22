@@ -77,12 +77,14 @@ class TurnLoopTest {
 
     @Before fun up() {
         app.caboose.TestKeyStore.install()
+        app.caboose.net.Decide.memory = app.caboose.net.Decide.InMemory()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val body = runCatching { Json.parseToJsonElement(request.body.readUtf8()).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
                 return when (request.path?.substringBefore('?')) {
                     "/v1/chat/completions" -> { val n = synchronized(chats) { chats += body; chats.size - 1 }; chat(body, n) }
                     "/v1/systemone" -> decide(body)
+                    "/v1/audio/speech" -> MockResponse().setHeader("Content-Type", "audio/pcm; rate=24000").setBody("a".repeat(4_800))
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -113,13 +115,13 @@ class TurnLoopTest {
     }
 
     /** One message of the user and the answer, kept as the chat screen keeps them. [on] sees each event as it comes. */
-    private suspend fun say(chat: String, words: String, phone: android.content.Context = ctx, on: (AgentEvent) -> Unit = {}): Turn {
+    private suspend fun say(chat: String, words: String, phone: android.content.Context = ctx, action: Action = Action.Main, on: (AgentEvent) -> Unit = {}): Turn {
         val dao = db.dao(); val now = System.currentTimeMillis()
         if (dao.conversation(chat) == null) dao.upsert(Conversation(chat, "Turn loop", now, now))
         dao.insert(Message(conversationId = chat, role = "user", content = words, createdAt = now))
         val events = Collections.synchronizedList(mutableListOf<AgentEvent>())
         val text = StringBuilder()
-        Agent(phone, db).run(chat, dao.messagesOnce(chat), null, useTools = true) { e ->
+        Agent(phone, db).run(chat, dao.messagesOnce(chat), null, useTools = true, action = action) { e ->
             events += e
             when (e) {
                 is AgentEvent.Text -> text.append(e.delta)
@@ -132,6 +134,83 @@ class TurnLoopTest {
         val t = Turn(events.toList(), text.toString())
         dao.insert(Message(conversationId = chat, role = "assistant", content = t.text, createdAt = System.currentTimeMillis(), toolJson = SavedSteps.encode(t.steps)))
         return t
+    }
+
+    private class PageHost(override val settings: Settings, private val page: Web.Page) : PageReading.Host {
+        var phoneCalls = 0
+        var judgeCalls = 0
+        override suspend fun look(model: String, system: String, user: String, jpeg: ByteArray): String = ""
+        override suspend fun image(url: String): ByteArray? = null
+        override suspend fun phone(url: String): Web.Page { phoneCalls++; return page }
+        override suspend fun browser(url: String): Web.Page? = null
+        override suspend fun freeRead(kind: SearchKind, url: String): String? = null
+        override fun isPublic(url: String): Boolean = false
+        override suspend fun article(url: String, title: String, text: String): Boolean { judgeCalls++; return true }
+    }
+
+    private fun readAnswer() = """{"answers":{"needs_tools":{"noul":0.9},"tool:read_out":{"noul":0.95},"tool:web_fetch":{"noul":0.95},"Picture":{"noul":0},"Read":{"noul":0.95},"Report":{"noul":0},"Weather":{"noul":0},"Search":{"noul":0},"document":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"""
+
+    @Test fun readMeReadsOnceAndPlaysWhenTheModelFetchesTheSamePageFirst() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n ->
+                when (n) {
+                    0 -> stream(delta { put("content", "Let me look up that page.") }, call("call_1", "web_fetch", """{"url":"$url"}"""), finish = "tool_calls")
+                    1 -> words("Playing.")
+                    else -> none(n)
+                }
+            }
+            val t = say("read-wish-fetch", "Read me $url")
+            val step = t.steps.firstOrNull { it.name == ReadOut.LABEL }
+            assertNotNull("the wish wins over the same web_fetch", step)
+            assertEquals(url, Json.parseToJsonElement(step!!.args).jsonObject["source"]!!.jsonPrimitive.content)
+            assertTrue("web_fetch is not run as well", t.steps.none { it.name == "web_fetch" })
+            assertEquals("the page is read once", 1, host.phoneCalls)
+            assertEquals("the page is judged once", 1, host.judgeCalls)
+            assertTrue("the article is played", t.events.any { it is AgentEvent.Clip })
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun readMeInLiveCallsReadOutWithTheAddress() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION, SAY)
+        prefs.update { it.copy(ttsVoice = "v") }
+        val url = "https://example.org/harbour"
+        val article = Web.Page(url, "Harbour news", "# The new ferry\n\nThe ferry to the island runs again from Monday.", emptyList(), false)
+        val host = PageHost(prefs.value, article)
+        val old = PageReading.host
+        PageReading.host = host
+        try {
+            decide = { json(readAnswer()) }
+            chat = { _, n -> when (n) { 0 -> stream(delta { put("content", "Let me read it.") }); 1 -> words("Playing."); else -> none(n) } }
+            val t = say("read-live", "Read me $url", action = Action.Live)
+            val step = t.steps.firstOrNull { it.name == ReadOut.LABEL }
+            assertNotNull("the wish is asked in Live", step)
+            assertEquals(url, Json.parseToJsonElement(step!!.args).jsonObject["source"]!!.jsonPrimitive.content)
+        } finally {
+            PageReading.host = old
+        }
+    }
+
+    @Test fun readMeWithoutAnAddressDoesNotCallReadOut() = runBlocking {
+        serve("deepseek", DEEPSEEK, DECISION)
+        val asked = Collections.synchronizedSet(mutableSetOf<String>())
+        decide = { body ->
+            asked.addAll(body["questions"]!!.jsonObject.keys)
+            json(readAnswer())
+        }
+        chat = { _, n -> if (n == 0) stream(delta { put("content", "Which page should I read?") }) else none(n) }
+        val t = say("read-no-address", "Read me this page")
+        assertTrue("no read_out call", t.steps.none { it.name == ReadOut.LABEL })
+        assertFalse("the read wish is not offered without an address", "Read" in asked)
     }
 
     @Test fun aCloudRowWithoutAToolsFlagGetsToolsAndRunsANativeCall() = runBlocking {
@@ -476,6 +555,7 @@ class TurnLoopTest {
         const val SCHEMA = """{"id":"schema","owned_by":"roundhouse","modality":"text","context_length":128000,"supported_parameters":["max_tokens","tools"],"roundhouse":{"kind":"model","runs":"cloud","caps":{"tools":true,"structured_output":true}}}"""
         const val PLAIN = """{"id":"plain","owned_by":"roundhouse","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature"],"roundhouse":{"kind":"model","runs":"local","caps":{"tools":false}}}"""
         const val DECISION = """{"id":"decision","owned_by":"roundhouse-alias","modality":"text","name":"decision","context_length":6000,"supported_parameters":["encoding_format"],"roundhouse":{"kind":"alias","target":{"kind":"model","model":"small-judge"},"caps":{"decision":true}}}"""
+        const val SAY = """{"id":"say","owned_by":"roundhouse","modality":"speech","context_length":8000,"supported_parameters":[],"roundhouse":{"kind":"model","runs":"local"}}"""
 
         fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
         fun JsonObject.messages() = this["messages"]!!.jsonArray.map { it.jsonObject }

@@ -4,6 +4,7 @@ import app.caboose.agent.Budget
 import app.caboose.agent.PageAnswered
 import app.caboose.agent.PageLoops
 import app.caboose.agent.PageReading
+import app.caboose.agent.PageUnread
 import app.caboose.agent.Ssrf
 import app.caboose.agent.ToolEnv
 import app.caboose.agent.ToolStep
@@ -129,7 +130,7 @@ object QuietRead {
 
     /** Null when only a browser can show the page: it is empty, it refuses, or it wants a sign-in. */
     internal suspend fun look(url: String): Web.Page? = try { WebPages.page(url).takeUnless { it.signIn || (it.text.isBlank() && !it.cut) } }
-        catch (e: PageAnswered) { if (e.status in WebPages.shut) null else throw e } catch (_: PageLoops) { null }
+        catch (e: PageAnswered) { if (e.status in WebPages.shut) null else throw e } catch (_: PageLoops) { null } catch (_: PageUnread) { null }
 
     private fun told(head: String, p: Web.Page, room: Int) = head + "\n" + WebText.wrap(WebPages.NAME, WebPages.show(p, "", "", room - head.length - 80))
 

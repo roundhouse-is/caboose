@@ -142,8 +142,9 @@ object ReadOut {
     /** The first line of a text without its marks, short enough for a card. */
     fun title(text: String): String = Speakable.of(text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()).replace(Regex("\\s+"), " ").trim().trimEnd('.', ':').let { if (it.length > 60) it.take(60).substringBeforeLast(' ') + "..." else it }.ifBlank { "Answer" }
 
-    /** The words of the page at [url], fetched now. */
+    /** The words of the page at [url], fetched now. The same judged text as web_fetch: a page that is only a form is not read. */
     suspend fun page(url: String, env: ToolEnv? = null): Words = try { words(WebPages.page(url), env) } catch (e: PageAnswered) { throw RhException("The page answered ${e.status}. It may want a sign-in or a browser.") }
+        catch (e: PageUnread) { throw RhException(WebPages.couldNot(url, e.reason).removePrefix("Error: ")) }
         .also { if (Speakable.of(it.text).isBlank()) throw RhException("That page has no words to read.") }
 
     suspend fun words(src: Source, env: ToolEnv): Words = when (src) {

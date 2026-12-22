@@ -18,7 +18,7 @@ class ReadPagesVectorsTest {
     @Test fun pagesAreReadTheSameWay() {
         val all = Json.parseToJsonElement(javaClass.getResource("/read-pages.json")!!.readText()).jsonObject
         val cases = all.getValue("cases").jsonArray.map { it.jsonObject }
-        assertEquals(7, cases.size)
+        assertEquals(9, cases.size)
         for (c in cases) {
             val html = c["file"]?.jsonPrimitive?.content?.let { javaClass.getResource("/$it")!!.readText() } ?: c.s("html")
             val d = HtmlText.convert(html, c["url"]?.jsonPrimitive?.content ?: "https://example.org/page")

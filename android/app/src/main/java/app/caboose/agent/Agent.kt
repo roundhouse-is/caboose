@@ -513,7 +513,18 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             if (protocol && written()) continue
             if (first.reports(calls, steps.any { it.name == Wish.Report.tool })) { text = StringBuilder(); calls = listOf(FirstTool.call(Wish.Report, if (elsewhere) usual else s, userTexts, session)) }
             first.release()?.let { w ->
-                if (calls.isNotEmpty() || !tooled()) say(text.toString())
+                val source = if (w == Wish.Read) PageReading.address(userTexts.last()) else ""
+                val samePage = source.isNotEmpty() && calls.any { c ->
+                    c.name == WebPages.NAME && runCatching {
+                        val url = Json.parseToJsonElement(c.args).jsonObject["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        url.trim().substringBefore('#') == source.substringBefore('#')
+                    }.getOrDefault(false)
+                }
+                if (samePage) {
+                    // The wish wins over the model's fetch of the same page: one judged read and the player.
+                    text = StringBuilder()
+                    calls = listOf(FirstTool.call(w, if (elsewhere) usual else s, userTexts, session))
+                } else if (calls.isNotEmpty() || !tooled()) say(text.toString())
                 else {
                     // Some servers ignore a tool choice in the request, so the app makes the call the model left out.
                     text = StringBuilder()

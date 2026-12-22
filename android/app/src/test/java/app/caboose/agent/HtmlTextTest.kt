@@ -53,6 +53,27 @@ class HtmlTextTest {
         assertEquals(8, HtmlText.convert(html, "https://example.com/").links.size)
     }
 
+    @Test fun onlyDialogMarkupIsLeftOutOfAPage() {
+        val html = "<body><main><div class=\"paywall-content\"><p>Article in a paywall class stays.</p></div>" +
+            "<section id=\"dialog\"><p>Section named dialog stays.</p></section>" +
+            "<div id=\"page\" class=\"modal-ready\"><p>Page named modal-ready stays.</p></div>" +
+            "<dialog><p>Tag dialog leaves.</p></dialog>" +
+            "<div role=\"dialog\"><p>Role dialog leaves.</p></div>" +
+            "<span role=\"alertdialog\"><p>Alert dialog leaves.</p></span>" +
+            "<div aria-modal=\"true\"><p>Aria modal leaves.</p></div></main></body>"
+        val text = HtmlText.convert(html).text
+        listOf("paywall class stays", "Section named dialog stays", "Page named modal-ready stays").forEach { assertTrue(it, it in text) }
+        listOf("Tag dialog leaves", "Role dialog leaves", "Alert dialog leaves", "Aria modal leaves").forEach { assertFalse(it, it in text) }
+    }
+
+    @Test fun ownHtmlFilesKeepDialogAndNewsletterContent() {
+        val html = "<html><head><title>Own file</title></head><body><table class=\"newsletter\"><tr><td>Newsletter table words stay.</td></tr></table>" +
+            "<dialog><p>Own dialog words stay.</p></dialog></body></html>"
+        val words = HtmlText.file(html)
+        assertTrue(words, "Newsletter table words stay." in words)
+        assertTrue(words, "Own dialog words stay." in words)
+    }
+
     @Test fun renderShowsTitleUrlTextAndLinks() {
         val p = Web.Page("https://example.com/", "T", "Body", listOf(HtmlText.Link("L", "https://example.com/x")), false)
         assertEquals("Title: T\nURL: https://example.com/\n\nBody\n\nLinks:\n- L: https://example.com/x", Web.render(p))

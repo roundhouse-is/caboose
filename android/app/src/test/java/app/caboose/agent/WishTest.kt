@@ -91,4 +91,23 @@ class WishTest {
         assertEquals("image_generate", c.name); assertEquals("Draw a fox", Json.parseToJsonElement(c.args).jsonObject["prompt"]!!.jsonPrimitive.content)
         assertEquals("research", FirstTool.call(Wish.Report, app.caboose.data.Settings(), listOf("Research tea"), "s").name)
     }
+    @Test fun readMeThePageCallsReadOutWithTheAddress() = runBlocking {
+        val text = "Read me the page at <https://example.org/harbour>."
+        val said = Scored.Of(buildJsonObject { put("Read", buildJsonObject { put("noul", 0.9) }) })
+        val w = Wishes.of(text, Wish.entries, said)
+        assertNotNull("the decision model finds the wish", w)
+        assertEquals("read_out", w!!.tool)
+        val c = FirstTool.call(w, app.caboose.data.Settings(), listOf(text), "s")
+        assertEquals("read_out", c.name)
+        assertEquals("https://example.org/harbour", Json.parseToJsonElement(c.args).jsonObject["source"]!!.jsonPrimitive.content)
+        assertNull("no words decide it", Wishes.of(text, Wish.entries, Scored.Missing))
+    }
+    @Test fun readMeKeepsTheClosingBracketOfTheAddress() = runBlocking {
+        val text = "Read me https://example.org/wiki/Mercury_(planet)"
+        val said = Scored.Of(buildJsonObject { put("Read", buildJsonObject { put("noul", 0.9) }) })
+        val w = Wishes.of(text, Wish.entries, said)
+        val c = FirstTool.call(w!!, app.caboose.data.Settings(), listOf(text), "s")
+        assertEquals("read_out", c.name)
+        assertEquals("https://example.org/wiki/Mercury_(planet)", Json.parseToJsonElement(c.args).jsonObject["source"]!!.jsonPrimitive.content)
+    }
 }

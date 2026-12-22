@@ -65,6 +65,48 @@
             "text": "# Report\n\nThe article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page.",
             "speaks": "Report page.\nReport.\nThe article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page. The article body wins over the rest of the page.",
             "links": []
+        },
+        {
+            "name": "formBeforeArticle",
+            "html": "<html><head><title>Harbour news</title></head><body><main><dialog open><h2>Get the harbour letter</h2><p>Your e-mail</p><input type=\"email\" placeholder=\"you@example.org\"><button>Subscribe</button><p>One mail each Friday, no more.</p></dialog><h1>The new ferry</h1><p>The ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck.</p></main></body></html>",
+            "title": "Harbour news",
+            "text": "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck.",
+            "speaks": "Harbour news.\nThe new ferry.\nThe ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck.",
+            "links": []
+        },
+        {
+            "name": "formOnly",
+            "html": "<html><head><title>Sign in</title></head><body><main><div role=\"dialog\"><h2>Welcome back</h2><p>Sign in to read the harbour letter.</p><form><input type=\"email\" placeholder=\"you@example.org\"><input type=\"password\"><button>Sign in</button></form></div></main></body></html>",
+            "title": "Sign in",
+            "text": "",
+            "speaks": "Sign in.",
+            "links": []
+        }
+    ],
+    "addresses": [
+        { "text": "Read <https://example.org/harbour> please", "url": "https://example.org/harbour" },
+        { "text": "Read me https://example.org/wiki/Mercury_(planet) now", "url": "https://example.org/wiki/Mercury_(planet)" },
+        { "text": "(https://example.org/wiki/Mercury_(planet))", "url": "https://example.org/wiki/Mercury_(planet)" },
+        { "text": "See https://example.org/a, then", "url": "https://example.org/a" },
+        { "text": "Open www.example.org/tea.", "url": "https://www.example.org/tea" },
+        { "text": "Open http://nas/page for it", "url": "http://nas/page" },
+        { "text": "https://example.org/a?x=(1)", "url": "https://example.org/a?x=(1)" },
+        { "text": "Read me this page", "url": "" }
+    ],
+    "judged": [
+        {
+            "name": "formUnmarked",
+            "url": "https://example.org/harbour",
+            "title": "Harbour news",
+            "form": "Get the harbour letter\n\nYour e-mail\nSubscribe\nOne mail each Friday, no more.",
+            "article": "# The new ferry\n\nThe ferry to the island runs again from Monday. It carries forty people and their bikes, and the crossing takes twelve minutes. The old boat went to the museum in spring, where visitors can walk on its deck."
+        },
+        {
+            "name": "formOnlyUnmarked",
+            "url": "https://example.org/signin",
+            "title": "Sign in",
+            "form": "Welcome back\n\nSign in to read the harbour letter.\nYour e-mail\nSign in",
+            "article": ""
         }
     ]
 }

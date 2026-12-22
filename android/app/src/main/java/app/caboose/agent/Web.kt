@@ -42,6 +42,17 @@ object HtmlText {
     private val KEEP = setOf("body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "div", "section", "article", "main", "ul", "ol", "li", "table", "tr", "td", "th",
         "blockquote", "pre", "code", "figure", "figcaption", "dl", "dt", "dd", "details", "summary", "br", "hr", "a", "nav", "header", "footer", "aside", "form")
     private val CHROME = setOf("nav", "header", "footer", "aside", "form")
+    /**
+     * A dialog that asks something is no part of the article. Only `<dialog>`, the dialog roles and `aria-modal` mark it:
+     * class and id names are left to the decision model, and own files keep all of it.
+     */
+    private val DIALOG_ROLE = setOf("dialog", "alertdialog")
+    private fun overlay(name: String, attrs: Map<String, String>): Boolean {
+        if (name == "dialog") return true
+        if (attrs["role"]?.trim()?.lowercase() in DIALOG_ROLE) return true
+        if (attrs["aria-modal"]?.trim()?.lowercase() == "true") return true
+        return false
+    }
     private val DROP_ROLE = setOf("navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "tooltip", "dialog", "alertdialog", "button")
     private val STYLE_HIDDEN = Regex("(?i)(?:display\\s*:\\s*none|visibility\\s*:\\s*hidden)")
     private val WORDS = Regex("\\s+")
@@ -156,13 +167,14 @@ object HtmlText {
         return s.length
     }
 
-    private fun drop(name: String, attrs: Map<String, String>): Boolean {
-        if (name in DROP) return true
+    private fun drop(name: String, attrs: Map<String, String>, dialogs: Boolean = true): Boolean {
+        if (name in DROP || (dialogs && overlay(name, attrs))) return true
         if ("hidden" in attrs || "inert" in attrs) return true
         if (attrs["aria-hidden"]?.trim()?.equals("true", true) == true) return true
         if (STYLE_HIDDEN.containsMatchIn(attrs["style"].orEmpty())) return true
         if (attrs["class"]?.split(WORDS)?.any { it.equals("hidden", true) || it.equals("sr-only", true) || it.equals("invisible", true) } == true) return true
-        if (attrs["role"]?.trim()?.lowercase() in DROP_ROLE) return true
+        val role = attrs["role"]?.trim()?.lowercase()
+        if (role in DROP_ROLE && (dialogs || role !in DIALOG_ROLE)) return true
         return false
     }
 
@@ -221,7 +233,7 @@ object HtmlText {
     }
 
     /** Script, styles, templates, JSON islands and hidden parts are gone, and the remaining tags are simple and safe to read. */
-    private fun clean(html: String): String {
+    private fun clean(html: String, dialogs: Boolean = true): String {
         val out = StringBuilder(html.length)
         var i = 0
         var pre = 0
@@ -252,7 +264,7 @@ object HtmlText {
             val t = startTag(html, lt)
             if (t == null) { out.append('<'); i = lt + 1; continue }
             if (t.name == "img") {
-                if (!drop(t.name, t.attrs)) imageTag(t.attrs)?.let { out.append(it) }
+                if (!drop(t.name, t.attrs, dialogs)) imageTag(t.attrs)?.let { out.append(it) }
                 i = t.end; continue
             }
             if (t.name == "svg") {
@@ -261,7 +273,7 @@ object HtmlText {
                 svgCaption(inner, t.attrs)?.let { out.append("<figcaption>").append(encodeAttr(it)).append("</figcaption>") }
                 i = end; continue
             }
-            if (drop(t.name, t.attrs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
+            if (drop(t.name, t.attrs, dialogs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
             if (t.name in KEEP) {
                 if (t.name == "a") {
                     val href = t.attrs["href"]
@@ -296,7 +308,7 @@ object HtmlText {
             val t = startTag(html, lt)
             if (t == null) { out.append('<'); i = lt + 1; continue }
             if (t.name == "img") { out.append(imgMarkup(t.attrs)); i = t.end; continue }
-            if (t.name in CHROME) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
+            if (t.name in CHROME || overlay(t.name, t.attrs)) { i = skipElement(html, t.end, t.name, selfClosing(t)); continue }
             if (t.name == "a") {
                 val href = t.attrs["href"]
                 if (href != null) out.append("<a href=\"").append(encodeAttr(href)).append("\">")
@@ -419,7 +431,7 @@ object HtmlText {
     /** A whole file as text: title first, nothing taken for the decoration of a web page. */
     fun file(html: String): String {
         val t = title.find(html)?.let { inline(it.groupValues[1]) }.orEmpty()
-        val cleaned = clean(html)
+        val cleaned = clean(html, dialogs = false)
         return (if (t.isEmpty()) "" else "# $t\n\n") + pageText(inner(cleaned, "body") ?: title.replace(cleaned, " "))
     }
 
@@ -482,8 +494,11 @@ object Web {
         val more: List<HtmlText.Link> = emptyList(),
         val pictures: List<HtmlText.Picture> = emptyList(),
         /** Who read it when it was not the phone: Kagi, Parallel, Firecrawl or Exa. */
-        val readBy: String = "") { val every get() = links + more }
+        val readBy: String = "",
+        /** The markup has a form or input field. */
+        val form: Boolean = false) { val every get() = links + more }
     private val password = Regex("(?i)<input\\b[^>]*\\btype\\s*=\\s*[\"']?password\\b")
+    private val formField = Regex("(?i)<(?:form|input)\\b")
     /** A longer text is a page of its own with a sign-in beside it. */
     private const val SIGN_IN_CHARS = 1_500
 
@@ -515,7 +530,7 @@ object Web {
                 val (bytes, cut) = withContext(Dispatchers.IO) { readCapped(body.source()) }
                 val raw = String(bytes, type?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
                 val doc = if (isHtml) HtmlText.convert(raw, url.toString()) else HtmlText.Doc("", raw.trim(), emptyList())
-                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures)
+                Page(url.toString(), doc.title, doc.text, doc.links, cut, signIn = isHtml && doc.text.length < SIGN_IN_CHARS && password.containsMatchIn(raw), more = doc.more, pictures = doc.pictures, form = isHtml && formField.containsMatchIn(raw))
                     .also { if (!r.isSuccessful) throw PageAnswered(r.code, it) }
             }?.let { return it }
         }

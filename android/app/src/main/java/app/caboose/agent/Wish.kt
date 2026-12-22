@@ -18,6 +18,8 @@ import kotlinx.serialization.json.put
 /** What a message can ask for that only a tool gives. The first that holds is taken. [at]: from here on the answer of the decision model is yes. It comes from the gap that was measured, see docs/design/no-modes.md. */
 enum class Wish(val tool: String, val at: Double, val question: String) {
     Picture("image_generate", 0.6, "Does the person ask for a picture to be made, or for the picture in this chat to be changed? A picture is a drawing, a painting, a photo, a logo or another image. A chart, a diagram or a table is not a picture. Describing, finding, explaining or sending a picture does not count, and neither does advice on how to make one."),
+    /** The tool is offered only when somebody can speak, so it is asked only then. An address is needed: reading out an answer is the model's own call. */
+    Read(ReadOut.NAME, 0.5, "Does the person want to hear something, a web page, a document or an answer, read aloud, and does the message give a web address, a link or a page for it? Read it to me, read me this page, read this out and I want to listen to it count. A question about what a page says does not, and neither does a wish to read something oneself."),
     Report("research", 0.5, "Does the person ask for research to be done for them now: a thorough study of one subject in the world from many published sources, or a report on it? Comparing offers or products, planning something, making a list, or finding out several facts does not count. Advice on how to do research or how to write does not count. Writing down what they tell about themselves, such as their week, their work or their notes, does not count, also when they call it a report."),
     // Before search: a yes to the weather is answered by its own tool, which searches by itself when it must.
     Weather(app.caboose.weather.WeatherTool.NAME, 0.5, "Does the person ask about the weather: a forecast, the temperature, rain, snow or wind, now or on coming days? What a photo or a picture shows does not count."),
@@ -101,7 +103,7 @@ object Wishes {
         "^\\W*(bitte |kannst du |könntest du )*(recherchiere?)\\b", "^\\W*(fais|lance)\\b.{0,20}\\brecherches? (approfondies?|complètes?|sur)", "^\\W*(investiga|investígame)(?!\\p{L})", "^\\W*(pesquisa|pesquise) a fundo", "^\\W*(faz|faça)(?!\\p{L}).{0,12}\\bpesquisa (completa|profunda|detalhada)", "araştırma yap\\W*$", "(गहरा|गहन) शोध (करो|कीजिए|करें)", "^\\W*(fai|fammi)\\b.{0,12}\\bricerca\\b",
         "^\\W*(doe|maak)\\b.{0,12}\\bonderzoek\\b", "^\\W*(gör|gjør|lav)(?!\\p{L}).{0,20}(research|efterforskning|undersökning|undersøkelse|undersøgelse)", "^\\W*(zbadaj|przygotuj raport)(?!\\p{L})", "^\\W*(исследуй|проведи исследование|досліди)", "(詳しく|徹底的に)(調査|調べ)", "(深入|全面)(研究|调查|調查|调研)", "(자세히|심층) ?(조사|연구)",
     )
-    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search, Wish.Weather to emptyList()).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
+    private val asked = mapOf(Wish.Picture to picture, Wish.Report to report, Wish.Search to search, Wish.Weather to emptyList(), Wish.Read to emptyList()).mapValues { (_, l) -> l.map { Regex(it, RegexOption.IGNORE_CASE) } }
 }
 
 /**
@@ -134,16 +136,23 @@ class FirstTool(picked: Wish?, private val asked: Deferred<Heard>?, private val 
         fun of(dao: ChatDao, s: Settings, action: Action, history: List<Message>, texts: List<String>, passing: Boolean, document: Boolean, has: (String) -> Boolean): FirstTool {
             val m = history.lastOrNull { it.role == "user" }
             val photo = m?.kind == "image"
-            val able = Wish.entries.filter { has(it.tool) && (!photo || it == Wish.Picture) && (!passing || it != Wish.Report) }
-            val ask = action == Action.Main && m != null && (photo || m.mediaPath == null)
-            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, texts.last(), able, has(DocWrite.NAME), Wishes.seen(history, document)) } else null) {
+            val text = texts.last()
+            val able = Wish.entries.filter { has(it.tool) && (!photo || it == Wish.Picture) && (!passing || it != Wish.Report) && (it != Wish.Read || PageReading.address(text).isNotEmpty()) }
+            val ask = (action == Action.Main || action == Action.Live) && m != null && (photo || m.mediaPath == null)
+            return FirstTool(Wish.Search.takeIf { it in able && Modes.searches(m?.mediaPath) }, if (ask) ContextEngine.scope.async { Wishes.of(s, text, able, has(DocWrite.NAME), Wishes.seen(history, document)) } else null) {
                 withContext(Dispatchers.IO) { dao.update(m!!.copy(mediaPath = Modes.FOUND)) }
             }
         }
 
         /** The call that the model left out. */
         suspend fun call(w: Wish, s: Settings, texts: List<String>, session: String) = ToolCall("${w.tool}-${System.nanoTime().toString(36)}", w.tool, buildJsonObject {
-            when (w) { Wish.Picture -> put("prompt", texts.last()); Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK)); Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session)); Wish.Weather -> SearchCheck.place(Rh(s), s, texts, session).takeIf { it.isNotEmpty() }?.let { put("place", it) } }
+            when (w) {
+                Wish.Picture -> put("prompt", texts.last())
+                Wish.Read -> put("source", PageReading.address(texts.last()))
+                Wish.Report -> put("question", SearchCheck.query(Rh(s), s, texts, session, SearchCheck.ASK))
+                Wish.Search -> put("query", SearchCheck.query(Rh(s), s, texts, session))
+                Wish.Weather -> SearchCheck.place(Rh(s), s, texts, session).takeIf { it.isNotEmpty() }?.let { put("place", it) }
+            }
         }.toString())
     }
 }

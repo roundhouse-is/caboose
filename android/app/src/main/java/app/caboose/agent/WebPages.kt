@@ -62,6 +62,9 @@ object WebPages {
             if (env != null && url.isNotBlank()) env.step { it.copy(readPage = app.caboose.browser.ReadPageCard.failed(url, e.status, e.message.orEmpty(), privateTask = priv)) }
             if (e.page != null) return missing(e, url, search, room)
             throw if (e.status in shut) RhException("${e.message} $BROWSER") else e
+        } catch (e: PageUnread) {
+            if (env != null && url.isNotBlank()) env.step { it.copy(readPage = app.caboose.browser.ReadPageCard.failed(url, detail = e.reason, privateTask = priv)) }
+            return couldNot(url, e.reason)
         }
         if (env != null) {
             val sourceLine = PageReading.sourceLine(p.readBy)
@@ -109,9 +112,9 @@ object WebPages {
         return emptySet()
     }
 
-    /** The page as it is now. It stays for the passages a model asks for next. */
-    internal suspend fun page(url: String): Web.Page = url.substringBefore('#').let { u ->
-        try { PageReading.read(u).also { keep(u, it) } } catch (e: java.net.UnknownHostException) { throw RhException("There is no site at this address, or the phone has no connection.") }
+    /** The page as it is now. It stays for the passages a model asks for next. Without [judge] its words are used as they are (the front page of a missing address). */
+    internal suspend fun page(url: String, judge: Boolean = true): Web.Page = url.substringBefore('#').let { u ->
+        try { PageReading.read(u, judge = judge).also { keep(u, it) } } catch (e: java.net.UnknownHostException) { throw RhException("There is no site at this address, or the phone has no connection.") }
     }
 
     /**
@@ -122,11 +125,13 @@ object WebPages {
         if (absent.size > 200) absent.clear()
         absent[url] = System.currentTimeMillis()
         val p = e.page!!; val root = url.toHttpUrlOrNull()?.resolve("/")?.toString()
-        val front = if (root == null || root == url) null else known(root) ?: try { page(root) } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
+        val front = if (root == null || root == url) null else known(root) ?: try { page(root, judge = false) } catch (c: CancellationException) { throw c } catch (_: Exception) { null }
         val said = p.text.take(room / 4).let { if (it.isBlank()) "" else "\n\nThe site shows this instead:\n$it" }
         val links = SiteLinks.best((front?.every.orEmpty() + p.every).filterNot { isAbsent(it.url) }, SiteLinks.words(search + " " + url.substringAfter("://").substringAfter('/', "")), room / 3)
         return "Error: ${e.message} $GUESS" + if (said.isEmpty() && links.isEmpty()) "" else "\n" + WebText.wrap(NAME, (said + SiteLinks.text(links, "Addresses that this site has:")).trim())
     }
+    /** The page could not be read, and no reader could get it. One line for the model: search results are not this page. */
+    fun couldNot(url: String, why: String = ""): String = "Error: Could not read the page at $url${if (why.isBlank()) "" else ": ${why.trimEnd('.')}"}. Search results are not this page and must not be presented as it. Say one short sentence; the card offers Open in browser."
     /** Addresses that did not exist a moment ago. A page for errors often links to itself, and a model that is shown it opens it again and again. */
     private val absent = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun isAbsent(url: String) = absent[url]?.let { System.currentTimeMillis() - it < 10 * 60_000 } == true
