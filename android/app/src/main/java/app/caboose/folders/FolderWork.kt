@@ -325,7 +325,7 @@ class FolderWork(
     suspend fun trips(folders: List<Folder>) {
         for (f in folders) {
             if (f.kind.isNotEmpty() || f.state != Folder.KEPT || TripData.of(f.trip).not) continue
-            if (FolderTrip.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone), zone) != null) dao.setKind(f.id, Folder.TRIP)
+            if (FolderTrip.of(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone), zone, doubts = false) != null) dao.setKind(f.id, Folder.TRIP)
         }
     }
 
@@ -564,7 +564,7 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.kind == Folder.TRIP && it.state == Folder.KEPT } ?: return
         val s = FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id), zone)
         val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
-        for (st in FolderTrip.of(s, zone, least = 1)?.stops.orEmpty().filter { RentalBranch.wanted(it.leg, it.entry) }.distinctBy { it.entry.id }) {
+        for (st in FolderTrip.of(s, zone, least = 1, doubts = false)?.stops.orEmpty().filter { RentalBranch.wanted(it.leg, it.entry) }.distinctBy { it.entry.id }) {
             val p = RentalBranch.find(st.leg.name, RentalBranch.town(st.leg), s.mail(st.entry)?.sender?.let(Mime::domain).orEmpty(), today, web)
             writing.withLock {
                 val e = dao.entriesOnce(id).firstOrNull { it.id == st.entry.id && it.kind == Leg.KIND && it.plan == st.entry.plan } ?: return@withLock
@@ -618,7 +618,7 @@ class FolderWork(
 
     private suspend fun tripSearch(f: Folder, mails: List<FolderMail>, today: LocalDate): TripLook {
         val data = TripData.of(f.trip)
-        val bookings = FolderTrip.of(FolderState(mails, dao.entriesOnce(f.id), zone), zone, least = 1)?.booked().orEmpty()
+        val bookings = FolderTrip.of(FolderState(mails, dao.entriesOnce(f.id), zone), zone, least = 1, doubts = false)?.booked().orEmpty()
         val frame = TripFrame.of(data, bookings, f.shown, emptyList(), today).takeIf { !it.empty }
         val window = TripSearch.window(frame, today)
         return TripLook(frame, window, frame?.let { TripSearch.words(it, bookings) }.orEmpty(), window != null && window.key != data.searched)
@@ -641,7 +641,7 @@ class FolderWork(
         val mails = dao.mailsOnce(id); val entries = dao.entriesOnce(id)
         val state = FolderState(mails, entries, zone)
         val frame = state.frame(TripData.of(f.trip), f.shown, today) ?: return
-        val stops = FolderTrip.of(state, zone, least = 1)?.stops.orEmpty()
+        val stops = FolderTrip.of(state, zone, least = 1, doubts = false)?.stops.orEmpty()
         val bySource = stops.filter { it.entry.source == FolderEntry.MAIL && it.entry.sourceId in sourceIds }.groupBy { it.entry.sourceId }
         val changed = mails.mapNotNull { m ->
             if (m.id !in sourceIds || m.place != FolderMail.IN) return@mapNotNull null
@@ -656,7 +656,7 @@ class FolderWork(
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
         val existingMails = dao.mailsOnce(id)
         val state = FolderState(existingMails, dao.entriesOnce(id), zone)
-        val trip = (if (f.kind == Folder.TRIP) state.dayTrip else state.trip) ?: return
+        val trip = (if (f.kind == Folder.TRIP) FolderTrip.of(state, zone, least = 1, doubts = false) else FolderTrip.of(state, zone, doubts = false)) ?: return
         val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         // The days of a trip folder are its frame's, also those that no booking holds.
         val win = (if (f.kind == Folder.TRIP) TripSearch.receipts(state.frame(TripData.of(f.trip), f.shown, day), day) else null) ?: FolderExpenses.receiptWindow(trip, day) ?: return
@@ -1251,7 +1251,10 @@ class FolderWork(
         val folderNow = dao.one(id)
         if (folderNow != null && folderNow.state == Folder.KEPT) {
             val stateNow = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone)
-            if (folderNow.kind == Folder.TRIP || stateNow.plans.isNotEmpty() || stateNow.trip != null || stateNow.dayTrip != null) termsRead(id)
+            if (folderNow.kind == Folder.TRIP || stateNow.plans.isNotEmpty() || stateNow.trip != null || stateNow.dayTrip != null) {
+                termsRead(id)
+                hintRead(id)
+            }
         }
         if (dao.one(id)?.said == "") { progress(0, 0); say(id) }
     }
@@ -1377,6 +1380,53 @@ class FolderWork(
                 if (failed.isEmpty() && fresh.isNotEmpty()) dao.insertEntries(fresh)
                 if (fresh.isNotEmpty() && failed.isEmpty()) settled(id)
                 dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(termsAt = now, termsWhy = failed) })
+            }
+        }
+    }
+
+    /**
+     * When a ticket's terms name a departure day and time no booking of the folder has, reads that paper once more for its bookings with
+     * that day and time as the hint. Code only finds the missing time and compares it with the bookings; the model reads the booking from
+     * the paper. No booking is ever made from a term alone, and each source is asked once.
+     */
+    internal suspend fun hintRead(id: Long) {
+        val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
+        val all = dao.mailsOnce(id); val entries = dao.entriesOnce(id)
+        val state = FolderState(all, entries, zone)
+        val missing = TripTickets.missing(AgreementTerms.of(entries, all, zone), state)
+        if (missing.isEmpty()) return
+        val bySource = missing.groupBy { it.sourceId }
+        val todo = all.filter { m -> m.id in bySource.keys && m.hintAt == 0L && m.place == FolderMail.IN && m.text.isNotBlank() && FolderPapers.ready(m, all) }.sortedBy { it.at }
+        if (todo.isEmpty()) return
+        val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Throwable) { return }
+        val system = FolderRead.entries(language)
+        for (source in todo) {
+            if (dao.one(id)?.state != Folder.KEPT) return
+            val hints = bySource[source.id].orEmpty().ifEmpty { continue }
+            val pieces = listOf(FolderRead.Piece(source, source.text))
+            val input = FolderRead.input(f.shown, pieces, zone, emptyMap(), FolderRead.known(dao.entriesOnce(id))) + "\n" + TripTickets.hint(hints)
+            var parsed: List<FolderEntry>? = null
+            var failed = false
+            try {
+                for (tryNo in 0..1) {
+                    val raw = m.ask(system, input)
+                    parsed = FolderRead.parsed(raw, pieces, zone)
+                    if (parsed != null) break
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (_: Throwable) { failed = true }
+            if (failed) continue
+            val got = if (parsed != null) TripTickets.onlyHint(parsed, hints) else emptyList()
+            val owned = if (got.isEmpty()) emptyList() else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), pieces, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(f.shown, it)) }), needed)
+            writing.withLock {
+                if (dao.one(id)?.state != Folder.KEPT) return@withLock
+                dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(hintAt = clock()) })
+                if (owned.isEmpty()) return@withLock
+                val existing = dao.entriesOnce(id)
+                val fresh = owned.filter { e -> existing.none { it.kind == e.kind && it.quote == e.quote && it.label == e.label && it.value == e.value && it.plan == e.plan } }
+                    .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == source.id && e.quote.isNotBlank() && FolderCheck.find(source.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
+                val joined = FolderPapers.fit(source, Bookings.join(source, fresh), all, existing, zone)
+                if (joined.isNotEmpty()) { dao.insertEntries(joined); settled(id) }
             }
         }
     }
@@ -1716,6 +1766,7 @@ class FolderWork(
     suspend fun retryTerms(id: Long, mailId: Long) {
         writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id == mailId }.map { it.copy(termsAt = 0, termsWhy = "") }) }
         termsRead(id, setOf(mailId))
+        hintRead(id)
     }
 
     /**
@@ -1737,7 +1788,18 @@ class FolderWork(
     /** The person looked at a doubtful entry and it is right. */
     suspend fun confirm(id: Long, entry: Long) = writing.withLock {
         if (dao.one(id) == null) return@withLock
-        dao.confirm(entry); settled(id)
+        val e = dao.entriesOnce(id).firstOrNull { it.id == entry } ?: return@withLock
+        dao.confirm(entry)
+        if (e.kind == Leg.KIND) {
+            val l = Leg.of(e)
+            if (l != null && l.notCovered && l.coverQuote.isNotBlank()) {
+                val part = CoverPart(e.value, l.from.name.ifEmpty { l.from.code }, l.to.name.ifEmpty { l.to.code })
+                val has = dao.entriesOnce(id).any { x -> x.kind == "step" && x.label == "cover" && CoverPart.of(x.plan)?.let { p -> p.start == part.start && p.from == part.from && p.to == part.to } == true }
+                if (!has) dao.insertEntries(listOf(FolderEntry(folderId = e.folderId, kind = "step", label = "cover", words = l.coverStep(e.value), quote = l.coverQuote,
+                    source = e.source, sourceId = e.sourceId, at = e.at, who = "person", plan = part.text())))
+            }
+        }
+        settled(id)
     }
 
     /**

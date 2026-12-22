@@ -39,8 +39,20 @@ object FolderDates {
     /** The month that [word] names, 1 to 12, in the same languages. */
     fun month(word: String): Int? = months[key(word)]
 
-    fun find(text: String): List<SeenDay> {
+    private val fullNumeric = Regex("(?<![\\d./-])(\\d{1,2})([./-])(\\d{1,2})\\2(\\d{4})(?!\\d)")
+    /** 1 when a full date on the paper puts the day first, 2 when it puts the month first, 0 when the paper gives no order. */
+    private fun order(paper: String): Int {
+        var day = false; var month = false
+        for (m in fullNumeric.findAll(paper)) {
+            val a = m.groupValues[1].toInt(); val sep = m.groupValues[2]; val b = m.groupValues[3].toInt()
+            if (sep == "." || a > 12) day = true else if (b > 12) month = true
+        }
+        return if (day && !month) 1 else if (month && !day) 2 else 0
+    }
+
+    fun find(text: String, paper: String = text): List<SeenDay> {
         val out = ArrayList<SeenDay>()
+        val order = order(paper)
         fun add(m: MatchResult, d: Int?, mo: Int?, y: Int?, unsure: Boolean = false) {
             if (d == null || mo == null || d !in 1..31 || mo !in 1..12 || out.any { it.at.first <= m.range.last && m.range.first <= it.at.last }) return
             val name = before.find(text.substring(maxOf(0, m.range.first - 30), m.range.first))?.groupValues?.get(1) ?: after.find(text.substring(m.range.last + 1))?.groupValues?.get(1)
@@ -50,11 +62,17 @@ object FolderDates {
         for (m in numeric.findAll(text)) m.destructured.let { (a, sep, b, y) ->
             val x = a.toInt(); val z = b.toInt(); val year = y.toInt().let { if (it < 100) 2000 + it else it }
             // With a dot the day comes first. With a slash it depends on the country of the writer.
-            if (sep == "." || x > 12) add(m, x, z, year) else if (z > 12) add(m, z, x, year) else add(m, x, z, year, unsure = x != z)
+            if (sep == "." || x > 12 || (z <= 12 && order == 1)) add(m, x, z, year)
+            else if (z > 12 || order == 2) add(m, z, x, year)
+            else add(m, x, z, year, unsure = x != z)
         }
         for (m in dayMonth.findAll(text)) m.destructured.let { (a, b) ->
             val x = a.toInt(); val z = b.toInt()
-            add(m, x, z, null, unsure = x != z && x <= 12 && z <= 12)
+            // A dotted date is day then month, also on a paper whose full dates use month first. A full date elsewhere settles when both are <= 12.
+            when (order) {
+                1, 2 -> add(m, x, z, null)
+                else -> add(m, x, z, null, unsure = x != z && x <= 12 && z <= 12)
+            }
         }
         for (m in dayFirst.findAll(text)) m.destructured.let { (d, mo, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }
         for (m in monthFirst.findAll(text)) m.destructured.let { (mo, d, y) -> add(m, d.toInt(), months[key(mo)], y.toIntOrNull()) }

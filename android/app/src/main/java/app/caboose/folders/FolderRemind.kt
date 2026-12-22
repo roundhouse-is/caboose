@@ -200,7 +200,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun bookings(): List<Nudge> {
         val t = trip ?: return emptyList()
         val came = s.came(seenAt)
-        val old = if (t.stops.any { it.entry.sourceId in came }) FolderTrip.of(s.without(came.keys), zone, 1) else null
+        val old = if (t.stops.any { it.entry.sourceId in came }) FolderTrip.of(s.without(came.keys), zone, 1, doubts = false) else null
         fun before(x: Stop): Stop? = s.chain(x.entry).map { it.id }.let { ids -> old?.stops?.firstOrNull { it.entry.id in ids } }
         fun end(x: Stop) = t.begins(x).atZone(zone).let { if (x.time == null) at(it.toLocalDate().plusDays(1), LocalTime.MIN) else it }
         fun late(end: ZonedDateTime): (LocalDate) -> Stage = { x -> Stage("$x", maxOf(at(x, QUIET_END), minOf(at(x), end.minusHours(AHEAD))), end) }
@@ -271,7 +271,7 @@ class FolderRemind(private val s: FolderState, private val told: FolderTold, pri
     private fun giveBack(x: Stop): String = (if (x.leg.type == Leg.CAR) "Return the rental car" else "Check out of ${x.leg.name.ifEmpty { "your hotel" }}") + (x.endTime?.let { " by $it" } ?: "") + (if (x.leg.type == Leg.CAR) place(x) else "")
 
     /** With one booking it is no trip, and it has its evening before all the same. */
-    private val trip get() = FolderTrip.of(s, zone, 1)
+    private val trip get() = FolderTrip.of(s, zone, 1, doubts = false)
 
     /** Says whose clock it is when the phone shows another one. */
     private fun clock(x: Stop): String { val z = x.leg.from.zone; val rules = Zones.of(z); val t = x.day.atTime(x.time ?: LocalTime.NOON); return if (rules != null && rules.rules.getOffset(t) == zone.rules.getOffset(t)) "" else ", ${Zones.shown(z)}" }

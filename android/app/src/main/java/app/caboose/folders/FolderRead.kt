@@ -41,7 +41,7 @@ object FolderRead {
         "type: flight, train, bus, boat, stay, car, table or other. start: when it leaves or begins, as YYYY-MM-DDTHH:MM, or only YYYY-MM-DD when the mail gives no time. until: when it arrives or ends, the same way. Copy the times as the mail has them and never convert them. " +
         "from and to: the places it goes from and to, copied, with the three letters of an airport when they are there, like Lisbon (LIS). at: for the others, the name of the hotel, restaurant or company. address and phone: of that place. number: of the flight or train. booking: the booking number. " +
         "terminal, gate, arrival_terminal. boards and closes: HH:MM, when boarding begins and when the gate closes. " +
-        "For a rental car: at is the rental company, as it names itself, never the town or a team that signs the mail. from is the branch where the car is picked up, with address its street address and hours its opening hours, and to is the branch where it goes back, with to_address its street address. Copy them only when the mail gives them. start is the pick-up and until the return. people: [{\"name\":\"\",\"seat\":\"\"}], who travels, with the coach of a train before the seat as 27/64. state: booked, changed, cancelled or offered. The quote is the line with the start time. On a timetable or reservation table each row is one stop: from is the first stop and to is the last stop. start is the departure time of the first stop (ab, dep, departs) on its row, and until is the arrival time of the last stop (an, arr, arrives) on its row. Never pair a time with a station or date from another row. When you cannot tell which time is the departure or the arrival, leave that time out and copy the row. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well.\n" +
+        "For a rental car: at is the rental company, as it names itself, never the town or a team that signs the mail. from is the branch where the car is picked up, with address its street address and hours its opening hours, and to is the branch where it goes back, with to_address its street address. Copy them only when the mail gives them. start is the pick-up and until the return. people: [{\"name\":\"\",\"seat\":\"\"}], who travels, with the coach of a train before the seat as 27/64. state: booked, changed, cancelled or offered. The quote is the line with the start time. On a timetable or reservation table each row is one stop: from is the first stop and to is the last stop. start is the departure time of the first stop (ab, dep, departs) on its row, and until is the arrival time of the last stop (an, arr, arrives) on its row. Never pair a time with a station or date from another row. When you cannot tell which time is the departure or the arrival, leave that time out and copy the row. When a mail moves such a part or cancels it, that is a plan again, with the new time. A plan is not written down as an appointment or an event as well. When a paper says that the ticket is not valid for this part and another ticket is needed, set not_covered true on that plan and put that sentence, copied sign by sign, in not_covered_quote. Otherwise leave both out. A hint in the request names a day and time from the terms of the paper: look again in the paper for a booking that leaves then, take its fields only from the paper, and never write a booking from the hint alone.\n" +
         "When a mail moves something to another day, that is a promise or an appointment with the new day, never only an event. One sentence can give several entries. This is an answer for another matter, where the mail said \"Your claim is W-2210. Please send us the photos by 3 May 2024. We will decide by 20 May 2024.\":\n" +
         "{\"entries\":[{\"mail\":\"1\",\"kind\":\"number\",\"label\":\"case\",\"words\":\"Number of the claim\",\"value\":\"W-2210\",\"quote\":\"Your claim is W-2210.\"},{\"mail\":\"1\",\"kind\":\"todo\",\"who\":\"owner\",\"label\":\"send\",\"words\":\"Send the photos\",\"last_day\":\"2024-05-03\",\"quote\":\"Please send us the photos by 3 May 2024.\"},{\"mail\":\"1\",\"kind\":\"promise\",\"words\":\"Decision on the claim\",\"value\":\"2024-05-20\",\"quote\":\"We will decide by 20 May 2024.\"}]}\n" +
         "A mail marked by=\"person\" was written by the owner of the folder.\n" +
@@ -268,6 +268,7 @@ object FolderRead {
     /** The place of the matter, as the model wrote it. The caller checks that it stands in the line. */
     fun place(raw: String): String = whole(raw)?.s("place")?.take(60).orEmpty()
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
+    private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.let { it.booleanOrNull ?: (it.contentOrNull?.lowercase() in setOf("true", "yes")) } ?: false
     private fun JsonObject.mail(pieces: List<Piece>) = s("mail").toIntOrNull()?.let { pieces.getOrNull(it - 1) }?.mail
 
     /** The mails of [pieces] with what the model said. One it did not speak of is unsure. Null when the answer cannot be read. */
@@ -297,10 +298,26 @@ object FolderRead {
         if (o.s("state").lowercase() in idle || quote.isEmpty() || FolderCheck.date(start) == null) return null
         val moves = type in Leg.ways; val from = Zones.spot(c("from").ifEmpty { if (moves) c("at") else "" })
         val people = (o["people"] as? JsonArray).orEmpty().mapNotNull { p -> (p as? JsonObject)?.let { Rider(Leg.clean(it.s("name"), 60), Leg.clean(it.s("seat"), 8)) } ?: (p as? JsonPrimitive)?.contentOrNull?.let { Rider(Leg.clean(it, 60)) } }.filter { it.name.isNotEmpty() || it.seat.isNotEmpty() }.take(9)
+        val note = o.s("not_covered_quote").take(600)
+        val uncovered = o.bool("not_covered") && note.isNotEmpty() && FolderCheck.find(m.text, note) != null
         val leg = Leg(type, c("number", 20), if (moves) "" else c("at"), c("booking", 30), from.copy(terminal = c("terminal", 12), gate = c("gate", 12), address = c("address", 200), phone = c("phone", 30), hours = if (moves) "" else c("hours", 120)),
-            Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12), address = if (moves) "" else c("to_address", 200)), o.s("until").replace(' ', 'T').take(16), o.s("boards").take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"))
+            Zones.spot(c("to")).copy(terminal = c("arrival_terminal", 12), address = if (moves) "" else c("to_address", 200)), o.s("until").replace(' ', 'T').take(16), o.s("boards").take(5), o.s("closes").take(5), people, o.s("state").lowercase().startsWith("cancel"),
+            notCovered = uncovered, coverQuote = if (uncovered) note else "")
         val e = FolderEntry(folderId = m.folderId, kind = Leg.KIND, words = c("words"), value = start, quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = leg.text)
         return FolderCheck.of(e, m.text, zone, said)?.let { it.copy(words = (Leg.of(it) ?: leg).title(it.words)) }
+    }
+
+    /** Each uncovered train is also the open step to get another ticket for its part. */
+    private fun covers(entries: List<FolderEntry>): List<FolderEntry> {
+        val out = entries.toMutableList()
+        for (e in entries) {
+            if (e.kind != Leg.KIND || e.doubt.isNotEmpty()) continue
+            val l = Leg.of(e) ?: continue
+            if (!l.notCovered || l.coverQuote.isBlank()) continue
+            out += FolderEntry(folderId = e.folderId, kind = "step", label = "cover", words = l.coverStep(e.value), quote = l.coverQuote, source = e.source, sourceId = e.sourceId,
+                at = e.at, who = "person", plan = CoverPart(e.value, l.from.name.ifEmpty { l.from.code }, l.to.name.ifEmpty { l.to.code }).text())
+        }
+        return out
     }
 
     /** What the person said, as entries. [unclear]: they spoke of a day that their words do not name for sure, so none is in the entries. */
@@ -402,6 +419,6 @@ object FolderRead {
                 who = if (kind == "step") { if (o.s("who").lowercase() in mine) "person" else "them" } else "", due = if (kind == "step") (o.s("last_day").ifEmpty { o.s("by") }).take(10).takeIf { FolderCheck.date(it) != null }.orEmpty() else "", quote = quote, source = if (said) FolderEntry.SAID else FolderEntry.MAIL, sourceId = m.id, at = m.at, plan = info,
                 reply = answer, options = FolderReply.encode(choices), place = TripPlace.text(spot)), m.text, zone, said)
         } ?: return null
-        return Leg.once(linked(list)).distinct()
+        return covers(Leg.once(linked(list)).distinct()).distinct()
     }
 }

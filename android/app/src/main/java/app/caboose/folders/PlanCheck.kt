@@ -36,11 +36,13 @@ object PlanCheck {
             val arr = rowTime(rows.toLine, Role.ARRIVE)
             val fromDates = FolderDates.find(rows.fromLine)
             val toDates = FolderDates.find(rows.toLine)
-            if (dep is RowTime.Ambiguous) startBad = true else if (time != null && (dep !is RowTime.One || dep.time != time)) startBad = true
-            if (time != null && fromDates.isNotEmpty() && !FolderCheck.day(e.value, rows.fromLine, sent, said, fixedDay)) startBad = true
-            if (arr is RowTime.Ambiguous) endBad = true else if (endTime != null && (arr !is RowTime.One || arr.time != endTime)) endBad = true
+            if (dep is RowTime.Ambiguous) startBad = true else if (time != null && dep is RowTime.One && dep.time != time) startBad = true
+                else if (time != null && dep is RowTime.None && !rolePrinted(text, time, Role.DEPART)) startBad = true
+            if (time != null && fromDates.isNotEmpty() && !FolderCheck.day(e.value, rows.fromLine, sent, said, fixedDay, text)) startBad = true
+            if (arr is RowTime.Ambiguous) endBad = true else if (endTime != null && arr is RowTime.One && arr.time != endTime) endBad = true
+                else if (endTime != null && arr is RowTime.None && !rolePrinted(text, endTime, Role.ARRIVE)) endBad = true
             val endDay = FolderCheck.date(l.end) ?: FolderCheck.date(end)
-            if (endTime != null && endDay != null && toDates.isNotEmpty() && !FolderDates.find(rows.toLine).any { it.names(endDay) && !it.unsure }) endBad = true
+            if (endTime != null && endDay != null && toDates.isNotEmpty() && !FolderDates.find(rows.toLine, text).any { it.names(endDay) && !it.unsure }) endBad = true
         }
         if (startBad || endBad) return askWithTimesOut(e, l, day, startBad, endBad)
         val shut = runCatching { LocalTime.parse(l.closes) }.getOrNull()?.takeIf { c -> FolderCheck.clock(text, c) && time != null && Duration.between(c, time).let { if (it.isNegative) it.plusDays(1) else it } <= Duration.ofHours(3) }
@@ -137,13 +139,17 @@ object PlanCheck {
         return roles.any { it == opposite } && roles.none { it == wanted }
     }
 
+    /** True when a role word stands beside [time] somewhere in the text, as "ab 23:17" in a column table. */
+    private fun rolePrinted(text: String, time: LocalTime, wanted: Role): Boolean =
+        text.lines().flatMap { line -> timesIn(line).filter { it.first == time }.map { roleNear(line, it.second) } }.any { it == wanted }
+
     /** True when the sentence names [d], or when it names no day and [d] is the one that stands nearest above it, as in a table. */
     private fun named(d: LocalDate, quote: String, text: String, at: IntRange, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): Boolean {
         if (fixedDay != null) return d == fixedDay
-        if (FolderDates.find(quote).isNotEmpty() || FolderDates.weekdays(quote).isNotEmpty() || (said && FolderDates.near(quote).isNotEmpty())) return FolderCheck.day(d.toString(), quote, sent, said)
-        val above = text.substring(0, at.first); val last = FolderDates.find(above).lastOrNull() ?: return false
+        if (FolderDates.find(quote, text).isNotEmpty() || FolderDates.weekdays(quote).isNotEmpty() || (said && FolderDates.near(quote).isNotEmpty())) return FolderCheck.day(d.toString(), quote, sent, said, paper = text)
+        val above = text.substring(0, at.first); val last = FolderDates.find(above, text).lastOrNull() ?: return false
         val line = above.substring(above.lastIndexOf('\n', last.at.first) + 1, above.indexOf('\n', last.at.last).let { if (it < 0) above.length else it })
-        return FolderCheck.day(d.toString(), line, sent, said)
+        return FolderCheck.day(d.toString(), line, sent, said, paper = text)
     }
 
     /**

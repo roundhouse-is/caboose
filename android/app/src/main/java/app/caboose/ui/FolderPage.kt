@@ -522,9 +522,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 if (card.count > 0) TermsCardView(card, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { termAll = a }, onAsk = if (!asks) null else ({ ask(null) }))
             }
             if (trip != null && clock != null) TripTop(trip, clock, files, acts)
-            if (plan != null && phase != null) TripGaps(plan, phase, today, !closed) { g ->
-                scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(hidden = tripData.hidden + g.key)); if (snack.offerUndo(ctx, "Kept: you have a place for that night.")) FolderDesk.setTrip(ctx, id, old) }
-            }
+            if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
             state.stepCards.forEachIndexed { i, e ->
                 Column(if (i == 0) spot.mark(FolderSpot.NEXT) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     StepCard(e, show)
@@ -886,23 +884,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val addChoice = addingAt
     if (!healthLocked && addChoice != null && f != null) {
-        FolderAddSheet(
-            folderId = id,
-            folderName = f.shown,
-            initialChoice = addChoice.first,
-            dayPrefill = addChoice.second,
-            isBills = f.kind == Folder.BILLS,
-            onCheckStatement = if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null,
-            onClose = { addingAt = null },
-            onAdded = { msg, undoId ->
-                if (undoId != null) {
-                    scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, id) { it.dropTyped(id, listOf(undoId)) } }
-                } else {
-                    scope.launch { snack.showSnackbar(msg) }
-                }
-            },
-            onFault = { err -> scope.launch { snack.showSnackbar(err) } },
-        )
+        FolderAddHost(id, f, addChoice.first, addChoice.second, null, if (f.kind == Folder.BILLS && f.state != Folder.CLOSED) launchStatement else null, { addingAt = null }, snack)
     }
 }
 
@@ -911,6 +893,32 @@ private class BoardingSlot(val deck: BoardingPassDeck, val open: (Int) -> Unit, 
 @Composable
 private fun BoardingCardHost(boarding: BoardingSlot, files: List<FolderFile>) {
     if (boarding.deck.visible) BoardingPassCard(boarding.deck, files, boarding.open, boarding.openPaper)
+}
+
+@Composable
+internal fun FolderAddHost(folderId: Long, folder: Folder, choice: AddChoice, day: LocalDate?, missing: TripTickets.Missing?, onCheck: (() -> Unit)?, onClose: () -> Unit, snack: SnackbarHostState) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    FolderAddSheet(
+        folderId = folderId,
+        folderName = folder.shown,
+        initialChoice = choice,
+        dayPrefill = day,
+        timePrefill = missing?.time?.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")).orEmpty(),
+        titlePrefill = missing?.kind?.replaceFirstChar { it.uppercase() }.orEmpty(),
+        bookingForm = missing != null,
+        bookingType = missing?.kind ?: Leg.TRAIN,
+        isBills = folder.kind == Folder.BILLS,
+        onCheckStatement = onCheck,
+        onClose = onClose,
+        onAdded = { msg, undoId ->
+            if (undoId != null) {
+                scope.launch { if (snack.offerUndo(ctx, msg)) FolderDesk.word(ctx, folderId) { it.dropTyped(folderId, listOf(undoId)) } }
+            } else {
+                scope.launch { snack.showSnackbar(msg) }
+            }
+        },
+        onFault = { err -> scope.launch { snack.showSnackbar(err) } },
+    )
 }
 
 @Composable

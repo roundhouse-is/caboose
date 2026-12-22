@@ -107,6 +107,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val termsAt: Long = 0,
     /** Why the terms read failed: timeout, unreadable or server. Empty when it worked or was not asked. */
     @ColumnInfo(defaultValue = "''") val termsWhy: String = "",
+    /** When the reading was asked once more for a booking at a day and time from the terms. 0 until then. */
+    @ColumnInfo(defaultValue = "0") val hintAt: Long = 0,
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -402,3 +404,6 @@ internal val MIGRATION_34_35 = listOf(
     "ALTER TABLE `folder_mails` ADD COLUMN `termsAt` INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE `folder_mails` ADD COLUMN `termsWhy` TEXT NOT NULL DEFAULT ''",
 )
+
+/** When a paper's bookings were read once more with a day and time from its terms as the hint. */
+internal val MIGRATION_41_42 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `hintAt` INTEGER NOT NULL DEFAULT 0")

@@ -72,6 +72,16 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
 
     /** The bookings that hold now, one entry for each. */
     val plans: List<FolderEntry> get() = now.filter { it.kind == Leg.KIND }
+    /** Every booking read from a source, including one replaced later, a doubtful one or one the person took out. */
+    val bookedEntries: List<FolderEntry> get() = entries.filter { it.kind == Leg.KIND && !it.gone }
+    /** Every booking read from a source, including one taken out, for deciding what a ticket term has already been read as. */
+    val writtenBookings: List<FolderEntry> get() = live(all, mails).filter { it.kind == Leg.KIND }
+    /** The cover steps of uncovered trains, open or done. */
+    val coverSteps: List<FolderEntry> get() = newest.filter { it.kind == "step" && it.label == "cover" }
+    /** True when the person marked [e] done, by a word or by the card of a letter. */
+    fun stepDone(e: FolderEntry): Boolean = e.kind == "step" && (ended(e) != null || redone(e) != null || did(e, maxOf(e.at, if (e.mine) e.fixedAt else 0)) != null)
+    /** The bookings of the trip, including a doubtful one that must show as doubtful instead of vanishing. */
+    val planEntries: List<FolderEntry> get() = newest.filter { it.kind == Leg.KIND && (it.current || (it.replacedBy == null && it.doubt == FolderEntry.COMPARE)) }
     /** The entries about the booking of [e], oldest first, and [e] itself last. Doubtful ones are not in it. */
     fun chain(e: FolderEntry): List<FolderEntry> = entries.filter { it.replacedBy == e.id && it.sure && it.id != e.id }.sortedWith(compareBy({ it.at }, { it.id })) + e
 
@@ -133,7 +143,28 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     private val taken: Set<Long> = BillJoin.superseded(BillJoin.groups(bills))
     /** The steps of cases that a receipt, paid invoice or direct debit settles, whatever the order within one mail. */
     private val settledCases: Set<Long> = BillJoin.groups(bills).filter { BillJoin.deciding(it).info.paper in BillPaper.settled }.flatMap { g -> g.items.map { it.id } }.toSet()
-    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases }
+    /** The start and leg of [x] as the chain of newer readings leaves it, as [FolderTrip.of] reads them. */
+    private fun effective(x: FolderEntry): Pair<String, Leg>? {
+        var old: Pair<String, Leg>? = null
+        for (n in chain(x)) {
+            val l = Leg.of(n) ?: continue
+            old = if (old == null) n.value to l else held(old.first, n.value).let { it to old.second.with(l, it == old.first) }
+        }
+        return old
+    }
+    /** True when a ticket for the part of this uncovered train is in the folder now. */
+    private fun covered(e: FolderEntry): Boolean {
+        if (e.kind != "step" || e.label != "cover") return false
+        val part = CoverPart.of(e.plan) ?: return false
+        val day = FolderCheck.date(part.start) ?: return false
+        fun same(a: String, b: String) = a.isNotBlank() && b.isNotBlank() && plain(a) == plain(b)
+        return plans.any { x ->
+            val (start, l) = effective(x) ?: return@any false
+            l.moves && !l.cancelled && !l.notCovered && FolderCheck.date(start) == day &&
+                same(part.from, l.from.name.ifEmpty { l.from.code }) && same(part.to, l.to.name.ifEmpty { l.to.code })
+        }
+    }
+    private val activeSteps = now.filter { it.kind == "step" && !over(it) && it.id !in taken && it.id !in settledCases && !covered(it) }
     private val pendingSteps = newest.filter { it.kind == "step" && it.who == "person" && it.doubt == FolderEntry.NEW && !it.sure }
     private val endedSteps = (activeSteps + pendingSteps).mapNotNull { e -> (ended(e) ?: redone(e))?.let { e.id to it } }.toMap()
     /** Every open step of the folder, the person's first and then the others, soonest first. */
@@ -177,13 +208,13 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     val they: String get() = other ?: "an answer"
 
     /** The journey, when the bookings make one. */
-    val trip: FolderTrip? by lazy { FolderTrip.of(this, zone) }
+    val trip: FolderTrip? by lazy { FolderTrip.of(this, zone, doubts = true) }
     /** The day view of a trip folder, which one booking is enough for. */
-    val dayTrip: FolderTrip? by lazy { FolderTrip.of(this, zone, least = 1) }
+    val dayTrip: FolderTrip? by lazy { FolderTrip.of(this, zone, least = 1, doubts = true) }
 
     /** Where and when the trip is, from what the person set, the bookings and the [line]. Null while nothing gives a place or a day. */
     fun frame(data: TripData, line: String, today: LocalDate, calendar: List<TripEvent> = emptyList()): TripFrame? =
-        TripFrame.of(data, FolderTrip.of(this, zone, least = 1)?.booked().orEmpty(), line, calendar, today).takeIf { !it.empty }
+        TripFrame.of(data, FolderTrip.of(this, zone, least = 1, doubts = false)?.booked().orEmpty(), line, calendar, today).takeIf { !it.empty }
 
     /** Where it stands in the app's own words. They say less than a model would, and nothing that is not in an entry. */
     fun own(at: Instant = Instant.now(), hasMail: Boolean = true): String {

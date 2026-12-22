@@ -154,9 +154,10 @@ object FolderAsk {
     /** What the folder holds, in at most [room] characters. The newest and what holds now come first, so a small window loses the oldest. */
     fun page(w: FolderWhole, room: Int): String {
         val s = w.state; val top = top(w); val terms = termPageLines(w)
+        val unbooked = TripTickets.missing(terms(w), s).map { "Not booked yet: ${TripTickets.line(it)}" }
         val list = s.numbers + s.asks + s.timeline.filter { it.replacedBy == null || !it.sure }
         val old = s.timeline.filter { it.replacedBy != null && it.sure && it.kind != "step" && s.changed(it) != null }
-        fun body(l: List<String>, o: List<String>, t: List<String> = terms) = (top + (if (t.isEmpty()) emptyList() else listOf("Terms:")) + t + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
+        fun body(l: List<String>, o: List<String>, t: List<String> = terms) = (top + (if (t.isEmpty()) emptyList() else listOf("Terms:")) + t + unbooked + (if (l.isEmpty()) emptyList() else listOf("Entries:")) + l + (if (o.isEmpty()) emptyList() else listOf("No longer so:")) + o).joinToString("\n")
         fun fenced(b: String) = fenced(w, b)
         // What the papers say is among the entries. Their names are for a question about a paper itself.
         val papers = s.papers.sortedByDescending { it.at }.let { l -> if (l.isEmpty()) "" else "\nPapers: " + l.take(LISTED).joinToString("; ") { "${MailText.header(it.subject)}, ${on(it.at, w.zone)}" } + if (l.size > LISTED) " and ${l.size - LISTED} more" else "" }

@@ -48,6 +48,21 @@ object PdfWords {
      * the place of each line is asked of [search] once for each distinct line.
      */
     private fun arrange(contents: List<PdfRows.Run>, search: (String) -> List<PdfRows.Box>): String {
+        // A platform that gives no boxes with the words may give the cells of a table in column order. Place each line on its first free match,
+        // so a short cell such as "09.02." does not take the place of the same signs inside a longer line above it.
+        if (contents.isNotEmpty() && contents.none { it.boxes.isNotEmpty() }) {
+            val occupied = ArrayList<PdfRows.Box>()
+            fun free(b: PdfRows.Box) = occupied.none { b.left < it.right && it.left < b.right && b.top < it.bottom && it.top < b.bottom }
+            val out = ArrayList<PdfRows.Run>()
+            for (c in contents) for (raw in c.text.split('\n')) {
+                val line = raw.trim(); if (line.isEmpty()) continue
+                val boxes = runCatching { search(line) }.getOrNull().orEmpty()
+                val pick = boxes.firstOrNull(::free)
+                if (pick != null) occupied += pick
+                out += PdfRows.Run(line, listOfNotNull(pick))
+            }
+            return PdfRows.text(out)
+        }
         val out = ArrayList<PdfRows.Run>(); val cache = HashMap<String, List<PdfRows.Box>>(); val used = HashMap<String, Int>()
         fun locate(s: String): PdfRows.Box? {
             if (s.isEmpty()) return null

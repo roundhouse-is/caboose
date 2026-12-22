@@ -35,7 +35,9 @@ class TableRowsTest {
         assertEquals("2026-12-18", e.value)
         assertNull(FolderCheck.time(e.value))
         val state = FolderState(listOf(paper()), listOf(e.copy(id = 1)), zone)
-        assertNull("left out of the trip until checked", FolderTrip.of(state, zone, 1))
+        val trip = FolderTrip.of(state, zone, 1)
+        assertNotNull("shown as doubtful in the folder, never vanished", trip)
+        assertTrue("doubtful", !trip!!.stops.single().entry.sure)
     }
 
     @Test fun aTimeIsNeverPairedWithAStationFromAnotherRow() {

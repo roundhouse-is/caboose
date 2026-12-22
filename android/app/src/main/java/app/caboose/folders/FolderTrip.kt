@@ -18,6 +18,9 @@ class Stop(val entry: FolderEntry, val leg: Leg, val start: String, val before: 
     val endTime: LocalTime? get() = FolderCheck.time(leg.end) ?: FolderTrip.clock(leg.end)
     /** Two lines on the page: a stay on the day it begins and on the day it ends. */
     val returns get() = (leg.type == Leg.STAY || leg.type == Leg.CAR) && endDay != null
+    val doubtful get() = !entry.sure
+    /** "This ticket does not cover the 18:09 train to Tindvik. You need another one." */
+    val coverLine get() = if (leg.notCovered) leg.coverLine(start) else ""
 }
 
 /** A line of a day. [ends]: the stay or the rental ends here. */
@@ -64,7 +67,7 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
             l.moves -> listOfNotNull(
                 clock(l.boards)?.let { t -> early(s, t)?.let { Moment(s, "Boarding $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
                 clock(l.closes)?.let { t -> early(s, t)?.let { Moment(s, "Gate closes $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
-                Moment(s, l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, s.day, start, if (s.time == null) end(s.day, from) else start),
+                Moment(s, listOf(l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, if (l.notCovered) l.coverLine(s.start) else "").filter { it.isNotEmpty() }.joinToString(". "), s.day, start, if (s.time == null) end(s.day, from) else start),
                 lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it) },
             )
             l.type == Leg.STAY || l.type == Leg.CAR -> listOfNotNull(
@@ -82,10 +85,16 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     /** The bookings that hold and begin on [day], in the order of the day. */
     fun beginning(day: LocalDate): List<Stop> = legs.filter { !it.leg.cancelled && it.day == day }.sortedBy(::begins)
 
-    /** What comes next, and what comes after that for another booking. */
+    /** What comes next, and what comes after that for another booking. Two with the same day, time and place are one line. */
     fun next(now: Instant): List<Moment> {
-        val l = stops.filter { !it.leg.cancelled }.flatMap(::moments).filter { it.until > now }.sortedBy { it.at }
-        return listOfNotNull(l.firstOrNull(), l.firstOrNull { it.stop !== l.first().stop && it.stop.leg.let { a -> a.number.isEmpty() || a.number != l.first().stop.leg.number } })
+        val sorted = stops.filter { !it.leg.cancelled }.flatMap(::moments).filter { it.until > now }.sortedBy { it.at }
+        fun placeOf(m: Moment): Spot { val l = m.stop.leg; val s = if (l.type == Leg.CAR && !m.ends) l.branch(false) else l.from; return if (s.known) s else s.copy(name = l.name) }
+        fun samePlace(a: Spot, b: Spot) = (a.address.isNotEmpty() && b.address.isNotEmpty() && Leg.plain(a.address) == Leg.plain(b.address)) ||
+            (a.name.isNotEmpty() && b.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name))
+        fun same(m: Moment, o: Moment) = m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to))
+        val l = sorted.filterIndexed { i, m -> sorted.take(i).none { same(it, m) } }
+        val first = l.firstOrNull() ?: return emptyList()
+        return listOfNotNull(first, l.firstOrNull { it.stop !== first.stop && it.stop.leg.let { a -> a.number.isEmpty() || a.number != first.stop.leg.number } })
     }
 
     /** The first of [days] that is not over yet. */
@@ -149,9 +158,23 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
         fun clock(s: String): LocalTime? = s.removePrefix("T").takeIf { it.length == 5 }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
         fun spoken(minutes: Long): String { val h = minutes / 60; val m = minutes % 60; return listOf(if (h == 0L) "" else if (h == 1L) "1 hour" else "$h hours", if (m == 0L && h > 0) "" else if (m == 1L) "1 minute" else "$m minutes").filter { it.isNotEmpty() }.joinToString(" ") }
 
+        /** True when the booking [o] covers the part that [s]'s ticket says it does not. */
+        private fun covers(o: Stop, oLeg: Leg, s: Stop, sLeg: Leg): Boolean {
+            if (!o.entry.sure || oLeg.cancelled || !oLeg.moves || oLeg.notCovered || !sLeg.notCovered || o.day != s.day) return false
+            if (oLeg.booking.isNotEmpty() && sLeg.booking.isNotEmpty() && Leg.plain(oLeg.booking) == Leg.plain(sLeg.booking)) return false
+            fun place(l: Leg, from: Boolean): String { val p = if (from) l.from else l.to; return Leg.plain(p.name.ifEmpty { p.code }) }
+            val of = place(oLeg, true); val ot = place(oLeg, false); val sf = place(sLeg, true); val st = place(sLeg, false)
+            return of.isNotEmpty() && ot.isNotEmpty() && of == sf && ot == st
+        }
+        private fun coverPart(part: CoverPart, start: String, l: Leg): Boolean {
+            if (FolderCheck.date(part.start) != FolderCheck.date(start)) return false
+            fun same(a: String, b: String) = a.isNotBlank() && b.isNotBlank() && Leg.plain(a) == Leg.plain(b)
+            return same(part.from, l.from.name.ifEmpty { l.from.code }) && same(part.to, l.to.name.ifEmpty { l.to.code })
+        }
+
         /** The journey, when at least two bookings that hold have a day and a place. With [least] 1 also a single one, to know when it is. */
-        fun of(state: FolderState, home: ZoneId, least: Int = 2): FolderTrip? {
-            val stops = state.plans.mapNotNull { e ->
+        fun of(state: FolderState, home: ZoneId, least: Int = 2, doubts: Boolean = true): FolderTrip? {
+            val stops = (if (doubts) state.planEntries else state.plans).mapNotNull { e ->
                 val steps = state.chain(e).runningFold(null as Pair<String, Leg>?) { old, n -> val l = Leg.of(n) ?: return@runningFold old; if (old == null) n.value to l else FolderState.held(old.first, n.value).let { it to old.second.with(l, it == old.first) } }.filterNotNull()
                 val (start, leg) = steps.lastOrNull() ?: return@mapNotNull null
                 if (FolderCheck.date(start) == null || !leg.from.known && !leg.to.known && leg.name.isEmpty()) return@mapNotNull null
@@ -162,7 +185,14 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
             if (stops.size < least) return null
             val known = stops.flatMap { listOf(it.leg.from, it.leg.to) }.filter { it.zone.isNotEmpty() && it.name.isNotEmpty() }
             fun zoned(s: Spot, more: String): Spot = if (s.zone.isNotEmpty() || !s.known && more.isEmpty()) s else s.copy(zone = known.filter { k -> names(k.name).any { n -> holds("${s.name} ${s.address} $more", n) } }.map { it.zone }.distinct().singleOrNull().orEmpty())
-            return FolderTrip(state, stops.map { s -> Stop(s.entry, found(s.entry, s.leg).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) }, s.start, s.before, s.endBefore, s.firstStart, s.firstEnd) }, home)
+            val paths = stops.map { s -> found(s.entry, s.leg).let { l -> l.copy(from = zoned(l.from, if (l.moves) "" else l.name), to = zoned(l.to, "")) } }
+            return FolderTrip(state, stops.mapIndexed { i, s ->
+                val l = paths[i]
+                val done = state.coverSteps.any { e -> state.stepDone(e) && CoverPart.of(e.plan)?.let { coverPart(it, s.start, l) } == true }
+                val covered = l.notCovered && (done || stops.indices.any { j -> j != i && covers(stops[j], paths[j], s, l) })
+                val fixed = if (covered) l.copy(notCovered = false, coverQuote = "") else l
+                Stop(s.entry, fixed, s.start, s.before, s.endBefore, s.firstStart, s.firstEnd)
+            }, home)
         }
         /** A rental's branch with the address that [RentalBranch] found, while no mail gives one. */
         private fun found(e: FolderEntry, l: Leg): Leg {

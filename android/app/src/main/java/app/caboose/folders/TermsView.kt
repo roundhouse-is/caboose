@@ -41,6 +41,14 @@ object TermsView {
         else -> listOf("plan_tier", "price", "rights.changes", "rights.refunds", "allowance.bag_checked", "notice_cancel.notice")
     }
 
+    /** The value a row shows: a departure day and time is said as departure, never as a bare time. */
+    fun factValue(f: TermFact): String {
+        val raw = f.detail["departs"]?.takeIf { it.isNotBlank() } ?: return f.summary
+        val t = FolderCheck.time(raw) ?: FolderTrip.clock(raw) ?: return f.summary
+        val from = f.detail["leaves_from"].orEmpty().trim()
+        return "Leaves ${"%02d:%02d".format(t.hour, t.minute)}" + (if (from.isNotEmpty()) " at $from" else "")
+    }
+
     fun dateOf(f: TermFact): LocalDate? {
         val keys = listOf("until", "end", "start", "window", "date", "cancel_by")
         for (k in keys) f.detail[k]?.let { v -> FolderCheck.date(v)?.let { return it } }
@@ -106,14 +114,14 @@ object TermsView {
             for (line in matches) {
                 if (rows.size >= 4) break
                 if (dl != null && line.entry.id == dl.line.entry.id) continue
-                rows += Row(line.fact.plainLabel, line.fact.summary, line, conflictByTopic[line.entry.id])
+                rows += Row(line.fact.plainLabel, factValue(line.fact), line, conflictByTopic[line.entry.id])
             }
         }
         // Unmatched facts still show in the card if the kind has room, keeping the model's plain labels.
         if (rows.isEmpty() && a.effective.isNotEmpty()) {
-            a.effective.filter { dl == null || it.entry.id != dl.line.entry.id }.take(4).forEach { rows += Row(it.fact.plainLabel, it.fact.summary, it, conflictByTopic[it.entry.id]) }
+            a.effective.filter { dl == null || it.entry.id != dl.line.entry.id }.take(4).forEach { rows += Row(it.fact.plainLabel, factValue(it.fact), it, conflictByTopic[it.entry.id]) }
         }
-        return Card(title(kind), a.id, dl, rows, a.effective.size, a, today)
+        return Card(a.name.ifBlank { title(kind) }, a.id, dl, rows, a.effective.size, a, today)
     }
 
     fun scopeText(fact: TermFact, kind: String): String {

@@ -4,7 +4,7 @@ import kotlinx.serialization.json.*
 
 /** Bookings as a call of the calendar tool. It checks them, shows them and writes them after one OK, like for a chat. */
 object TripEvents {
-    fun call(stops: List<Stop>): JsonObject = buildJsonObject { put("events", JsonArray(stops.filter { !it.leg.cancelled }.sortedBy { it.start }.map(::event))) }
+    fun call(stops: List<Stop>): JsonObject = buildJsonObject { put("events", JsonArray(stops.filter { !it.leg.cancelled && it.entry.sure }.sortedBy { it.start }.map(::event))) }
 
     private fun event(s: Stop): JsonObject = buildJsonObject {
         val l = s.leg; val title = l.title(s.entry.words); val zone = Zones.of(l.from.zone)

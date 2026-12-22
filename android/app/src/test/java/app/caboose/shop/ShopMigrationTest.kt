@@ -10,6 +10,7 @@ import androidx.sqlite.SQLiteStatement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.data.AppDb
+import app.caboose.folders.MIGRATION_41_42
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -19,7 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
-/** Opens a real version 40 database with rows, migrates it to 41, and reads the rows back. */
+/** Opens a real version 40 database with rows, migrates it to 42, and reads the rows back. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
 class ShopMigrationTest {
@@ -51,6 +52,8 @@ class ShopMigrationTest {
             if (sql.contains("CREATE TABLE IF NOT EXISTS `waiting`")) continue
             val v40 = if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
                 sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
+            } else if (sql.contains("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
+                sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "")
             } else sql
             raw.execSQL(v40)
         }
@@ -60,11 +63,18 @@ class ShopMigrationTest {
         raw.close()
 
         val opened = Room.databaseBuilder(app, AppDb::class.java, name)
-            .addMigrations(object : Migration(40, 41) {
-                override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                    MIGRATION_WAITING.forEach { db.execSQL(it) }
-                }
-            })
+            .addMigrations(
+                object : Migration(40, 41) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_WAITING.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(41, 42) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_41_42.forEach { db.execSQL(it) }
+                    }
+                },
+            )
             .allowMainThreadQueries()
             .build()
         try {

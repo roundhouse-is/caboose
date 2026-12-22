@@ -29,8 +29,10 @@ class TripReceiptsTest {
     )
 
     private class Backend(private val owner: String, val items: List<Full>, private val gate: CountDownLatch? = null, private val entered: CountDownLatch? = null) : MailBackend {
+        val queries = ArrayList<String>()
         override val own = owner
         override fun list(folder: String, criteria: String, limit: Int): List<Full> {
+            queries += criteria
             val w = Regex("\"([^\"]*)\"").find(criteria)?.groupValues?.get(1).orEmpty()
             if (criteria.contains("receipt", ignoreCase = true)) { entered?.countDown(); gate?.await(5, TimeUnit.SECONDS) }
             return items.filter { f ->
@@ -67,6 +69,15 @@ class TripReceiptsTest {
                 plan = Leg(type = Leg.TRAIN, number = "IC 19", from = Spot("Lisbon", "LIS"), to = Spot("London", "LON"), end = "2027-03-21T23:00").text),
         ))
         return id
+    }
+
+    @Test fun doubtfulBookingsStartNoReceiptSearch() = runBlocking {
+        val dao = FakeFolders()
+        val id = tripFolder(dao)
+        dao.updateEntries(dao.entriesOnce(id).map { it.copy(doubt = FolderEntry.COMPARE) })
+        val backend = Backend(own, emptyList())
+        work(dao, backend).look(id)
+        assertTrue("doubtful bookings make no receipt search: ${backend.queries}", backend.queries.none { it.contains("receipt", ignoreCase = true) })
     }
 
     @Test fun tripExpensesOnlyCountTripDatesAndRefundsAreMoneyBackOutsideTotals() = runBlocking {

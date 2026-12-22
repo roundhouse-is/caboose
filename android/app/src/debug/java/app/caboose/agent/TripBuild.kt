@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import app.caboose.data.AppDb
 import app.caboose.data.Prefs
+import app.caboose.folders.CoverPart
 import app.caboose.folders.ExpenseInfo
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -60,6 +61,7 @@ object TripBuild {
     const val PASS = "pass"
     /** A Brightwater trip with a rental whose mail names only the town, and the branch that the lookup found on the company's site. */
     const val RENTAL = "rental"
+    const val TICKETS = "tickets"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
@@ -436,6 +438,50 @@ object TripBuild {
         return id
     }
 
+    /** The invented Ammerfeld to Tindvik pair of tickets on the day of the way out, with Next, both cards and Not booked yet. */
+    private suspend fun tickets(ctx: Context, now: Long): Long {
+        if (todayOverride == null) todayOverride = LocalDate.of(2027, 2, 9)
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val stated = app.caboose.folders.TripData(listOf(app.caboose.folders.TripStated("Tindvik", "2027-02-09", "2027-02-14", app.caboose.folders.TripStated.MINE)),
+            from = "2027-02-09", to = "2027-02-14", seen = listOf("Tindvik"))
+        val id = fdao.insert(Folder(name = "Ammerfeld to Tindvik", given = "Ammerfeld to Tindvik", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE, trip = stated.text, kind = Folder.TRIP))
+        val cover = "Die Fahrkarte ist für diesen Abschnitt nicht gültig."
+        val outText = "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr\nAuftragsnummer: 700100200300\n$cover"
+        val backText = "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr\nAuftragsnummer: 700100200300\n$cover"
+        val pAt = at("2026-12-22T09:00:00Z")
+        suspend fun paper(name: String, text: String): Long = fdao.insertMail(FolderPapers.added(id, FolderMail.SHARED, name, pAt, text).copy(readAt = pAt))
+        val out = paper("way-out.pdf", outText); val back = paper("way-back.pdf", backText)
+        fun plan(source: Long, start: String, words: String, leg: Leg, doubt: String = "") = FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = source, kind = Leg.KIND, words = words, value = start, quote = words, at = pAt + 1, doubt = doubt, plan = leg.text)
+        fun term(source: Long, n: Int, topic: String, label: String, summary: String, quote: String, detail: Map<String, String> = emptyMap()) = FolderEntry(
+            folderId = id, kind = TermFact.KIND, label = label, words = label, value = summary, quote = quote, source = FolderEntry.MAIL, sourceId = source, at = pAt + 10 + n,
+            plan = TermFact(agreement_kind = "train", agreement_id = "700100200300", parties = "Fahrkarte Beispielbahn", topic = topic, label = label, summary = summary, detail = detail, quote = quote).text())
+        val reOut = Leg(Leg.TRAIN, "RE96", "", "700100200300", Spot("Nordhafen Hbf", gate = "3"), Spot("Tindvik"), "2027-02-09T20:47").copy(notCovered = true, coverQuote = cover)
+        val reBack = Leg(Leg.TRAIN, "RE95", "", "700100200300", Spot("Tindvik"), Spot("Kornmark Hbf"), "2027-02-14T10:43").copy(notCovered = true, coverQuote = cover)
+        fun coverStep(source: Long, n: Int, leg: Leg, start: String) = FolderEntry(
+            folderId = id, source = FolderEntry.MAIL, sourceId = source, kind = "step", label = "cover", who = "person", words = leg.coverStep(start), quote = cover, value = "", at = pAt + 20 + n,
+            plan = CoverPart(start, leg.from.name.ifEmpty { leg.from.code }, leg.to.name.ifEmpty { leg.to.code }).text())
+        fdao.insertEntries(listOf(
+            plan(out, "2027-02-09T13:14", "Train to Nordhafen Hbf", Leg(Leg.TRAIN, "ICE 9903", "", "700100200300", Spot("Ammerfeld Hbf"), Spot("Nordhafen Hbf"), "2027-02-09T17:52")),
+            plan(out, "2027-02-09T14:00", "Train to Tindvik", Leg(Leg.TRAIN, "RE98", "", "700100200300", Spot("Ammerfeld Hbf"), Spot("Tindvik"), "2027-02-09T17:30"), doubt = FolderEntry.COMPARE),
+            plan(out, "2027-02-09T18:09", "Train to Tindvik", reOut),
+            plan(back, "2027-02-14T09:33", "Train to Kornmark Hbf", reBack),
+            plan(out, "2027-02-09T15:00", "Hotel Fjord", Leg(Leg.STAY, "", "Hotel Fjord", "700100200300", Spot("Hotel Fjord", address = "Fjordvegen 4, Tindvik", zone = "Europe/Oslo"), Spot(), "2027-02-14T10:00")),
+            plan(out, "2027-02-10T09:03", "Train to Kornmark Hbf", Leg(Leg.TRAIN, "RE97", "", "700100200300", Spot("Tindvik"), Spot("Kornmark Hbf"), "2027-02-10T10:13"), doubt = FolderEntry.COMPARE),
+            coverStep(out, 1, reOut, "2027-02-09T18:09"),
+            coverStep(back, 2, reBack, "2027-02-14T09:33"),
+            term(out, 1, "plan_tier", "Fare", "Sparpreis Beispiel (Hinfahrt)", "Sparpreis Beispiel (Hinfahrt)", mapOf("direction" to "out")),
+            term(out, 2, "dates_term", "Valid", "9 Feb 2027, 00:00 to 10 Feb 2027, 10:00", "09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr", mapOf("start" to "2027-02-09T00:00", "end" to "2027-02-10T10:00", "direction" to "out")),
+            term(out, 3, "rights.changes", "Train binding", "Fixed to ICE 9903", "Zugbindung ICE 9903, 13:14 Uhr am 09.02.2027", mapOf("departs" to "2027-02-09T13:14", "leaves_from" to "Ammerfeld Hbf")),
+            term(out, 4, "bring", "What to bring", "Photo ID", "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis."),
+            term(back, 5, "plan_tier", "Fare", "Sparpreis Beispiel (Rückfahrt)", "Sparpreis Beispiel (Rückfahrt)", mapOf("direction" to "back")),
+            term(back, 6, "dates_term", "Valid", "14 Feb 2027, 00:00 to 15 Feb 2027, 10:00", "14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr", mapOf("start" to "2027-02-14T00:00", "end" to "2027-02-15T10:00", "direction" to "back")),
+            term(back, 7, "rights.changes", "Train binding", "Fixed to ICE 9598", "Zugbindung ICE 9598, 11:03 Uhr am 14.02.2027", mapOf("departs" to "2027-02-14T11:03", "leaves_from" to "Kornmark Hbf")),
+            term(back, 8, "bring", "What to bring", "Photo ID", "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis."),
+        ))
+        return id
+    }
+
     /** The invented flight BX412 with its terms, for the terms summary, All terms, source sheet and chat answer shots. */
     private suspend fun terms(ctx: Context, now: Long, withChat: Boolean): Long {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
@@ -513,7 +559,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -529,7 +575,8 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK || it.name == BRIGHTWATER }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK || it.name == BRIGHTWATER || it.name == "Ammerfeld to Tindvik" }.forEach { fdao.drop(it.id) }
+        if (mode == TICKETS) return@runBlocking tickets(ctx, now)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)
         if (mode == PASS) return@runBlocking passTrip(ctx, now)

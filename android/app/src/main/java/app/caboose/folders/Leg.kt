@@ -31,6 +31,15 @@ data class Spot(val name: String = "", /** The three letters of an airport. */ v
 
 @Serializable data class Rider(val name: String, val seat: String = "")
 
+/** The part of a ticket that another ticket has to cover, kept on the open step of an uncovered train. */
+@Serializable data class CoverPart(val start: String, val from: String = "", val to: String = "") {
+    fun text(): String = Json.encodeToString(serializer(), this)
+    companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        fun of(s: String): CoverPart? = s.takeIf { it.isNotBlank() }?.let { runCatching { json.decodeFromString<CoverPart>(it) }.getOrNull() }
+    }
+}
+
 /**
  * One thing that is booked for a time at a place: a flight, a stay, a table. It stands in [FolderEntry.plan], and [FolderEntry.value] is
  * when it starts. All times are those of the place they are about.
@@ -42,9 +51,27 @@ data class Leg(
     /** When it ends, like the start. Only a time, as T06:15, when nothing says on which day. */ val end: String = "",
     /** The times at which boarding begins and the gate closes. */ val boards: String = "", val closes: String = "",
     val people: List<Rider> = emptyList(), val cancelled: Boolean = false, /** It was in the booking data of the mail and was read by code. */ val data: Boolean = false,
+    /** The ticket that names this part says that it is not valid for it, and the sentence that says so. */
+    val notCovered: Boolean = false, val coverQuote: String = "",
 ) {
     val moves get() = type in ways
     val text get() = Json.encodeToString(this)
+
+    /** "This ticket does not cover the 18:09 train to Tindvik. You need another one." */
+    fun coverLine(start: String): String {
+        val t = FolderCheck.time(start) ?: FolderTrip.clock(start)
+        val noun = when (type) { FLIGHT -> "flight"; TRAIN -> "train"; BUS -> "bus"; BOAT -> "boat"; else -> "train" }
+        val where = to.name.ifEmpty { to.code }
+        return "This ticket does not cover the ${t?.toString() ?: "next"} $noun" + (if (where.isNotEmpty()) " to $where" else "") + ". You need another one."
+    }
+
+    /** The open step before the trip: "Get a ticket for the 18:09 train to Tindvik". */
+    fun coverStep(start: String): String {
+        val t = FolderCheck.time(start) ?: FolderTrip.clock(start)
+        val noun = when (type) { FLIGHT -> "flight"; TRAIN -> "train"; BUS -> "bus"; BOAT -> "boat"; else -> "ticket" }
+        val where = to.name.ifEmpty { to.code }
+        return "Get a ticket for the " + (t?.let { "$it " } ?: "") + noun + (if (where.isNotEmpty()) " to $where" else "")
+    }
     /** Where it ends: a flight in another place, the rest where they began. */
     val last get() = if (moves || to.known) to else from
 
@@ -52,9 +79,23 @@ data class Leg(
     fun with(n: Leg, sameStart: Boolean): Leg {
         // Two travellers who booked by themselves, and a mail about their flight that names neither booking.
         val both = booking.isNotEmpty() && n.booking.isNotEmpty() && booking.split(", ").none { plain(it) == plain(n.booking) }
+        val sameOrder = booking.isNotEmpty() && n.booking.isNotEmpty() && match(booking, n.booking)
+        val distinct = n.booking.isNotEmpty() && (booking.isEmpty() || !match(booking, n.booking))
+        // A mail of the same order never clears the uncovered note; a ticket with a booking number of its own does.
+        val keepCover = when {
+            sameOrder -> notCovered || n.notCovered
+            distinct -> notCovered && n.notCovered
+            else -> notCovered || n.notCovered
+        }
+        val quote = when {
+            !keepCover -> ""
+            n.notCovered -> n.coverQuote
+            else -> coverQuote
+        }
         return n.copy(number = n.number.ifEmpty { number }, name = n.name.ifEmpty { name }, booking = if (both) "$booking, ${n.booking}" else n.booking.ifEmpty { booking }, from = from.with(n.from), to = to.with(n.to),
             end = n.end.ifEmpty { if (sameStart || type == STAY) end else "" }, boards = n.boards.ifEmpty { if (sameStart) boards else "" }, closes = n.closes.ifEmpty { if (sameStart) closes else "" },
-            people = if (both) people + n.people else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) }?.seat.orEmpty()) })
+            people = if (both) people + n.people else if (n.people.isEmpty()) people else n.people.map { p -> if (p.seat.isNotEmpty()) p else p.copy(seat = people.firstOrNull { plain(it.name) == plain(p.name) }?.seat.orEmpty()) },
+            notCovered = keepCover, coverQuote = quote)
     }
 
     /** What it is, in a few words. */
@@ -113,6 +154,7 @@ data class Leg(
         fun rank(x: FolderEntry, y: FolderEntry): Int {
             val a = of(x) ?: return 0; val b = of(y) ?: return 0
             if (a.type != b.type || a.booking.isNotEmpty() && b.booking.isNotEmpty() && !match(a.booking, b.booking)) return 0
+            if (a.notCovered != b.notCovered && !(a.booking.isNotEmpty() && b.booking.isNotEmpty() && match(a.booking, b.booking))) return 0
             val booked = match(a.booking, b.booking); val apart = day(x)?.let { d -> day(y)?.let { abs(ChronoUnit.DAYS.between(d, it)) } }
             if (a.moves) return when {
                 match(a.number, b.number) -> if (apart == null) 2 else if (apart == 0L) 4 else if (apart == 1L) 3 else if (booked && (route(a, b) || !a.to.known || !b.to.known)) 1 else 0

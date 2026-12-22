@@ -2,6 +2,7 @@ package app.caboose.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +22,7 @@ import app.caboose.folders.*
 import app.caboose.place.MapLinks
 import app.caboose.share.ShareFiles
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -61,10 +63,14 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil("Next: " + (if (bigText()) shortDay(first.day) else day(first.day)), color = C.text)
             Text(if (first.stop.leg.type == Leg.CAR) street(first.words) else first.words, style = T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp), color = C.text)
+            if (first.stop.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
             if (first.words.any(Char::isDigit) && first.stop.time != null) Text(zone(first), style = T.small, color = C.text)
             if (!first.words.contains(first.stop.leg.title(first.stop.entry.words)) && first.stop.leg.moves) Text(first.stop.leg.title(first.stop.entry.words), style = T.body, color = C.text)
             if (first.stop.leg.type == Leg.CAR) Branch(first.stop.leg, first.ends)
-            next.getOrNull(1)?.let { Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text) }
+            next.getOrNull(1)?.let {
+                Text("After that${if (it.day == first.day) "" else ", " + day(it.day).let { d -> if (d.startsWith("To")) d.replaceFirstChar(Char::lowercase) else d }}: ${it.words}", style = T.body, color = C.text)
+                if (it.stop.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            }
             StopActions(t, first.stop, files, acts, ends = first.ends, card = true)
         }
     }
@@ -108,16 +114,35 @@ private fun TripDayHead(day: LocalDate, acts: TripActs) {
 /** The mail or entry a row's provenance names, so it stands once per mail on a screen. */
 private fun sourceKey(s: Stop): Long = if (s.entry.source == FolderEntry.MAIL && s.entry.sourceId != 0L) s.entry.sourceId else -s.entry.id
 
+/** The Not booked yet part for the page: gaps and ticket terms whose train could not be read, with Add it. */
+@Composable
+internal fun TripNotBooked(id: Long, folder: Folder?, plan: TripPlan, phase: TripPhase, today: LocalDate, open: Boolean, tripData: TripData, terms: AgreementTerms.Result, state: FolderState, snack: SnackbarHostState) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val missing = remember(terms, state) { TripTickets.missing(terms, state) }
+    var missingAdd by remember { mutableStateOf<TripTickets.Missing?>(null) }
+    TripGaps(plan, phase, today, open, missing, onAddMissing = if (open) ({ m -> missingAdd = m }) else null) { g ->
+        scope.launch { val old = FolderDesk.setTrip(ctx, id, tripData.copy(hidden = tripData.hidden + g.key)); if (snack.offerUndo(ctx, "Kept: you have a place for that night.")) FolderDesk.setTrip(ctx, id, old) }
+    }
+    val m = missingAdd
+    if (m != null && folder != null) FolderAddHost(id, folder, AddChoice.Event, m.day, m, null, { missingAdd = null }, snack)
+}
+
 /** What is not booked yet, said once: all of it before the trip, and only the gaps of today during it. */
 @Composable
-internal fun TripGaps(plan: TripPlan, phase: TripPhase, today: LocalDate, open: Boolean, onHide: (TripGap) -> Unit) {
+internal fun TripGaps(plan: TripPlan, phase: TripPhase, today: LocalDate, open: Boolean, missing: List<TripTickets.Missing> = emptyList(), onAddMissing: ((TripTickets.Missing) -> Unit)? = null, onHide: (TripGap) -> Unit) {
     val gaps = when (phase.name) { TripPhase.BEFORE -> plan.gaps; TripPhase.DURING -> plan.gaps.filter { it.day == today }; else -> emptyList() }
-    if (gaps.isEmpty()) return
+    val tickets = if (phase.name == TripPhase.AFTER) emptyList() else missing
+    if (gaps.isEmpty() && tickets.isEmpty()) return
     Panel(border = C.amber) { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Not booked yet", style = T.bold, color = C.amberText, modifier = Modifier.semantics { heading() })
         gaps.forEach { g -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(g.words, style = T.body, color = C.text)
             if (open && g.canHide) OutlineButton("I have a place", spoken = "I have a place for ${FolderTrip.on(g.day)}") { onHide(g) }
+        } }
+        tickets.forEach { m -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val words = TripTickets.line(m)
+            Text(words, style = T.body, color = C.text)
+            if (open && onAddMissing != null) OutlineButton("Add it", spoken = "Add it: $words") { onAddMissing(m) }
         } }
     } }
 }
@@ -187,6 +212,8 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
                     if (time != null) Text(z, style = T.small, color = C.text2)
                 }
                 Text(if (r.ends) (if (car) street(l.giveBack()) else "Check out: ${l.name.ifEmpty { title }}") else if (car) street(l.pickUp()) else if (stay) "Check in: ${l.name.ifEmpty { title }}" else title, style = T.bold, color = if (l.cancelled) C.text2 else C.text)
+                if (s.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+                if (!r.ends && s.coverLine.isNotEmpty()) Text(s.coverLine, style = T.body, color = C.text)
                 if (car) Branch(l, r.ends)
                 else if (l.moves) {
                     if (l.from.known || l.from.terminal.isNotEmpty() || l.from.gate.isNotEmpty()) Text(listOf(if (l.from.known) "From ${l.from.shown}" else "", more(l.from, l.type)).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase), style = T.body, color = C.text)

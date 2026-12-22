@@ -78,6 +78,10 @@ internal fun FolderAddSheet(
     folderName: String,
     initialChoice: AddChoice = AddChoice.Menu,
     dayPrefill: LocalDate? = null,
+    timePrefill: String = "",
+    titlePrefill: String = "",
+    bookingForm: Boolean = false,
+    bookingType: String = Leg.TRAIN,
     hasMailbox: Boolean? = null,
     isBills: Boolean = false,
     onCheckStatement: (() -> Unit)? = null,
@@ -151,7 +155,7 @@ internal fun FolderAddSheet(
                         }
                     }
                     AddChoice.Mail -> MailAddForm(folderId, onDone = { msg -> onClose(); onAdded(msg, null) }, onFault = onFault)
-                    AddChoice.Event -> EventAddForm(folderId, dayPrefill) { msg, id -> onClose(); onAdded(msg, id) }
+                    AddChoice.Event -> EventAddForm(folderId, dayPrefill, timePrefill, titlePrefill, bookingForm, bookingType) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Place -> PlaceAddForm(folderId) { msg, id -> onClose(); onAdded(msg, id) }
                     AddChoice.Expense -> ExpenseAddForm(
                         folderId = folderId,
@@ -237,15 +241,15 @@ private fun MailAddForm(folderId: Long, onDone: (String) -> Unit, onFault: (Stri
 }
 
 @Composable
-private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, onDone: (String, Long) -> Unit) {
+private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, timePrefill: String, titlePrefill: String, booking: Boolean, bookingType: String, onDone: (String, Long) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    var title by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf(titlePrefill) }
     var dateStr by rememberSaveable { mutableStateOf((dayPrefill ?: LocalDate.now()).toString()) }
-    var timeStr by rememberSaveable { mutableStateOf("") }
+    var timeStr by rememberSaveable { mutableStateOf(timePrefill) }
     var address by rememberSaveable { mutableStateOf("") }
     val pickedDate = FolderCheck.date(dateStr) ?: LocalDate.now()
-    Display("Add an event", 28)
-    Stencil("Title"); Field(title, "Dinner, talk, museum", label = "Title") { title = it.replace("\n", " ") }
+    Display(if (booking) "Add the booking" else "Add an event", 28)
+    Stencil("Title"); Field(title, if (booking) titlePrefill.ifBlank { "Train" } else "Dinner, talk, museum", label = "Title") { title = it.replace("\n", " ") }
     Stencil("Day"); ButtonPair {
         OutlineButton(FolderState.on(pickedDate), spoken = "Day, ${FolderState.on(pickedDate)}") {
             DatePickerDialog(ctx, { _, y, m, d -> dateStr = LocalDate.of(y, m + 1, d).toString() }, pickedDate.year, pickedDate.monthValue - 1, pickedDate.dayOfMonth).show()
@@ -260,11 +264,11 @@ private fun EventAddForm(folderId: Long, dayPrefill: LocalDate?, onDone: (String
     PrimaryButton("Save", Modifier.fillMaxWidth(), enabled = title.isNotBlank()) {
         scope.launch {
             val v = if (timeStr.isNotEmpty()) "${dateStr}T$timeStr" else dateStr
-            val leg = Leg(type = Leg.OTHER, name = title.trim(), from = Spot(address = address.trim()))
+            val leg = Leg(type = if (booking) bookingType else Leg.OTHER, name = title.trim(), from = Spot(address = address.trim()))
             val added = withContext(Dispatchers.IO) {
                 FolderDesk.work(ctx).addTyped(folderId, FolderEntry(folderId = folderId, kind = Leg.KIND, words = title.trim(), value = v, quote = "", source = FolderEntry.ADDED, sourceId = 0L, at = System.currentTimeMillis(), plan = leg.text))
             }
-            onDone("Added event", added.id)
+            onDone(if (booking) "Added booking" else "Added event", added.id)
         }
     }
 }

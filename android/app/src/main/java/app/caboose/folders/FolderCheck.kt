@@ -71,15 +71,15 @@ object FolderCheck {
         if (e.kind == Leg.KIND) return PlanCheck.of(e, text, at, sent, said, fixedDay)
         val right = when (e.kind) {
             // A day that stands on the line of a table or above a session counts for it, when the person wrote the text.
-            "deadline", "appointment" -> day(e.value, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay)
-            "step" -> e.due.isEmpty() || day(e.due, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay)
+            "deadline", "appointment" -> day(e.value, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay, text)
+            "step" -> e.due.isEmpty() || day(e.due, if (said) worth(text, e.quote) else e.quote, sent, said, fixedDay, text)
             "number" -> has(e.quote, e.value)
             "person" -> e.quote.contains(e.value, ignoreCase = true)
-            BillSubs.KIND -> if (e.label == "start" || e.label == "cancel_by") day(e.value, e.quote, sent, said) else true
+            BillSubs.KIND -> if (e.label == "start" || e.label == "cancel_by") day(e.value, e.quote, sent, said, paper = text) else true
             BillJoin.KIND -> when {
                 e.label in BillJoin.AMOUNTS || e.label == "paid" -> amount(e.value)?.let { v -> amounts(e.quote).any { it.compareTo(v) == 0 } } == true
                 e.label in BillJoin.NUMBERS -> has(e.quote, e.value)
-                e.label == "paid_day" || e.label == "due" -> day(e.value, e.quote, sent, said)
+                e.label == "paid_day" || e.label == "due" -> day(e.value, e.quote, sent, said, paper = text)
                 // The other fields of a paper, and the kind it says it is, see [BillPaper].
                 else -> BillPaper.right(e, sent, said)
             }
@@ -95,14 +95,14 @@ object FolderCheck {
     private fun runs(s: String) = run.findAll(s).map { it.value.trimStart('0') }.toSet()
 
     /** [said]: the person wrote it in a chat, on the day [sent]. Then "tomorrow" counts too, and a weekday does not on that same weekday. [fixedDay] is a day already settled from the folder's known days, never the model's month. */
-    internal fun day(value: String, quote: String, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null): Boolean {
+    internal fun day(value: String, quote: String, sent: LocalDate, said: Boolean = false, fixedDay: LocalDate? = null, paper: String = quote): Boolean {
         val d = date(value) ?: return false
         if (fixedDay != null) return d == fixedDay && (time(value)?.let { clock(quote, it) } ?: true)
-        val seen = FolderDates.find(quote).filter { it.names(d) }
+        val seen = FolderDates.find(quote, paper).filter { it.names(d) }
         val named = if (seen.isEmpty()) {
             // "Next Monday": the first one after the mail, and only when the sentence names no other day.
             val days = FolderDates.weekdays(quote); val near = if (said) FolderDates.near(quote).map { sent.plusDays(it.toLong()) } else emptyList()
-            FolderDates.find(quote).isEmpty() && (near.isEmpty() || near == listOf(d)) &&
+            FolderDates.find(quote, paper).isEmpty() && (near.isEmpty() || near == listOf(d)) &&
                 if (days.isEmpty()) near.isNotEmpty() else days == setOf(d.dayOfWeek) && d > sent && d <= sent.plusDays(if (said) 6 else 7)
         } else seen.none { it.unsure || (it.weekday != null && it.weekday != d.dayOfWeek) } &&
             // Without a year it is the one closest ahead.

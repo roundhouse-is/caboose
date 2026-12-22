@@ -1,0 +1,801 @@
+{
+  "about": "Shared cases for the four invented tickets in test data papers/: each pair reads as four bookings, two ticket terms cards named from the paper, the column-read direct train keeps its time, an uncovered train is kept with its leg, a term with a day and time no booking has gets one hinted reading and stays under Not booked yet, and one pickup is one line in Next. Read by TripTicketsTest on Android and TripTicketsTests on the iPhone.",
+  "pairs": [
+    {
+      "id": "early",
+      "wayOut": "way-out.pdf",
+      "wayBack": "way-back.pdf",
+      "outText": "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr\nFür Züge des Nahverkehrs besteht keine Zugbindung.\nKein Barcode\nSparpreis Beispiel (Hinfahrt)\nKlasse 1. Klasse\nReisende 2 Personen (27-64 J.)\nHinfahrt Ammerfeld Hbf → Nordhafen Hbf\nZugbindung ICE 9903, 13:14 Uhr am 09.02.2027\nEine Stornierung Ihrer Fahrkarte ist ausgeschlossen.\nGesamtpreis 120,40 €. Gebucht am 11.01.2027 um 09:30 Uhr.\nMara Beispiel\nAuftragsnummer: 700100200300\nIhre Reiseverbindung und Reservierung - Hinfahrt am 09.02.2027\nHalt Datum Zeit Gleis Produkte Reservierung / Hinweise\nAmmerfeld Hbf 09.02. ab 13:14 4 ICE 9903 2 Sitzplätze, Wg. 23, Pl. 51 53, Res.-Nr. 900000000011\nNordhafen Hbf 09.02. an 17:52 11\nNordhafen Hbf 09.02. ab 18:09 3 RE96 (9263) Die Fahrkarte ist für diesen Abschnitt nicht gültig. Hier ist eine weitere\nTindvik 09.02. an 20:47 1 Fahrkarte erforderlich.\n- Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.\n- Bei einer zu erwartenden Verspätung ab 20 Minuten am Zielbahnhof ist die Zugbindung aufgehoben.\nMuster für Tests, keine gültige Fahrkarte.",
+      "backText": "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr\nFür Züge des Nahverkehrs besteht keine Zugbindung.\nKein Barcode\nSparpreis Beispiel (Rückfahrt)\nKlasse 1. Klasse\nReisende 2 Personen (27-64 J.)\nRückfahrt Kornmark Hbf → Ammerfeld Hbf\nZugbindung ICE 9598, 11:03 Uhr am 14.02.2027\nEine Stornierung Ihrer Fahrkarte ist ausgeschlossen.\nGesamtpreis 131,60 €. Gebucht am 11.01.2027 um 09:30 Uhr.\nMara Beispiel\nAuftragsnummer: 700100200300\nIhre Reiseverbindung und Reservierung - Rückfahrt am 14.02.2027\nHalt Datum Zeit Gleis Produkte Reservierung / Hinweise\nTindvik 14.02. ab 09:33 1 RE95 (9227) Die Fahrkarte ist für diesen Abschnitt nicht gültig. Hier ist eine weitere\nKornmark Hbf 14.02. an 10:43 9 Süd Fahrkarte erforderlich.\nKornmark Hbf 14.02. ab 11:03 1 ICE 9598 2 Sitzplätze, Wg. 7, Pl. 61 62, Res.-Nr. 900000000012\nAmmerfeld Hbf 14.02. an 17:33 5\n- Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.\n- Bei einer zu erwartenden Verspätung ab 20 Minuten am Zielbahnhof ist die Zugbindung aufgehoben.\nMuster für Tests, keine gültige Fahrkarte.",
+      "outRead": {"entries": [
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-09T13:14", "until": "2027-02-09T17:52", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "700100200300", "words": "Train to Nordhafen Hbf", "quote": "Ammerfeld Hbf 09.02. ab 13:14 4 ICE 9903"},
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-09T18:09", "until": "2027-02-09T20:47", "from": "Nordhafen Hbf", "to": "Tindvik", "number": "RE96", "booking": "700100200300", "words": "Train to Tindvik", "quote": "Nordhafen Hbf 09.02. ab 18:09 3 RE96 (9263)", "not_covered": true, "not_covered_quote": "Die Fahrkarte ist für diesen Abschnitt nicht gültig."}
+      ]},
+      "backRead": {"entries": [
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-14T09:33", "until": "2027-02-14T10:43", "from": "Tindvik", "to": "Kornmark Hbf", "number": "RE95", "booking": "700100200300", "words": "Train to Kornmark Hbf", "quote": "Tindvik 14.02. ab 09:33 1 RE95 (9227)", "not_covered": true, "not_covered_quote": "Die Fahrkarte ist für diesen Abschnitt nicht gültig."},
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-14T11:03", "until": "2027-02-14T17:33", "from": "Kornmark Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9598", "booking": "700100200300", "words": "Train to Ammerfeld Hbf", "quote": "Kornmark Hbf 14.02. ab 11:03 1 ICE 9598"}
+      ]},
+      "outTerms": {"terms": [
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "plan_tier", "effect": "base", "scope": "agreement", "label": "Fare", "summary": "Sparpreis Beispiel (Hinfahrt)", "detail": {"direction": "out"}, "quote": "Sparpreis Beispiel (Hinfahrt)", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "dates_term", "effect": "base", "scope": "agreement", "label": "Valid", "summary": "9 Feb 2027, 00:00 to 10 Feb 2027, 10:00", "detail": {"start": "2027-02-09T00:00", "end": "2027-02-10T10:00", "direction": "out"}, "quote": "09.02.2027 00:00 Uhr bis 10.02.2027 10:00 Uhr", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "rights.changes", "effect": "base", "scope": "agreement", "label": "Train binding", "summary": "Fixed to ICE 9903", "detail": {"departs": "2027-02-09T13:14", "leaves_from": "Ammerfeld Hbf"}, "quote": "Zugbindung ICE 9903, 13:14 Uhr am 09.02.2027", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "bring", "effect": "base", "scope": "agreement", "label": "What to bring", "summary": "Photo ID", "detail": {}, "quote": "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "price", "effect": "base", "scope": "agreement", "label": "Price", "summary": "120.40 EUR", "detail": {"amount": "120.40 EUR"}, "quote": "Gesamtpreis 120,40 €.", "terms_link": ""}
+      ]},
+      "backTerms": {"terms": [
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "plan_tier", "effect": "base", "scope": "agreement", "label": "Fare", "summary": "Sparpreis Beispiel (Rückfahrt)", "detail": {"direction": "back"}, "quote": "Sparpreis Beispiel (Rückfahrt)", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "dates_term", "effect": "base", "scope": "agreement", "label": "Valid", "summary": "14 Feb 2027, 00:00 to 15 Feb 2027, 10:00", "detail": {"start": "2027-02-14T00:00", "end": "2027-02-15T10:00", "direction": "back"}, "quote": "14.02.2027 00:00 Uhr bis 15.02.2027 10:00 Uhr", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "rights.changes", "effect": "base", "scope": "agreement", "label": "Train binding", "summary": "Fixed to ICE 9598", "detail": {"departs": "2027-02-14T11:03", "leaves_from": "Kornmark Hbf"}, "quote": "Zugbindung ICE 9598, 11:03 Uhr am 14.02.2027", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "bring", "effect": "base", "scope": "agreement", "label": "What to bring", "summary": "Photo ID", "detail": {}, "quote": "Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200300", "parties": "Fahrkarte Beispielbahn", "topic": "price", "effect": "base", "scope": "agreement", "label": "Price", "summary": "131.60 EUR", "detail": {"amount": "131.60 EUR"}, "quote": "Gesamtpreis 131,60 €.", "terms_link": ""}
+      ]},
+      "trains": ["ICE 9903", "RE96", "RE95", "ICE 9598"],
+      "cards": [
+        {"title": "Way out, Tue 9 Feb", "id": "700100200300", "binding": "Leaves 13:14 at Ammerfeld Hbf", "valid": "2027-02-09T00:00"},
+        {"title": "Way back, Sun 14 Feb", "id": "700100200300", "binding": "Leaves 11:03 at Kornmark Hbf", "valid": "2027-02-14T00:00"}
+      ]
+    },
+    {
+      "id": "late",
+      "wayOut": "way-out-late.pdf",
+      "wayBack": "way-back-late.pdf",
+      "outText": "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 22.02.2027 00:00 Uhr bis 23.02.2027 10:00 Uhr\nFür Züge des Nahverkehrs besteht keine Zugbindung.\nKein Barcode\nSparpreis Beispiel (Hinfahrt)\nKlasse 1. Klasse\nReisende 2 Personen (27-64 J.)\nHinfahrt Ammerfeld Hbf → Nordhafen Hbf\nZugbindung ICE 9903, 13:14 Uhr am 22.02.2027\nEine Stornierung Ihrer Fahrkarte ist ausgeschlossen.\nGesamtpreis 120,40 €. Gebucht am 11.01.2027 um 09:30 Uhr.\nMara Beispiel\nAuftragsnummer: 700100200400\nIhre Reiseverbindung und Reservierung - Hinfahrt am 22.02.2027\nHalt Datum Zeit Gleis Produkte Reservierung / Hinweise\nAmmerfeld Hbf 22.02. ab 13:14 4 ICE 9903 2 Sitzplätze, Wg. 23, Pl. 51 53, Res.-Nr. 900000000011\nNordhafen Hbf 22.02. an 17:52 11\nNordhafen Hbf 22.02. ab 18:09 3 RE96 (9263) Die Fahrkarte ist für diesen Abschnitt nicht gültig. Hier ist eine weitere\nTindvik 22.02. an 20:47 1 Fahrkarte erforderlich.\n- Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.\n- Bei einer zu erwartenden Verspätung ab 20 Minuten am Zielbahnhof ist die Zugbindung aufgehoben.\nMuster für Tests, keine gültige Fahrkarte.",
+      "backText": "Online-Ticket\nFahrkarte Beispielbahn\nGültigkeit: 27.02.2027 00:00 Uhr bis 28.02.2027 10:00 Uhr\nFür Züge des Nahverkehrs besteht keine Zugbindung.\nKein Barcode\nSparpreis Beispiel (Rückfahrt)\nKlasse 1. Klasse\nReisende 2 Personen (27-64 J.)\nRückfahrt Kornmark Hbf → Ammerfeld Hbf\nZugbindung ICE 9598, 11:03 Uhr am 27.02.2027\nEine Stornierung Ihrer Fahrkarte ist ausgeschlossen.\nGesamtpreis 131,60 €. Gebucht am 11.01.2027 um 09:30 Uhr.\nMara Beispiel\nAuftragsnummer: 700100200400\nIhre Reiseverbindung und Reservierung - Rückfahrt am 27.02.2027\nHalt Datum Zeit Gleis Produkte Reservierung / Hinweise\nTindvik 27.02. ab 09:33 1 RE95 (9227) Die Fahrkarte ist für diesen Abschnitt nicht gültig. Hier ist eine weitere\nKornmark Hbf 27.02. an 10:43 9 Süd Fahrkarte erforderlich.\nKornmark Hbf 27.02. ab 11:03 1 ICE 9598 2 Sitzplätze, Wg. 7, Pl. 61 62, Res.-Nr. 900000000012\nAmmerfeld Hbf 27.02. an 17:33 5\n- Ihre Fahrkarte ist nur gültig mit einem amtlichen Lichtbildausweis.\n- Bei einer zu erwartenden Verspätung ab 20 Minuten am Zielbahnhof ist die Zugbindung aufgehoben.\nMuster für Tests, keine gültige Fahrkarte.",
+      "outRead": {"entries": [
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-22T13:14", "until": "2027-02-22T17:52", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "700100200400", "words": "Train to Nordhafen Hbf", "quote": "Ammerfeld Hbf 22.02. ab 13:14 4 ICE 9903"},
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-22T18:09", "until": "2027-02-22T20:47", "from": "Nordhafen Hbf", "to": "Tindvik", "number": "RE96", "booking": "700100200400", "words": "Train to Tindvik", "quote": "Nordhafen Hbf 22.02. ab 18:09 3 RE96 (9263)", "not_covered": true, "not_covered_quote": "Die Fahrkarte ist für diesen Abschnitt nicht gültig."}
+      ]},
+      "backRead": {"entries": [
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-27T09:33", "until": "2027-02-27T10:43", "from": "Tindvik", "to": "Kornmark Hbf", "number": "RE95", "booking": "700100200400", "words": "Train to Kornmark Hbf", "quote": "Tindvik 27.02. ab 09:33 1 RE95 (9227)", "not_covered": true, "not_covered_quote": "Die Fahrkarte ist für diesen Abschnitt nicht gültig."},
+        {"mail": "1", "kind": "plan", "type": "train", "start": "2027-02-27T11:03", "until": "2027-02-27T17:33", "from": "Kornmark Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9598", "booking": "700100200400", "words": "Train to Ammerfeld Hbf", "quote": "Kornmark Hbf 27.02. ab 11:03 1 ICE 9598"}
+      ]},
+      "outTerms": {"terms": [
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "plan_tier", "effect": "base", "scope": "agreement", "label": "Fare", "summary": "Sparpreis Beispiel (Hinfahrt)", "detail": {"direction": "out"}, "quote": "Sparpreis Beispiel (Hinfahrt)", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "dates_term", "effect": "base", "scope": "agreement", "label": "Valid", "summary": "22 Feb 2027, 00:00 to 23 Feb 2027, 10:00", "detail": {"start": "2027-02-22T00:00", "end": "2027-02-23T10:00", "direction": "out"}, "quote": "22.02.2027 00:00 Uhr bis 23.02.2027 10:00 Uhr", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "rights.changes", "effect": "base", "scope": "agreement", "label": "Train binding", "summary": "Fixed to ICE 9903", "detail": {"departs": "2027-02-22T13:14", "leaves_from": "Ammerfeld Hbf"}, "quote": "Zugbindung ICE 9903, 13:14 Uhr am 22.02.2027", "terms_link": ""}
+      ]},
+      "backTerms": {"terms": [
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "plan_tier", "effect": "base", "scope": "agreement", "label": "Fare", "summary": "Sparpreis Beispiel (Rückfahrt)", "detail": {"direction": "back"}, "quote": "Sparpreis Beispiel (Rückfahrt)", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "dates_term", "effect": "base", "scope": "agreement", "label": "Valid", "summary": "27 Feb 2027, 00:00 to 28 Feb 2027, 10:00", "detail": {"start": "2027-02-27T00:00", "end": "2027-02-28T10:00", "direction": "back"}, "quote": "27.02.2027 00:00 Uhr bis 28.02.2027 10:00 Uhr", "terms_link": ""},
+        {"agreement_kind": "train", "agreement_id": "700100200400", "parties": "Fahrkarte Beispielbahn", "topic": "rights.changes", "effect": "base", "scope": "agreement", "label": "Train binding", "summary": "Fixed to ICE 9598", "detail": {"departs": "2027-02-27T11:03", "leaves_from": "Kornmark Hbf"}, "quote": "Zugbindung ICE 9598, 11:03 Uhr am 27.02.2027", "terms_link": ""}
+      ]},
+      "trains": ["ICE 9903", "RE96", "RE95", "ICE 9598"],
+      "cards": [
+        {"title": "Way out, Mon 22 Feb", "id": "700100200400", "binding": "Leaves 13:14 at Ammerfeld Hbf", "valid": "2027-02-22T00:00"},
+        {"title": "Way back, Sat 27 Feb", "id": "700100200400", "binding": "Leaves 11:03 at Kornmark Hbf", "valid": "2027-02-27T00:00"}
+      ]
+    }
+  ],
+  "column": {
+    "text": "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592",
+    "answer": {"entries": [{"mail": "1", "kind": "plan", "type": "train", "start": "2026-12-17T23:17", "until": "2026-12-18T00:31", "from": "Leipzig Hbf", "to": "Berlin Hbf", "number": "ICE 592", "words": "Train to Berlin Hbf", "quote": "Leipzig Hbf\nBerlin Hbf\n17.12.\n18.12.\nab 23:17\nan 00:31\n14\n5\nICE 592"}]},
+    "expect": {"start": "2026-12-17T23:17", "end": "2026-12-18T00:31", "doubt": ""}
+  },
+  "joins": [
+    {
+      "id": "textJourneyInOtherLanguage",
+      "why": "a text journey in Finnish joins its legs",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-10", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Lähtö Lumisuolta Kivimaalle"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "train", "agreement": "J-10", "topic": "plan_tier", "summary": "Sparpreis"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "plan", "start": "2027-02-09T13:14", "from": "Lumisuo", "to": "Kivimaa", "number": "ICE 9101", "booking": "J-10", "end": "2027-02-09T17:52"},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-10", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 5, "source": 2, "at": 2200, "kind": "train", "agreement": "J-10", "topic": "allowance.bag_cabin", "summary": "1 bag"}
+      ]
+    },
+    {
+      "id": "wayBackTextDoesNotJoinTheWayOut",
+      "why": "the way back given as text stays apart from the way out and its legs when the out legs come before it; when the back text arrives before the out legs it is not known and equal validity joins it, so 132 and 312 give one card",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2},
+        {"papers": [1, 3, 2], "cards": 1},
+        {"papers": [2, 1, 3], "cards": 2},
+        {"papers": [2, 3, 1], "cards": 2},
+        {"papers": [3, 1, 2], "cards": 1},
+        {"papers": [3, 2, 1], "cards": 2}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-11", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Lähtö Lumisuolta Kivimaalle"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "train", "agreement": "J-11", "topic": "plan_tier", "summary": "Sparpreis"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "plan", "start": "2027-02-09T13:14", "from": "Lumisuo", "to": "Kivimaa", "number": "ICE 9101", "booking": "J-11", "end": "2027-02-09T17:52"},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-11", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-11", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Paluu Kivimaalta Lumisuolle"}},
+        {"id": 6, "source": 3, "at": 3100, "kind": "train", "agreement": "J-11", "topic": "plan_tier", "summary": "Sparpreis"}
+      ]
+    },
+    {
+      "id": "aTicketAndItsReservationOverlapIntoOneCard",
+      "why": "a ticket valid 9 to 10 Feb and its reservation for 9 Feb are one card",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-12", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "train", "agreement": "J-12", "topic": "plan_tier", "summary": "Sparpreis"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-12", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-12", "topic": "allowance.bag_cabin", "summary": "Seat 51"}
+      ]
+    },
+    {
+      "id": "sameJourneyAWeekLaterStaysASecondCard",
+      "why": "the overlapping ticket and reservation are one card and the same journey a week later is a second",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-13", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "train", "agreement": "J-13", "topic": "plan_tier", "summary": "Sparpreis"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-13", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-13", "topic": "allowance.bag_cabin", "summary": "Seat 51"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-13", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 6, "source": 3, "at": 3100, "kind": "train", "agreement": "J-13", "topic": "plan_tier", "summary": "Flex"}
+      ]
+    },
+    {
+      "id": "twoStartsNoEndsAWeekApartStayTwoCards",
+      "why": "two tickets of one order and journey that only print a start a week apart are two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-20", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-20", "topic": "dates_term", "summary": "16 Feb", "detail": {"start": "2027-02-16", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "earlierWithoutEndDoesNotJoinALaterTicket",
+      "why": "only the earlier ticket lacks its end: 9 Feb is that day and does not join 16 to 17 Feb",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-21", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-21", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "laterWithoutEndJoinsOnTheLastDay",
+      "why": "a start of 10 Feb with no end is that one day and still joins 9 to 10 Feb",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-22", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-22", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "midnightEndIsTheDayBeforeSoDayTicketsStayTwo",
+      "why": "an end at 00:00 is the end of the day before, so day tickets for 9 and 10 Feb stay two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-23", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09T00:00", "end": "2027-02-10T00:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-23", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10T00:00", "end": "2027-02-11T00:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "shortTextAgainstFullLegsIsUnknownAndValidityJoins",
+      "why": "a short journey text that cannot be compared with full leg names is unknown, so equal validity joins",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-24", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld - Nordhafen"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-24", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 3, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-24", "end": "2027-02-09T17:52"}
+      ]
+    },
+    {
+      "id": "unknownJourneyWithOppositePrintedDirectionsStaysTwoCards",
+      "why": "an unknown journey falls to the printed direction, so out and back stay two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-25", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld - Nordhafen", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-25", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "back"}},
+        {"id": 3, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-25", "end": "2027-02-09T17:52"}
+      ]
+    },
+    {
+      "id": "unknownJourneyWithDifferentValidityStaysTwoCards",
+      "why": "an unknown journey falls to validity, so a different week stays two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-26", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld - Nordhafen"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-26", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00"}},
+        {"id": 3, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-16T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-26", "end": "2027-02-16T17:52"}
+      ]
+    },
+    {
+      "id": "ammerfeldToNordhafenWithDashInsteadOfToStaysOneCard",
+      "why": "a connector word and a sign have different plain forms, so the journey is not known and equal validity joins them",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-27", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-27", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf - Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "ammerfeldToNordhafenWithArrowInsteadOfToStaysOneCard",
+      "why": "a connector word and an arrow sign have different plain forms, so the journey is not known and equal validity joins them",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-28", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-28", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf → Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "twoTextsInReverseOrderStayTwoCards",
+      "why": "two texts naming the two places the other way round are different journeys",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-29", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-29", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}}
+      ]
+    },
+    {
+      "id": "textReversedAgainstLegsStaysTwoCards",
+      "why": "a text that names the places the other way round than the legs is a different journey",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-30", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-30", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-30", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}}
+      ]
+    },
+    {
+      "id": "textHoldingBothOrdersIsUnknownSoValidityDecidesTwoCards",
+      "why": "a text holding the places in both orders (A - B - A) against legs is unknown, then validity stays two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-31", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-31", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-31", "topic": "dates_term", "summary": "9 to 15 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-15T10:00", "journey": "Ammerfeld Hbf - Nordhafen Hbf - Ammerfeld Hbf"}}
+      ]
+    },
+    {
+      "id": "legsThatDifferStayTwoCards",
+      "why": "two papers that both have legs and those legs differ are different journeys",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-32", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-32", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-32", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Nordhafen Hbf", "to": "Tindvik", "number": "RE96", "booking": "J-32", "end": "2027-02-09T17:52"}
+      ]
+    },
+    {
+      "id": "replacementWithUnknownJourneyJoinsByDirection",
+      "why": "a replacement whose journey is unknown joins the one card by its printed direction",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-33", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-33", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-33", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "direction": "out", "journey": "Ammerfeld - Nordhafen"}}
+      ]
+    },
+    {
+      "id": "replacementWithUnknownJourneyJoinsTheOnlyCard",
+      "why": "a replacement whose journey is unknown joins the only card when no direction is printed",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-34", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-34", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-34", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Ammerfeld - Nordhafen"}}
+      ]
+    },
+    {
+      "id": "replacementWithUnknownJourneyAndTwoCardsStaysItsOwnCard",
+      "why": "a replacement whose journey is unknown with two cards and no direction stays its own card in every order",
+      "cards": 3,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-35", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-35", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-35", "topic": "dates_term", "summary": "20 to 21 Feb", "detail": {"start": "2027-02-20", "end": "2027-02-21T10:00"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-20T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-35", "end": "2027-02-20T17:52"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-35", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Ammerfeld - Nordhafen"}}
+      ]
+    },
+    {
+      "id": "replacementWithReversedJourneyStaysItsOwnCard",
+      "why": "a replacement whose text names the places the other way round is evidence of a different journey and stays its own card",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-36", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9903", "booking": "J-36", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-36", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}}
+      ]
+    },
+    {
+      "id": "windowGrowsWhenReservationTicketReservationJoin",
+      "why": "a reservation for 9 Feb, the ticket for 9 to 10 Feb and a reservation for 10 Feb are one card only when the ticket comes between them; when both reservations come first the ticket joins the first and leaves two cards",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 1},
+        {"papers": [1, 3, 2], "cards": 2},
+        {"papers": [2, 1, 3], "cards": 1},
+        {"papers": [2, 3, 1], "cards": 1},
+        {"papers": [3, 1, 2], "cards": 2},
+        {"papers": [3, 2, 1], "cards": 1}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-37", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-37", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-37", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10", "end": "2027-02-10", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "undatedRefundRuleLeavesWayOutAndWayBackTwoCards",
+      "why": "an undated paper with only a refund rule joins the first card and never touches the second",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-38", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-38", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-38", "topic": "rights.refund", "summary": "Refundable", "detail": {}}
+      ]
+    },
+    {
+      "id": "undatedCancellationMarksEveryOlderCardInEveryOrder",
+      "why": "an undated cancellation speaks for the whole order: every card of the same base with a paper not newer than it is cancelled, while a ticket that comes after it by time on its own card is not, so when the cancellation is last both cards are cancelled and otherwise only the first card is",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-39", "train:J-39#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-39"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-39", "train:J-39#2"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-39"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-39"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-39"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-39", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-39", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-39", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}}
+      ]
+    },
+    {
+      "id": "cancellationWithADirectionOnlyMarksOneCard",
+      "why": "a cancellation with a printed direction but no validity or journey marks only the card it joins, not the whole order",
+      "cards": 2,
+      "cancelled": 1,
+      "cancelledKeys": ["train:J-54#2"],
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-54#2"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-54", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-54", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-54", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"direction": "back"}}
+      ]
+    },
+    {
+      "id": "removedUndatedCancellationMarksNothing",
+      "why": "an undated cancellation the person took out marks no card cancelled",
+      "cards": 2,
+      "cancelled": 0,
+      "cancelledKeys": [],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-55", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-55", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-55", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}, "fix": "gone"}
+      ]
+    },
+    {
+      "id": "replacementWithOppositePrintedDirectionStaysItsOwnCard",
+      "why": "a replacement with a printed direction opposite to the only card of the order does not fall back to that card and gets its own",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-56", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-56", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf via Tindvik", "direction": "back"}}
+      ]
+    },
+    {
+      "id": "textsWithDifferentPlacesTindAndUlmAreUnknownSoEqualDatesJoin",
+      "why": "Tind and Ulm are different place names, not known either way, so equal validity joins them",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-40", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Tind Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-40", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Ulm Hbf"}}
+      ]
+    },
+    {
+      "id": "textsWithDifferentPlacesBerlinHamburgAndBerlinMarburgAreUnknownSoEqualDatesJoin",
+      "why": "Hamburg and Marburg are different place names, not known either way, so equal validity joins them",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-41", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Berlin - Hamburg"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-41", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Berlin - Marburg"}}
+      ]
+    },
+    {
+      "id": "kolnBerlinAndKolnBernAreNotKnownSoEqualValidityJoins",
+      "why": "Koln to Berlin and Koln to Bern are not known either way, so equal validity joins them",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-42", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Köln to Berlin Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-42", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Köln to Bern Hbf"}}
+      ]
+    },
+    {
+      "id": "kolnBerlinAndKolnBernAreNotKnownSoOverlappingValidityStaysTwo",
+      "why": "Koln to Berlin and Koln to Bern are not known, so validity decides and different start days stay two cards even when their windows overlap",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-43", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Köln to Berlin Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-43", "topic": "dates_term", "summary": "10 to 11 Feb", "detail": {"start": "2027-02-10", "end": "2027-02-11T10:00", "journey": "Köln to Bern Hbf"}}
+      ]
+    },
+    {
+      "id": "replacementForUlmWithTindTicketJoinsItsOneCard",
+      "why": "a replacement for Ulm joins the one card that holds the Tind and Ulm texts",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-44", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Tind Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-44", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Nordhafen Hbf to Ulm Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-44", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Nordhafen Hbf to Ulm Hbf"}}
+      ]
+    },
+    {
+      "id": "textWithExtraViaTindvikIsUnknownSoEqualDatesJoin",
+      "why": "a text with and without via Tindvik is not known either way, so equal validity joins the two cards",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-45", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-45", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf via Tindvik"}}
+      ]
+    },
+    {
+      "id": "textWithTowardsInPlaceOfToIsUnknownSoEqualDatesJoin",
+      "why": "a text with towards instead of to is not known either way, so equal validity joins the two cards",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-46", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-46", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf towards Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "replacementWithViaTindvikTextJoinsTheOnlyCard",
+      "why": "a replacement worded with via Tindvik is not known, so it joins the only card instead of getting its own",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-47", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-47", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf via Tindvik"}}
+      ]
+    },
+    {
+      "id": "keysStayUniqueWhenCardsAreNotJoined",
+      "why": "a paper goes to one card or opens one and no card is removed, so keys stay unique and the sequence gives four cards in the named order and three in the other",
+      "orders": [
+        {"papers": [1, 2, 3, 4, 5], "cards": 4},
+        {"papers": [1, 4, 2, 3, 5], "cards": 3}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-48", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-09", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-48", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10", "end": "2027-02-10", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-48", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 4, "source": 4, "at": 4000, "kind": "train", "agreement": "J-48", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 5, "source": 5, "at": 5000, "kind": "train", "agreement": "J-48", "topic": "dates_term", "summary": "23 to 24 Feb", "detail": {"start": "2027-02-23", "end": "2027-02-24T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "sameDayMidnightEndIsThatDayAndJoinsReservationAtStart",
+      "why": "start and end both at midnight on 10 Feb are 10 Feb, so a reservation with only a start on 10 Feb joins it",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-49", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10T00:00", "end": "2027-02-10T00:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-49", "topic": "dates_term", "summary": "10 Feb", "detail": {"start": "2027-02-10", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "replacementBesideDifferentJourneyCardStaysItsOwnCard",
+      "why": "one card with a different journey blocks the fallback, even when the printed direction fits another card",
+      "cards": 3,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-50", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "back"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-50", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-50", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T09:00", "from": "Kornmark Hbf", "to": "Tindvik Hbf", "number": "RE 9002", "booking": "J-50", "end": "2027-02-09T10:00"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-50", "topic": "dates_term", "summary": "1 to 2 Mar", "effect": "replaces", "detail": {"start": "2027-03-01", "end": "2027-03-02T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "out"}}
+      ]
+    },
+    {
+      "id": "endWithAndWithoutTimeStayTwoCards",
+      "why": "an end printed as a day and an end printed with a time do not agree while the journey is not known, so they stay two cards",
+      "cards": 2,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-51", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10", "journey": "Ammerfeld - Nordhafen"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-51", "topic": "dates_term", "summary": "9 to 10 Feb 10:00", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}}
+      ]
+    },
+    {
+      "id": "cancelledTicketAndItsNewOneDaysApartStayTwoCards",
+      "why": "a cancelled ticket and its new one with days apart stay two cards and only the old one is cancelled",
+      "cards": 2,
+      "cancelled": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-52", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "train", "agreement": "J-52", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-52", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf"}}
+      ]
+    },
+    {
+      "id": "cancellationWithTheWayBackDayMarksOnlyThatCardInEveryOrder",
+      "why": "a cancellation line whose start is 14 Feb names the way back card only, stands on it, and never marks the way out card even when it first joined it",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-57"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-57"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-57"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-57", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-57", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-57", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}}
+      ]
+    },
+    {
+      "id": "cancellationWithTheWayBackLegNumberMarksOnlyThatCardInEveryOrder",
+      "why": "a cancellation line whose leg is the way back train number names the card with that booking only, stands on it, and never marks the way out card",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-58"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-58"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-58"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-58", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-58", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-58", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "J-58", "end": "2027-02-14T17:33"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-58", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "scope": "leg", "leg": "ICE 9002", "detail": {}}
+      ]
+    },
+    {
+      "id": "cancellationWithWayBackDayAndOwnBookingMarksOnlyThatCardInEveryOrder",
+      "why": "a cancellation line whose start is 14 Feb ignores its own paper's cancelled booking on 14 Feb when fitting cards, so it names the way back card only, stands on the way back card and never marks the way out card even when it first joined it",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-57"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-57"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-57#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-57"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-57", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-57", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-57", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}},
+        {"id": 4, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-57", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancellationWithWayBackLegAndOwnBookingMarksOnlyThatCardInEveryOrder",
+      "why": "a cancellation line whose leg is the way back train number ignores its own paper's cancelled booking of that number and day when fitting cards, so it names the way back card only, stands on the way back card and never marks the way out card even when it first joined it",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-58"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-58"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-58#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-58"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-58", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-58", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-58", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "J-58", "end": "2027-02-14T17:33"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-58", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "scope": "leg", "leg": "ICE 9002", "detail": {}},
+        {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-58", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancellationWithADayOnNoTicketSpeaksForTheWholeOrder",
+      "why": "a cancellation line whose start is 20 Feb fits no card, so it speaks for the whole order as an undated cancellation does",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-59", "train:J-59#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-59"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-59", "train:J-59#2"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-59"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-59"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-59"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-59", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-59", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-59", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-20"}}
+      ]
+    },
+    {
+      "id": "cancellationWithADayOnTheOnlyCardMarksIt",
+      "why": "an order with one card and a cancellation line carrying that day is marked cancelled as on main",
+      "cards": 1,
+      "cancelledKeys": ["train:J-60"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-60", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-60", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {"start": "2027-02-14"}}
+      ]
+    },
+    {
+      "id": "shortPlaceNameInsideLongerWordStillMatches",
+      "why": "a station name inside a longer word still matches the plain text, so the text and its legs join",
+      "cards": 1,
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-53", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Lumisuo to Kivimaanjoki"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-53", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 3, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Lumisuo", "to": "Kivimaa", "number": "ICE 9101", "booking": "J-53", "end": "2027-02-09T17:52"}
+      ]
+    },
+    {
+      "id": "cancellationLineWithoutDayOrLegUsesItsOwnPaperCancelledBooking",
+      "why": "a cancellation line that names neither a day nor a leg takes the day and train number of its own paper's cancelled booking, so it marks only the way back card in every order",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-61#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-61#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-61"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-61"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-61#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-61"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-61", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-61", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "train", "agreement": "J-61", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}},
+        {"id": 4, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-61", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "mailAndPdfCancellingTheSameTrainMarkOnlyTheBackCard",
+      "why": "bookings of any paper that cancels are no evidence, so a cancellation mail and a PDF cancelling the same train do not count each other's bookings and mark only the way back card in every order",
+      "orders": [
+        {"papers": [1, 2, 3, 4], "cards": 2, "cancelledKeys": ["train:J-62#2"]},
+        {"papers": [1, 2, 4, 3], "cards": 2, "cancelledKeys": ["train:J-62#2"]},
+        {"papers": [2, 1, 3, 4], "cards": 2, "cancelledKeys": ["train:J-62"]},
+        {"papers": [2, 1, 4, 3], "cards": 2, "cancelledKeys": ["train:J-62"]},
+        {"papers": [1, 3, 2, 4], "cards": 2, "cancelledKeys": ["train:J-62#2"]},
+        {"papers": [2, 4, 1, 3], "cards": 2, "cancelledKeys": ["train:J-62"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-62", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-62", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-62", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "J-62", "end": "2027-02-14T17:33"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-62", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "scope": "leg", "leg": "ICE 9002", "detail": {}},
+        {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-62", "end": "2027-02-14T17:33", "cancelled": true},
+        {"id": 7, "source": 4, "at": 4000, "kind": "train", "agreement": "J-62", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "scope": "leg", "leg": "ICE 9002", "detail": {}},
+        {"id": 8, "source": 4, "at": 4100, "kind": "plan", "start": "2027-02-09T13:14", "number": "ICE 9002", "booking": "J-62", "end": "2027-02-09T17:52", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithoutLineMarksOnlyItsOwnCardInEveryOrder",
+      "why": "a cancelled booking on a paper with no cancellation line marks only its own card among two, in every order",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-63#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-63#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-63"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-63"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-63#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-63"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-63", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-63", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-63", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithoutLineMarksTheOnlyCardAsOnMain",
+      "why": "an order with one card and a cancelled booking without a cancellation line is marked cancelled as on main",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 1, "cancelledKeys": ["train:J-64"]},
+        {"papers": [1, 3, 2], "cards": 1, "cancelledKeys": ["train:J-64"]},
+        {"papers": [2, 1, 3], "cards": 1, "cancelledKeys": ["train:J-64"]},
+        {"papers": [2, 3, 1], "cards": 1, "cancelledKeys": ["train:J-64"]},
+        {"papers": [3, 1, 2], "cards": 1, "cancelledKeys": ["train:J-64"]},
+        {"papers": [3, 2, 1], "cards": 1, "cancelledKeys": ["train:J-64"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-64", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-64", "topic": "plan_tier", "summary": "Flex"},
+        {"id": 3, "source": 3, "at": 3000, "kind": "plan", "start": "2027-02-14T11:03", "number": "ICE 9002", "booking": "J-64", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "trainNumberOnBothDaysWithTheDayMarksOnlyTheDayCard",
+      "why": "when the same train number runs on both days and a cancellation line gives both that number and a day, only the card that fits both is marked",
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 2, "cancelledKeys": ["train:J-65#2"]},
+        {"papers": [1, 3, 2], "cards": 2, "cancelledKeys": ["train:J-65#2"]},
+        {"papers": [2, 1, 3], "cards": 2, "cancelledKeys": ["train:J-65"]},
+        {"papers": [2, 3, 1], "cards": 2, "cancelledKeys": ["train:J-65"]},
+        {"papers": [3, 1, 2], "cards": 2, "cancelledKeys": ["train:J-65#2"]},
+        {"papers": [3, 2, 1], "cards": 2, "cancelledKeys": ["train:J-65"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-65", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "journey": "Ammerfeld Hbf to Nordhafen Hbf", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9005", "booking": "J-65", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-65", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "journey": "Nordhafen Hbf to Ammerfeld Hbf", "direction": "back"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9005", "booking": "J-65", "end": "2027-02-14T17:33"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-65", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "scope": "leg", "leg": "ICE 9005", "detail": {"start": "2027-02-14"}}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithShortPlaceNamesMarksTheOneTicketCard",
+      "why": "a mail whose cancelled booking spells the places shorter than the ticket's booking opens its own card, and the cancelled booking still marks the one ticket card",
+      "cards": 2,
+      "cancelledKeys": ["train:J-66", "train:J-66#2"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-66", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9001", "booking": "J-66", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-66", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Nordhafen", "to": "Ammerfeld", "number": "ICE 9001", "booking": "J-66", "end": "2027-02-09T17:52", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithShortPlaceNamesMarksTheRightOfTwoTicketCards",
+      "why": "with way out and way back cards, a mail whose cancelled booking spells the places shorter opens its own card and still marks the way back card it cancels",
+      "cards": 3,
+      "orders": [
+        {"papers": [1, 2, 3], "cards": 3, "cancelledKeys": ["train:J-67#2", "train:J-67#3"]},
+        {"papers": [1, 3, 2], "cards": 3, "cancelledKeys": ["train:J-67#2", "train:J-67#3"]},
+        {"papers": [2, 1, 3], "cards": 3, "cancelledKeys": ["train:J-67", "train:J-67#3"]},
+        {"papers": [2, 3, 1], "cards": 3, "cancelledKeys": ["train:J-67", "train:J-67#2"]},
+        {"papers": [3, 1, 2], "cards": 3, "cancelledKeys": ["train:J-67", "train:J-67#3"]},
+        {"papers": [3, 2, 1], "cards": 3, "cancelledKeys": ["train:J-67", "train:J-67#2"]}
+      ],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-67", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-67", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-67", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "direction": "back"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen Hbf", "to": "Ammerfeld Hbf", "number": "ICE 9002", "booking": "J-67", "end": "2027-02-14T17:33"},
+        {"id": 5, "source": 3, "at": 3000, "kind": "train", "agreement": "J-67", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}},
+        {"id": 6, "source": 3, "at": 3100, "kind": "plan", "start": "2027-02-14T11:03", "from": "Nordhafen", "to": "Ammerfeld", "number": "ICE 9002", "booking": "J-67", "end": "2027-02-14T17:33", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithAnotherDayInTheMailDatesMarksTheOneTicketCard",
+      "why": "a mail whose dates_term prints another day opens its own card, and its cancelled booking still marks the one ticket card",
+      "cards": 2,
+      "cancelledKeys": ["train:J-68", "train:J-68#2"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-68", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9003", "booking": "J-68", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-68", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-68", "topic": "agreement", "effect": "cancels", "summary": "Cancelled", "detail": {}},
+        {"id": 5, "source": 2, "at": 2200, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9003", "booking": "J-68", "end": "2027-02-09T17:52", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingOfJ58BesideNewJ59TermsMarksOnlyJ58",
+      "why": "a mail with the terms of a new ticket J-59 and the cancelled booking of J-58, with no cancelling line, marks J-58 cancelled and leaves J-59 valid",
+      "cards": 2,
+      "cancelledKeys": ["train:J-58"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-58", "topic": "dates_term", "summary": "9 to 10 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-58", "end": "2027-02-09T17:52"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "train", "agreement": "J-59", "topic": "dates_term", "summary": "16 to 17 Feb", "detail": {"start": "2027-02-16", "end": "2027-02-17T10:00"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "train", "agreement": "J-59", "topic": "plan_tier", "summary": "Sparpreis"},
+        {"id": 5, "source": 2, "at": 2200, "kind": "plan", "start": "2027-02-09T13:14", "from": "Ammerfeld Hbf", "to": "Nordhafen Hbf", "number": "ICE 9001", "booking": "J-58", "end": "2027-02-09T17:52", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledFlightBesideHotelTermsLeavesTheHotelValid",
+      "why": "a mail with a cancelled flight booking and the terms of a hotel that stays marks the flight cancelled and leaves the hotel valid",
+      "kinds": ["flight", "hotel"],
+      "cards": 2,
+      "cancelledKeys": ["flight:F-9"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "flight", "agreement": "F-9", "topic": "dates_term", "summary": "20 Feb", "detail": {"start": "2027-02-20", "end": "2027-02-20T10:00"}},
+        {"id": 2, "source": 1, "at": 1100, "kind": "plan", "type": "flight", "start": "2027-02-20T08:00", "from": "Nordhafen", "to": "Ammerfeld", "number": "FL 100", "booking": "F-9", "end": "2027-02-20T09:30"},
+        {"id": 3, "source": 2, "at": 2000, "kind": "hotel", "agreement": "H-9", "topic": "dates_term", "summary": "20 to 22 Feb", "detail": {"start": "2027-02-20", "end": "2027-02-22T10:00"}},
+        {"id": 4, "source": 2, "at": 2100, "kind": "hotel", "agreement": "H-9", "topic": "price", "summary": "120.00 EUR"},
+        {"id": 5, "source": 2, "at": 2200, "kind": "plan", "type": "flight", "start": "2027-02-20T08:00", "from": "Nordhafen", "to": "Ammerfeld", "number": "FL 100", "booking": "F-9", "end": "2027-02-20T09:30", "cancelled": true}
+      ]
+    },
+    {
+      "id": "cancelledBookingWithNeitherDayNorNumberCancelsItsOrder",
+      "why": "a cancelled booking with neither a day nor a train number marks its whole order cancelled",
+      "cards": 2,
+      "cancelledKeys": ["train:J-71", "train:J-71#2"],
+      "entries": [
+        {"id": 1, "source": 1, "at": 1000, "kind": "train", "agreement": "J-71", "topic": "dates_term", "summary": "9 Feb", "detail": {"start": "2027-02-09", "end": "2027-02-10T10:00", "direction": "out"}},
+        {"id": 2, "source": 2, "at": 2000, "kind": "train", "agreement": "J-71", "topic": "dates_term", "summary": "14 Feb", "detail": {"start": "2027-02-14", "end": "2027-02-15T10:00", "direction": "back"}},
+        {"id": 3, "source": 3, "at": 3000, "kind": "plan", "start": "", "from": "", "to": "", "number": "", "booking": "J-71", "end": "", "cancelled": true}
+      ]
+    }
+  ],
+  "missing": {
+    "pair": "early",
+    "line": "Your ticket names 13:14 on Tue 9 Feb, but the train could not be read",
+    "hint": "13:14",
+    "day": "2027-02-09"
+  }
+}

@@ -10,7 +10,7 @@ import java.time.ZoneId
 object TermsCheck {
     private val run = Regex("\\d+")
     private fun runs(s: String) = run.findAll(s).map { it.value.trimStart('0') }.toSet()
-    private val dateKeys = setOf("start", "end", "until", "window")
+    private val dateKeys = setOf("start", "end", "until", "window", "departs")
     private val amountKeys = setOf("price", "amount", "excess")
 
     /** A link is kept only when it stands in the paper, is a public address, has no long token and carries no agreement number. */
@@ -48,7 +48,7 @@ object TermsCheck {
         val sent = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
         var right = runs(summary).all { it in runs(quote) }
         for ((k, v) in checked.detail) {
-            if (k in dateKeys && FolderCheck.date(v) != null && !FolderCheck.day(v, quote, sent)) right = false
+            if (k in dateKeys && FolderCheck.date(v) != null && !FolderCheck.day(v, quote, sent, paper = text)) right = false
             if (k in amountKeys) {
                 val want = FolderCheck.amount(v) ?: continue
                 if (FolderCheck.amounts(quote).none { it.compareTo(want) == 0 }) right = false

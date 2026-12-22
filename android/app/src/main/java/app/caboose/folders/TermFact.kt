@@ -42,7 +42,7 @@ data class TermFact(
         val effects = setOf(BASE, ADDS, REPLACES, CANCELS, WEB)
         val scopes = setOf(AGREEMENT, LEG, ITEM, PERSON)
         val kinds = setOf("flight", "train", "bus", "boat", "stay", "car", "event", "subscription", "telecom", "utility", "insurance", "lease", "gym", "purchase", "other")
-        val detailKeys = setOf("start", "end", "term", "notice", "renewal", "cancel_how", "cancel_link", "price", "period", "count", "weight", "size", "amount", "until", "window", "excess")
+        val detailKeys = setOf("start", "end", "term", "notice", "renewal", "cancel_how", "cancel_link", "price", "period", "count", "weight", "size", "amount", "until", "window", "excess", "departs", "leaves_from", "journey", "direction")
 
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 

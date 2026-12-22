@@ -127,7 +127,7 @@ internal fun TermsAllSheet(
     }.sortedWith(compareBy({ if (it.second < today) 1 else 0 }, { it.second }, { it.first.entry.at }))
     val keyRows = card.rows.filter { it.conflict == null }
     val used = (keyRows.map { it.line.entry.id } + deadlineLines.map { it.first.entry.id } + agreement.conflicts.flatMap { listOf(it.first.entry.id, it.second.entry.id) }).toSet()
-    val moreRows = agreement.effective.filter { it.entry.id !in used }.map { TermsView.Row(it.fact.plainLabel, it.fact.summary, it) }
+    val moreRows = agreement.effective.filter { it.entry.id !in used }.map { TermsView.Row(it.fact.plainLabel, TermsView.factValue(it.fact), it) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
