@@ -13,6 +13,8 @@ class AutoReplyTest {
     private val zone = ZoneId.of(doc.s("zone"))
     private val visit = doc.getValue("visit").jsonObject
     private val replies = doc.l("replies")
+    /** The day the page is read on: the mails are of December 2026, so the absence until 4 January 2027 still stands. */
+    private val today = java.time.LocalDate.of(2026, 12, 21)
 
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.l(k: String) = this[k]!!.jsonArray.map { it.jsonObject }
@@ -40,7 +42,7 @@ class AutoReplyTest {
             mails = mails + row(id, m)
             kept = FolderState.settle(kept + entries(m, id).map { it.copy(id = ++n) }, mails, zone)
         }
-        return FolderState(mails, kept, zone)
+        return FolderState(mails, kept, zone, today)
     }
 
     @Test fun anAutomaticReplyAddsNoStepAndTheVisitStaysThePersonsTurn() {
@@ -69,7 +71,7 @@ class AutoReplyTest {
             due = x.s("due"), quote = x.s("quote"), sourceId = x["sourceId"]!!.jsonPrimitive.long, at = ms(x.s("at")), replacedBy = (x["replacedBy"] as? JsonPrimitive)?.longOrNull)
         val settled = FolderState.settle(o.l("entries").map(::entry), mails, zone)
         assertNull("the visit is no longer replaced by the automatic reply", settled.single { it.id == 1L }.replacedBy)
-        val s = FolderState(mails, settled, zone)
+        val s = FolderState(mails, settled, zone, today)
         assertEquals(o.s("next"), s.next?.words); assertTrue(s.next?.yours == true)
         assertEquals(words(o, "open"), s.openSteps.map { it.words })
         assertTrue("the step of the automatic reply is no card", s.stepCards.none { it.id == 2L })
@@ -87,7 +89,7 @@ class AutoReplyTest {
         kept = FolderState.settle(kept, mails.take(1), zone)
         kept = FolderState.settle(kept + entries(replies.first(), 2).map { it.copy(id = ++n) }, mails.take(2), zone)
         kept = FolderState.settle(kept + entries(r, 3).map { it.copy(id = ++n) }, mails, zone)
-        val s = FolderState(mails, kept, zone)
+        val s = FolderState(mails, kept, zone, today)
         assertEquals(r.s("next"), s.next?.words); assertTrue(s.next?.yours == true)
         assertEquals(words(r, "open"), s.openSteps.map { it.words })
     }
@@ -99,10 +101,10 @@ class AutoReplyTest {
     }
 
     /** The mail of [m], kept as the folder has it, with the entries that its reading gave, numbered from [from]. */
-    private fun settled(mails: List<FolderMail>, kept: List<FolderEntry>, m: JsonObject, id: Long, from: Long, today: java.time.LocalDate? = null): Pair<List<FolderEntry>, FolderState> {
+    private fun settled(mails: List<FolderMail>, kept: List<FolderEntry>, m: JsonObject, id: Long, from: Long, on: java.time.LocalDate = today): Pair<List<FolderEntry>, FolderState> {
         val all = mails + row(id, m)
         val l = FolderState.settle(kept + entries(m, id).mapIndexed { i, e -> e.copy(id = from + i) }, all, zone)
-        return l to if (today == null) FolderState(all, l, zone) else FolderState(all, l, zone, today)
+        return l to FolderState(all, l, zone, on)
     }
 
     @Test fun theSamePageWhateverTheOrderOfTheEntries() {
@@ -112,7 +114,7 @@ class AutoReplyTest {
         val kept = entries(visit).map { it.copy(id = 1) } + entries(r, 2).mapIndexed { i, e -> e.copy(id = 2L + i) }
         // As the folder reads it back: settled, then given in the order of the query, newest first.
         val settled = FolderState.settle(kept, mails, zone)
-        val first = FolderState(mails, settled, zone); val backwards = FolderState(mails, settled.reversed(), zone)
+        val first = FolderState(mails, settled, zone, today); val backwards = FolderState(mails, settled.reversed(), zone, today)
         assertEquals(r.s("about"), first.away, backwards.away)
         assertEquals(r.s("about"), first.own(), backwards.own())
         // The older event of the mail is the one shown, whatever the order it comes in.
@@ -128,7 +130,7 @@ class AutoReplyTest {
         for ((m, id) in listOf(en to 2L, de to 3L)) {
             val pair = settled(mails, kept, m, id, (kept.maxOfOrNull { it.id } ?: 0) + 1); mails += row(id, m); kept = pair.first
         }
-        val both = FolderState(mails, kept, zone)
+        val both = FolderState(mails, kept, zone, today)
         assertEquals("two people, two lines", listOf("Die Personalabteilung ist bis 4. Januar abwesend", "HR is away until 4 January"), both.away.map { it.first })
 
         // On the day after, an absence whose day has passed is no longer shown.
@@ -136,11 +138,11 @@ class AutoReplyTest {
 
         // A later real mail from one sender ends that one's absence, and only that one's.
         val later = mails + row(4, doc.getValue("real").jsonObject)
-        val now = FolderState(later, kept, zone).away.map { it.first }
+        val now = FolderState(later, kept, zone, today).away.map { it.first }
         assertFalse("a real mail from HR ends its absence", "HR is away until 4 January" in now)
         assertTrue("the other person is still away", "Die Personalabteilung ist bis 4. Januar abwesend" in now)
         // An automatic reply says nothing new about it.
-        assertEquals("an automatic reply ends nothing", both.away, FolderState(mails + row(4, JsonObject(replies.first() + ("date" to JsonPrimitive("2026-12-20T10:00:00+01:00")))), kept, zone).away)
+        assertEquals("an automatic reply ends nothing", both.away, FolderState(mails + row(4, JsonObject(replies.first() + ("date" to JsonPrimitive("2026-12-20T10:00:00+01:00")))), kept, zone, today).away)
     }
 
     @Test fun aStepOfTheOtherSideReplacesOnlyTheSameTaskOrOneThatIsDone() {
@@ -162,7 +164,7 @@ class AutoReplyTest {
         val auto = row(2, replies.first())
         assertNull("no follow-up to an automatic reply", FolderFollow.answered(listOf(auto)))
         val step = FolderEntry(kind = "step", label = "answer", words = "Say yes", who = "person", quote = auto.text, sourceId = 2, at = auto.at, reply = true)
-        assertNull("an automatic reply asks no reply", FolderReply.source(FolderState(listOf(auto), listOf(step), zone), step))
+        assertNull("an automatic reply asks no reply", FolderReply.source(FolderState(listOf(auto), listOf(step), zone, today), step))
         val real = row(3, doc.getValue("real").jsonObject).copy(byPerson = true)
         assertEquals("a real mail still does", real.id, FolderFollow.answered(listOf(real))?.id)
     }
