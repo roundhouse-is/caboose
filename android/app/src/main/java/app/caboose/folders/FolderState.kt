@@ -13,7 +13,9 @@ import java.util.Locale
 data class NextStep(val yours: Boolean, val words: String, /** The last day, or the day that was promised. */ val by: LocalDate?, val since: LocalDate, val entry: FolderEntry?)
 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
-class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
+class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault(),
+    /** The day it is, for what stands now: an absence whose day has passed is over. */
+    private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
     private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); l.filter { it.id !in gone && it.replacedBy !in gone } }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
     private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && !quiet(it) }
@@ -57,14 +59,16 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day. */
     val away: List<Pair<String, LocalDate?>> = mails.filter { it.auto && it.place == FolderMail.IN }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull { m ->
         val said = entries.filter { it.source == FolderEntry.MAIL && it.sourceId == m.id && it.sure }
-        val e = said.firstOrNull { it.kind == "event" } ?: return@mapNotNull null
+        // A reply that says it in two languages gives two events of one absence: the earliest by time, then id, is the one shown.
+        val e = said.filter { it.kind == "event" }.minWithOrNull(compareBy({ it.at }, { it.id })) ?: return@mapNotNull null
         val sent = day(m.at)
         // The day is the one that an entry gives, else the one that its own sentence names. Without a year it is the next such day.
         fun named(s: SeenDay): LocalDate? = runCatching { LocalDate.of(s.year ?: sent.year, s.month, s.day) }.getOrNull()?.let { d -> if (s.year == null && d < sent) d.plusYears(1) else d }
         val until = said.flatMap { listOfNotNull(FolderCheck.date(it.value), FolderCheck.date(it.due)) + FolderDates.find(it.quote).mapNotNull(::named) }.maxOrNull()
-        MailText.header(e.words) to until
-    // A reply that says it in two languages gives two events of one absence.
-    }.distinctBy { it.second ?: it.first }
+        // A notice stands until its day has passed, and not after a later mail that is no automatic reply from the same sender.
+        val over = until != null && until < today || mails.any { it.id != m.id && it.place == FolderMail.IN && !it.auto && it.sender.equals(m.sender, true) && it.at > m.at }
+        if (over) null else MailText.header(e.words) to until
+    }.distinctBy { it.first to it.second }.sortedWith(compareBy<Pair<String, LocalDate?>>({ it.second ?: LocalDate.MAX }, { it.first }))
     /** The mails that belong. The papers stand apart, since one says nothing about who wrote last. */
     val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }
     val papers = mails.filter { it.isPaper && !gone(it, mails) }
@@ -217,7 +221,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     }
 
     /** What is known about an absence, as information: "HR is away until 4 January." Empty when nobody is away. */
-    fun awayLine(): String? = away.firstOrNull()?.let { (words, until) -> if (until == null) "$words." else "$words, until ${on(until)}." }
+    fun awayLine(): String? = away.firstOrNull()?.let { (words, until) -> if (until == null || FolderDates.namesDay(words)) "$words." else "$words, until ${on(until)}." }
 
     /** The sentences on top, with the count line in front once when several steps are open. */
     fun summary(said: String, hasMail: Boolean = true): String {
@@ -418,8 +422,11 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                     // A bill is its own case: paying one, or a newer bill, never closes another.
                     "step" -> if (FolderBill.of(e) != null) null else {
                         val doneAfter = l.any { it.said && it.label == FolderEntry.DONE && it.at > e.at }
-                        // A step of one side never takes the place of a step of the other side: only a newer step of the same side can.
-                        fun replaces(n: FolderEntry) = FolderBill.of(n) == null && !quiet(n, mail(n)) && e.who == n.who && (e.who != "person" || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
+                        // A step of the other side takes the place of this one only when the decision model says that it is the same task,
+                        // or when a newer mail says that this one is done. Never only because it is newer.
+                        fun replaces(n: FolderEntry) = FolderBill.of(n) == null && !quiet(n, mail(n)) &&
+                            (if (e.who != n.who) sameTask(e, n) == true || doneAfter && e.who == "person"
+                            else e.who != "person" || n.said || doneAfter || plain(held(n)) == plain(held(e)) || sameTask(e, n) == true)
                         after(e).filter(::replaces).maxOfOrNull { it.at }?.let { t -> after(e).filter(::replaces).first { it.at == t } }
                     }
                     // One that was over when the newer mail came has taken place.

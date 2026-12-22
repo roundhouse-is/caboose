@@ -80,7 +80,8 @@
       "yours": true,
       "open": [
         "Come to the office for your first day"
-      ]
+      ],
+      "own": "Your turn: Come to the office for your first day, by Monday 11 January 2027. HR is away until 4 January."
     },
     {
       "about": "An automatic reply in German only: the same",
@@ -134,7 +135,8 @@
       "yours": true,
       "open": [
         "Come to the office for your first day"
-      ]
+      ],
+      "own": "Your turn: Come to the office for your first day, by Monday 11 January 2027. Die Personalabteilung ist bis 4. Januar abwesend."
     },
     {
       "about": "An automatic reply in German and English: the same",
@@ -195,7 +197,8 @@
       "yours": true,
       "open": [
         "Come to the office for your first day"
-      ]
+      ],
+      "own": "Your turn: Come to the office for your first day, by Monday 11 January 2027. HR is away until 4 January."
     }
   ],
   "real": {
@@ -263,7 +266,8 @@
     "yours": true,
     "open": [
       "Come to the office for your first day"
-    ]
+    ],
+    "own": "Your turn: Come to the office for your first day, by Monday 11 January 2027."
   },
   "card": [
     {
@@ -295,7 +299,7 @@
       ]
     },
     {
-      "about": "A visit stands above the other entries",
+      "about": "A visit and a day in one mail keep the order of the entries",
       "entries": [
         {
           "kind": "step",

@@ -88,8 +88,7 @@ object MailCard {
             call = leg.from.phone
         }
         if (legs.isEmpty()) {
-            // A visit stands above the rest, since it is the day that the person has to be somewhere.
-            for (e in live.sortedByDescending { it.kind == "step" && it.label == "visit" }) plain(e)?.let { rows += it }
+            for (e in live) plain(e)?.let { rows += it }
             live.firstOrNull { it.kind == "number" }?.let { copy = it.value; copyLabel = "Copy " + it.label.ifBlank { "number" }.lowercase() }
         }
         return Card(rows.take(MOST), copyLabel, copy, map, call)

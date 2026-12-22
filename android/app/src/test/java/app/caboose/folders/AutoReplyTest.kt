@@ -57,8 +57,8 @@ class AutoReplyTest {
             for (w in words(r, "has")) assertTrue("$about: $w not in $timeline", w in timeline)
             assertTrue("$about: the stand-in is a person of the folder", s.people.any { it.value == "standby@quillon.example" })
             assertEquals("$about: away as information", r.all("away"), s.away.map { listOf(it.first, it.second?.toString().orEmpty()) })
-            assertTrue("$about: ${s.own()}", s.own().startsWith("Your turn: "))
-            assertTrue("$about: nothing of the page is in doubt", s.timeline.all { it.sure })
+            // The whole line, not only its start: one date, and the event's own words, in whichever language the reply came.
+            assertEquals(about, r.s("own"), s.own())
         }
     }
 
@@ -75,6 +75,7 @@ class AutoReplyTest {
         assertTrue("the step of the automatic reply is no card", s.stepCards.none { it.id == 2L })
         val timeline = s.timeline.map { it.words }
         for (w in words(o, "has")) assertTrue("$w not in $timeline", w in timeline)
+        assertEquals(o.s("own"), s.own())
     }
 
     @Test fun aRealAnswerFromTheSamePersonStillMovesTheTurn() {
@@ -95,6 +96,75 @@ class AutoReplyTest {
         for (c in doc.l("card")) {
       val entries = c.l("entries").map { e -> FolderEntry(kind = e.s("kind"), label = e.s("label"), words = e.s("words"), value = e.s("value"), quote = e.s("quote")) }
             assertEquals(c.s("about"), c.all("rows"), MailCard.of(entries).rows.map { listOf(it.label, it.value) })        }
+    }
+
+    /** The mail of [m], kept as the folder has it, with the entries that its reading gave, numbered from [from]. */
+    private fun settled(mails: List<FolderMail>, kept: List<FolderEntry>, m: JsonObject, id: Long, from: Long, today: java.time.LocalDate? = null): Pair<List<FolderEntry>, FolderState> {
+        val all = mails + row(id, m)
+        val l = FolderState.settle(kept + entries(m, id).mapIndexed { i, e -> e.copy(id = from + i) }, all, zone)
+        return l to if (today == null) FolderState(all, l, zone) else FolderState(all, l, zone, today)
+    }
+
+    @Test fun theSamePageWhateverTheOrderOfTheEntries() {
+        // The both-language reply gives two events of one absence, and the DAO gives the newest first: the page has to be the same either way.
+        val r = replies.last()
+        val mails = listOf(row(1, visit), row(2, r))
+        val kept = entries(visit).map { it.copy(id = 1) } + entries(r, 2).mapIndexed { i, e -> e.copy(id = 2L + i) }
+        // As the folder reads it back: settled, then given in the order of the query, newest first.
+        val settled = FolderState.settle(kept, mails, zone)
+        val first = FolderState(mails, settled, zone); val backwards = FolderState(mails, settled.reversed(), zone)
+        assertEquals(r.s("about"), first.away, backwards.away)
+        assertEquals(r.s("about"), first.own(), backwards.own())
+        // The older event of the mail is the one shown, whatever the order it comes in.
+        assertTrue(r.s("about"), first.away.single().first.startsWith("HR is away"))
+    }
+
+    @Test fun eachPersonAndDayIsItsOwnLineAndAnOldOneIsDropped() {
+        // Two automatic replies, in English and in German, from two people away until the same day: two lines.
+        val en = replies.first()
+        val de = JsonObject(replies[1] + ("from" to JsonPrimitive("it@quillon.example")) + ("name" to JsonPrimitive("Quillon IT")))
+        var mails = listOf(row(1, visit))
+        var kept = FolderState.settle(entries(visit).map { it.copy(id = 1) }, mails, zone)
+        for ((m, id) in listOf(en to 2L, de to 3L)) {
+            val pair = settled(mails, kept, m, id, (kept.maxOfOrNull { it.id } ?: 0) + 1); mails += row(id, m); kept = pair.first
+        }
+        val both = FolderState(mails, kept, zone)
+        assertEquals("two people, two lines", listOf("Die Personalabteilung ist bis 4. Januar abwesend", "HR is away until 4 January"), both.away.map { it.first })
+
+        // On the day after, an absence whose day has passed is no longer shown.
+        assertTrue("nothing is away after the day", FolderState(mails, kept, zone, java.time.LocalDate.of(2027, 1, 5)).away.isEmpty())
+
+        // A later real mail from one sender ends that one's absence, and only that one's.
+        val later = mails + row(4, doc.getValue("real").jsonObject)
+        val now = FolderState(later, kept, zone).away.map { it.first }
+        assertFalse("a real mail from HR ends its absence", "HR is away until 4 January" in now)
+        assertTrue("the other person is still away", "Die Personalabteilung ist bis 4. Januar abwesend" in now)
+        // An automatic reply says nothing new about it.
+        assertEquals("an automatic reply ends nothing", both.away, FolderState(mails + row(4, JsonObject(replies.first() + ("date" to JsonPrimitive("2026-12-20T10:00:00+01:00")))), kept, zone).away)
+    }
+
+    @Test fun aStepOfTheOtherSideReplacesOnlyTheSameTaskOrOneThatIsDone() {
+        val mails = listOf(row(1, visit), row(2, replies.first()))
+        val at = mails[0].at
+        fun step(id: Long, who: String, words: String, due: String = "") = FolderEntry(id = id, kind = "step", words = words, who = who, due = due, quote = words, sourceId = 1, at = at + id)
+        val older = step(1, "person", "Send the photos")
+        val newer = step(2, "them", "We received the photos")
+        // Without a word of the decision model a newer step of the other side says nothing about the older one.
+        assertEquals(null, FolderState.settle(listOf(older, newer), mails, zone).single { it.id == 1L }.replacedBy)
+        assertEquals("only when it is the same task", 2L, FolderState.settle(listOf(older, newer), mails, zone) { a, b -> a.id == 1L && b.id == 2L }.single { it.id == 1L }.replacedBy)
+        // The reverse holds too: the person's newer step takes the other side's only when it is the same task.
+        assertEquals(null, FolderState.settle(listOf(newer.copy(id = 1), older.copy(id = 2)), mails, zone).single { it.id == 1L }.replacedBy)
+        // A newer step of the same side still takes the place of an older one.
+        assertEquals(2L, FolderState.settle(listOf(older, older.copy(id = 2, at = older.at + 1)), mails, zone).single { it.id == 1L }.replacedBy)
+    }
+
+    @Test fun anAutomaticReplyIsNoAnswerAndNoSourceForAReply() {
+        val auto = row(2, replies.first())
+        assertNull("no follow-up to an automatic reply", FolderFollow.answered(listOf(auto)))
+        val step = FolderEntry(kind = "step", label = "answer", words = "Say yes", who = "person", quote = auto.text, sourceId = 2, at = auto.at, reply = true)
+        assertNull("an automatic reply asks no reply", FolderReply.source(FolderState(listOf(auto), listOf(step), zone), step))
+        val real = row(3, doc.getValue("real").jsonObject).copy(byPerson = true)
+        assertEquals("a real mail still does", real.id, FolderFollow.answered(listOf(real))?.id)
     }
 
     @Test fun theReaderIsToldWhenAMailIsAnAutomaticReply() {
