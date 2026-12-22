@@ -214,13 +214,13 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     private suspend fun handOver(m: Message, n: BillNote, p: Place, way: Way): BillNote {
         // A link is tried only with an app that says it takes it. Any other app is opened with the picture of the code.
         if (way == Way.link && Way.link !in ways(n)) return n
-        val bank = prefs.value.bank; var saved = n.saved
+        val bank = prefs.value.bank; var saved = n.saved; var why = ""
         val ok = withContext(Dispatchers.Default) { when (way) {
             Way.link -> BankApps.openLink(ctx, bank.id, n.bill)
-            Way.picture, Way.pdf -> BankApps.file(ctx, n.bill, way == Way.pdf, p.out)?.let { BankApps.send(ctx, bank.id, it) } == true
+            Way.picture, Way.pdf -> BankApps.handPicture(ctx, bank.id, n.bill, way == Way.pdf, p.out).let { said -> if (said == null) true else { why = said; false } }
             Way.saved -> { if (saved.isEmpty()) saved = BankApps.save(ctx, n.bill)?.toString().orEmpty(); saved.isNotEmpty() && BankApps.open(ctx, bank.id) }
         } }
-        if (!ok) { say(if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open."); return n.copy(saved = saved) }
+        if (!ok) { say(why.ifEmpty { if (way == Way.saved && saved.isEmpty()) "The picture could not be saved." else "${bank.name} did not open." }); return n.copy(saved = saved) }
         remember(p, n, null, m); return n.copy(way = way, app = bank.name, took = if (bank.knows(way)) true else null, saved = saved, notYet = false)
     }
 
@@ -239,11 +239,10 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
     fun original(m: Message) = change(m) { n, p ->
         val from = m.mediaPath?.let(::File)?.takeIf { it.isFile }; val id = prefs.value.bank.id
         val mime = if (from?.extension == "pdf") ShareFiles.PDF else "image/jpeg"
-        val ok = from != null && withContext(Dispatchers.IO) { runCatching {
-            val to = ShareFiles.folder(ctx, p.out).resolve("bill-${System.currentTimeMillis()}.${from.extension}"); from.copyTo(to)
-            BankApps.send(ctx, id, Kept(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", to), to.name, mime))
-        }.getOrDefault(false) }
-        if (!ok) say("${prefs.value.bank.name} takes no files from other apps.")
+        val sent = if (from == null) null else ShareFiles.hand(ctx, choose = false, give = { k -> BankApps.send(ctx, id, k) }, make = {
+            ShareFiles.copy(ctx, ShareFiles.folder(ctx, p.out), "bill-${System.currentTimeMillis()}.${from.extension}", mime, from)
+        })
+        if (sent != ShareFiles.Sent.DONE) say(if (sent == null || sent == ShareFiles.Sent.NO_APP) "${prefs.value.bank.name} takes no files from other apps." else sent.why)
         n
     }
 

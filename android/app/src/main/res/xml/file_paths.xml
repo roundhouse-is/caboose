@@ -4,6 +4,7 @@
     <files-path name="folders" path="folders/" />
     <cache-path name="camera" path="camera/" />
     <cache-path name="temp" path="temp/" />
+    <cache-path name="share" path="share/" />
     <cache-path name="out" path="out/" />
     <cache-path name="audio" path="audio/" />
     <cache-path name="skills" path="skills/" />

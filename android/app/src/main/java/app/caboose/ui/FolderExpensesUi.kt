@@ -413,32 +413,31 @@ private fun ExpenseClaimShareSheet(
             PrimaryButton("Share PDF with receipts", Modifier.fillMaxWidth()) {
                 busy = true; fault = ""
                 scope.launch {
-                    try {
-                        val out = withContext(Dispatchers.IO) {
+                    val out = withContext(Dispatchers.IO) {
+                        runCatching {
                             val job = coroutineContext
                             val file = File(ShareFiles.folder(ctx, null), ChatText.fileName("${f.shown}-expenses") + ".pdf")
-                            FolderExpenses.writeClaimPdf(ctx, f.shown, items, files, file, LocalDate.now()) { job.ensureActive() }
-                            file
-                        }
-                        val kept = Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out), out.name, ShareFiles.PDF)
-                        if (!ShareFiles.start(ctx, ShareFiles.send(ctx, kept), true)) onSnack("No app on this phone can take it.")
-                        onClose()
-                    } catch (e: CancellationException) { throw e } catch (_: Exception) { fault = "Could not make the PDF." } finally { busy = false }
+                            try { FolderExpenses.writeClaimPdf(ctx, f.shown, items, files, file, LocalDate.now()) { job.ensureActive() }; file }
+                            catch (e: Throwable) { file.delete(); throw e }
+                        }.getOrElse { e -> if (e is CancellationException) throw e; null }
+                    }
+                    if (out == null) { fault = "Could not make the PDF."; busy = false; return@launch }
+                    val sent = ShareFiles.hand(ctx, make = {
+                        Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", out), out.name, ShareFiles.PDF)
+                    })
+                    if (sent != ShareFiles.Sent.DONE) fault = sent.why else onClose()
+                    busy = false
                 }
             }
             OutlineButton("Share CSV", Modifier.fillMaxWidth()) {
                 busy = true; fault = ""
                 scope.launch {
-                    try {
-                        val csvText = FolderExpenses.csv(items)
-                        val kept = withContext(Dispatchers.IO) {
-                            ShareFiles.pass(ctx, ShareFiles.folder(ctx, null), ChatText.fileName("${f.shown}-expenses"), "text/csv") {
-                                it.write(csvText.toByteArray(Charsets.UTF_8))
-                            }
-                        }
-                        if (!ShareFiles.start(ctx, ShareFiles.send(ctx, kept), true)) onSnack("No app on this phone can take it.")
-                        onClose()
-                    } catch (e: CancellationException) { throw e } catch (_: Exception) { fault = "Could not make the CSV." } finally { busy = false }
+                    val csvText = FolderExpenses.csv(items)
+                    val sent = ShareFiles.hand(ctx, make = {
+                        ShareFiles.pass(ctx, ShareFiles.folder(ctx, null), ChatText.fileName("${f.shown}-expenses"), "text/csv") { it.write(csvText.toByteArray(Charsets.UTF_8)) }
+                    })
+                    if (sent != ShareFiles.Sent.DONE) fault = sent.why else onClose()
+                    busy = false
                 }
             }
         }

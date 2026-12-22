@@ -34,6 +34,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** What a finished step says, and whether it went wrong. An empty [say] shows nothing. */
+private data class StepSaid(val say: String, val fault: Boolean)
+
 /** Takes the version that is read out of the app: what it should be, then where it goes. Saving opens the file picker, so the person chooses the place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,26 +50,26 @@ internal fun DocumentExport(vm: ChatVm, p: DocPage, onClose: () -> Unit) {
     var fault by remember { mutableStateOf(false) }
     val name = remember(p.name) { ChatText.fileName(p.name) }
 
-    /** Closing the sheet stops it. */
-    fun work(why: String, make: suspend (DocFiles, () -> Unit) -> String) {
+    /** Closing the sheet stops it. [why] is read when making the file fails for a reason the steps do not name. */
+    fun work(why: String, make: suspend (DocFiles, () -> Unit) -> StepSaid) {
         if (busy) return
         busy = true; say = "Making the file"; fault = false
         scope.launch {
-            try { say = withContext(Dispatchers.IO) { val c = coroutineContext; make(DocFiles(ctx.applicationContext, p, vm.filesDir())) { c.ensureActive() } } }
-            catch (e: CancellationException) { throw e } catch (_: Exception) { say = why; fault = true } finally { busy = false }
+            try {
+                val told = withContext(Dispatchers.IO) { val c = coroutineContext; make(DocFiles(ctx.applicationContext, p, vm.filesDir())) { c.ensureActive() } }
+                say = told.say; fault = told.fault
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { say = why; fault = true } finally { busy = false }
         }
     }
     // One for each form: the type of a file is fixed when the picker is made.
     val save = key(form) { rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(form.mime)) { to: Uri? ->
         if (to != null) work("Could not save it. Is there room left there?") { f, alive ->
             (ctx.contentResolver.openOutputStream(to, "wt") ?: throw java.io.IOException("no stream")).use { f.write(form, it, alive) }
-            "Saved"
+            StepSaid("Saved", false)
         }
     } }
-    fun share() = work("No app on this phone can take it.") { f, alive ->
-        val k = ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), name, form.mime) { f.write(form, it, alive) }
-        if (!withContext(Dispatchers.Main) { ShareFiles.start(ctx, ShareFiles.send(ctx, k), choose = true) }) throw java.io.IOException("no app")
-        ""
+    fun share() = work(ShareFiles.Sent.NO_FILE.why) { f, alive ->
+        ShareFiles.hand(ctx, make = { ShareFiles.pass(ctx, ShareFiles.folder(ctx, vm.sharing()), name, form.mime) { f.write(form, it, alive) } }).let { StepSaid(if (it == ShareFiles.Sent.DONE) "" else it.why, it != ShareFiles.Sent.DONE) }
     }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = wholeSheet(), containerColor = C.bg, contentColor = C.text, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {

@@ -76,9 +76,9 @@ private fun Preview(file: File, lost: String, onBack: () -> Unit) {
                         said = try { "Saved in Downloads as ${withContext(Dispatchers.IO) { ShareFiles.download(ctx, file.nameWithoutExtension, ShareFiles.PDF) { o -> file.inputStream().use { it.copyTo(o) } } }.name}" } catch (e: CancellationException) { throw e } catch (_: Exception) { "Could not save it. Is there room left on this phone?" }
                     } }
                     PrimaryButton("Share") {
-                        val k = Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file), file.name, ShareFiles.PDF)
-                        try { shareSheet.launch(Intent.createChooser(ShareFiles.send(ctx, k), null)) }
-                        catch (_: ActivityNotFoundException) { said = "No app on this phone can take it." }
+                        val k = try { Kept(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file), file.name, ShareFiles.PDF) } catch (_: Exception) { said = ShareFiles.Sent.NO_FILE.why; null }
+                        if (k != null) try { shareSheet.launch(Intent.createChooser(ShareFiles.send(ctx, k), null)) }
+                        catch (_: ActivityNotFoundException) { said = ShareFiles.Sent.NO_APP.why }
                     }
                 }
             }
