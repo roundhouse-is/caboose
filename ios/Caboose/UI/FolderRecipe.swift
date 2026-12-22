@@ -310,7 +310,7 @@ struct BillCasePage: View {
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading).card()
             }
             if f.state == .kept {
-                Button("Write to cancel") { if !sub.cancelUrl.isEmpty { Browser.shared.openForUser(sub.cancelUrl) } else { cancelSheet = true } }
+                Button("Write to cancel") { if !sub.cancelUrl.isEmpty { openCancelPage(sub.cancelUrl) } else { cancelSheet = true } }
                     .buttonStyle(OutlineButton()).accessibilityLabel("Write to cancel \(c.name)")
                 if sub.end == "End date not known" {
                     Button("Add \(sub.name) contract") { addContract = true }.buttonStyle(OutlineButton())

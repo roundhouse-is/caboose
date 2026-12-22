@@ -196,7 +196,7 @@ struct YourTurnSection: View {
             if case .subscriptionCancel(let fid, let eid, _) = row.input.target, let f = app.store.folder(fid) {
                 let state = FolderState(f.mails, f.entries), today = Day(.now, state.zone)
                 let sub = BillCases.of(state, zone: state.zone, today: today).first { $0.id == eid }.map { BillSubs.sub($0, today) }
-                if let url = sub?.cancelUrl, !url.isEmpty { Browser.shared.openForUser(url) } else { cancelSub = ReplyTarget(folder: fid, entry: eid) }
+                if let url = sub?.cancelUrl, !url.isEmpty { openCancelPage(url) } else { cancelSub = ReplyTarget(folder: fid, entry: eid) }
             }
         case .gift:
             startGiftIdeas(row)

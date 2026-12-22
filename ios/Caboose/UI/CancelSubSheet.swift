@@ -1,6 +1,16 @@
 import SwiftUI
 import UIKit
 
+/// The words of the browser panel when Write to cancel opened the provider's cancel page. As on Android.
+nonisolated enum CancelSubWords {
+    static let errand = Errand(what: "Do what the page asks, then go back to the bill.", back: "Back to the bill")
+}
+
+/// Opens the provider's cancel page in Caboose's browser, with the way back to the bill.
+func openCancelPage(_ url: String) {
+    Browser.shared.openForUser(url, errand: CancelSubWords.errand)
+}
+
 /// The cancellation mail written from the contract. The sheet shows the whole mail before anything is sent, and Send goes through email.send
 /// with the same account and ask as every mail. With no mailbox that can send it offers Save as draft, Open in mail app or Copy.
 struct CancelSubSheet: View {

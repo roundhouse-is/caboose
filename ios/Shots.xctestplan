@@ -28,6 +28,7 @@
         "BoardingPassShotsUITests",
         "BrowserShotsUITests",
         "CalendarShotsUITests",
+        "CancelSubShotsUITests",
         "ChipShotsUITests",
         "ContactsShotsUITests",
         "EarShotsUITests",

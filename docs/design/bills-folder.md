@@ -208,7 +208,7 @@ A reminder that arrives after **Paid** opens the case again with one line: "Abre
 | Ends | When known, its own line: the end date (and cancel-by day when earlier), "At month end", or "At year end" |
 | Charges seen | Each invoice, mail or statement line, as steps |
 | Price changes | "12.99 since 1 October, before 10.99", from the paper that announced it |
-| **Write to cancel** | Opens the provider's own cancel page when a paper links one on its domain, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |
+| **Write to cancel** | Opens the provider's own cancel page in Caboose's browser when a paper links one on its domain, with one line on what to do there and **Back to the bill**, else a cancellation mail drafted from the contract, sent only through `email.send` and its ask |
 
 Without a printed term or notice period, the row says "End date not known" and offers **Add <provider> contract**. No end date is guessed. A yearly contract gets a Your turn row 14 days before its cancel-by day. Monthly ones do not: they could be ended any month, and a row each month would be noise.
 
