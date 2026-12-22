@@ -16,20 +16,33 @@ How the engine works today is in [context engine](../architecture/context-engine
 
 | Part | What the apps do now |
 |---|---|
-| The room for tools counts what is sent | An eighth of the window, at most 16k, on both apps; the iPhone's floor of 2,048 is gone. It holds the base set, `more_tools` and what the chat template adds. |
-| The template's overhead is learned | The server's `prompt_tokens` for the first request with tools, less the app's estimate of the same request, kept with the model for 7 days, the largest seen (`ToolRoom`, `Learned` on iPhone). A request with a photo teaches nothing. Before the first answer a margin stands in: a third of the base block and `more_tools`, a sixteenth where the base is every built-in tool. No table, no model names. |
-| The base set fits the window | Pure in the window and what is on offer, never in what was learned (`ToolShape`). The base is cut from the end of its list, down to `web_search` and `memory_save`, until the largest of the app's tools that `more_tools` names fits beside it with the margin. Where that cannot be, `more_tools` is not offered at all. |
+| The room for tools counts what is sent | An eighth of the window, at most 16,000 below 128k and 24,000 from 128k on, on both apps; the iPhone's floor of 2,048 is gone. That is 16,384 at 128k and 24,000 from 192k on. It holds the base set, `more_tools` and what the chat template adds. |
+| The template's overhead is learned | The server's `prompt_tokens` for the first request with tools, less the app's estimate of the same request, kept with the model for 7 days, the largest seen (`ToolRoom`, `Learned` on iPhone). A request with a photo teaches nothing. Before the first answer a margin stands in: a third of the base block and `more_tools` (Android below 32k and iPhone below 128k, as on main), a sixteenth where the base is every built-in tool (Android above 32k, so also at 64k, and iPhone from 128k). No table, no model names. From 128k on the learned reserve is bounded to the margin on the block, so one odd request cannot shut out every tool for a week; below 128k the full learned value stays, as on main. |
+| The base set fits the window | Pure in the window and what is on offer, never in what was learned (`ToolShape`). The base is cut from the end of its list, down to `web_search` and `memory_save`, until the largest of the app's tools that `more_tools` names fits beside it with the margin. From 128k on, a connected service with one or two tools (counted across the whole service), such as Nowledge Mem, joins the base in every turn for the same token cost each time, so the prompt prefix stays byte-stable. The total cost of small services in the base is capped at an eighth of the tool room (2,048 tokens at 128k); services are chosen smallest first on Android, so Mem keeps its place whatever the registry order, and Mem stands first on iPhone. A service over the cap stays out, built-in tools are never dropped for it, and `more_tools` stays reachable. The small service's base tools are also saved in the chat's carried list, so when the window shrinks mid-chat they stay only while they still fit by the usual carried-tool rule. |
 | `more_tools` names what fits | The names where they fit in its text, else the groups and their size. A server's tool that could never fit is not named. |
-| The block only grows | A new tool joins only where it fits with the overhead. A tool the chat carried keeps its place whatever was learned since. |
+| The block stays the same inside a turn and across turns except one recorded change | A new tool joins only where it fits with the overhead. A tool the chat carried keeps its place whatever was learned since. A service the person names in the message, or whose tool the chat model asks for, goes before tools the decision model only guessed; within a named service the decision model's picks go first, by score, then other picks, then the rest of a small named service (one or two tools), never registry order ahead of a higher score. Inside a turn no tool is evicted: an asked tool that fits goes in as on main, one that does not fit is refused. Below 128k the refusal says a new chat has room, as on main. From 128k on, a refused tool that would fit a new chat is recorded as pending with the chat, and the words say Caboose will make room for it from the next message on; a tool too big for the window keeps the too-big words at every window. At the start of the next turn from 128k on, pending tools are planned first, then this message's picks, then the carried tools. If room is short, carried guesses that were never asked for and never called are dropped oldest first until the pending tools and the rest of the block fit; a tool asked for or called in any turn (marked and saved with the list), a tool picked for this message, and the app's own tools (mode, mail, folder, built-ins) are never dropped. If the pending tools still do not fit after every droppable guess, nothing is evicted and the pending record is dropped after that one try, refused again with main's words. The eviction, the marks and the pending list are saved with the chat, and only tools that got into the block are saved; a retry of the same message keeps its picks protected. So the block changes inside a turn never, and between turns only by this one recorded change. |
 | The answer has room | A request may take 85% of the window or the window less `max_tokens`, whichever is less; compaction comes at or before that point. A raw 4k window cannot overflow with a 1,024-token answer. |
 | A big server is listed page by page | Asking `more_tools` for a group of more than 8 answers with its names and a short text, in pages that fit the result cap, each saying how to ask for the next ("Tracker page 2"). |
 | Short descriptions | Each tool of the app has a short text written for the small tiers, the same on both apps (`tool-short.json`). A server's tool keeps its own text, cut at a sentence end at 120 or 80 characters, never inside a word. Minimal has no parameter words at any depth. `ui_show` and `calendar_add` have a lean schema there. |
 
 Shared vectors: `small-windows.json` (hard limit, learning, margin, pages) and `tool-short.json` (short texts and cuts), run by `SmallWindowsTest` and `SmallWindowsTests`.
 
+### Room measured before the mem-room fix
+
+A temporary unit test (numbers only, not committed) printed the tool room at 1M and at 128k with the full offered set then (41 built-in tools, 6 mail tools and the 2 Nowledge Mem tools):
+
+| Window | Tier | Base tools | Base cost | `more_tools` | Room for more | Tool room limit | Tool count cap | `nowledge_mem__save` cost | Reserve that refuses the save | Offered missing tools that fit | 30-token picked tools that fit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1M | Full | 41 | 7,697 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
+| 128k | Full | 41 | 7,697 | 136 | 8,167 | 16,000 | 40 beyond the base | 83 | 8,085 | all 8 (1,642 tokens) | 40 (the cap, room allowed 272) |
+
+One odd request that learned 8,085 tokens of overhead, or an estimate low on long text, shut out the 83-token save tool at both windows on main. The 24k ceiling from 128k on was chosen from the numbers: the base plus `more_tools` before small services is 7,833 there (today 7,976 with the two Mem tools), the 30-tool server in the tables below is 9,790 and 40 save-sized picked tools are 3,320. Their sum is 20,943 without the margin (21,086 with today's base), and both fit in 24,000 with the margin; a block of a further 125k at 1M would be read far more slowly and would buy nothing used here. The cap is 16,384 at 128k and 24,000 from 192k on (an eighth of 192k), so the 20,943 example does not fit at 128k and does from 192k on; 24,000 is 2.4% of a 1M window.
+
+The measuring tests are kept: `ToolRoomMeasureTest` on Android and `RoomMeasureTests` on iPhone. With today's offered set (41 built-in tools, 6 mail tools and 2 Nowledge Mem tools) the Android numbers are: at 128k the base is 43 tools (every built-in and the two Mem tools) costing 7,855 tokens, `more_tools` 121, tool room 16,384, margin 498 (a sixteenth of the block); at 192k and up the room is 24,000. At 4k the base is 2 tools costing 142, `more_tools` 107, tool room 512, margin 83 (a third of the 249 block); `nowledge_mem__save` costs 66 and a learned reserve of 250 refuses it, while the old bound of 83 let it through. On iPhone the same test gives at 128k and up 43 base tools costing 9,286 (the app's own tools include mail there), no `more_tools` needed and a margin of 580; at 4k 2 base tools costing 142, `more_tools` 97, margin 79 and save 66; a one-tool service costs 88 and joins the base, a two-tool service 176 joins it, and a three-tool service 264 does not.
+
 ### Before and after
 
-Estimated tokens of the app's own tools, typical chat as [below](#how-it-was-measured), Android.
+Estimated tokens of the app's own tools, typical chat as [below](#how-it-was-measured), Android. The "before" figures were measured with 37 built-in tools; today's full base has 41 built-in tools and costs 7,697 tokens (see the table above).
 
 | Window | Base set before | Base set now | Fixed before | Fixed now | `more_tools` now | Room left for an added tool, with the margin | Big server reachable by name |
 |---|---|---|---|---|---|---|---|
@@ -67,6 +80,8 @@ Estimated tokens. "Fixed" is the typical system prompt, the base tool block, `mo
 | 131,072 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,197 | 16,000 |
 | 262,144 | Full | 1,047 | 37 | 6,395 | none | 111 | 7,553 | 84,447 | 16,000 |
 
+Those rows were measured with the 37 built-in tools of the original change. Today's full base has 41 built-in tools and costs 7,697 tokens without small services, or 7,855 with the two Nowledge Mem tools; and the tool room is 16,384 at 128k and 24,000 from 192k on.
+
 The system prompt without instructions, memories and skills is 247 tokens in the minimal tier and 408 above. With the most memories a tier allows it grows to 1,287 at 32k and 1,847 from 64k on. The skill index is only there where `skill` is in the base set, so from 32k on.
 
 Which tools each tier starts with:
@@ -75,7 +90,7 @@ Which tools each tier starts with:
 |---|---|
 | up to 16k | `web_search`, `code_run`, `memory_save`, `ui_show` |
 | up to 32k | the four above, `web_fetch`, `memory_search`, `skill` |
-| above 32k, tool calling known | all 37 built-in tools, `document_read` included |
+| above 32k, tool calling known | all 41 built-in tools, `document_read` included, plus from 128k small connected services with one or two tools such as Nowledge Mem, within the cap |
 | above 32k, tool calling not known | the seven of 32k, at most 12 in all |
 
 ### Real tokens

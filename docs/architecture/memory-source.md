@@ -62,7 +62,7 @@ A chat whose first read gets no answer is marked offline in the sync state. `Con
 
 ## Tools
 
-`nowledge_mem__search` (default Auto) and `nowledge_mem__save` (default Ask) join the tool list while the switch is on. The set does not depend on whether Mem answers, so the tool block does not change mid-chat.
+`nowledge_mem__search` (default Auto) and `nowledge_mem__save` (default Ask) join the tool list while the switch is on. The set does not depend on whether Mem answers, so the tool block does not change mid-chat. From a window of 128k on the two tools are in the base of every chat (a small service within the small-service cost cap), so they add the same bytes at every turn.
 
 ## Secrets
 
