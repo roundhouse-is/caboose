@@ -63,6 +63,13 @@ Debug builds read these `am start` extras. Release builds ignore them. They are 
 |---|---|---|
 | `seed_health`, `seed_health_theme`, `seed_health_region` | string | With `start`, `card`, `mail-step`, `someone`, `someone-order`, `someone-start`, `bring`, `bring-first`, `bring-busy`, `missing`, `page`, `page-diagnoses`, `check`, `order`, `order-form`, `order-mail`, `redeem`, `covered`, `turn`, `explain`, `locked`, `locked-page`, `lock-settings`, `people`, `people-empty`, `person-add`, `role`, `find-start`, `find-referral`, `find-running`, `cards`, `no-results`, `referral-paper`, `book`, `book-when`, `book-when-time`, `book-mail`, `book-reason`, `booked`, `doctor-chat`, `doctor-plan`, `doctor-running`, `doctor-nothing`, `doctors` or `doctors-add` (`HealthBuild` in debug builds), seeds invented health folder screens and data: New folder with **Your health**, its start card, step 2 mail search, a health folder for someone else (Mum), its **Order now** sheet, New folder with **Health of someone else**, added papers summary, first-time notice and busy reading state, a paper whose file is no longer on the phone, Your health with medicines, diagnoses and papers (or scrolled to **Diagnoses**), waiting items under **Check these**, the **Order now** sheet (phone, web form or mail), Germany E-Rezept redeem state, a paper marked with covered Data Matrix codes, Your turn, an Explain chat with its fixed card, Library with **Your health, locked**, the locked page, Settings **Lock**, or round 2d **People** with a GP, preferred doctor with an away line, referral, radiologist and pharmacy (or empty with **Find a doctor**), the **Add a person** and **Set role** sheets, **Find a doctor** empty or filled from the referral, a running search, three candidate cards with known, unknown and flagged rows, no results with **Search further** and **Any insurance**, a paper with **Find a dermatologie**, the round 2e **Book** sheet for a candidate in DE or GB, the when step with or without a time, the mail draft and the reason from the referral, a folder with an appointment and its evening-before reminder, a chat with the doctors plan card, running line, no-results line or three candidate cards with **My doctor** and **Book**, or **Your doctors** (Hausarztpraxis Lind and a dentist) above four folded family doctors found near Altbruck, one with no distance (or the **Add a doctor** sheet). `seed_health_theme=light` or `dark` sets the look; `seed_health_region=DE` or `GB` sets the region the seed counts with (`DE` by default). |
 
+### Pictures
+
+| Extra | Type | Effect |
+|---|---|---|
+| `picture_look_dir` | string | With a folder on the phone, looks at every picture in it through the same look function as the app and logs one `CabooseLook` line per picture (`file`, `kind`, `sentence`) and a total per kind, with `could not look` as its own total. Use the 60 invented pictures from `design/picture-look/gen.py`. |
+| `seed_picture`, `seed_picture_theme` | string | With `thing`, `unsure`, `paper`, `add` or `add_see` (`PictureBuild` in debug builds), seeds an invented folder Repair with a picture of a thing, an unsure picture, a picture that came as a paper, or the Add sheet with and without a seeing model; `seed_picture_theme=light` or `dark` sets the look. |
+
 ### Shopping
 
 | Extra | Type | Effect |
@@ -187,6 +194,13 @@ Debug builds read these from the launch environment. Release builds do not have 
 |---|---|
 | `CABOOSE_MAIL_ADD_SEED` | Open **Add an account** pre-seeded with `address:<email>` or `microsoft:<email>` for layout and screenshot checks |
 | `CABOOSE_MAIL_PORTS` | Every mail server is a stand-in on this Mac, at these ports for IMAP and SMTP with `:` between them, without TLS |
+
+### Pictures
+
+| Variable | Effect |
+|---|---|
+| `CABOOSE_PICTURE_LOOK_DIR` | With a Mac folder of pictures, looks at each through the same look function as the app and prints one `LOOK` line per picture (`file`, `kind`, `sentence`) and a total per kind, with `could not look` as its own total. Use the 60 invented pictures from `design/picture-look/gen.py`. |
+| `CABOOSE_SEED_PICTURES`, `CABOOSE_SEED_THEME` | With `pictures`, seeds an invented folder Repair with a picture of a thing, a picture that came as a paper and an unsure picture; `thing` or `paper` opens that paper page; with `add` or `add_nosee`, opens the Add a photo or file sheet with or without a seeing model. `CABOOSE_SEED_THEME=light` or `dark` sets the look. |
 
 ### Shopping
 

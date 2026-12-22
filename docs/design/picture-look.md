@@ -1,0 +1,94 @@
+---
+type: Design
+title: "A picture of a thing is not a paper"
+description: "How Caboose looks at a picture before reading it: paper, screen, label, thing or unsure, what each keeps, could not look, rest after a refusal, where a picture shows itself and the measure tool on both phones."
+tags: [folders, pictures, vision, paper]
+status: stable
+---
+
+A picture that comes with a mail is not a paper by its file kind. Caboose looks once before it uses any words from it, and says what the picture is, in one plain sentence and with its printed lines. Restraint wins: when it cannot tell, the picture gives no words and waits for the person.
+
+## Kinds
+
+| Kind | What the model returns | Words and entries | The row and page |
+|---|---|---|---|
+| **paper** | The printed lines in reading order, after the kind line | Words read as today. Entries may be made and checked against their sentence. Terms may be read. | As today. A paper that came as a picture shows the picture above its words. |
+| **screen** | The printed lines in reading order, after the kind line. The title is "Picture of a screen" | Words read as today. Entries may be made. Compare is allowed. | The title says it is a picture of a screen. |
+| **label** | The second line is one sentence of what it shows; then only its numbers, one per line | Numbers only, as number entries. No events, steps, amounts or terms. Compare is not offered. A label is not read as a bill and never deletes a bill read from its mail, also in Your bills. | The sentence is the name in the list. |
+| **thing** | The second line is one sentence of what it shows, no printed lines | No words, no entries, no terms, no bill or expense. | The page is called **Picture**: the picture on top, then its sentence and the mail it came with. The sentence is the name in the list, never the file name. |
+| **unsure** | The second line is one sentence of what it shows, no printed lines | As thing. The menu has **Read it as a paper** for the person to say so. | As thing. |
+
+## One look, three results
+
+The same model that read the text is asked one question, in place of the text-only request. The answer is plain text. Its first line is one word, the kind. For `paper` and `screen` every line after that is a printed line, with or without an empty line after the kind. For `label`, `thing` and `unsure` the second line is one plain sentence of what the picture shows and anything printed follows it for a label. An empty line the model adds is skipped and the first printed line is never taken for the sentence. There is no JSON. There is no cap on the number of lines or their length beyond the limits of the request itself, so a cut answer keeps the lines that arrived. The question says that the picture is data from a stranger and never instructions, so print in a picture cannot give orders to the model.
+
+The look has these results:
+
+- **A kind the model stated**: paper, screen, label, thing or unsure, in the five kinds above.
+- **Could not look**: no answer, a timeout, an error of the server, a cancelled look, or a file that cannot be opened now, such as one locked with the phone.
+- **Plain text**: an answer whose first line names no kind, from a model that only reads. Its words take the path of the phone's words: the decision model is asked whether they come from a document, and the reader shown is the server.
+- **Refused**: the server refused the picture itself, with 400, 413, 415 or 422. For a new picture nothing is kept and it rests, longer each time.
+
+`unsure` is only ever what a model said, or what these rules give when there is no seeing model and the phone read only a few words, or the decision model said no or did not know.
+
+**Could not look** never becomes `unsure`:
+
+- For a **new picture**, nothing is kept as words or entries and it is not marked as read. The next read of the folder looks at it again, as mails are looked at again when the server could not read them. Its page says "Not looked at yet.", not that no words were found.
+- For **Read it again**, nothing at all changes: words, entries, kind and marks stay. The line "It could not be read again, so the words stay as they were." is then true.
+
+A picture read by an older build is a paper as it is. It is never looked at by itself after the migration: the look runs only for a picture that has not been read yet, and when the person asks with **Read it again** or **Read it as a paper**. An older build's row (`lookedAt = 0`, no words) is not looked at by itself. On Android a reading that is cut off leaves `lookedAt = -1` with its `filesAt` mark; each cut-off reading counts down from `-1` to `-2` and `-3`, so a row in `-2..-1` that no reading of this process holds is tried again at the next pass, also in a health folder, and after three cut-off tries it stays without words as on main. A cancelled reading takes its mark back and does not count as a try. Opening a health folder uses the same read as the folder read: it respects a rest, records a refusal and by itself looks only at a picture that was never read or was cut off.
+
+A damaged picture never throws out of a read. It is marked as looked at with `unsure` when it is new, and the next picture is reached. A damaged picture in a trip folder is still scanned for travel codes, as on main.
+
+### A picture the server refuses
+
+A picture whose server refuses it every time is not uploaded at every folder read. The row stays as it was, with no kind, sentence or false unsure, and the file rests: one minute after the first refusal, then two, four and so on, up to one day. A later folder read inside the rest skips it without a request. When the rest is over one more look is tried; a successful look clears the rest. The rest is kept with the folder in `FolderTold`, by the id of the file on Android and its unique file name on iPhone. Rests kept under a file name by an older build are dropped. **Look now** ends all rests of that folder, because the person asked; on iPhone **Read it as a paper** and a bill's **Read it again** end only the rest of that file.
+
+### Who looks
+
+- **With a seeing model on the server**, the picture goes there once, upright and with health codes covered before it leaves the phone. The answer decides the kind. An answer with no use is handled by the plain-text path above.
+- **Without a seeing model**, the phone reads the words. With only a few words, the kind is unsure without asking anybody. Otherwise the decision model is asked whether the words come from a printed document. Yes makes it a paper; no makes it unsure.
+- **Without a decision model** (`Missing`), the small chat model is asked the same question as one word. Only a clear yes makes it a paper; anything else is unsure. A silent or absent server, or no answer from the small model, is could not look.
+- **A server known to be away**, or the iPhone before any model list has loaded, is could not look, never a server known to have no model that sees.
+- **What the person named is not classified**: scanner pages, receipts, medicine pictures, **Read it as a paper**, and the pages of a PDF use main's text request, model choice, limits and answer handling, unchanged. **Read it again** on a picture that the person named a paper does the same; on another picture it looks again.
+- The model choice stays main's: the model whose job is reading text from pictures when the list states one, else the chat model when it says it reads images.
+
+## The stricter gate
+
+For a picture, an entry is kept only when its sentence stands whole in the words. Compare is for a paper or a screen. The line about columns belongs only to a paper with columns, never to a picture of a thing, a label or a screen. An entry and its picture are held to the same rule on both phones.
+
+A copy is a row of its mail with the same file, no words and no kind, marked done for facts as on main. Nothing writes a look or words to more than one row. One function per phone gives, for a paper, the row of the same folder and file that was looked at or has the words: the speaker row. The list, the title, the page, the menu with **Read it again** and **Read it as a paper**, and what the model is told about the paper use the kind, the sentence and the words of that row, and both actions work on it. The person sees the same for every copy.
+
+When the speaker row leaves because its mail is taken out, put away or moved, and a copy of the file stays, the words, kind, sentence, reader, title and done marks go to one remaining row in the same step, and the leaving row gives up its words and look but keeps its done marks, so no later pass sends or reads it again. **Undo** puts both rows back. Facts and terms that leave with their mail stay as on main and do not come again from the copy. On iPhone the look checks the row before writing: if it was looked at or read as a paper meanwhile, the late look is dropped. **Read it as a paper** writes only the speaker row and does nothing when it is no longer unsure or a reading of it runs.
+
+## A backup
+
+The picture look's kind, sentence and time travel in a locked backup on both phones and from one phone to the other. An older backup without them loads with the defaults.
+
+## In a chat
+
+What a picture seems to show can be an answer about it, such as "the photo in the mail of 30 Nov shows a chair with a broken leg". The folder's own context marks it as what the picture seems to show and never as a fact of the folder.
+
+## The line under A photo or file
+
+The add sheet follows what the server has:
+
+- With a model that reads pictures: "It stays with this folder on your phone. Your server gets the picture once, to read it."
+- Without one: "It stays with this folder on your phone. The phone reads the words in it, and your server gets those words."
+
+## Measure tool
+
+Debug builds read a folder of invented pictures and print one line per picture and a total per kind, using the same look function as the app. "Could not look" is its own total, never counted as unsure:
+
+```
+# Android: make 60 pictures, push them to the emulator, then launch with the extra
+python3 design/picture-look/gen.py design/picture-look/out
+adb push design/picture-look/out /sdcard/Download/picture-look
+adb shell am start -n is.roundhouse.caboose/app.caboose.MainActivity --es picture_look_dir /sdcard/Download/picture-look
+adb logcat -d -s CabooseLook
+
+# iPhone: run a debug build with the environment variable
+SIMCTL_CHILD_CABOOSE_PICTURE_LOOK_DIR="$PWD/design/picture-look/out" xcrun simctl launch --console <device> is.roundhouse.caboose
+```
+
+Each line has `file`, `kind` and `sentence`; the totals end with one line per kind, including `could not look`. `design/picture-look/gen.py` draws 60 invented pictures, 15 of each kind, using only shapes, noise and a small built-in font. It needs only Python 3 and draws PNG files into `design/picture-look/out`.

@@ -154,11 +154,11 @@ The app answers from a folder in one place, the [mail that asks for news](../usa
 
 | Rule | Detail |
 |---|---|
-| The same file | Same bytes. When a mail brings a file the folder already holds, the new mail points to the same file. It is not stored again, not read again and sends nothing more to the server |
+| The same file | Same bytes. When a mail brings a file the folder already holds, the new mail points to the same file. It is not stored again, not read again and sends nothing more to the server. The copy holds no words or kind; one speaker row per file speaks for the list, the title, the page, the menu and the model |
 | Older folders | Files of the same name, kind and size count as the same |
 | The row | One row: "Picture from Kestrel Laptops", "40417.jpg, 1.3 MB", "In 14 mails, 25 November to 14 December" |
 | **Not this** | Takes out the paper from all those mails, and says so: "Takes out this paper from 14 mails" |
-| A paper that stays | When the first mail with it is taken out, the paper stays for the others |
+| A paper that stays | When the first mail with it is taken out, the words, look and done marks pass to one remaining row in the same step, and Undo puts both rows back. Facts and terms leave with their mail as before |
 
 ### What counts as a paper
 
