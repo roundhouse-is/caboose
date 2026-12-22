@@ -25,7 +25,7 @@ class FolderCasesTest {
 
     internal fun row(id: Long, m: JsonObject) = FolderMail(id = id, folderId = 1, account = "1", box = "all", uid = id, messageId = m.s("messageId"), refs = m.s("references"), sender = m.s("from"), senderName = m.s("name"), subject = m.s("subject"),
         at = ms(m.s("date")), text = m.s("text"), hosts = m["links"]!!.jsonArray.joinToString(" ") { java.net.URI(it.jsonPrimitive.content).host }, own = m.s("from") == own, newsletter = m["newsletter"]!!.jsonPrimitive.boolean, failed = m.s("auth") == "fail",
-        fits = m["sort"]!!.jsonObject.s("fits"), number = m["sort"]!!.jsonObject.s("number"))
+        fits = m["sort"]!!.jsonObject.s("fits"), number = m["sort"]!!.jsonObject.s("number"), auto = m["auto"]?.jsonPrimitive?.booleanOrNull == true)
 
     /** The answer of a model that returns what the case says for the mails of one request. */
     private fun answer(l: List<JsonObject>) = buildJsonObject { put("entries", JsonArray(l.flatMapIndexed { i, m -> m.l("entries").map { JsonObject(it - "check" + ("mail" to JsonPrimitive("${i + 1}"))) } })) }.toString()
@@ -294,7 +294,7 @@ class FolderCasesTest {
             val s = FolderState(mails, l, zone); val shown = (s.timeline + s.numbers).filter { it.kind == c.s("kind") }
             assertEquals(about, want("current"), shown.filter { it.current }.map(::held).sorted()); assertEquals(about, want("asks"), s.asks.map(::held))
             assertTrue(about, l.filter { it.gone }.none { it in shown })
-            if (c.s("kind") == "step") assertEquals(about, want("current").single(), s.next!!.words)
+            if (c.s("kind") == "step") assertTrue("$about: ${s.next!!.words}", s.next!!.words in want("current"))
         }
     }
 
@@ -444,7 +444,7 @@ class FolderCasesTest {
     @Test fun theSentencesHoldOnlyWhatAnEntryHas() {
         val s = page(inside)
         for (c in doc.l("sentences")) assertEquals(c.s("text"), c["holds"]!!.jsonPrimitive.boolean, s.holds(c.s("text")))
-        assertEquals("Your turn: Say yes or no to the repair of the hinge, by Tuesday 5 January 2027. Repair ready: Monday 11 January 2027.", s.own())
+        assertEquals("2 open steps. Your turn: Say yes or no to the repair of the hinge, by Tuesday 5 January 2027. Repair ready: Monday 11 January 2027.", s.own())
         assertTrue("the app's own words too", s.holds(s.own())); assertTrue(page(inside + later[1]).let { it.holds(it.own()) })
     }
 

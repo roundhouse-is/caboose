@@ -37,6 +37,14 @@ object MailCard {
 
     private fun place(s: app.caboose.folders.Spot) = s.address.ifEmpty { s.shown }
 
+    /** A step's word for a person: what it asks, never the raw label of the model. */
+    private fun stepLabel(label: String) = when (label) {
+        "answer" -> "To answer"
+        "pay" -> "To pay"
+        "send" -> "To send"
+        "visit" -> "Visit"
+        else -> "To do"
+    }
     private fun note(e: FolderEntry, leg: Leg) = if (leg.data) app.caboose.folders.BookingDiff.line(e.value, e.quote).orEmpty() else ""
 
     private fun trip(e: FolderEntry, leg: Leg, others: List<FolderEntry>): List<Row> {
@@ -62,7 +70,7 @@ object MailCard {
     }
 
     private fun plain(e: FolderEntry): Row? {
-        val label = e.label.ifBlank { when (e.kind) { "money" -> "Amount"; "deadline" -> "Date"; "number" -> "Number"; "person" -> "Person"; "step" -> "To do"; else -> "When" } }
+        val label = if (e.kind == "step") stepLabel(e.label) else e.label.ifBlank { when (e.kind) { "money" -> "Amount"; "deadline" -> "Date"; "number" -> "Number"; "person" -> "Person"; else -> "When" } }
         val value = when (e.kind) { "deadline", "appointment", "event", "expect", "act" -> if (FolderCheck.date(e.value) != null) at(e.value) else e.value.ifEmpty { e.words }; "step" -> e.words.ifEmpty { e.value }; else -> e.value.ifEmpty { e.words } }
         return value.takeIf { it.isNotBlank() }?.let { Row(label, it, e.quote, compare = e.doubt == FolderEntry.COMPARE) }
     }
@@ -80,7 +88,8 @@ object MailCard {
             call = leg.from.phone
         }
         if (legs.isEmpty()) {
-            for (e in live) plain(e)?.let { rows += it }
+            // A visit stands above the rest, since it is the day that the person has to be somewhere.
+            for (e in live.sortedByDescending { it.kind == "step" && it.label == "visit" }) plain(e)?.let { rows += it }
             live.firstOrNull { it.kind == "number" }?.let { copy = it.value; copyLabel = "Copy " + it.label.ifBlank { "number" }.lowercase() }
         }
         return Card(rows.take(MOST), copyLabel, copy, map, call)

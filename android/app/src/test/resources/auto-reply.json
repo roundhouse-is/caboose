@@ -1,0 +1,334 @@
+{
+  "about": "An automatic reply is no word of the others: it adds no step or promise, moves no turn and starts no wait, and what it says about an absence is shown as information. Read by AutoReplyTest on Android and AutoReplyTests on iPhone. All names, addresses and places are invented.",
+  "zone": "Europe/Berlin",
+  "visit": {
+    "id": 1,
+    "date": "2026-12-18T09:00:00+01:00",
+    "from": "office@quillon.example",
+    "name": "Quillon Office",
+    "subject": "Your first day",
+    "messageId": "<first-day@quillon.example>",
+    "auto": false,
+    "text": "Hello,\n\nYour first day is Monday 11 January 2027. Come to the office at 9:00 on Monday 11 January 2027 and ask for the front desk.\n\nQuillon Office",
+    "entries": [
+      {
+        "kind": "todo",
+        "who": "owner",
+        "label": "visit",
+        "words": "Come to the office for your first day",
+        "last_day": "2027-01-11",
+        "quote": "Come to the office at 9:00 on Monday 11 January 2027 and ask for the front desk."
+      },
+      {
+        "kind": "appointment",
+        "words": "First day at the office",
+        "value": "2027-01-11",
+        "quote": "Your first day is Monday 11 January 2027."
+      }
+    ]
+  },
+  "replies": [
+    {
+      "about": "An automatic reply in English: the visit stays open and the absence is information",
+      "id": 2,
+      "date": "2026-12-19T10:00:00+01:00",
+      "from": "personal@quillon.example",
+      "name": "Quillon HR",
+      "subject": "Automatic reply: Your first day",
+      "messageId": "<away-en@quillon.example>",
+      "references": "<first-day@quillon.example>",
+      "auto": true,
+      "text": "Hello,\n\nI am out of office until 4 January. For urgent matters, please contact standby@quillon.example.\n\nQuillon HR",
+      "entries": [
+        {
+          "kind": "todo",
+          "who": "others",
+          "label": "answer",
+          "words": "Contact the stand-in for urgent matters",
+          "quote": "For urgent matters, please contact standby@quillon.example."
+        },
+        {
+          "kind": "promise",
+          "words": "Back in the office",
+          "value": "2027-01-04",
+          "quote": "I am out of office until 4 January."
+        },
+        {
+          "kind": "event",
+          "words": "HR is away until 4 January",
+          "quote": "I am out of office until 4 January."
+        },
+        {
+          "kind": "person",
+          "words": "Stand-in",
+          "value": "standby@quillon.example",
+          "quote": "For urgent matters, please contact standby@quillon.example."
+        }
+      ],
+      "kept": [
+        ["event", "HR is away until 4 January"],
+        ["person", "standby@quillon.example"]
+      ],
+      "has": [
+        "HR is away until 4 January",
+        "Come to the office for your first day"
+      ],
+      "away": [
+        ["HR is away until 4 January", "2027-01-04"]
+      ],
+      "next": "Come to the office for your first day",
+      "yours": true,
+      "open": [
+        "Come to the office for your first day"
+      ]
+    },
+    {
+      "about": "An automatic reply in German only: the same",
+      "id": 2,
+      "date": "2026-12-19T10:00:00+01:00",
+      "from": "personal@quillon.example",
+      "name": "Quillon HR",
+      "subject": "Automatische Antwort: Your first day",
+      "messageId": "<away-de@quillon.example>",
+      "references": "<first-day@quillon.example>",
+      "auto": true,
+      "text": "Hallo,\n\nIch bin bis zum 4. Januar nicht im Büro. In dringenden Fällen wenden Sie sich bitte an standby@quillon.example.\n\nQuillon Personalabteilung",
+      "entries": [
+        {
+          "kind": "todo",
+          "who": "others",
+          "label": "answer",
+          "words": "Im Notfall an die Vertretung wenden",
+          "quote": "In dringenden Fällen wenden Sie sich bitte an standby@quillon.example."
+        },
+        {
+          "kind": "promise",
+          "words": "Zurück im Büro",
+          "value": "2027-01-04",
+          "quote": "Ich bin bis zum 4. Januar nicht im Büro."
+        },
+        {
+          "kind": "event",
+          "words": "Die Personalabteilung ist bis 4. Januar abwesend",
+          "quote": "Ich bin bis zum 4. Januar nicht im Büro."
+        },
+        {
+          "kind": "person",
+          "words": "Vertretung",
+          "value": "standby@quillon.example",
+          "quote": "In dringenden Fällen wenden Sie sich bitte an standby@quillon.example."
+        }
+      ],
+      "kept": [
+        ["event", "Die Personalabteilung ist bis 4. Januar abwesend"],
+        ["person", "standby@quillon.example"]
+      ],
+      "has": [
+        "Die Personalabteilung ist bis 4. Januar abwesend",
+        "Come to the office for your first day"
+      ],
+      "away": [
+        ["Die Personalabteilung ist bis 4. Januar abwesend", "2027-01-04"]
+      ],
+      "next": "Come to the office for your first day",
+      "yours": true,
+      "open": [
+        "Come to the office for your first day"
+      ]
+    },
+    {
+      "about": "An automatic reply in German and English: the same",
+      "id": 2,
+      "date": "2026-12-19T10:00:00+01:00",
+      "from": "personal@quillon.example",
+      "name": "Quillon HR",
+      "subject": "Automatische Antwort / Automatic reply: Your first day",
+      "messageId": "<away-both@quillon.example>",
+      "references": "<first-day@quillon.example>",
+      "auto": true,
+      "text": "Hallo,\n\nIch bin bis zum 4. Januar nicht im Büro. In dringenden Fällen wenden Sie sich bitte an standby@quillon.example.\n\nHello,\n\nI am out of office until 4 January. For urgent matters, please contact standby@quillon.example.\n\nQuillon HR",
+      "entries": [
+        {
+          "kind": "todo",
+          "who": "others",
+          "label": "answer",
+          "words": "Im Notfall an die Vertretung wenden",
+          "quote": "In dringenden Fällen wenden Sie sich bitte an standby@quillon.example."
+        },
+        {
+          "kind": "promise",
+          "words": "Back in the office",
+          "value": "2027-01-04",
+          "quote": "I am out of office until 4 January."
+        },
+        {
+          "kind": "event",
+          "words": "HR is away until 4 January",
+          "quote": "I am out of office until 4 January."
+        },
+        {
+          "kind": "event",
+          "words": "Die Personalabteilung ist bis 4. Januar abwesend",
+          "quote": "Ich bin bis zum 4. Januar nicht im Büro."
+        },
+        {
+          "kind": "person",
+          "words": "Stand-in",
+          "value": "standby@quillon.example",
+          "quote": "For urgent matters, please contact standby@quillon.example."
+        }
+      ],
+      "kept": [
+        ["event", "HR is away until 4 January"],
+        ["event", "Die Personalabteilung ist bis 4. Januar abwesend"],
+        ["person", "standby@quillon.example"]
+      ],
+      "has": [
+        "HR is away until 4 January",
+        "Die Personalabteilung ist bis 4. Januar abwesend",
+        "Come to the office for your first day"
+      ],
+      "away": [
+        ["HR is away until 4 January", "2027-01-04"]
+      ],
+      "next": "Come to the office for your first day",
+      "yours": true,
+      "open": [
+        "Come to the office for your first day"
+      ]
+    }
+  ],
+  "real": {
+    "about": "A real answer from the same sender still moves the turn",
+    "id": 2,
+    "date": "2026-12-20T10:00:00+01:00",
+    "from": "personal@quillon.example",
+    "name": "Quillon HR",
+    "subject": "Your contract",
+    "messageId": "<contract@quillon.example>",
+    "references": "<first-day@quillon.example>",
+    "auto": false,
+    "text": "Hello,\n\nPlease bring your signed contract by Friday 1 January 2027.\n\nQuillon HR",
+    "entries": [
+      {
+        "kind": "todo",
+        "who": "owner",
+        "label": "send",
+        "words": "Bring your signed contract",
+        "last_day": "2027-01-01",
+        "quote": "Please bring your signed contract by Friday 1 January 2027."
+      }
+    ],
+    "kept": [
+      ["step", "Bring your signed contract"]
+    ],
+    "next": "Bring your signed contract",
+    "yours": true,
+    "open": [
+      "Bring your signed contract",
+      "Come to the office for your first day"
+    ]
+  },
+  "old": {
+    "about": "A folder that already holds a step from an automatic reply is put right when it is settled again",
+    "mails": [1, 2],
+    "entries": [
+      {
+        "id": 1,
+        "kind": "step",
+        "who": "person",
+        "label": "visit",
+        "words": "Come to the office for your first day",
+        "due": "2027-01-11",
+        "quote": "Come to the office at 9:00 on Monday 5 January 2027 and ask for the front desk.",
+        "sourceId": 1,
+        "at": "2026-12-18T09:00:00+01:00",
+        "replacedBy": 2
+      },
+      {
+        "id": 2,
+        "kind": "step",
+        "who": "them",
+        "label": "answer",
+        "words": "Contact the stand-in for urgent matters",
+        "quote": "For urgent matters, please contact standby@quillon.example.",
+        "sourceId": 2,
+        "at": "2026-12-19T10:00:00+01:00"
+      }
+    ],
+    "has": [
+      "Come to the office for your first day"
+    ],
+    "next": "Come to the office for your first day",
+    "yours": true,
+    "open": [
+      "Come to the office for your first day"
+    ]
+  },
+  "card": [
+    {
+      "about": "A step that asks to answer is not labelled with the raw word of the model",
+      "entries": [
+        {
+          "kind": "step",
+          "label": "answer",
+          "words": "Contact the HR department for urgent matters",
+          "quote": "For urgent matters, please contact hr@quillon.example."
+        }
+      ],
+      "rows": [
+        ["To answer", "Contact the HR department for urgent matters"]
+      ]
+    },
+    {
+      "about": "A step to pay",
+      "entries": [
+        {
+          "kind": "step",
+          "label": "pay",
+          "words": "Pay the fee",
+          "quote": "Please pay the fee of 20.00 EUR."
+        }
+      ],
+      "rows": [
+        ["To pay", "Pay the fee"]
+      ]
+    },
+    {
+      "about": "A visit stands above the other entries",
+      "entries": [
+        {
+          "kind": "step",
+          "label": "visit",
+          "words": "Come to the office",
+          "quote": "Come to the office on Monday."
+        },
+        {
+          "kind": "deadline",
+          "label": "Pay by",
+          "words": "The room is kept",
+          "value": "2027-01-04",
+          "quote": "The room is kept until 4 January 2027."
+        }
+      ],
+      "rows": [
+        ["Visit", "Come to the office"],
+        ["Pay by", "Mon 4 Jan 2027"]
+      ]
+    },
+    {
+      "about": "A step with no label",
+      "entries": [
+        {
+          "kind": "step",
+          "label": "",
+          "words": "Send the form",
+          "quote": "Please send the form."
+        }
+      ],
+      "rows": [
+        ["To do", "Send the form"]
+      ]
+    }
+  ]
+}
