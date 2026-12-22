@@ -15,6 +15,7 @@ Caboose reads the calendars Android already syncs, so a Google, Microsoft or Cal
 | "What is on tomorrow?" | It lists the events of that day. An event that repeats is on each of its days |
 | "When am I free on Thursday?" | It reads that day and works out the gaps. An event you declined or marked as free is told apart |
 | "Find my dentist appointment" | It looks in titles, places and notes, from today to a year ahead |
+| "When is my train tomorrow?" | If the calendar has nothing for that day, it reads the dated entries of your folders (journeys, stays, appointments, deliveries), then your mail by the words you gave, over the 60 days up to the earlier of that day and today. When no folder entry matches the words, mail is searched too and both are shown. Unconfirmed entries are shown as not confirmed yet. The answer names where it came from and says when a source was not read or not searched, and which mailbox was searched when another was not; one plain line says when all three were read and have nothing. A health folder follows the folder tool's lock rule. Temporary chats search neither folders nor mail |
 | "Add dinner with Sam on Friday at 7" | It shows the event, and saves it after your OK |
 | "Put all the dates of this letter in my calendar" | One card lists them all, and one OK saves them |
 

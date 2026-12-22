@@ -54,7 +54,7 @@ The link is read only. It is checked when added, then each time the calendar is 
 
 ## Tools and visibility
 
-`calendar_read` is offered only when there is a calendar to read: one on the phone that Caboose may read, one found through a mail account, or a Proton link. `calendar_add` is offered only when at least one writable calendar exists. Adding an account's calendars does not add a new tool or change the tool block while the calendar exists; the existing tool definitions stay byte-stable.
+`calendar_read` is offered only when there is something to read: one calendar on the phone that Caboose may read, one found through a mail account, a Proton link, or on Android folders that hold dated entries. A chat that has `calendar_read` keeps it, and a chat that started without it does not gain it when a folder gains a dated entry. `calendar_add` is offered only when at least one writable calendar exists. Adding an account's calendars does not add a new tool or change the tool block while the calendar exists; the existing tool definitions stay byte-stable.
 
 The calendars appear where the phone's calendars do: the calendar tools, scheduled runs in the Timetable, and the dates a letter or trip puts into the calendar. In Tools, `Calendars` lists the phone's calendars and the ones from accounts and links, each with a switch; add or remove a Proton link there too. The switches for remote calendars are not in a backup.
 

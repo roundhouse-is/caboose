@@ -108,3 +108,4 @@ Entries from December 2026.
 - [First screens as a step of their own in CI](21-first-screens-in-ci.md)
 - [The gathered notice comes once](22-gathered-notice-once.md)
 - [A cancel page leads back to the bill](22-cancel-page-back-to-bill.md)
+- [One lookup for a day: calendar, folders, mail](22-one-day-lookup.md)
