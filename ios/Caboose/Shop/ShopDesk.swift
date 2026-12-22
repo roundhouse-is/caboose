@@ -15,8 +15,32 @@ import SwiftData
     /// The page as the browser draws it, up to the moment its structured data has the price. Tests put their own.
     @ObservationIgnored var draw: (URL) async -> String? = { url in await PageDrawer.html(url) { PriceRead.of(html: $0, pageUrl: url.absoluteString) != nil } }
     /// The yearly all-day gift events for the picked calendars, and the calendars the phone shows.
-    var giftEvents: [GiftDays.Event] = []
+    var giftEvents: [GiftDays.Event] = [] { didSet { giftEventsRead = true } }
     var giftCalendars: [GiftCalendarInfo] = []
+    /// True once the gift calendar has been read in this run, so gift rows are planned only after it.
+    private(set) var giftEventsRead = false
+    /// The first morning chosen for each active gift row during the last plan.
+    @ObservationIgnored var giftFirstChosen: [String: Day] = [:]
+    /// The day of the first morning notice that each gift row was given, so a late row speaks once and not every morning.
+    static let giftFirstKey = "shop.giftFirst"
+    func giftFirst(_ row: String, _ choose: () -> Day) -> Day {
+        let all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
+        return all[row].flatMap(Day.init) ?? choose()
+    }
+    /// Keeps the first morning only for rows whose first notice was planned.
+    func rememberGiftFirst(_ days: [String: Day]) {
+        guard !days.isEmpty else { return }
+        var all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
+        for (row, day) in days where all[row] == nil { all[row] = day.iso }
+        app.defaults.set(all, forKey: Self.giftFirstKey)
+    }
+    /// Forgets the first mornings of rows that are gone or taken back.
+    func forgetGiftFirst(except rows: Set<String>) {
+        let all = app.defaults.dictionary(forKey: Self.giftFirstKey) as? [String: String] ?? [:]
+        let kept = all.filter { rows.contains($0.key) }
+        guard kept.count != all.count else { return }
+        app.defaults.set(kept, forKey: Self.giftFirstKey)
+    }
     /// The calendar choice sheet, from the gift offer or Settings.
     var showGiftCalendars = false
     /// The order page whose Add tracking sheet is open.

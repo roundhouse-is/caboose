@@ -450,6 +450,310 @@ import UserNotifications
         }
     }
 
+    /// A gift comes in the morning it appears and once more three days before its day, and not every day between.
+    @Test func giftNoticeDoesNotRepeatDaily() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "gift-notice-\(UUID().uuidString)")!)
+        app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+        let router = Router(app)
+        router.takeWishes()
+        await RunBell.plan([], keep: [])
+        app.settings.shopGifts = true
+        app.settings.giftCalendars = ["cal1"]
+        app.shop.giftEvents = [
+            GiftDays.Event(calendar: "cal1", id: "e1", title: "Mia's birthday", day: "2020-01-16", yearly: true, allDay: true),
+            GiftDays.Event(calendar: "cal1", id: "e2", title: "Tom's birthday", day: "2020-01-16", yearly: true, allDay: true),
+        ]
+        defer { withExtendedLifetime(router) {} }
+        let zone = TimeZone.current
+        let first = try #require(Day("2027-01-02")), next = try #require(Day("2027-01-03"))
+        let giftDay = try #require(Day("2027-01-16")), again = giftDay.plus(days: -3)
+        func date(_ d: Day, _ h: Int) -> Date { Moment(d, h * 60).date(zone) }
+        var delivered: [UNNotificationRequest] = []
+        func plan(_ d: Day, _ h: Int) async {
+            let now = date(d, h)
+            let waiting = await kept.pending() ?? []
+            let due = waiting.filter { r in
+                guard let t = r.trigger as? UNCalendarNotificationTrigger, let at = Calendar.current.date(from: t.dateComponents) else { return false }
+                return at <= now
+            }
+            delivered += due
+            kept.drop(pending: due.map(\.identifier))
+            await PlannedNotices.fit(now: now)
+        }
+
+        // Ten runs in the day the rows appear and once at night.
+        for h in 0..<10 { await plan(first, h) }
+        await plan(first, 23)
+        let mornings = delivered.filter { $0.identifier == MorningBell.name(first) }
+        #expect(delivered.count == 1 && mornings.count == 1)
+        #expect(mornings.first?.content.title == "2 things for you")
+        #expect(mornings.first?.content.body.contains("Mia's birthday") == true)
+        #expect(mornings.first?.content.body.contains("Tom's birthday") == true)
+
+        // The next day with nothing new brings no notice for the gifts.
+        await plan(next, 8)
+        await plan(next, 23)
+        #expect(delivered.count == 1)
+        #expect(!delivered.contains { $0.identifier == MorningBell.name(next) })
+        let waiting = await kept.pending() ?? []
+        #expect(waiting.map(\.identifier) == [MorningBell.name(again)])
+
+        // Three days before a gift's day there is one more, and no day after it repeats.
+        await plan(again, 8)
+        await plan(again, 10)
+        #expect(delivered.map(\.identifier) == [MorningBell.name(first), MorningBell.name(again)])
+        #expect(delivered.last?.content.title == "2 things for you")
+        #expect(delivered.last?.content.body.contains("Mia's birthday") == true)
+        #expect(delivered.last?.content.body.contains("Tom's birthday") == true)
+        for offset in 1...3 { await plan(again.plus(days: offset), 10) }
+        #expect(delivered.count == 2)
+        #expect((await kept.pending() ?? []).isEmpty)
+    }
+
+    private func planAhead(_ kept: KeptNotices, to day: Day, hour: Int, zone: TimeZone, delivered: inout [UNNotificationRequest]) async {
+        let now = Moment(day, hour * 60).date(zone)
+        let waiting = await kept.pending() ?? []
+        let due = waiting.filter { r in
+            guard let t = r.trigger as? UNCalendarNotificationTrigger, let at = Calendar.current.date(from: t.dateComponents) else { return false }
+            return at <= now
+        }
+        delivered += due
+        kept.drop(pending: due.map(\.identifier))
+        await PlannedNotices.fit(now: now)
+    }
+
+    private func giftApp(_ events: [GiftDays.Event], on: Bool = true) async throws -> (AppModel, Router) {
+        let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "gift-notice-\(UUID().uuidString)")!)
+        app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+        let router = Router(app)
+        router.takeWishes()
+        await RunBell.plan([], keep: [])
+        app.settings.shopGifts = on
+        app.settings.giftCalendars = ["cal1"]
+        app.shop.giftEvents = events
+        return (app, router)
+    }
+
+    private var miaBirthday: GiftDays.Event {
+        GiftDays.Event(calendar: "cal1", id: "e1", title: "Mia's birthday", day: "2020-01-16", yearly: true, allDay: true)
+    }
+
+    private func nearBirthday(days: Int = 10) -> GiftDays.Event {
+        let day = Day(Date.now, TimeZone.current).plus(days: days)
+        return GiftDays.Event(calendar: "cal1", id: "e1", title: "Mia's birthday", day: day.iso, yearly: true, allDay: true)
+    }
+
+    private func giftTarget(_ event: GiftDays.Event) -> GiftTarget {
+        GiftTarget(occasion: GiftWord.birthday, title: event.title, day: event.day, eventKey: GiftDays.key(event), person: "")
+    }
+
+    private func liveGiftApp(_ events: [GiftDays.Event]) async throws -> (AppModel, Router) {
+        let (app, router) = try await giftApp(events)
+        let shopping = app.shop.openOrCreateShopping()
+        app.store.context.insert(ShopGift(folderId: shopping.id, occasion: GiftWord.christmas, title: GiftDays.endTitle, day: "",
+            eventKey: GiftDays.endKey, person: "", state: GiftWord.stop))
+        try app.store.context.save()
+        return (app, router)
+    }
+
+    private func settled(_ kept: KeptNotices, until passes: ([UNNotificationRequest]) -> Bool) async -> [UNNotificationRequest] {
+        var now = await kept.pending() ?? []
+        for _ in 0..<1000 where !passes(now) {
+            await Task.yield()
+            now = await kept.pending() ?? []
+        }
+        return now
+    }
+
+    /// Planning at 10:00 on the first day of the row still gives the first morning, the next day, once.
+    @Test func lateFirstMorningPlanningIsNotLost() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let (_, router) = try await giftApp([miaBirthday])
+        defer { withExtendedLifetime(router) {} }
+        let zone = TimeZone.current
+        let first = try #require(Day("2027-01-02")), next = try #require(Day("2027-01-03")), again = try #require(Day("2027-01-13"))
+        var delivered: [UNNotificationRequest] = []
+        await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
+        #expect(delivered.isEmpty)
+        await planAhead(kept, to: next, hour: 9, zone: zone, delivered: &delivered)
+        #expect(delivered.count == 1)
+        #expect(delivered.first?.content.title.contains("Mia's birthday") == true)
+        await planAhead(kept, to: next, hour: 10, zone: zone, delivered: &delivered)
+        await planAhead(kept, to: next.plus(days: 1), hour: 10, zone: zone, delivered: &delivered)
+        #expect(delivered.count == 1)
+        let waiting = await kept.pending() ?? []
+        #expect(waiting.count == 1 && waiting.allSatisfy { $0.identifier.hasSuffix(again.iso) })
+    }
+
+    /// Turning reminders on two days before the gift still gives the next morning once, and not the gift's day too.
+    @Test func giftTurnedOnLateGetsNextMorningOnce() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let (app, router) = try await giftApp([miaBirthday], on: false)
+        defer { withExtendedLifetime(router) {} }
+        let zone = TimeZone.current
+        let first = try #require(Day("2027-01-02")), late = try #require(Day("2027-01-14"))
+        let next = try #require(Day("2027-01-15")), gift = try #require(Day("2027-01-16"))
+        var delivered: [UNNotificationRequest] = []
+        await planAhead(kept, to: first, hour: 10, zone: zone, delivered: &delivered)
+        #expect(delivered.isEmpty)
+        app.settings.shopGifts = true
+        await planAhead(kept, to: late, hour: 10, zone: zone, delivered: &delivered)
+        await planAhead(kept, to: next, hour: 9, zone: zone, delivered: &delivered)
+        #expect(delivered.count == 1)
+        #expect(delivered.first?.content.title.contains("Mia's birthday") == true)
+        await planAhead(kept, to: next, hour: 10, zone: zone, delivered: &delivered)
+        await planAhead(kept, to: gift, hour: 9, zone: zone, delivered: &delivered)
+        await planAhead(kept, to: gift, hour: 10, zone: zone, delivered: &delivered)
+        #expect(delivered.count == 1)
+        #expect((await kept.pending() ?? []).isEmpty)
+    }
+
+    /// No gift this year takes back the notice of a single gift, and its undo plans it again.
+    @Test func aSkippedSingleGiftTakesItsNoticeBack() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let event = nearBirthday()
+        let (app, router) = try await liveGiftApp([event])
+        defer { withExtendedLifetime(router) {} }
+        await PlannedNotices.fit()
+        let before = await kept.pending() ?? []
+        #expect(before.count == 2 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
+        let stored = app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String] ?? [:]
+        #expect(!stored.isEmpty)
+        let undo = try #require(app.shop.skipGift(giftTarget(event)))
+        let gone = await settled(kept) { $0.allSatisfy { !$0.identifier.hasPrefix("shoprow:shop:gift:") } }
+        #expect(gone.isEmpty)
+        let forgotten = app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String] ?? [:]
+        #expect(forgotten.isEmpty)
+        undo()
+        let back = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
+        #expect(back.count == 2)
+    }
+
+    /// Stopping an occasion for good takes its notice back, and Remind me again plans it again.
+    @Test func aStoppedGiftTakesItsNoticeBack() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let event = nearBirthday()
+        let (app, router) = try await liveGiftApp([event])
+        defer { withExtendedLifetime(router) {} }
+        await PlannedNotices.fit()
+        #expect((await kept.pending() ?? []).count == 2)
+        #expect(!((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        let undo = try #require(app.shop.stopGift(giftTarget(event)))
+        let gone = await settled(kept) { $0.allSatisfy { !$0.identifier.hasPrefix("shoprow:shop:gift:") } }
+        #expect(gone.isEmpty)
+        #expect(((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        undo()
+        let back = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
+        #expect(back.count == 2)
+    }
+
+    /// Reading the gift calendar again plans its notices, and an empty read takes them back.
+    @Test func refreshingGiftEventsPlansAgain() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let event = nearBirthday()
+        let (app, router) = try await liveGiftApp([])
+        defer { withExtendedLifetime(router) {} }
+        ShopDebug.giftEventsSeed = [event]
+        defer { ShopDebug.giftEventsSeed = nil }
+        await app.shop.refreshGiftEvents()
+        let withGift = await settled(kept) { $0.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") } }
+        #expect(withGift.count == 2)
+        #expect(!((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+        ShopDebug.giftEventsSeed = []
+        await app.shop.refreshGiftEvents()
+        let gone = await settled(kept) { $0.isEmpty }
+        #expect(gone.isEmpty)
+        #expect(((app.defaults.dictionary(forKey: ShopDesk.giftFirstKey) as? [String: String]) ?? [:]).isEmpty)
+    }
+
+    /// Pending gift notices stay when a start has not read the gift calendar yet.
+    @Test func giftNoticesStayWhileGiftEventsAreUnread() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let (_, first) = try await giftApp([miaBirthday])
+        defer { withExtendedLifetime(first) {} }
+        let zone = TimeZone.current
+        let firstDay = try #require(Day("2027-01-02")), later = try #require(Day("2027-01-01"))
+        await PlannedNotices.fit(now: Moment(firstDay, 0).date(zone))
+        #expect((await kept.pending() ?? []).count == 2)
+        let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "gift-unread-\(UUID().uuidString)")!)
+        app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+        let router = Router(app)
+        router.takeWishes()
+        defer { withExtendedLifetime(router) {} }
+        app.settings.shopGifts = true
+        app.settings.giftCalendars = ["cal1"]
+        await PlannedNotices.fit(now: Moment(later, 12 * 60).date(zone))
+        let waiting = await kept.pending() ?? []
+        #expect(waiting.count == 2 && waiting.allSatisfy { $0.identifier.hasPrefix("shoprow:shop:gift:") })
+    }
+
+    /// Turning gifts off and on again gives the next morning when the first was never given.
+    @Test func firstGiftMorningIsForgottenWhenGiftsAreTurnedOff() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let (app, router) = try await giftApp([miaBirthday])
+        defer { withExtendedLifetime(router) {} }
+        let zone = TimeZone.current
+        let jan14 = try #require(Day("2027-01-14")), jan15 = try #require(Day("2027-01-15")), jan16 = try #require(Day("2027-01-16"))
+        await PlannedNotices.fit(now: Moment(jan14, 10 * 60).date(zone))
+        let before = await kept.pending() ?? []
+        #expect(before.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") && $0.identifier.hasSuffix(jan15.iso) })
+        app.settings.shopGifts = false
+        await PlannedNotices.fit(now: Moment(jan14, 20 * 60).date(zone))
+        #expect((await kept.pending() ?? []).isEmpty)
+        app.settings.shopGifts = true
+        await PlannedNotices.fit(now: Moment(jan15, 10 * 60).date(zone))
+        let after = await kept.pending() ?? []
+        #expect(after.contains { $0.identifier.hasPrefix("shoprow:shop:gift:") && $0.identifier.hasSuffix(jan16.iso) })
+    }
+
+    /// A letter step on the gift's morning gathers it into one notice and takes back the single gift's own notice.
+    @Test func aGiftGatheredLaterWithALetterTakesBackItsOwnNotice() async throws {
+        let kept = KeptNotices(), prev = Notices.center
+        Notices.center = kept
+        defer { Notices.center = prev }
+        let (app, router) = try await giftApp([miaBirthday])
+        defer { withExtendedLifetime(router) {} }
+        let zone = TimeZone.current, first = try #require(Day("2027-01-02"))
+        var delivered: [UNNotificationRequest] = []
+        await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
+        let before = await kept.pending() ?? []
+        #expect(before.count == 2 && before.allSatisfy { $0.identifier.hasPrefix("shoprow:") })
+
+        let chat = Chat(title: "Letter", system: "")
+        app.store.context.insert(chat)
+        let entry = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+        entry.chat = chat
+        var note = LetterNote(letter: Letter(sender: "Office", date: "2026-12-31", country: "DE", says: "Send the form",
+            items: [LetterItem(kind: .todo, words: "Send the form", value: "2027-01-09", quote: "Please send it.")]))
+        note.reminders = [LetterTime(id: 1, at: "2027-01-02T09:00", items: [0])]
+        entry.letter = note
+        app.store.context.insert(entry)
+        try app.store.context.save()
+
+        await planAhead(kept, to: first, hour: 0, zone: zone, delivered: &delivered)
+        let waiting = await kept.pending() ?? []
+        #expect(waiting.contains { $0.identifier == MorningBell.name(first) })
+        #expect(!waiting.contains { $0.identifier.hasPrefix("shoprow:") && $0.identifier.hasSuffix(first.iso) })
+        #expect(waiting.count == 2)
+    }
+
     @Test func noticesAreAskedAtTheFirstDueItem() {
         #expect(!NoticeAsk.due(actions: 0, folder: false, timetable: false))
         #expect(NoticeAsk.due(actions: 1, folder: false, timetable: false))

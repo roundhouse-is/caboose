@@ -59,10 +59,11 @@ extension ShopDesk {
     }
 
     func refreshGiftEvents() async {
-        if let seed = ShopDebug.giftEventsSeed { giftEvents = seed; bump(); return }
-        guard app.settings.shopGifts, !app.settings.giftCalendars.isEmpty else { giftEvents = []; bump(); return }
+        if let seed = ShopDebug.giftEventsSeed { giftEvents = seed; bump(); PlannedNotices.soon(); return }
+        guard app.settings.shopGifts, !app.settings.giftCalendars.isEmpty else { giftEvents = []; bump(); PlannedNotices.soon(); return }
         giftEvents = await CalendarRead.giftEvents(for: app.settings.giftCalendars)
         bump()
+        PlannedNotices.soon()
     }
 
     func loadGiftCalendars() async -> [GiftCalendarInfo] {
@@ -122,11 +123,13 @@ extension ShopDesk {
         app.store.context.insert(gift)
         try? app.store.context.save()
         bump()
+        PlannedNotices.soon()
         return { [weak self] in
             guard let self else { return }
             self.app.store.context.delete(gift)
             try? self.app.store.context.save()
             self.bump()
+            PlannedNotices.soon()
         }
     }
 
@@ -140,6 +143,7 @@ extension ShopDesk {
         app.store.context.insert(gift)
         try? app.store.context.save()
         bump()
+        PlannedNotices.soon()
         return { [weak self] in self?.remindAgain(gift) }
     }
 
@@ -154,6 +158,7 @@ extension ShopDesk {
         app.store.context.delete(gift)
         try? app.store.context.save()
         bump()
+        PlannedNotices.soon()
     }
 
     func setGiftState(_ gift: ShopGift, state: String) -> (() -> Void)? {

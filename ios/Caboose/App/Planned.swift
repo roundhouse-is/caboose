@@ -46,8 +46,8 @@ enum PlannedNotices {
     }
 
     /// Brings what iOS has in line with what there is to say now.
-    static func fit() async {
-        let before = last, task = Task { await before?.value; await once() }
+    static func fit(now: Date = .now) async {
+        let before = last, task = Task { await before?.value; await once(now: now) }
         last = task
         await task.value
     }
@@ -56,14 +56,28 @@ enum PlannedNotices {
         guard wait == nil else { return }
         wait = Task { wait = nil; Router.timetable?.plan() }
     }
-    private static func once() async {
+    private static func once(now: Date) async {
         // What iOS has not said in time is looked at again at the next change.
-        guard let now = await center.settings(), let all = Router.notices(FolderBell.Leave(now)), let there = await center.pending() else { return }
-        let mine = there.filter { r in [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, MorningBell.front, "shopreturn:"].contains { r.identifier.hasPrefix($0) } }
+        guard let settings = await center.settings(), let all = Router.notices(FolderBell.Leave(settings), now: now), let there = await center.pending() else { return }
+        let unreadGifts = !(Router.shop?.giftEventsRead ?? false)
+        let mine = there.filter { r in
+            let prefixes = [RunBell.front, BillBell.front, LetterBell.front, FolderBell.front, MorningBell.front, "shopreturn:", "shoprow:"]
+            guard prefixes.contains(where: { r.identifier.hasPrefix($0) }) else { return false }
+            // Until the gift calendar is read, its planned notices are left as they are.
+            return !(unreadGifts && r.identifier.hasPrefix("shoprow:shop:gift:"))
+        }
         // A place alert has no time and keeps its place.
         let pick = nearest(all.map { ($0.id, $0.at) }, taken: there.count - mine.count)
         center.drop(pending: mine.map(\.identifier).filter { !pick.contains($0) })
         for n in all where pick.contains(n.id) && !mine.contains(where: { $0.identifier == n.id && n.same($0) }) { await n.add() }
+        if let shop = Router.shop, shop.giftEventsRead {
+            if settings.may {
+                var remember: [String: Day] = [:]
+                for (row, day) in shop.giftFirstChosen where pick.contains("shoprow:\(row):\(day.iso)") || pick.contains(MorningBell.name(day)) { remember[row] = day }
+                shop.rememberGiftFirst(remember)
+            }
+            shop.forgetGiftFirst(except: Set(shop.giftFirstChosen.keys))
+        }
         Router.planned(pick)
         await FolderBell.tidy()
     }

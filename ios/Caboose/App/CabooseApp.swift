@@ -184,9 +184,8 @@ extension ChatModel: Hashable {
         await PlannedNotices.fit()
     }
     /// Everything that a notice can be planned for. Nil before the timetable has said what it wants.
-    static func notices(_ leave: FolderBell.Leave) -> [Planned]? {
+    static func notices(_ leave: FolderBell.Leave, now: Date = .now) -> [Planned]? {
         guard let a = current?.app, a.ready, let runs = RunBell.planned else { return nil }
-        let now = Date.now
         let today = Day(now, .current)
         let bills: [MorningBell.SourceItem] = BillBook(store: a.store).all.compactMap { e, b in
             guard let at = b.reminder, at > now else { return nil }
@@ -238,18 +237,38 @@ extension ChatModel: Hashable {
             let planned = Planned(id: "shopreturn:\(f.id.uuidString):\(remindDay.iso)", at: at, content: content)
             return MorningBell.wrap(planned, label: label)
         }
-        let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).compactMap { row in
-            guard [.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel, .gift].contains(row.kind) else { return nil }
+        a.shop.giftFirstChosen = [:]
+        let shopRows: [MorningBell.SourceItem] = (current?.actionsBoard(today: today).rows ?? []).flatMap { row -> [MorningBell.SourceItem] in
+            guard [ActionKind.orderLate, .orderMissing, .carrierAsk, .subscriptionCancel, .gift].contains(row.kind) else { return [] }
+            if row.kind == .gift, !a.shop.giftEventsRead { return [] }
+            @MainActor func item(_ day: Day) -> MorningBell.SourceItem? {
+                let at = Moment(day, 9 * 60).date(.current)
+                guard at > now else { return nil }
+                let content = UNMutableNotificationContent()
+                content.title = leave.named ? row.title : (ActionRules.lockedText(row.kind) ?? row.title)
+                content.body = NoticeText.plain(leave.named ? "Open Your turn to see what to do." : MorningNotice.lockedBody)
+                content.sound = .default
+                content.categoryIdentifier = MorningBell.kind
+                let planned = Planned(id: "shoprow:\(row.id):\(day.iso)", at: at, content: content)
+                return MorningBell.wrap(planned, label: row.title, overdue: row.overdue)
+            }
+            if row.kind == .gift, let due = row.input.dueDay {
+                var first = due.plus(days: -14)
+                if case .shopGift(let gift) = row.input.target, gift.occasion == GiftWord.christmas, let dec1 = Day("\(due.year)-12-01") {
+                    first = dec1
+                }
+                let morning = Moment(today, 9 * 60).date(.current)
+                let firstDay = a.shop.giftFirst(row.id) {
+                    if Moment(first, 9 * 60).date(.current) > now { return first }
+                    return morning > now ? today : today.plus(days: 1)
+                }
+                a.shop.giftFirstChosen[row.id] = firstDay
+                var days: [Day] = []
+                for day in [firstDay, due.plus(days: -3)] where day <= due && !days.contains(day) { days.append(day) }
+                return days.compactMap(item)
+            }
             let day = max(today, row.input.dueDay ?? today)
-            let at = Moment(day, 9 * 60).date(.current)
-            guard at > now else { return nil }
-            let content = UNMutableNotificationContent()
-            content.title = leave.named ? row.title : (ActionRules.lockedText(row.kind) ?? row.title)
-            content.body = NoticeText.plain(leave.named ? "Open Your turn to see what to do." : MorningNotice.lockedBody)
-            content.sound = .default
-            content.categoryIdentifier = MorningBell.kind
-            let planned = Planned(id: "shoprow:\(row.id):\(day.iso)", at: at, content: content)
-            return MorningBell.wrap(planned, label: row.title, overdue: row.overdue)
+            return item(day).map { [$0] } ?? []
         }
         return runs + MorningBell.gather(bills + letters + folders + returns + shopRows, named: leave.named)
     }
