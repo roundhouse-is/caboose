@@ -147,10 +147,12 @@ class TravelCodeScannerTest {
         val blurred = boxBlur(crisp, w, h, radius = 6, passes = 4)
         val grey = HealthCover.luminance(blurred)
         assertTrue("heavily blurred crop must be flagged blurry", TravelCodeSharpness.isBlurry(grey, w, h, TravelCodeFormat.QR))
-        val matrix = TravelCodeScanner.redraw(payload, TravelCodeFormat.QR)
+        val matrix = TravelCodeScanner.redraw(payload.toByteArray(Charsets.UTF_8), TravelCodeFormat.QR)
         assertNotNull(matrix)
         val redrawn = IntArray(matrix!!.width * matrix.height) { i -> if (matrix[i % matrix.width, i / matrix.width]) black else white }
         assertEquals(payload, decodePixels(redrawn, matrix.width, matrix.height, BarcodeFormat.QR_CODE))
+        val read = TravelCodeScanner.scanPixels(redrawn, matrix.width, matrix.height).single()
+        assertArrayEquals(payload.toByteArray(Charsets.UTF_8), read.raw)
     }
 
     @Test fun blankPageWithHeaderBarsFindsNoCodes() {

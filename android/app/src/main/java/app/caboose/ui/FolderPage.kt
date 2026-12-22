@@ -508,7 +508,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
-            if (boarding.deck.visible) BoardingPassCard(boarding.deck, files, boarding.open)
+            BoardingCardHost(boarding, files)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, if (yes) "The trip's days changed." else "Kept your days.")) FolderDesk.setTrip(ctx, id, old) }
@@ -906,7 +906,12 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
 }
 
-private class BoardingSlot(val deck: BoardingPassDeck, val open: (Int) -> Unit)
+private class BoardingSlot(val deck: BoardingPassDeck, val open: (Int) -> Unit, val openPaper: (Long) -> Unit)
+
+@Composable
+private fun BoardingCardHost(boarding: BoardingSlot, files: List<FolderFile>) {
+    if (boarding.deck.visible) BoardingPassCard(boarding.deck, files, boarding.open, boarding.openPaper)
+}
 
 @Composable
 private fun rememberBoardingSlot(
@@ -953,7 +958,7 @@ private fun rememberBoardingSlot(
             onDismiss = { openPass = null },
         )
     }
-    return BoardingSlot(boardingDeck) { openPass = it }
+    return BoardingSlot(boardingDeck, { openPass = it }, onOpenPaper)
 }
 
 @Composable

@@ -16,13 +16,19 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.Result
+import com.google.zxing.ResultMetadataType
 import com.google.zxing.ResultPoint
 import com.google.zxing.common.BitMatrix
+import com.google.zxing.common.BitSource
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.GenericMultipleBarcodeReader
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.decoder.Version
+import kotlinx.serialization.Required
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -44,7 +50,10 @@ object TravelCodeScanner {
         val value: String,
         val box: Box,
         val blurry: Boolean,
+        val raw: ByteArray = ByteArray(0),
     )
+
+    private data class Hit(val format: String, val value: String, val box: Box, val raw: ByteArray?)
 
     private val formats = listOf(BarcodeFormat.QR_CODE, BarcodeFormat.AZTEC, BarcodeFormat.PDF_417)
 
@@ -65,7 +74,6 @@ object TravelCodeScanner {
     private fun zxingFormat(name: String): BarcodeFormat? = when (name) {
         TravelCodeFormat.QR -> BarcodeFormat.QR_CODE
         TravelCodeFormat.AZTEC -> BarcodeFormat.AZTEC
-        TravelCodeFormat.PDF417 -> BarcodeFormat.PDF_417
         TravelCodeFormat.CODE128 -> BarcodeFormat.CODE_128
         else -> null
     }
@@ -214,9 +222,9 @@ object TravelCodeScanner {
         return Triple(out, nw, nh)
     }
 
-    private fun scanGrey(grey: ByteArray, width: Int, height: Int, scaleFactor: Float): List<Pair<String, Pair<String, Box>>> {
+    private fun scanGrey(grey: ByteArray, width: Int, height: Int, scaleFactor: Float): List<Hit> {
         val h = hints()
-        val out = ArrayList<Pair<String, Pair<String, Box>>>()
+        val out = ArrayList<Hit>()
         for (win in windows(width, height)) {
             val hits = decodeWindow(grey, width, height, win[0], win[1], win[2], win[3], h)
             for ((r, offset) in hits) {
@@ -229,8 +237,8 @@ object TravelCodeScanner {
                     (rawBox.right * scaleFactor).toInt(),
                     (rawBox.bottom * scaleFactor).toInt(),
                 )
-                if (out.none { (f, vb) -> (value.isNotEmpty() && f == fmt && vb.first == value) || overlaps(vb.second, scaled) }) {
-                    out += fmt to (value to scaled)
+                if (out.none { (it.format == fmt && value.isNotEmpty() && it.value == value) || overlaps(it.box, scaled) }) {
+                    out += Hit(fmt, value, scaled, rawPayload(r))
                 }
             }
             // Fast path: full-frame decode usually finds everything on clean PDFs.
@@ -249,34 +257,228 @@ object TravelCodeScanner {
                 scanGrey(small, sw, sh, 2f)
             } else emptyList()
         }
-        return raw.map { (fmt, vb) ->
+        return raw.map { hit ->
             val clamped = Box(
-                vb.second.left.coerceIn(0, width),
-                vb.second.top.coerceIn(0, height),
-                vb.second.right.coerceIn(0, width),
-                vb.second.bottom.coerceIn(0, height),
+                hit.box.left.coerceIn(0, width),
+                hit.box.top.coerceIn(0, height),
+                hit.box.right.coerceIn(0, width),
+                hit.box.bottom.coerceIn(0, height),
             )
             val cropG = cropGrey(grey, width, clamped)
-            val blurry = TravelCodeSharpness.isBlurry(cropG, clamped.width, clamped.height, fmt)
-            ScannedCode(fmt, vb.first, clamped, blurry)
+            val blurry = TravelCodeSharpness.isBlurry(cropG, clamped.width, clamped.height, hit.format)
+            ScannedCode(hit.format, hit.value, clamped, blurry, hit.raw ?: ByteArray(0))
         }
     }
 
-    /** Renders a sharp black-on-white barcode matrix for redrawing a blurry code from its decoded value. */
-    fun redraw(value: String, format: String): BitMatrix? {
-        if (value.isEmpty()) return null
-        val f = zxingFormat(format) ?: return null
-        val w = when (f) { BarcodeFormat.CODE_128, BarcodeFormat.PDF_417 -> 900; else -> 512 }
-        val h = when (f) { BarcodeFormat.CODE_128 -> 1; BarcodeFormat.PDF_417 -> 240; else -> 512 }
+    /** The reader's raw payload bytes, or null when the reader does not give them. */
+    private fun rawPayload(r: Result): ByteArray? = when (r.barcodeFormat) {
+        BarcodeFormat.QR_CODE -> qrPayload(r)
+        BarcodeFormat.AZTEC -> aztecPayload(r)
+        else -> null
+    }
+
+    private fun qrPayload(r: Result): ByteArray? {
+        val raw = r.rawBytes ?: return null
+        val level = when (r.resultMetadata?.get(ResultMetadataType.ERROR_CORRECTION_LEVEL) as? String) {
+            "L" -> ErrorCorrectionLevel.L
+            "M" -> ErrorCorrectionLevel.M
+            "Q" -> ErrorCorrectionLevel.Q
+            "H" -> ErrorCorrectionLevel.H
+            else -> return null
+        }
+        var version: Version? = null
+        for (n in 1..40) {
+            val v = Version.getVersionForNumber(n)
+            val dataWords = v.getECBlocksForLevel(level).ecBlocks.sumOf { it.count * it.dataCodewords }
+            if (dataWords == raw.size) { version = v; break }
+        }
+        val ver = version ?: return null
+        return qrPayload(raw, ver.versionNumber)
+    }
+
+    internal fun qrPayload(raw: ByteArray, versionNumber: Int): ByteArray? {
+        val bits = BitSource(raw)
+        val out = ByteArrayOutputStream()
+        val countBits = when {
+            versionNumber <= 9 -> intArrayOf(10, 9, 8, 8)
+            versionNumber <= 26 -> intArrayOf(12, 11, 16, 10)
+            else -> intArrayOf(14, 13, 16, 12)
+        }
+        val alnum = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+        try {
+            while (true) {
+                if (bits.available() < 4) break
+                when (bits.readBits(4)) {
+                    0 -> break
+                    1 -> {
+                        var count = bits.readBits(countBits[0])
+                        while (count >= 3) {
+                            val v = bits.readBits(10)
+                            if (v >= 1000) return null
+                            out.write('0'.code + v / 100)
+                            out.write('0'.code + (v / 10) % 10)
+                            out.write('0'.code + v % 10)
+                            count -= 3
+                        }
+                        if (count == 2) {
+                            val v = bits.readBits(7)
+                            if (v >= 100) return null
+                            out.write('0'.code + v / 10)
+                            out.write('0'.code + v % 10)
+                        } else if (count == 1) {
+                            val v = bits.readBits(4)
+                            if (v >= 10) return null
+                            out.write('0'.code + v)
+                        }
+                    }
+                    2 -> {
+                        var count = bits.readBits(countBits[1])
+                        while (count > 1) {
+                            val v = bits.readBits(11)
+                            if (v >= 45 * 45) return null
+                            out.write(alnum[v / 45].code)
+                            out.write(alnum[v % 45].code)
+                            count -= 2
+                        }
+                        if (count == 1) {
+                            val v = bits.readBits(6)
+                            if (v >= 45) return null
+                            out.write(alnum[v].code)
+                        }
+                    }
+                    3, 5, 7, 8, 9 -> return null
+                    4 -> {
+                        val count = bits.readBits(countBits[2])
+                        if (8 * count > bits.available()) return null
+                        repeat(count) { out.write(bits.readBits(8)) }
+                    }
+                    else -> return null
+                }
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
+    private val azUpper = arrayOf(
+        "CTRL_PS", " ", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P",
+        "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "CTRL_LL", "CTRL_ML", "CTRL_DL", "CTRL_BS",
+    )
+    private val azLower = arrayOf(
+        "CTRL_PS", " ", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p",
+        "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "CTRL_US", "CTRL_ML", "CTRL_DL", "CTRL_BS",
+    )
+    private val azMixed = arrayOf(
+        "CTRL_PS", " ", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\b", "\t", "\n",
+        "\u000B", "\u000C", "\r", "\u001B", "\u001C", "\u001D", "\u001E", "\u001F", "@", "\\", "^", "_",
+        "`", "|", "~", "\u007F", "CTRL_LL", "CTRL_UL", "CTRL_PL", "CTRL_BS",
+    )
+    private val azPunct = arrayOf(
+        "FLG(n)", "\r", "\r\n", ". ", ", ", ": ", "!", "\"", "#", "$", "%", "&", "'", "(", ")",
+        "*", "+", ",", "-", ".", "/", ":", ";", "<", "=", ">", "?", "[", "]", "{", "}", "CTRL_UL",
+    )
+    private val azDigit = arrayOf(
+        "CTRL_PS", " ", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ",", ".", "CTRL_UL", "CTRL_US",
+    )
+
+    private fun aztecPayload(r: Result): ByteArray? {
+        val data = r.rawBytes ?: return null
+        return aztecPayload(data, r.numBits)
+    }
+
+    internal fun aztecPayload(data: ByteArray, numBits: Int): ByteArray? {
+        if (numBits <= 0 || data.isEmpty() || numBits > data.size * 8) return null
+        val bits = BooleanArray(numBits) { i -> ((data[i / 8].toInt() shr (7 - i % 8)) and 1) != 0 }
+        fun readCode(start: Int, length: Int): Int {
+            var res = 0
+            for (i in start until start + length) {
+                res = res shl 1
+                if (bits[i]) res = res or 1
+            }
+            return res
+        }
+        if (numBits >= 10 && readCode(0, 5) == 29 && readCode(5, 5) == 29) return null
+        val out = ByteArrayOutputStream()
+        var latch = 'U'
+        var shift = 'U'
+        var index = 0
+        while (index < numBits) {
+            if (shift == 'B') {
+                if (numBits - index < 5) break
+                var length = readCode(index, 5); index += 5
+                if (length == 0) {
+                    if (numBits - index < 11) break
+                    length = readCode(index, 11) + 31; index += 11
+                }
+                var short = false
+                for (c in 0 until length) {
+                    if (numBits - index < 8) { index = numBits; short = true; break }
+                    out.write(readCode(index, 8)); index += 8
+                }
+                if (short) break
+                shift = latch
+            } else {
+                val size = if (shift == 'D') 4 else 5
+                if (numBits - index < size) break
+                val code = readCode(index, size); index += size
+                val table = when (shift) {
+                    'U' -> azUpper
+                    'L' -> azLower
+                    'M' -> azMixed
+                    'P' -> azPunct
+                    else -> azDigit
+                }
+                if (code >= table.size) return null
+                val str = table[code]
+                if (str == "FLG(n)") return null
+                if (str.startsWith("CTRL_")) {
+                    latch = shift
+                    shift = str[5]
+                    if (str[6] == 'L') latch = shift
+                } else {
+                    out.write(str.toByteArray(Charsets.US_ASCII))
+                    shift = latch
+                }
+            }
+        }
+        return out.toByteArray().takeIf { it.isNotEmpty() }
+    }
+
+    private fun encode(raw: ByteArray, f: BarcodeFormat, width: Int, height: Int, margin: Int, compact: Boolean): BitMatrix? {
+        if (raw.isEmpty()) return null
+        val hints = buildMap<EncodeHintType, Any> {
+            put(EncodeHintType.MARGIN, margin)
+            if (compact) put(EncodeHintType.QR_COMPACT, true)
+        }
         return runCatching {
-            MultiFormatWriter().encode(
-                value,
-                f,
-                w,
-                h,
-                mapOf(EncodeHintType.CHARACTER_SET to "ISO-8859-1", EncodeHintType.MARGIN to 4),
-            )
+            MultiFormatWriter().encode(String(raw, Charsets.ISO_8859_1), f, width, height, hints)
         }.getOrNull()
+    }
+
+    internal fun encodeRaw(raw: ByteArray, f: BarcodeFormat, width: Int, height: Int, margin: Int): BitMatrix? =
+        encode(raw, f, width, height, margin, compact = false)
+
+    // ZXing's normal encoder can pick a mask the reader cannot find for some byte patterns; compact changes the segmentation and is still read back.
+    private fun encodeCompact(raw: ByteArray, f: BarcodeFormat, width: Int, height: Int, margin: Int): BitMatrix? =
+        encode(raw, f, width, height, margin, compact = true)
+
+    /** Renders a sharp code from [raw] bytes and keeps it only when the same reader reads those exact bytes back. */
+    fun redraw(raw: ByteArray, format: String): BitMatrix? {
+        if (raw.isEmpty()) return null
+        val f = zxingFormat(format) ?: return null
+        val w = when (f) { BarcodeFormat.CODE_128 -> 900; else -> 512 }
+        val h = when (f) { BarcodeFormat.CODE_128 -> 1; else -> 512 }
+        fun verified(matrix: BitMatrix?): BitMatrix? {
+            if (matrix == null) return null
+            val pixels = IntArray(matrix.width * matrix.height) { i ->
+                if (matrix[i % matrix.width, i / matrix.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            }
+            val hit = scanPixels(pixels, matrix.width, matrix.height).singleOrNull() ?: return null
+            return matrix.takeIf { hit.format == format && hit.raw.contentEquals(raw) }
+        }
+        return verified(encodeRaw(raw, f, w, h, 4))
+            ?: if (f == BarcodeFormat.QR_CODE) verified(encodeCompact(raw, f, w, h, 4)) else null
     }
 }
 
@@ -314,7 +516,7 @@ object TravelCodeStore {
                 dir(ctx).mkdirs()
                 target.outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }.onSuccess {
-                out += DetectedCode(page, hit.format, hit.value, target.absolutePath, hit.blurry)
+                out += DetectedCode(page, hit.format, hit.value, target.absolutePath, hit.blurry, raw = hit.raw)
             }
             if (crop !== bmp) crop.recycle()
         }

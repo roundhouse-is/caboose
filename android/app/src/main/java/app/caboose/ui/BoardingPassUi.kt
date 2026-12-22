@@ -68,8 +68,10 @@ private val CodeBoxBorder = Color(0xFFD1D1CC)
 private val LightInk = Color(0xFF141413)
 private val LightSoftInk = Color(0xFF555550)
 
-/** Loads the original barcode crop, falling back to a sharp ZXing redraw only when blurry and decoded. */
+/** Loads the original barcode crop, redrawing from raw bytes only when the same reader reads those bytes back. */
 object BoardingPassImage {
+    data class Loaded(val bitmap: Bitmap?, val redrawn: Boolean)
+
     private fun matrixToBitmap(matrix: BitMatrix): Bitmap {
         val w = matrix.width
         val h = matrix.height
@@ -83,25 +85,22 @@ object BoardingPassImage {
         return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    suspend fun load(ctx: Context, item: BoardingPassItem, files: List<FolderFile>): Bitmap? = withContext(Dispatchers.IO) {
-        if (item.blurry && item.value.isNotEmpty()) {
-            TravelCodeScanner.redraw(item.value, item.format)?.let { return@withContext matrixToBitmap(it) }
+    suspend fun load(ctx: Context, item: BoardingPassItem, files: List<FolderFile>): Loaded = withContext(Dispatchers.IO) {
+        if (item.blurry && item.raw.isNotEmpty()) {
+            TravelCodeScanner.redraw(item.raw, item.format)?.let { return@withContext Loaded(matrixToBitmap(it), true) }
         }
         if (item.isPass && item.fileId > 0L) {
             files.firstOrNull { it.id == item.fileId }?.let { f ->
                 val stored = FolderFiles.file(ctx, f)
                 if (stored.isFile) {
-                    Pass.of(stored)?.code()?.let { return@withContext matrixToBitmap(it) }
+                    Pass.of(stored)?.code()?.let { return@withContext Loaded(matrixToBitmap(it), false) }
                 }
             }
         }
         if (item.cropPath.isNotEmpty() && File(item.cropPath).isFile) {
-            BitmapFactory.decodeFile(item.cropPath)?.let { return@withContext it }
+            BitmapFactory.decodeFile(item.cropPath)?.let { return@withContext Loaded(it, false) }
         }
-        if (item.value.isNotEmpty()) {
-            TravelCodeScanner.redraw(item.value, item.format)?.let { return@withContext matrixToBitmap(it) }
-        }
-        null
+        Loaded(null, false)
     }
 }
 
@@ -126,17 +125,18 @@ private fun Context.findActivity(): Activity? {
 private fun BoardingCodeBox(
     item: BoardingPassItem,
     files: List<FolderFile>,
-    redrawn: Boolean,
     maxSide: Dp = Dp.Unspecified,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onOpenPaper: (() -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
-    val loadedState by produceState<Pair<Boolean, Bitmap?>>(false to null, item.id, item.cropPath, item.blurry, files) {
-        value = true to BoardingPassImage.load(ctx, item, files)
+    val loadedState by produceState<BoardingPassImage.Loaded?>(null, item.id, item.cropPath, item.blurry, item.raw, files) {
+        value = BoardingPassImage.load(ctx, item, files)
     }
-    val loaded = loadedState.first
-    val bitmap = loadedState.second
+    val loaded = loadedState != null
+    val bitmap = loadedState?.bitmap
+    val redrawn = loadedState?.redrawn == true
     val shape = RoundedCornerShape(12.dp)
     val clickMod = if (onClick != null) {
         Modifier.clickable(role = Role.Button, onClickLabel = "Open full screen", onClick = onClick)
@@ -199,6 +199,9 @@ private fun BoardingCodeBox(
                 textAlign = TextAlign.Center,
             )
         }
+        if (loaded && item.blurry && !redrawn && bitmap != null && onOpenPaper != null) {
+            OutlineButton("Open paper", Modifier.fillMaxWidth(), color = LightInk, onClick = onOpenPaper)
+        }
     }
 }
 
@@ -212,6 +215,7 @@ internal fun BoardingPassCard(
     deck: BoardingPassDeck,
     files: List<FolderFile>,
     onOpenFull: (Int) -> Unit,
+    onOpenPaper: (Long) -> Unit,
 ) {
     val passes = deck.passes
     if (passes.isEmpty()) return
@@ -242,7 +246,7 @@ internal fun BoardingPassCard(
             )
 
             if (passes.size == 1) {
-                BoardingPassCardContent(passes[0], files) { onOpenFull(0) }
+                BoardingPassCardContent(passes[0], files, { onOpenFull(0) }) { onOpenPaper(passes[0].paperId) }
             } else {
                 val actions = buildList {
                     if (current > 0) add(CustomAccessibilityAction("Previous pass") { scope.launch { pager.animateScrollToPage(current - 1) }; true })
@@ -253,7 +257,7 @@ internal fun BoardingPassCard(
                     modifier = Modifier.fillMaxWidth().semantics { customActions = actions },
                     verticalAlignment = Alignment.Top,
                 ) { i ->
-                    BoardingPassCardContent(passes[i], files) { onOpenFull(i) }
+                    BoardingPassCardContent(passes[i], files, { onOpenFull(i) }) { onOpenPaper(passes[i].paperId) }
                 }
             }
 
@@ -343,17 +347,17 @@ private fun BoardingPassCardContent(
     item: BoardingPassItem,
     files: List<FolderFile>,
     onOpenFull: () -> Unit,
+    onOpenPaper: () -> Unit,
 ) {
-    val redrawn = item.blurry && item.value.isNotEmpty()
     val whoLine = boardingWhoLine(item)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BoardingCodeBox(
             item = item,
             files = files,
-            redrawn = redrawn,
             maxSide = Dp.Unspecified,
             onClick = onOpenFull,
+            onOpenPaper = onOpenPaper,
         )
         if (item.title.isNotEmpty() || item.whenLine.isNotEmpty() || item.placeLine.isNotEmpty() || whoLine.isNotEmpty()) {
             Column(
@@ -533,7 +537,6 @@ private fun BoardingPassFullPage(
     big: Boolean,
     codeMax: Dp,
 ) {
-    val redrawn = item.blurry && item.value.isNotEmpty()
     val whoLine = boardingWhoLine(item)
     val align = if (landscape && !big) Alignment.Start else Alignment.CenterHorizontally
     val textAlign = if (landscape && !big) TextAlign.Start else TextAlign.Center
@@ -589,7 +592,6 @@ private fun BoardingPassFullPage(
         BoardingCodeBox(
             item = item,
             files = files,
-            redrawn = redrawn,
             maxSide = codeMax,
             modifier = mod,
         )

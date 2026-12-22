@@ -1,5 +1,6 @@
 package app.caboose.folders
 
+import kotlinx.serialization.Required
 import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -23,6 +24,7 @@ data class DetectedCode(
     val isPass: Boolean = false,
     val pkpassBoarding: Boolean = false,
     val alt: String = "",
+    @Required val raw: ByteArray = ByteArray(0),
 )
 
 /** One pass card shown on the trip page and in the full-screen code view. */
@@ -45,6 +47,7 @@ data class BoardingPassItem(
     val alt: String,
     val day: LocalDate?,
     val endDay: LocalDate?,
+    val raw: ByteArray = ByteArray(0),
 )
 
 /** The ordered set of passes for a trip and whether the card should show today. */
@@ -69,7 +72,7 @@ object TravelCodeFilter {
     }
 }
 
-/** Pure sharpness and contrast check deciding whether a crop should be redrawn from its decoded value. */
+/** Pure sharpness and contrast check deciding whether a crop is too blurry and should be redrawn from raw bytes. */
 object TravelCodeSharpness {
     fun isBlurry(grey: ByteArray, width: Int, height: Int, format: String): Boolean {
         if (width <= 0 || height <= 0 || grey.size < width * height) return true
@@ -223,6 +226,7 @@ object BoardingPasses {
                             alt = code.alt,
                             day = null,
                             endDay = null,
+                            raw = code.raw,
                         ),
                         paper.at,
                         paper.id,
@@ -342,6 +346,7 @@ object BoardingPasses {
             alt = code.alt,
             day = stop.day,
             endDay = stop.endDay,
+            raw = code.raw,
         )
     }
 

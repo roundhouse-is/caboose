@@ -1,20 +1,39 @@
 package app.caboose.folders
 
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
 import kotlinx.serialization.json.*
 import java.io.File
+import java.nio.CharBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.Locale
 import java.util.zip.ZipFile
 
 /** A boarding pass or ticket as a pkpass file holds it. Nothing in it is followed or run: it is words, and the code to scan. */
-class Pass(val from: String, val title: String, val fields: List<Pair<String, String>>, /** The words below the code, for a person to type. */ val alt: String, val format: BarcodeFormat?, val message: String, val style: String = "") {
+class Pass(val from: String, val title: String, val fields: List<Pair<String, String>>, /** The words below the code, for a person to type. */ val alt: String, val format: BarcodeFormat?, val message: String, val style: String = "", val messageEncoding: String = "iso-8859-1") {
+    private fun encodeStrict(message: String, charset: Charset): ByteArray? = runCatching {
+        val buffer = charset.newEncoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .encode(CharBuffer.wrap(message))
+        ByteArray(buffer.remaining()).also { buffer.get(it) }
+    }.getOrNull()
+
     /** The code that is scanned at the gate. Null when the pass has none. */
-    fun code(): BitMatrix? = format?.let { f -> runCatching {
-        MultiFormatWriter().encode(message, f, if (f == BarcodeFormat.CODE_128 || f == BarcodeFormat.PDF_417) 900 else 0, if (f == BarcodeFormat.CODE_128) 1 else 0, mapOf(EncodeHintType.CHARACTER_SET to "ISO-8859-1", EncodeHintType.MARGIN to 0))
-    }.getOrNull() }
+    fun code(): BitMatrix? = format?.let { f ->
+        val charset = runCatching { Charset.forName(messageEncoding) }.getOrDefault(Charsets.ISO_8859_1)
+        val bytes = encodeStrict(message, charset)
+            ?: encodeStrict(message, Charsets.ISO_8859_1)
+            ?: message.toByteArray(Charsets.UTF_8)
+        TravelCodeScanner.encodeRaw(
+            bytes,
+            f,
+            if (f == BarcodeFormat.CODE_128 || f == BarcodeFormat.PDF_417) 900 else 0,
+            if (f == BarcodeFormat.CODE_128) 1 else 0,
+            0,
+        )
+    }
 
     /** The printable fields as plain lines, for the terms reader when a pass comes alone or its mail left terms out. */
     fun text(): String = (listOfNotNull(from.takeIf { it.isNotBlank() }, title.takeIf { it.isNotBlank() }) + fields.map { f -> listOf(f.first, f.second).filter { it.isNotBlank() }.joinToString(": ") }).joinToString("\n")
@@ -40,7 +59,8 @@ class Pass(val from: String, val title: String, val fields: List<Pair<String, St
             val body = style.takeIf { it.isNotEmpty() }?.let { o[it] as? JsonObject }
             val fields = listOf("headerFields", "primaryFields", "secondaryFields", "auxiliaryFields").flatMap { k -> (body?.get(k) as? JsonArray).orEmpty().mapNotNull { f -> (f as? JsonObject)?.let { it.s("label") to it.s("value") } } }.filter { it.second.isNotEmpty() }
             val code = ((o["barcodes"] as? JsonArray).orEmpty() + listOfNotNull(o["barcode"])).mapNotNull { it as? JsonObject }.firstOrNull { it.s("format") in formats }
-            return Pass(o.s("organizationName"), o.s("description").ifEmpty { o.s("logoText") }, fields, code?.s("altText").orEmpty(), code?.let { formats[it.s("format")] }, (code?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(), style)
+            val encoding = ((code?.get("messageEncoding") as? JsonPrimitive)?.contentOrNull).orEmpty().ifBlank { "iso-8859-1" }
+            return Pass(o.s("organizationName"), o.s("description").ifEmpty { o.s("logoText") }, fields, code?.s("altText").orEmpty(), code?.let { formats[it.s("format")] }, (code?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty(), style, encoding)
         }
     }
 }

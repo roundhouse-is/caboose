@@ -2,6 +2,7 @@ package app.caboose.agent
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -23,13 +24,18 @@ import app.caboose.folders.Leg
 import app.caboose.folders.ReceiptOffer
 import app.caboose.folders.Rider
 import app.caboose.folders.Spot
+import app.caboose.folders.DetectedCode
 import app.caboose.folders.TermFact
+import app.caboose.folders.TravelCodeFormat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -47,6 +53,7 @@ object TripBuild {
     const val OUTSIDE = "outside"
     const val BOARDING_ONE = "boarding_one"
     const val BOARDING_TWO = "boarding_two"
+    const val BOARDING_CUTOUT = "boarding_cutout"
     const val NOMAIL = "nomail"
     const val FAILMAIL = "failmail"
     /** A Tindvik trip from two screenshots of boarding passes, one of which names no day. */
@@ -182,8 +189,50 @@ object TripBuild {
         return out.toByteArray()
     }
 
+    /** A blurred PDF417 code on white, for a card whose cut-out cannot be redrawn. */
+    private fun blurryPdf417Png(): ByteArray {
+        val payload = "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012B0001 100"
+        val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.PDF_417, 600, 180, mapOf(EncodeHintType.MARGIN to 2))
+        val pad = 40
+        val w = matrix.width + pad * 2
+        val h = matrix.height + pad * 2
+        val src = IntArray(w * h) { Color.WHITE }
+        for (my in 0 until matrix.height) for (mx in 0 until matrix.width) {
+            if (matrix[mx, my]) src[(pad + my) * w + pad + mx] = Color.BLACK
+        }
+        val radius = 2
+        val blurred = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            var sum = 0
+            var count = 0
+            for (dy in -radius..radius) {
+                val py = (y + dy).coerceIn(0, h - 1)
+                for (dx in -radius..radius) {
+                    val px = (x + dx).coerceIn(0, w - 1)
+                    sum += src[py * w + px] and 0xFF
+                    count++
+                }
+            }
+            val v = sum / count
+            blurred[y * w + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+        val bmp = Bitmap.createBitmap(blurred, w, h, Bitmap.Config.ARGB_8888)
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        return out.toByteArray()
+    }
+
+    /** Stores [png] as the cached blurry PDF417 cut-out of [fileId] with no raw bytes. */
+    private fun writeCutoutCache(ctx: Context, fileId: Long, size: Long, png: ByteArray, value: String) {
+        val dir = File(ctx.cacheDir, "boarding-codes").apply { mkdirs() }
+        val crop = File(dir, "${fileId}-${size}_p0_0.png")
+        crop.writeBytes(png)
+        val code = DetectedCode(page = 0, format = TravelCodeFormat.PDF417, value = value, cropPath = crop.absolutePath, blurry = true)
+        File(dir, "${fileId}-${size}.json").writeText(Json.encodeToString(listOf(code)))
+    }
+
     /** Seeds the Selvhaven trip on the day before departure with one or two real-barcode ticket PDFs. */
-    private suspend fun boarding(ctx: Context, now: Long, two: Boolean): Long {
+    private suspend fun boarding(ctx: Context, now: Long, two: Boolean, cutout: Boolean = false): Long {
         if (todayOverride == null) todayOverride = LocalDate.of(2026, 12, 22)
         val id = frame(ctx, now)
         val fdao = AppDb.get(ctx).folders()
@@ -194,7 +243,7 @@ object TripBuild {
         val flyEntry = oldEntries.firstOrNull { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.FLIGHT }
         val railEntry = oldEntries.firstOrNull { it.kind == Leg.KIND && Leg.of(it)?.type == Leg.TRAIN }
 
-        suspend fun addPdf(fileName: String, title: String, text: String, pdfBytes: ByteArray): Pair<Long, Long> {
+        suspend fun addPdf(fileName: String, title: String, text: String, pdfBytes: ByteArray, mime: String = FolderFile.PDF): Pair<Long, Long> {
             val row = FolderPapers.added(id, FolderMail.SHARED, fileName, pAt, text).copy(
                 place = FolderMail.IN,
                 title = title,
@@ -203,7 +252,7 @@ object TripBuild {
                 foundAt = pAt,
             )
             val pid = fdao.insertMail(row)
-            val fileRow = FolderFile(folderId = id, mailId = pid, name = fileName, mime = FolderFile.PDF, size = pdfBytes.size.toLong())
+            val fileRow = FolderFile(folderId = id, mailId = pid, name = fileName, mime = mime, size = pdfBytes.size.toLong())
             val fid = fdao.insertFile(fileRow)
             fdao.setPaper(pid, fid)
             val stored = FolderFiles.file(ctx, fileRow.copy(id = fid))
@@ -212,18 +261,29 @@ object TripBuild {
             return pid to fid
         }
 
-        val bpBytes = makeTicketPdf(
-            header = "Nordvind Boarding Pass",
-            lines = listOf("Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"),
-            payload = "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100",
-            format = BarcodeFormat.AZTEC,
-        )
-        val (bpMailId, _) = addPdf(
-            fileName = "NV210-Ola.pdf",
+        val bpBytes = if (cutout) {
+            blurryPdf417Png()
+        } else {
+            makeTicketPdf(
+                header = "Nordvind Boarding Pass",
+                lines = listOf("Flight NV 210 BER to SLV", "Wed 23 Dec 2026, 08:15", "Ola Berg, seat 12A"),
+                payload = "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012A0001 100",
+                format = BarcodeFormat.AZTEC,
+            )
+        }
+        val (bpMailId, bpFileId) = addPdf(
+            fileName = if (cutout) "NV210-Ola.png" else "NV210-Ola.pdf",
             title = "Boarding pass NV 210",
             text = "Nordvind Boarding Pass. Flight NV 210 BER to SLV, Wed 23 Dec 2026, 08:15. Ola Berg, seat 12A.",
             pdfBytes = bpBytes,
+            mime = if (cutout) "image/png" else FolderFile.PDF,
         )
+        if (cutout) {
+            writeCutoutCache(
+                ctx, bpFileId, bpBytes.size.toLong(), bpBytes,
+                "M1BERG/OLA            EAB12CD BERSLVNV 0210 357Y012B0001 100",
+            )
+        }
         if (flyEntry != null) fdao.dropEntries(listOf(flyEntry.id))
         val bpLeg = Leg(
             type = Leg.FLIGHT,
@@ -453,7 +513,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -477,6 +537,7 @@ object TripBuild {
         if (mode == OUTSIDE) return@runBlocking outside(ctx, now)
         if (mode == BOARDING_ONE) return@runBlocking boarding(ctx, now, two = false)
         if (mode == BOARDING_TWO) return@runBlocking boarding(ctx, now, two = true)
+        if (mode == BOARDING_CUTOUT) return@runBlocking boarding(ctx, now, two = false, cutout = true)
         if (mode == NUMBERS) return@runBlocking numbers(ctx, now)
         if (mode == "terms" || mode == "terms_chat") return@runBlocking terms(ctx, now, withChat = mode == "terms_chat")
         if (mode == "frame") return@runBlocking frame(ctx, now)

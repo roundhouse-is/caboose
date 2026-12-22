@@ -129,10 +129,27 @@ class BoardingPassShotsUiTest {
         shotRoot("boarding-android-two-p2-$tag")
     }
 
+    private fun captureCutout(theme: String, scale: Float, tag: String) {
+        seed(TripBuild.BOARDING_CUTOUT, theme)
+        page.setContent {
+            val d = LocalDensity.current
+            val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) {
+                CabooseTheme(theme) { FolderPage(id) {} }
+            }
+        }
+        page.waitUntil(15_000) { hasText("Flight NV 210") && hasText("Open paper") && hasDesc("The code to scan, opens full screen", substring = false) }
+        shotRoot("boarding-android-cutout-$tag")
+    }
+
     @Test fun oneAndFullLightNormal() = captureOneAndFull("light", 1f, "light-normal")
     @Test fun oneAndFullDarkNormal() = captureOneAndFull("dark", 1f, "dark-normal")
     @Test fun oneAndFullLightLargest() = captureOneAndFull("light", 2f, "light-largest")
     @Test fun oneAndFullDarkLargest() = captureOneAndFull("dark", 2f, "dark-largest")
+    @Test fun cutoutLightNormal() = captureCutout("light", 1f, "light-normal")
+    @Test fun cutoutDarkNormal() = captureCutout("dark", 1f, "dark-normal")
+    @Test fun cutoutLightLargest() = captureCutout("light", 2f, "light-largest")
+    @Test fun cutoutDarkLargest() = captureCutout("dark", 2f, "dark-largest")
     @Test fun twoLightNormal() = captureTwo("light", 1f, "light-normal")
     @Test fun twoDarkNormal() = captureTwo("dark", 1f, "dark-normal")
     @Test fun twoLightLargest() = captureTwo("light", 2f, "light-largest")
