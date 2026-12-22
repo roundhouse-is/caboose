@@ -22,6 +22,7 @@ import app.caboose.scan.PictureRest
 import app.caboose.scan.Reader
 import app.caboose.ui.GatewayLink
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -695,5 +696,61 @@ class PicturePathTest {
         val copyBack = dao.mailsOnce(id).first { it.id == copyId }
         assertEquals("Undo restores the speaker row", before.first { it.id == paperId }, back)
         assertEquals("Undo restores the copy row", before.first { it.id == copyId }, copyBack)
+    }
+
+    @Test fun handOffOfAPaperWithUnreadFactsLeavesItsCopyUnreadSoFactsCome() = runBlocking {
+        val id = folder()
+        val (paperId, fileId) = addPictureInMail(id, 2, picture(1), "IMG_4471.jpg", "first@example")
+        val parent2 = dao.insertMail(FolderMail(folderId = id, account = "1", box = "INBOX", uid = 1, messageId = "<photo-1@example>",
+            sender = "second@example", senderName = "Second", subject = "Mail 1", at = 3, text = "Here is the photo.", place = FolderMail.IN, readAt = 1, filesAt = 1))
+        val copyId = dao.insertMail(FolderPapers.twin(dao.mailsOnce(id).first { it.id == parent2 }, "IMG_4471.jpg", fileId, 1000))
+        val old = dao.mailsOnce(id).first { it.id == paperId }.copy(text = "Dear customer, your claim KL-4471902 is open.", reader = Reader.SERVER, title = "Claim letter",
+            filesAt = 50, readAt = 0, termsAt = 0, photoKind = PictureLook.PAPER, shows = "A claim letter.", lookedAt = 80)
+        dao.updateMails(listOf(old))
+        val work = FolderDesk.work(ctx)
+        work.decide(id, old.part, false)
+        val copy = dao.mailsOnce(id).first { it.id == copyId }
+        assertEquals("the words move to the copy", old.text, copy.text)
+        assertEquals("unread facts stay unread on the copy", 0L, copy.readAt)
+        val reader = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { _, _ ->
+            """{"entries":[{"mail":"1","kind":"event","words":"The claim is open","quote":"your claim KL-4471902 is open."}]}"""
+        } }, { 5_000 }, java.time.ZoneId.of("UTC"), "English")
+        reader.read(id)
+        assertTrue("facts now come for the copy", dao.entriesOnce(id).any { it.sourceId == copyId && it.words == "The claim is open" })
+    }
+
+    @Test fun aCancelInBeginReadingOrAfterTheReadDoesNotCountAsATry() = runBlocking {
+        val id = folder()
+        val (paperId, _) = addPicture(id)
+        val thrownAtBegin = runCatching {
+            FolderFiles.words(ctx, CancelInBegin(dao), id, {}) { _, _ -> FolderFiles.Reading(app.caboose.scan.PaperRead.Words("x", Reader.SERVER)) }
+        }
+        assertTrue("the cancel in beginReading reaches the caller", thrownAtBegin.exceptionOrNull() is CancellationException)
+        val afterBegin = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals("a cancel in beginReading leaves no try", 0L, afterBegin.lookedAt)
+        assertEquals("and no done mark", 0L, afterBegin.filesAt)
+        val afterRead = CancelAfterRead(dao)
+        val thrownAfter = runCatching {
+            FolderFiles.words(ctx, afterRead, id, {}) { _, _ -> afterRead.cancelNext = true; FolderFiles.Reading(app.caboose.scan.PaperRead.Words("x", Reader.SERVER)) }
+        }
+        assertTrue("the cancel after the read reaches the caller", thrownAfter.exceptionOrNull() is CancellationException)
+        val row = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals("a cancel in the steps after the read leaves no try", 0L, row.lookedAt)
+        assertEquals("and no done mark", 0L, row.filesAt)
+    }
+}
+
+private class CancelInBegin(private val base: FolderDao) : FolderDao by base {
+    override suspend fun beginReading(paper: Long, at: Long) {
+        base.beginReading(paper, at)
+        throw CancellationException("cancel in beginReading")
+    }
+}
+
+private class CancelAfterRead(private val base: FolderDao) : FolderDao by base {
+    @Volatile var cancelNext = false
+    override suspend fun one(id: Long): Folder? {
+        if (cancelNext) throw CancellationException("cancel after the read")
+        return base.one(id)
     }
 }

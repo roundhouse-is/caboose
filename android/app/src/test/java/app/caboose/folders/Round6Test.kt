@@ -104,4 +104,28 @@ class Round6Test {
         assertEquals("No words were found in it.", FolderWords.paperText(read))
         assertEquals("Dear customer", FolderWords.paperText(read.copy(text = "Dear customer")))
     }
+
+    @Test fun aPaperPutBackAfterItsFactsWereReadIsSpokenForByItsWords() {
+        val parent1 = mail(1, 1, at)
+        val parent2 = mail(2, 1, at + 1000)
+        val text = "Alpha one\nother column line\nbeta two\ngamma three\n2026-12-21 09:00"
+        val putBack = photoRow(1, parent1, 7, at).copy(id = 10, text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, filesAt = 50, readAt = 60)
+        val speaker = photoRow(1, parent2, 7, at + 1000).copy(id = 20, folderId = 1, text = text, reader = Reader.SERVER, photoKind = PictureLook.PAPER,
+            shows = "", lookedAt = 80, filesAt = 70, readAt = 70)
+        val mails = listOf(parent1, parent2, putBack, speaker)
+        val booking = FolderEntry(folderId = 1, kind = Leg.KIND, words = "Train to Berlin", value = "2026-12-21 09:00", quote = "2026-12-21 09:00",
+            source = FolderEntry.MAIL, sourceId = putBack.id, at = at)
+        val doubtful = FolderEntry(folderId = 1, kind = "event", words = "Alpha beta gamma", quote = "Alpha one beta two gamma three",
+            source = FolderEntry.MAIL, sourceId = putBack.id, at = at, doubt = FolderEntry.COMPARE)
+        val state = FolderState(mails, listOf(booking, doubtful), zone)
+        assertFalse("the booking day is read from the paper that speaks", state.dayless(booking))
+        assertTrue("the scattered sentence is checked against the same paper", state.unchecked(doubtful))
+    }
+
+    @Test fun aPictureAfterThreeCutOffTriesIsNotShownAsNotLookedAtYet() {
+        val row = FolderMail(folderId = 1, account = "", box = FolderPapers.BOX, uid = 0, sender = "office@example.test", senderName = "Office", subject = "IMG.jpg",
+            at = at, text = "", place = FolderMail.IN, paper = FolderMail.ATTACHED, file = 1)
+        assertEquals("Not looked at yet.", FolderWords.paperText(row.copy(lookedAt = -2)))
+        assertEquals("No words were found in it.", FolderWords.paperText(row.copy(lookedAt = -3)))
+    }
 }

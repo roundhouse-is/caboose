@@ -188,29 +188,29 @@ object FolderFiles {
             if (rest != null && rest.until > now) { skipped += p.id; continue }
             if (!reading.add(p.id)) { skipped += p.id; continue }
             try {
-                dao.beginReading(p.id, now)
-                val said = try {
-                    read(p, f).also { coroutineContext.ensureActive() }
+                try {
+                    dao.beginReading(p.id, now)
+                    val said = read(p, f).also { coroutineContext.ensureActive() }
+                    if (said.couldNotLook) {
+                        dao.takeBackReading(p.id, now)
+                        if (said.refused) noteRest(dao, id, key, now)
+                        skipped += p.id; continue
+                    }
+                    clearRest(dao, id, key)
+                    val at = System.currentTimeMillis()
+                    if (said.damaged) {
+                        dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE))
+                        skipped += p.id
+                        if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                        continue
+                    }
+                    val w = said.words
+                    dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); any = any || w.text.isNotEmpty()
+                    if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+                    if (said.covered) markCovered(dao, id, p.id)
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) { dao.takeBackReading(p.id, now) }; throw e
                 }
-                if (said.couldNotLook) {
-                    dao.takeBackReading(p.id, now)
-                    if (said.refused) noteRest(dao, id, key, now)
-                    skipped += p.id; continue
-                }
-                clearRest(dao, id, key)
-                val at = System.currentTimeMillis()
-                if (said.damaged) {
-                    dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE))
-                    skipped += p.id
-                    if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
-                    continue
-                }
-                val w = said.words
-                dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); any = any || w.text.isNotEmpty()
-                if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
-                if (said.covered) markCovered(dao, id, p.id)
             } finally { reading.remove(p.id) }
         }
         return any

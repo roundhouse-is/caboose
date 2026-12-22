@@ -76,6 +76,33 @@ class YourBillsTest {
         assertEquals(mapOf("Stromwerk Beispiel" to ("subscriptions" to "rule"), "Malerbetrieb Lindner" to ("one_off" to "rule")), cases)
     }
 
+    @Test fun `a bill put back without its words takes the section of the paper that speaks for it`() = runBlocking {
+        val asked = mutableListOf<BillSections.Facts>()
+        val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone, section = { f ->
+            asked += f
+            if (f.contract) mapOf("subscriptions" to 0.9) else mapOf("one_off" to 0.9)
+        })
+        val id = w.bills()
+        fun parent(uid: Long, at: Long) = FolderMail(folderId = id, account = "1", box = "INBOX", uid = uid, sender = "office@example.test", senderName = "Office",
+            subject = "Scan", at = at, text = "Here", place = FolderMail.IN, readAt = 1, filesAt = 1)
+        val parent1 = dao.insertMail(parent(1, now - 3000))
+        val parent2 = dao.insertMail(parent(2, now - 2000))
+        val putBack = FolderPapers.of(dao.mailsOnce(id).first { it.id == parent1 }, "invoice.pdf", 7, "", now - 3000).copy(
+            text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, filesAt = 50, readAt = 60)
+        val speaker = FolderPapers.of(dao.mailsOnce(id).first { it.id == parent2 }, "invoice.pdf", 7, "", now - 2000).copy(
+            text = "Stromwerk Beispiel\nVertragsnummer: V-48151\nAbschlag 84,00 EUR", reader = app.caboose.scan.Reader.SERVER,
+            photoKind = app.caboose.scan.PictureLook.PAPER, shows = "", lookedAt = 80, filesAt = 70, readAt = 70)
+        val putBackId = dao.insertMail(putBack)
+        dao.insertMail(speaker)
+        val info = FolderBill.Info(payee = "Stromwerk Beispiel", amount = "84.00", currency = "EUR", due = "2026-12-21")
+        val stepId = dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = FolderBill.PAY, words = FolderBill.pay(info),
+            quote = "Abschlag 84,00 EUR", source = FolderEntry.MAIL, sourceId = putBackId, at = now - 3000, plan = FolderBill.write(info)))).single()
+        w.sectionBills(id)
+        val facts = asked.single()
+        assertTrue("the contract on the speaking paper is read", facts.contract)
+        assertEquals("subscriptions", FolderBill.of(dao.entriesOnce(id).first { it.id == stepId })?.section)
+    }
+
     @Test fun `a move of the person stands, undoes exactly, and later bills of that payee follow it`() = runBlocking {
         val w = FolderWork(dao, { emptyList() }, { error("no model here") }, clock = { now }, zone = zone, section = { mapOf("one_off" to 0.9) })
         val id = two(w)

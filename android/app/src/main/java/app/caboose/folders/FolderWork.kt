@@ -1535,7 +1535,8 @@ class FolderWork(
             val info = FolderBill.of(first) ?: continue
             val entries = dao.entriesOnce(id)
             val earlier = entries.filter { !it.gone && it.id != first.id && (it.at < first.at || it.at == first.at && it.id < first.id) }.sortedWith(compareBy({ it.at }, { it.id })).mapNotNull(FolderBill::of)
-            val facts = BillSections.facts(info.payee, dao.mailsOnce(id).firstOrNull { it.id == first.sourceId }?.text.orEmpty())
+            val mails = dao.mailsOnce(id)
+            val facts = BillSections.facts(info.payee, mails.firstOrNull { it.id == first.sourceId }?.let { FolderPapers.speaker(it, mails).text }.orEmpty())
             val pick = BillSections.follow(info.payee, earlier) ?: BillSections.pick(section(facts)) ?: continue
             val owed = if (info.creditor.isEmpty()) BillVisit.creditor(facts, creditor(facts)) else info.creditor
             writing.withLock {

@@ -52,8 +52,8 @@ object FolderPapers {
             val receiver = byId.values.filter { it.isPaper && alive(it, byId) && it.folderId == current.folderId && it.file == current.file && it.id != current.id }.minByOrNull { it.id } ?: continue
             val filesAt = maxOf(receiver.filesAt, current.filesAt)
             byId[receiver.id] = receiver.copy(text = current.text, reader = current.reader, title = current.title, photoKind = current.photoKind, shows = current.shows,
-                lookedAt = current.lookedAt, filesAt = filesAt, readAt = maxOf(receiver.readAt, current.readAt), termsAt = maxOf(receiver.termsAt, current.termsAt, filesAt),
-                termsWhy = if (current.termsAt >= receiver.termsAt) current.termsWhy else receiver.termsWhy)
+                lookedAt = current.lookedAt, filesAt = filesAt, readAt = if (current.text.isNotBlank() && current.readAt == 0L) 0 else maxOf(receiver.readAt, current.readAt),
+                termsAt = maxOf(receiver.termsAt, current.termsAt, filesAt), termsWhy = if (current.termsAt >= receiver.termsAt) current.termsWhy else receiver.termsWhy)
             byId[current.id] = current.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0)
             handed[current.id] = receiver.id
         }

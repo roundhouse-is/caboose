@@ -34,11 +34,14 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
      * True when the sentence of a doubtful [e] stands in its paper, but the reading went across the columns of the paper, so the check could
      * not find it whole. The page says so once for the paper, see [scrambled], and the row asks nothing.
      */
-    fun unchecked(e: FolderEntry) = e.doubt == FolderEntry.COMPARE && !e.sure && mail(e)?.let { it.isPaper && FolderPapers.columns(it) && FolderCheck.scattered(it.text, e.quote) } == true
+    fun unchecked(e: FolderEntry) = e.doubt == FolderEntry.COMPARE && !e.sure && mail(e)?.let { m ->
+        val p = FolderPapers.speaker(m, mails)
+        p.isPaper && FolderPapers.columns(p) && FolderCheck.scattered(p.text, e.quote)
+    } == true
     /** The papers that have such entries, with those entries. */
     val scrambled: List<Pair<FolderMail, List<FolderEntry>>> by lazy { entries.filter { !it.gone && unchecked(it) }.let { l -> mails.mapNotNull { m -> l.filter { it.sourceId == m.id }.takeIf { it.isNotEmpty() }?.let { m to it } } } }
     /** True for a booking whose day stands nowhere in the paper or mail it came from. */
-    fun dayless(e: FolderEntry) = e.kind == Leg.KIND && mail(e)?.let { !PlanCheck.dayIn(e.value, it.text) } == true
+    fun dayless(e: FolderEntry) = e.kind == Leg.KIND && mail(e)?.let { !PlanCheck.dayIn(e.value, FolderPapers.speaker(it, mails).text) } == true
 
     val promised: FolderEntry? = now.firstOrNull { it.kind == "deadline" }
     /** Every current promise of the others, newest first. */
