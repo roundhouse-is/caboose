@@ -67,6 +67,17 @@ import UIKit
         #expect(CodeRun.told(try await t.value, text: false) == "=> 2")
         #expect(page.closed)
     }
+    @Test func aWebProcessThatEndsAfterThePageLoadsBeforeTheScriptStartsIsLoadedAgain() async throws {
+        let page = SlowPage()
+        let t = Task { try await CodeRoom.run("1 + 1", in: page) }
+        try await until { page.loads == 1 }
+        page.heard?(.ready)
+        page.heard?(.ended)
+        #expect(page.loads == 2)
+        page.heard?(.ready)
+        #expect(CodeRun.told(try await t.value, text: false) == "=> 2")
+        #expect(page.closed)
+    }
     @Test func aPageWhoseWebProcessKeepsEndingIsBroken() async throws {
         let page = SlowPage()
         let t = Task { try await CodeRoom.run("1 + 1", in: page) }

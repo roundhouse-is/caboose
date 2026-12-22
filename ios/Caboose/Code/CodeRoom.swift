@@ -10,8 +10,9 @@ nonisolated enum CodeEnd: Equatable {
 /// What a script printed, its last value, and why it stopped when it did not reach its end.
 nonisolated struct CodeSaid: Equatable { var out = "", err = "", value = "", why = "" }
 
-/// What a page of a room says while it starts: once for each `load`, and `ended` also whenever its web process ends.
-enum CodePageEvent { case ready, ended, failed }
+/// What a page of a room says while it starts: once for each `load`, `started` when the worker begins the script, and `ended` whenever
+/// its web process ends.
+enum CodePageEvent { case ready, started, ended, failed }
 
 /// Where a room runs its script. Apart from the room so that a test can hand it one that is slow to start.
 protocol CodePage: AnyObject {
@@ -41,12 +42,22 @@ final class CodeRoom {
     /// A page whose web process ends this often before the script starts is broken. Once is the last script, which took the memory.
     static let loads = 3
 
+    /// The worker sends this before it runs the script, so a web process that ends before it starts is loaded again.
+    nonisolated static let began = "__caboose_started__"
     /// The first message ends the script, whoever sent it: the script can say what it likes, and it is read as text.
     nonisolated static let start = """
     globalThis.worker = new Worker('worker.js');
     try {
+        let began = false;
         return await new Promise(done => {
-            worker.onmessage = e => done(typeof e.data === 'string' && e.data.length <= \(most) ? e.data : '');
+            worker.onmessage = e => {
+                if (!began && e.data === '\(CodeRoom.began)') {
+                    began = true;
+                    globalThis.webkit?.messageHandlers?.started?.postMessage?.('started');
+                    return;
+                }
+                done(typeof e.data === 'string' && e.data.length <= \(most) ? e.data : '');
+            };
             worker.onerror = e => done(e.message ? JSON.stringify({ why: String(e.message).slice(0, 4000) }) : null);
             worker.postMessage({ code, text });
         });
@@ -56,6 +67,7 @@ final class CodeRoom {
     nonisolated static let worker = """
     onmessage = async ({ data: { code, text } }) => {
         onmessage = null;
+        postMessage('\(CodeRoom.began)');
         const most = 4001, send = postMessage.bind(self), pack = JSON.stringify, run = eval, said = { out: '', err: '', value: '', why: '' };
         const word = v => {
             if (typeof v !== 'object' || v === null || v instanceof Error) return String(v);
@@ -120,12 +132,17 @@ final class CodeRoom {
         guard done != nil else { return }
         switch (e, running) {
         case (.ready, false):
-            running = true
-            wait(seconds, .late)
+            let attempt = loaded
             Task { [weak self, page, code, text] in
                 let said = await page.run(code, text)
-                self?.end(said.map { CodeRun.read($0) } ?? .broken)
+                guard let self, self.done != nil, self.loaded == attempt else { return }
+                // A process that ended before the worker said it started is reloaded by the ended event or broken by the start bound.
+                if said == nil && !self.running { return }
+                self.end(said.map { CodeRun.read($0) } ?? .broken)
             }
+        case (.started, false):
+            running = true
+            wait(seconds, .late)
         case (.ended, true): end(.full)
         case (.ended, false) where loaded < Self.loads: load()
         case (_, false): end(.broken)
@@ -134,10 +151,20 @@ final class CodeRoom {
     }
 }
 
+/// Tells [WebPage] when a worker starts its script. A separate object because the view's configuration takes it before the page is made.
+private final class StartedHandler: NSObject, WKScriptMessageHandler {
+    var heard: ((CodePageEvent) -> Void)?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "started" { heard?(.started) }
+    }
+}
+
 /// A hidden web view with the page of the room, and a store that is not kept.
 private final class WebPage: NSObject, CodePage, WKNavigationDelegate {
     var heard: ((CodePageEvent) -> Void)?
     private let web: WKWebView
+    private let scripts: WKUserContentController
+    private let starter: StartedHandler
     /// The load that is answered. What WebKit says of an earlier one, such as that it failed with its process, is not heard twice.
     private var now: WKNavigation?
 
@@ -147,9 +174,15 @@ private final class WebPage: NSObject, CodePage, WKNavigationDelegate {
         // A view that is in no window would be held.
         c.preferences.inactiveSchedulingPolicy = .none
         c.setURLSchemeHandler(Files(), forURLScheme: CodeRoom.scheme)
+        let m = WKUserContentController(), h = StartedHandler()
+        m.add(h, name: "started")
+        c.userContentController = m
         web = WKWebView(frame: .zero, configuration: c)
+        scripts = m
+        starter = h
         super.init()
         web.navigationDelegate = self
+        h.heard = { [weak self] e in self?.heard?(e) }
     }
 
     func load() { now = web.load(URLRequest(url: URL(string: CodeRoom.origin)!)) }
@@ -166,6 +199,7 @@ private final class WebPage: NSObject, CodePage, WKNavigationDelegate {
 
     /// Ends the worker, also one that hangs, and then the page. A page that does not answer is stopped after `closes`.
     func close() {
+        scripts.removeScriptMessageHandler(forName: "started")
         web.navigationDelegate = nil
         web.evaluateJavaScript("globalThis.worker?.terminate()", in: nil, in: .page) { [web] _ in web.stopLoading() }
         Task { [weak web] in try? await Task.sleep(for: Self.closes); web?.stopLoading() }
