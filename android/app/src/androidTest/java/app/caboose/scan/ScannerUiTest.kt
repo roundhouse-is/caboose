@@ -32,6 +32,7 @@ import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderPapers
 import app.caboose.share.PicturePdf
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopReceipt
 import app.caboose.shop.ShopReceiptSheet
 import app.caboose.ui.AddChoice
 import app.caboose.ui.AddSheet
@@ -234,6 +235,9 @@ class ScannerUiTest {
         var step by mutableStateOf("chat-add")
         var theme by mutableStateOf("light")
         var scale by mutableFloatStateOf(1f)
+        var opened = -1L
+        val kept = runBlocking { ShopReceipt.keep(ctx, shopId, FolderMail.CAMERA, listOf(Uri.fromFile(samplePdf)), "") }
+        fake.direct = ScanOutcome.Delivered to ScanResult(listOf(Uri.fromFile(sampleJpg)), Uri.fromFile(samplePdf))
         page.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) {
@@ -277,6 +281,7 @@ class ScannerUiTest {
                                 shoppingId = shopId,
                                 onClose = {},
                                 onAdded = {},
+                                onOpenOrder = { opened = it },
                                 onFault = {},
                             )
                         }
@@ -306,8 +311,10 @@ class ScannerUiTest {
 
         page.runOnIdle { step = "shop-receipt" }
         page.waitForIdle()
-        page.onNodeWithText("A receipt").performClick()
-        page.waitForIdle()
         capture("fallback-shop-receipt-light-normal")
+        page.onNodeWithText("Camera").performClick()
+        page.waitUntil(5_000) { page.onAllNodesWithText("Open it").fetchSemanticsNodes().isNotEmpty() }
+        page.onNodeWithText("Open it").performClick()
+        assertEquals(kept.id, opened)
     }
 }
