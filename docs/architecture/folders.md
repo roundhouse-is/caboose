@@ -130,7 +130,7 @@ A day that the card of a [letter](letters.md#reminders) reminds of is left out, 
 - Only entries that are sure count. A mail that waits sets off nothing, but one from a known sender holds back the silence, because it may be the answer.
 - A booking is named with its times in the clock of the place. The name of that clock is added when the phone shows another one. A single booking counts too, also when it makes no trip.
 - A change of a booking that begins within 24 hours may speak up once more on the same day, with a sound. `FolderTold.more` keeps that day.
-- There is one notice a day otherwise. What falls on the same day is in it. What comes later goes into the notice while it is still out, without a sound, or waits for the next morning.
+- A folder's own notice is one a day otherwise. What falls on the same day is in it. What comes later goes into the notice while it is still out, without a sound, or waits for the next morning. When the gathered morning notice names its turn or silence, only those rows are marked said there, and with a turn its change that says the same; a change with words of its own, such as a fee, or any other notice the folder has comes on its own, also that day.
 - The quiet hours are those of replies to messages, 22:00 to 07:00.
 - A silence is said only after a look at every mailbox in the same pass, and when all mails of the others are read.
 - An alarm starts an expedited job that looks first. Before Android 12 such a job may wait, so what needs no mailbox is said at once.

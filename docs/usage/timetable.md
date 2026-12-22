@@ -72,7 +72,7 @@ Each row shows its next-run date.
 
 | Case | What happens |
 |---|---|
-| `1` morning item | Its own title and body |
+| `1` morning item | Its own title and body; a single gift speaks on its own once a day, locked screen "A gift to think about" |
 | `2` or more same-day morning items | Gathered into one notice titled `"N things for you"`, with each label listed inside. Locked screen: `"Reminder"` and `"Unlock to read it"`. It comes once a day at most, not in the quiet hours, and on another day only when something new is in it, or a gift is three days away |
 | Locked phone (single reminder) | The notice says "Reminder" and "Unlock to read it". If you set Android to show everything on the lock screen, it shows the words |
 | The phone was off or restarted | It comes when you first unlock the phone. One you did not answer comes back without a sound |
