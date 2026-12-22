@@ -14,7 +14,7 @@ The agent can open, read, click and type in WebViews that Caboose owns. Each rep
 
 | Tool | Label | Risk | Default | What it does |
 |---|---|---|---|---|
-| `browser_open` | `browser.open` | read | ask | Reads the page first, see [below](#reading-comes-first). Where that is not enough it loads the address and returns the page text and numbered elements. Optional `private` boolean starts with an empty jar and leaves nothing behind |
+| `browser_open` | `browser.open` | read | ask | Reads the page first, see [below](#reading-comes-first). Where that is not enough it loads the address and returns the page text and numbered elements. Optional `private` boolean starts with an empty jar and deletes its profile at the end; a failed delete keeps its record for the next start's sweep |
 | `browser_read` | `browser.read` | read | auto | Opens the page that was only read so far, or reads the open page again |
 | `browser_click` | `browser.click` | remote | auto | Clicks an element number from the last read, then returns the new page |
 | `browser_type` | `browser.type` | remote | auto | Fills a text field by element number |
@@ -37,7 +37,7 @@ The order is kept in `BrowserDesk`.
 
 ### Private tasks
 
-A private task runs in an isolated WebView profile (`PrivateJar`, named `private-<taskId>` via AndroidX WebKit Multi-Profile) with no saved cookies, cache, form data or storage, and leaves nothing behind when it ends.
+A private task runs in an isolated WebView profile (`PrivateJar`, named `private-<taskId>` via AndroidX WebKit Multi-Profile) with no saved cookies, cache, form data or storage, and deletes it when the task ends; if delete returns false, its record stays so the next start sweeps it. The hidden page reader uses two fixed profiles `private-page-1` and `private-page-2`, one read at a time each; they are cleared before load and after the read (loading stopped first, cookies first, with `deleteBrowsingData` where available, else the older clear plus unregistering service workers and caches), their record lasts only while a read holds them and is kept if workers or caches were not surely cleared, and a later clean read on the older clear does not drop an unsure record; only a clear that surely cleared workers and caches of the whole profile does. The next start after a crash or Clear all sweeps them without breaking a running read.
 
 | Trigger | Rule |
 |---|---|
@@ -46,7 +46,7 @@ A private task runs in an isolated WebView profile (`PrivateJar`, named `private
 | Temporary chat | Every browser call runs in a private jar. |
 
 - **Quiet read**: Skips saved-cookie checks so a private task never assumes a signed-in session.
-- **Teardown**: On finish or stop, cookies, web storage, cache, history and form data are cleared, the WebView is destroyed, the profile is deleted, and no last URL is kept. Leftover `private-*` profiles from a killed process are swept on the next app start and on **Clear all sign-ins**.
+- **Teardown**: On finish or stop, cookies, web storage, cache, history and form data are cleared, the WebView is destroyed, the profile is deleted, and no last URL is kept. Cookies are cleared first, and a clear that takes over five seconds fails with a plain reason. A page closed while its profile is being cleared is not loaded, and its profile is attached before that clear so the normal browser's cache is not cleared. Leftover `private-*` profiles from a killed process are swept on the next app start and on **Clear all sign-ins**.
 - **Fail closed**: If the device WebView does not support Multi-Profile, private tasks fail instead of falling back to saved sign-ins.
 - **Approvals and tool bytes**: Approvals follow [ADR 0003](../adr/0003-approvals-are-the-users-to-set.md) unchanged. The optional `private` field on `browser_open` is fixed at compile time (invariant 1).
 
@@ -225,7 +225,7 @@ A page without a word in its markup is still read: `DrawnPage` (`ios/Caboose/Pag
 | Rule | Detail |
 |---|---|
 | When | Only when the quiet read gave a page without a single word. A refusal (401, 403, 429, 503) stays a refusal |
-| When it is read | After 1.5 seconds without a change when the page is loaded and has 200 letters, else after 5. After 20 seconds it is read as it is |
+| When it is read | After 5 seconds without a change when the page has 200 letters or more, also before the load ends, so a long article beside a request that hangs is read then; after the load ends, 1.5 seconds when it has 200 letters, else 5. After 20 seconds it is read as it is |
 | No sign-ins | A store in memory, wiped before each page: no cookies, storage, caches, workers or window name of another page. A question for a password is refused |
 | One view again | After a page the view goes to a blank page, and the next page is read in it. A new store and view for each page started a process of WebKit and ended the one before, and on a busy GitHub Mac the next page then got no process, or one that never answered. Up to two views wait, none while the phone is short of memory or the app is not in front. A view that stalled or lost its page is ended. When a kept view never shows the page, it is read again in a new view: on a GitHub Mac kept views showed nothing while a Mac at home read them |
 | Where it goes | `http` and `https` only, with up to five more steps when the page moves on by itself. No new windows, downloads or other apps |
