@@ -114,6 +114,23 @@ import Testing
         #expect(sent?.encoded == #"{"content":"The rope came on Monday.","source":"caboose","labels":["caboose"]}"#)
         #expect(c.entries.last?.steps.last?.result == "Saved to Mem.")
     }
+    @Test func rememberInMemHasTheSaveToolInTheFirstRoundAndAsks() async throws {
+        await connect()
+        let big = try ToolServer(on: StandIn())
+        big.tools = (0..<30).map { #"{"name":"work_\#($0)","description":"Does work \#($0).","inputSchema":{"type":"object"}}"# }
+        _ = try app.connections.add(name: "Work", url: big.url, key: "")
+        await app.refresh()
+        model.add(.call(MemTools.save, #"{"content":"The bike shop at Lindenweg 4 opens at nine."}"#), .words("Saved."))
+        let c = ChatModel(app)
+        c.submit("Remember this in Nowledge Mem: the bike shop at Lindenweg 4 opens at nine")
+        try await until { c.approval != nil || !c.busy }
+        let sent = JSON.parse(model.chats.first?.body ?? "")?["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
+        #expect(sent.contains(MemTools.save))
+        #expect(c.approval?.summary.contains("Lindenweg") == true)
+        c.resolve(.no); await c.wait()
+        withExtendedLifetime(big) {}
+    }
+
     @Test func aDecisionIsWrittenAndTakenBack() async throws {
         await connect()
         let id = try await app.mem.call { try await $0.decide("Keep the rope", "Keep the rope for another year.") }

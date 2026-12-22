@@ -91,6 +91,26 @@ struct SmallWindowsTests {
         }
     }
 
+    @Test func aSmallWindowKeepsMainReserveAndMargin() {
+        let b = Budget.of(window: 4_096), all = Tools.all + MemTools.all, shape = ToolShape.of(all, b)
+        #expect(ToolRoom.margin(all, b) == ToolRoom.margin(shape.coreCost + shape.moreCost, all: false))
+        let k = ToolKit(all, b, reserve: 250), tokens = k.tokens
+        #expect(tokens == k.next().reduce(0) { $0 + Budget.tokens($1.encoded) } + 250)
+        #expect(!ToolKit(all, b, reserve: 250).answer(MoreTools.name, ask(MemTools.save)).hasPrefix("Ready"))
+    }
+    @Test func twoLargeTwoToolServicesStayOutOfTheBaseAt128k() {
+        let words = String(repeating: "Handles one record and returns its fields as text. ", count: 100)
+        let services = ["Alpha", "Beta"].flatMap { name in
+            (1...2).map { i in Tool(name: "\(name.lowercased())__tool_\(i)", label: "", icon: "", description: words, usual: .ask, parameters: [], schema: .obj(("type", .string("object"))), server: name) { _, _ in "" } }
+        }
+        let all = Tools.all + services, b = Budget.of(window: 131_072), shape = ToolShape.of(all, b)
+        #expect(shape.core.map(\.name) == Tools.all.map(\.name))
+        #expect(shape.more != nil)
+        let k = ToolKit(all, b)
+        #expect(k.takes(MoreTools.name))
+        #expect(k.answer(MoreTools.name, ask("alpha__tool_1")).hasPrefix("Ready:"))
+    }
+
     @Test func aToolKeptByTheChatStaysWhenTheOverheadGrows() {
         let b = Budget.of(window: 8_192), all = Tools.all + big
         let first = ToolKit(all, b, reserve: 0)

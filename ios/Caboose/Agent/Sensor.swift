@@ -23,15 +23,40 @@ nonisolated enum Sensor {
     static func questions(_ tools: [(name: String, about: String)]) -> [Question] {
         questions(tools, checkMissingMail: false)
     }
-    static func questions(_ tools: [(name: String, about: String)], checkMissingMail: Bool) -> [Question] {
+    static func questions(_ tools: [(name: String, about: String)], checkMissingMail: Bool, services: [String] = []) -> [Question] {
         [Question(name: needs, words: "Does answering this message require an action or fresh information that only a tool can provide? A greeting, an opinion, a rewrite or general knowledge needs no tool.")]
             + (checkMissingMail ? [missingMailQuestion] : [])
             + tools.map { Question(name: name($0.name), words: "Is the tool \"\($0.name)\" needed to answer this message? The tool: \($0.about.prefix(160))") }
+            + services.map { Question(name: "service:" + $0, words: "Does the message name or ask to use the service \"\($0)\"?") }
+    }
+    /// Connected services among the missing tools, in order, to ask whether the message names one.
+    static func services(_ tools: [Tool]) -> [String] {
+        var seen = Set<String>()
+        return tools.map(\.server).filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+    /// Services the decision model said the message names.
+    static func named(_ said: Scored, _ services: [String]) -> Set<String> {
+        if let any = said.chance(needs), any < needsAt { return [] }
+        return Set(services.filter { (said.chance("service:" + $0) ?? 0) >= addAt })
     }
     /// The tools to add. An answer that is missing, broken or low is a no.
     static func wanted(_ said: Scored, _ tools: [String]) -> [String] {
         if let any = said.chance(needs), any < needsAt { return [] }
         return tools.filter { (said.chance(name($0)) ?? 0) >= addAt }
+    }
+    /// The tools to add in order: a named service's picked tools first, then other picks, then the rest of a small named service.
+    static func ordered(_ said: Scored, _ missing: [Tool], all: [Tool] = []) -> [String] {
+        if let any = said.chance(needs), any < needsAt { return [] }
+        let services = services(missing), named = named(said, services)
+        func score(_ t: Tool) -> Double { said.chance(name(t.name)) ?? 0 }
+        let picked = missing.filter { score($0) >= addAt }, pickedNames = Set(picked.map(\.name))
+        let namedPicked = picked.filter { named.contains($0.server) }.sorted { score($0) > score($1) }
+        let other = picked.filter { !named.contains($0.server) }.sorted { score($0) > score($1) }
+        let every = all.isEmpty ? missing : all
+        let rest = missing.filter { t in
+            named.contains(t.server) && !pickedNames.contains(t.name) && (1...2).contains(every.filter { $0.server == t.server }.count)
+        }.sorted { score($0) > score($1) }
+        return (namedPicked + other + rest).map(\.name)
     }
     static let places = "places"
     /// Asked only when the person has said some places are not for them, so their list rides in the tail when it can matter.

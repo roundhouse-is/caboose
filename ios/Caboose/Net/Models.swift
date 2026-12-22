@@ -122,7 +122,7 @@ nonisolated struct Budget: Equatable {
     private static let unknown = 92_000
 
     static func of(window: Int, reads: [ReadSpeed.Seen] = [], toolsUnknown: Bool = false) -> Budget {
-        let size = window <= 0 ? 8_192 : window, tokens = min(size / 8, 16_000)
+        let size = window <= 0 ? 8_192 : window, tokens = min(size / 8, size >= 128_000 ? 24_000 : 16_000)
         var b = switch size {
         case ...8_192: Budget(tier: .minimal, resultChars: 1_500, memories: 3, maxOut: 1_024, rounds: 3, serverTools: 4, toolTokens: tokens, keepLast: 4, summaryWords: 120)
         case ...16_384: Budget(tier: .minimal, resultChars: 3_000, memories: 8, maxOut: 2_048, rounds: 4, serverTools: 6, toolTokens: tokens, keepLast: 6, summaryWords: 160)

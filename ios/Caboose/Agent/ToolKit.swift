@@ -69,39 +69,127 @@ final class ToolKit {
     private let all: [Tool], budget: Budget, shape: ToolShape, rest: [Tool], more: JSON?, whole: Bool
     /// The shape of a new chat, which `fits` asks for each tool of a group, so it is made once. It does not depend on the tool.
     private lazy var fresh: ToolShape = whole ? ToolShape.of(all, budget) : shape
-    /// What the template adds, learned or the margin, see `ToolRoom`. A tool joins only where it fits with it.
+    /// What the template adds, learned or the margin, see `ToolRoom`. Kept whole for the overflow estimate.
     private let reserve: Int
+    /// The reserve used for planning; at 128k and up it is bounded to the margin on the block.
+    private let roomReserve: Int
     /// What the chat carried before this turn. It keeps its place whatever was learned since, so the block only grows.
-    private let kept: Set<String>
-    /// The other tools the chat carries, in the order they came.
-    private var extra: [String]
+    private var kept: Set<String>
+    /// The saved order of what the chat carries, oldest first.
+    private var saved: [String]
+    /// Tools the decision model picked for this message, which making room never drops.
+    private let picked: [String], pickedSet: Set<String>
+    /// Tools asked for or called in any turn, which making room never drops.
+    private var marked: Set<String>
+    /// The order of the block of this turn; unlike `saved` a new asked tool goes after what was there.
+    private var turnOrder: [String] = []
+    private let incoming: [String], initialSaved: [String], initialMarked: Set<String>
+    private var retired: Set<String> = []
+    private let baseNames: Set<String>, ownNames: Set<String>
     private var sent: [Tool] = []
     private(set) var tools: [Tool] = []
     /// What the chat model added in this turn.
     private(set) var added: [String] = []
+    /// Guesses evicted at the start of this turn to make room for pending tools, oldest first.
+    private(set) var evicted: [String] = []
+    private var pendingOut: [String] = []
     /// How many calls it has answered in this turn.
     private(set) var answers = 0
 
     /// With `whole` the chat has the tools of all servers from the start, see `fits`. `reserve` is nil until the overhead is learned.
-    init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false, reserve: Int? = nil, kept: [String]? = nil, shape given: ToolShape? = nil) {
+    init(_ all: [Tool], _ budget: Budget, extra: [String] = [], whole: Bool = false, reserve: Int? = nil, kept: [String]? = nil, shape given: ToolShape? = nil,
+         picked: [String] = [], marked: Set<String> = [], pending: [String] = []) {
         let servers = all.filter { !$0.server.isEmpty }
         self.all = all; self.budget = budget; self.whole = whole
         shape = given ?? ToolShape.of(all, budget, leaving: whole ? Set(servers.map(\.name)) : [])
         let always = Set(shape.core.map(\.name))
         rest = all.filter { !always.contains($0.name) && !(whole && !$0.server.isEmpty) }
-        self.extra = extra + (whole ? servers.map(\.name).filter { !extra.contains($0) } : [])
-        self.reserve = reserve ?? ToolRoom.margin(shape.coreCost + shape.moreCost, all: false)
+        let start = extra + (whole ? servers.map(\.name).filter { !extra.contains($0) } : [])
+        saved = start
+        initialSaved = extra
+        let p = Self.unique(picked)
+        self.picked = p; self.pickedSet = Set(p)
+        self.marked = marked; initialMarked = marked
+        incoming = Self.unique(pending)
+        self.kept = Set((kept ?? extra) + (whole ? servers.map(\.name) : [])).union(p)
+        baseNames = Set(shape.core.map(\.name))
+        ownNames = Set(all.filter { $0.server.isEmpty }.map(\.name))
+        let block = shape.coreCost + shape.moreCost
+        let baseReserve = reserve ?? ToolRoom.margin(block, budget)
+        self.reserve = baseReserve
+        roomReserve = ToolRoom.limited(baseReserve, block, all: ToolRoom.all(budget), window: budget.window)
         // The servers of a whole chat were sized with the margin when they came, see `fits`.
-        self.kept = Set((kept ?? extra) + (whole ? servers.map(\.name) : []))
         more = shape.more
-        tools = plan()
-        if whole { added = servers.map(\.name).filter { !extra.contains($0) } }
+        startPlan()
+        if whole { added = servers.map(\.name).filter { !extra.contains($0) && !always.contains($0) } }
+    }
+
+    private func startPlan() {
+        let protected = marked.union(pickedSet).union(baseNames).union(ownNames)
+        func order(_ front: [String], _ drop: Set<String> = []) -> [String] {
+            var out: [String] = [], seen = Set<String>()
+            func add(_ n: String) { if !drop.contains(n) && seen.insert(n).inserted { out.append(n) } }
+            front.forEach(add)
+            if budget.window >= 128_000 { picked.forEach(add) }
+            saved.forEach(add)
+            return out
+        }
+        let baseOrder = order([]), baseDefs = plan(baseOrder, kept)
+        var startOrder = baseOrder, startDefs = baseDefs
+        if budget.window >= 128_000, !incoming.isEmpty {
+            let possible = incoming.filter { fits($0) }, possibleSet = Set(possible)
+            retired.formUnion(incoming.filter { !possibleSet.contains($0) })
+            let need = possible.filter { !baseNames.contains($0) }
+            let keepNow = Set(baseDefs.map(\.name))
+            func allFit(_ drop: Set<String>, _ list: [Tool]) -> Bool {
+                let names = Set(list.map(\.name))
+                return keepNow.allSatisfy { drop.contains($0) || names.contains($0) } && need.allSatisfy { names.contains($0) }
+            }
+            startOrder = order(need)
+            startDefs = plan(startOrder, kept)
+            if !allFit([], startDefs) {
+                let guesses = saved.filter { !protected.contains($0) }
+                var drop = Set<String>(), dropList: [String] = [], found = false
+                for g in guesses {
+                    drop.insert(g); dropList.append(g)
+                    let trial = plan(order(need, drop), kept.subtracting(drop))
+                    if allFit(drop, trial) { found = true; startOrder = order(need, drop); startDefs = trial; break }
+                }
+                if !found {
+                    // One try only: keep no pending record and evict nothing; tools that did not fit are refused with main's words.
+                    retired.formUnion(incoming)
+                    startOrder = baseOrder; startDefs = baseDefs; dropList = []
+                } else {
+                    evicted = dropList
+                    saved.removeAll { drop.contains($0) }
+                    kept.subtract(drop)
+                }
+            }
+            let got = need.filter { n in startDefs.contains { $0.name == n } }
+            retired.formUnion(need.filter { !got.contains($0) })
+            for n in got where !saved.contains(n) { saved.append(n) }
+            marked.formUnion(got)
+        } else {
+            retired.formUnion(incoming)
+        }
+        turnOrder = startOrder
+        tools = startDefs
     }
 
     /// The tools that a chat starts its turn with.
-    static func of(_ all: [Tool], _ budget: Budget, extra: [String], reserve: Int? = nil) -> ToolKit { ToolKit(all, budget, extra: extra, whole: fits(all, budget), reserve: reserve) }
-    /// About what the block takes of the window, with what the template adds.
+    static func of(_ all: [Tool], _ budget: Budget, extra: [String], reserve: Int? = nil, picked: [String] = [], marked: Set<String> = [], pending: [String] = []) -> ToolKit {
+        ToolKit(all, budget, extra: extra, whole: fits(all, budget), reserve: reserve, picked: picked, marked: marked, pending: pending)
+    }
+    /// About what the block takes of the window, with what the template adds. The full learned value is used, as on main.
     var tokens: Int { next().reduce(0) { $0 + Budget.tokens($1.encoded) } + reserve }
+    /// The saved order of what the chat carries, oldest first, with evicted guesses removed.
+    var order: [String] { saved }
+    var markedNames: Set<String> { marked }
+    var pendingNames: [String] { pendingOut }
+    /// Whether the start of this turn evicted guesses or consumed a pending record.
+    var changedAtStart: Bool { saved != initialSaved || marked != initialMarked || pendingOut != incoming || !evicted.isEmpty || !added.isEmpty }
+    /// Whether this turn changed what the chat carries, its marks or its pending tools.
+    var changed: Bool { !added.isEmpty || saved != initialSaved || marked != initialMarked || pendingOut != incoming || !evicted.isEmpty }
 
     /// The tools of the servers take no more than half of the room there is, beside the app's own and the margin. A model often leaves a tool
     /// alone that it has to ask for first, so a chat carries them all when that is cheap.
@@ -109,34 +197,46 @@ final class ToolKit {
         if !budget.allBuiltIn || budget.emptyBase { return false }
         let servers = all.filter { !$0.server.isEmpty }
         guard !servers.isEmpty else { return true }
-        guard servers.count <= budget.serverTools else { return false }
-        let s = ToolShape.of(all, budget, leaving: Set(servers.map(\.name))), cost = ToolShape.cost(servers, budget)
-        let used = s.coreCost + s.moreCost + cost
-        return cost <= min(budget.toolTokens / 2, budget.toolTokens - used + cost - ToolRoom.margin(used, all: false))
+        let s = ToolShape.of(all, budget, leaving: Set(servers.map(\.name)))
+        let coreNames = Set(s.core.map(\.name)), add = servers.filter { !coreNames.contains($0.name) }
+        guard !add.isEmpty else { return true }
+        guard add.count <= budget.serverTools else { return false }
+        let cost = ToolShape.cost(add, budget), used = s.coreCost + s.moreCost + cost
+        return cost <= min(budget.toolTokens / 2, budget.toolTokens - (s.coreCost + s.moreCost) - ToolRoom.margin(used, budget))
     }
 
     /// The tools the chat does not carry and has room for, so that a full chat is not asked about.
     var missing: [Tool] {
-        let has = Set(tools.map(\.name)), room = budget.toolTokens - shape.coreCost - shape.moreCost - ToolShape.cost(tools.filter { t in !shape.core.contains { $0.name == t.name } }, budget) - reserve
+        let has = Set(tools.map(\.name)), room = budget.toolTokens - shape.coreCost - shape.moreCost - ToolShape.cost(tools.filter { t in !shape.core.contains { $0.name == t.name } }, budget) - roomReserve
         if !budget.emptyBase && tools.count - shape.core.count >= budget.serverTools { return [] }
         return rest.filter { !has.contains($0.name) && ToolShape.cost([$0], budget) <= room }
     }
     /// Adds tools before the model is asked, and returns those that found room.
     func add(_ names: [String]) -> [String] {
         let had = Set(tools.map(\.name))
-        extra += names.filter { !extra.contains($0) }
-        tools = plan()
+        for n in Self.unique(names) where !saved.contains(n) { saved.append(n) }
+        for n in names where !turnOrder.contains(n) { turnOrder.append(n) }
+        tools = plan(turnOrder, kept)
         return tools.map(\.name).filter { !had.contains($0) }
+    }
+    /// A tool the model called in this turn is marked asked or called, so making room never drops it. True when newly marked.
+    @discardableResult func called(_ name: String) -> Bool {
+        guard all.contains(where: { $0.name == name }) else { return false }
+        return marked.insert(name).inserted
     }
 
     /// Each tool is taken or left by what came before it, so a later one never pushes out one that is already carried. The result keeps the
     /// order of `all`. `more_tools` and what the template adds count too; what the chat carried already needs no reserve, since it found room
-    /// under an earlier one.
-    private func plan() -> [Tool] {
+    /// under an earlier one. From 128k on the reserve is bounded to the margin on the block.
+    private func plan(_ list: [String]? = nil, _ stay: Set<String>? = nil) -> [Tool] {
         var keep = Set(shape.core.map(\.name)), room = budget.toolTokens - shape.coreCost - shape.moreCost, left = budget.serverTools
-        for t in extra.compactMap({ n in all.first { $0.name == n } }) where !keep.contains(t.name) && left > 0 {
+        let given = list ?? saved, keptNow = stay ?? kept
+        var seen = Set<String>()
+        let ordered = given.compactMap { n in all.first { $0.name == n } }.filter { !keep.contains($0.name) && seen.insert($0.name).inserted }
+        for t in ordered {
+            guard left > 0 else { break }
             let c = ToolShape.cost([t], budget)
-            if c + (kept.contains(t.name) ? 0 : reserve) <= room { keep.insert(t.name); room -= c; left -= 1 }
+            if c + (keptNow.contains(t.name) ? 0 : roomReserve) <= room { keep.insert(t.name); room -= c; left -= 1 }
         }
         return all.filter { keep.contains($0.name) }
     }
@@ -147,7 +247,8 @@ final class ToolKit {
     /// This call is for the kit: it asks for tools, or calls one by name that the model only knows from the list.
     func takes(_ name: String) -> Bool { more != nil && find(name) == nil && (name == MoreTools.name || all.contains { $0.name == name }) }
     /// Whether a new chat, with its own tools and this one alone, has room for it.
-    private func fits(_ n: String) -> Bool { ToolKit(all, budget, extra: [n], reserve: reserve, kept: [], shape: fresh).tools.contains { $0.name == n } }
+    private func fits(_ n: String) -> Bool { ToolKit(all, budget, extra: [n], reserve: reserve, kept: [], shape: fresh, picked: [], marked: [], pending: []).tools.contains { $0.name == n } }
+    private static func unique(_ l: [String]) -> [String] { var seen = Set<String>(); return l.filter { seen.insert($0).inserted } }
 
     /// Adds what a call asked for and returns the text for the model.
     func answer(_ name: String, _ arguments: String) -> String {
@@ -169,17 +270,33 @@ final class ToolKit {
             else { tell.append("There is no tool \"\(a.prefix(60))\".") }
         }
         let had = Set(tools.map(\.name))
-        extra += want.filter { !extra.contains($0) }
-        tools = plan()
+        let requested = Self.unique(want)
+        // Within a turn the block never loses a tool: a new asked tool only joins where it fits, as on main.
+        for n in requested { if !saved.contains(n) { saved.append(n) }; if !turnOrder.contains(n) { turnOrder.append(n) } }
+        tools = plan(turnOrder, kept)
         let has = Set(tools.map(\.name))
         added += tools.map(\.name).filter { !had.contains($0) }
+        marked.formUnion(want.filter { has.contains($0) })
         // What found no room is not kept, so that it cannot turn up in a later turn.
-        extra.removeAll { want.contains($0) && !has.contains($0) }
-        let ready = want.filter(has.contains), full = want.filter { !has.contains($0) }
+        let missed = requested.filter { !has.contains($0) }
+        saved.removeAll { missed.contains($0) }; turnOrder.removeAll { missed.contains($0) }
+        let ready = want.filter { has.contains($0) }, full = want.filter { !has.contains($0) }
         if !ready.isEmpty { tell.insert(direct ? "\(name) is added now. Call it again, with its parameters." : "Ready: \(ready.joined(separator: ", ")). Call what you need now.", at: 0) }
         // A new chat has its own tools and this one, nothing else the chat has gathered.
         let later = full.filter(fits), big = full.filter { !later.contains($0) }
-        if !later.isEmpty { tell.append("No room in this chat for: \(later.joined(separator: ", ")). Tell the user that a new chat has room for it.") }
+        if !later.isEmpty {
+            if budget.window >= 128_000 {
+                let promised = later.filter { !retired.contains($0) }, plain = later.filter { retired.contains($0) }
+                if !promised.isEmpty {
+                    for n in promised where !pendingOut.contains(n) { pendingOut.append(n) }
+                    marked.formUnion(promised)
+                    tell.append("No room in this chat for: \(promised.joined(separator: ", ")). Caboose will make room for it from the next message on.")
+                }
+                if !plain.isEmpty { tell.append("No room in this chat for: \(plain.joined(separator: ", ")). Tell the user that a new chat has room for it.") }
+            } else {
+                tell.append("No room in this chat for: \(later.joined(separator: ", ")). Tell the user that a new chat has room for it.")
+            }
+        }
         if !big.isEmpty { tell.append("\(big.joined(separator: ", ")) is too big for this model's window, in any chat. Tell the user that, and that a model with a larger window could carry it.") }
         if tell.isEmpty { tell.append("Name the tools you need, from the list in the description of \(MoreTools.name).") }
         else if ready.isEmpty, full.isEmpty { tell.append("Use names from the list in the description of \(MoreTools.name). If none fits, tell the user.") }

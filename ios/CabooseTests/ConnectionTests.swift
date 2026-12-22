@@ -164,6 +164,43 @@ import Testing
         #expect(t.spec(.minimal).encoded == #"{"type":"function","function":{"name":"x__t","description":"Find it. And more.","parameters":{"type":"object","properties":{"description":{"type":"string"}},"required":["description"]}}}"#)
     }
 
+    @Test func aHighReserveInALargeWindowStillCarriesTheSaveToolWhenAsked() {
+        for w in [1_000_000, 131_072] {
+            let b = Budget.of(window: w), mem = Tools.all + MemTools.all, k = ToolKit(mem, b, reserve: 1_000_000)
+            let r = k.answer(MoreTools.name, ask(MemTools.save))
+            #expect(r.hasPrefix("Ready: \(MemTools.save)"), "\(w): \(r)")
+            #expect(names(k.next()).contains(MemTools.save))
+        }
+    }
+    @Test func theBlockKeepsItsBytesBetweenTwoTurns() {
+        let b = Budget.of(window: 1_000_000), mem = Tools.all + MemTools.all
+        let first = ToolKit(mem, b, reserve: 0).next(), second = ToolKit(mem, b, reserve: 0).next()
+        #expect(names(first).contains(MemTools.save) && first == second)
+    }
+    @Test func anAskedSmallToolGoesBeforeGuessedToolsInALargeWindow() {
+        let b = Budget.of(window: 1_000_000)
+        let guessed = (1...45).map { Self.tool("guess__tool_\($0)", "Guess", String(repeating: "Handles one record and returns its fields as text. ", count: 20)) }
+        let tiny = Self.tool("ask__tiny", "Ask", "Does one small thing.")
+        let all = Tools.all + guessed + [tiny], k = ToolKit(all, b, extra: guessed.map(\.name))
+        _ = k.next()
+        let r = k.answer(MoreTools.name, ask("ask__tiny"))
+        #expect(r.hasPrefix("Ready: ask__tiny"), "\(r)")
+        #expect(names(k.next()).contains("ask__tiny"))
+    }
+    @Test func aRefusedToolInALargeWindowStaysRefusedAndTheThirdPickedToolStays() {
+        let b = Budget.of(window: 131_072)
+        let big = (1...4).map { Self.tool("big__t\($0)", "Big", String(repeating: "Handles one record and returns its fields as text. ", count: 160)) }
+        let three = big.prefix(3).map(\.name)
+        let k = ToolKit(Tools.all + big, b, extra: three)
+        _ = k.next()
+        #expect(three.allSatisfy { n in k.tools.contains { $0.name == n } })
+        let r = k.answer(MoreTools.name, ask(big[3].name))
+        #expect(r.contains("from the next message on") && !r.contains("new chat"), "\(r)")
+        #expect(k.tools.contains { $0.name == big[2].name }, "the third picked tool stays in its turn")
+        #expect(!k.tools.contains { $0.name == big[3].name })
+        #expect(k.evicted.isEmpty)
+    }
+
     @Test func aFewToolsAreThereFromTheStart() {
         #expect(ToolKit.fits(all, full) && ToolKit.fits(Tools.all, full))
         let k = ToolKit(all, full, whole: true)

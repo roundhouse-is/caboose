@@ -15,6 +15,13 @@ import SwiftData
     var summed = -1
     /// The tools of servers this chat carries, in the order they came, with a comma between two.
     var carries = ""
+    /// Tools asked for or called in any turn, which making room never drops, with a comma between two.
+    var markedTools = ""
+    /// Tools refused in a large window last turn, tried once at the start of the next, with a comma between two.
+    var pendingTools = ""
+    /// The message that the picked tools belong to, and those tools, so a retry keeps them protected.
+    var pickedFor = ""
+    var pickedTools = ""
     /// What is there of an answer that is being written, and the other model that writes it. It is nil when none is, so one that is found at a
     /// start was cut off by the end of the app. See `Store.keepHalves`.
     var half: String?

@@ -642,10 +642,18 @@ import SwiftData
             let emailOffered = has(MailTools.search)
             // Also those of a question that failed before it went out.
             entries.forEach { compose($0, budget) }
+            // A small connected service in the base is saved too, so it keeps its place when the window shrinks if it still fits.
+            if another == nil, !tools.isEmpty { carry(ToolShape.of(tools, budget).core.filter { !$0.server.isEmpty }.map(\.name)) }
+            let priorPicks = asked.flatMap { chat.pickedFor == $0.id.uuidString ? (chat.pickedTools.split(separator: ",").map(String.init)) : [] } ?? []
+            var picked: [String] = []
             if another == nil, has(MailTools.folder), app.folders.any { carry([MailTools.folder]) }
             if another == nil, has(DoctorTool.name) { carry([DoctorTool.name]) }
             if another == nil, has(MailTools.search) { carry([MailTools.search, MailTools.read].filter(has)) }
-            if another == nil, wishes, let asked { await sense(asked, tools, budget, gated: gated) }
+            if another == nil, wishes, let asked {
+                let fresh = await sense(asked, tools, budget, gated: gated)
+                picked = fresh.isEmpty ? priorPicks : fresh
+                if !fresh.isEmpty { chat.pickedFor = asked.id.uuidString; chat.pickedTools = fresh.joined(separator: ",") }
+            }
             let reserve = app.overhead(model, on: on)
             let block = tools.isEmpty ? 0 : ToolKit.of(tools, budget, extra: carried, reserve: reserve).tokens
             if another == nil { try await makeRoom(budget, block) }
@@ -681,8 +689,10 @@ import SwiftData
                 return [Prompt.message(.system, caps.native || words.isEmpty ? system : system + "\n\n" + words)] + Prompt.replay(turns, calls: calls) { [store, seeing] file in photos ? (file == LiveLook.marker ? seeing : store.data(file))?.base64EncodedString() : nil }
             }
             let searching = app.searching(), earlier = entries[..<at].last { $0.role == .assistant && !$0.text.isEmpty }?.text
+            let markedTools = Set(chat.markedTools.split(separator: ",").map(String.init))
+            let pendingTools = chat.pendingTools.split(separator: ",").map(String.init)
             var agent = Agent(
-                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
+                backend: app.chatBackend(of: model, on: on), model: model, session: another == nil ? id : "\(id).think", budget: budget, tools: tools, extra: carried, picked: picked, marked: markedTools, pending: pendingTools, reserve: reserve, once: another != nil, strict: caps.strict, inWords: !caps.native, words: words, question: question, decide: { [app] in await app.decide($0, $1, seconds: $2) }, documents: documents,
                 context: { [unowned self] alarm in
                     var c = ToolContext(memories: temporary ? nil : app.memories, draw: { try await self.draw(for: $0, $1) }, alarm: alarm, search: { try await searching.text($0) }, searchNotice: { (searching.lastTrace, searching.lastProblem ?? self.app.searchProblem) }, room: budget.pageChars,
                         chats: { [app, store] words, from, to in
@@ -823,7 +833,7 @@ import SwiftData
                 defer { watcher.cancel(); quiet = false }
                 try await Silence.$current.withValue(silence) { try await agent.run(front(photos, calls), plain: calls ? front(photos, false) : nil, first: first) { [self] e in
                     // Everything but this comes after the server has read the prompt.
-                    if case .added = e {} else { app.connections.tools.sent(id); reached?() }
+                    if case .added(_, _, _, _) = e {} else { app.connections.tools.sent(id); reached?() }
                     switch e {
                     case .text(let t): say(t)
                     case .unsay(let n): full.takeBack(n); streaming = full; unheard?()
@@ -839,8 +849,8 @@ import SwiftData
                     case .plain(let e): if e.tooLong { if another == nil { app.tooLong(model, e, sent: size(turns) + block); entries.forEach { $0.kept = nil } } } else { app.refusedCalls(model, e.code, on: on) }
                     case .remembered(let t): remembered.append(t)
                     case .selfHelp: break
-                    case .added(let names) where another == nil: carry(names)
-                    case .added: break
+                    case .added(let names, let order, let marked, let pending) where another == nil: carry(names, order: order, marked: marked, pending: pending)
+                    case .added(_, _, _, _): break
                     case .usage(let u): if !temporary { app.last = LastTurn(model: model, usage: u, tools: tools.count) }
                     case .counted(let real, let est): app.counted(model, real: real, est: est, on: on)
                     case .finished(let m, let cut): served = m; why = cut
@@ -1049,7 +1059,13 @@ import SwiftData
     /// The system message as it goes out.
     var sent: String { Summary.system(chat?.system ?? "", chat?.summary ?? "") }
     var carried: [String] { chat?.carries.split(separator: ",").map(String.init) ?? [] }
-    private func carry(_ names: [String]) {
+    private func carry(_ names: [String], order: [String]? = nil, marked: [String]? = nil, pending: [String]? = nil) {
+        if let order {
+            chat?.carries = order.joined(separator: ",")
+            if let marked { chat?.markedTools = marked.joined(separator: ",") }
+            if let pending { chat?.pendingTools = pending.joined(separator: ",") }
+            return
+        }
         let had = carried, new = names.filter { !had.contains($0) }
         if !new.isEmpty { chat?.carries = (had + new).joined(separator: ",") }
     }
@@ -1080,12 +1096,12 @@ import SwiftData
         app.settings.suggestionLedger = app.settings.suggestionLedger.accept(kind: kind, nowMs: nowMs, chatId: chat?.id.uuidString ?? "", messageId: entryId?.uuidString ?? "")
     }
 
-    /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`.
-    private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false) async {
-        guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return }
+    /// Gives the chat the tools that a question needs and the chat lacks, see `Sensor`. Returns the tools newly carried for this message.
+    @discardableResult private func sense(_ asked: Entry, _ tools: [Tool], _ budget: Budget, gated: Bool = false) async -> [String] {
+        guard app.list?.decider != nil, Sensor.worth(asked.text, gated: gated), !sensed.contains(asked.id) else { return [] }
         let kit = ToolKit.of(tools, budget, extra: carried), missing = kit.missing
         let askPlaces = !NotSuggestedStore(context: app.store.context).all.isEmpty
-        guard !missing.isEmpty || askPlaces else { return }
+        guard !missing.isEmpty || askPlaces else { return [] }
         sensed.insert(asked.id)
         let checkMail = !temporary && app.mail.all.isEmpty && app.caps.tools
             && SuggestionRules.mayConsider(
@@ -1094,13 +1110,17 @@ import SwiftData
                 suggestionsEnabled: app.settings.suggestionsOn,
                 nowMs: Int64(Date.now.timeIntervalSince1970 * 1_000)
             )
-        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail) + (askPlaces ? [Sensor.placesQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
+        let said = await app.decide(Sensor.questions(missing.map { ($0.name, $0.description) }, checkMissingMail: checkMail, services: Sensor.services(missing)) + (askPlaces ? [Sensor.placesQuestion] : []), Sensor.state(asked.text), seconds: Sensor.seconds)
         if !Task.isCancelled {
             if askPlaces, Sensor.wantsPlaces(said) { suggestsPlaces.insert(asked.id) }
+            let order = Sensor.ordered(said, missing, all: tools)
             // Those that the chat has from the start stay before what comes now, so that it cannot push them out.
-            carry(kit.added + kit.add(Sensor.wanted(said, missing.map(\.name))))
+            let had = carried, names = kit.added + kit.add(order)
+            carry(names)
             if checkMail, Sensor.wantsMailOffer(said) { pendingMailOfferForAsked = asked.id }
+            return names.filter { !had.contains($0) }
         }
+        return []
     }
     /// About how many tokens a turn reads, without the tools.
     private func size(_ turns: [Turn]) -> Int { turns.reduce(Budget.tokens(sent)) { $0 + $1.tokens } }

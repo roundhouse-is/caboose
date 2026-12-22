@@ -83,6 +83,144 @@ import Testing
         #expect(asked(s).isEmpty && blocks(s).first?.contains(#""name":"home__lights_set""#) == true)
         withExtendedLifetime(home) {}
     }
+    @Test func aNamedServicePicksTheHighScoreToolNotTheRegistryOrder() async throws {
+        let s = try StandIn(models: Self.decides), (a, c) = try saved(s)
+        s.add(.words("Okay."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"needs_tools":{"noul":0.9},"service:Home":{"noul":0.95},"tool:home__scene_55":{"noul":0.95},"gift_idea":{"noul":0}}}"#) }
+        let home = try ToolServer(on: StandIn())
+        home.tools = [#"{"name":"lights_set","title":"Set the lights","description":"Turns lights on.","inputSchema":{"type":"object","properties":{"room":{"type":"string"}}}}"#] + (0..<60).map { #"{"name":"scene_\#($0)"}"# }
+        _ = try a.connections.add(name: "Home", url: home.url, key: "")
+        await a.refresh()
+        c.submit("Use Home to set the lights"); await c.wait()
+        let sent = JSON.parse(s.chats.last?.body ?? "")?["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
+        #expect(sent.contains("home__scene_55") && !sent.contains("home__scene_1"), "\(sent)")
+        withExtendedLifetime(home) {}
+    }
+    private func toolNames(_ i: Int, _ s: StandIn) -> [String] {
+        JSON.parse(s.chats[i].body)?["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
+    }
+
+    @Test func aRefusedToolAt128kJoinsAtTheNextTurnAndTheOldestGuessGoes() async throws {
+        let s = try StandIn(models: Self.decides)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
+        let chat = Chat(title: "", system: "")
+        chat.carries = (1...29).map { "guess__g\($0)" }.joined(separator: ",")
+        a.store.context.insert(chat)
+        s.add(.call(MoreTools.name, #"{"names":["tracker__tool_1"]}"#), .words("Tried."), .words("Thanks."), .words("Welcome."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"needs_tools":{"noul":0.9},"tool:ledger__tool_1":{"noul":0.95},"gift_idea":{"noul":0}}}"#) }
+        let guess = try ToolServer(on: StandIn()), ledger = try ToolServer(on: StandIn()), tracker = try ToolServer(on: StandIn())
+        guess.tools = (1...40).map { #"{"name":"g\#($0)","description":"Does guess \#($0)."}"# }
+        ledger.tools = (1...3).map { #"{"name":"tool_\#($0)","description":"Does ledger \#($0)."}"# }
+        tracker.tools = (1...3).map { #"{"name":"tool_\#($0)","description":"Does tracker \#($0)."}"# }
+        _ = try a.connections.add(name: "Guess", url: guess.url, key: "")
+        _ = try a.connections.add(name: "Ledger", url: ledger.url, key: "")
+        _ = try a.connections.add(name: "Tracker", url: tracker.url, key: "")
+        await a.refresh()
+        let c = ChatModel(a, chat: chat)
+        c.submit("Find the invoice in Tracker and log it in Ledger"); await c.wait()
+        let first = toolNames(1, s)
+        #expect(first.contains("ledger__tool_1") && !first.contains("tracker__tool_1"), "\(first)")
+        #expect(blocks(s)[0] == blocks(s)[1], "no block change inside the turn")
+        c.submit("Thanks"); await c.wait()
+        let next = toolNames(2, s)
+        #expect(next.contains("tracker__tool_1") && next.contains("ledger__tool_1"), "\(next)")
+        #expect(!next.contains("guess__g1") && next.contains("guess__g29"), "the oldest guess goes, not the newest: \(next)")
+        #expect(blocks(s)[2] != blocks(s)[1], "room is made at the next turn")
+        c.submit("One more"); await c.wait()
+        #expect(toolNames(3, s) == next)
+        #expect(blocks(s)[3] == blocks(s)[2], "the block stays the same on the third turn")
+        withExtendedLifetime([guess, ledger, tracker]) {}
+    }
+
+    @Test func aRefusedToolAt128kIsInTheNextTurnsBlock() async throws {
+        let s = try StandIn(models: Self.decides)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
+        let chat = Chat(title: "", system: "")
+        chat.carries = (1...30).map { "guess__g\($0)" }.joined(separator: ",")
+        a.store.context.insert(chat)
+        s.add(.call(MoreTools.name, #"{"names":["tracker__tool_1"]}"#), .words("Tried."), .words("Welcome."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"needs_tools":{"noul":0.02}}}"#) }
+        let guess = try ToolServer(on: StandIn()), tracker = try ToolServer(on: StandIn())
+        guess.tools = (1...40).map { #"{"name":"g\#($0)","description":"Does guess \#($0)."}"# }
+        tracker.tools = (1...3).map { #"{"name":"tool_\#($0)","description":"Does tracker \#($0)."}"# }
+        _ = try a.connections.add(name: "Guess", url: guess.url, key: "")
+        _ = try a.connections.add(name: "Tracker", url: tracker.url, key: "")
+        await a.refresh()
+        let c = ChatModel(a, chat: chat)
+        c.submit("Use Tracker"); await c.wait()
+        #expect(!toolNames(1, s).contains("tracker__tool_1"))
+        c.submit("Next"); await c.wait()
+        let next = toolNames(2, s)
+        #expect(next.contains("tracker__tool_1"), "\(next)")
+        #expect(!next.contains("guess__g1"))
+        withExtendedLifetime([guess, tracker]) {}
+    }
+
+    @Test func anEarlierAskedToolIsNotDroppedAtTheNextTurn() async throws {
+        let s = try StandIn(models: Self.decides)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
+        let chat = Chat(title: "", system: "")
+        chat.carries = (1...28).map { "guess__g\($0)" }.joined(separator: ",")
+        a.store.context.insert(chat)
+        s.add(.call(MoreTools.name, #"{"names":["tracker__tool_1"]}"#), .words("Opened."),
+              .call(MoreTools.name, #"{"names":["tracker__tool_2"]}"#), .words("Tried."), .words("Welcome."))
+        s.on("/v1/systemone") { r in
+            let ledger = r.body.contains("Ledger") ? 0.95 : 0.0
+            return .json(200, #"{"answers":{"needs_tools":{"noul":0.9},"tool:ledger__tool_1":{"noul":\#(ledger)},"gift_idea":{"noul":0}}}"#)
+        }
+        let guess = try ToolServer(on: StandIn()), ledger = try ToolServer(on: StandIn()), tracker = try ToolServer(on: StandIn())
+        guess.tools = (1...40).map { #"{"name":"g\#($0)","description":"Does guess \#($0)."}"# }
+        ledger.tools = (1...3).map { #"{"name":"tool_\#($0)","description":"Does ledger \#($0)."}"# }
+        tracker.tools = (1...3).map { #"{"name":"tool_\#($0)","description":"Does tracker \#($0)."}"# }
+        _ = try a.connections.add(name: "Guess", url: guess.url, key: "")
+        _ = try a.connections.add(name: "Ledger", url: ledger.url, key: "")
+        _ = try a.connections.add(name: "Tracker", url: tracker.url, key: "")
+        await a.refresh()
+        let c = ChatModel(a, chat: chat)
+        c.submit("Open the tracker"); await c.wait()
+        c.submit("Log it in Ledger"); await c.wait()
+        c.submit("Thanks"); await c.wait()
+        let last = toolNames(4, s)
+        #expect(last.contains("tracker__tool_1"), "the earlier asked tool is never dropped: \(last)")
+        #expect(last.contains("tracker__tool_2") && last.contains("ledger__tool_1"), "\(last)")
+        #expect(!last.contains("guess__g1"))
+        withExtendedLifetime([guess, ledger, tracker]) {}
+    }
+    @Test func aSmallServiceIsCountedWholeNotByItsMissingTools() async throws {
+        let s = try StandIn(models: Self.decides)
+        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
+        let chat = Chat(title: "", system: "")
+        chat.carries = (1...2).map { "home__t\($0)" }.joined(separator: ",")
+        a.store.context.insert(chat)
+        s.add(.words("Okay."))
+        s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"needs_tools":{"noul":0.9},"service:Home":{"noul":0.95},"tool:home__t3":{"noul":0.95}}}"#) }
+        let budget = Budget.of(window: 131_072), desc = String(String(repeating: "Does one useful thing for the home of the person. ", count: 140).prefix(500))
+        func schema(_ props: Int) -> JSON {
+            .obj(("type", .string("object")), ("properties", .object((1...props).map { .init("f\($0)", .obj(("type", .string("string")), ("description", .string("value \($0)")))) })))
+        }
+        func tools(_ props: Int) -> [Tool] {
+            (1...4).map { i in Tool(name: "home__t\(i)", label: "", icon: "", description: desc, usual: .ask, parameters: [], schema: schema(props), server: "Home") { _, _ in "" } }
+        }
+        let own = Tools.all.filter { !MailTools.names.contains($0.name) }
+        var props = 20
+        while props < 400, ToolKit.fits(own + tools(props), budget) || ToolKit(own + tools(props), budget, extra: ["home__t1", "home__t2"]).add(["home__t3", "home__t4"]).count < 2 { props += 5 }
+        let home = try ToolServer(on: StandIn())
+        let sjson = schema(props).encoded
+        home.tools = (1...4).map { i in #"{"name":"t\#(i)","description":"\#(desc)","inputSchema":\#(sjson)}"# }
+        _ = try a.connections.add(name: "Home", url: home.url, key: "")
+        await a.refresh()
+        let c = ChatModel(a, chat: chat)
+        c.submit("Use Home"); await c.wait()
+        let sent = JSON.parse(s.chats.last?.body ?? "")?["tools"]?.items?.compactMap { $0["function"]?["name"]?.text } ?? []
+        #expect(sent.contains("home__t3"))
+        #expect(!sent.contains("home__t4"), "the service has 4 tools, not 2 missing ones: \(sent.count)")
+        withExtendedLifetime(home) {}
+    }
+
     @Test func withoutADecisionModelTheChatModelAsksForItself() async throws {
         let (s, _, c, home) = try await chat(40, .words("Hm."), models: StandIn.models)
         c.submit("Mach das Licht an"); await c.wait()
