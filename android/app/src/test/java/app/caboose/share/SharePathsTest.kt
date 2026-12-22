@@ -3,6 +3,10 @@ package app.caboose.share
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.caboose.agent.TempChat
+import app.caboose.audio.AudioStore
+import app.caboose.folders.FolderFiles
+import app.caboose.skills.SkillsVm
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,16 +22,21 @@ import java.io.File
 class SharePathsTest {
     private val ctx: Application = ApplicationProvider.getApplicationContext()
 
-    /** The folders that a file is handed on from, made if they are not there yet. */
-    private fun folders(): List<File> = listOf(
-        ShareFiles.folder(ctx, null),
-        File(ctx.cacheDir, "out"),
-        File(ctx.cacheDir, "audio"),
-        File(ctx.cacheDir, "camera"),
-        File(ctx.cacheDir, "skills"),
-        File(ctx.filesDir, "media"),
-        File(ctx.filesDir, "folders"),
-    ).onEach { it.mkdirs() }
+    /** The folders that a file is handed on from, made if they are not there yet. A temporary chat keeps its files under [TempChat]'s root. */
+    private fun folders(): List<File> {
+        val temp = File(ctx.cacheDir, "temp/c1")
+        return listOf(
+            ShareFiles.folder(ctx, null),
+            ShareFiles.folder(ctx, File(temp, "out")),
+            temp,
+            File(temp, TempChat.CAMERA),
+            File(ctx.cacheDir, "out"),
+            AudioStore.file(ctx, "read").parentFile!!,
+            File(ctx.cacheDir, "camera"),
+            File(ctx.cacheDir, SkillsVm.EXPORT_DIR),
+            FolderFiles.dir(ctx),
+        ).onEach { it.mkdirs() }
+    }
 
     @Test fun everyFolderThatIsHandedOnHasAPathInTheProvider() {
         val authority = ctx.packageName + ".files"

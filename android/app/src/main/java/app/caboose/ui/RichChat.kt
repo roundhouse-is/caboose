@@ -544,7 +544,7 @@ internal fun AudioPlayer(path: String, title: String, chat: String?, files: () -
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             TextAction("${speed.toString().removeSuffix(".0")}x", C.text, "Speed ${speed.toString().removeSuffix(".0")} times") { Listen.setSpeed(speeds[(speeds.indexOf(speed).coerceAtLeast(0) + 1) % speeds.size]) }
-            if (!making) TextAction("Share", C.text) { scope.launch { shareAudio(ctx, path, title, files())?.let { why -> said = why } } }
+            if (!making) TextAction("Share", C.text) { scope.launch { said = shareAudio(ctx, path, title, files()).orEmpty() } }
         }
         if (said.isNotEmpty()) Text(said, style = T.small, color = C.text, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }

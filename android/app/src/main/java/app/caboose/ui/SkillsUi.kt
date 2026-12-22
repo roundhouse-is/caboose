@@ -90,7 +90,8 @@ private fun ColumnScope.SkillList(vm: SkillsVm, onBack: () -> Unit, onSettings: 
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u -> if (u != null) vm.importFolder(u) }
     fun share(id: List<String>?) = scope.launch {
-        val f = vm.exportFile(id) ?: return@launch
+        val f = try { vm.exportFile(id) } catch (_: Exception) { null }
+        if (f == null) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
         val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) } catch (_: Exception) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
         if (!ShareFiles.start(ctx, Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true)) vm.message.value = ShareFiles.Sent.NO_APP.why
     }
@@ -228,7 +229,8 @@ private fun ColumnScope.SkillDetail(vm: SkillsVm, id: String, openImprove: Boole
             OutlineButton(if (it.row.pinned) "Unpin" else "Pin") { vm.setPinned(id, !it.row.pinned) }
             if (pins && it.row.enabled && it.row.trust != "UNREVIEWED") OutlineButton("Add to home screen") { if (!app.caboose.surfaces.SkillIcon.add(ctx, id, it.row.name)) vm.message.value = "Your home screen did not take the icon." }
             OutlineButton("Export") { scope.launch {
-                val f = vm.exportFile(listOf(id)) ?: return@launch
+                val f = try { vm.exportFile(listOf(id)) } catch (_: Exception) { null }
+                if (f == null) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
                 val uri = try { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f) } catch (_: Exception) { vm.message.value = ShareFiles.Sent.NO_FILE.why; return@launch }
                 if (!ShareFiles.start(ctx, Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), true)) vm.message.value = ShareFiles.Sent.NO_APP.why
             } }

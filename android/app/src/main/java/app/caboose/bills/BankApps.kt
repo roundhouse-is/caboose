@@ -92,7 +92,8 @@ object BankApps {
 
     /** The payment picture as a file, straight into the app [id]. Null when it went, else what the person reads: the picture could not be made, could not be written or addressed, or the app did not take it. */
     suspend fun handPicture(ctx: Context, id: String, b: Bill, pdf: Boolean, temp: File?): String? {
-        val p = PaymentPicture.draw(b) ?: return ShareFiles.Sent.NO_PICTURE.why
+        // A code too large to draw throws in the middle, and the person must read why rather than see nothing.
+        val p = try { PaymentPicture.draw(b) } catch (_: Exception) { null } ?: return ShareFiles.Sent.NO_PICTURE.why
         return ShareFiles.hand(ctx, choose = false, give = { k -> send(ctx, id, k) }, make = {
             ShareFiles.pass(ctx, ShareFiles.folder(ctx, temp), "payment-${System.currentTimeMillis()}", if (pdf) ShareFiles.PDF else ShareFiles.PNG) { if (pdf) PaymentPicture.pdf(p, it) else PaymentPicture.png(p, it) }
         }).let { if (it == ShareFiles.Sent.DONE) null else it.why }
