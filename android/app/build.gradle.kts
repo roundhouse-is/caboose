@@ -97,8 +97,12 @@ abstract class CopyTessdata : DefaultTask() {
 val copyTessdata = tasks.register<CopyTessdata>("copyTessdata") { from.from(tessdata) }
 androidComponents { onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyTessdata, CopyTessdata::out) } }
 
-/** A test that waits for ever fails instead of holding the build. A run takes about 75 seconds. */
-tasks.withType<Test>().configureEach { timeout = Duration.ofMinutes(5) }
+/**
+ * A test that waits for ever fails instead of holding the build. Both tasks run at once and take about
+ * 3 min 15 s here; on GitHub's slower runner the green runs took close to 5 minutes, and on 23 Dec 2026 they
+ * were cut at 5. The job allows 45 minutes, so 15 minutes stops only a hang.
+ */
+tasks.withType<Test>().configureEach { timeout = Duration.ofMinutes(15) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
