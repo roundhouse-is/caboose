@@ -57,7 +57,7 @@ private nonisolated final class Looks: @unchecked Sendable {
 
     private func work(_ store: Store, answer: @escaping (String, String) -> String = { _, _ in "{}" }) -> FolderWork {
         FolderWork(store: store, mail: MailDesk(boxes: { [] }, works: { _ in false }, found: FoundAddresses(), open: { _ in NoBox() }),
-                   model: { FolderModel(room: 5_000) { system, user in answer(system, user) } }, now: { .now }, zone: TimeZone.current, language: "English")
+                   model: { FolderModel(room: 5_000) { system, user in answer(system, user) } }, now: { .now }, zone: TimeZone(identifier: "UTC")!, language: "English")
     }
 
     private func folder(_ store: Store, _ name: String = "Repair", kind: String = "") -> Folder {
@@ -670,7 +670,7 @@ private nonisolated final class Looks: @unchecked Sendable {
         let old = w.decide(f, parent, belongs: false)
         let kept = try #require(f.mails.first { $0.id == copy.id })
         #expect(kept.place == .inside && kept.text.contains("Dear customer"))
-        #expect(FolderState(f.mails, f.entries, zone: TimeZone.current).papers.contains { $0.id == copy.id })
+        #expect(FolderState(f.mails, f.entries, zone: TimeZone(identifier: "UTC")!).papers.contains { $0.id == copy.id })
         await w.undo(f, mails: old)
         let back = try #require(f.mails.first { $0.id == first.id })
         let copyBack = try #require(f.mails.first { $0.id == copy.id })

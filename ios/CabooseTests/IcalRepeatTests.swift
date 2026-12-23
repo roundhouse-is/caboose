@@ -56,6 +56,10 @@ struct IcalRepeatTests {
                               now: date("2026-01-05T08:00:00Z"), calendar: c, there: { _, _ in got })
         await p.look()
         let notes = p.notes(try #require(p.events.first))
-        #expect(notes.contains { $0.contains("Hours (repeat could not be read), 10:00 to 10:30") }, "\(notes)")
+        let clash = try EventPlan(try #require(Arguments(#"{"title":"Hours","start":"2026-01-05T10:00","end":"2026-01-05T10:30"}"#)),
+                                  now: date("2026-01-05T08:00:00Z"), calendar: c)
+        let event = try #require(clash.events.first)
+        let times = try #require(clash.when(event).components(separatedBy: ", ").last)
+        #expect(notes.contains { $0.contains("Hours (repeat could not be read), \(times)") }, "\(notes)")
     }
 }
