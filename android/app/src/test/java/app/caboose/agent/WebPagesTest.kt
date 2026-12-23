@@ -1,6 +1,7 @@
 package app.caboose.agent
 
 import app.caboose.MockWebServer
+import app.caboose.net.told
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -123,6 +124,17 @@ class WebPagesTest {
             assertTrue(runBlocking { WebPages.read(a, 6_000) }.startsWith("Error: You opened this address before")); assertEquals(1, paths.count { it == "/de/residents/register" })
             assertEquals("no more rounds for it", 0, WebPages.rounds(WebPages.NAME, a.toString(), Budget.forCtx(128_000)))
         } finally { site.shutdown() }
+    }
+    /** From the address nothing answers at to the line on the card under the answer. */
+    @Test fun aSiteThatDoesNotAnswerSaysSoOnTheCard() {
+        val gone = okhttp3.mockwebserver.MockWebServer().apply { start() }; val url = gone.url("/hours").toString(); gone.shutdown()
+        val args = buildJsonObject { put("url", url) }
+        val e = runCatching { runBlocking { WebPages.read(args, 6_000) } }.exceptionOrNull()!!
+        val step = ToolStep(id = "1", name ="web.fetch", args = args.toString(), status = "failed", result = e.told("It did not work."))
+        val card = app.caboose.browser.ReadPageCard.fromSteps(listOf(step), hasAnswer = true).single()
+        assertEquals("Could not read this page. The site could not be reached.", card.reason)
+        assertEquals("The site did not answer in time.", WebPages.unreached(java.net.SocketTimeoutException("timeout")))
+        assertEquals("The site has no safe connection.", WebPages.unreached(javax.net.ssl.SSLHandshakeException("Trust anchor for certification path not found.")))
     }
     @Test fun aRefusalIsNotAnAddressThatDoesNotExist() {
         web.enqueue(MockResponse().setResponseCode(403).setHeader("Content-Type", "text/html").setBody("<body>No</body>"))

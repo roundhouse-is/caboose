@@ -110,6 +110,8 @@ data class ReadPageCard(
 
         /** Lines of the agent itself, not of the read: they say nothing about the page. */
         private val agentLines = setOf("Bad arguments.", "Tool is not available.", "It did not work.")
+        /** The type of a file as a server names it, such as (application/zip): for the model, not for a person. */
+        private val kind = Regex(" \\([a-z0-9.+-]+(?:/[a-z0-9.+-]+)?\\)(?=\\.?$)")
         private val answered = Regex("The page (?:answered |could not be opened \\()(\\d{3})")
 
         /** The reason a read failed, in words. The code's own message is shown when no status says more. */
@@ -123,6 +125,7 @@ data class ReadPageCard(
                 code in 500..599 -> "Could not read this page. The site had a fault."
                 detail.contains("sign in", ignoreCase = true) || detail.contains("sign-in", ignoreCase = true) ->
                     "Could not read this page. It needs a sign-in."
+                code in 400..499 -> "Could not read this page. The site did not let Caboose read it."
                 said.isNotEmpty() -> "Could not read this page. $said"
                 else -> "Could not read this page."
             }
@@ -130,7 +133,7 @@ data class ReadPageCard(
 
         /** One plain sentence of the app's own message, without the error mark or the hint meant for the model. */
         private fun ownWords(detail: String): String {
-            val line = detail.trim().removePrefix("Error:").trim().substringBefore(app.caboose.agent.WebPages.BROWSER).trim()
+            val line = detail.trim().removePrefix("Error:").trim().substringBefore(app.caboose.agent.WebPages.BROWSER).replace(kind, "").trim()
             if (line.isEmpty() || answered.containsMatchIn(line) || line.length > 140 || '\n' in line) return ""
             // A sentence of the app's own, not a bare code or word.
             if (!line.first().isUpperCase() || ' ' !in line || line.any { it == '{' || it == '<' }) return ""

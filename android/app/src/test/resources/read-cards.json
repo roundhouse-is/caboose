@@ -897,6 +897,26 @@
       "status": 0,
       "detail": "Error: timeout",
       "reason": "Could not read this page."
+    },
+    {
+      "status": 451,
+      "detail": "The page answered 451.",
+      "reason": "Could not read this page. The site did not let Caboose read it."
+    },
+    {
+      "status": 0,
+      "detail": "The site did not answer in time.",
+      "reason": "Could not read this page. The site did not answer in time."
+    },
+    {
+      "status": 0,
+      "detail": "That is not a text page (application/zip).",
+      "reason": "Could not read this page. That is not a text page."
+    },
+    {
+      "status": 0,
+      "detail": "Error: That address holds no text to read (application/octet-stream).",
+      "reason": "Could not read this page. That address holds no text to read."
     }
   ]
 }

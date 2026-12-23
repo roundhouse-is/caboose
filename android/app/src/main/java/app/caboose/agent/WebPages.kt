@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,7 +116,19 @@ object WebPages {
 
     /** The page as it is now. It stays for the passages a model asks for next. Without [judge] its words are used as they are (the front page of a missing address). */
     internal suspend fun page(url: String, judge: Boolean = true): Web.Page = url.substringBefore('#').let { u ->
-        try { PageReading.read(u, judge = judge).also { keep(u, it) } } catch (e: java.net.UnknownHostException) { throw RhException("There is no site at this address, or the phone has no connection.") }
+        try { PageReading.read(u, judge = judge).also { keep(u, it) } } catch (e: RhException) { throw e } catch (e: java.io.IOException) {
+            // A request that was cancelled ends as an IOException too.
+            currentCoroutineContext().ensureActive()
+            throw RhException(unreached(e))
+        }
+    }
+
+    /** Why no answer came from a site, for the person: the message of the exception itself is for a developer. */
+    internal fun unreached(e: java.io.IOException): String = when (e) {
+        is java.net.UnknownHostException -> "There is no site at this address, or the phone has no connection."
+        is java.io.InterruptedIOException -> "The site did not answer in time."
+        is javax.net.ssl.SSLException -> "The site has no safe connection."
+        else -> "The site could not be reached."
     }
 
     /**
