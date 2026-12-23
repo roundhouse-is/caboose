@@ -60,7 +60,7 @@ object FolderTidy {
     }
 
     private fun numberLabel(f: TidyFolder, value: String, fallback: String): String {
-        val e = f.entries.firstOrNull { it.kind == "number" && it.value.equals(value, true) }
+        val e = FolderPapers.counted(f.mails, f.entries).firstOrNull { it.kind == "number" && it.value.equals(value, true) }
         val l = e?.label ?: return fallback
         return when (l) { "phone" -> "phone"; "address" -> "address"; else -> "$l number" }
     }
@@ -83,7 +83,7 @@ object FolderTidy {
         put("folder", buildJsonObject {
             put("name", f.folder.shown)
             put("said", f.folder.said.trim())
-            put("numbers", JsonArray(f.entries.filter { it.kind == "number" && !it.gone }.map { JsonPrimitive(it.value) }))
+            put("numbers", JsonArray(FolderPapers.counted(f.mails, f.entries).filter { it.kind == "number" && !it.gone }.map { JsonPrimitive(it.value) }))
             put("senders", JsonArray(senders.take(12).map { JsonPrimitive(it) }))
         })
         put("mail", buildJsonObject {
@@ -112,7 +112,7 @@ object FolderTidy {
         fun one(f: TidyFolder) = buildJsonObject {
             put("name", f.folder.shown)
             put("said", f.folder.said)
-            put("numbers", JsonArray(f.entries.filter { it.kind == "number" && !it.gone }.map { JsonPrimitive(it.value) }))
+            put("numbers", JsonArray(FolderPapers.counted(f.mails, f.entries).filter { it.kind == "number" && !it.gone }.map { JsonPrimitive(it.value) }))
         }
         put("first", one(a)); put("second", one(b))
     }
@@ -232,7 +232,7 @@ object FolderTidy {
                 val days = tripDays(f, zone)
                 if (days.isNotEmpty()) {
                     val day = Instant.ofEpochMilli(m.at).atZone(zone).toLocalDate()
-                    val plan = f.entries.any { it.source == FolderEntry.MAIL && it.sourceId == m.id && it.kind == Leg.KIND }
+                    val plan = FolderPapers.counted(f.mails, f.entries).any { it.source == FolderEntry.MAIL && it.sourceId == m.id && it.kind == Leg.KIND }
                     if ((day < days.first() || day > days.last()) && !plan) {
                         out += TidyProposal("take_out:${f.folder.id}:${m.id}", TidyVerb.TAKE_OUT, f.folder.id, f.folder.shown, m.id, title(m), meta(m, zone),
                             reason = receiptDateReason(day, days.first(), days.last(), today), mark = marks(f))

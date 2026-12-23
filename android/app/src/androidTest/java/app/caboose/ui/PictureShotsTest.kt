@@ -100,10 +100,29 @@ class PictureShotsTest {
         shot("android-pictures-$mode-$tag")
     }
 
+    private fun relook(theme: String, scale: Float, tag: String) {
+        setFontScale(scale)
+        val (id, _) = PictureBuild.apply(ctx, "relooked", theme)
+        FolderDesk.openPaper.value = null
+        FolderDesk.addPaper.value = null
+        val folder = mutableLongStateOf(id)
+        page.setContent {
+            CabooseTheme(theme) { key(folder.longValue) { FolderPage(folder.longValue) {} } }
+        }
+        val line = "Some words on an older picture no longer count here."
+        page.waitUntil(10_000) { page.onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty() }
+        page.waitUntil(10_000) { page.onAllNodesWithText("Undo").fetchSemanticsNodes().isNotEmpty() }
+        shot("android-pictures-relooked-$tag")
+    }
+
     @Test fun lightNormal() = tour("light", 1f, "light-normal")
     @Test fun darkNormal() = tour("dark", 1f, "dark-normal")
     @Test fun lightLargest() = tour("light", 2f, "light-largest")
     @Test fun darkLargest() = tour("dark", 2f, "dark-largest")
+    @Test fun relookLightNormal() = relook("light", 1f, "light-normal")
+    @Test fun relookDarkNormal() = relook("dark", 1f, "dark-normal")
+    @Test fun relookLightLargest() = relook("light", 2f, "light-largest")
+    @Test fun relookDarkLargest() = relook("dark", 2f, "dark-largest")
     @Test fun addLightNormal() = addShot("light", 1f, "light-normal", "add")
     @Test fun addDarkNormal() = addShot("dark", 1f, "dark-normal", "add")
     @Test fun addLightLargest() = addShot("light", 2f, "light-largest", "add")

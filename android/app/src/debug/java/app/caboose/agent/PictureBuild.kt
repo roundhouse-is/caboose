@@ -28,7 +28,7 @@ import java.io.File
 
 /** Debug builds only: invented folder pictures for the picture look tests and screenshots (`seed_picture`). Returns the folder and the paper to open. */
 object PictureBuild {
-    private val modes = setOf("thing", "unsure", "paper", "add", "add_see")
+    private val modes = setOf("thing", "unsure", "paper", "relooked", "add", "add_see")
     private const val SEEING = """{"data":[{"id":"chat-a","name":"chat-a","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}"""
 
     fun read(intent: Intent): Pair<String, String?>? =
@@ -93,11 +93,13 @@ object PictureBuild {
         when (mode) {
             "thing" -> paper = paper.copy(photoKind = PictureLook.THING, shows = "A chair with a broken leg on a wooden table.", lookedAt = now, readAt = now)
             "unsure" -> paper = paper.copy(photoKind = PictureLook.UNSURE, shows = "A blurry photo of a receipt or a label.", lookedAt = now, readAt = now)
+            "relooked" -> paper = paper.copy(photoKind = PictureLook.THING, shows = "A chair with a broken leg on a wooden table.", text = "re. m. > Al", lookedAt = now, photoBy = PictureLook.BY_OLD, readAt = now)
             "paper" -> paper = paper.copy(photoKind = PictureLook.PAPER, title = "Claim letter from Harbour Insurance",
                 text = "Dear customer,\nYour claim KL-4471902 is open.\nAn assessor will call this week.")
             else -> {}
         }
         val paperId = fdao.insertMail(paper)
+        if (mode == "relooked") fdao.insertEntries(listOf(app.caboose.folders.FolderEntry(folderId = folderId, kind = "event", words = "A chair with a broken leg.", quote = "re. m. > Al", sourceId = paperId, at = now)))
         folderId to paperId
     }
 }

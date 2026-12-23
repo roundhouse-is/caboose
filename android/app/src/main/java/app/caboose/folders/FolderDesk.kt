@@ -119,7 +119,7 @@ object FolderDesk {
                 val db = AppDb.get(ctx)
                 val page = db.shop().page(fid) ?: return@FolderWork false
                 val all = db.folders().mailsOnce(fid)
-                val entries = db.folders().entriesOnce(fid)
+                val entries = FolderPapers.counted(all, db.folders().entriesOnce(fid))
                 val parcel = entries.filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
                 if (parcel.isBlank()) false else {
                     val shop = page.shop.lowercase()
@@ -583,7 +583,8 @@ object FolderDesk {
         var fault = ""
         for (f in dao(ctx).allOnce()) {
             if (f.state != Folder.KEPT || f.kind != Folder.HEALTH) continue
-            val p = dao(ctx).entriesOnce(f.id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: continue
+            val mails = dao(ctx).mailsOnce(f.id)
+            val p = FolderPapers.counted(mails, dao(ctx).entriesOnce(f.id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: continue
             val info = HealthOrders.parsePractice(p)
             if (info.page.isBlank()) continue
             runCatching { work(ctx).readPracticePage(f.id, force = false, region = HealthOrders.region()) }.onSuccess { if (it.isNotEmpty()) fault = it }

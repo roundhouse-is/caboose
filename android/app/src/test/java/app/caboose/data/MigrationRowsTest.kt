@@ -12,6 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
+import app.caboose.folders.MIGRATION_43_44
 import app.caboose.shop.MIGRATION_WAITING
 import app.caboose.shop.WaitingDesk
 import kotlinx.coroutines.runBlocking
@@ -44,6 +45,7 @@ class MigrationRowsTest {
         for (raw in created()) {
             var sql = raw
             if (sql.startsWith("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
+                if (version < 44) sql = sql.replace(", `photoBy` TEXT NOT NULL DEFAULT ''", "")
                 if (version < 43) sql = sql.replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0", "")
                 if (version < 42) sql = sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "")
             }
@@ -84,6 +86,9 @@ class MigrationRowsTest {
             object : Migration(42, 43) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_42_43.forEach { db.execSQL(it) } }
             },
+            object : Migration(43, 44) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
+            },
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -95,6 +100,7 @@ class MigrationRowsTest {
             assertEquals("", mails.single().photoKind)
             assertEquals("", mails.single().shows)
             assertEquals(0L, mails.single().lookedAt)
+            assertEquals("", mails.single().photoBy)
             val waiting = runBlocking { db.shop().allWaiting() }
             assertEquals(1, waiting.size)
             assertEquals(WaitingDesk.RECEIPT, waiting.single().kind)
@@ -131,6 +137,9 @@ class MigrationRowsTest {
             object : Migration(42, 43) {
                 override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_42_43.forEach { db.execSQL(it) } }
             },
+            object : Migration(43, 44) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
+            },
         )
         val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
@@ -139,6 +148,7 @@ class MigrationRowsTest {
             assertEquals("A mail kept from version 40", mails.single().text)
             assertEquals(0L, mails.single().hintAt)
             assertEquals(0L, mails.single().lookedAt)
+            assertEquals("", mails.single().photoBy)
             assertTrue(runBlocking { db.shop().allWaiting().isEmpty() })
             val page = runBlocking { db.shop().page(1) }
             assertEquals("shopping", page?.role)
@@ -160,10 +170,15 @@ class MigrationRowsTest {
         old.version = 42
         old.close()
 
-        val migration = object : Migration(42, 43) {
-            override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_42_43.forEach { db.execSQL(it) } }
-        }
-        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(migration).allowMainThreadQueries().build()
+        val migrations = arrayOf<Migration>(
+            object : Migration(42, 43) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_42_43.forEach { db.execSQL(it) } }
+            },
+            object : Migration(43, 44) {
+                override fun migrate(db: SupportSQLiteDatabase) { MIGRATION_43_44.forEach { db.execSQL(it) } }
+            },
+        )
+        val db = Room.databaseBuilder(ctx, AppDb::class.java, file.absolutePath).addMigrations(*migrations).allowMainThreadQueries().build()
         try {
             val mails = runBlocking { db.folders().mailsOnce(1) }
             assertEquals(1, mails.size)
@@ -172,6 +187,7 @@ class MigrationRowsTest {
             assertEquals("", mails.single().photoKind)
             assertEquals("", mails.single().shows)
             assertEquals(0L, mails.single().lookedAt)
+            assertEquals("", mails.single().photoBy)
         } finally {
             db.close()
             file.delete()

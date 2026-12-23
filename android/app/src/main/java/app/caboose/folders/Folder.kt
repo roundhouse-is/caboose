@@ -113,6 +113,8 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "''") val photoKind: String = "",
     @ColumnInfo(defaultValue = "''") val shows: String = "",
     @ColumnInfo(defaultValue = "0") val lookedAt: Long = 0,
+    /** Who set [photoKind]: blank for an ordinary look, [app.caboose.scan.PictureLook.BY_OLD] for the background look at an old picture, [app.caboose.scan.PictureLook.BY_PERSON] for the person. */
+    @ColumnInfo(defaultValue = "''") val photoBy: String = "",
 ) {
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
@@ -313,7 +315,15 @@ interface FolderDao {
     /** The words of a paper. One without any has nothing to read, so it is done. */
     @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END WHERE id = :paper") suspend fun setWords(paper: Long, text: String, at: Long, reader: String)
     /** The words and look of one paper row. One without words has nothing to read, so it is done. */
-    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END, photoKind = :kind, shows = :shows, lookedAt = :at WHERE id = :paper") suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String)
+    @Query("UPDATE folder_mails SET text = :text, filesAt = :at, reader = :reader, readAt = CASE WHEN :text = '' THEN :at ELSE readAt END, photoKind = :kind, shows = :shows, lookedAt = :at, photoBy = CASE WHEN photoBy = 'old' THEN '' ELSE photoBy END WHERE id = :paper") suspend fun setLook(paper: Long, text: String, at: Long, reader: String, kind: String, shows: String)
+    /** Marks an old paper picture as being looked at, before the request, so an app that ends there does not try it again. */
+    @Query("UPDATE folder_mails SET lookedAt = :at WHERE id = :paper AND paper != '' AND photoKind = '' AND photoBy = '' AND filesAt > 0 AND text != '' AND lookedAt = 0") suspend fun markOldLook(paper: Long, at: Long): Int
+    /** Takes back the mark when the look changed nothing (server away, slow, or unreadable). */
+    @Query("UPDATE folder_mails SET lookedAt = 0 WHERE id = :paper AND lookedAt = :at AND photoKind = '' AND photoBy = ''") suspend fun clearOldLook(paper: Long, at: Long): Int
+    /** Sets only the kind of an old picture after its look: its words and entries stay as they are. */
+    @Query("UPDATE folder_mails SET photoKind = :kind, photoBy = :by WHERE id = :paper AND lookedAt = :at AND photoKind = '' AND photoBy = ''") suspend fun finishOldLook(paper: Long, kind: String, by: String, at: Long): Int
+    /** Undo puts the old paper kind back and keeps the person's kind against later looks. */
+    @Query("UPDATE folder_mails SET photoKind = '', photoBy = 'person' WHERE folderId = :folder AND photoBy = 'old' AND place = 'in'") suspend fun undoOldLook(folder: Long): Int
     /** Marks a row as being read. Negative marks count reads cut off before the app ended: three tries, then it stays without words. */
     @Query("UPDATE folder_mails SET filesAt = :at, lookedAt = CASE WHEN lookedAt < 0 THEN lookedAt - 1 ELSE -1 END WHERE id = :paper") suspend fun beginReading(paper: Long, at: Long)
     /** Takes back the mark of a reading that gave no words and did not finish. */
@@ -424,3 +434,6 @@ internal val MIGRATION_42_43 = listOf(
     "ALTER TABLE `folder_mails` ADD COLUMN `shows` TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE `folder_mails` ADD COLUMN `lookedAt` INTEGER NOT NULL DEFAULT 0",
 )
+
+/** Who set the kind of a picture, so a person's kind is never changed again by a look. */
+internal val MIGRATION_43_44 = listOf("ALTER TABLE `folder_mails` ADD COLUMN `photoBy` TEXT NOT NULL DEFAULT ''")

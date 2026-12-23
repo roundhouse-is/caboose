@@ -172,7 +172,8 @@ object HealthPageRunner {
             var earliest: Long? = null
             for (f in dao.allOnce()) {
                 if (f.state != Folder.KEPT || f.kind != Folder.HEALTH) continue
-                val p = dao.entriesOnce(f.id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: continue
+                val mails = dao.mailsOnce(f.id)
+                val p = FolderPapers.counted(mails, dao.entriesOnce(f.id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: continue
                 val info = HealthOrders.parsePractice(p)
                 if (info.page.isBlank()) continue
                 val at = if (info.checked > 0L) {
@@ -197,7 +198,8 @@ object HealthPageRunner {
     fun dueOnOpen(ctx: Context, id: Long) {
         val app = ctx.applicationContext
         ContextEngine.scope.launch(Dispatchers.IO) {
-            val p = FolderDesk.dao(app).entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: return@launch
+            val d = FolderDesk.dao(app); val mails = d.mailsOnce(id)
+            val p = FolderPapers.counted(mails, d.entriesOnce(id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: return@launch
             val info = HealthOrders.parsePractice(p)
             if (HealthPage.due(info, System.currentTimeMillis(), ZoneId.systemDefault())) FolderDesk.readPractice(app, id)
         }

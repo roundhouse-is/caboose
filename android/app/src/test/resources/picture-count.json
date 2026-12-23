@@ -1,0 +1,18 @@
+{
+  "about": "The one rule for what of a picture counts: PictureLook/PhotoLook usesWords(kind) for its words and keeps(kind, entry) for its entries. Empty kind is an old paper row. A person's entry (changed or confirmed) always counts.",
+  "cases": [
+    {"id": "old-row-event", "kind": "", "entry": "event", "words": true, "entryCounts": true},
+    {"id": "paper-event", "kind": "paper", "entry": "event", "words": true, "entryCounts": true},
+    {"id": "screen-number", "kind": "screen", "entry": "number", "words": true, "entryCounts": true},
+    {"id": "label-number", "kind": "label", "entry": "number", "words": true, "entryCounts": true},
+    {"id": "label-event", "kind": "label", "entry": "event", "words": true, "entryCounts": false},
+    {"id": "label-money", "kind": "label", "entry": "money", "words": true, "entryCounts": false},
+    {"id": "label-step", "kind": "label", "entry": "step", "words": true, "entryCounts": false},
+    {"id": "thing-event", "kind": "thing", "entry": "event", "words": false, "entryCounts": false},
+    {"id": "thing-number", "kind": "thing", "entry": "number", "words": false, "entryCounts": false},
+    {"id": "unsure-event", "kind": "unsure", "entry": "event", "words": false, "entryCounts": false},
+    {"id": "thing-entry-mine", "kind": "thing", "entry": "event", "mine": true, "words": false, "entryCounts": true},
+    {"id": "label-entry-confirmed", "kind": "label", "entry": "event", "confirmed": true, "words": true, "entryCounts": true},
+    {"id": "unsure-money-confirmed", "kind": "unsure", "entry": "money", "confirmed": true, "words": false, "entryCounts": true}
+  ]
+}

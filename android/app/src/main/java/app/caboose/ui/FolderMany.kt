@@ -238,19 +238,19 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val ex = acts.explain?.takeIf { canExplain(ctx, findTarget, listOfNotNull(f)) }
             val noBill = billLine?.invoke(findTarget) == BillMail.NO_BILL
             val menu = buildList {
-                voice.takeIf { it.text.isNotBlank() }?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
+                voice.takeIf { g.words != null }?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
                 if (acts.open && app.caboose.scan.PictureLook.menuAsPaper(voice)) add(MsgAction("Read it as a paper", note = "The words are read and checked like a paper's") {
                     FolderDesk.word(ctx, voice.folderId) { FolderFiles.readAsPaper(ctx, voice)?.let { say?.invoke(it) } }
                 })
                 if (noBill && acts.open && billAgain != null) add(MsgAction("Read it again", note = "Asks your server to read this paper once more") { billAgain.invoke(findTarget) })
-                if (acts.open && f != null && voice.text.isNotBlank() && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(voice) })
+                if (acts.open && f != null && g.words != null && acts.again != null) add(MsgAction("Read it again", note = "With the best reader there is now") { acts.again.invoke(voice) })
                 if (acts.open) add(MsgAction("Not this", note = if (g.mails <= 1) "Takes out the paper, its dates and amounts. You can undo." else "Takes out this paper from ${g.mails} mails, its dates and amounts. You can undo.") { g.rows.forEach(acts.out) })
                 if (acts.move != null) add(MsgAction("Move to another folder", note = "Moves it, its dates and amounts to the folder you pick") { acts.move.invoke(g.rows) })
                 if (acts.select != null) add(MsgAction("Select", note = "Pick some to move together") { acts.select.invoke(g.rows) })
             }
             // Known once the first page is drawn, and kept with its picture.
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
-            val able = f != null || voice.text.isNotBlank()
+            val able = f != null || g.words != null
             Column(Modifier.fillMaxWidth()) {
                 WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
                     val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {

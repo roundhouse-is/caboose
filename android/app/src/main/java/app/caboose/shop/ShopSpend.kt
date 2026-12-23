@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import android.content.Context
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -22,14 +24,15 @@ object ShopSpend {
 
     /** What the marks of the page's mails, its facts and the person's word make of it now. */
     suspend fun of(ctx: Context, page: ShopPage): Spend.Result {
-        val fd = FolderDesk.dao(ctx)
-        val entries = fd.entriesOnce(page.folderId).filter { !it.gone }
-        val mails = fd.mailsOnce(page.folderId).filter { !it.isPaper && !it.own && it.place == FolderMail.IN }
+        val entryDao = FolderDesk.dao(ctx)
+        val mails = entryDao.mailsOnce(page.folderId)
+        val entries = FolderPapers.counted(mails, entryDao.entriesOnce(page.folderId)).filter { !it.gone }
+        val mailRows = mails.filter { !it.isPaper && !it.own && it.place == FolderMail.IN }
         val marks = entries.filter { it.kind == Spend.KIND }.map { it.value }
         val expected = entries.filter { it.kind == "expect" }.map { it.due.ifBlank { it.value } }.maxOrNull().orEmpty()
         val returnDays = entries.filter { it.kind == "returns" && it.label != "none" }.maxOfOrNull { it.value.toIntOrNull() ?: 0 } ?: 0
         val word = if (page.kindBy == ShopPage.BY_PERSON) page.kind else word(ctx, page.sender)
-        return Spend.of(marks, mails.map { iso(it.at) }, expected, returnDays, word)
+        return Spend.of(marks, mailRows.map { iso(it.at) }, expected, returnDays, word)
     }
 
     /** Sets the kind of an order page after its mails were read. The person's own word and an Undo of the re-sort are never changed by code. */
@@ -57,7 +60,8 @@ object ShopSpend {
 
     /** Food or a ride, for an order the person moves: a ride when its mails say ride more often than food. */
     suspend fun guess(ctx: Context, folderId: Long): String {
-        val marks = FolderDesk.dao(ctx).entriesOnce(folderId).filter { it.kind == Spend.KIND && !it.gone }.map { it.value }
+        val dao = FolderDesk.dao(ctx)
+        val marks = FolderPapers.counted(dao.mailsOnce(folderId), dao.entriesOnce(folderId)).filter { it.kind == Spend.KIND && !it.gone }.map { it.value }
         return if (marks.count { it == ShopPage.RIDE } > marks.count { it == ShopPage.FOOD }) ShopPage.RIDE else ShopPage.FOOD
     }
 
@@ -82,9 +86,10 @@ object ShopSpend {
         var asked = 0; var failed = 0
         for (p in dao.ordersOnce(shoppingId)) {
             if (p.kind != ShopPage.ORDER || p.kindBy.isNotEmpty()) continue
-            val entries = fd.entriesOnce(p.folderId)
+            val mailsFor = fd.mailsOnce(p.folderId)
+            val entries = FolderPapers.counted(mailsFor, fd.entriesOnce(p.folderId))
             if (entries.any { it.kind == Spend.KIND }) continue
-            val mails = fd.mailsOnce(p.folderId).filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.sortedBy { it.at }
+            val mails = mailsFor.filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.sortedBy { it.at }
             val first = mails.firstOrNull() ?: continue
             asked++
             val r = runCatching { ShopReader.read(work, first) { s, u -> model.ask(s, u) } }.getOrNull()
@@ -116,7 +121,7 @@ object ShopSpend {
     data class Shown(val item: FoodRides.Item, val title: String, val shop: String, val app: String, val at: Long, val endAt: Long)
 
     fun shown(page: ShopPage, f: Folder, entries: List<FolderEntry>, mails: List<FolderMail>): Shown {
-        val live = entries.filter { !it.gone }
+        val live = FolderPapers.counted(mails, entries).filter { !it.gone }
         val own = mails.filter { !it.isPaper && !it.own && it.place == FolderMail.IN }.sortedBy { it.at }
         val at = own.firstOrNull()?.at ?: f.createdAt
         val endAt = own.lastOrNull()?.at ?: at
@@ -141,8 +146,9 @@ object ShopSpend {
     fun title(page: ShopPage, f: Folder, entries: List<FolderEntry>, mails: List<FolderMail>): String {
         if (page.spend) return shown(page, f, entries, mails).title
         val shop = f.name.substringBefore(":").trim()
-        val item = entries.filter { it.kind == "item" && !it.gone }.minByOrNull { it.id }?.words ?: f.name.substringAfter(": ", "").trim()
-        val ordered = entries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minOfOrNull { it.at } ?: mails.minOfOrNull { it.at } ?: f.createdAt
+        val visible = FolderPapers.counted(mails, entries)
+        val item = visible.filter { it.kind == "item" && !it.gone }.minByOrNull { it.id }?.words ?: f.name.substringAfter(": ", "").trim()
+        val ordered = visible.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minOfOrNull { it.at } ?: mails.minOfOrNull { it.at } ?: f.createdAt
         return ShopOrders.title(item, page.number, shop, ShopText.dateMs(ordered))
     }
 

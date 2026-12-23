@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.folders.FolderPapers
+
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.Network
@@ -195,8 +197,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             val (folderName, patient) = withContext(Dispatchers.IO) {
                 val dao = app.caboose.folders.FolderDesk.dao(ctx)
                 val f = dao.one(folderId)
-                val entries = dao.entriesOnce(folderId)
-                val st = app.caboose.folders.FolderState(emptyList(), entries)
+                val mails = dao.mailsOnce(folderId)
+                val st = app.caboose.folders.FolderState(mails, mails.let { FolderPapers.counted(it, dao.entriesOnce(folderId)) })
                 (f?.name?.ifBlank { app.caboose.folders.HealthWords.TITLE } ?: app.caboose.folders.HealthWords.TITLE) to st.patient
             }
             val info = ExplainInfo(folderId, paper.id, folderName, name)

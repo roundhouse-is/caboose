@@ -72,7 +72,7 @@ object LetterRun {
 
     /** The one open folder that has a number of this letter, such as the case number. 0 for none, and for two. */
     private suspend fun folder(db: AppDb, text: String): Long = db.folders().keptOnce().filter { f -> f.state == Folder.KEPT && numbers(db, f.id).any { FolderCheck.has(text, it) } }.singleOrNull()?.id ?: 0
-    private suspend fun numbers(db: AppDb, id: Long) = (db.folders().entriesOnce(id).filter { it.kind == "number" && it.current && it.label !in setOf("phone", "account", "address") }.map { it.value } + db.folders().mailsOnce(id).filter { it.place == app.caboose.folders.FolderMail.IN }.map { it.number }).filter { it.count(Char::isDigit) >= 4 }.distinct()
+    private suspend fun numbers(db: AppDb, id: Long) = (app.caboose.folders.FolderPapers.counted(db.folders().mailsOnce(id), db.folders().entriesOnce(id)).filter { it.kind == "number" && it.current && it.label !in setOf("phone", "account", "address") }.map { it.value } + db.folders().mailsOnce(id).filter { it.place == app.caboose.folders.FolderMail.IN }.map { it.number }).filter { it.count(Char::isDigit) >= 4 }.distinct()
 
     /** The same paper for the card of a bill. */
     fun source(m: app.caboose.data.Message, n: LetterNote): PaperSource {

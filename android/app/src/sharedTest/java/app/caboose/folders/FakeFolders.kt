@@ -69,5 +69,25 @@ class FakeFolders : FolderDao {
     }
     override suspend fun beginReading(paper: Long, at: Long) { mails[paper]?.let { mails[paper] = it.copy(filesAt = at, lookedAt = if (it.lookedAt < 0) it.lookedAt - 1 else -1) } }
     override suspend fun takeBackReading(paper: Long, at: Long) { mails[paper]?.let { if (it.filesAt == at && it.text.isEmpty() && it.photoKind.isEmpty()) mails[paper] = it.copy(filesAt = 0, lookedAt = 0) } }
+    override suspend fun markOldLook(paper: Long, at: Long): Int {
+        val m = mails[paper] ?: return 0
+        if (m.paper.isEmpty() || m.photoKind.isNotEmpty() || m.photoBy.isNotEmpty() || m.filesAt <= 0 || m.text.isEmpty() || m.lookedAt != 0L) return 0
+        mails[paper] = m.copy(lookedAt = at); return 1
+    }
+    override suspend fun clearOldLook(paper: Long, at: Long): Int {
+        val m = mails[paper] ?: return 0
+        if (m.lookedAt != at || m.photoKind.isNotEmpty() || m.photoBy.isNotEmpty()) return 0
+        mails[paper] = m.copy(lookedAt = 0); return 1
+    }
+    override suspend fun finishOldLook(paper: Long, kind: String, by: String, at: Long): Int {
+        val m = mails[paper] ?: return 0
+        if (m.lookedAt != at || m.photoKind.isNotEmpty() || m.photoBy.isNotEmpty()) return 0
+        mails[paper] = m.copy(photoKind = kind, photoBy = by); return 1
+    }
+    override suspend fun undoOldLook(folder: Long): Int {
+        val l = mails.values.filter { it.folderId == folder && it.photoBy == "old" && it.place == FolderMail.IN }
+        l.forEach { mails[it.id] = it.copy(photoKind = "", photoBy = "person") }
+        return l.size
+    }
     override suspend fun setFiles(mail: Long, at: Long) { mails[mail] = mails[mail]!!.copy(filesAt = at) }
 }

@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -88,7 +89,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     val read by remember(id) { dao.flow(id) }.collectAsStateWithLifecycle(Folder(name = "", createdAt = -1))
     // Null until read, so that the place a reminder points at is looked for once the page has all its parts.
     val mailsRead by remember(id) { dao.mails(id) }.collectAsStateWithLifecycle(null); val mails = mailsRead.orEmpty()
-    val entriesRead by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null); val entries = entriesRead.orEmpty()
+    val entriesRead by remember(id) { dao.entries(id) }.collectAsStateWithLifecycle(null)
+    val entries = remember(mails, entriesRead) { FolderPapers.counted(mails, entriesRead.orEmpty()) }
     val filesRead by remember(id) { dao.files(id) }.collectAsStateWithLifecycle(null); val files = filesRead.orEmpty()
     val shopDao = remember { AppDb.get(ctx).shop() }
     val shopPage by remember(id) { shopDao.pageFlow(id) }.collectAsStateWithLifecycle(null)
@@ -210,7 +212,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     // Your health, for the visit of a medical bill in Your bills.
     val healthLink by produceState<HealthLink?>(null, read?.kind, entries) {
         value = if (read?.kind != Folder.BILLS) null else dao.keptOnce().firstOrNull { it.kind == Folder.HEALTH }?.let { h ->
-            HealthLink(h.id, dao.entriesOnce(h.id).filter { !it.gone && it.kind == "appointment" }.map { it.id to it.value })
+            HealthLink(h.id, FolderPapers.counted(dao.mailsOnce(h.id), dao.entriesOnce(h.id)).filter { !it.gone && it.kind == "appointment" }.map { it.id to it.value })
         }
     }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
@@ -440,6 +442,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 return@Column
             }
             FolderReadLine(id, onWhere = { where = true })
+            RelookNote(id, mails, closed)
             val now = busy[id]?.takeIf { !closed }
             if (closed) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("This folder is closed. No new mail comes in.", style = T.body, color = C.text, modifier = Told)
@@ -1284,6 +1287,33 @@ internal fun copyText(ctx: Context, text: String) {
     if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "Copied", android.widget.Toast.LENGTH_SHORT).show()
 }
 
+/** The line when an old picture was looked at again, with Undo. */
+@Composable
+internal fun RelookNote(id: Long, mails: List<FolderMail>, closed: Boolean) {
+    if (closed) return
+    val n = remember(mails) { mails.filter { it.isPaper && it.photoBy == app.caboose.scan.PictureLook.BY_OLD && it.place == FolderMail.IN }.distinctBy { it.file }.size }
+    if (n == 0) return
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    RelookLine(if (n == 1) "Some words on an older picture no longer count here." else "Some words on $n older pictures no longer count here.") {
+        scope.launch { withContext(Dispatchers.IO) { FolderDesk.work(ctx).undoOldLook(id) } }
+    }
+}
+
+/** The line when an old picture was looked at again, with Undo. At the largest text the button stands under the words on a solid ground. */
+@Composable
+internal fun RelookLine(said: String, onUndo: () -> Unit) {
+    val large = bigText() || LocalDensity.current.fontScale > 1.3f
+    Panel(Modifier.fillMaxWidth(), border = C.inv, fill = C.inv) {
+        if (large) Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(said, style = T.body, color = C.onInv)
+            TextAction("Undo", C.onInv) { onUndo() }
+        } else Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(said, style = T.body, color = C.onInv, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 6.dp))
+            TextAction("Undo", C.onInv) { onUndo() }
+        }
+    }
+}
+
 /** The dialer opens with the number, and the person taps Call there. */
 internal fun dial(ctx: Context, number: String) { if (!ShareFiles.start(ctx, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)), false)) copyText(ctx, number) }
 
@@ -1298,7 +1328,7 @@ private fun MailPage(m: FolderMail, quote: String, mailEntries: List<FolderEntry
     val kind = m.photoKind
     val picture = if (m.isPaper) files.firstOrNull { it.mime.startsWith("image/", true) } else null
     val shownName = FolderPapers.title(m) ?: m.subject.ifBlank { if (m.isPaper) "Paper" else "No subject" }
-    val noWords = (kind == app.caboose.scan.PictureLook.THING || kind == app.caboose.scan.PictureLook.UNSURE) && m.text.isBlank()
+    val noWords = m.isPaper && !app.caboose.scan.PictureLook.usesWords(kind)
     Column(Modifier.fillMaxSize().background(C.bg)) {
         ScreenBar(if (m.isPaper) app.caboose.scan.PictureLook.pageName(kind) else "Mail", calm = true, leading = { IconBtn(Ic.Back, "Back to the folder", onClick = onBack) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

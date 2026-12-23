@@ -13,10 +13,14 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 object PictureLook {
     const val PAPER = "paper"; const val SCREEN = "screen"; const val LABEL = "label"; const val THING = "thing"; const val UNSURE = "unsure"
+    /** [FolderMail.photoBy] of a background look at an old paper picture, and of a kind the person set or restored. */
+    const val BY_OLD = "old"; const val BY_PERSON = "person"
     val KINDS = setOf(PAPER, SCREEN, LABEL, THING, UNSURE)
     data class Look(val kind: String, val sentence: String = "", val lines: List<String> = emptyList()) {
-        val usesWords get() = kind == PAPER || kind == SCREEN || kind == LABEL
+        val usesWords get() = PictureLook.usesWords(kind)
     }
+    /** True when the words of a picture of [kind] count. Empty is an older paper or a picture not looked at yet. */
+    fun usesWords(kind: String): Boolean = kind != THING && kind != UNSURE
     sealed interface Outcome {
         data class Stated(val look: Look) : Outcome
         data class Plain(val text: String, val reader: Boolean = false) : Outcome
@@ -40,7 +44,12 @@ object PictureLook {
     const val DOCUMENT_QUESTION = "Do these words come from a printed document, such as a letter, receipt, ticket or form, or not?"
     fun defaultSentence(kind: String): String = when (kind) { THING -> "A thing that is not a paper."; UNSURE -> "It is not clear what this picture shows."; else -> "" }
     fun pageName(kind: String): String = when (kind) { THING, UNSURE -> "Picture"; SCREEN -> "Picture of a screen"; LABEL -> "Label"; else -> "Paper" }
-    fun keeps(kind: String, e: FolderEntry): Boolean = when (kind) { PAPER, SCREEN -> true; LABEL -> e.kind == "number"; else -> false }
+    /** The one rule for an entry of a picture of [kind]. A person's entry always counts; a thing or unsure picture none; a label only numbers; a paper, screen or older row all. */
+    fun keeps(kind: String, e: FolderEntry): Boolean = e.mine || e.confirmed || when (kind) {
+        PAPER, SCREEN, "" -> true
+        LABEL -> e.kind == "number"
+        else -> false
+    }
     fun compares(kind: String): Boolean = kind == PAPER || kind == SCREEN
     fun columns(kind: String): Boolean = kind.isEmpty() || kind == PAPER
     fun menuAsPaper(kind: String): Boolean = kind == UNSURE

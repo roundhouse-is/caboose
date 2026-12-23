@@ -42,6 +42,19 @@ object FolderPapers {
         val rows = papers.filter { it.isPaper && it.folderId == m.folderId && it.file == m.file && (it.id == m.id || it.place == FolderMail.IN) }.sortedBy { it.id }
         return rows.firstOrNull { it.lookedAt > 0 } ?: rows.firstOrNull { it.text.isNotBlank() } ?: m
     }
+    /** The words of [m] as they count: none for a thing or unsure picture, otherwise the speaker row's words. */
+    fun words(m: FolderMail, mails: List<FolderMail>): String {
+        val p = speaker(m, mails)
+        return if (app.caboose.scan.PictureLook.usesWords(p.photoKind)) p.text else ""
+    }
+    /** True when [e] counts in a folder with [mails]. A person's entry always counts; a picture's entry follows [PictureLook.keeps] for its speaker row. */
+    fun counted(e: FolderEntry, mails: List<FolderMail>): Boolean {
+        if (e.source != FolderEntry.MAIL) return true
+        val m = mails.firstOrNull { it.id == e.sourceId } ?: return true
+        if (!m.isPaper) return true
+        return app.caboose.scan.PictureLook.keeps(speaker(m, mails).photoKind, e)
+    }
+    fun counted(mails: List<FolderMail>, entries: List<FolderEntry>): List<FolderEntry> = entries.filter { counted(it, mails) }
     class Hand(val rows: List<FolderMail>, val handed: Map<Long, Long>)
     fun handOff(before: List<FolderMail>, after: List<FolderMail>): Hand {
         val byId = after.associateBy { it.id }.toMutableMap(); val beforeById = before.associateBy { it.id }; val handed = LinkedHashMap<Long, Long>()
@@ -52,9 +65,9 @@ object FolderPapers {
             val receiver = byId.values.filter { it.isPaper && alive(it, byId) && it.folderId == current.folderId && it.file == current.file && it.id != current.id }.minByOrNull { it.id } ?: continue
             val filesAt = maxOf(receiver.filesAt, current.filesAt)
             byId[receiver.id] = receiver.copy(text = current.text, reader = current.reader, title = current.title, photoKind = current.photoKind, shows = current.shows,
-                lookedAt = current.lookedAt, filesAt = filesAt, readAt = if (current.text.isNotBlank() && current.readAt == 0L) 0 else maxOf(receiver.readAt, current.readAt),
+                lookedAt = current.lookedAt, photoBy = current.photoBy, filesAt = filesAt, readAt = if (current.text.isNotBlank() && current.readAt == 0L) 0 else maxOf(receiver.readAt, current.readAt),
                 termsAt = maxOf(receiver.termsAt, current.termsAt, filesAt), termsWhy = if (current.termsAt >= receiver.termsAt) current.termsWhy else receiver.termsWhy)
-            byId[current.id] = current.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0)
+            byId[current.id] = current.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, photoBy = "")
             handed[current.id] = receiver.id
         }
         return Hand(after.map { byId.getValue(it.id) }, handed)
@@ -67,7 +80,7 @@ object FolderPapers {
         /** How many mails it came with. Papers that the person put in count as one each. */
         val mails get() = rows.map { if (it.part != 0L) it.part else -it.id }.distinct().size
         val speaker get() = FolderPapers.speaker(latest, rows)
-        val words get() = speaker.takeIf { it.text.isNotBlank() }
+        val words get() = speaker.takeIf { app.caboose.scan.PictureLook.usesWords(it.photoKind) && it.text.isNotBlank() }
     }
 
     /**

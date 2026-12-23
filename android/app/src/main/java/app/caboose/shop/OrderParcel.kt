@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import android.content.Context
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -49,7 +51,7 @@ object OrderParcel {
         val work = FolderDesk.work(app)
         val value = number.trim()
         val keptLink = safeLink(link, value)
-        val old = given(FolderDesk.dao(app).entriesOnce(orderId))
+        val old = given(FolderPapers.counted(FolderDesk.dao(app).mailsOnce(orderId), FolderDesk.dao(app).entriesOnce(orderId)))
         return if (old != null) {
             val e = old.copy(value = value, who = carrier.trim(), words = keptLink, quote = value)
             work.correct(orderId, e)
@@ -60,7 +62,8 @@ object OrderParcel {
     /** Takes out the parcel number the person gave. False when there was none. */
     suspend fun remove(ctx: Context, orderId: Long): Boolean {
         val app = ctx.applicationContext
-        val old = given(FolderDesk.dao(app).entriesOnce(orderId)) ?: return false
+        val d = FolderDesk.dao(app)
+        val old = given(FolderPapers.counted(d.mailsOnce(orderId), d.entriesOnce(orderId))) ?: return false
         FolderDesk.work(app).dropTyped(orderId, listOf(old.id))
         return true
     }

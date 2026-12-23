@@ -13,7 +13,7 @@ data class NextStep(val yours: Boolean, val words: String, /** The last day, or 
 
 /** Everything on the page that follows from the entries. Pure, so the same entries always give the same page. */
 class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry>, private val zone: ZoneId = ZoneId.systemDefault()) {
-    private val entries = live(all, mails).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }
+    private val entries = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
     private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND }
     private val now = newest.filter { it.current }
@@ -360,7 +360,9 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
          * only asks, see [FolderEntry.ASKS].
          */
         fun settle(entries: List<FolderEntry>, mails: List<FolderMail>, zone: ZoneId = ZoneId.systemDefault(), sameTask: (FolderEntry, FolderEntry) -> Boolean? = { _, _ -> null }): List<FolderEntry> {
-            val l = live(entries, mails).sortedWith(compareBy({ it.at }, { it.id }))
+            val counted = entries.filter { FolderPapers.counted(it, mails) }
+            val hidden = entries.filterNot { FolderPapers.counted(it, mails) }
+            val l = live(counted, mails).sortedWith(compareBy({ it.at }, { it.id }))
             val byId = mails.associateBy { it.id }
             fun mail(e: FolderEntry) = if (e.source == FolderEntry.MAIL) byId[e.sourceId] else null
             fun together(a: FolderEntry, b: FolderEntry) = a.source == b.source && a.sourceId == b.sourceId
@@ -439,7 +441,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
             val legs = marked.filter { it.kind == Leg.KIND }; val ahead = Leg.follow(legs.filter { !it.gone }) { it.sure && it.id !in follows }
             val byMarked = marked.associateBy { it.id }
             val prior = l.associate { it.id to it.replacedBy }
-            val stored = entries.map { it.id }.toSet(); val liveIds = l.map { it.id }.toSet()
+            val stored = counted.map { it.id }.toSet(); val liveIds = l.map { it.id }.toSet()
             fun same(e: FolderEntry, n: FolderEntry): Boolean = equalMoved(e, n) || sameTask(e, n) == true
             return marked.map { e ->
                 if (e.gone || health(e)) return@map e
@@ -464,7 +466,7 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
                 // A link to an entry whose mail is out stays, so that putting the mail back restores it; the page shows the old entry as current meanwhile.
                 val kept = to?.id ?: prior[e.id]?.takeIf { (e.kind == "appointment" || e.kind == "deadline") && it in stored && it !in liveIds }
                 e.copy(replacedBy = kept, doubt = if (known) "" else e.doubt)
-            }
+            } + hidden
         }
     }
 }

@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -90,7 +92,7 @@ object ShopReceipt {
             val receipt = page.receiptKey.isNotEmpty() || (f.name == "Receipt" && mails.all { it.isPaper })
             if (!receipt || shop.waitingFor(f.id) != null) continue
             if (papers.isEmpty()) {
-                if (mails.isEmpty() && folderDao.entriesOnce(f.id).isEmpty()) {
+                if (mails.isEmpty() && FolderPapers.counted(mails, folderDao.entriesOnce(f.id)).isEmpty()) {
                     folderDao.setState(f.id, Folder.REMOVED)
                     changed = true
                 }
@@ -190,7 +192,8 @@ internal fun ShopReceiptSheet(shoppingId: Long, onClose: () -> Unit, onAdded: (S
                         val shopDao = ShopDesk.dao(app)
                         val f = folderDao.one(kept.id)
                         val page = shopDao.page(kept.id)
-                        if (f != null && page != null) ShopOrders.rowTitle(f, page, folderDao.mailsOnce(kept.id), folderDao.entriesOnce(kept.id), shopDao.waitingFor(kept.id) != null)
+                        val mails = folderDao.mailsOnce(kept.id)
+                        if (f != null && page != null) ShopOrders.rowTitle(f, page, mails, FolderPapers.counted(mails, folderDao.entriesOnce(kept.id)), shopDao.waitingFor(kept.id) != null)
                         else f?.shown.orEmpty()
                     }
                     duplicate = kept.id

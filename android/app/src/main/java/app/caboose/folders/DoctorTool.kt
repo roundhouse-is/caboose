@@ -125,7 +125,7 @@ object DoctorTool {
         val region = HealthOrders.region()
         val folders = healthFolders(env.ctx)
         val insurance = folders.firstNotNullOfOrNull { f ->
-            FolderDesk.dao(env.ctx).entriesOnce(f.id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+            FolderDesk.dao(env.ctx).let { d -> FolderPapers.counted(d.mailsOnce(f.id), d.entriesOnce(f.id)) }.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
                 ?.let { HealthOrders.parsePractice(it).insurance.trim().takeIf { v -> v.isNotEmpty() } }
         }.orEmpty()
         val state = ChatState(kind = kind, place = placeIn, languages = languages, region = region, insurance = insurance)
@@ -199,7 +199,7 @@ object DoctorTool {
             var insurance = state.insurance.trim()
             if (insurance.isBlank()) {
                 insurance = folders.firstNotNullOfOrNull { f ->
-                    FolderDesk.dao(ctx).entriesOnce(f.id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+                    FolderDesk.dao(ctx).let { d -> FolderPapers.counted(d.mailsOnce(f.id), d.entriesOnce(f.id)) }.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
                         ?.let { HealthOrders.parsePractice(it).insurance.trim().takeIf { v -> v.isNotEmpty() } }
                 }.orEmpty()
             }

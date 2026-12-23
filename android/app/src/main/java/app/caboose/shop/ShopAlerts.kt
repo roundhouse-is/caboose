@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import android.content.Context
 import app.caboose.data.AppDb
 import app.caboose.data.ModelJob
@@ -19,7 +21,7 @@ object ShopPiece {
         if (orderId <= 0) return null
         val dao = FolderDesk.dao(ctx)
         val folder = dao.one(orderId) ?: return null
-        val entries = dao.entriesOnce(orderId).filter { !it.gone }
+        val entries = FolderPapers.counted(dao.mailsOnce(orderId), dao.entriesOnce(orderId)).filter { !it.gone }
         val item = entries.filter { it.kind == "item" }.minByOrNull { it.id } ?: return null
         val total = ShopText.cents(item.value) ?: return null
         val qty = item.label.toIntOrNull()?.takeIf { it > 0 } ?: 1

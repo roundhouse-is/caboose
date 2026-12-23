@@ -12,6 +12,7 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderFile
 import app.caboose.folders.FolderMail
+import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderTrip
 import app.caboose.shop.OrderMailDraft
 import app.caboose.shop.ShopDesk
@@ -62,7 +63,7 @@ internal class FolderShopActs(private val ctx: Context, private val id: Long, pr
 
     fun write(f: Folder, page: ShopPage) {
         scope.launch {
-            val d = withContext(Dispatchers.IO) { ShopOrderActions.draft(f.name, page, f.createdAt, dao.mailsOnce(id), dao.entriesOnce(id), OrderMailDraft.ABOUT) { ShopText.dateMs(it) } }
+            val d = withContext(Dispatchers.IO) { val mails = dao.mailsOnce(id); ShopOrderActions.draft(f.name, page, f.createdAt, mails, FolderPapers.counted(mails, dao.entriesOnce(id)), OrderMailDraft.ABOUT) { ShopText.dateMs(it) } }
             if (!ShopOrderActions.openDraft(ctx, d)) { ShopOrderActions.copyDraft(ctx, d); snack.showSnackbar("No mail app here. The mail is copied.") }
         }
     }

@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import android.content.Context
 import app.caboose.folders.Folder
 import app.caboose.folders.FolderDesk
@@ -53,8 +55,9 @@ object ShopOrders {
         val shop = name.substringBefore(":").trim().let(::named)
         val item = name.substringAfter(": ", name).trim()
         if (waiting) return receiptTitle(mails.filter { it.isPaper && it.added }.maxOfOrNull { it.at } ?: f?.createdAt ?: 0L)
-        val ordered = entries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
-        return f?.given?.ifBlank { null } ?: title(entries.firstOrNull { it.kind == "item" && !it.gone }?.words ?: item, page.number, shop,
+        val visible = FolderPapers.counted(mails, entries)
+        val ordered = visible.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
+        return f?.given?.ifBlank { null } ?: title(visible.firstOrNull { it.kind == "item" && !it.gone }?.words ?: item, page.number, shop,
             (ordered?.at ?: mails.minOfOrNull { it.at } ?: f?.createdAt)?.let { ShopText.dateMs(it) }.orEmpty())
     }
 
@@ -88,8 +91,9 @@ object ShopOrders {
         val dao = FolderDesk.dao(ctx)
         val f = dao.one(page.folderId)
         val name = f?.shown ?: page.number
-        val at = dao.mailsOnce(page.folderId).minOfOrNull { it.at } ?: f?.createdAt ?: 0L
-        val parcel = dao.entriesOnce(page.folderId).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
+        val mails = dao.mailsOnce(page.folderId)
+        val at = mails.minOfOrNull { it.at } ?: f?.createdAt ?: 0L
+        val parcel = FolderPapers.counted(mails, dao.entriesOnce(page.folderId)).filter { it.kind == "number" && it.label == "tracking" && !it.gone }.maxByOrNull { it.at }?.value.orEmpty()
         val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
         // The same dish or ride is bought again within days: food and rides join only by their number, never by shop and item.
         val item = if (page.spend) "" else name.substringAfter(": ", "").trim()

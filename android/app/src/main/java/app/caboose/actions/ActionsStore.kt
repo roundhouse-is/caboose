@@ -19,6 +19,7 @@ import app.caboose.folders.FolderCare
 import app.caboose.folders.FolderCheck
 import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderPapers
 import app.caboose.folders.FolderRemind
 import app.caboose.folders.FolderReply
 import app.caboose.folders.FolderState
@@ -359,8 +360,8 @@ object ActionsStore {
         for (page in shopDao.parcelPagesOnce()) {
             val folder = keptFolders[page.folderId] ?: continue
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
-            val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
             val mails = mailsByFolder[page.folderId].orEmpty()
+            val entries = FolderPapers.counted(mails, entriesByFolder[page.folderId].orEmpty()).filter { !it.gone }
             val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
             val mailById = mails.associateBy { it.id }
             fun fromOf(e: app.caboose.folders.FolderEntry): String {
@@ -654,7 +655,8 @@ object ActionsStore {
         for (page in shopMorning.parcelPagesOnce()) {
             val folder = keptFolders[page.folderId] ?: continue
             if (page.parentId != 0L && keptFolders[page.parentId]?.state != Folder.KEPT) continue
-            val entries = entriesByFolder[page.folderId].orEmpty().filter { !it.gone }
+            val mails = mailsByFolder[page.folderId].orEmpty()
+            val entries = FolderPapers.counted(mails, entriesByFolder[page.folderId].orEmpty()).filter { !it.gone }
             val shop = folder.name.substringBefore(":").trim().ifBlank { folder.name }
             val stageEntries = entries.filter { it.kind == "stage" }.sortedBy { it.at }
             val returnsEntry = entries.filter { it.kind == "returns" }.maxByOrNull { it.at }
@@ -679,7 +681,6 @@ object ActionsStore {
                     again = lastDay,
                 )
             }
-            val mails = mailsByFolder[page.folderId].orEmpty()
             val expected = entries.filter { it.kind == "expect" }.maxByOrNull { it.at }
             val stages = stageEntries.map { e ->
                 app.caboose.shop.OrderStep.Stage(e.value, Instant.ofEpochMilli(e.at).atZone(zone).toLocalDateTime().toString().take(16), "shop", e.quote)
@@ -939,7 +940,8 @@ object ActionsStore {
             is ActionTarget.ParcelToday -> {
                 // Clearing the row only ends it, past the last expected day. Received comes only from I have it.
                 val key = "shop:parcel:${t.orderId}"
-                val expected = FolderDesk.dao(ctx).entriesOnce(t.orderId).filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
+                val dao = FolderDesk.dao(ctx)
+                val expected = FolderPapers.counted(dao.mailsOnce(t.orderId), dao.entriesOnce(t.orderId)).filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
                 val last = app.caboose.shop.ShopText.date(expected?.due?.ifBlank { null } ?: expected?.value) ?: today
                 val prev = LaterStore.get(ctx, key, today)
                 LaterStore.set(ctx, key, maxOf(last, today).plusDays(1))

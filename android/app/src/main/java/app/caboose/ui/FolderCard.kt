@@ -60,7 +60,7 @@ object FolderWords {
     /** True for a paper whose picture nobody has looked at yet, so the page does not say no words were found. */
     fun notLookedAt(m: FolderMail): Boolean = m.isPaper && m.text.isBlank() && m.photoKind.isEmpty() && m.lookedAt in -2L..0L && m.reader.isEmpty()
     /** The words of a paper on its page, or why it has none. */
-    fun paperText(m: FolderMail): String = m.text.ifBlank { if (notLookedAt(m)) "Not looked at yet." else "No words were found in it." }
+    fun paperText(m: FolderMail): String = if (!app.caboose.scan.PictureLook.usesWords(m.photoKind)) m.shows.ifBlank { "Picture" } else m.text.ifBlank { if (notLookedAt(m)) "Not looked at yet." else "No words were found in it." }
     fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
     /** A mail that was too large or too strange to read. */
     const val UNREADABLE = "Caboose could not read this mail, so nothing in the folder comes from it. Open it in your mail app."
@@ -176,16 +176,17 @@ internal fun folderItemOf(
     locked: Boolean = false, busy: FolderBusy? = null, shopping: Boolean = false, orders: Int = 0,
 ): FolderItem {
     val state = FolderState(mails, entries)
+    val counted = FolderPapers.counted(mails, entries)
     val n = state.next
     val fresh = FolderState.fresh(mails, f.seenAt)
-    val changedAt = maxOf(entries.maxOfOrNull { it.at } ?: 0L, mails.filter { it.isPaper }.maxOfOrNull { it.at } ?: 0L)
+    val changedAt = maxOf(counted.maxOfOrNull { it.at } ?: 0L, mails.filter { it.isPaper }.maxOfOrNull { it.at } ?: 0L)
     val kind = FolderWords.kindOf(f, shopping)
     val trip = if (f.kind == Folder.TRIP) state.frame(TripData.of(f.trip), f.shown, today) else null
     return FolderItem(
         id = f.id.toString(), name = f.shown, state = if (f.state == Folder.CLOSED) "closed" else "kept",
         locked = locked,
         next = n?.let { FolderNext(it.yours, it.by?.toString()) },
-        activity = maxOf(f.createdAt, mails.maxOfOrNull { it.at } ?: 0L, entries.maxOfOrNull { it.at } ?: 0L),
+        activity = maxOf(f.createdAt, mails.maxOfOrNull { it.at } ?: 0L, counted.maxOfOrNull { it.at } ?: 0L),
         newMails = fresh.size, newMailAt = fresh.maxOfOrNull { it.at } ?: 0L,
         stepAt = n?.entry?.at ?: 0L,
         lastMail = state.inside.maxByOrNull { it.at }?.let { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate().toString() },
@@ -195,7 +196,7 @@ internal fun folderItemOf(
         tripFrom = trip?.first?.toString(), tripTo = trip?.last?.toString(),
         orders = orders, mails = state.inside.size,
         tripClosed = f.kind == Folder.TRIP && TripData.of(f.trip).closed,
-        refunded = entries.any { it.kind == "money" && it.label == "refund" && it.current },
+        refunded = counted.any { it.kind == "money" && it.label == "refund" && it.current },
         closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
     )
 }

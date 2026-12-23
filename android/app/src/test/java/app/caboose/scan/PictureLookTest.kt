@@ -57,6 +57,21 @@ class PictureLookTest {
         assertTrue(PictureLook.columns("")); assertTrue(PictureLook.columns(PictureLook.PAPER)); assertFalse(PictureLook.columns(PictureLook.THING))
     }
 
+    /** The one rule for what of a picture counts, shared with the iPhone in `picture-count.json`. */
+    @Test fun theSharedCountRuleAgrees() {
+        val d = Json.parseToJsonElement(javaClass.getResource("/picture-count.json")!!.readText()).jsonObject
+        for (c in d["cases"]!!.jsonArray.map { it.jsonObject }) {
+            val id = c["id"]!!.jsonPrimitive.content
+            val kind = c["kind"]!!.jsonPrimitive.content
+            val mine = c["mine"]?.jsonPrimitive?.boolean ?: false
+            val confirmed = c["confirmed"]?.jsonPrimitive?.boolean ?: false
+            val e = FolderEntry(kind = c["entry"]!!.jsonPrimitive.content, words = "word", quote = "", fix = if (mine) FolderEntry.MINE else "", confirmed = confirmed)
+            assertEquals("$id words", c["words"]!!.jsonPrimitive.boolean, PictureLook.usesWords(kind))
+            assertEquals("$id entry", c["entryCounts"]!!.jsonPrimitive.boolean, PictureLook.keeps(kind, e))
+            assertEquals("$id look words", c["words"]!!.jsonPrimitive.boolean, PictureLook.Look(kind).usesWords)
+        }
+    }
+
     @Test fun phoneWordsGoToTheDecisionModelAndRestraintWins() = runBlocking {
         for (w in doc["words"]!!.jsonArray.map { it.jsonObject }) {
             val id = w["id"]!!.jsonPrimitive.content

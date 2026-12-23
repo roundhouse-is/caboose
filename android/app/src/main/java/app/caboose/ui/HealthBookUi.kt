@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.folders.FolderPapers
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -390,7 +392,8 @@ internal fun DoctorChatCardRow(m: Message) {
     bookTarget?.let { (folder, info) ->
         val referral by produceState<FolderEntry?>(null, folder.id) {
             value = withContext(Dispatchers.IO) {
-                runCatching { FolderDesk.dao(ctx).entriesOnce(folder.id).firstOrNull { HealthPeople.isReferral(it) && !it.gone } }.getOrNull()
+                val dao = FolderDesk.dao(ctx)
+                runCatching { FolderPapers.counted(dao.mailsOnce(folder.id), dao.entriesOnce(folder.id)).firstOrNull { HealthPeople.isReferral(it) && !it.gone } }.getOrNull()
             }
         }
         val hasMailbox by produceState(false, folder.id) {

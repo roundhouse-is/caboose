@@ -9,8 +9,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** One folder with all it holds, for a question about it. */
-class FolderWhole(val folder: Folder, val mails: List<FolderMail>, val entries: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault()) {
-    val state = FolderState(mails, entries, zone)
+class FolderWhole(val folder: Folder, val mails: List<FolderMail>, entries: List<FolderEntry>, val zone: ZoneId = ZoneId.systemDefault()) {
+    val entries: List<FolderEntry> = FolderPapers.counted(mails, entries)
+    val state = FolderState(mails, this.entries, zone)
     /** What a chat calls it when the name is not enough. */
     val id get() = "f${folder.id}"
 }
@@ -134,6 +135,7 @@ object FolderAsk {
         val seen = HashSet<Long>()
         val sources = (w.state.inside + w.state.papers).map { if (it.isPaper) FolderPapers.speaker(it, w.state.mails) else it }.filter { seen.add(it.id) }.sortedByDescending { it.at }
         for (m in sources) {
+            if (m.isPaper && !app.caboose.scan.PictureLook.usesWords(m.photoKind)) continue
             val hit = FolderRead.fresh(m.text).lines().filter { l -> l.isNotBlank() && want.any { it in l.lowercase() } && !MailText.suspicious(l) }.take(LINES).joinToString("\n") { it.trim().take(400) }
             if (hit.isEmpty()) continue
             val from = if (m.own) "the user" else if (m.added) "a paper that the user put in" else SourceLabel.name(m)

@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -44,7 +46,8 @@ private fun AddTrackingSheet(orderId: Long, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val entries by remember(orderId) { FolderDesk.dao(ctx).entries(orderId) }.collectAsStateWithLifecycle(null)
-    val given = entries?.let { OrderParcel.given(it) }
+    val mails by remember(orderId) { FolderDesk.dao(ctx).mails(orderId) }.collectAsStateWithLifecycle(null)
+    val given = entries?.let { FolderPapers.counted(mails.orEmpty(), it) }?.let { OrderParcel.given(it) }
     var number by rememberSaveable(orderId, given?.id) { mutableStateOf(given?.value.orEmpty()) }
     // Null until the person picks: the number's format then chooses, where only one carrier fits it.
     var picked by rememberSaveable(orderId, given?.id) { mutableStateOf(given?.who) }

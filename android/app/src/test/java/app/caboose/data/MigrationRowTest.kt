@@ -21,6 +21,7 @@ import app.caboose.folders.MIGRATION_33_34
 import app.caboose.folders.MIGRATION_34_35
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
+import app.caboose.folders.MIGRATION_43_44
 import app.caboose.folders.MIGRATION_PAPER_READER
 import app.caboose.folders.MIGRATION_RECIPE
 import org.junit.Assert.assertEquals
@@ -47,7 +48,8 @@ class MigrationRowTest {
             db.execSQL("INSERT INTO folder_mails (folderId, account, box, uid, messageId, refs, sender, senderName, subject, at, text, hosts, own, newsletter, failed, fits, number, place, why, byPerson, readAt, hintAt) " +
                 "VALUES (1, '1', 'INBOX', 7, '<photo@example>', '', 'office@example.test', 'Office', 'A photo', 9, 'old words', '', 0, 0, 0, '', '', 'in', '', 0, 1, 5)")
             MIGRATION_42_43.forEach { db.execSQL(it) }
-            db.rawQuery("SELECT subject, text, hintAt, photoKind, shows, lookedAt FROM folder_mails WHERE id = 1", null).use { c ->
+            MIGRATION_43_44.forEach { db.execSQL(it) }
+            db.rawQuery("SELECT subject, text, hintAt, photoKind, shows, lookedAt, photoBy FROM folder_mails WHERE id = 1", null).use { c ->
                 assertEquals(true, c.moveToFirst())
                 assertEquals("A photo", c.getString(0))
                 assertEquals("old words", c.getString(1))
@@ -55,6 +57,7 @@ class MigrationRowTest {
                 assertEquals("", c.getString(3))
                 assertEquals("", c.getString(4))
                 assertEquals(0L, c.getLong(5))
+                assertEquals("", c.getString(6))
             }
         } finally {
             db.close(); file.delete()

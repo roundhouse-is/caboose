@@ -8,10 +8,18 @@
         "id": 7, "folderId": 1, "account": "1", "box": "INBOX", "uid": 7, "messageId": "<photo@example>", "refs": "",
         "sender": "office@example.test", "senderName": "Office", "subject": "IMG_4471.jpg", "at": 9, "text": "",
         "place": "in", "paper": "mail", "part": 2, "file": 3, "filesAt": 100,
-        "photoKind": "thing", "shows": "A chair with a broken leg.", "lookedAt": 99
+        "photoKind": "thing", "shows": "A chair with a broken leg.", "lookedAt": 99, "photoBy": "old"
+      },
+      {
+        "id": 2, "folderId": 1, "account": "1", "box": "INBOX", "uid": 2, "messageId": "<photo@example>", "refs": "",
+        "sender": "office@example.test", "senderName": "Office", "subject": "Photo", "at": 1, "text": "Here is the photo.",
+        "place": "in", "readAt": 1, "filesAt": 1, "foundAt": 1
       }
     ],
-    "entries": [],
+    "entries": [
+      {"id": 11, "folderId": 1, "kind": "event", "words": "Chair broke", "value": "", "quote": "re. m. > Al", "source": "mail", "sourceId": 7, "at": 2},
+      {"id": 12, "folderId": 1, "kind": "number", "label": "order", "words": "Chair number", "value": "404", "quote": "re. m. > Al", "source": "mail", "sourceId": 7, "at": 2}
+    ],
     "files": []
   },
   "older": {

@@ -524,7 +524,7 @@ class FolderWork(
             else Instant.ofEpochMilli(base).atZone(zone).toLocalDate().minusDays(2).toString()
         val title = f.shown
         val baseTerms = key.numbers.map { ImapSearch.build(text = it, after = since) } + key.senders.flatMap { ImapSearch.forSender(it, since) }
-        val healthTerms = if (isHealth) HealthMail.searchTerms(title, dao.entriesOnce(id)).map { ImapSearch.build(text = it, after = since) } else emptyList()
+        val healthTerms = if (isHealth) HealthMail.searchTerms(title, FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id))).map { ImapSearch.build(text = it, after = since) } else emptyList()
         val trip = if (f.kind == Folder.TRIP) tripSearch(f, old, today) else null
         val tripTerms = trip?.let { t -> t.words.map { ImapSearch.build(text = it, after = t.since(since), before = t.before) } }.orEmpty()
         val words = (baseTerms + healthTerms + tripTerms).distinct()
@@ -783,7 +783,7 @@ class FolderWork(
 
     /** Saves the person's insurance answer in the practice entry, once. */
     suspend fun savePracticeInsurance(id: Long, insurance: String): FolderEntry? = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val old = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
         val now = clock()
         if (old != null) {
             val info = HealthOrders.parsePractice(old).copy(insurance = insurance.trim(),
@@ -830,7 +830,7 @@ class FolderWork(
 
     /** The own doctor My doctor would take the place of: Your practice for a family doctor, else the doctor with that role. */
     suspend fun ownOfKind(id: Long, kind: String): FolderEntry? {
-        val all = dao.entriesOnce(id)
+        val all = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id))
         if (kind == "gp") all.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone && it.value.isNotBlank() }?.let { return it }
         return all.firstOrNull { HealthPeople.isOwnDoctor(it) && HealthPeople.parse(it).role == kind }
     }
@@ -856,7 +856,7 @@ class FolderWork(
         val old = ArrayList<FolderEntry>(); val added = ArrayList<Long>()
         old += cand
         dao.updateEntries(listOf(cand.copy(fix = FolderEntry.GONE, fixedAt = now, confirmed = false)))
-        val practice = all.firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val practice = FolderPapers.counted(dao.mailsOnce(id), all).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
         if (kind == "gp" && (practice == null || practice.value.isBlank() || replace)) {
             val pname = info.practice.trim().ifBlank { name }
             val under = if (info.practice.isNotBlank() && info.name.isNotBlank()) info.name.trim() else ""
@@ -978,7 +978,7 @@ class FolderWork(
 
     /** Sets the practice entry: replaces the one kept, or adds it. */
     suspend fun savePractice(id: Long, name: String, phone: String): FolderEntry? = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val old = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
         val now = clock(); val plan = HealthOrders.encodePractice(PracticeInfo(phone.trim()))
         if (old != null) {
             val e = old.copy(words = "", value = name.trim(), plan = plan, fix = FolderEntry.MINE, fixedAt = now, was = old.value)
@@ -1164,7 +1164,7 @@ class FolderWork(
             // The papers of a mail are there when it was read before, as after a restore.
             val files = dao.mailsOnce(id).let { all -> fetched.associate { (m, names) -> m.id to (names + all.filter { it.part == m.id }.map { it.subject }).distinct() } }
             // Stays the same for all requests of this reading.
-            val known = FolderRead.known(dao.entriesOnce(id))
+            val known = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).let(FolderRead::known)
             writing.withLock { dao.updateMails(dao.mailsOnce(id).filter { it.id in texts }.map { texts.getValue(it.id).let { n -> it.copy(text = n.text, hosts = n.hosts, data = n.data, look = n.look, sender = n.sender, senderName = n.senderName) } }) }
             val m = model(); val system = FolderRead.entries(language); val name = dao.one(id)?.shown ?: return
             val batches = whole.groupBy(FolderPapers::writer).values.flatMap { FolderRead.batches(it, m.room) }
@@ -1190,9 +1190,9 @@ class FolderWork(
                 batch.forEach { p -> open[p.mail.id] = open.getValue(p.mail.id) - 1 }
                 if (got == null) lost += batch.map { it.mail.id } else TripNumbers.asked(FolderRead.own(FolderRead.turned(got, owner), batch, { generic(FolderRead.generic(it)) }, { personal(FolderRead.personal(name, it)) }), needed).groupBy { it.sourceId }.forEach { (k, v) -> found[k] = found[k].orEmpty() + v }
                 val ready = batch.map { it.mail.id }.distinct().filter { open[it] == 0 && it !in lost }
-                if (ready.isNotEmpty()) dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), had) } }
+                if (ready.isNotEmpty()) { val mailNow = dao.mailsOnce(id); dao.entriesOnce(id).let { had -> ready.forEach { i -> found[i] = again(found[i].orEmpty(), FolderPapers.counted(mailNow, had)) } } }
                 val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
-                val snapKnown = dao.entriesOnce(id); val papers = dao.mailsOnce(id)
+                val papers = dao.mailsOnce(id); val snapKnown = FolderPapers.counted(papers, dao.entriesOnce(id))
                 val dropIds = ArrayList<Long>()
                 val rows = ready.flatMap { i -> texts.getValue(i).let { m ->
                     val raw = found[i].orEmpty().map { e ->
@@ -1377,8 +1377,9 @@ class FolderWork(
                 if (got == null) { if (failed.isEmpty()) failed = "server"; break }
                 found += got
             }
-            val existingNow = dao.entriesOnce(id)
-            val mailBy = dao.mailsOnce(id).associateBy { it.id }
+            val mailsNow = dao.mailsOnce(id)
+            val existingNow = FolderPapers.counted(mailsNow, dao.entriesOnce(id))
+            val mailBy = mailsNow.associateBy { it.id }
             val linked = found.map { e ->
                 val f = TermFact.of(e) ?: return@map e
                 if (f.agreement_id.isNotBlank() || f.leg.isNotBlank()) return@map e
@@ -1393,7 +1394,7 @@ class FolderWork(
             writing.withLock {
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
                 val now = clock()
-                val existing = dao.entriesOnce(id).filter { it.kind == TermFact.KIND && it.sourceId == source.id }
+                val existing = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).filter { it.kind == TermFact.KIND && it.sourceId == source.id }
                 val fresh = linked.distinctBy { "${it.quote}\u0000${it.label}\u0000${it.value}" }.filter { e -> existing.none { it.quote == e.quote && it.label == e.label && it.value == e.value } }
                 if (failed.isEmpty() && fresh.isNotEmpty()) dao.insertEntries(fresh)
                 if (fresh.isNotEmpty() && failed.isEmpty()) settled(id)
@@ -1409,7 +1410,7 @@ class FolderWork(
      */
     internal suspend fun hintRead(id: Long) {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return
-        val all = dao.mailsOnce(id); val entries = dao.entriesOnce(id)
+        val all = dao.mailsOnce(id); val entries = FolderPapers.counted(all, dao.entriesOnce(id))
         val state = FolderState(all, entries, zone)
         val missing = TripTickets.missing(AgreementTerms.of(entries, all, zone), state)
         if (missing.isEmpty()) return
@@ -1422,7 +1423,7 @@ class FolderWork(
             if (dao.one(id)?.state != Folder.KEPT) return
             val hints = bySource[source.id].orEmpty().ifEmpty { continue }
             val pieces = listOf(FolderRead.Piece(source, source.text))
-            val input = FolderRead.input(f.shown, pieces, zone, emptyMap(), FolderRead.known(dao.entriesOnce(id))) + "\n" + TripTickets.hint(hints)
+            val input = FolderRead.input(f.shown, pieces, zone, emptyMap(), FolderRead.known(FolderPapers.counted(all, dao.entriesOnce(id)))) + "\n" + TripTickets.hint(hints)
             var parsed: List<FolderEntry>? = null
             var failed = false
             try {
@@ -1440,7 +1441,7 @@ class FolderWork(
                 if (dao.one(id)?.state != Folder.KEPT) return@withLock
                 dao.updateMails(dao.mailsOnce(id).filter { it.id == source.id }.map { it.copy(hintAt = clock()) })
                 if (owned.isEmpty()) return@withLock
-                val existing = dao.entriesOnce(id)
+                val existing = FolderPapers.counted(all, dao.entriesOnce(id))
                 val fresh = owned.filter { e -> existing.none { it.kind == e.kind && it.quote == e.quote && it.label == e.label && it.value == e.value && it.plan == e.plan } }
                     .map { e -> if (e.source == FolderEntry.MAIL && e.sourceId == source.id && e.quote.isNotBlank() && FolderCheck.find(source.text, e.quote) == null) e.copy(doubt = FolderEntry.COMPARE) else e }
                 val joined = FolderPapers.fit(source, Bookings.join(source, fresh), all, existing, zone)
@@ -1715,13 +1716,20 @@ class FolderWork(
         if (a < 0 && a !in remap) return null; if (b < 0 && b !in remap) return null
         return FolderState.pairKey(remap[a] ?: a, remap[b] ?: b)
     }
+    /** Puts back the old paper kind of every old picture looked at again in the folder; the person's kind stays against later looks. */
+    suspend fun undoOldLook(id: Long): Int = writing.withLock {
+        val n = dao.undoOldLook(id)
+        if (n > 0) settled(id)
+        n
+    }
+
     /** Entries that hold now, with links to entries whose mail is out cleared as the page shows them. */
     internal suspend fun liveEntries(id: Long): List<FolderEntry> {
         val mails = dao.mailsOnce(id)
         val told = dao.one(id)?.let { FolderTold.of(it) }
-        val settled = FolderState.settle(dao.entriesOnce(id), mails, zone) { a, b ->
+        val settled = FolderPapers.counted(mails, FolderState.settle(dao.entriesOnce(id), mails, zone) { a, b ->
             if (told != null && (a.kind == "appointment" || a.kind == "deadline") && a.kind == b.kind) told.movedSame[FolderState.pairKey(a.id, b.id)] else null
-        }.filter { !it.gone }
+        }).filter { !it.gone }
         val ids = settled.map { it.id }.toSet()
         return settled.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it }
     }
@@ -1883,7 +1891,7 @@ class FolderWork(
 
     /** Saves a practice's name, phone and page fields in its person entry. */
     suspend fun savePracticeInfo(id: Long, name: String, info: PracticeInfo): FolderEntry? = writing.withLock {
-        val old = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
+        val old = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone }
         val now = clock(); val plan = HealthOrders.encodePractice(info)
         if (old != null) {
             val e = old.copy(words = "", value = name.trim(), plan = plan, fix = FolderEntry.MINE, fixedAt = now, was = old.value)
@@ -1897,7 +1905,7 @@ class FolderWork(
     /** Reads a practice's page politely once when due, or when the person confirmed it. Sends only a changed page to the server. */
     suspend fun readPracticePage(id: Long, force: Boolean = false, language: String = this.language, region: String = HealthOrders.region(), nowMs: Long = clock()): String {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return ""
-        val p = dao.entriesOnce(id).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: return ""
+        val p = FolderPapers.counted(dao.mailsOnce(id), dao.entriesOnce(id)).firstOrNull { it.kind == "person" && it.label == "practice" && !it.gone } ?: return ""
         val info = HealthOrders.parsePractice(p)
         if (info.page.isBlank() || !HealthPage.due(info, nowMs, zone, force)) return ""
         val got = HealthPage.fetch(info.page, info, pageStore, nowMs, conditional = info.etag.isNotBlank() || info.modified.isNotBlank())

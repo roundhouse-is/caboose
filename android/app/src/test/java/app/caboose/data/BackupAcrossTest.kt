@@ -82,17 +82,19 @@ class BackupAcrossTest {
         val json = Json { ignoreUnknownKeys = true }
         val doc = json.parseToJsonElement(javaClass.getResource("/picture-backup.json")!!.readText())
         val now = json.decodeFromString<FolderCopy>(doc.jsonObject["current"]!!.toString())
-        val m = now.mails.single()
+        val m = now.mails.first { it.isPaper }
         assertEquals("thing", m.photoKind)
         assertEquals("A chair with a broken leg.", m.shows)
         assertEquals(99L, m.lookedAt)
+        assertEquals("old", m.photoBy)
         val encoded = json.encodeToString<FolderCopy>(now)
-        assertTrue("photoKind" in encoded && "shows" in encoded && "lookedAt" in encoded)
+        assertTrue("photoKind" in encoded && "shows" in encoded && "lookedAt" in encoded && "photoBy" in encoded)
         val old = json.decodeFromString<FolderCopy>(doc.jsonObject["older"]!!.toString())
         val o = old.mails.single()
         assertEquals("", o.photoKind)
         assertEquals("", o.shows)
         assertEquals(0L, o.lookedAt)
+        assertEquals("", o.photoBy)
     }
 
     /** A question of a folder keeps its folder and its end through a backup. One from a file without them restores as a chat of Chats. */

@@ -1,5 +1,7 @@
 package app.caboose.shop
 
+import app.caboose.folders.FolderPapers
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -221,16 +223,17 @@ private fun ShopOrderRow(page: ShopPage, onOpenOrder: (Long) -> Unit) {
     val entries by remember(page.folderId) { folderDao.entries(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val mails by remember(page.folderId) { folderDao.mails(page.folderId) }.collectAsStateWithLifecycle(emptyList())
     val waitingEntry by remember(page.folderId) { ShopDesk.dao(ctx).waitingForFlow(page.folderId) }.collectAsStateWithLifecycle(emptyList())
+    val visibleEntries = remember(mails, entries) { FolderPapers.counted(mails, entries) }
     val shop = (f?.shown ?: page.number).substringBefore(":").trim().let(ShopOrders::named)
     val state = remember(mails, entries) { FolderState(mails, entries) }
-    val stages = entries.filter { it.kind == "stage" && !it.gone }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
-    val tracking = entries.lastOrNull { it.kind == "number" && it.label == "tracking" && !it.gone }
+    val stages = visibleEntries.filter { it.kind == "stage" && !it.gone }.sortedBy { it.at }.map { OrderStep.Stage(it.value, ShopText.dateMs(it.at), "shop", it.quote) }
+    val tracking = visibleEntries.lastOrNull { it.kind == "number" && it.label == "tracking" && !it.gone }
     val step = OrderStep.of(stages, if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else null, shop, tracking?.who.orEmpty())
-    val expected = entries.filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
-    val returnsEntry = entries.filter { it.kind == "returns" && !it.gone }.maxByOrNull { it.at }
+    val expected = visibleEntries.filter { it.kind == "expect" && !it.gone }.maxByOrNull { it.at }
+    val returnsEntry = visibleEntries.filter { it.kind == "returns" && !it.gone }.maxByOrNull { it.at }
     val returns = returnsEntry?.let { ReturnDay.Returns(it.value.toIntOrNull() ?: 0, if (it.label == "order") "order" else "delivery", it.label == "none") }
-    val orderedEntry = entries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
-    val deliveredEntry = entries.filter { it.kind == "stage" && it.value == "delivered" && !it.gone }.maxByOrNull { it.at }
+    val orderedEntry = visibleEntries.filter { it.kind == "stage" && it.value == "ordered" && !it.gone }.minByOrNull { it.at }
+    val deliveredEntry = visibleEntries.filter { it.kind == "stage" && it.value == "delivered" && !it.gone }.maxByOrNull { it.at }
     val arrived = if (page.receivedAt > 0) ShopText.dateMs(page.receivedAt) else deliveredEntry?.let { ShopText.dateMs(it.at) }
     val region = LocalConfiguration.current.locales[0].country
     val ret = ReturnDay.of(returns, orderedEntry?.let { ShopText.dateMs(it.at) } ?: f?.createdAt?.let { ShopText.dateMs(it) }, arrived, region, java.time.LocalDate.now().toString(), page.keepingAt > 0, shop)

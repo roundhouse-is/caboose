@@ -1,5 +1,7 @@
 package app.caboose.ui
 
+import app.caboose.folders.FolderPapers
+
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.drawBehind
@@ -273,7 +275,8 @@ fun TimetableScreen(
             val page = shopDao.page(orderId) ?: return@launch
             val isoDate: (Long) -> String = { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString() }
             val kind = if (target is ActionTarget.OrderLate) OrderMailDraft.LATE else OrderMailDraft.MISSING
-            val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, fdao.mailsOnce(orderId), fdao.entriesOnce(orderId), kind, isoDate)
+            val mails = fdao.mailsOnce(orderId)
+            val draft = ShopOrderActions.draft(folder.name, page, folder.createdAt, mails, FolderPapers.counted(mails, fdao.entriesOnce(orderId)), kind, isoDate)
             val opened = ShopOrderActions.openDraft(ctx, draft)
             if (opened) {
                 if (draft.note.isNotBlank()) mailBanner = draft.note

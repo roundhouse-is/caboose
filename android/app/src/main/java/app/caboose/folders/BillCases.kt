@@ -132,7 +132,7 @@ object BillCases {
                 creditor = head.creditor.ifEmpty { head.payee }.ifEmpty { base.creditor }.ifEmpty { g.newest.info.creditor },
                 section = head.section, how = head.how,
                 doctor = base.doctor.ifEmpty { head.doctor }, treated = base.treated.ifEmpty { head.treated })
-            val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.text.orEmpty()
+            val text = state.mails.firstOrNull { it.id == steps.getValue(controller.id).sourceId }?.let { FolderPapers.words(it, state.mails) }.orEmpty()
             val reminders = g.items.count { it.info.kind == BillJoin.REMINDER }
             val c = case(newest.id, info, paid, today, open = isOpen, pick = BillSections.of(info, text), reminders = reminders, paidProof = paidProof)
             val before = g.items.getOrNull(g.items.size - 2)

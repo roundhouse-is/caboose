@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.data.AppDb
 import app.caboose.folders.MIGRATION_41_42
 import app.caboose.folders.MIGRATION_42_43
+import app.caboose.folders.MIGRATION_43_44
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -54,7 +55,7 @@ class ShopMigrationTest {
             val v40 = if (sql.contains("CREATE TABLE IF NOT EXISTS `shop_pages`")) {
                 sql.replace(", `receiptKey` TEXT NOT NULL DEFAULT ''", "")
             } else if (sql.contains("CREATE TABLE IF NOT EXISTS `folder_mails`")) {
-                sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0", "")
+                sql.replace(", `hintAt` INTEGER NOT NULL DEFAULT 0", "").replace(", `photoKind` TEXT NOT NULL DEFAULT '', `shows` TEXT NOT NULL DEFAULT '', `lookedAt` INTEGER NOT NULL DEFAULT 0, `photoBy` TEXT NOT NULL DEFAULT ''", "")
             } else sql
             raw.execSQL(v40)
         }
@@ -78,6 +79,11 @@ class ShopMigrationTest {
                 object : Migration(42, 43) {
                     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         MIGRATION_42_43.forEach { db.execSQL(it) }
+                    }
+                },
+                object : Migration(43, 44) {
+                    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        MIGRATION_43_44.forEach { db.execSQL(it) }
                     }
                 },
             )

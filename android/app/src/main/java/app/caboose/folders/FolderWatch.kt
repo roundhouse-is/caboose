@@ -149,8 +149,21 @@ object FolderWatch {
         }
         runCatching { app.caboose.shop.ShopLook.look(ctx) }
         runCatching { app.caboose.shop.WaitingJob.resume(ctx) }
-        say(ctx, open, looked); refresh(ctx)
+        say(ctx, open, looked); refresh(ctx); relookOld(ctx, open)
         true
+    }
+
+    /** Looks at old paper pictures in the background, a few tries for the whole pass, and ends at the first cannot look. */
+    private suspend fun relookOld(ctx: Context, open: List<Folder>) {
+        Catalog.load(Prefs.get(ctx).value)
+        var left = FolderFiles.RELOOK_MAX
+        for (f in open) {
+            if (left <= 0) break
+            if (f.state != Folder.KEPT) continue
+            val r = try { FolderFiles.relook(ctx, f.id, left) } catch (e: CancellationException) { throw e } catch (_: Exception) { FolderFiles.Relook() }
+            left -= r.tries
+            if (r.stopped) break
+        }
     }
 
     /** True while something of the folder has to be read or put into words. */

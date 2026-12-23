@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import app.caboose.data.AppLock
 import app.caboose.data.Prefs
+import app.caboose.data.Settings
 import app.caboose.scan.PaperPages
 import app.caboose.scan.PaperRead
 import app.caboose.scan.PaperServer
@@ -39,6 +41,8 @@ object FolderFiles {
     private const val MB = 1024L * 1024
     private const val MAX = FolderPapers.MAX_MB * MB
     private const val ROOM = FolderPapers.ROOM_MB * MB
+    /** At most this many old pictures are looked at in one background pass. */
+    const val RELOOK_MAX = 3
     /** Anything smaller is a logo and no paper. */
     private const val EDGE = 100
     private const val KEEP_EDGE = 2400
@@ -248,7 +252,7 @@ object FolderFiles {
     private suspend fun readPaper(ctx: Context, p: FolderMail, f: FolderFile, isHealth: Boolean, cover: ((ByteArray) -> Pair<ByteArray, Boolean>)?, onCovered: (() -> Unit)? = null, relook: Boolean = false, asPaper: Boolean = false): Reading {
         if (f.mime == FolderFile.PASS) return Reading(PaperRead.Words(Pass.of(file(ctx, f))?.text().orEmpty(), ""))
         val picture = f.mime.startsWith("image/", true) && !p.added
-        val known = if (asPaper || relook && p.photoKind == PictureLook.PAPER) PictureLook.PAPER else if (relook) "" else p.photoKind
+        val known = if (asPaper || relook && (p.photoKind == PictureLook.PAPER || p.photoBy == PictureLook.BY_PERSON)) PictureLook.PAPER else if (relook) "" else p.photoKind
         if (picture && known.isEmpty()) return lookPicture(ctx, p, f, isHealth, cover, onCovered)
         if (picture && (known == PictureLook.THING || known == PictureLook.UNSURE)) return Reading(PaperRead.Words("", "", known, if (known == p.photoKind) p.shows else PictureLook.defaultSentence(known)))
         return readAsWords(ctx, p, f, picture, known, cover, onCovered)
@@ -308,6 +312,115 @@ object FolderFiles {
     }
 
     private suspend fun askDocument(s: app.caboose.data.Settings, words: String): Boolean? = PictureLook.document(s, words)
+    private val relookKinds = setOf("event", "number", "person")
+    private fun protects(e: FolderEntry): Boolean = e.mine || e.confirmed || e.kind !in relookKinds || FolderBill.of(e) != null
+    private fun mentioned(t: FolderTold, e: FolderEntry): Boolean {
+        val s = e.id.toString()
+        fun keys(c: Collection<String>) = c.any { k -> k.split(':').any { it == s } }
+        return keys(t.said.keys) || keys(t.out) || keys(t.moved.keys) || keys(t.movedSame.keys) || t.replies.any { it.step == e.id } || e.sourceId in t.health || e.sourceId in t.covered
+    }
+    private fun oldCandidates(id: Long, mails: List<FolderMail>, entries: List<FolderEntry>, told: FolderTold, files: Map<Long, FolderFile>, skip: Set<Long>): List<FolderMail> {
+        val byFile = HashSet<Long>()
+        return mails.filter { it.isPaper && it.place == FolderMail.IN && !it.added && it.folderId == id && it.photoKind.isEmpty() && it.photoBy.isEmpty() && it.lookedAt == 0L && it.filesAt > 0L && it.text.isNotBlank() && it.file != 0L && it.id !in skip }
+            .sortedBy { it.id }.mapNotNull { m ->
+                if (!byFile.add(m.file)) return@mapNotNull null
+                if (FolderPapers.speaker(m, mails).id != m.id) return@mapNotNull null
+                val f = files[m.file] ?: return@mapNotNull null
+                if (!f.mime.startsWith("image/", true)) return@mapNotNull null
+                val ids = mails.filter { it.isPaper && it.file == m.file }.map { it.id }.toSet()
+                val own = entries.filter { it.source == FolderEntry.MAIL && it.sourceId in ids }
+                if (own.any { protects(it) || mentioned(told, it) }) null else m
+            }
+    }
+
+    /** Sets the kind only when the row is still the paper that was picked, so a late look never writes to a changed or moved one. */
+    private suspend fun finishOld(dao: FolderDao, id: Long, pick: FolderMail, kind: String, by: String, at: Long): Int = FolderWork.writing.withLock {
+        val cur = dao.mailsOnce(id).firstOrNull { it.id == pick.id }
+        if (cur == null || !cur.isPaper || cur.place != FolderMail.IN || cur.file != pick.file || cur.text != pick.text) 0
+        else dao.finishOldLook(pick.id, kind, by, at)
+    }
+
+    /** How many old pictures one folder tried, and whether a look that could not happen ends the whole pass. */
+    data class Relook(val tries: Int = 0, val stopped: Boolean = false)
+
+    /**
+     * Looks at up to [most] old paper pictures of folder [id] again, in the background and only when the server can look at pictures. It sets only
+     * the kind, keeps the words and entries, rests a refused or failed file, leaves the kind as paper when unsure, and skips a protected picture.
+     */
+    suspend fun relook(ctx: Context, id: Long, most: Int = RELOOK_MAX, look: suspend (Settings, ByteArray) -> PictureLook.Outcome = { s, j -> PaperServer.look(s, j) }): Relook {
+        val dao = FolderDesk.dao(ctx)
+        val folder = dao.one(id) ?: return Relook()
+        if (folder.state != Folder.KEPT) return Relook()
+        if (folder.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)) return Relook()
+        val s = Prefs.get(ctx).value
+        if (PaperServer.eyes(s) !is PaperServer.Eyes.Model) return Relook()
+        val files = dao.allFiles().associateBy { it.id }
+        val entries = dao.entriesOnce(id)
+        val told = FolderTold.of(folder)
+        val skipped = HashSet<Long>()
+        var tries = 0
+        var stopped = false
+        while (tries < most) {
+            val mails = dao.mailsOnce(id)
+            val pick = oldCandidates(id, mails, entries, told, files, skipped).firstOrNull() ?: break
+            skipped += pick.id
+            val f = files[pick.file] ?: continue
+            val source = file(ctx, f)
+            if (!source.isFile || !source.canRead()) continue
+            val key = f.id.toString()
+            val now = System.currentTimeMillis()
+            val rest = FolderTold.of(dao.one(id) ?: folder).pictureRests[key]
+            if (rest != null && rest.until > now) continue
+            if (dao.markOldLook(pick.id, now) != 1) continue
+            tries++
+            var covered = false
+            val outcome = try {
+                val jpeg = PaperPages.pictureJpeg(ctx, source)
+                val isHealth = folder.kind == Folder.HEALTH
+                val pair = if (isHealth) HealthCover.coverJpeg(jpeg) else jpeg to false
+                covered = pair.second
+                look(s, pair.first).also { coroutineContext.ensureActive() }
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { dao.clearOldLook(pick.id, now) }; throw e
+            } catch (e: Error) {
+                throw e
+            } catch (_: Throwable) {
+                finishOld(dao, id, pick, PictureLook.PAPER, "", now)
+                continue
+            }
+            val stated = try {
+                when (outcome) {
+                    is PictureLook.Outcome.Stated -> outcome.look
+                    is PictureLook.Outcome.Plain -> when (val w = PictureLook.byWords(s, outcome.text, fromReader = outcome.reader) { words -> PictureLook.document(s, words) }) {
+                        is PictureLook.Outcome.Stated -> w.look.takeIf { it.kind == PictureLook.PAPER } ?: PictureLook.Look(PictureLook.PAPER)
+                        else -> null
+                    }
+                    else -> null
+                }.also { coroutineContext.ensureActive() }
+            } catch (e: CancellationException) {
+                withContext(NonCancellable) { dao.clearOldLook(pick.id, now) }; throw e
+            } catch (e: Error) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+            if (stated == null) {
+                withContext(NonCancellable) { dao.clearOldLook(pick.id, now) }
+                noteRest(dao, id, key, now)
+                if (outcome is PictureLook.Outcome.Refused) continue
+                stopped = true
+                break
+            }
+            val kind = if (stated.kind == PictureLook.UNSURE) PictureLook.PAPER else stated.kind
+            val by = if (stated.kind == PictureLook.THING || stated.kind == PictureLook.LABEL) PictureLook.BY_OLD else ""
+            if (finishOld(dao, id, pick, kind, by, now) > 0) {
+                clearRest(dao, id, key)
+                if (covered) markCovered(dao, id, pick.id)
+            }
+        }
+        return Relook(tries, stopped)
+    }
+
     internal suspend fun readOne(ctx: Context, dao: FolderDao, folderId: Long, paperId: Long): Boolean = words(ctx, dao, folderId, {}, only = paperId)
 
     internal suspend fun readAsPaper(ctx: Context, paper: FolderMail): String? {
@@ -332,7 +445,7 @@ object FolderFiles {
                 val wrote = FolderWork.writing.withLock {
                     val fresh = dao.mailsOnce(tapped.folderId).firstOrNull { it.id == tapped.id } ?: return@withLock false
                     if (!fresh.isPaper || fresh.place != FolderMail.IN || !PictureLook.menuAsPaper(fresh) || fresh.file != tapped.file) return@withLock false
-                    dao.updateMails(listOf(fresh.copy(text = said.words.text, reader = said.words.by, filesAt = now, photoKind = PictureLook.PAPER, shows = "", lookedAt = now, readAt = 0, termsAt = 0, termsWhy = "")))
+                    dao.updateMails(listOf(fresh.copy(text = said.words.text, reader = said.words.by, filesAt = now, photoKind = PictureLook.PAPER, shows = "", lookedAt = now, photoBy = PictureLook.BY_PERSON, readAt = 0, termsAt = 0, termsWhy = "")))
                     if (said.covered) markCovered(dao, tapped.folderId, fresh.id)
                     val told = dao.one(tapped.folderId)?.let(FolderTold::of)
                     if (told != null && f.id.toString() in told.pictureRests) dao.setTold(tapped.folderId, FolderTold.write(told.copy(pictureRests = told.pictureRests - f.id.toString())))

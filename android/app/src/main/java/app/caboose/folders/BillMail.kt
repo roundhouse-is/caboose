@@ -253,7 +253,7 @@ object BillMail {
             return day?.let { "Paid ${shortDay(it, today)}" } ?: "Paid"
         }
         // A mail that was read and gave no bill says so, so it is not taken for one that was never read.
-        if (mail.readAt > 0 && mail.why != FolderMail.READING && mail.why != FolderMail.UNREADABLE && (!mail.isPaper || mail.text.isNotBlank())) return NO_BILL
+        if (mail.readAt > 0 && mail.why != FolderMail.READING && mail.why != FolderMail.UNREADABLE && (!mail.isPaper || FolderPapers.words(mail, papers).isNotBlank())) return NO_BILL
         return ""
     }
 
