@@ -66,6 +66,32 @@ class Round6Test {
         assertTrue(first != copy)
     }
 
+    @Test fun healthReadSkipsLookedPictureKindsAndUnreadCountSkipsThemToo() = runBlocking {
+        val dao = FakeFolders()
+        val fid = dao.insert(Folder(name = "Your health", state = Folder.KEPT, createdAt = 1000, kind = Folder.HEALTH))
+        val parent = dao.insertMail(mail(1, fid).copy(text = ""))
+        val page = "Praxis Dr. Beispiel\nKöln, 03.11.2026\nDiagnosen:\nArterielle Hypertonie I10.90 G (Dauerdiagnose)"
+        val answer = """{"letter_date":"2026-11-03","date_quote":"Köln, 03.11.2026","diagnoses":[{"words":"Arterielle Hypertonie","translation":"High blood pressure","code":"I10.90","certainty":"G","chronic_quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)","quote":"Arterielle Hypertonie I10.90 G (Dauerdiagnose)"}]}"""
+        val parentRow = dao.mails.getValue(parent)
+        val label = dao.insertMail(photoRow(fid, parentRow, 11, at).copy(text = page, reader = Reader.SERVER, filesAt = at, readAt = at,
+            photoKind = PictureLook.LABEL, shows = "A medicine box.", lookedAt = at))
+        val thing = dao.insertMail(photoRow(fid, parentRow, 12, at).copy(text = page, reader = Reader.SERVER, filesAt = at, readAt = at,
+            photoKind = PictureLook.THING, shows = "A chair.", lookedAt = at))
+        val unsure = dao.insertMail(photoRow(fid, parentRow, 13, at).copy(text = page, reader = Reader.SERVER, filesAt = at, readAt = at,
+            photoKind = PictureLook.UNSURE, shows = "A blurry photo.", lookedAt = at))
+        val added = dao.insertMail(FolderPapers.added(fid, FolderMail.CAMERA, "photo.jpg", at, page).copy(file = 14, readAt = at))
+        var asked = 0
+        val work = FolderWork(dao, { emptyList() }, { FolderModel(8_000) { sys, _ ->
+            if (sys.startsWith("You read a paper from a person's health")) { asked++; answer } else ""
+        } }, { at }, zone, "English")
+        work.healthRead(fid)
+        assertEquals("only the picture the person added is read", 1, asked)
+        val entries = dao.entriesOnce(fid)
+        assertTrue("health values come only from the added picture", entries.isNotEmpty() && entries.all { it.sourceId == added })
+        assertEquals("a looked label, thing or unsure row is not unread",
+            listOf(added), HealthBring.unreadPaperIds(dao.mailsOnce(fid).filter { it.isPaper }, emptySet()))
+    }
+
     @Test fun m3ABillOnTheOlderRowIsFoundForThePaperWithANewerCopy() {
         val parent1 = mail(1, 1, at)
         val parent2 = mail(2, 1, at + 1000)

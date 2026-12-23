@@ -327,6 +327,38 @@ class PicturePathTest {
         assertTrue("no decision API was called: $paths", paths.none { it.contains("systemone") })
     }
 
+    @Test fun plainTextWithNoClearYesFromAReaderModelKeepsItsWordsAsALabel() = runBlocking {
+        val readerOnly = """{"data":[{"id":"chat-a","name":"chat-a","architecture":{"input_modalities":["text"],"output_modalities":["text"]}},{"id":"ocr-a","name":"ocr-a","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}"""
+        prefs.update { it.copy(jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a"))) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels(readerOnly), url = url, at = System.currentTimeMillis()), keep = false)
+        answer = "Dear customer, your claim KL-4471902 is open."
+        wordAnswer = "maybe"
+        val id = folder()
+        val (paperId, _) = addPicture(id)
+        FolderFiles.keep(ctx, id)
+        val after = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals("no clear yes from a reader is no document, so the words are kept as a label", PictureLook.LABEL, after.photoKind)
+        assertTrue("the reader's words are kept", "Dear customer" in after.text && "KL-4471902" in after.text)
+        assertEquals(Reader.SERVER, after.reader)
+        assertEquals("", after.shows)
+        assertTrue("it is marked as looked at", after.lookedAt > 0)
+        assertTrue("no decision API was called: $paths", paths.none { it.contains("systemone") })
+    }
+
+    @Test fun aChatModelThatIsAlsoATextReaderKeepsItsPlainWordsAsALabel() = runBlocking {
+        val both = """{"data":[{"id":"chat-a","name":"Chat OCR","architecture":{"input_modalities":["text","image"],"output_modalities":["text"]}}]}"""
+        prefs.update { it.copy(jobs = mapOf(ModelJob.Chat to JobPick("", "chat-a"))) }
+        Catalog.put(ModelServer.FIRST, SavedList(parseModels(both), url = url, at = System.currentTimeMillis()), keep = false)
+        answer = "TYPE 123\nSN-44017\n230V 50HZ"
+        wordAnswer = "maybe"
+        val id = folder()
+        val (paperId, _) = addPicture(id)
+        FolderFiles.keep(ctx, id)
+        val after = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals("a chat model listed as a text reader counts as a reader", PictureLook.LABEL, after.photoKind)
+        assertTrue("the reader's words are kept", "SN-44017" in after.text)
+    }
+
     @Test fun aRefusedPictureRestsAndIsNotUploadedAtEveryFolderRead() = runBlocking {
         refuse = true
         val id = folder()
@@ -480,6 +512,22 @@ class PicturePathTest {
         assertEquals("", b.text)
         assertEquals(0L, b.lookedAt)
         assertTrue("the copy stays done for facts", b.readAt > 0)
+    }
+
+    @Test fun aLabelFromAReaderPlainAnswerIsReadAsAPaper() = runBlocking {
+        val id = folder()
+        val (paperId, _) = addPicture(id)
+        val first = dao.mailsOnce(id).first { it.id == paperId }.copy(text = "TYPE 123\nSN-44017", reader = Reader.SERVER,
+            filesAt = 5, readAt = 5, photoKind = PictureLook.LABEL, shows = "", lookedAt = 5)
+        dao.updateMails(listOf(first))
+        assertTrue("a label from a reader's plain words offers Read it as a paper", PictureLook.menuAsPaper(first))
+        assertFalse("a stated label does not", PictureLook.menuAsPaper(first.copy(shows = "A medicine box.")))
+        answer = "Dear customer, your claim is open."
+        FolderFiles.readAsPaper(ctx, dao.mailsOnce(id).first { it.id == paperId })
+        val after = dao.mailsOnce(id).first { it.id == paperId }
+        assertEquals(PictureLook.PAPER, after.photoKind)
+        assertTrue("Dear customer" in after.text)
+        assertTrue("it is open for facts and terms again", after.readAt == 0L && after.termsAt == 0L)
     }
 
     @Test fun twoMailsWithDifferentFilesOfOneNameEachRestByTheirOwnFile() = runBlocking {

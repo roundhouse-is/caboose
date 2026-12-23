@@ -63,7 +63,7 @@ object HealthBring {
 
     /** Ids of inside paper rows with a file that have not yet been read into [toldHealth]. */
     fun unreadPaperIds(mails: List<FolderMail>, toldHealth: Set<Long>): List<Long> =
-        mails.filter { it.isPaper && it.place == FolderMail.IN && it.file != 0L && it.id !in toldHealth }
+        mails.filter { it.isPaper && it.place == FolderMail.IN && it.file != 0L && FolderPapers.terms(it) && it.id !in toldHealth }
             .sortedWith(compareBy({ it.at }, { it.id }))
             .map { it.id }
 

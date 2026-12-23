@@ -239,7 +239,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             val noBill = billLine?.invoke(findTarget) == BillMail.NO_BILL
             val menu = buildList {
                 voice.takeIf { it.text.isNotBlank() }?.let { w -> add(MsgAction("What it says", note = "The words that were read in it") { acts.words(w) }) }
-                if (acts.open && app.caboose.scan.PictureLook.menuAsPaper(voice.photoKind)) add(MsgAction("Read it as a paper", note = "The words are read and checked like a paper's") {
+                if (acts.open && app.caboose.scan.PictureLook.menuAsPaper(voice)) add(MsgAction("Read it as a paper", note = "The words are read and checked like a paper's") {
                     FolderDesk.word(ctx, voice.folderId) { FolderFiles.readAsPaper(ctx, voice)?.let { say?.invoke(it) } }
                 })
                 if (noBill && acts.open && billAgain != null) add(MsgAction("Read it again", note = "Asks your server to read this paper once more") { billAgain.invoke(findTarget) })

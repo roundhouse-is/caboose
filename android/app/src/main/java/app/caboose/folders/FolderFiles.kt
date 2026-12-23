@@ -278,7 +278,7 @@ object FolderFiles {
         val sent = coverOne(jpeg)
         return when (val outcome = PictureLook.look(s, sent)) {
             is PictureLook.Outcome.Stated -> Reading(wordsOf(outcome.look), covered = covered.get())
-            is PictureLook.Outcome.Plain -> when (val worded = PictureLook.byWords(s, outcome.text) { words -> askDocument(s, words) }) {
+            is PictureLook.Outcome.Plain -> when (val worded = PictureLook.byWords(s, outcome.text, fromReader = outcome.reader) { words -> askDocument(s, words) }) {
                 is PictureLook.Outcome.Stated -> Reading(wordsOf(worded.look), covered = covered.get())
                 else -> Reading(PaperRead.Words(""), couldNotLook = true)
             }
@@ -322,7 +322,7 @@ object FolderFiles {
                 val all = dao.mailsOnce(paper.folderId)
                 val latest = all.firstOrNull { it.id == paper.id } ?: return@withContext null
                 val tapped = FolderPapers.speaker(latest, all)
-                if (!tapped.isPaper || tapped.place != FolderMail.IN || tapped.photoKind != PictureLook.UNSURE) return@withContext null
+                if (!tapped.isPaper || tapped.place != FolderMail.IN || !PictureLook.menuAsPaper(tapped)) return@withContext null
                 val f = dao.allFiles().firstOrNull { it.id == tapped.file }?.takeIf { file(ctx, it).isFile } ?: return@withContext "The file is not on this phone, so it cannot be read again."
                 val isHealth = dao.one(tapped.folderId)?.kind == Folder.HEALTH
                 val cover: ((ByteArray) -> Pair<ByteArray, Boolean>)? = if (isHealth) HealthCover::coverJpeg else null
@@ -331,7 +331,7 @@ object FolderFiles {
                 val now = System.currentTimeMillis()
                 val wrote = FolderWork.writing.withLock {
                     val fresh = dao.mailsOnce(tapped.folderId).firstOrNull { it.id == tapped.id } ?: return@withLock false
-                    if (!fresh.isPaper || fresh.place != FolderMail.IN || fresh.photoKind != PictureLook.UNSURE || fresh.file != tapped.file) return@withLock false
+                    if (!fresh.isPaper || fresh.place != FolderMail.IN || !PictureLook.menuAsPaper(fresh) || fresh.file != tapped.file) return@withLock false
                     dao.updateMails(listOf(fresh.copy(text = said.words.text, reader = said.words.by, filesAt = now, photoKind = PictureLook.PAPER, shows = "", lookedAt = now, readAt = 0, termsAt = 0, termsWhy = "")))
                     if (said.covered) markCovered(dao, tapped.folderId, fresh.id)
                     val told = dao.one(tapped.folderId)?.let(FolderTold::of)

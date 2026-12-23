@@ -58,7 +58,7 @@ class PaperServerTest {
         assertNull(runBlocking { PaperServer.read(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
     }
 
-    @Test(timeout = 30_000) fun theServerLooksOnceAndThePictureGoesToTheOcrModelOnce() = MockWebServer().use { srv ->
+    @Test fun theServerLooksOnceAndThePictureGoesToTheChatModelOnce() = MockWebServer().use { srv ->
         srv.enqueue(answer("paper\n\nSumme 5,90 EUR\nDanke"))
         val st = one(srv.url("/").toString(), "k", "chat-a")
         val lists = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
@@ -68,8 +68,21 @@ class PaperServerTest {
         assertEquals(1, srv.requestCount)
         val r = srv.takeRequest(); assertEquals("POST /v1/chat/completions HTTP/1.1", r.requestLine)
         val body = r.body.readUtf8()
-        assertTrue(body, "\"model\":\"ocr\"" in body); assertTrue(body, "Look at the picture" in body); assertTrue(body, "paper, screen, label, thing or unsure" in body)
+        assertTrue(body, "\"model\":\"chat-a\"" in body); assertTrue(body, "Look at the picture" in body); assertTrue(body, "paper, screen, label, thing or unsure" in body)
         assertFalse("no JSON answer requested", "JSON object" in body)
+    }
+
+    @Test fun theLookChoicePrefersTheChatModelThatSeesThenAReader() {
+        val sees = """["text","image"]"""
+        val both = list(row("chat-a", sees), row("ocr", sees))
+        assertEquals(PaperServer.Eyes.Model("chat-a", PaperServer.ROLE_CHAT), PaperServer.eyes(s, both))
+        assertEquals(PaperServer.Eyes.Model("ocr", PaperServer.ROLE_READER, true), PaperServer.eyes(s, list(row("chat-a", """["text"]"""), row("ocr", sees))))
+        assertEquals(PaperServer.Eyes.Model("ocr", PaperServer.ROLE_READER, true), PaperServer.eyes(s, list(row("ocr", sees))))
+        assertEquals(PaperServer.Eyes.Model("chat-a", PaperServer.ROLE_CHAT, true), PaperServer.eyes(s, list(row("chat-a", sees, "Chat OCR"))))
+        assertEquals(PaperServer.Eyes.None, PaperServer.eyes(s, list(row("chat-a", """["text"]"""))))
+        assertEquals(PaperServer.Eyes.Away, PaperServer.eyes(s, emptyMap()))
+        // Main's text request still takes the reader first.
+        assertEquals("ocr", PaperServer.model(s, both))
     }
 
     @Test(timeout = 30_000) fun aThingAnswerKeepsNoWordsOrLines() = MockWebServer().use { srv ->
@@ -102,15 +115,20 @@ class PaperServerTest {
     @Test(timeout = 30_000) fun aFailedLookIsCouldNotLookAndTheServerGetsNoSecondRequest() = MockWebServer().use { srv ->
         srv.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
         val st = one(srv.url("/").toString(), "k", "chat-a")
-        assertEquals(PictureLook.Outcome.CouldNotLook, runBlocking { PaperServer.look(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) })
+        val both = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
+        assertEquals(PictureLook.Outcome.CouldNotLook, runBlocking { PaperServer.look(st, byteArrayOf(1), both) })
         assertEquals(1, srv.requestCount)
+        assertTrue(srv.takeRequest().body.readUtf8().contains("\"model\":\"chat-a\""))
     }
 
     @Test(timeout = 30_000) fun aRefusedPictureIsNotJustCouldNotLook() = MockWebServer().use { srv ->
         srv.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"bad image"}}"""))
         val st = one(srv.url("/").toString(), "k", "chat-a")
-        val got = runBlocking { PaperServer.look(st, byteArrayOf(1), list(row("chat-a", """["text","image"]"""))) }
+        val both = list(row("chat-a", """["text","image"]"""), row("ocr", """["text","image"]"""))
+        val got = runBlocking { PaperServer.look(st, byteArrayOf(1), both) }
         assertEquals(PictureLook.Outcome.Refused(400), got)
+        assertEquals(1, srv.requestCount)
+        assertTrue(srv.takeRequest().body.readUtf8().contains("\"model\":\"chat-a\""))
     }
 
     private fun page(text: String, by: String, poor: Boolean = false) =

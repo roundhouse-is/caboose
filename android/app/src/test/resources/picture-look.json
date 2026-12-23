@@ -76,12 +76,46 @@
       "page": "Picture",
       "keepsWords": false,
       "menuAsPaper": true
+    },
+    {
+      "id": "thing-full-stop",
+      "raw": "Thing.\nA chair with a broken leg.",
+      "kind": "thing",
+      "sentence": "A chair with a broken leg.",
+      "lines": [],
+      "title": "A chair with a broken leg.",
+      "page": "Picture",
+      "keepsWords": false,
+      "menuAsPaper": false
+    },
+    {
+      "id": "label-stars",
+      "raw": "**label**\nA sticker with a serial number on a box.\nSN-44017",
+      "kind": "label",
+      "sentence": "A sticker with a serial number on a box.",
+      "lines": ["SN-44017"],
+      "title": "A sticker with a serial number on a box.",
+      "page": "Label",
+      "keepsWords": true,
+      "menuAsPaper": false
+    },
+    {
+      "id": "paper-colon",
+      "raw": "paper:\n\nDear customer,\nYour claim KL-4471902 is open.",
+      "kind": "paper",
+      "sentence": "",
+      "lines": ["Dear customer,", "Your claim KL-4471902 is open."],
+      "title": "Reading title",
+      "page": "Paper",
+      "keepsWords": true,
+      "menuAsPaper": false
     }
   ],
   "words": [
     { "id": "stray-signs", "read": "re. m.> Al", "ask": null, "outcome": "stated", "kind": "unsure", "lines": [] },
     { "id": "no-answer", "read": "This is five words of a page", "ask": null, "outcome": "could-not-look", "kind": "", "lines": [] },
     { "id": "a-document", "read": "Dear customer, your claim is open", "ask": true, "outcome": "stated", "kind": "paper", "lines": ["Dear customer, your claim is open"] },
-    { "id": "not-a-document", "read": "Chair leg table wood broken", "ask": false, "outcome": "stated", "kind": "unsure", "lines": [] }
+    { "id": "not-a-document", "read": "Chair leg table wood broken", "ask": false, "outcome": "stated", "kind": "unsure", "lines": [] },
+    { "id": "reader-label", "read": "TYPE 123\nSN-44017\n230V 50HZ", "ask": false, "fromReader": true, "outcome": "stated", "kind": "label", "lines": ["TYPE 123", "SN-44017", "230V 50HZ"] }
   ]
 }

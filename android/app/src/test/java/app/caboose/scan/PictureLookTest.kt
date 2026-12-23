@@ -46,7 +46,11 @@ class PictureLookTest {
     @Test fun entriesAreGatedByKind() {
         val number = FolderEntry(kind = "number", value = "SN-44017", quote = "")
         val event = FolderEntry(kind = "event", words = "Chair broke", quote = "")
+        val day = FolderEntry(kind = "deadline", value = "2027-01-18", quote = "18 DEC")
+        val bill = FolderEntry(kind = "bill", label = "invoice", value = "20,00 EUR", quote = "TOTAL 20,00 EUR")
+        val booking = FolderEntry(kind = "plan", value = "2026-12-18T10:30", quote = "BOOKING 4471")
         assertTrue(PictureLook.keeps(PictureLook.LABEL, number)); assertFalse(PictureLook.keeps(PictureLook.LABEL, event))
+        assertFalse(PictureLook.keeps(PictureLook.LABEL, day)); assertFalse(PictureLook.keeps(PictureLook.LABEL, bill)); assertFalse(PictureLook.keeps(PictureLook.LABEL, booking))
         assertFalse(PictureLook.keeps(PictureLook.THING, event)); assertFalse(PictureLook.keeps(PictureLook.UNSURE, event))
         assertTrue(PictureLook.keeps(PictureLook.PAPER, event)); assertTrue(PictureLook.keeps(PictureLook.SCREEN, event))
         assertTrue(PictureLook.compares(PictureLook.PAPER)); assertTrue(PictureLook.compares(PictureLook.SCREEN)); assertFalse(PictureLook.compares(PictureLook.LABEL))
@@ -57,8 +61,9 @@ class PictureLookTest {
         for (w in doc["words"]!!.jsonArray.map { it.jsonObject }) {
             val id = w["id"]!!.jsonPrimitive.content
             val ask = w["ask"]!!.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.boolean }
+            val fromReader = w["fromReader"]?.jsonPrimitive?.boolean ?: false
             var asked = 0
-            val got = PictureLook.byWords(one("", "", ""), w["read"]!!.jsonPrimitive.content) { asked++; ask }
+            val got = PictureLook.byWords(one("", "", ""), w["read"]!!.jsonPrimitive.content, fromReader) { asked++; ask }
             when (w["outcome"]!!.jsonPrimitive.content) {
                 "could-not-look" -> assertEquals(id, PictureLook.Outcome.CouldNotLook, got)
                 else -> {
@@ -74,6 +79,7 @@ class PictureLookTest {
 
     @Test fun plainTextFromAReaderTakesThePhonePathAndBlankIsCouldNotLook() {
         assertEquals(PictureLook.Outcome.Plain("Summe 5,90 EUR\nDanke"), PictureLook.parse("Summe 5,90 EUR\nDanke"))
+        assertEquals(PictureLook.Outcome.Plain("Thing. extra\nA chair."), PictureLook.parse("Thing. extra\nA chair."))
         assertEquals(PictureLook.Outcome.CouldNotLook, PictureLook.parse("  \n"))
         val paper = PictureLook.parse("paper\n\nSumme 5,90 EUR\nDanke") as PictureLook.Outcome.Stated
         assertEquals(listOf("Summe 5,90 EUR", "Danke"), paper.look.lines)

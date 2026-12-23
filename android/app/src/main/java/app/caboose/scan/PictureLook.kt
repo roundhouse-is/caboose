@@ -3,6 +3,7 @@ import app.caboose.agent.Catalog
 import app.caboose.agent.SavedList
 import app.caboose.data.Settings
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.FolderMail
 import app.caboose.net.Decide
 import app.caboose.net.Scored
 import app.caboose.net.Word
@@ -18,7 +19,7 @@ object PictureLook {
     }
     sealed interface Outcome {
         data class Stated(val look: Look) : Outcome
-        data class Plain(val text: String) : Outcome
+        data class Plain(val text: String, val reader: Boolean = false) : Outcome
         data object CouldNotLook : Outcome
         data class Refused(val code: Int = 0) : Outcome
     }
@@ -43,20 +44,29 @@ object PictureLook {
     fun compares(kind: String): Boolean = kind == PAPER || kind == SCREEN
     fun columns(kind: String): Boolean = kind.isEmpty() || kind == PAPER
     fun menuAsPaper(kind: String): Boolean = kind == UNSURE
-    suspend fun byWords(s: Settings, text: String, ask: suspend (String) -> Boolean?): Outcome {
+    fun menuAsPaper(m: FolderMail): Boolean = menuAsPaper(m.photoKind) || (m.photoKind == LABEL && m.shows.isBlank())
+    suspend fun byWords(s: Settings, text: String, fromReader: Boolean = false, ask: suspend (String) -> Boolean?): Outcome {
         val words = text.trim()
         if (wordCount(words) < 4) return Outcome.Stated(Look(UNSURE, defaultSentence(UNSURE)))
         return when (ask(words)) {
             true -> Outcome.Stated(Look(PAPER, "", words.lines().map { it.trim() }.filter { it.isNotEmpty() }))
-            false -> Outcome.Stated(Look(UNSURE, defaultSentence(UNSURE)))
+            false -> if (fromReader) Outcome.Stated(Look(LABEL, defaultSentence(LABEL), words.lines().map { it.trim() }.filter { it.isNotEmpty() }))
+                else Outcome.Stated(Look(UNSURE, defaultSentence(UNSURE)))
             null -> Outcome.CouldNotLook
         }
     }
     private fun wordCount(s: String): Int = Regex("[\\p{L}\\p{N}]{2,}").findAll(s).count()
+    private fun kindWord(line: String): String {
+        var s = line.trim().lowercase()
+        if (s.length >= 2 && s.startsWith("*") && s.endsWith("*")) s = s.trim('*').trim()
+        if (s.endsWith(".") || s.endsWith(":")) s = s.dropLast(1).trim()
+        if (s.length >= 2 && s.startsWith("*") && s.endsWith("*")) s = s.substring(1, s.length - 1).trim()
+        return s
+    }
     fun parse(raw: String): Outcome {
         val text = raw.trim(); if (text.isEmpty()) return Outcome.CouldNotLook
         val lines = text.lines()
-        val kind = lines.firstOrNull()?.trim()?.lowercase().orEmpty()
+        val kind = lines.firstOrNull()?.let { kindWord(it) }.orEmpty()
         if (kind !in KINDS) return Outcome.Plain(text)
         if (kind == PAPER || kind == SCREEN) return Outcome.Stated(Look(kind, defaultSentence(kind), lines.drop(1).map { it.trim() }.filter { it.isNotEmpty() }))
         val sentence = lines.getOrNull(1)?.trim().orEmpty().replace(Regex("\\s+"), " ").take(160)
@@ -79,7 +89,7 @@ object PictureLook {
     suspend fun look(s: Settings, jpeg: ByteArray, lists: Map<String, SavedList> = Catalog.lists.value): Outcome =
         when (val outcome = PaperServer.look(s, jpeg, lists)) {
             is Outcome.Stated -> outcome
-            is Outcome.Plain -> byWords(s, outcome.text) { words -> document(s, words) }
+            is Outcome.Plain -> byWords(s, outcome.text, fromReader = outcome.reader) { words -> document(s, words) }
             is Outcome.Refused -> outcome
             Outcome.CouldNotLook -> Outcome.CouldNotLook
         }

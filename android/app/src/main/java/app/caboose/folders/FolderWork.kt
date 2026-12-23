@@ -1414,7 +1414,7 @@ class FolderWork(
         val missing = TripTickets.missing(AgreementTerms.of(entries, all, zone), state)
         if (missing.isEmpty()) return
         val bySource = missing.groupBy { it.sourceId }
-        val todo = all.filter { m -> m.id in bySource.keys && m.hintAt == 0L && m.place == FolderMail.IN && m.text.isNotBlank() && FolderPapers.ready(m, all) }.sortedBy { it.at }
+        val todo = all.filter { m -> m.id in bySource.keys && m.hintAt == 0L && m.place == FolderMail.IN && m.text.isNotBlank() && FolderPapers.terms(m) && FolderPapers.ready(m, all) }.sortedBy { it.at }
         if (todo.isEmpty()) return
         val m = try { model() } catch (e: CancellationException) { throw e } catch (_: Throwable) { return }
         val system = FolderRead.entries(language)
@@ -1563,7 +1563,7 @@ class FolderWork(
     internal suspend fun healthRead(id: Long, onlyIds: Set<Long>? = null, phone: Map<Long, String> = emptyMap()) {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT && it.kind == Folder.HEALTH } ?: return
         val told = FolderTold.of(f)
-        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
+        val todo = dao.mailsOnce(id).filter { it.place == FolderMail.IN && it.text.isNotBlank() && it.readAt > 0L && FolderPapers.terms(it) && it.id !in told.health && (onlyIds == null || it.id in onlyIds) }.sortedBy { it.at }
         if (todo.isEmpty()) return
         val m = model()
         for (p in todo) {
