@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.15.2](https://github.com/roundhouse-is/caboose/compare/v0.15.1...v0.15.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **android:** cover and read trip tickets ([e3d015b](https://github.com/roundhouse-is/caboose/commit/e3d015b090ffeda13500feb1910e7ca418f9db5e))
+* **android:** end playback when AudioTrack fails ([4fefc7d](https://github.com/roundhouse-is/caboose/commit/4fefc7dce4c258339da22edb984ba039a7c5e614))
+* **android:** give named and asked tools room ([d52e7f7](https://github.com/roundhouse-is/caboose/commit/d52e7f7f7846f647d41fcbabfaf35d34cd80f4d6))
+* **android:** judge a page read and hear the page ([8b1f7ba](https://github.com/roundhouse-is/caboose/commit/8b1f7ba06b8321f5d630dee587b3be5ac2e340c5))
+* **android:** keep a gathered folder notice true ([4d95a46](https://github.com/roundhouse-is/caboose/commit/4d95a46374bd7983fffdb7f0625eda5894987fb2))
+* **android:** keep a second appointment apart ([214bea5](https://github.com/roundhouse-is/caboose/commit/214bea53c7f35c6ad779fd26f73366a90db60a52))
+* **android:** keep page reads private and honest ([743f515](https://github.com/roundhouse-is/caboose/commit/743f515bc67aa6650134c62618bc9ab9b1107b80))
+* **android:** keep receipts and read them later ([2b2fc44](https://github.com/roundhouse-is/caboose/commit/2b2fc44d6c0eceb9080160501434cf546a5a3b9f))
+* **android:** lead a cancel page back to the bill ([9ef8f1b](https://github.com/roundhouse-is/caboose/commit/9ef8f1b2c94961904528c785c60a8a7ff4bfc16a))
+* **android:** look beyond the calendar for a day ([a9fa4eb](https://github.com/roundhouse-is/caboose/commit/a9fa4ebdf68689edab09204059773b846dc3992b))
+* **android:** note a pasted plan on its own days ([9a28a13](https://github.com/roundhouse-is/caboose/commit/9a28a13142a75f0eb8c21e69a167d4e7f9f67f6a))
+* **android:** one rule for nothing on drawn pages ([f33a7c3](https://github.com/roundhouse-is/caboose/commit/f33a7c32e5e3841cf2179483af564818facc0d4d))
+* **android:** read a page that moved on ([0c9979b](https://github.com/roundhouse-is/caboose/commit/0c9979bdf1690728a938d80a115ac38e005cdaa9))
+* **android:** read given addresses in research ([ababdc2](https://github.com/roundhouse-is/caboose/commit/ababdc2fbf2772f3fa52a278222de040b73ee341))
+* **android:** redraw travel codes from raw bytes ([fee3575](https://github.com/roundhouse-is/caboose/commit/fee35753dd1f5dd28f705b002fa1f75e37ebdc4d))
+* **android:** say when the browser did not run ([c92010e](https://github.com/roundhouse-is/caboose/commit/c92010e8d00f71efb6d327e7c8e647aa47ca9cf5))
+* **android:** stop a reply of one repeated sign ([db22a2d](https://github.com/roundhouse-is/caboose/commit/db22a2d30de7d343a15ad536d1986f63181acc3f))
+* **android:** wait the full 10 s on drawn pages ([d68f327](https://github.com/roundhouse-is/caboose/commit/d68f3271539826ba6aa29ab3b28cc019782e2057))
+* **ios:** cover and read trip tickets ([a097f32](https://github.com/roundhouse-is/caboose/commit/a097f32ab18efa3c9e4cb3c2f759ca53b3c10504))
+* **ios:** give named and asked tools room ([a901969](https://github.com/roundhouse-is/caboose/commit/a901969512b435e6292922087232167dfd657718))
+* **ios:** judge a page read and hear the page ([cf92a1a](https://github.com/roundhouse-is/caboose/commit/cf92a1a22ea952e010dc56beaed74dc8b9bdf40d))
+* **ios:** keep a second appointment apart ([36faa46](https://github.com/roundhouse-is/caboose/commit/36faa4601398207159eb3a92037a7ce92e154e68))
+* **ios:** keep page reads private and honest ([10d691c](https://github.com/roundhouse-is/caboose/commit/10d691c0691366d926abd8ba0c0c38085ceb4ab7))
+* **ios:** keep receipts and read them later ([ef71aeb](https://github.com/roundhouse-is/caboose/commit/ef71aebf2b2c3386b6cfd3b98efa82e62c926469))
+* **ios:** lead a cancel page back to the bill ([1df959f](https://github.com/roundhouse-is/caboose/commit/1df959fec50dbfa96793937d4a1482b7b6e75de9))
+* **ios:** look beyond the calendar for a day ([173b333](https://github.com/roundhouse-is/caboose/commit/173b333d44f551fff0212132e40b6441f4bff7ac))
+* **ios:** note a pasted plan on its own days ([8774eb1](https://github.com/roundhouse-is/caboose/commit/8774eb19d8d2bade1d8b3ef266e22db5b86f19d4))
+* **ios:** one rule for nothing on drawn pages ([e721ad2](https://github.com/roundhouse-is/caboose/commit/e721ad2a021bd69d1e55f28a1238b103a6c5a784))
+* **ios:** only count time from the worker's start ([18124ab](https://github.com/roundhouse-is/caboose/commit/18124ab246d23361a2660b8a5cb374a5730defe0))
+* **ios:** plan gift notices like Android ([10efaa4](https://github.com/roundhouse-is/caboose/commit/10efaa45077285bfd3b74334cbbc9f5192420d1a))
+* **ios:** read given addresses in research ([d2ca515](https://github.com/roundhouse-is/caboose/commit/d2ca51583bf4436b14803697df5581e0504249d4))
+* **ios:** read the clock before markup ([febe98d](https://github.com/roundhouse-is/caboose/commit/febe98d167e5d8b1a75cf916fc0cdabc8c045719))
+* **ios:** redraw travel codes from raw bytes ([0e98047](https://github.com/roundhouse-is/caboose/commit/0e980472464e18207d26ef3750d2ddcd899805fa))
+* **ios:** stop a reply of one repeated sign ([c43f4ed](https://github.com/roundhouse-is/caboose/commit/c43f4ed7f01f51070a5c9fa22ed86f1bbe785536))
+* **ios:** wait for the drawn page to show ([be5c1c6](https://github.com/roundhouse-is/caboose/commit/be5c1c6e4d103f28fa202a456c040b02b15acdbb))
+
 ## [0.15.1](https://github.com/roundhouse-is/caboose/compare/v0.15.0...v0.15.1) (2026-12-22)
 
 
