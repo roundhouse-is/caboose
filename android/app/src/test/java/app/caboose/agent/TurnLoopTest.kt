@@ -103,6 +103,8 @@ class TurnLoopTest {
 
     /** The tools each fake MCP server at /mcp/<name> lists. */
     private val mcpTools = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    /** The result that a fake MCP server gives a request, for a test that needs more than names. */
+    @Volatile private var mcp: (String, JsonObject) -> String? = { _, _ -> null }
 
     @Before fun up() {
         app.caboose.TestKeyStore.install()
@@ -115,6 +117,7 @@ class TurnLoopTest {
                 val path = request.path?.substringBefore('?')
                 if (path != null && path.startsWith("/mcp/")) {
                     val id = Regex("\"id\":(\\d+)").find(raw)?.groupValues?.get(1) ?: "1"
+                    mcp(path.removePrefix("/mcp/"), body)?.let { return MockResponse().setBody("""{"id":$id,"result":$it}""") }
                     if ("tools/list" !in raw) return MockResponse().setBody("""{"id":$id,"result":{}}""")
                     val names = mcpTools[path.removePrefix("/mcp/")].orEmpty()
                     val list = names.joinToString(",") { """{"name":"$it","description":"Does $it."}""" }
@@ -282,6 +285,42 @@ class TurnLoopTest {
         val saved = Sensor.PrefsMemo(ctx).extras(chatId).orEmpty().toList()
         assertTrue("the saved list came through Agent: $saved", saved.containsAll(listOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1")) && "guess__g1" !in saved)
         assertEquals("the saved order is what the next turn planned", listOf("tracker__tool_1", "ledger__tool_1", "tracker__tool_2"), saved.filter { it in setOf("tracker__tool_1", "tracker__tool_2", "ledger__tool_1") })
+    }
+
+    /** A wiki finds pages and gives them by id. A model that is not offered the reading makes up an address instead. */
+    @Test fun aWikisPagesAreReadByTheirId() = runBlocking {
+        serve("schema", SCHEMA)
+        val sent = Collections.synchronizedList(mutableListOf<JsonObject>())
+        mcp = { _, body ->
+            when (body.str("method")) {
+                "tools/list" -> """{"tools":[
+                    {"name":"search","description":"Finds pages.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}},
+                    {"name":"read_page","description":"Reads a page by its id.","inputSchema":{"type":"object","properties":{"page_id":{"type":"string"}},"required":["page_id"]}},
+                    {"name":"read_section","description":"Reads a section of a page.","inputSchema":{"type":"object","properties":{"page_id":{"type":"string"},"heading":{"type":"string"}},"required":["page_id","heading"]}}]}"""
+                "tools/call" -> { sent += body["params"]!!.jsonObject; """{"content":[{"type":"text","text":"${if (sent.size == 1) "The boiler has two valves." else "Close the left one first."}"}]}""" }
+                else -> null
+            }
+        }
+        db.dao().insert(McpServer(id = 700_011L, name = "Wiki", url = "$url/mcp/wiki"))
+        chat = { _, n ->
+            when (n) {
+                0 -> calls(call("c1", MoreTools.NAME, """{"names":["wiki__read_page","wiki__read_section"]}"""))
+                1 -> calls(call("c2", "wiki__read_page", """{"page_id":"home/boiler"}"""))
+                2 -> calls(call("c3", "wiki__read_section", """{"page_id":"home/boiler","heading":"Valves"}"""))
+                3 -> words("Close the left valve first.")
+                else -> none(n)
+            }
+        }
+        val t = say("wiki", "What does my wiki say about the boiler?") { e -> if (e is AgentEvent.Gate) e.decide.complete(true) }
+        assertEquals("Close the left valve first.", t.text)
+        assertTrue("the model reads of both from the start", chats[0].toString().let { "wiki__read_page" in it && "wiki__read_section" in it })
+        val tools = chats[1].tools().associate { it["function"]!!.jsonObject.let { f -> f.str("name") to f["parameters"].toString() } }
+        assertTrue("${tools.keys}", tools["wiki__read_page"].orEmpty().contains("page_id"))
+        assertTrue("${tools.keys}", tools["wiki__read_section"].orEmpty().contains("heading"))
+        assertEquals(listOf("read_page", "read_section"), sent.map { it.str("name") })
+        assertEquals("""{"page_id":"home/boiler"}""", sent[0]["arguments"].toString())
+        assertTrue("the page comes back to the model", "The boiler has two valves." in chats[2].toString())
+        assertTrue("and the section", "Close the left one first." in chats[3].toString())
     }
 
     @Test fun aSmallWindowSavesOnlyTheToolsThatGotInThroughAgent() = runBlocking {
