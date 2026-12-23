@@ -181,7 +181,8 @@ nonisolated enum CalendarLabels {
                     all += rem.events
                 }
             }
-            return any ? all : nil
+            let shown = all.filter { !$0.repeatUnreadNotice }
+            return any ? shown : nil
         }
     }
 

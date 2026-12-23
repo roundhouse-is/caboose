@@ -8,6 +8,10 @@ nonisolated struct Occurrence: Hashable {
     var answer: Answer?
     /// The event's iCalendar UID, for changing a calendar through an account. Empty for a phone event.
     var uid = ""
+    /// True when the RRULE could not be read rightly: only its first date is shown, marked.
+    var repeatUnread = false
+    /// True when [repeatUnread] only names a repeat whose first date is not shown, because it was removed or moved.
+    var repeatUnreadNotice = false
 }
 
 /// A calendar of this iPhone as Settings shows it.
@@ -21,6 +25,7 @@ nonisolated struct CalendarRead {
     static let name = "calendar_read"
     static let mostEvents = 60, mostDays = 366
     static let missing = "Calendar not read. iOS does not let Caboose see it. Allow full access in the Settings app under Caboose, Calendars."
+    static let unreadRepeatMark = "repeat could not be read"
 
     /// From `from`, up to but not including `to`. `cut` when more was asked for than is read at once.
     struct Window: Equatable { var from: Date, to: Date, cut = false }
@@ -74,7 +79,10 @@ nonisolated struct CalendarRead {
         return end > most ? Window(from: begin, to: most, cut: true) : Window(from: begin, to: end)
     }
 
-    func inside(_ e: Occurrence, _ w: Window) -> Bool { e.begin < w.to && (e.end > w.from || (e.begin == e.end && e.begin == w.from)) }
+    func inside(_ e: Occurrence, _ w: Window) -> Bool {
+        guard !e.repeatUnreadNotice else { return false }
+        return e.begin < w.to && (e.end > w.from || (e.begin == e.end && e.begin == w.from))
+    }
 
     // MARK: Words
 
@@ -112,6 +120,20 @@ nonisolated struct CalendarRead {
         return (lines.joined(separator: "\n"), true)
     }
 
+    /// The missed-repeat lines the model reads, at most three, then how many more.
+    private func repeatMissed(_ all: [Occurrence], _ w: Window) -> [String] {
+        let repeats = all.filter { $0.repeatUnread && !inside($0, w) }.sorted { $0.begin > $1.begin }
+        if repeats.isEmpty { return [] }
+        var lines = repeats.prefix(3).map { e -> String in
+            let on = format(e.begin, "d MMM yyyy")
+            let name = Self.flat(e.calendar, 40)
+            let place = name.isEmpty ? "" : " in \(name)"
+            return "A repeat that began on \(on)\(place) could not be read."
+        }
+        if repeats.count > 3 { lines.append("And \(repeats.count - 3) more.") }
+        return lines
+    }
+
     private func format(_ d: Date, _ pattern: String) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = calendar; f.timeZone = calendar.timeZone; f.dateFormat = pattern
@@ -139,7 +161,7 @@ nonisolated struct CalendarRead {
         }
         let title = Self.flat(e.title, 120), place = Self.flat(e.place, 120), name = Self.flat(e.calendar, 40), more = Self.flat(Web.plain(e.notes), 400)
         let answer: String? = switch e.answer { case .declined: "the user declined"; case .invited: "invited, not answered"; case .maybe: "the user said maybe"; case nil: nil }
-        let marks = [answer, e.free ? "marked as free" : nil].compactMap(\.self)
+        let marks = [answer, e.free ? "marked as free" : nil, e.repeatUnread ? Self.unreadRepeatMark : nil].compactMap(\.self)
         s += ": " + (title.isEmpty ? "(no title)" : title)
         if !place.isEmpty { s += ", at \(place)" }
         if !marks.isEmpty { s += " (\(marks.joined(separator: ", ")))" }
@@ -273,6 +295,7 @@ nonisolated struct CalendarRead {
             if access.allowed && !phoneAny && !remote.any { return .unread("There is no calendar to read: this iPhone has none.") }
             return .unread("Every calendar is switched off for Caboose. Choose some in Settings of Caboose, under Tools, Calendars.")
         }
+        missed += read.repeatMissed(all, w)
         let shown = read.render(all, w, words: words, missed: missed)
         if shown.found { return .events(shown.text) }
         let open = all.contains { read.inside($0, w) }
@@ -294,7 +317,7 @@ nonisolated struct CalendarRead {
             return store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: use)).filter { $0.status != .canceled }.map(read.occurrence)
         }) { all += phone }
         if let desk { all += await desk.occurrences(from: from, to: to, off: off).events }
-        return all.filter { !$0.free && $0.begin < to && $0.end > from }.map { e in
+        return all.filter { !$0.free && !$0.repeatUnreadNotice && $0.begin < to && $0.end > from }.map { e in
             let a = Day(e.begin, cal.timeZone), b = e.allDay ? Day(e.end, cal.timeZone).plus(days: -1) : Day(e.end, cal.timeZone)
             return TripEvent(title: e.title, from: a, to: max(a, b), place: e.place, whole: e.allDay || b > a)
         }

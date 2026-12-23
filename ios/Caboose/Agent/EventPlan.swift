@@ -134,13 +134,13 @@ nonisolated struct PlannedEvent: Identifiable, Equatable {
         let same = all.filter { $0.allDay == s.allDay && $0.begin == range.lowerBound && $0.title.caseInsensitiveCompare(events[i].title) == .orderedSame }
         events[i].again = !same.isEmpty
         events[i].clashes = all.filter { Self.clashes(s, range, $0) && !same.contains($0) }.map { e in
-            CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
+            CalendarRead.flat(e.title.isEmpty ? "(no title)" : e.title, 80) + (e.repeatUnread ? " (\(CalendarRead.unreadRepeatMark))" : "") + (e.allDay ? ", all day" : ", \(time(e.begin)) to \(time(e.end))")
         }
         return true
     }
     /// A whole day leaves room for what has a time. What is marked as free or was declined is in nobody's way.
     nonisolated private static func clashes(_ s: When.Span, _ range: Range<Date>, _ e: Occurrence) -> Bool {
-        !e.free && e.answer != .declined && e.begin < range.upperBound && e.end > range.lowerBound && (e.allDay || !s.allDay)
+        !e.free && !e.repeatUnreadNotice && e.answer != .declined && e.begin < range.upperBound && e.end > range.lowerBound && (e.allDay || !s.allDay)
     }
     /// Whether the calendar was looked at.
     var looked: Bool { events.allSatisfy { $0.clashes != nil } }

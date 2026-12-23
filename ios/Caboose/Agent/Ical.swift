@@ -129,20 +129,28 @@ nonisolated enum Ical {
         let rrule: String, rdates: [ParsedTime], exdates: [ParsedTime], recurrenceId: ParsedTime?
         let cancelled: Bool, transparent: Bool, sequence: Int
     }
-    private struct Candidate { let start: LocalDT; let allDay: Bool; let zone: IcalZone }
+    private struct Candidate { let start: LocalDT; let allDay: Bool; let zone: IcalZone; var repeatUnread = false; var repeatUnreadNotice = false }
 
     static func occurrences(_ ics: String, from: Date, to: Date, calendar: String, zone: TimeZone = .current) -> [Occurrence] {
-        guard let root = parseRoot(ics) else { return [] }
+        occurrencesCounted(ics, from: from, to: to, calendar: calendar, zone: zone).events
+    }
+
+    /// [occurrences] plus how many repeat periods the expansion walked, for tests.
+    static func occurrencesCounted(_ ics: String, from: Date, to: Date, calendar: String, zone: TimeZone = .current) -> (events: [Occurrence], periods: Int) {
+        guard let root = parseRoot(ics) else { return ([], 0) }
         let zones = readZones(root, here: zone)
         let events = root.children.filter { $0.name == "VEVENT" }.compactMap { readEvent($0, zones: zones, here: zone) }
-        if events.isEmpty { return [] }
+        if events.isEmpty { return ([], 0) }
         var out: [Occurrence] = []
+        var periods = 0
         let groups = Dictionary(grouping: events) { $0.uid.isEmpty ? "\($0.title)|\($0.start.dayKey)" : $0.uid }
         for (_, group) in groups {
             let master = group.filter { $0.recurrenceId == nil }.max { $0.sequence < $1.sequence }
             let overrides = Dictionary(group.filter { $0.recurrenceId != nil }.sorted { $0.sequence < $1.sequence }.map { (key($0.recurrenceId!), $0) }, uniquingKeysWith: { a, _ in a })
             if let m = master, !m.cancelled {
-                for c in expand(m, from: from, to: to, here: zone, skip: Set(overrides.keys)) {
+                let walk = expand(m, from: from, to: to, here: zone, skip: Set(overrides.keys))
+                periods += walk.periods
+                for c in walk.candidates {
                     out.append(occurrence(m, c, calendar, zone))
                 }
             }
@@ -151,7 +159,7 @@ nonisolated enum Ical {
                 if overlaps(o, c, from, to, zone) { out.append(occurrence(o, c, calendar, zone)) }
             }
         }
-        return out.sorted { ($0.begin, $0.end, $0.title) < ($1.begin, $1.end, $1.title) }
+        return (out.sorted { ($0.begin, $0.end, $0.title) < ($1.begin, $1.end, $1.title) }, periods)
     }
 
     private static func key(_ t: ParsedTime) -> String {
@@ -178,15 +186,16 @@ nonisolated enum Ical {
     private static func occurrence(_ e: Ev, _ c: Candidate, _ calendar: String, _ zone: TimeZone) -> Occurrence {
         if c.allDay {
             let (b, n) = bounds(e, c, zone)
-            return Occurrence(title: e.title, begin: b, end: n, allDay: true, place: e.place, notes: e.notes, calendar: calendar, free: e.transparent, uid: e.uid)
+            return Occurrence(title: e.title, begin: b, end: n, allDay: true, place: e.place, notes: e.notes, calendar: calendar, free: e.transparent, uid: e.uid, repeatUnread: c.repeatUnread, repeatUnreadNotice: c.repeatUnreadNotice)
         }
         let (b, n) = bounds(e, c, zone)
-        return Occurrence(title: e.title, begin: b, end: n, place: e.place, notes: e.notes, calendar: calendar, free: e.transparent, uid: e.uid)
+        return Occurrence(title: e.title, begin: b, end: n, place: e.place, notes: e.notes, calendar: calendar, free: e.transparent, uid: e.uid, repeatUnread: c.repeatUnread, repeatUnreadNotice: c.repeatUnreadNotice)
     }
 
-    private static func expand(_ e: Ev, from: Date, to: Date, here: TimeZone, skip: Set<String>) -> [Candidate] {
-        let rule = parseRule(e.rrule)
+    private static func expand(_ e: Ev, from: Date, to: Date, here: TimeZone, skip: Set<String>) -> (candidates: [Candidate], periods: Int) {
+        let rule = plain(parseRule(e.rrule), e)
         var out: [Candidate] = []
+        var periods = 0
         let ex = Set(e.exdates.map(key))
         let maxEnd = to.addingTimeInterval(max(86_400, e.duration ?? 0) + 86_400)
         var cal = Calendar(identifier: .gregorian); cal.timeZone = here
@@ -203,8 +212,28 @@ nonisolated enum Ical {
         if rule.isEmpty {
             let c = Candidate(start: e.start, allDay: e.allDay, zone: e.allDay ? IanaZone(zone: TimeZone(secondsFromGMT: 0)!) : e.zone)
             if wanted(c) { out.append(c) }
+        } else if !canReadRule(rule) {
+            // A rule part or mix the reader cannot do rightly still shows its first date, marked.
+            let c = Candidate(start: e.start, allDay: e.allDay, zone: e.allDay ? IanaZone(zone: TimeZone(secondsFromGMT: 0)!) : e.zone, repeatUnread: true)
+            let k = key(ParsedTime(allDay: c.allDay, local: c.start, zone: c.zone))
+            let leftOut = ex.contains(k) || skip.contains(k)
+            let ended: Bool = {
+                guard let raw = rule["UNTIL"]?.trimmingCharacters(in: .whitespaces), validDateString(raw) else { return false }
+                let until = parseTimeValue(raw, fallback: e.zone, allDay: e.allDay)
+                let utc = TimeZone(secondsFromGMT: 0)!
+                let length: TimeInterval
+                if let d = e.duration { length = d }
+                else if let end = e.end, let a = e.start.instant(in: utc), let b = end.instant(in: utc) { length = b.timeIntervalSince(a) }
+                else { length = 0 }
+                return until.zone.instant(until.local).addingTimeInterval(length + 86_400) < from
+            }()
+            if leftOut && !ended && overlaps(e, c, from, to, here) {
+                var n = c; n.repeatUnreadNotice = true; out.append(n)
+            } else if wanted(c) || (bounds(e, c, here).1 <= from && !ended) {
+                out.append(c)
+            }
         } else {
-            let freq = (rule["FREQ"] ?? "").uppercased()
+            let freq = rule["FREQ"]!.uppercased()
             let interval = max(1, Int(rule["INTERVAL"] ?? "1") ?? 1)
             let countLimit = rule["COUNT"].flatMap { Int($0) }
             let until = rule["UNTIL"].map { parseTimeValue($0, fallback: e.zone, allDay: e.allDay) }
@@ -214,20 +243,24 @@ nonisolated enum Ical {
                 return c.zone.instant(c.start) <= until.zone.instant(until.local)
             }
             let byDay = (rule["BYDAY"] ?? "").split(separator: ",").compactMap { parseByDay(String($0)) }
-            let byMonthDay = (rule["BYMONTHDAY"] ?? "").split(separator: ",").compactMap { Int($0) }
-            let byMonth = (rule["BYMONTH"] ?? "").split(separator: ",").compactMap { Int($0) }
+            let byMonthDay = (rule["BYMONTHDAY"] ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let byMonth = (rule["BYMONTH"] ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+            let bySetPos = (rule["BYSETPOS"] ?? "").split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
             let wkst = rule["WKST"].flatMap { weekday($0) } ?? 1
             let time = (e.start.hour, e.start.minute, e.start.second)
+            let utc = TimeZone(secondsFromGMT: 0)!
+            let utcZone = IanaZone(zone: utc)
             var count = 0, steps = 0
             func stop(_ c: Candidate) -> Bool {
                 if let countLimit, count >= countLimit { return true }
                 if steps > 20_000 || out.count > 2_000 { return true }
-                if c.allDay { return c.start.dayKey > toDate.dayKey && until == nil }
-                return c.zone.instant(c.start) > maxEnd && until == nil
+                if let until, !untilOk(c) { return true }
+                if c.allDay { return c.start.dayKey > toDate.dayKey }
+                return c.zone.instant(c.start) > maxEnd
             }
             func emit(_ date: LocalDT) -> Bool {
                 let d = LocalDT(date.year, date.month, date.day, time.0, time.1, time.2)
-                let c = Candidate(start: d, allDay: e.allDay, zone: e.allDay ? IanaZone(zone: TimeZone(secondsFromGMT: 0)!) : e.zone)
+                let c = Candidate(start: d, allDay: e.allDay, zone: e.allDay ? utcZone : e.zone)
                 count = add(c, count, untilOk)
                 return stop(c)
             }
@@ -235,32 +268,38 @@ nonisolated enum Ical {
             switch freq {
             case "WEEKLY":
                 let startDate = e.start.date!
-                let startLocal = LocalDT(date: startDate, zone: TimeZone(secondsFromGMT: 0)!)!
+                let startLocal = LocalDT(date: startDate, zone: utc)!
                 let startDay = LocalDT(startLocal.year, startLocal.month, startLocal.day)
                 let offset = (startDay.weekday - wkst + 7) % 7
-                var week = startDay.adding(days: -offset, in: TimeZone(secondsFromGMT: 0)!)!
+                var week = startDay.adding(days: -offset, in: utc)!
                 let days = (byDay.isEmpty ? [(nil, startDay.weekday)] : byDay).map { $0.1 }.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }.sorted { (($0 - wkst + 7) % 7) < (($1 - wkst + 7) % 7) }
                 outer: while steps <= 20_000 {
-                    for dow in days {
-                        let delta = (dow - wkst + 7) % 7
-                        let d = week.adding(days: delta, in: TimeZone(secondsFromGMT: 0)!)!
+                    if week.dayKey > toDate.dayKey { break outer }
+                    periods += 1
+                    let weekDays = days.map { dow in week.adding(days: (dow - wkst + 7) % 7, in: utc)! }
+                    for d in selected(weekDays, bySetPos) {
                         if (d.year, d.month, d.day) < (startDay.year, startDay.month, startDay.day) { continue }
                         if emit(d) { break outer }
                     }
-                    week = week.adding(days: 7 * interval, in: TimeZone(secondsFromGMT: 0)!)!; steps += 1
+                    week = week.adding(days: 7 * interval, in: utc)!; steps += 1
                 }
             case "DAILY":
                 var d = LocalDT(e.start.year, e.start.month, e.start.day)
-                let utc = TimeZone(secondsFromGMT: 0)!
                 while steps <= 20_000 {
-                    if (byDay.isEmpty || byDay.contains { $0.1 == d.weekday }) && emit(d) { break }
+                    if d.dayKey > toDate.dayKey { break }
+                    periods += 1
+                    let dayOk = byDay.isEmpty || byDay.contains { $0.1 == d.weekday }
+                    if dayOk, !selected([d], bySetPos).isEmpty, emit(d) { break }
                     d = d.adding(days: interval, in: utc)!; steps += 1
                 }
             case "MONTHLY":
                 var y = e.start.year, m = e.start.month
                 let startDay = (e.start.year, e.start.month, e.start.day)
                 outer: while steps <= 20_000 {
-                    for d in monthDays(y, m, byDay, byMonthDay, e.start.day) {
+                    if LocalDT(y, m, 1).dayKey > toDate.dayKey { break outer }
+                    periods += 1
+                    let days = selected(monthDays(y, m, byDay, byMonthDay, e.start.day), bySetPos)
+                    for d in days {
                         if (d.year, d.month, d.day) < startDay { continue }
                         if emit(d) { break outer }
                     }
@@ -268,18 +307,19 @@ nonisolated enum Ical {
                 }
             case "YEARLY":
                 var y = e.start.year
-                let months = byMonth.isEmpty ? [e.start.month] : byMonth.sorted()
+                let months = Array(Set(byMonth.isEmpty ? [e.start.month] : byMonth)).sorted()
                 outer: while steps <= 20_000 {
-                    for m in months {
-                        for d in monthDays(y, m, byDay, byMonthDay, e.start.day) {
-                            if (d.year, d.month, d.day) < (e.start.year, e.start.month, e.start.day) { continue }
-                            if emit(d) { break outer }
-                        }
+                    if LocalDT(y, 1, 1).dayKey > toDate.dayKey { break outer }
+                    periods += 1
+                    let days = selected(months.flatMap { m in monthDays(y, m, byDay, byMonthDay, e.start.day) }, bySetPos)
+                    for d in days {
+                        if (d.year, d.month, d.day) < (e.start.year, e.start.month, e.start.day) { continue }
+                        if emit(d) { break outer }
                     }
                     y += interval; steps += 1
                 }
             default:
-                let c = Candidate(start: e.start, allDay: e.allDay, zone: e.allDay ? IanaZone(zone: TimeZone(secondsFromGMT: 0)!) : e.zone)
+                let c = Candidate(start: e.start, allDay: e.allDay, zone: e.allDay ? utcZone : e.zone)
                 _ = add(c, 0, untilOk)
             }
         }
@@ -288,7 +328,115 @@ nonisolated enum Ical {
             if !ex.contains(key(t)) && !skip.contains(key(t)) && overlaps(e, c, from, to, here) { out.append(c) }
         }
         var seen = Set<String>()
-        return out.filter { seen.insert(key(ParsedTime(allDay: $0.allDay, local: $0.start, zone: $0.zone))).inserted }.sorted { $0.start < $1.start }
+        return (out.filter { seen.insert(key(ParsedTime(allDay: $0.allDay, local: $0.start, zone: $0.zone))).inserted }.sorted { $0.start < $1.start }, periods)
+    }
+
+    private static func selected(_ days: [LocalDT], _ positions: [Int]) -> [LocalDT] {
+        guard !positions.isEmpty else { return days }
+        var seen = Set<LocalDT>()
+        let sorted = days.filter { seen.insert($0).inserted }.sorted()
+        var out: [LocalDT] = []
+        for p in positions {
+            let i = p > 0 ? p - 1 : sorted.count + p
+            if (0..<sorted.count).contains(i) { out.append(sorted[i]) }
+        }
+        var seenOut = Set<LocalDT>()
+        return out.filter { seenOut.insert($0).inserted }.sorted()
+    }
+
+    /// True only for RRULE shapes this reader expands rightly; anything else falls back to the first date marked unread.
+    private static func canReadRule(_ rule: [String: String]) -> Bool {
+        let known: Set<String> = ["FREQ", "UNTIL", "COUNT", "INTERVAL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST"]
+        if !rule.keys.allSatisfy({ known.contains($0) }) { return false }
+        guard let freq = rule["FREQ"]?.trimmingCharacters(in: .whitespaces).uppercased(), ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].contains(freq) else { return false }
+        if let raw = rule["COUNT"] {
+            guard let n = Int(raw.trimmingCharacters(in: .whitespaces)), n > 0, rule["UNTIL"] == nil else { return false }
+        }
+        if let raw = rule["INTERVAL"] {
+            guard let n = Int(raw.trimmingCharacters(in: .whitespaces)), (1...10000).contains(n) else { return false }
+        }
+        if let raw = rule["UNTIL"] {
+            let u = raw.trimmingCharacters(in: .whitespaces)
+            if !validDateString(u) { return false }
+        }
+        if ["BYSECOND", "BYMINUTE", "BYHOUR", "BYYEARDAY", "BYWEEKNO"].contains(where: { rule[$0] != nil }) { return false }
+        func ints(_ key: String) -> [Int]? {
+            guard let raw = rule[key] else { return nil }
+            let parts = raw.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            if parts.isEmpty || parts.contains(where: \.isEmpty) { return nil }
+            var out: [Int] = []
+            for p in parts { guard let n = Int(p) else { return nil }; out.append(n) }
+            return out
+        }
+        func byDayList() -> [(Int?, Int)]? {
+            guard let raw = rule["BYDAY"] else { return nil }
+            let parts = raw.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+            if parts.isEmpty { return nil }
+            var out: [(Int?, Int)] = []
+            for p in parts {
+                guard let m = p.firstMatch(of: /^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/), let dow = weekday(String(m.2)) else { return nil }
+                let ord: Int?
+                if let rawOrd = m.1 {
+                    guard let n = Int(String(rawOrd)), n != 0, (-53...53).contains(n) else { return nil }
+                    ord = n
+                } else { ord = nil }
+                out.append((ord, dow))
+            }
+            return out
+        }
+        var byMonth: [Int]? = nil
+        if rule["BYMONTH"] != nil {
+            guard let v = ints("BYMONTH"), !v.isEmpty, v.allSatisfy({ (1...12).contains($0) }) else { return false }
+            byMonth = v
+        }
+        var byMonthDay: [Int]? = nil
+        if rule["BYMONTHDAY"] != nil {
+            guard let v = ints("BYMONTHDAY"), !v.isEmpty, v.allSatisfy({ (1...31).contains($0) || (-31...(-1)).contains($0) }) else { return false }
+            byMonthDay = v
+        }
+        var byDay: [(Int?, Int)]? = nil
+        if rule["BYDAY"] != nil {
+            guard let v = byDayList() else { return false }
+            byDay = v
+        }
+        if rule["BYSETPOS"] != nil {
+            guard let p = ints("BYSETPOS"), !p.isEmpty, p.allSatisfy({ $0 != 0 && (-366...366).contains($0) }) else { return false }
+            if byMonth == nil && byMonthDay == nil && byDay == nil { return false }
+        }
+        if let raw = rule["WKST"] {
+            let w = raw.trimmingCharacters(in: .whitespaces).uppercased()
+            if w.firstMatch(of: /^(MO|TU|WE|TH|FR|SA|SU)$/) == nil { return false }
+        }
+        switch freq {
+        case "WEEKLY", "DAILY":
+            if byMonth != nil || byMonthDay != nil { return false }
+            if byDay?.contains(where: { $0.0 != nil }) == true { return false }
+        case "MONTHLY":
+            if byMonth != nil { return false }
+            if byDay != nil && byMonthDay != nil { return false }
+        case "YEARLY":
+            if byDay != nil && byMonthDay != nil { return false }
+            if byDay != nil && byMonth == nil { return false }
+            if byMonthDay != nil && byMonth == nil { return false }
+        default: return false
+        }
+        return true
+    }
+
+    private static func validDateString(_ u: String) -> Bool {
+        guard u.firstMatch(of: /^\d{8}(?:T\d{6}Z?)?$/) != nil else { return false }
+        let body = u.hasSuffix("Z") ? String(u.dropLast()) : u
+        let parts = body.split(separator: "T", omittingEmptySubsequences: false)
+        let d = String(parts[0])
+        guard let y = Int(d.prefix(4)), let mo = Int(d.dropFirst(4).prefix(2)), let day = Int(d.dropFirst(6).prefix(2)) else { return false }
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let date = c.date(from: DateComponents(year: y, month: mo, day: day)), c.component(.month, from: date) == mo, c.component(.day, from: date) == day else { return false }
+        if parts.count == 2 {
+            let t = String(parts[1])
+            guard let hh = Int(t.prefix(2)), let mm = Int(t.dropFirst(2).prefix(2)), let ss = Int(t.dropFirst(4).prefix(2)),
+                  (0...23).contains(hh), (0...59).contains(mm), (0...60).contains(ss) else { return false }
+        }
+        return parts.count <= 2
     }
 
     private static func parseByDay(_ s: String) -> (Int?, Int)? {
@@ -347,9 +495,37 @@ nonisolated enum Ical {
         return out
     }
 
+    /// Parts that mean nothing different from the plain rule: extensions, empty parts, trailing commas, Gregorian scaling, time parts on all-day or equal to the start, and all twelve months.
+    private static func plain(_ rule: [String: String], _ e: Ev) -> [String: String] {
+        var out: [String: String] = [:]
+        let freq = rule["FREQ"]?.trimmingCharacters(in: .whitespaces).uppercased()
+        for (rawKey, rawValue) in rule {
+            let key = rawKey.trimmingCharacters(in: .whitespaces).uppercased()
+            if key.hasPrefix("X-") { continue }
+            var value = rawValue.trimmingCharacters(in: .whitespaces)
+            while value.hasSuffix(",") { value = String(value.dropLast()).trimmingCharacters(in: .whitespaces) }
+            if value.isEmpty { continue }
+            if key == "RSCALE" && value.uppercased() == "GREGORIAN" { continue }
+            if key == "BYHOUR" || key == "BYMINUTE" || key == "BYSECOND" {
+                if e.allDay { continue }
+                let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                let nums = parts.compactMap { Int($0) }
+                let wanted = key == "BYHOUR" ? e.start.hour : key == "BYMINUTE" ? e.start.minute : e.start.second
+                if !nums.isEmpty && nums.count == parts.count && Set(nums) == Set([wanted]) { continue }
+            }
+            if key == "BYMONTH" && freq != "YEARLY" {
+                let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+                let nums = parts.compactMap { Int($0) }
+                if !nums.isEmpty && nums.count == parts.count && Set(nums) == Set(1...12) { continue }
+            }
+            out[key] = value
+        }
+        return out
+    }
+
     private static func parseRoot(_ ics: String) -> Node? {
         let folded = ics.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let unfolded = folded.replacing(/\\n[ \t]/, with: "")
+        let unfolded = folded.replacing(/\n[ \t]/, with: "")
         var stack: [Node] = []
         var root: Node?
         for raw in unfolded.split(separator: "\n", omittingEmptySubsequences: false) {
