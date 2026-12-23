@@ -35,10 +35,10 @@ struct FoldersPage: View {
         .task(id: back?.id) {
             if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil }
         }
-        .sheet(item: $renaming) { f in
+        .sheetUnderLock(item: $renaming, covered: { $0.isHealth }) { f in
             FolderRenameSheet(folder: f) { said, old in back = Back(said: said) { app.folders.restoreGiven(f, old) } }
         }
-        .sheet(item: $sharing) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
+        .sheetUnderLock(item: $sharing, covered: { $0.isHealth }, when: .closes) { f in FolderShare(folder: f, state: FolderState(f.mails, f.entries)) }
         .fullScreenCover(isPresented: $tidying) {
             FolderTidyView(focusId: UUID(), all: true, onClose: { tidying = false }, onMade: { r in
                 tidying = false

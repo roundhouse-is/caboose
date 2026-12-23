@@ -634,7 +634,6 @@ struct RootView: View {
     @State private var contactsConsent = ContactsConsent.shared
     /// A mailbox was half added when iOS closed Caboose, most often while the person made its password in Safari.
     @State private var mailDraft = false
-    @State private var cover = AppCoverWindow()
     private var screenUnderLock: Bool {
         guard app.lock.isEnabled else { return false }
         if app.lock.showing { return true }
@@ -645,7 +644,6 @@ struct RootView: View {
         default: return false
         }
     }
-    private var coverShown: Bool { phase != .active && app.ready && !app.greeting && screenUnderLock }
     var body: some View {
         @Bindable var router = router
         Group {
@@ -689,9 +687,7 @@ struct RootView: View {
         .modifier(SignOutUnsure())
         .modifier(BrowserPanelHost())
         .task { app.tidyPlans(); await app.chatGpt.sweep() }
-        .onChange(of: coverShown) { if coverShown { cover.show(app.settings.look) } }
-        // Only an active app lifts it, so a page that closes on return is gone before.
-        .onChange(of: phase) { if phase == .active { cover.lift() } }
+        .modifier(CoverOverLock(under: app.ready && !app.greeting && screenUnderLock, look: app.settings.look, lock: app.lock))
         .sheet(isPresented: $router.tellsBackups) { NavigationStack { BackupView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { router.tellsBackups = false }.tint(Ink.button) } } } }
         .sheet(isPresented: Binding(get: { app.shop.showGiftCalendars }, set: { if !$0 { app.shop.showGiftCalendars = false } })) { GiftCalendarSheet() }
         .onChange(of: app.settings.shopGifts) { _, _ in

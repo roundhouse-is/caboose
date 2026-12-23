@@ -212,7 +212,7 @@ struct BillCasePage: View {
 
     var body: some View {
         let f = found.first, state = f.map { FolderState($0.mails, $0.entries) } ?? FolderState([], []), today = Day(.now, state.zone)
-        let c = BillCases.of(state, zone: state.zone, today: today).first { $0.id == place.step }
+        let c = BillCases.of(state, zone: state.zone, today: today).first { $0.id == place.step }, medical = c?.section == "medical"
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let f, let c, let step = state.bills.first(where: { $0.0.id == c.id })?.0 {
@@ -226,7 +226,7 @@ struct BillCasePage: View {
         .groundedFlush().navigationTitle(c?.name ?? "Bill").toolbarTitleDisplayMode(.inline)
         // The name stands as the title of the page, as on the folder page, and not twice.
         .toolbar { ToolbarItem(placement: .principal) { Text("").accessibilityHidden(true) } }
-        .paperOpen($ticket) { m in router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id))) }
+        .paperOpen($ticket, covered: medical) { read($0, medical) }
         .sheet(isPresented: $cancelSheet) { if let f = found.first { CancelSubSheet(folder: f, stepId: place.step) { msg in cancelSheet = false; back = Back(said: msg, undo: nil) } } }
         .sheet(isPresented: $addContract) { if let f = found.first { FolderAddSheet(folder: f, initialChoice: .photo) { msg, _ in addContract = false; back = Back(said: msg, undo: nil); desk.look(f.id, asked: true) } } }
         .task(id: back?.id) { if back != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { back = nil } }
@@ -249,6 +249,9 @@ struct BillCasePage: View {
             }
         }
     }
+
+    /// The mail page of a medical bill is under the lock, as its papers are.
+    private func read(_ m: FolderMail, _ medical: Bool) { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id, locked: medical))) }
 
     @ViewBuilder private func page(_ f: Folder, _ c: BillCase, _ step: FolderEntry, _ state: FolderState, _ today: Day) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -373,7 +376,7 @@ struct BillCasePage: View {
                                 ? [dateText, amtText].compactMap(\.self).joined(separator: ", ")
                                 : [BillMail.stepMailSource(m), dateText, amtText].compactMap(\.self).joined(separator: ", "))
                             Button {
-                                if m.isPaper { ticket = m } else { router.path.append(.mail(FolderPlace(folder: place.folder, mail: m.id))) }
+                                if m.isPaper { ticket = m } else { read(m, c.section == "medical") }
                             } label: {
                                 HStack(spacing: 12) {
                                     VStack(alignment: .leading, spacing: 3) {
@@ -393,7 +396,7 @@ struct BillCasePage: View {
                         let rDay = c.paid.map { FolderBill.day($0, today) }
                         let detail = Self.keep([BillMail.stepMailSource(rm), rDay].compactMap(\.self).joined(separator: ", "))
                         Button {
-                            router.path.append(.mail(FolderPlace(folder: place.folder, mail: rm.id)))
+                            read(rm, c.section == "medical")
                         } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -426,7 +429,7 @@ struct BillCasePage: View {
                     .buttonStyle(.plain).accessibilityHint("Asks for your screen lock")
                 } else {
                 Button {
-                    if paper.isPaper { ticket = paper } else { router.path.append(.mail(FolderPlace(folder: place.folder, mail: paper.id))) }
+                    if paper.isPaper { ticket = paper } else { read(paper, c.section == "medical") }
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 3) {

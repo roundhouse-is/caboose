@@ -42,7 +42,7 @@ struct AnswerPicture: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens the picture")
-        .sheet(isPresented: $open) { whole(image, label) }
+        .sheetUnderLock(isPresented: $open) { whole(image, label) }
     }
 
     private func picture(_ image: UIImage) -> some View {

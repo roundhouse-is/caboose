@@ -91,7 +91,7 @@ struct FolderPaperPart: View {
         if !groups.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
                 .background { Color.clear.choices($asks, row.map(ManyWords.title) ?? "") { row.map(choices) ?? [] } }
-                .fullScreenCover(item: $viewing) { v in
+                .viewerUnderLock(item: $viewing) { v in
                     PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) }, explain: explain.map { fn in { m in viewing = nil; fn(m) } }, canExplain: canExplain)
                 }
             // When every paper has the same thing to say about why it is not here, it is said once above the list.
@@ -348,7 +348,7 @@ private struct FolderPdfLook: View {
                 said = if case .success = r { "Saved" } else { "It could not be saved there." }
                 AccessibilityNotification.Announcement(said).post()
             }
-            .sheet(isPresented: $shared, onDismiss: { FolderFiles.clearShare("folder-pdf") }) {
+            .sheetUnderLock(isPresented: $shared, onDismiss: { FolderFiles.clearShare("folder-pdf") }, when: .closes) {
                 SystemShare(items: [made.url], closed: { FolderFiles.clearShare("folder-pdf") }).ignoresSafeArea()
             }
     }

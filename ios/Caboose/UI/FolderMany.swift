@@ -267,9 +267,10 @@ struct FolderReading: View {
     @State private var looked = false
     var body: some View {
         Group {
-            if let conversation { ConversationPage(folder: place.folder, conversation: conversation, target: place.mail, quote: place.quote, papers: papers) } else if looked { FolderMailPage(place: place) } else { Ink.ground }
+            if let conversation { ConversationPage(folder: place.folder, conversation: conversation, target: place.mail, quote: place.quote, papers: papers, locked: place.locked) } else if looked { FolderMailPage(place: place) } else { Ink.ground }
         }
         .onAppear(perform: load)
+        .underLock(place.locked || app.store.folder(place.folder)?.isHealth == true, page: true)
     }
     private func load() {
         defer { looked = true }
@@ -285,6 +286,7 @@ struct FolderReading: View {
 /// One conversation: older mails closed to a line, the one it was opened at open, each with its own words and the history it carries folded.
 struct ConversationPage: View {
     let folder: UUID, conversation: Conversation, target: Int, quote: String, papers: [FolderMail]
+    var locked = false
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
     @State private var opened: Set<Int> = []
@@ -316,7 +318,7 @@ struct ConversationPage: View {
             .onChange(of: laid) { if laid { reader.scrollTo(aim, anchor: .top) } }
         }
         .grounded().navigationTitle("Mail").toolbarTitleDisplayMode(.inline)
-        .paperOpen($opening) { router.path.append(.mail(FolderPlace(folder: folder, mail: $0.id))) }
+        .paperOpen($opening) { router.path.append(.mail(FolderPlace(folder: folder, mail: $0.id, locked: locked))) }
         .onAppear { if opened.isEmpty { opened = [aim] } }
     }
     /// Where each paper was first shown: its mail and day.

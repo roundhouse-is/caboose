@@ -248,6 +248,7 @@ struct FolderWorkAll: View {
         .sheet(isPresented: Binding(get: { asking.open && asking.all }, set: { if !$0 { asking.close(app, router) } })) { ExchangeSheet(asking: asking, name: name) }
         .onAppear { asking.all = true }
         .onDisappear { asking.all = false }
+        .underLock(app.store.folder(asking.folder)?.isHealth == true, page: true)
     }
 
     private var name: String { app.store.folder(asking.folder)?.shown ?? "Folder" }

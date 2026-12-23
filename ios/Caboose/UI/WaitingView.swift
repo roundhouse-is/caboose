@@ -31,7 +31,7 @@ struct WaitingRow: View {
             }
         }
         .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
-        .sheet(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: !w.photos.isEmpty || !w.files.isEmpty) { chat.change(w, to: $0) } }
+        .sheetUnderLock(isPresented: $edits, onDismiss: { if chat.editing === w { chat.editing = nil } }) { EditWaiting(text: w.text, canBeEmpty: !w.photos.isEmpty || !w.files.isEmpty) { chat.change(w, to: $0) } }
     }
 }
 

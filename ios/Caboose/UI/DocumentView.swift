@@ -115,7 +115,7 @@ struct DocumentSheet: View {
                 .addsToFolder($adding) { dismiss() }
         }
         // An earlier version that is open is the one that goes out.
-        .sheet(isPresented: $shares) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }
+        .sheetUnderLock(isPresented: $shares) { if let page { DocumentShare(name: page.name, kind: page.kind, text: page.text, store: chat.store) } }
         .onChange(of: page == nil) { if page == nil { dismiss() } }
     }
     private func list() -> [Choice] {

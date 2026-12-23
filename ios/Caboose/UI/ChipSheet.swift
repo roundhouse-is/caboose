@@ -229,7 +229,7 @@ struct ChipSheet: View {
         .grounded()
         .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(high + 12)]).presentationBackground(Ink.ground).presentationDragIndicator(.hidden)
         .task(id: held.id) { if let p = held.places { source = await NotForMeChip.find(app, held.words, p) } }
-        .sheet(item: $event) { e in EventEditor(start: e.start, duration: e.duration) { event = nil; dismiss() }.ignoresSafeArea() }
+        .sheetUnderLock(item: $event) { e in EventEditor(start: e.start, duration: e.duration) { event = nil; dismiss() }.ignoresSafeArea() }
     }
 
     private func icon(_ r: Chips.Row) -> String {

@@ -40,7 +40,7 @@ struct FileDraftsRow: View {
             }
             .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .defaultScrollAnchor(.trailing, for: .sizeChanges)
-            .sheet(item: $open) { d in PasteSheet(text: Paste.text(d.text)) { files.change(d, to: $0) } }
+            .sheetUnderLock(item: $open) { d in PasteSheet(text: Paste.text(d.text)) { files.change(d, to: $0) } }
         }
     }
     private func one(_ label: String, _ away: @escaping () -> Void, @ViewBuilder chip: () -> some View) -> some View {
@@ -74,7 +74,7 @@ struct FileChips: View {
             if f.gone || removed { DeletedLine(what: "File", undo: removed ? { chat.removal.undo() } : nil) }
             else { Button { open = f } label: { FileChip(name: f.name, line: f.status) }.buttonStyle(.plain).accessibilityHint("Shows what was read") }
         }
-        .sheet(item: $open) { FileSheet(file: $0, removal: chat.removal) }
+        .sheetUnderLock(item: $open) { FileSheet(file: $0, removal: chat.removal) }
     }
 }
 

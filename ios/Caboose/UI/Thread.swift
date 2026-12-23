@@ -502,8 +502,8 @@ struct EntryView: View {
             return all
         }
         .background { Color.clear.choices($wrote, "Who wrote this", note: entry.about) }
-        .sheet(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
-        .background { Color.clear.sheet(isPresented: $decides) { DecisionView(answer: entry.text) } }
+        .sheetUnderLock(isPresented: $reports) { ReportView(entry: entry, store: chat.store) }
+        .background { Color.clear.sheetUnderLock(isPresented: $decides) { DecisionView(answer: entry.text) } }
         .background { Color.clear.sheet(isPresented: $picks) { AskAnotherSheet(chat: chat) } }
         .background { Color.clear.sheet(isPresented: $openSearch) { NavigationStack { SearchView() } } }
         .background { Color.clear.sheet(isPresented: $openAddMail) { AddMailView() } }

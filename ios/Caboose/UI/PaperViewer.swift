@@ -136,7 +136,7 @@ struct PaperViewer: View {
             }
             .background((picture ? Ink.coal : Ink.ground).ignoresSafeArea())
             .environment(\.colorScheme, picture ? .dark : scheme)
-            .sheet(item: $shared, onDismiss: { FolderFiles.clearShare("papers") }) { SystemShare(items: [$0.url]).ignoresSafeArea() }
+            .sheetUnderLock(item: $shared, onDismiss: { FolderFiles.clearShare("papers") }, when: .closes) { SystemShare(items: [$0.url]).ignoresSafeArea() }
         }
     }
 

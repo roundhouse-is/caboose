@@ -497,7 +497,7 @@ struct DoctorChatCardRow: View {
             }
         }
         .padding(type.isAccessibilitySize ? 10 : 14).frame(maxWidth: .infinity, alignment: .leading).card()
-        .sheet(item: $picker) { target in
+        .sheetUnderLock(item: $picker) { target in
             SheetPage(title: HealthWords.whichHealth) {
                 ForEach(choices, id: \.id) { f in
                     Button(f.shown) {
@@ -509,7 +509,7 @@ struct DoctorChatCardRow: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $bookTarget) { target in
+        .sheetUnderLock(item: $bookTarget, covered: { _ in true }) { target in
             let ref = FolderPapers.counted(target.folder.mails, target.folder.entries).first(where: { $0.kind == .person && $0.label == "referral" && !$0.gone })
             BookSheet(
                 info: target.info,

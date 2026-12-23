@@ -244,6 +244,14 @@ enum Debug {
         let openSeeds = ["people", "people-empty", "person-add", "role", "find-start", "find-referral", "find-running", "cards", "no-results", "referral-paper", "page", "page-diagnoses", "order", "order-form", "order-mail", "order-mail-draft", "redeem", "redeem-ask", "redeem-card", "covered", "medicine", "check", "turn", "explain", "practice", "practice-find", "practice-card", "bring-busy", "missing", "book", "booked", "doctor-chat", "doctor-plan", "book-when", "book-when-time", "book-mail", "book-reason", "doctor-running", "doctor-nothing", "doctors", "add-doctor"]
         if openSeeds.contains(mode) { app.lock.seedOpen() }
 
+        /// A page of an invented practice.
+        func healthPdf() -> Data {
+            UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { c in
+                c.beginPage()
+                for (i, l) in ["Praxis Beispiel", "Beispielweg 4, 12345 Beispielstadt", "", "Bitte senden Sie den Fragebogen zurück."].enumerated() { (l as NSString).draw(at: CGPoint(x: 50, y: 60 + i * 26), withAttributes: [.font: UIFont.systemFont(ofSize: 16)]) }
+            }
+        }
+
         switch mode {
         case "start":
             app.folders.start = FolderStart()
@@ -555,13 +563,24 @@ enum Debug {
             ctx.insert(q); ctx.insert(a)
             ExplainChats.mark(chat.id, folder: f.id, mail: p2.id, app.links)
             router.path = mode == "locked-chat" ? [.chat(router.model(chat))] : []
+        case "locked-papers", "locked-mail":
+            // A mail of the practice and the paper that it brought, both open to view after the lock.
+            app.lock.reset()
+            let f = makeHealthFolder(), at = Moment(today.plus(days: -2), 600).date(zone)
+            var mail = FolderMail()
+            mail.id = f.numbered(); mail.box = 1; mail.uid = 1; mail.sender = "praxis@beispiel.example"; mail.name = "Praxis Beispiel"; mail.subject = "Ihr Arztbrief"
+            mail.at = at; mail.text = "Guten Tag,\nim Anhang finden Sie den Arztbrief vom Montag.\nPraxis Beispiel"; mail.place = .inside; mail.read = true; mail.readAt = .now; mail.filed = .now
+            let kept = try? FolderFiles.put(app.store, healthPdf(), PaperFile.pdf)
+            var paper = FolderMail(id: f.numbered(), box: 1, uid: 1, subject: "Arztbrief", at: at, text: "Praxis Beispiel\nBeispielweg 4, 12345 Beispielstadt\nDiagnosen: Arterielle Hypertonie",
+                                   place: .inside, byPerson: true, read: true, readAt: .now, paper: .document, file: kept, filed: .now)
+            paper.part = mail.id
+            f.mails = [mail, paper]
+            var told = f.told; told.health = [mail.id, paper.id]; f.told = told
+            f.settle(zone)
+            router.path = [.folder(f.id)] + (mode == "locked-mail" ? [.mail(FolderPlace(folder: f.id, mail: mail.id))] : [])
         case "locked-letter":
             app.lock.reset()
-            let f = makeHealthFolder(), box = CGRect(x: 0, y: 0, width: 595, height: 842)
-            let pdf = UIGraphicsPDFRenderer(bounds: box).pdfData { c in
-                c.beginPage()
-                for (i, l) in ["Praxis Beispiel", "Beispielweg 4, 12345 Beispielstadt", "", "Bitte senden Sie den Fragebogen zurück."].enumerated() { (l as NSString).draw(at: CGPoint(x: 50, y: 60 + i * 26), withAttributes: [.font: UIFont.systemFont(ofSize: 16)]) }
-            }
+            let f = makeHealthFolder(), pdf = healthPdf()
             let chat = Chat(title: "A letter", system: ""), e = Entry(order: 0, role: .assistant, kind: .letter, text: "")
             var n = LetterNote(letter: Letter(sender: "Praxis Beispiel", date: today.plus(days: -3).iso, country: "DE", says: "It asks for the form.", items: [LetterItem(kind: .todo, words: "Send the form back", value: today.plus(days: 26).iso, quote: "Bitte senden Sie den Fragebogen zurück.")]))
             n.files = (try? app.store.keep(pdf, as: "pdf")).map { [$0] } ?? []

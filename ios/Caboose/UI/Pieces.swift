@@ -245,6 +245,7 @@ private struct Choosing: ViewModifier {
             .grounded()
             // At large text the list opens full height and flashes its scroll bar.
             .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(headerHigh + high)]).presentationBackground(Ink.ground).presentationDragIndicator(.hidden)
+            .underLock(false, .menu)
         }
     }
     @ViewBuilder private func row(_ c: Choice) -> some View {

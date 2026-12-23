@@ -19,7 +19,7 @@ struct ChartView: View {
             Button(look.table ? "Chart" : "Table") { look.table.toggle() }.buttonStyle(WordButton(color: Ink.text))
             Button("Large") { large = true }.buttonStyle(WordButton(color: Ink.text))
         }
-        .fullScreenCover(isPresented: $large) { LargeChart(chart: chart, look: $look) }
+        .viewerUnderLock(isPresented: $large) { LargeChart(chart: chart, look: $look) }
     }
 }
 

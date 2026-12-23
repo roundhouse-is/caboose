@@ -31,8 +31,8 @@ struct BillCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
-        .sheet(item: $sheet, onDismiss: closed, content: shown)
-        .quickLookPreview($looks)
+        .sheetUnderLock(item: $sheet, onDismiss: closed, content: shown)
+        .looksUnderLock($looks)
         .choices($explains, "Pick your bank app in the next list.", note: "If it is missing, tap Save Image and open the picture in your bank app.", explained)
         .choices($otherWays, "Try another way", ways)
         .choices($more, "More for this bill", mores)

@@ -94,8 +94,8 @@ struct ChatScreen: View {
               }
             }
             .choices($chatMenu, chat.empty || shownTitle.isEmpty ? "Chat" : shownTitle) { chatMenuChoices }
-            .sheet(item: $picture, content: opened)
-            .sheet(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
+            .sheetUnderLock(item: $picture, content: opened)
+            .sheetUnderLock(item: $chat.reading) { _ in DocumentSheet(chat: chat, removal: chat.removal) }
             .sheet(isPresented: $settings, onDismiss: { settingsFocus = nil }) { SettingsView(focus: settingsFocus) }
             .sheet(isPresented: $readySheet) { ReadySheet { readySheet = false } }
             .sheet(isPresented: $choosing) {
@@ -147,6 +147,7 @@ struct ChatScreen: View {
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }
                 else if let said = chat.entries.last(where: { $0.role == .assistant }) { AccessibilityNotification.Announcement("Caboose: \(said.text.prefix(600))").post() }
             }
+            .environment(\.underLock, healthFolder != nil)
     }
 
     private func lockedChatView(_ f: Folder) -> some View {

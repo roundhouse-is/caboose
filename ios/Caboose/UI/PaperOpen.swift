@@ -4,24 +4,31 @@ import SwiftUI
 extension View {
     /// Opens the paper that `paper` is set to, from the phone alone: a PDF or a picture in the viewer of iOS, under its own name, and a pass with
     /// its code to scan. A paper without a file shows what was read in it, by `words`.
-    func paperOpen(_ paper: Binding<FolderMail?>, words: @escaping (FolderMail) -> Void) -> some View { modifier(PaperOpen(paper: paper, words: words)) }
+    /// A `covered` paper, or one of a page under the lock, asks for the lock first and closes when it shuts.
+    func paperOpen(_ paper: Binding<FolderMail?>, covered: Bool = false, words: @escaping (FolderMail) -> Void) -> some View { modifier(PaperOpen(paper: paper, own: covered, words: words)) }
 }
 
 private struct PaperOpen: ViewModifier {
     @Binding var paper: FolderMail?
+    let own: Bool
     let words: (FolderMail) -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.underLock) private var above
     @State private var looks: URL?
     @State private var pass: Shown?
     struct Shown: Identifiable { let id = UUID(), pass: Pass?, name: String }
 
     func body(content: Content) -> some View {
         content
-            .quickLookPreview($looks)
-            .sheet(item: $pass) { PassView(pass: $0.pass, name: $0.name) }
+            .looksUnderLock($looks, covered: own)
+            .sheetUnderLock(item: $pass, covered: { _ in own }, when: .closes) { PassView(pass: $0.pass, name: $0.name) }
             .onChange(of: paper?.id) { if let p = paper { paper = nil; show(p) } }
     }
     private func show(_ p: FolderMail) {
+        guard own || above, app.lock.isShut else { return open(p) }
+        Task { if await app.lock.unlock() { open(p) } }
+    }
+    private func open(_ p: FolderMail) {
         guard let f = p.file else { return words(p) }
         if f.kind == PaperFile.pass { pass = Shown(pass: (try? Data(contentsOf: FolderFiles.url(app.store, f))).flatMap { Pass.of($0) }, name: p.subject); return }
         looks = PaperCopy.named(app.store, p, f)

@@ -11,10 +11,7 @@ struct LetterCard: View {
     /// What became of the last tap, when the card does not show it by itself.
     @State private var told: String?
     @State private var looks: URL?
-    /// The open pages, for the lock of the app.
-    @State private var pages = UUID()
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.scenePhase) private var phase
 
     private var letter: Letter { note.letter }
     private var today: Day { Day(.now, .current) }
@@ -31,18 +28,8 @@ struct LetterCard: View {
         }
         .background(Ink.surface).clipShape(.rect(cornerRadius: 14)).overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(done ? Ink.green : Ink.edge, lineWidth: 2) }
         .accessibilityElement(children: .contain)
-        .sheet(item: $sheet, content: typed)
-        .quickLookPreview($looks)
-        .onChange(of: looks == nil) { _, closed in
-            guard covered else { return }
-            if closed { lock.screenLeft(pages) } else { lock.screenShowed(pages) }
-        }
-        // Nothing changes when the five minutes end, so the pages ask on return.
-        .onChange(of: phase) { _, now in
-            guard now != .background, looks != nil, covered else { return }
-            lock.screenShowed(pages)
-            if lock.isShut { looks = nil }
-        }
+        .sheetUnderLock(item: $sheet, content: typed)
+        .looksUnderLock($looks, covered: covered)
         .choices($lands, Self.which) { LetterDays.rules.map { r in Choice(label: LetterSay.land(r.country)) { fix { $0.from(r.country) } } } + [Choice(label: Self.other, detail: Self.uncounted) { fix { $0.from(Self.nowhere) } }] }
     }
     private static let which = "Which country is this letter from?", other = "Another country", uncounted = "No day is counted", nowhere = "ZZ"

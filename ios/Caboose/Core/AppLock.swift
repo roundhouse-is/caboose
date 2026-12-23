@@ -61,6 +61,9 @@ nonisolated struct AppLockState: Equatable, Sendable {
     private var screens: Set<UUID> = []
     /// A page under the lock is on the screen, in whatever sheet or viewer.
     var showing: Bool { !screens.isEmpty }
+    /// The pages of these close when the lock has shut, and not only hide.
+    private var viewers: Set<UUID> = []
+    var closes: Bool { !viewers.isEmpty }
     /// Bumped on lock transitions so SwiftUI views re-evaluate immediately.
     private(set) var revision = 0
 
@@ -176,16 +179,17 @@ nonisolated struct AppLockState: Equatable, Sendable {
         return await evaluate(reason)
     }
 
-    /// Nil for a page that lies under another one: it stops the five minutes and is not itself on the screen.
-    func screenShowed(_ token: UUID?) {
-        if let token { screens.insert(token) }
+    /// Nil for a page that lies under another one: it stops the five minutes and is not itself on the screen. `closes` is for one that closes
+    /// when the lock shuts.
+    func screenShowed(_ token: UUID?, closes: Bool = false) {
+        if let token { screens.insert(token); if closes { viewers.insert(token) } }
         settle()
         state.show(at: timestamp)
         revision += 1
     }
 
     func screenLeft(_ token: UUID) {
-        screens.remove(token)
+        screens.remove(token); viewers.remove(token)
         settle()
         if screens.isEmpty { state.leave(at: timestamp) }
         revision += 1
@@ -203,7 +207,7 @@ nonisolated struct AppLockState: Equatable, Sendable {
     /// For tests and for turning the switch on: the lock starts shut again.
     func reset() {
         state.clear()
-        screens.removeAll()
+        screens.removeAll(); viewers.removeAll()
         revision += 1
     }
 

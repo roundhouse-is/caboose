@@ -95,7 +95,7 @@ struct YourTurnSection: View {
             }
         }
         }
-        .sheet(item: $reply) { t in
+        .sheetUnderLock(item: $reply, covered: { app.store.folder($0.folder)?.isHealth == true }) { t in
             if let f = app.store.folder(t.folder), let e = f.entries.first(where: { $0.id == t.entry }) {
                 FolderReplySheet(folder: f, entry: e) { msg in onUndo(msg, {}) }
             }

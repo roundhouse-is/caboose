@@ -37,11 +37,11 @@ extension View {
             .task(id: picker.notForMe?.said) { if picker.notForMe != nil, (try? await Task.sleep(for: .seconds(FolderRenameSheet.undoSeconds))) != nil { picker.notForMe = nil } }
             .background {
                 @Bindable var picker = picker
-                Color.clear.sheet(item: $picker.held, onDismiss: { if !picker.asked.isEmpty { ask(picker.asked); picker.asked = "" } }) { PartSheet(held: $0, label: label ?? "") { picker.asked = $0 } }
+                Color.clear.sheetUnderLock(item: $picker.held, onDismiss: { if !picker.asked.isEmpty { ask(picker.asked); picker.asked = "" } }) { PartSheet(held: $0, label: label ?? "") { picker.asked = $0 } }
             }
             .background {
                 @Bindable var picker = picker
-                Color.clear.sheet(item: $picker.chip, onDismiss: { picker.chips.held = nil; let next = picker.then; picker.then = nil; next?() }) { held in
+                Color.clear.sheetUnderLock(item: $picker.chip, onDismiss: { picker.chips.held = nil; let next = picker.then; picker.then = nil; next?() }) { held in
                     ChipSheet(held: held, ask: label, searches: picker.search != nil) { act in
                         switch act {
                         case .copy: picker.then = { picker.chips.copy(held.words) }
