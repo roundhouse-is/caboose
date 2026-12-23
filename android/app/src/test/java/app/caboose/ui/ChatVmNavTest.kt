@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.caboose.TestKeyStore
+import app.caboose.audio.Listen
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.Prefs
@@ -31,9 +32,9 @@ class ChatVmNavTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val store = ViewModelStore()
 
-    private fun vm(): ChatVm = ViewModelProvider(store, object : ViewModelProvider.Factory {
+    private fun vm(key: String = "chat"): ChatVm = ViewModelProvider(store, object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(c: Class<T>): T = ChatVm(app, SavedStateHandle()) as T
-    }).get(ChatVm::class.java)
+    }).get(key, ChatVm::class.java)
 
     /** Runs the main looper until [done], with a bound that only matters on failure. Room and the turn answer on other threads. */
     private fun until(done: () -> Boolean) {
@@ -87,5 +88,26 @@ class ChatVmNavTest {
         chat.open("saved"); until { chat.convId.value == "saved" }
         assertFalse(chat.temporary.value)
         assertEquals("saved", chat.convId.value)
+    }
+
+    /** The app has a model for the chat and one for the questions of a folder page. */
+    @Test fun aSoundThatCannotStartIsSaidOnceAndOnlyWhereThePersonIs() {
+        val chat = vm(); val exchange = vm("exchange")
+        val screen = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val folder = screen.launch { exchange.hearTrouble() }
+        Listen.play(app, "/gone/read_1.m4a", "Title", null)
+        until { exchange.notice.replayCache.isNotEmpty() }
+        // The words come first, then the playback ends.
+        runBlocking { Listen.join() }
+        assertEquals(listOf("The sound could not be played."), exchange.notice.replayCache)
+        assertNull(Listen.now.value)
+        folder.cancel()
+        // No chat shows, so nobody is told, now or when one opens.
+        Listen.play(app, "/gone/read_2.m4a", "Title", null)
+        runBlocking { Listen.join() }
+        val opened = screen.launch { chat.hearTrouble() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<String>(), chat.notice.replayCache)
+        opened.cancel()
     }
 }

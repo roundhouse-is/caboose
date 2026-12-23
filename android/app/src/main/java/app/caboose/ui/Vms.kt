@@ -422,6 +422,8 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
     val transcript = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** A passing message for the chat. One that comes while another screen is open waits for it. */
     val notice = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 4)
+    /** Says here what goes wrong with a sound, for as long as this chat is on the screen. There are two of these models, and only one shows. */
+    suspend fun hearTrouble() { for (why in Listen.trouble) notice.tryEmit(why) }
     private var stopRec: CompletableDeferred<Unit>? = null
 
     val busy: Boolean get() = turn.value.busy
@@ -1444,7 +1446,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
                 if (WhoSpeaks.now(prefs.value).isEmpty()) { notice.tryEmit("Neither your server nor this phone has a voice."); return@launch }
                 val w = if (answer != null) ReadOut.words(answer) else ReadOut.words(ReadOut.of(m!!)!!, env)
                 val f = ReadOut.file(env)
-                m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.cancel(it); if (Listen.now.value?.path == it) Listen.stop(ctx); File(it).delete(); AudioStore.making(it).delete() }
+                m?.mediaPath?.takeIf { it.startsWith("/") }?.let { Listen.end(ctx, it); File(it).delete(); AudioStore.making(it).delete() }
                 val row = m?.copy(mediaPath = f.path, content = w.title, made = ReadOut.note(w.source, w.cardLine)) ?: Message(conversationId = chat, role = "assistant", content = w.title, createdAt = System.currentTimeMillis(), kind = "audio", mediaPath = f.path, made = ReadOut.note(w.source, w.cardLine))
                 ReadOut.begin(env, w, f, chat.takeIf { !s.temp })
                 if (m != null) s.dao.update(row) else { s.dao.insert(row); touch(s.dao, chat) }
@@ -1664,7 +1666,7 @@ class ChatVm(app: Application, state: SavedStateHandle) : AndroidViewModel(app) 
             } catch (e: Exception) { if (e is Unreachable) GatewayLink.down(e); notice.tryEmit(ReadAloud.why(e, prefs.value.ttsVoice)) }
             // Not when the same message was started again meanwhile.
             finally {
-                aloud?.let { f -> Listen.cancel(f.path); if (Listen.now.value?.path == f.path) Listen.stop(ctx); f.delete() }
+                aloud?.let { f -> Listen.end(ctx, f.path); f.delete() }
                 if (reading == null || reading === coroutineContext[Job]) speakingId.value = null
             }
         }

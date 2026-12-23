@@ -872,6 +872,7 @@ fun ChatScreen(vm: ChatVm, app: AppVm, onSkills: () -> Unit = {}, onSettings: ()
     // A reason takes longer to read than "Copied".
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     LaunchedEffect(Unit) { NotSuggestedStore.notes.collect { (said, undo) -> launch { if (snack.offerUndo(ctx, said)) undo() } } }
+    LaunchedEffect(Unit) { vm.hearTrouble() }
     LaunchedEffect(Unit) { vm.notice.collect { vm.notice.resetReplayCache(); snack.showSnackbar(it, duration = if (it.length > 60) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short) } }
     LaunchedEffect(s.memSpaceGone) { if (s.memSpaceGone.isNotBlank()) { snack.showSnackbar(MemSpaces.goneLine(s.memSpaceGone), duration = androidx.compose.material3.SnackbarDuration.Long); app.prefs.update { it.copy(memSpaceGone = "") } } }
     val newestAnswerAt = if (messages.lastOrNull()?.role == "assistant") messages.lastIndex else -1

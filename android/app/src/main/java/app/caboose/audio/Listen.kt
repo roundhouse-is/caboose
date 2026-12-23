@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -38,6 +40,9 @@ object Listen {
     /** Files of which nothing could be made, with the words why. */
     val failed = MutableStateFlow<Map<String, String>>(emptyMap())
     val speed = MutableStateFlow(1f)
+    /** Said when a sound could not start, or broke off. The one screen that listens takes it, and nothing is kept for a screen that opens later. */
+    val trouble = Channel<String>()
+    const val NOT_PLAYED = "The sound could not be played."
 
     private val scope = CoroutineScope(SupervisorJob())
     /** Runs making and playing; tests give another one so playback can be joined or driven. */
@@ -105,6 +110,8 @@ object Listen {
     private var playing: Job? = null
     private var focus: AudioFocusRequest? = null
     @Volatile private var lost = false
+    /** Counts what was started and stopped. A playback whose number is no longer this one is over, and leaves the state to the one after it. */
+    @Volatile private var turns = 0
 
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
 
@@ -115,15 +122,16 @@ object Listen {
         val n = now.value
         if (n != null && n.path == path && playing?.isActive == true) { fromMs?.let { seek(it) }; resume(app); return }
         stopPlayer()
+        val turn = turns
         ctl.value = Ctl(seek = fromMs?.let { bytesAt(path, it) })
         now.value = Now(path, title, chat, true, fromMs ?: 0, lengthOf(path), path in making.value)
         if (!askFocus(app)) { now.value = now.value?.copy(playing = false); ctl.value = Ctl(playing = false) }
         ListenService.start(app)
         playing = scope.launch(dispatcher) {
-            try { loop(path) }
+            try { loop(path, turn) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { }
-            finally { synchronized(this@Listen) { if (now.value?.path == path && ctl.value.stop.not()) { now.value = null; giveUpFocus(app) } } }
+            catch (e: Exception) { if (turn == turns) trouble.trySend(NOT_PLAYED) }
+            finally { synchronized(this@Listen) { if (turn == turns) { now.value = null; giveUpFocus(app) } } }
         }
     }
 
@@ -161,7 +169,11 @@ object Listen {
 
     fun stop(ctx: Context) { synchronized(this) { stopPlayer(); now.value = null }; giveUpFocus(ctx.applicationContext) }
 
+    /** Ends all work on [path]. The player goes first: one that waits for a sound whose making ends would say that it could not be played. */
+    fun end(ctx: Context, path: String) { if (now.value?.path == path) stop(ctx); cancel(path) }
+
     @Synchronized private fun stopPlayer() {
+        turns++
         ctl.value = Ctl(playing = false, stop = true)
         runCatching { track?.pause(); track?.flush() }
         playing?.cancel()
@@ -173,34 +185,35 @@ object Listen {
 
     private fun open(path: String): PcmSource? = runCatching { AudioStore.sound(path).let { if (it.path.endsWith(".wav")) WavSource(it) else AacSource(it) } }.getOrNull()
 
-    private suspend fun loop(path: String) {
+    private suspend fun loop(path: String, turn: Int) {
         // The first part may still be on its way.
         combine(making, ctl) { m, c -> c.stop || path !in m || (m[path] ?: 0) > 0 }.first { it }
-        if (ctl.value.stop) return
-        val src = open(path) ?: return
-        src.use { play(path, it) }
+        if (ctl.value.stop || turn != turns) return
+        // A sound that could not be made has its own words in [failed].
+        val src = open(path) ?: if (path in failed.value) return else throw IOException("no sound")
+        src.use { play(path, it, turn) }
     }
 
     /** Sound there is now: what the maker says while it makes, which is written before it says so, else what the source has. */
     private fun ready(path: String, src: PcmSource): Long = making.value[path] ?: src.available()
 
-    private suspend fun play(path: String, src: PcmSource) {
+    private suspend fun play(path: String, src: PcmSource, turn: Int) {
         val rate = src.rate.takeIf { it > 0 } ?: return
         val t = player.open(rate)
-        track = t
+        synchronized(this) { if (turn == turns) track = t else { t.release(); return } }
         val drained = MutableStateFlow(0)
         t.onMarker { drained.update { it + 1 } }
         runCatching { if (speed.value != 1f) t.speed(speed.value) }
         var pos = 0L; var base = 0L; var head0 = 0L; var sent = 0L; var marked = -1L; var dry = false
         fun at() = (base + t.head - head0).coerceAtLeast(base) * 1000 / rate
-        fun tell(making: Boolean = path in this.making.value) = now.update { n -> if (n?.path == path) n.copy(at = at(), length = GrowingWav.ms(ready(path, src), rate), making = making) else n }
+        fun tell(making: Boolean = path in this.making.value) = now.update { n -> if (n?.path == path && turn == turns) n.copy(at = at(), length = GrowingWav.ms(ready(path, src), rate), making = making) else n }
         try {
             run {
                 val buf = ByteArray(rate / 10 * 2)
                 if (ctl.value.playing) t.start()
                 while (true) {
                     val c = ctl.value
-                    if (c.stop) return
+                    if (c.stop || turn != turns) return
                     if (c.seek != null) {
                         runCatching { t.pause(); t.flush() }
                         pos = c.seek and 1L.inv(); base = pos / 2; dry = false; head0 = t.head; sent = 0; marked = -1
@@ -236,13 +249,13 @@ object Listen {
                     // An m4a can say that it is a little longer than the sound in it.
                     if (n <= 0) { dry = true; continue }
                     val w = t.write(buf, 0, n)
-                    if (w < 0) break
+                    if (w < 0) throw IOException("the track broke off")
                     pos += w; sent += w / 2
                     tell()
                 }
             }
         } finally {
-            track = null
+            synchronized(this) { if (track === t) track = null }
             runCatching { t.pause(); t.flush(); t.stop() }; t.release()
         }
     }
