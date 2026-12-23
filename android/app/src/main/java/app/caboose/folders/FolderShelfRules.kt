@@ -31,6 +31,7 @@ data class FolderItem(
     val tripClosed: Boolean = false,
     val refunded: Boolean = false,
     val closedOn: String? = null,
+    val todayCount: Int = 0,
 )
 
 data class FolderHome(val rows: List<FolderItem>, val allFolders: Int, val moreNeed: Int, val closed: Int = 0, val countLine: String = "")
@@ -40,9 +41,11 @@ data class FolderGroup(val key: String, val title: String, val rows: List<Folder
 object FolderShelfRules {
     private fun open(f: FolderItem) = f.state != "closed" && !f.order
 
-    /** 1..6 for a folder that needs the person, null for one that does not. */
+    /** 0 for a folder with something today, 1..6 for a folder that needs the person, null for one that does not. */
     fun rank(f: FolderItem, today: String): Int? {
-        if (!open(f) || f.locked) return null
+        if (!open(f)) return null
+        if (f.todayCount > 0) return 0
+        if (f.locked) return null
         val n = f.next
         if (n != null) {
             val due = n.due
@@ -109,6 +112,34 @@ object FolderShelfRules {
         )
     }
 
+    /**
+     * How many things of a folder fall on [today]: bookings that begin, arrive, are given back or left on it, each once, appointments,
+     * deliveries, asks and deadlines, never a step.
+     */
+    fun todayCount(state: FolderState, today: LocalDate): Int {
+        val day = today.toString()
+        val current = state.timeline.filter { !it.gone && it.replacedBy == null }
+        // The bookings as all their mails tell them. One without a place is not in the trip, and still counts.
+        val folded = FolderTrip.of(state, java.time.ZoneId.systemDefault(), least = 1)?.stops.orEmpty().associateBy { it.entry.id }
+        fun time(e: FolderEntry) = FolderCheck.time(e.value)?.toString()
+        val plans = ArrayList<Triple<FolderEntry, Leg, LocalDate>>()
+        for (e in current) {
+            if (e.kind != Leg.KIND) continue
+            val l = folded[e.id]?.leg ?: Leg.of(e) ?: continue
+            val start = FolderCheck.date(e.value) ?: continue
+            val ends = (l.moves || l.type == Leg.STAY || l.type == Leg.CAR) && FolderCheck.date(l.end) == today
+            if (l.cancelled || start != today && !ends) continue
+            if (plans.none { (p, pl, day) -> BookingTerms.sameMoment(pl, day, time(p), p.words, l, start, time(e), e.words) }) plans += Triple(e, l, start)
+        }
+        val others = current.count { e ->
+            when (e.kind) {
+                "appointment", "expect", "act", "deadline", "event" -> (FolderCheck.date(e.value) ?: FolderCheck.date(e.due))?.toString() == day
+                else -> false
+            }
+        }
+        return plans.size + others
+    }
+
     private fun date(s: String): LocalDate = LocalDate.parse(s)
     private fun label(d: LocalDate, today: LocalDate, short: Boolean, weekday: Boolean): String {
         val pattern = (if (weekday) (if (short) "EEE d MMM" else "EEEE d MMMM") else (if (short) "d MMM" else "d MMMM")) + if (d.year != today.year) " yyyy" else ""
@@ -134,7 +165,8 @@ object FolderShelfRules {
 
     /** Where a folder stands, in one line. The year is left out in the current year and the day short at the largest text. */
     fun stands(f: FolderItem, today: String, short: Boolean): String {
-        if (f.locked) return ""
+        if (f.locked) return if (f.todayCount > 0) "1 thing today" else ""
+        if (f.state != "closed" && f.todayCount > 0) return if (f.todayCount == 1) "1 thing today" else "${f.todayCount} things today"
         val now = date(today)
         if (f.state == "closed") return closedLine(f, now)
         val n = f.next

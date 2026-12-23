@@ -46,15 +46,28 @@ private typealias Away = (String, suspend (FolderWork) -> suspend (FolderWork) -
 /** The part of the page that a reminder leads to. It is scrolled to once, when the parts above it have their size. */
 class PageSpot(val at: String, private val scroll: ScrollState) {
     internal var y by mutableFloatStateOf(-1f); internal var head = 0f
+    internal var cardEntries: Set<Long> = emptySet()
+    private fun placed() = Modifier.onGloballyPositioned { y = it.positionInRoot().y + scroll.value }
     val top = Modifier.onGloballyPositioned { head = it.positionInRoot().y }
-    fun mark(name: String): Modifier = if (name != at && !(at == FolderSpot.READ && name == FolderSpot.QUIET)) Modifier else Modifier.onGloballyPositioned { y = it.positionInRoot().y + scroll.value }
+    fun mark(name: String): Modifier {
+        val entryId = name.removePrefix("e").toLongOrNull()?.takeIf { name.startsWith("e") }
+        if (entryId != null && entryId in cardEntries) return Modifier
+        return if (name != at && !(at == FolderSpot.READ && name == FolderSpot.QUIET)) Modifier else placed()
+    }
+    /** The next card has a mark of its own and answers a notice that names any booking folded into it. */
+    fun markCard(ids: Collection<Long>): Modifier {
+        cardEntries = ids.toSet()
+        val names = ids.map { FolderSpot.entry(it) }
+        return if (at in names) placed() else Modifier
+    }
     /** How many rows of [l] are shown, so that the one it is about is among them. */
     fun room(l: List<FolderEntry>, first: Int = ROWS_SHOWN) = maxOf(first, l.indexOfFirst { FolderSpot.entry(it.id) == at } + 1)
 }
 
 @Composable
-fun rememberSpot(id: Long, at: String, scroll: ScrollState, read: Boolean): PageSpot {
-    val spot = remember(id, at) { PageSpot(at, scroll) }; var gone by rememberSaveable(id, at) { mutableStateOf(at.isBlank()) }; val gap = with(LocalDensity.current) { 16.dp.toPx() }
+fun rememberSpot(id: Long, at: String, scroll: ScrollState, read: Boolean, entries: List<FolderEntry>? = null): PageSpot {
+    val target = remember(at, entries) { resolveNoticeAt(at, entries) }
+    val spot = remember(id, target) { PageSpot(target, scroll) }; var gone by rememberSaveable(id, target) { mutableStateOf(target.isBlank()) }; val gap = with(LocalDensity.current) { 16.dp.toPx() }
     // Once all of the page is [read] and laid out, so that nothing above the place moves it on.
     val there = read && spot.y >= 0
     if (!gone) LaunchedEffect(there) { if (there) { composed(); scroll.scrollTo((spot.y - spot.head - gap).toInt().coerceAtLeast(0)); gone = true } }

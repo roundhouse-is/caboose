@@ -124,6 +124,8 @@ class FolderWork(
     internal val travel: suspend (String) -> Double? = { null },
     /** Whether a paper that names no agreement belongs to one candidate of the same kind and sender, by the decision model. Null when it has no answer. */
     internal val links: suspend (TermFact, List<String>) -> Boolean? = { _, _ -> null },
+    /** Whether two bring lines of one booking ask for the same thing, by the decision model. Null when it has no answer. */
+    internal val sameBring: suspend (String, String) -> Boolean? = { _, _ -> null },
 ) {
     /** True when a question to the decision model could not reach the server. */
     var serverUnreachable: () -> Boolean = { false }

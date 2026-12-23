@@ -2685,5 +2685,150 @@
         }
       }
     }
+  ],
+  "todayCases": [
+    {
+      "id": "one-pickup-in-two-mails-counts-once",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17", "quote": "Pick up 17 Mar.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1"}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "moved-booking-no-longer-counts-today",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar.", "at": 1000, "mail": 1, "replacedBy": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-20T10:00", "quote": "Pick up 20 Mar.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-24T17:00"}}
+      ],
+      "expect": 0
+    },
+    {
+      "id": "booking-and-appointment-count-two",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "appointment", "words": "Dentist", "value": "2026-03-17T15:00", "quote": "Dentist 17 Mar.", "at": 2000, "mail": 2}
+      ],
+      "expect": 2
+    },
+    {
+      "id": "cancelled-booking-does-not-count",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00", "cancelled": true}}
+      ],
+      "expect": 0
+    },
+    {
+      "id": "a-return-today-counts",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "a-return-in-two-mails-counts-once",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "a-return-told-by-the-first-mail-of-the-booking-counts",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1, "replacedBy": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "picked-up-and-returned-today-counts-once",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T09:00", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-17T17:00"}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "a-cancelled-return-does-not-count",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00", "cancelled": true}}
+      ],
+      "expect": 0
+    },
+    {
+      "id": "a-day-between-pick-up-and-return-counts-nothing",
+      "today": "2026-03-19",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-1", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": 0
+    },
+    {
+      "id": "a-check-out-and-a-night-train-that-arrives-count-two",
+      "today": "2026-03-18",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-16T15:00", "quote": "Hotel 2026-03-16.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2026-03-18T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T22:00", "quote": "Train 2026-03-17.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "RE 96", "booking": "RT-1", "from": {"name": "Selvhaven Hbf"}, "to": {"name": "Kornmark"}, "end": "2026-03-18T06:10"}}
+      ],
+      "expect": 2
+    },
+    {
+      "id": "two-visits-under-one-order-number-count-two",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum", "value": "2026-03-17T10:00", "quote": "Harbour museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Fortress tour 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Fortress tour", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": 2
+    },
+    {
+      "id": "one-visit-in-two-wordings-counts-once",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum entry", "value": "2026-03-17T10:00", "quote": "Harbour museum entry 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Your visit in Selvhaven", "value": "2026-03-17T10:00", "quote": "Your visit in Selvhaven 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": 1
+    },
+    {
+      "id": "two-visits-of-one-seller-count-two",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum", "value": "2026-03-17T10:00", "quote": "Harbour museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Selvhaven Visits", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Fortress tour 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Selvhaven Visits", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": 2
+    }
   ]
 }

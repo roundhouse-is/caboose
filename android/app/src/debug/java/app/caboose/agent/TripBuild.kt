@@ -62,6 +62,16 @@ object TripBuild {
     /** A Brightwater trip with a rental whose mail names only the town, and the branch that the lookup found on the company's site. */
     const val RENTAL = "rental"
     const val TICKETS = "tickets"
+    const val ONBALL = "onball"
+    const val ONBALL_TRAINS = "onballtrains"
+    const val ONBALL_AFTER = "onballafter"
+    const val ONBALL_RETURN = "onballreturn"
+    const val ONBALL_HEALTH = "onballhealth"
+    const val ONBALL_FLIGHT = "onballflight"
+    const val ONBALL_VISITS = "onballvisits"
+    const val ONBALL_ONE_WAY = "onballoneway"
+    const val ONBALL_HOTEL = "onballhotel"
+    const val ONBALL_PAPER = "onballpaper"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
@@ -554,12 +564,180 @@ object TripBuild {
         return id
     }
 
+    /** The invented trip of the On the ball screenshots: today's car pick-up first, yesterday's train over, beside three folders with missed steps. */
+    private suspend fun onball(ctx: Context, now: Long): Long {
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        val today = today()
+        fun day(d: LocalDate, hour: Int, minute: Int) = d.atTime(hour, minute).toString().take(16)
+        val id = fdao.insert(Folder(name = "Selvhaven in December", given = "Selvhaven in December", state = Folder.KEPT, createdAt = now, checkedAt = now, seenAt = now, said = Folder.NONE,
+            trip = app.caboose.folders.TripData(listOf(app.caboose.folders.TripStated("Selvhaven", today.minusDays(1).toString(), today.plusDays(4).toString(), app.caboose.folders.TripStated.MINE)),
+                from = today.minusDays(1).toString(), to = today.plusDays(4).toString(), seen = listOf("Selvhaven")).text, kind = Folder.TRIP))
+        val sent = at("${today.minusDays(10)}T09:00:00Z")
+        val carText = "Thank you for booking with Kestrel Cars. Booking number KC-7719. Pick-up in Selvhaven on ${today} at 11:30. Return on ${today.plusDays(4)} at 17:00. Please bring your driving licence and a credit card. Deposit: 250 EUR, held on the card."
+        val carMail = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 1, messageId = "<onball-car@hire.example>", sender = "bookings@kestrel-cars.example",
+            senderName = "Kestrel Cars", subject = "Your Kestrel Cars booking KC-7719", at = sent, text = carText, fits = "yes", place = FolderMail.IN, readAt = sent, termsAt = now))
+        val trainText = "Your ticket for train R 41 Selvhaven to Kornmark on ${today.minusDays(1)} at 08:00. Valid on that day only."
+        val trainMail = fdao.insertMail(FolderMail(folderId = id, account = "1", box = "all", uid = 2, messageId = "<onball-train@rail.example>", sender = "tickets@norland-rail.example",
+            senderName = "Norland Rail", subject = "Your train ticket", at = sent + 1000, text = trainText, fits = "yes", place = FolderMail.IN, readAt = sent + 1000, termsAt = now))
+        fun term(source: Long, n: Int, kind: String, topic: String, label: String, summary: String, quote: String, detail: Map<String, String> = emptyMap()) = FolderEntry(
+            folderId = id, kind = TermFact.KIND, label = label, words = label, value = summary, quote = quote, source = FolderEntry.MAIL, sourceId = source, at = sent + n,
+            plan = TermFact(agreement_kind = kind, agreement_id = if (kind == "car") "KC-7719" else "RT-0912", parties = if (kind == "car") "Kestrel Cars" else "Norland Rail",
+                topic = topic, label = label, summary = summary, detail = detail, quote = quote).text())
+        fdao.insertEntries(listOf(
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = trainMail, kind = Leg.KIND, words = "Train to Kornmark", value = day(today.minusDays(1), 8, 0),
+                quote = trainText, at = sent + 1000, plan = Leg(type = Leg.TRAIN, number = "R 41", booking = "RT-0912", from = Spot("Selvhaven", zone = "Europe/Berlin"),
+                    to = Spot("Kornmark", zone = "Europe/Berlin"), end = day(today.minusDays(1), 9, 20)).text),
+            FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = carMail, kind = Leg.KIND, words = "Rental car", value = day(today, 11, 30),
+                quote = "Pick-up in Selvhaven on $today at 11:30.", at = sent, plan = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719",
+                    from = Spot("Kestrel Cars", address = "4 Harbour Road, 7410 Selvhaven", phone = "+49 30 5550 7788", hours = "Mon-Sat 08:00-18:00", zone = "Europe/Berlin"),
+                    end = day(today.plusDays(4), 17, 0)).text),
+            term(trainMail, 1, "train", "dates_term", "Valid", "only ${today.minusDays(1)}", "Valid on that day only.", mapOf("start" to today.minusDays(1).toString(), "end" to today.minusDays(1).toString())),
+            term(trainMail, 2, "train", "bring", "What to bring", "Photo ID of the traveller", trainText),
+            term(carMail, 3, "car", "bring", "What to bring", "Driving licence, credit card in your name", carText),
+            term(carMail, 4, "car", "bring", "What to bring", "Driving licence and a credit card", carText),
+            term(carMail, 5, "car", "price.deposit", "Deposit", "250 EUR, held on the card", carText),
+        ))
+        listOf("Bike service", "Boiler service", "Kitchen repair").forEachIndexed { i, name ->
+            val fid = fdao.insert(Folder(name = name, given = name, state = Folder.KEPT, createdAt = now - (i + 1) * 60_000L, checkedAt = now, seenAt = now, said = Folder.NONE))
+            fdao.insertEntries(listOf(FolderEntry(folderId = fid, kind = "step", who = "person", words = "Reply to the quote for $name",
+                due = today.minusDays(1L + i).toString(), quote = "Reply to the quote.", source = FolderEntry.ADDED, sourceId = 0, at = now - 86_400_000L)))
+        }
+        val dao = AppDb.get(ctx).dao()
+        dao.deleteMessages("seed-onball"); dao.deleteConversation("seed-onball")
+        dao.upsert(app.caboose.data.Conversation("seed-onball", "Boiler service quote", now - 600_000L, now - 600_000L))
+        dao.insert(app.caboose.data.Message(conversationId = "seed-onball", role = "user", content = "Is 240 EUR fair for a yearly boiler service?", createdAt = now - 590_000L))
+        return id
+    }
+
+    /** Extra states of On the ball: two trains under one number, after a pick-up tomorrow, a return, and a locked health folder. */
+    private suspend fun onballExtra(ctx: Context, mode: String): Long {
+        todayOverride = LocalDate.of(2027, 3, 17)
+        val today = today()
+        val fdao = AppDb.get(ctx).folders()
+        fun at(iso: String) = Instant.parse(iso).toEpochMilli()
+        fun day(d: LocalDate, hour: Int, minute: Int) = d.atTime(hour, minute).toString().take(16)
+        val sent = at("${today.minusDays(10)}T09:00:00Z")
+        suspend fun trip(name: String, from: LocalDate, to: LocalDate): Long = fdao.insert(Folder(name = name, given = name, state = Folder.KEPT,
+            createdAt = sent, checkedAt = sent, seenAt = sent, said = Folder.NONE, kind = Folder.TRIP,
+            trip = app.caboose.folders.TripData(listOf(app.caboose.folders.TripStated("Selvhaven", from.toString(), to.toString(), app.caboose.folders.TripStated.MINE)),
+                from = from.toString(), to = to.toString(), seen = listOf("Selvhaven")).text))
+        suspend fun mail(fid: Long, uid: Long, sender: String, name: String, subject: String, text: String): Long = fdao.insertMail(FolderMail(folderId = fid,
+            account = "1", box = "all", uid = uid, messageId = "<$mode-$uid@trip.example>", sender = sender, senderName = name, subject = subject,
+            at = sent, text = text, fits = "yes", place = FolderMail.IN, readAt = sent, termsAt = sent))
+        fun plan(fid: Long, mail: Long, words: String, value: String, quote: String, leg: Leg) = FolderEntry(folderId = fid, source = FolderEntry.MAIL,
+            sourceId = mail, kind = Leg.KIND, words = words, value = value, quote = quote, at = sent, plan = leg.text)
+        fun carLeg(start: LocalDate, end: LocalDate) = Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719",
+            from = Spot("Kestrel Cars", address = "4 Harbour Road, 7410 Selvhaven", phone = "+49 30 5550 7788", hours = "Mon-Sat 08:00-18:00", zone = "Europe/Berlin"),
+            end = day(end, 17, 0))
+        fun terms(fid: Long, mail: Long, kind: String, id: String, topic: String, label: String, summary: String, quote: String, n: Int) = FolderEntry(
+            folderId = fid, kind = TermFact.KIND, label = label, words = label, value = summary, quote = quote, source = FolderEntry.MAIL,
+            sourceId = mail, at = sent + n, plan = TermFact(agreement_kind = kind, agreement_id = id, parties = if (kind == "car") "Kestrel Cars" else "Norland Rail",
+                topic = topic, label = label, summary = summary, quote = quote).text())
+        if (mode == ONBALL_HEALTH) {
+            // The rows of Chats and of search count from the day of the phone.
+            todayOverride = null
+            val today = LocalDate.now()
+            val id = fdao.insert(Folder(name = "Your health", given = "Your health", state = Folder.KEPT, createdAt = sent, checkedAt = sent,
+                seenAt = sent, said = Folder.NONE, kind = Folder.HEALTH))
+            val m = mail(id, 1, "clinic@lindenhof.example", "Lindenhof practice", "Your appointment", "Appointment on ${today} at 09:30.")
+            fdao.insertEntries(listOf("Dr. Linde" to 9, "Blood test" to 11).map { (words, hour) -> FolderEntry(folderId = id, source = FolderEntry.MAIL, sourceId = m,
+                kind = "appointment", words = words, value = day(today, hour, 30), quote = "Appointment on ${today} at 09:30.", at = sent) })
+            return id
+        }
+        if (mode == ONBALL_FLIGHT) {
+            val id = trip("Oslo flight day", today, today.plusDays(2))
+            val m1 = mail(id, 1, "tickets@nordvind.example", "Nordvind", "Your flight NV 210", "Flight NV 210 Selvhaven to Oslo at 16:00, boarding 15:20.")
+            val m2 = mail(id, 2, "stay@hotel-brygga.example", "Hotel Brygga", "Your room", "Check in from 15:00.")
+            fdao.insertEntries(listOf(
+                plan(id, m2, "Hotel", day(today, 15, 0), "Check in from 15:00.", Leg(type = Leg.STAY, name = "Hotel Brygga", booking = "ST-1",
+                    from = Spot("Hotel Brygga", address = "1 Quay Lane, Oslo", zone = "Europe/Oslo"), end = day(today.plusDays(2), 11, 0))),
+                plan(id, m1, "Flight", day(today, 16, 0), "Flight NV 210 Selvhaven to Oslo at 16:00.", Leg(type = Leg.FLIGHT, number = "NV 210", booking = "FL7Q2K",
+                    from = Spot("Selvhaven Airport", code = "SLV", terminal = "1", gate = "B12", zone = "Europe/Berlin"),
+                    to = Spot("Oslo Airport", code = "OSL", zone = "Europe/Oslo"), end = day(today, 18, 5), boards = "15:20", closes = "15:45")),
+            ))
+            return id
+        }
+        if (mode == ONBALL_VISITS) {
+            val id = trip("Selvhaven visits", today, today)
+            val m = mail(id, 1, "orders@selvhaven-visits.example", "Selvhaven Visits", "Your order T-55", "Order T-55: Harbour museum 11:00, Fortress tour 14:00.")
+            val square = Spot("Castle Square", address = "1 Castle Square, Selvhaven", zone = "Europe/Berlin")
+            fdao.insertEntries(listOf("Harbour museum" to 11, "Fortress tour" to 14).map { (name, hour) ->
+                plan(id, m, name, day(today, hour, 0), "$name $hour:00", Leg(type = Leg.OTHER, name = name, booking = "T-55", from = square))
+            })
+            return id
+        }
+        if (mode == ONBALL_ONE_WAY) {
+            val id = trip("Brightwater one way", today.minusDays(4), today)
+            val m = mail(id, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719", "Return at Oslo Airport at 17:00.")
+            fdao.insertEntries(listOf(
+                plan(id, m, "Rental car", day(today.minusDays(4), 11, 30), "Return at Oslo Airport at 17:00.", Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719",
+                    from = Spot("Kestrel Cars", address = "4 Harbour Road, 7410 Selvhaven", zone = "Europe/Berlin"), to = Spot("Oslo Airport", zone = "Europe/Oslo"), end = day(today, 17, 0))),
+                terms(id, m, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card.", 1),
+                terms(id, m, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.", 2),
+            ))
+            return id
+        }
+        if (mode == ONBALL_HOTEL) {
+            val id = trip("Selvhaven stay", today, today.plusDays(2))
+            val m = mail(id, 1, "stay@casa-azulina.example", "Casa Azulina", "Your room", "Casa Azulina in Selvhaven, check in from 15:00.")
+            fdao.insertEntries(listOf(plan(id, m, "Hotel", day(today, 15, 0), "Check in from 15:00.", Leg(type = Leg.STAY, name = "Casa Azulina", booking = "ST-4410",
+                from = Spot("Selvhaven", zone = "Europe/Berlin"), end = day(today.plusDays(2), 11, 0)))))
+            return id
+        }
+        if (mode == ONBALL_TRAINS) {
+            val id = trip("Tindvik rail day", today, today)
+            val m1 = mail(id, 1, "tickets@norland-rail.example", "Norland Rail", "Train R 41", "Train R 41 Selvhaven to Kornmark at 12:00.")
+            val m2 = mail(id, 2, "tickets@nordvind.example", "Nordvind", "Train RE 96", "Train RE 96 Selvhaven to Tindvik at 18:00.")
+            fdao.insertEntries(listOf(
+                plan(id, m1, "Train to Kornmark", day(today, 12, 0), "Train R 41 Selvhaven to Kornmark at 12:00.",
+                    Leg(type = Leg.TRAIN, number = "R 41", booking = "RT-0912", from = Spot("Selvhaven Hbf", address = "Station Road 1", zone = "Europe/Berlin"),
+                        to = Spot("Kornmark", zone = "Europe/Berlin"), end = day(today, 13, 20))),
+                plan(id, m2, "Train to Tindvik", day(today, 18, 0), "Train RE 96 Selvhaven to Tindvik at 18:00.",
+                    Leg(type = Leg.TRAIN, number = "RE 96", booking = "RT-0912", from = Spot("Selvhaven Hbf", address = "Station Road 1", zone = "Europe/Berlin"),
+                        to = Spot("Tindvik", zone = "Europe/Berlin"), end = day(today, 19, 30))),
+            ))
+            return id
+        }
+        if (mode == ONBALL_AFTER) {
+            val id = trip("Brightwater pickup", today, today.plusDays(4))
+            val carMail = mail(id, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719",
+                "Booking number KC-7719. Pick-up in Selvhaven on $today at 11:30. Return on ${today.plusDays(4)} at 17:00.")
+            val trainMail = mail(id, 2, "tickets@norland-rail.example", "Norland Rail", "Your train ticket",
+                "Train R 41 Tindvik to Kornmark on ${today.plusDays(1)} at 09:00.")
+            fdao.insertEntries(listOf(
+                plan(id, carMail, "Rental car", day(today, 11, 30), "Pick-up in Selvhaven on $today at 11:30.", carLeg(today, today.plusDays(4))),
+                plan(id, trainMail, "Train to Kornmark", day(today.plusDays(1), 9, 0), "Train R 41 Tindvik to Kornmark on ${today.plusDays(1)} at 09:00.",
+                    Leg(type = Leg.TRAIN, number = "R 41", booking = "RT-0912", from = Spot("Tindvik", zone = "Europe/Berlin"),
+                        to = Spot("Kornmark", zone = "Europe/Berlin"), end = day(today.plusDays(1), 10, 20))),
+                terms(id, carMail, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card.", 1),
+                terms(id, carMail, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.", 2),
+            ))
+            return id
+        }
+        val id = trip("Brightwater car return", today.minusDays(4), today)
+        val carMail = mail(id, 1, "bookings@kestrel-cars.example", "Kestrel Cars", "Your Kestrel Cars booking KC-7719",
+            "Booking number KC-7719. Pick-up on ${today.minusDays(4)} at 11:30. Return on $today at 17:00.")
+        fdao.insertEntries(listOf(
+            plan(id, carMail, "Rental car", day(today.minusDays(4), 11, 30), "Pick-up on ${today.minusDays(4)} at 11:30.", carLeg(today.minusDays(4), today)),
+            terms(id, carMail, "car", "KC-7719", "bring", "What to bring", "Driving licence and a credit card", "Bring your driving licence and a credit card.", 1),
+            terms(id, carMail, "car", "KC-7719", "price.deposit", "Deposit", "250 EUR, held on the card", "Deposit: 250 EUR, held on the card.", 2),
+        ))
+        // The mail that came with the paper names no branch.
+        if (mode == ONBALL_PAPER) {
+            val note = mail(id, 2, "bookings@kestrel-cars.example", "Kestrel Cars", "Your booking KC-7719", "Your car from Kestrel Cars, voucher attached.")
+            fdao.insertEntries(listOf(plan(id, note, "Rental car", day(today.minusDays(4), 11, 30), "Your car from Kestrel Cars",
+                Leg(type = Leg.CAR, name = "Kestrel Cars", booking = "KC-7719", end = day(today, 17, 0)))))
+        }
+        return id
+    }
+
     fun read(intent: Intent): Pair<String, String?>? {
         intent.getStringExtra("seed_trip_today")?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -575,7 +753,9 @@ object TripBuild {
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
-        fdao.allOnce().filter { it.name == NAME || it.name == FRAME || it.name == DRESDEN || it.name == BERGEN || it.name == TINDVIK || it.name == BRIGHTWATER || it.name == "Ammerfeld to Tindvik" }.forEach { fdao.drop(it.id) }
+        fdao.allOnce().filter { it.name in setOf(NAME, FRAME, DRESDEN, BERGEN, TINDVIK, BRIGHTWATER, "Ammerfeld to Tindvik", "Selvhaven in March", "Selvhaven in December", "Tindvik rail day", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Brightwater one way", "Selvhaven stay", "Your health", "Bike service", "Boiler service", "Kitchen repair") }.forEach { fdao.drop(it.id) }
+        if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER)) return@runBlocking onballExtra(ctx, mode)
+        if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
         if (mode == FAILMAIL) return@runBlocking paperTrip(ctx, now, withMail = true)

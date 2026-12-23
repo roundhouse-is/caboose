@@ -43,6 +43,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -152,6 +153,7 @@ object FolderWords {
             tripClosed = f.kind == Folder.TRIP && TripData.of(f.trip).closed,
             refunded = s.timeline.any { it.kind == "money" && it.label == "refund" && it.current },
             closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
+            todayCount = if (f.state == Folder.CLOSED) 0 else FolderShelfRules.todayCount(s, today),
         )
         return FolderShelfRules.stands(item, today.toString(), short)
     }
@@ -198,6 +200,7 @@ internal fun folderItemOf(
         tripClosed = f.kind == Folder.TRIP && TripData.of(f.trip).closed,
         refunded = counted.any { it.kind == "money" && it.label == "refund" && it.current },
         closedOn = if (f.state == Folder.CLOSED) FolderTold.of(f).closedOn.ifBlank { null } else null,
+        todayCount = if (f.state == Folder.CLOSED) 0 else FolderShelfRules.todayCount(state, today),
     )
 }
 
@@ -505,8 +508,8 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val scope = rememberCoroutineScope()
     val host = snack ?: remember { SnackbarHostState() }
     val all by remember { dao.shelf() }.collectAsStateWithLifecycle(null)
-    val allMails by remember { dao.shelfMails() }.collectAsStateWithLifecycle(emptyList())
-    val allEntries by remember { dao.shelfEntries() }.collectAsStateWithLifecycle(emptyList())
+    val allMails by remember { dao.shelfMails().map { it as List<FolderMail>? } }.collectAsStateWithLifecycle(null)
+    val allEntries by remember { dao.shelfEntries().map { it as List<FolderEntry>? } }.collectAsStateWithLifecycle(null)
     val busy by FolderDesk.busy.collectAsStateWithLifecycle(emptyMap())
     val shopDao = remember { ShopDesk.dao(ctx) }
     val shoppingIds by remember { shopDao.shoppingFolderIds() }.collectAsStateWithLifecycle(emptyList())
@@ -516,15 +519,17 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     val big = bigText()
-    val mailsBy = remember(allMails) { allMails.groupBy { it.folderId } }
-    val entriesBy = remember(allEntries) { allEntries.groupBy { it.folderId } }
+    val mailsBy = remember(allMails) { allMails.orEmpty().groupBy { it.folderId } }
+    val entriesBy = remember(allEntries) { allEntries.orEmpty().groupBy { it.folderId } }
+    val shelfLoaded = allMails != null && allEntries != null
     val shoppingSet = remember(shoppingIds) { shoppingIds.toSet() }
     val orderCounts = remember(orderParents) { orderParents.groupingBy { it }.eachCount() }
-    val items = remember(l, mailsBy, entriesBy, busy, today, shoppingSet, orderCounts) {
+    val shut = AppLock.applies(ctx) && AppLock.shut(ctx)
+    val items = remember(l, mailsBy, entriesBy, busy, today, shoppingSet, orderCounts, shut, lockRevision, settings.lockOn) {
         l.map { f ->
             folderItemOf(
                 f, mailsBy[f.id].orEmpty(), entriesBy[f.id].orEmpty(), today,
-                locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx),
+                locked = f.kind == Folder.HEALTH && shut,
                 busy = busy[f.id], shopping = f.id in shoppingSet, orders = orderCounts[f.id] ?: 0,
             )
         }
@@ -538,7 +543,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
     // Order holds while Chats is shown, so a row never jumps under a finger.
     val held = remember { mutableStateOf<List<String>?>(null) }
     val homeRows = homeRule?.let { hr ->
-        if (held.value == null) held.value = hr.rows.map { it.id }
+        if (held.value == null && shelfLoaded) held.value = hr.rows.map { it.id }
         val order = held.value.orEmpty()
         hr.rows.sortedBy { r -> order.indexOf(r.id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     }.orEmpty()
@@ -707,10 +712,11 @@ private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>,
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val locked = f.kind == Folder.HEALTH && AppLock.applies(ctx) && AppLock.shut(ctx)
     val today = LocalDate.now(); val big = bigText()
-    val line = if (locked) "" else remember(item, today, big) { FolderShelfRules.stands(item, today.toString(), big) }
+    // The lock of this moment, not the one that the item was worked out with.
+    val line = remember(item, locked, today, big) { FolderShelfRules.stands(item.copy(locked = locked), today.toString(), big) }
     val title = if (locked) HealthWords.lockedLibrary(f.shown) else f.shown
     val news = if (locked) "" else FolderState.fresh(mails, f.seenAt).size.let { if (it == 0) "" else if (it == 1) "1 new mail" else "$it new mails" }
-    val spoken = if (locked) title else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
+    val spoken = if (locked) listOf(title, line).filter { it.isNotEmpty() }.joinToString(". ") else listOf(f.shown, line, news).filter { it.isNotEmpty() }.joinToString(". ")
     Row(Modifier.fillMaxWidth().clip(CardShape).background(C.surface).border(2.dp, C.line, CardShape).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).focusRing(CardShape)
             .combinedClickable(role = Role.Button, onClickLabel = "open", onLongClickLabel = "More for ${if (locked) title else f.shown}", onLongClick = { menu.value = true }) { toPage(f.id) }

@@ -28,7 +28,7 @@ class TripRow(val stop: Stop, val ends: Boolean, internal val at: Instant)
 class TripDay(val day: LocalDate, val rows: List<TripRow>)
 
 /** Something that the person has to be in time for. [at] puts it in order, and after [until] it is over. */
-class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant, /** The stay or the rental ends with it. */ val ends: Boolean = false)
+class Moment(val stop: Stop, val words: String, val day: LocalDate, val at: Instant, val until: Instant, /** The stay or the rental ends with it. */ val ends: Boolean = false, val role: String = "start", val time: String? = null)
 
 /** A change that leaves less time between two parts of the journey. */
 class Tight(val words: String, val arrives: Stop, val leaves: Stop, /** Minutes between the two, below zero when the second leaves first. */ val gap: Long = 0)
@@ -63,22 +63,26 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
     private fun moments(s: Stop): List<Moment> {
         val l = s.leg; val end = { d: LocalDate, zone: String -> at(d.plusDays(1).atStartOfDay(), zone) }; val where = place(l.from, l.type == Leg.FLIGHT); val start = begins(s)
         val from = l.from.zone; val stop = s.time?.toString()?.let { " $it" }.orEmpty()
+        fun clockText(t: LocalTime?) = t?.let { "%02d:%02d".format(it.hour, it.minute) }
         return when {
             l.moves -> listOfNotNull(
-                clock(l.boards)?.let { t -> early(s, t)?.let { Moment(s, "Boarding $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
-                clock(l.closes)?.let { t -> early(s, t)?.let { Moment(s, "Gate closes $t$where", it.toLocalDate(), at(it, from), at(it, from)) } },
-                Moment(s, listOf(l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, if (l.notCovered) l.coverLine(s.start) else "").filter { it.isNotEmpty() }.joinToString(". "), s.day, start, if (s.time == null) end(s.day, from) else start),
-                lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it) },
+                clock(l.boards)?.let { t -> early(s, t)?.let { Moment(s, "Boarding $t$where", it.toLocalDate(), at(it, from), at(it, from), role = "boarding", time = t.toString()) } },
+                clock(l.closes)?.let { t -> early(s, t)?.let { Moment(s, "Gate closes $t$where", it.toLocalDate(), at(it, from), at(it, from), role = "gate", time = t.toString()) } },
+                Moment(s, listOf(l.title(s.entry.words) + (s.time?.let { " leaves $it" } ?: "") + where, if (l.notCovered) l.coverLine(s.start) else "").filter { it.isNotEmpty() }.joinToString(". "), s.day, start, if (s.time == null) end(s.day, from) else start, role = "departure", time = clockText(s.time)),
+                lands(s)?.takeIf { s.endTime != null }?.let { Moment(s, (if (l.type == Leg.FLIGHT) "Lands " else "Arrives ") + s.endTime + (l.to.name.ifEmpty { l.to.code }.let { if (it.isEmpty()) "" else " in $it" }), s.endDay!!, it, it, role = "arrival", time = clockText(s.endTime)) },
             )
             l.type == Leg.STAY || l.type == Leg.CAR -> listOfNotNull(
-                Moment(s, if (l.type == Leg.CAR) l.pickUp() + (s.time?.let { ", $it" } ?: "") else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from)),
-                s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) l.giveBack() else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!, ends = true) },
+                Moment(s, if (l.type == Leg.CAR) l.pickUp() + (s.time?.let { ", $it" } ?: "") else "Check in at ${l.name.ifEmpty { "your hotel" }}" + (s.time?.let { " from $it" } ?: ""), s.day, start, end(s.day, from), role = "start", time = clockText(s.time)),
+                s.endDay?.let { d -> val t = s.endTime; Moment(s, (if (l.type == Leg.CAR) l.giveBack() else "Check out of ${l.name.ifEmpty { "your hotel" }}") + (t?.let { " by $it" } ?: ""), d, lands(s)!!, if (t == null) end(d, l.last.zone) else lands(s)!!, ends = true, role = "end", time = clockText(t)) },
             )
             // Untimed other events stay on their day without appearing in Next.
             s.time == null -> emptyList()
-            else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, if (s.time == null) end(s.day, from) else start))
+            else -> listOf(Moment(s, l.title(s.entry.words) + stop, s.day, start, start, role = "start", time = clockText(s.time)))
         }
     }
+
+    /** The moments of every booking that holds, also those that are over. */
+    internal fun moments(): List<Moment> = stops.filter { !it.leg.cancelled }.flatMap(::moments)
     /** The last time the clocks show [t] before it leaves. */
     private fun early(s: Stop, t: LocalTime): LocalDateTime? = s.time?.let { if (t <= it) s.day.atTime(t) else s.day.minusDays(1).atTime(t) }
 
@@ -87,14 +91,19 @@ class FolderTrip private constructor(private val state: FolderState, val stops: 
 
     /** What comes next, and what comes after that for another booking. Two with the same day, time and place are one line. */
     fun next(now: Instant): List<Moment> {
-        val sorted = stops.filter { !it.leg.cancelled }.flatMap(::moments).filter { it.until > now }.sortedBy { it.at }
+        val l = lines(now)
+        val first = l.firstOrNull() ?: return emptyList()
+        return listOfNotNull(first, l.firstOrNull { it.stop !== first.stop && it.stop.leg.let { a -> a.number.isEmpty() || a.number != first.stop.leg.number } })
+    }
+
+    /** All that is still to come, in its order. Two with the same day, time and place are one line. */
+    internal fun lines(now: Instant): List<Moment> {
+        val sorted = moments().filter { it.until > now }.sortedBy { it.at }
         fun placeOf(m: Moment): Spot { val l = m.stop.leg; val s = if (l.type == Leg.CAR && !m.ends) l.branch(false) else l.from; return if (s.known) s else s.copy(name = l.name) }
         fun samePlace(a: Spot, b: Spot) = (a.address.isNotEmpty() && b.address.isNotEmpty() && Leg.plain(a.address) == Leg.plain(b.address)) ||
             (a.name.isNotEmpty() && b.name.isNotEmpty() && Leg.plain(a.name) == Leg.plain(b.name))
         fun same(m: Moment, o: Moment) = m.day == o.day && m.at == o.at && (samePlace(placeOf(m), placeOf(o)) || samePlace(m.stop.leg.to, o.stop.leg.to))
-        val l = sorted.filterIndexed { i, m -> sorted.take(i).none { same(it, m) } }
-        val first = l.firstOrNull() ?: return emptyList()
-        return listOfNotNull(first, l.firstOrNull { it.stop !== first.stop && it.stop.leg.let { a -> a.number.isEmpty() || a.number != first.stop.leg.number } })
+        return sorted.filterIndexed { i, m -> sorted.take(i).none { same(it, m) } }
     }
 
     /** The first of [days] that is not over yet. */

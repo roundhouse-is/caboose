@@ -11,7 +11,7 @@ object TermsView {
         val before get() = line.before.joinToString(", ") { it.fact.summary }.ifEmpty { "" }
     }
     data class Deadline(val label: String, val main: String, val date: LocalDate, val days: String, val level: String, val line: AgreementTerms.TermLine)
-    data class Card(val title: String, val id: String, val deadline: Deadline?, val rows: List<Row>, val count: Int, val agreement: AgreementTerms.Agreement, val today: LocalDate)
+    data class Card(val title: String, val id: String, val deadline: Deadline?, val rows: List<Row>, val count: Int, val agreement: AgreementTerms.Agreement, val today: LocalDate, val ended: Boolean = false)
 
     private val travel = setOf("flight", "train", "bus", "boat", "stay", "car", "event")
     private val full = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
@@ -103,7 +103,16 @@ object TermsView {
         return Deadline(line.fact.plainLabel, main, date, daysText(date, today), urgency(kind, date, today), line)
     }
 
-    fun card(a: AgreementTerms.Agreement, kind: String, today: LocalDate): Card {
+    /** True only when the booking this agreement belongs to is found in [trip] and over; without one it still stands. */
+    fun ended(a: AgreementTerms.Agreement, today: LocalDate, trip: FolderTrip? = null): Boolean {
+        if (trip == null) return false
+        val dates = a.effective.mapNotNull { dateOf(it.fact) }
+        if (dates.any { !it.isBefore(today) }) return false
+        val stops = trip.stops.filter { BookingTerms.matches(a, it, trip) }
+        return stops.isNotEmpty() && stops.all { BookingTerms.over(it, today) }
+    }
+
+    fun card(a: AgreementTerms.Agreement, kind: String, today: LocalDate, trip: FolderTrip? = null, sameBring: (String, String) -> Boolean? = { _, _ -> null }): Card {
         val dl = deadline(a, kind, today)
         val conflictByTopic = a.conflicts.associateBy { it.second.entry.id }
         val order = keyTopics(kind)
@@ -111,17 +120,27 @@ object TermsView {
         for (topic in order) {
             if (rows.size >= 4) break
             val matches = a.effective.filter { it.fact.topic == topic || (topic == "allowance" && it.fact.topic.startsWith("allowance")) }
-            for (line in matches) {
+            val picked: List<AgreementTerms.TermLine>
+            val bringTopic = topic == "bring"
+            if (bringTopic) {
+                val all = ArrayList<AgreementTerms.TermLine>()
+                all += matches
+                for (c in a.conflicts) if (c.topic == "bring") { all += c.first; all += c.second }
+                val newest = all.distinctBy { it.entry.id }.sortedWith(compareByDescending<AgreementTerms.TermLine> { it.entry.at }.thenByDescending { it.entry.id })
+                val keep = app.caboose.calendar.BringLines.shown(newest.map { it.fact.summary }, sameBring)
+                picked = keep.mapNotNull { s -> newest.firstOrNull { it.fact.summary == s } }
+            } else picked = matches
+            for (line in picked) {
                 if (rows.size >= 4) break
                 if (dl != null && line.entry.id == dl.line.entry.id) continue
-                rows += Row(line.fact.plainLabel, factValue(line.fact), line, conflictByTopic[line.entry.id])
+                rows += Row(line.fact.plainLabel, factValue(line.fact), line, if (bringTopic) null else conflictByTopic[line.entry.id])
             }
         }
         // Unmatched facts still show in the card if the kind has room, keeping the model's plain labels.
         if (rows.isEmpty() && a.effective.isNotEmpty()) {
             a.effective.filter { dl == null || it.entry.id != dl.line.entry.id }.take(4).forEach { rows += Row(it.fact.plainLabel, factValue(it.fact), it, conflictByTopic[it.entry.id]) }
         }
-        return Card(a.name.ifBlank { title(kind) }, a.id, dl, rows, a.effective.size, a, today)
+        return Card(a.name.ifBlank { title(kind) }, a.id, dl, rows, a.effective.size, a, today, ended(a, today, trip))
     }
 
     fun scopeText(fact: TermFact, kind: String): String {

@@ -47,20 +47,24 @@ internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit,
                 TermStencil(card.title, C.text2)
                 if (card.id.isNotBlank()) Text(card.id, style = T.mono, color = C.text2)
             }
-            card.deadline?.let { DeadlineStrip(it) }
-            if (card.rows.isNotEmpty()) Column {
-                card.rows.forEachIndexed { i, row ->
-                    if (i > 0) Rule()
-                    FactRow(row, card.agreement.kind, onRow = { onRow(row) })
-                }
-            }
-            if (!bigText() && card.rows.isNotEmpty()) Text("Tap any line for its paper and quote.", style = T.small, color = C.text2)
-            if (bigText()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (card.ended) {
                 OutlineButton("All terms (${card.count})", Modifier.fillMaxWidth()) { onAll() }
-                if (onAsk != null) OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk() }
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlineButton("All terms (${card.count})", Modifier.weight(1f)) { onAll() }
-                if (onAsk != null) OutlineButton("Ask about this", Modifier.weight(1f)) { onAsk() }
+            } else {
+                card.deadline?.let { DeadlineStrip(it) }
+                if (card.rows.isNotEmpty()) Column {
+                    card.rows.forEachIndexed { i, row ->
+                        if (i > 0) Rule()
+                        FactRow(row, card.agreement.kind, onRow = { onRow(row) })
+                    }
+                }
+                if (!bigText() && card.rows.isNotEmpty()) Text("Tap any line for its paper and quote.", style = T.small, color = C.text2)
+                if (bigText()) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("All terms (${card.count})", Modifier.fillMaxWidth()) { onAll() }
+                    if (onAsk != null) OutlineButton("Ask about this", Modifier.fillMaxWidth()) { onAsk() }
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineButton("All terms (${card.count})", Modifier.weight(1f)) { onAll() }
+                    if (onAsk != null) OutlineButton("Ask about this", Modifier.weight(1f)) { onAsk() }
+                }
             }
         }
     }
@@ -68,14 +72,15 @@ internal fun TermsCardView(card: TermsView.Card, onRow: (TermsView.Row) -> Unit,
 
 @Composable
 private fun DeadlineStrip(d: TermsView.Deadline) {
-    val fill = when (d.level) { "passed" -> C.redBg; "urgent" -> C.amberBg; else -> C.surface2 }
-    val edge = when (d.level) { "passed" -> C.accent; "urgent" -> C.amber; else -> C.line }
+    val fill = when (d.level) { "urgent" -> C.amberBg; else -> C.surface2 }
+    val edge = when (d.level) { "urgent" -> C.amber; else -> C.line }
+    val ink = if (d.level == "passed") C.text2 else C.text
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(fill).border(2.dp, edge, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (d.level == "passed") Lamp(C.accent) else if (d.level == "urgent") Lamp(C.amber) else Lamp(C.line)
-            Text(d.days, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = C.text)
+            if (d.level == "urgent") Lamp(C.amber) else if (d.level != "passed") Lamp(C.line)
+            Text(d.days, style = T.bold.copy(fontWeight = FontWeight.ExtraBold), color = ink)
         }
-        Text(d.main, style = if (bigText()) T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp) else T.bold, color = C.text)
+        Text(d.main, style = if (bigText()) T.bold.copy(fontSize = 22.sp, lineHeight = 28.sp) else T.bold, color = ink)
     }
 }
 
@@ -119,7 +124,7 @@ internal fun TermsAllSheet(
     onClose: () -> Unit, onRow: (TermsView.Row) -> Unit, onCompare: (AgreementTerms.TermConflict) -> Unit,
     onAsk: (() -> Unit)?, onRetry: ((Long) -> Unit)? = null,
 ) {
-    val card = TermsView.card(agreement, kind, today)
+    val card = TermsView.card(agreement, kind, today, trip = null)
     val deadlineLines = agreement.effective.mapNotNull { line ->
         val date = TermsView.dateOf(line.fact) ?: return@mapNotNull null
         if (!isDeadline(line.fact.topic)) return@mapNotNull null

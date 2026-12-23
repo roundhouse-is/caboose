@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class FolderShelfRulesTest {
     @Test fun folderShelfFollowsTheSharedCases() {
@@ -38,6 +39,7 @@ class FolderShelfRulesTest {
                     tripClosed = o["tripClosed"]?.takeIf { it.toString() != "null" }?.jsonPrimitive?.boolean ?: false,
                     refunded = o["refunded"]?.takeIf { it.toString() != "null" }?.jsonPrimitive?.boolean ?: false,
                     closedOn = o["closedOn"]?.takeIf { it.toString() != "null" }?.jsonPrimitive?.content,
+                    todayCount = o["todayCount"]?.takeIf { it.toString() != "null" }?.jsonPrimitive?.int ?: 0,
                 )
             }
             val inTurn = c.getValue("inTurn").jsonArray.map { it.jsonPrimitive.content }.toSet()
@@ -60,6 +62,13 @@ class FolderShelfRulesTest {
                 assertEquals("$id: ${f.id} normal", e.getValue("normal").jsonPrimitive.content, FolderShelfRules.stands(f, today, false))
                 assertEquals("$id: ${f.id} short", e.getValue("short").jsonPrimitive.content, FolderShelfRules.stands(f, today, true))
             }
+        }
+        for (el in doc["todayCases"]?.jsonArray.orEmpty()) {
+            val c = el.jsonObject
+            val id = c.getValue("id").jsonPrimitive.content
+            val today = LocalDate.parse(c.getValue("today").jsonPrimitive.content)
+            val state = FolderState(emptyList(), VectorEntries.ofRows(c.getValue("entries").jsonArray))
+            assertEquals("$id: today count", c.getValue("expect").jsonPrimitive.int, FolderShelfRules.todayCount(state, today))
         }
     }
 }

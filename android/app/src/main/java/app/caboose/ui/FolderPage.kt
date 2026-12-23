@@ -37,6 +37,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.caboose.calendar.BringLines
+import app.caboose.calendar.DayLookup
+import app.caboose.calendar.MomentCard
+import app.caboose.calendar.Moments
 import app.caboose.data.AppDb
 import app.caboose.data.AppLock
 import app.caboose.data.Prefs
@@ -78,6 +82,16 @@ class FolderVm(app: Application) : AndroidViewModel(app) {
     /** What the folder was before it was deleted here. */
     var was = Folder.KEPT
     override fun onCleared() = FolderDesk.purge(getApplication(), id)
+}
+
+/** Follows a notice entry id through the replacement chain to the entry the page shows now. */
+internal fun resolveNoticeAt(at: String, entries: List<FolderEntry>?): String {
+    if (!at.startsWith("e")) return at
+    val byId = entries.orEmpty().associateBy { it.id }
+    var e = at.removePrefix("e").toLongOrNull()?.let(byId::get) ?: return at
+    val seen = HashSet<Long>()
+    while (e.replacedBy != null && seen.add(e.id)) e = byId[e.replacedBy] ?: break
+    return FolderSpot.entry(e.id)
 }
 
 @Composable
@@ -217,7 +231,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
     }
     val scroll = rememberScrollState(); val snack = remember { SnackbarHostState() }
     LaunchedEffect(picking) { if (picking && mailsY >= 0f) scroll.scrollTo(mailsY.toInt()) }
-    val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null); val remind = folderReminders(read, state)
+    val spot = rememberSpot(id, at, scroll, mailsRead != null && entriesRead != null && filesRead != null, entriesRead); val remind = folderReminders(read, state)
     val f = read
     if (f?.createdAt == -1L) return
     if (vm.since == null && f != null) vm.since = f.seenAt
@@ -487,6 +501,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             }
             val acts = TripActs(!closed, show, { fixing = it.id }, { viewed.value = it.id }, addOnDay = { d -> addingAt = AddChoice.Event to d }, openChat = openChat) { scope.launch { FolderDesk.close(ctx, id) } }
             val clock = if (trip != null) rememberNow() else null
+            val next = rememberTripNext(f, trip, state, termsResult, clock, mailsRead != null && entriesRead != null, today)
+            val nextCard = next.card
             val tripData = remember(f.trip) { TripData.of(f.trip) }
             val framed = (trip != null || f.kind == Folder.TRIP || f.trip.isNotBlank()) && !tripData.not
             // Not before the mails and entries are in, or a booking would say "You added this" for a moment.
@@ -513,6 +529,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 val towns = frame.stops.filter { !it.cancelled }.map { it.place }
                 if (towns.any { p -> tripData.seen.none { TripFrame.same(it, p) } }) FolderDesk.setTrip(ctx, id, tripData.copy(seen = (tripData.seen + towns).distinct()))
             }
+            if (nextCard != null) ShowNextMoment(f, nextCard, state, files, acts, spot)
             BoardingCardHost(boarding, files)
             if (frame != null && phase != null) TripFrameLine(frame, phase, !closed && phase.name != TripPhase.AFTER, receipts, onUndo = { key -> receipts.removeAll { it.first == key }; scope.launch { FolderDesk.setTrip(ctx, id, TripData.of(f.trip).let { it.copy(dropped = it.dropped + key) }) } }, onChange = { framing = true }) { ask, yes ->
                 val next = if (!yes) tripData.copy(hidden = tripData.hidden + ask.key) else if (ask.end) tripData.copy(to = ask.day.toString()) else tripData.copy(from = ask.day.toString())
@@ -522,11 +539,8 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 framing = false
                 scope.launch { val old = FolderDesk.setTrip(ctx, id, next); if (snack.offerUndo(ctx, "Your trip is changed.")) FolderDesk.setTrip(ctx, id, old) }
             }
-            if (trip != null) termsResult.agreements.forEach { a ->
-                val card = TermsView.card(a, a.kind, today)
-                if (card.count > 0) TermsCardView(card, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { termAll = a }, onAsk = if (!asks) null else ({ ask(null) }))
-            }
-            if (trip != null && clock != null) TripTop(trip, clock, files, acts)
+            if (trip != null) TripTermsCards(trip, termsResult, today, next.same, asks, onRow = { row -> if (row.conflict != null) termCompare = row.conflict else termSource = row }, onAll = { a -> termAll = a }, onAsk = { ask(null) })
+            if (trip != null && clock != null) TripTop(trip, clock, files, acts, showNext = false)
             if (plan != null && phase != null) TripNotBooked(id, f, plan, phase, today, !closed, tripData, termsResult, state, snack)
             state.stepCards.forEachIndexed { i, e ->
                 Column(if (i == 0) spot.mark(FolderSpot.NEXT) else Modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -617,7 +631,10 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
             val expenses: @Composable () -> Unit = { ExpensesPart(f, state, files, closed = closed, busy = now?.running == true, onAddExpense = { addingAt = AddChoice.Expense to null }, onFix = { fixing = it.id }, onSnack = { scope.launch { snack.showSnackbar(it) } }) }
             val afterTrip = phase?.name == TripPhase.AFTER
             if (afterTrip) expenses()
-            if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) { if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts) else TripDays(trip, clock, files, acts) }
+            if (trip != null && clock != null) CompositionLocalProvider(LocalChips provides chips) {
+                val mark = { eid: Long -> spot.mark(FolderSpot.entry(eid)) }
+                if (plan != null && phase != null && plan.sections.isNotEmpty()) TripPlanDays(plan, phase, today, trip, clock, files, acts, mark = mark) else TripDays(trip, clock, files, acts, mark = mark)
+            }
             // An order page says what was paid once, in its Paid row; an expense list there repeated it with the payment service as payee.
             if (!afterTrip && shopRole != app.caboose.shop.ShopPage.ORDER) expenses()
             if (trip != null && shopRole == null) TripSpend(trip)

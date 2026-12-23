@@ -1,0 +1,924 @@
+{
+  "about": "The next booking card from main's folded bookings and journey moments (FolderTrip.of) with terms from the card's booking, plus the ended term rule. Every phone reads the same cases.",
+  "cases": [
+    {
+      "id": "two-trains-one-booking-before-first",
+      "now": "2026-03-17T07:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:00", "quote": "Train R 41 leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "address": "Station Road 1", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T09:20"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train RE 96 leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "RE 96", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "address": "Station Road 1", "zone": "Europe/Berlin"}, "to": {"name": "Tindvik", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:30"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "08:00", "conflict": false, "title": "Train R 41 to Kornmark", "booking": "RT-0912", "after": ": Train RE 96 to Tindvik at 18:00"}}
+    },
+    {
+      "id": "two-trains-one-booking-after-first",
+      "now": "2026-03-17T10:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:00", "quote": "Train R 41 leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T09:20"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train RE 96 leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "RE 96", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Tindvik", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:30"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "18:00", "conflict": false, "title": "Train RE 96 to Tindvik", "booking": "RT-0912"}}
+    },
+    {
+      "id": "only-the-number-differs-is-two-trains",
+      "now": "2026-03-17T07:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:00", "quote": "Train leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T09:20"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 43", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "08:00", "times": [], "conflict": false, "title": "Train R 41 to Kornmark", "after": ": Train R 43 to Kornmark at 18:00"}}
+    },
+    {
+      "id": "only-the-from-differs-is-two-trains",
+      "now": "2026-03-17T07:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:00", "quote": "Train leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T09:20"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "", "booking": "RT-0912", "from": {"name": "Tindvik", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "08:00", "times": [], "conflict": false, "title": "Train to Kornmark", "after": ": Train to Kornmark at 18:00"}}
+    },
+    {
+      "id": "only-the-to-differs-is-two-trains",
+      "now": "2026-03-17T07:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:00", "quote": "Train leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T09:20"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Tindvik", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "08:00", "times": [], "conflict": false, "title": "Train to Kornmark", "after": ": Train to Tindvik at 18:00"}}
+    },
+    {
+      "id": "earlier-mail-keeps-time-number-address-phone",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar at 10:00.", "at": 1000, "mail": 1, "replacedBy": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-48213", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17", "quote": "Pick up 17 Mar.", "at": 2000, "mail": 2, "replacedBy": null,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-48213"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "10:00", "booking": "KC-48213", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}}
+    },
+    {
+      "id": "car-stays-after-pickup-time",
+      "now": "2026-03-17T11:31",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train R 41 leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "11:30", "title": "Pick up the car", "booking": "KC-7719"}}
+    },
+    {
+      "id": "stay-stays-after-checkin-time",
+      "now": "2026-03-17T10:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-17T09:00", "quote": "Check in from 09:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2026-03-18T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-18T18:00", "quote": "Train R 41 leaves 18:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-18T19:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "09:00", "title": "Check in", "booking": "ST-1", "company": "Hotel Brygga"}}
+    },
+    {
+      "id": "return-comes-up-next",
+      "now": "2026-03-21T16:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-21", "time": "17:00", "title": "Return the car", "booking": "KC-7719", "company": "Kestrel Cars", "address": "4 Harbour Road"}}
+    },
+    {
+      "id": "checkout-comes-up-next",
+      "now": "2026-03-21T10:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Check in from 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2026-03-21T11:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-21", "time": "11:00", "title": "Check out", "booking": "ST-1", "company": "Hotel Brygga", "address": "1 Quay Lane"}}
+    },
+    {
+      "id": "boarding-comes-up-next",
+      "now": "2026-03-17T17:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T18:30", "quote": "Flight LH 104 leaves 18:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "LH 104", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "terminal": "1", "gate": "B12", "zone": "Europe/Berlin"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Berlin"}, "end": "2026-03-17T20:15", "boards": "18:10", "closes": "18:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "18:10", "title": "Boarding", "booking": "FL-7", "place": "Selvhaven Airport (SLV)", "way": "Flight LH 104 to Oslo Airport"}}
+    },
+    {
+      "id": "gate-comes-up-next",
+      "now": "2026-03-17T18:15",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T18:30", "quote": "Flight LH 104 leaves 18:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "LH 104", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "terminal": "1", "gate": "B12", "zone": "Europe/Berlin"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Berlin"}, "end": "2026-03-17T20:15", "boards": "18:10", "closes": "18:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "18:20", "title": "Gate closes", "booking": "FL-7", "way": "Flight LH 104 to Oslo Airport"}}
+    },
+    {
+      "id": "landing-comes-up-next",
+      "now": "2026-03-17T20:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T18:30", "quote": "Flight LH 104 leaves 18:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "LH 104", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "terminal": "1", "gate": "B12", "zone": "Europe/Berlin"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Berlin"}, "end": "2026-03-17T20:15", "boards": "18:10", "closes": "18:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "20:15", "title": "Lands", "booking": "FL-7", "place": "Oslo Airport (OSL)", "way": "Flight LH 104 to Oslo Airport"}}
+    },
+    {
+      "id": "after-names-tomorrow-and-time",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-18T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-18T09:00", "quote": "Train R 41 leaves 09:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-18T10:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "11:30", "title": "Pick up the car", "after": ", tomorrow: Train R 41 to Kornmark at 09:00"}}
+    },
+    {
+      "id": "after-conflict-shows-both-times",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-18T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-18T09:00", "quote": "Train R 41 leaves 09:00.", "at": 1001, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-18T10:20"}},
+        {"id": 3, "kind": "plan", "words": "Train", "value": "2026-03-18T10:00", "quote": "Train R 41 leaves 10:00.", "at": 1002, "mail": 3,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-18T11:20"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "11:30", "after": ", tomorrow: Train R 41 to Kornmark at 09:00 or 10:00"}}
+    },
+    {
+      "id": "conflict-stays-until-its-last-time",
+      "now": "2026-03-17T12:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T10:00", "quote": "Pick up 17 Mar at 10:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-18T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T12:30", "quote": "Pick up 17 Mar at 12:30.", "at": 1001, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-18T17:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": null, "times": ["10:00", "12:30"], "conflict": true, "title": "Pick up the car"}}
+    },
+    {
+      "id": "hotel-deposit-does-not-reach-car",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Check in 17 Mar.", "at": 1001, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-9", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2026-03-21T11:00"}},
+        {"id": 3, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "Car deposit 300 EUR", "quote": "A deposit of 300 EUR.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7", "parties": "Kestrel Cars", "topic": "price.deposit", "label": "Deposit", "summary": "Car deposit 300 EUR", "quote": "A deposit of 300 EUR."}},
+        {"id": 4, "kind": "term", "label": "What to bring", "words": "What to bring", "value": "Driving licence", "quote": "Bring your driving licence.", "at": 1011, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7", "parties": "Kestrel Cars", "topic": "bring", "label": "What to bring", "summary": "Driving licence", "quote": "Bring your driving licence."}},
+        {"id": 5, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "Hotel deposit 200 EUR", "quote": "A deposit of 200 EUR.", "at": 1020, "mail": 1,
+          "plan": {"agreement_kind": "stay", "agreement_id": "ST-9", "parties": "Hotel Brygga", "topic": "price.deposit", "label": "Deposit", "summary": "Hotel deposit 200 EUR", "quote": "A deposit of 200 EUR."}},
+        {"id": 6, "kind": "term", "label": "What to bring", "words": "What to bring", "value": "Swimming things", "quote": "Bring swimming things.", "at": 1021, "mail": 1,
+          "plan": {"agreement_kind": "stay", "agreement_id": "ST-9", "parties": "Hotel Brygga", "topic": "bring", "label": "What to bring", "summary": "Swimming things", "quote": "Bring swimming things."}}
+      ],
+      "expect": {"card": {"deposit": "Car deposit 300 EUR", "bring": ["Driving licence"], "booking": "KC-7"}}
+    },
+    {
+      "id": "same-mail-kind-unique-terms-apply",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Check in 17 Mar.", "at": 1001, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-9", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2026-03-21T11:00"}},
+        {"id": 3, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "Car deposit 300 EUR", "quote": "A deposit of 300 EUR.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-1", "parties": "Kestrel Cars", "topic": "price.deposit", "label": "Deposit", "summary": "Car deposit 300 EUR", "quote": "A deposit of 300 EUR."}}
+      ],
+      "expect": {"card": {"deposit": "Car deposit 300 EUR"}}
+    },
+    {
+      "id": "two-bookings-same-kind-in-mail-does-not-match",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-18T11:30", "quote": "Pick up 18 Mar.", "at": 1001, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-22T17:00"}},
+        {"id": 3, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "Deposit 300 EUR", "quote": "A deposit of 300 EUR.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-Z", "parties": "Kestrel Cars", "topic": "price.deposit", "label": "Deposit", "summary": "Deposit 300 EUR", "quote": "A deposit of 300 EUR."}}
+      ],
+      "expect": {"card": {"deposit": "", "bring": []}}
+    },
+    {
+      "id": "directions-uses-found-position",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick up 17 Mar at 11:30.", "at": 1000, "mail": 1,
+          "place": {"at": "Kestrel Cars", "address": "4 Harbour Road", "town": "Brightwater", "lat": 47.3769, "lon": 8.5417, "hours": "Mon-Sat 08:00-18:00", "site": "kestrelcars.example", "on": "2026-03-17"},
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Pick up the car", "address": "4 Harbour Road", "directions": "47.3769,8.5417", "found": "Address found on kestrelcars.example on 17 March, not in the mail. Check before you go."}}
+    },
+    {
+      "id": "uncovered-ticket-keeps-its-cover-line",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-18T09:00", "quote": "Train R 41 leaves 09:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-0912", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Tindvik", "zone": "Europe/Berlin"}, "end": "2026-03-18T10:20", "notCovered": true, "coverQuote": "Not valid for this train."}}
+      ],
+      "expect": {"card": {"title": "Train R 41 to Tindvik", "coverLine": "This ticket does not cover the 09:00 train to Tindvik. You need another one."}}
+    },
+    {
+      "id": "the-flight-stands-before-the-hotel-of-that-day",
+      "now": "2026-03-17T10:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T16:00", "quote": "Flight 2026-03-17.", "at": 1001, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 210", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "zone": "Europe/Berlin", "address": "Airport Road 1, Selvhaven"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Oslo", "address": "Edvard Munchs veg, Gardermoen"}, "end": "2026-03-17T18:05", "boards": "15:20", "closes": "15:45"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane, Oslo", "zone": "Europe/Oslo"}, "end": "2026-03-19T11:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "15:20", "title": "Boarding", "way": "Flight NV 210 to Oslo Airport", "booking": "FL-7", "after": ": Check in at Hotel Brygga from 15:00"}}
+    },
+    {
+      "id": "the-landing-stands-before-the-hotel-and-names-where-it-lands",
+      "now": "2026-03-17T17:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T16:00", "quote": "Flight 2026-03-17.", "at": 1001, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 210", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "zone": "Europe/Berlin", "address": "Airport Road 1, Selvhaven"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Oslo", "address": "Edvard Munchs veg, Gardermoen"}, "end": "2026-03-17T18:05", "boards": "15:20", "closes": "15:45"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane, Oslo", "zone": "Europe/Oslo"}, "end": "2026-03-19T11:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "18:05", "title": "Lands", "way": "Flight NV 210 to Oslo Airport", "place": "Oslo Airport (OSL)", "address": "Edvard Munchs veg, Gardermoen", "directions": "Edvard Munchs veg, Gardermoen", "after": ": Check in at Hotel Brygga from 15:00"}}
+    },
+    {
+      "id": "the-hotel-comes-up-after-the-landing",
+      "now": "2026-03-17T18:30",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T16:00", "quote": "Flight 2026-03-17.", "at": 1001, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 210", "booking": "FL-7", "from": {"name": "Selvhaven Airport", "code": "SLV", "zone": "Europe/Berlin", "address": "Airport Road 1, Selvhaven"}, "to": {"name": "Oslo Airport", "code": "OSL", "zone": "Europe/Oslo", "address": "Edvard Munchs veg, Gardermoen"}, "end": "2026-03-17T18:05", "boards": "15:20", "closes": "15:45"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-1", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane, Oslo", "zone": "Europe/Oslo"}, "end": "2026-03-19T11:00"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "15:00", "title": "Check in", "company": "Hotel Brygga", "way": "", "after": ""}}
+    },
+    {
+      "id": "over-the-date-line-the-departure-comes-first",
+      "now": "2026-03-17T12:00",
+      "zone": "Asia/Tokyo",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T22:00", "quote": "Flight 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 8", "booking": "FL-8", "from": {"name": "Kornmark Airport", "code": "KRM", "zone": "Asia/Tokyo"}, "to": {"name": "Tindvik Airport", "code": "TDV", "zone": "Pacific/Honolulu"}, "end": "2026-03-17T10:30"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "22:00", "title": "Flight NV 8 to Tindvik Airport", "place": "Kornmark Airport (KRM)"}}
+    },
+    {
+      "id": "a-landing-stays-after-midnight-of-the-phone",
+      "now": "2026-03-18T00:30",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-18",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Flight", "value": "2026-03-17T17:00", "quote": "Flight 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "flight", "number": "NV 60", "booking": "FL-9", "from": {"name": "Berlin Airport", "code": "BER", "zone": "Europe/Berlin"}, "to": {"name": "New York JFK", "code": "JFK", "zone": "America/New_York"}, "end": "2026-03-17T20:10"}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "20:10", "title": "Lands", "place": "New York JFK (JFK)"}}
+    },
+    {
+      "id": "two-visits-under-one-order-number",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum", "value": "2026-03-17T10:00", "quote": "Harbour museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Fortress tour 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Fortress tour", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": {"card": {"day": "2026-03-17", "time": "10:00", "times": [], "conflict": false, "title": "Harbour museum", "booking": "T-55", "after": ": Fortress tour at 14:00"}}
+    },
+    {
+      "id": "two-visits-that-only-their-words-tell-apart",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum", "value": "2026-03-17T10:00", "quote": "Harbour museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Fortress tour 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": {"card": {"time": "10:00", "times": [], "conflict": false, "title": "Harbour museum", "after": ": Fortress tour at 14:00"}}
+    },
+    {
+      "id": "one-place-with-a-longer-name-is-one-visit",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Museum", "value": "2026-03-17T10:00", "quote": "Museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Museum", "value": "2026-03-17T10:30", "quote": "Museum 2026-03-17.", "at": 2000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum, Selvhaven", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": {"card": {"time": null, "times": ["10:00", "10:30"], "conflict": true, "after": ""}}
+    },
+    {
+      "id": "terms-come-from-every-mail-of-the-booking",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1, "replacedBy": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars"}},
+        {"id": 3, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "Deposit 300 EUR", "quote": "Deposit 300 EUR.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-9", "parties": "Norland", "topic": "price.deposit", "label": "Deposit", "summary": "Deposit 300 EUR", "quote": "Deposit 300 EUR."}}
+      ],
+      "expect": {"card": {"time": "11:30", "address": "4 Harbour Road", "deposit": "Deposit 300 EUR"}}
+    },
+    {
+      "id": "a-mail-without-the-time-does-not-move-the-order",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T15:00", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 3, "kind": "plan", "words": "Train", "value": "2026-03-17T13:00", "quote": "Train 2026-03-17.", "at": 1001, "mail": 3,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf"}, "to": {"name": "Kornmark"}, "end": "2026-03-17T14:20"}}
+      ],
+      "expect": {"card": {"time": "13:00", "title": "Train R 41 to Kornmark", "after": ": Pick up the car at Kestrel Cars, 4 Harbour Road, 15:00"}}
+    },
+    {
+      "id": "a-one-way-return-names-its-branch",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "to": {"name": "Oslo Airport"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "shown": "Oslo Airport", "address": "", "directions": "", "map": "Kestrel Cars, Oslo Airport"}}
+    },
+    {
+      "id": "a-one-way-return-does-not-take-the-address-of-the-pick-up",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "to": {"name": "Oslo Airport"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "shown": "Oslo Airport", "address": "", "directions": "", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-pick-up-without-an-address-names-its-branch",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven Station"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Pick up the car", "company": "Kestrel Cars", "shown": "Selvhaven Station", "directions": "", "map": "Kestrel Cars, Selvhaven Station"}}
+    },
+    {
+      "id": "a-hotel-with-only-a-town-names-the-town",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Selvhaven"}, "end": "2026-03-19T11:00"}}
+      ],
+      "expect": {"card": {"title": "Check in", "company": "Casa Azulina", "shown": "Selvhaven", "directions": "", "map": "Casa Azulina, Selvhaven"}}
+    },
+    {
+      "id": "a-company-that-is-its-own-place-stands-once",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"company": "Kestrel Cars", "shown": "", "map": ""}}
+    },
+    {
+      "id": "the-address-of-a-mail-stands-before-one-looked-up",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2, "place": {"at": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "lat": 47.3769, "lon": 8.5417, "hours": "Mon-Sat 08:00-18:00", "site": "kestrelcars.example", "on": "2026-03-16"},
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "found": "", "hours": ""}}
+    },
+    {
+      "id": "the-address-of-a-later-mail-too",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1, "place": {"at": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "lat": 47.3769, "lon": 8.5417, "hours": "Mon-Sat 08:00-18:00", "site": "kestrelcars.example", "on": "2026-03-16"},
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "found": "", "hours": ""}}
+    },
+    {
+      "id": "the-end-comes-from-the-mail-with-the-time",
+      "now": "2026-03-17T08:30",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-17T08:10", "quote": "Train 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Train", "value": "2026-03-17", "quote": "Train 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}}},
+        {"id": 3, "kind": "plan", "words": "Train", "value": "2026-03-17T18:00", "quote": "Train 2026-03-17.", "at": 1001, "mail": 3,
+          "plan": {"type": "train", "number": "RE 96", "booking": "RT-2", "from": {"name": "Selvhaven Hbf", "zone": "Europe/Berlin"}, "to": {"name": "Kornmark", "zone": "Europe/Berlin"}, "end": "2026-03-17T19:20"}}
+      ],
+      "expect": {"card": {"time": "18:00", "title": "Train RE 96 to Kornmark", "after": ""}}
+    },
+    {
+      "id": "nothing-to-bring-to-a-return",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "term", "label": "What to bring", "words": "What to bring", "value": "Driving licence and a credit card", "quote": "Driving licence and a credit card.", "at": 1002, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7719", "parties": "Kestrel Cars", "topic": "bring", "label": "What to bring", "summary": "Driving licence and a credit card", "quote": "Driving licence and a credit card."}},
+        {"id": 3, "kind": "term", "label": "Deposit", "words": "Deposit", "value": "250 EUR, held on the card", "quote": "250 EUR, held on the card.", "at": 1003, "mail": 1,
+          "plan": {"agreement_kind": "car", "agreement_id": "KC-7719", "parties": "Kestrel Cars", "topic": "price.deposit", "label": "Deposit", "summary": "250 EUR, held on the card", "quote": "250 EUR, held on the card."}}
+      ],
+      "expect": {"card": {"title": "Return the car", "bring": [], "deposit": "250 EUR, held on the card"}}
+    },
+    {
+      "id": "one-visit-in-two-wordings-is-one-visit",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum entry", "value": "2026-03-17T10:00", "quote": "Harbour museum entry 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Your visit in Selvhaven", "value": "2026-03-17T10:00", "quote": "Your visit in Selvhaven 2026-03-17.", "at": 2000, "mail": 2,
+          "plan": {"type": "other", "name": "Harbour museum", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": {"card": {"time": "10:00", "conflict": false, "after": ""}}
+    },
+    {
+      "id": "two-visits-of-one-seller-are-two",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Harbour museum", "value": "2026-03-17T10:00", "quote": "Harbour museum 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Selvhaven Visits", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}},
+        {"id": 2, "kind": "plan", "words": "Fortress tour", "value": "2026-03-17T14:00", "quote": "Fortress tour 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "other", "name": "Selvhaven Visits", "booking": "T-55", "from": {"name": "Castle Square", "address": "1 Castle Square, Selvhaven", "zone": "Europe/Berlin"}}}
+      ],
+      "expect": {"card": {"time": "10:00", "conflict": false, "title": "Harbour museum", "after": ": Fortress tour at 14:00"}}
+    },
+    {
+      "id": "a-return-without-a-branch-beside-its-paper",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "map": "", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-return-without-a-branch-beside-its-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "map": "", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-return-to-the-same-town-beside-its-paper",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven"}, "to": {"name": "Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "map": "", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-return-to-the-same-town-beside-its-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven"}, "to": {"name": "Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "map": "", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-return-in-other-words-than-its-paper",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}, "to": {"name": "Selvhaven branch", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-return-in-other-words-than-its-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788"}, "to": {"name": "Selvhaven branch", "address": "4 Harbour Road"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}}
+    },
+    {
+      "id": "a-check-out-beside-its-paper",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "end": "2026-03-21T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "address": "1 Quay Lane, Selvhaven"}, "end": "2026-03-21T11:00"}}
+      ],
+      "expect": {"card": {"title": "Check out", "company": "Casa Azulina", "address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven"}}
+    },
+    {
+      "id": "a-check-out-beside-its-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "address": "1 Quay Lane, Selvhaven"}, "end": "2026-03-21T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Hotel", "value": "2026-03-17T15:00", "quote": "Hotel 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "end": "2026-03-21T11:00"}}
+      ],
+      "expect": {"card": {"title": "Check out", "company": "Casa Azulina", "address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven"}}
+    },
+    {
+      "id": "a-return-at-another-branch-of-the-same-town",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven"}, "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "map": "", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-return-at-another-branch-of-the-same-town-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven"}, "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "map": "", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-return-at-another-branch-of-the-same-company",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars"}, "to": {"name": "Kestrel Cars", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "map": "", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-return-at-another-branch-of-the-same-company-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars"}, "to": {"name": "Kestrel Cars", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "company": "Kestrel Cars", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "map": "", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-return-in-the-town-that-the-pick-up-gives",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "a-return-in-the-town-that-the-pick-up-gives-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "address": "Selvhaven", "phone": "+49 30 5550 7788", "hours": "Mon-Sat 08:00-18:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "9 Station Square, Selvhaven", "directions": "9 Station Square, Selvhaven", "phone": "", "hours": ""}}
+    },
+    {
+      "id": "two-returns-do-not-share-a-telephone",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "phone": "+49 30 5550 1111"}, "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven", "hours": "Mon-Fri 07:00-20:00"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "to": {"name": "Selvhaven", "address": "12 Mill Lane, Selvhaven", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "9 Station Square, Selvhaven", "phone": "", "hours": "Mon-Fri 07:00-20:00"}}
+    },
+    {
+      "id": "two-returns-do-not-share-a-telephone-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "to": {"name": "Selvhaven", "address": "12 Mill Lane, Selvhaven", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Selvhaven", "phone": "+49 30 5550 1111"}, "to": {"name": "Selvhaven", "address": "9 Station Square, Selvhaven", "hours": "Mon-Fri 07:00-20:00"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "9 Station Square, Selvhaven", "phone": "", "hours": "Mon-Fri 07:00-20:00"}}
+    },
+    {
+      "id": "a-hotel-mail-with-only-the-telephone",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Casa Azulina", "value": "2026-03-17T15:00", "quote": "Casa Azulina 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "phone": "+34 555 0142"}, "end": "2026-03-21T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2026-03-17T15:00", "quote": "Casa Azulina 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "address": "1 Quay Lane, Selvhaven"}, "end": "2026-03-21T11:00"}}
+      ],
+      "expect": {"card": {"title": "Check in", "address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven", "phone": "+34 555 0142"}}
+    },
+    {
+      "id": "a-hotel-mail-with-only-the-telephone-paper-first",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Casa Azulina", "value": "2026-03-17T15:00", "quote": "Casa Azulina 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "address": "1 Quay Lane, Selvhaven"}, "end": "2026-03-21T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Casa Azulina", "value": "2026-03-17T15:00", "quote": "Casa Azulina 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "stay", "name": "Casa Azulina", "booking": "ST-1", "from": {"name": "Casa Azulina", "phone": "+34 555 0142"}, "end": "2026-03-21T11:00"}}
+      ],
+      "expect": {"card": {"title": "Check in", "address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven", "phone": "+34 555 0142"}}
+    },
+    {
+      "id": "a-table-mail-with-only-the-telephone",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Table at Casa Verde", "value": "2026-03-17T19:30", "quote": "Table at Casa Verde 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "table", "name": "Casa Verde", "booking": "TB-4", "from": {"name": "Casa Verde", "phone": "+34 555 0142"}}},
+        {"id": 2, "kind": "plan", "words": "Table at Casa Verde", "value": "2026-03-17T19:30", "quote": "Table at Casa Verde 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "table", "name": "Casa Verde", "booking": "TB-4", "from": {"name": "Casa Verde", "address": "1 Quay Lane, Selvhaven"}}}
+      ],
+      "expect": {"card": {"address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven", "phone": "+34 555 0142"}}
+    },
+    {
+      "id": "a-table-mail-with-only-the-telephone-paper-first",
+      "now": "2026-03-17T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-17",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Table at Casa Verde", "value": "2026-03-17T19:30", "quote": "Table at Casa Verde 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "table", "name": "Casa Verde", "booking": "TB-4", "from": {"name": "Casa Verde", "address": "1 Quay Lane, Selvhaven"}}},
+        {"id": 2, "kind": "plan", "words": "Table at Casa Verde", "value": "2026-03-17T19:30", "quote": "Table at Casa Verde 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "table", "name": "Casa Verde", "booking": "TB-4", "from": {"name": "Casa Verde", "phone": "+34 555 0142"}}}
+      ],
+      "expect": {"card": {"address": "1 Quay Lane, Selvhaven", "directions": "1 Quay Lane, Selvhaven", "phone": "+34 555 0142"}}
+    },
+    {
+      "id": "a-return-with-the-telephone-in-the-mail",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788"}}
+    },
+    {
+      "id": "a-return-with-the-telephone-in-the-mail-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788"}}
+    },
+    {
+      "id": "a-telephone-beside-a-looked-up-address",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1, "place": {"at": "Kestrel Cars", "address": "Harbour Rd 4, Selvhaven", "lat": 47.3769, "lon": 8.5417, "hours": "Mon-Fri 09:00-17:00", "site": "kestrelcars.example", "on": "2026-03-16"},
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": ""}}
+    },
+    {
+      "id": "a-telephone-beside-a-looked-up-address-paper-first",
+      "now": "2026-03-21T09:00",
+      "zone": "Europe/Berlin",
+      "today": "2026-03-21",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 1,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road, 7410 Selvhaven"}, "end": "2026-03-21T17:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Rental car 2026-03-17.", "at": 1000, "mail": 2, "place": {"at": "Kestrel Cars", "address": "Harbour Rd 4, Selvhaven", "lat": 47.3769, "lon": 8.5417, "hours": "Mon-Fri 09:00-17:00", "site": "kestrelcars.example", "on": "2026-03-16"},
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "phone": "+49 30 5550 7788"}, "end": "2026-03-21T17:00"}}
+      ],
+      "expect": {"card": {"title": "Return the car", "address": "4 Harbour Road, 7410 Selvhaven", "directions": "4 Harbour Road, 7410 Selvhaven", "phone": "+49 30 5550 7788", "hours": ""}}
+    }
+  ],
+  "terms": [
+    {
+      "id": "january-stay-free-cancellation-dec",
+      "today": "2026-12-22",
+      "kind": "stay",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Hotel", "value": "2027-01-10T15:00", "quote": "Check in 10 Jan.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Hotel Brygga", "booking": "ST-77", "from": {"name": "Hotel Brygga", "address": "1 Quay Lane"}, "end": "2027-01-12T11:00"}},
+        {"id": 2, "kind": "term", "label": "Free cancellation", "words": "Free cancellation", "value": "Free cancellation until 21 Dec 2026", "quote": "Free cancellation until 21 Dec 2026.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "stay", "agreement_id": "ST-77", "parties": "Hotel Brygga", "topic": "rights.cancel_free", "label": "Free cancellation", "summary": "Free cancellation until 21 Dec 2026", "detail": {"until": "2026-12-21"}, "quote": "Free cancellation until 21 Dec 2026."}}
+      ],
+      "expect": {"ended": false}
+    },
+    {
+      "id": "purchase-with-passed-return-date-stays",
+      "today": "2026-12-22",
+      "kind": "purchase",
+      "entries": [
+        {"id": 2, "kind": "term", "label": "Return window", "words": "Return window", "value": "Return until 1 Dec 2026", "quote": "Return until 1 Dec 2026.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "purchase", "agreement_id": "P-1", "parties": "Shop", "topic": "rights.return", "label": "Return window", "summary": "Return until 1 Dec 2026", "detail": {"until": "2026-12-01"}, "quote": "Return until 1 Dec 2026."}}
+      ],
+      "expect": {"ended": false}
+    },
+    {
+      "id": "booking-over-hides-its-ended-terms",
+      "today": "2026-03-17",
+      "kind": "train",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-16T08:00", "quote": "Train R 41 leaves 08:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf"}, "to": {"name": "Kornmark"}, "end": "2026-03-16T09:20"}},
+        {"id": 2, "kind": "term", "label": "Term", "words": "Term", "value": "until 16 Mar 2026", "quote": "Valid until 16 Mar 2026.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "train", "agreement_id": "RT-1", "parties": "Rail", "topic": "dates_term", "label": "Term", "summary": "until 16 Mar 2026", "detail": {"end": "2026-03-16"}, "quote": "Valid until 16 Mar 2026."}}
+      ],
+      "expect": {"ended": true}
+    },
+    {
+      "id": "an-ended-journey-hides-terms-without-a-date",
+      "today": "2026-03-17",
+      "kind": "train",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-16T08:00", "quote": "Train 2026-03-16.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf"}, "to": {"name": "Kornmark"}, "end": "2026-03-16T09:20"}},
+        {"id": 2, "kind": "term", "label": "Bags", "words": "Bags", "value": "2 bags", "quote": "2 bags.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "train", "agreement_id": "RT-1", "parties": "Norland", "topic": "allowance", "label": "Bags", "summary": "2 bags", "quote": "2 bags."}},
+        {"id": 3, "kind": "term", "label": "Refund", "words": "Refund", "value": "No refund", "quote": "No refund.", "at": 1011, "mail": 1,
+          "plan": {"agreement_kind": "train", "agreement_id": "RT-1", "parties": "Norland", "topic": "rights.refunds", "label": "Refund", "summary": "No refund", "quote": "No refund."}}
+      ],
+      "expect": {"ended": true}
+    },
+    {
+      "id": "a-coming-journey-keeps-terms-without-a-date",
+      "today": "2026-03-17",
+      "kind": "train",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Train", "value": "2026-03-18T08:00", "quote": "Train 2026-03-18.", "at": 1000, "mail": 1,
+          "plan": {"type": "train", "number": "R 41", "booking": "RT-1", "from": {"name": "Selvhaven Hbf"}, "to": {"name": "Kornmark"}, "end": "2026-03-18T09:20"}},
+        {"id": 2, "kind": "term", "label": "Bags", "words": "Bags", "value": "2 bags", "quote": "2 bags.", "at": 1010, "mail": 1,
+          "plan": {"agreement_kind": "train", "agreement_id": "RT-1", "parties": "Norland", "topic": "allowance", "label": "Bags", "summary": "2 bags", "quote": "2 bags."}},
+        {"id": 3, "kind": "term", "label": "Refund", "words": "Refund", "value": "No refund", "quote": "No refund.", "at": 1011, "mail": 1,
+          "plan": {"agreement_kind": "train", "agreement_id": "RT-1", "parties": "Norland", "topic": "rights.refunds", "label": "Refund", "summary": "No refund", "quote": "No refund."}}
+      ],
+      "expect": {"ended": false}
+    }
+  ]
+}

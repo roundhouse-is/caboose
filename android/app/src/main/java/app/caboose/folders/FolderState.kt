@@ -17,6 +17,8 @@ class FolderState(val mails: List<FolderMail>, private val all: List<FolderEntry
     /** The day it is, for what stands now: an absence whose day has passed is over. */
     private val today: LocalDate = Instant.now().atZone(zone).toLocalDate()) {
     private val entries = FolderPapers.counted(mails, live(all, mails)).let { l -> val gone = l.filter { it.gone }.map { it.id }.toSet(); val kept = l.filter { it.id !in gone && it.replacedBy !in gone }; val ids = kept.filterNot(::quiet).map { it.id }.toSet(); kept.map { if (it.replacedBy != null && it.replacedBy !in ids) it.copy(replacedBy = null) else it } }
+    /** The entries the folder shows, after the person's corrections and take-outs. */
+    val given: List<FolderEntry> get() = entries
     private val ordered = entries.sortedWith(compareByDescending<FolderEntry> { it.at }.thenByDescending { it.id })
     private val newest = ordered.filter { !health(it) && it.kind != TermFact.KIND && !quiet(it) }
     private val now = newest.filter { it.current }

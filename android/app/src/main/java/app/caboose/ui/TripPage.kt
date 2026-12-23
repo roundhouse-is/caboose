@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import app.caboose.calendar.MomentCard
 import app.caboose.folders.*
 import app.caboose.place.MapLinks
 import app.caboose.share.ShareFiles
@@ -50,15 +51,78 @@ internal fun rememberNow(): Instant {
     return now
 }
 
-/** What is next on the journey, and what a change did to it. */
+/** The next booking as the top card: time, place, booking number in large type, bring, deposit and Call when known. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+internal fun NextMomentCard(folder: Folder, card: MomentCard.Card, state: FolderState, files: List<FolderFile>, acts: TripActs, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val primary = state.given.firstOrNull { it.id == card.entryId }
+    val mail = primary?.let { state.mail(it) }
+    val source = if (primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L) "Open the chat" else if (primary == null || primary.said || primary.added || mail == null) "" else if (mail.isPaper) "Open the paper" else "Open the mail"
+    val chat = primary != null && primary.said && acts.openChat != null && primary.sourceId > 0L
+    val own = files.filter { it.mailId in card.mails }.take(3)
+    val time = if (card.conflict) card.times.joinToString(" or ") else card.time.orEmpty()
+    val hasWay = card.directions.isNotBlank()
+    val hasCall = card.phone.isNotBlank()
+    Panel(modifier, border = C.amber, fill = C.amberBg) {
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Stencil("Next: " + (if (bigText()) shortDay(card.day) else day(card.day)), color = C.text)
+            if (time.isNotBlank()) Text(time, style = T.bold.copy(fontSize = if (bigText()) 34.sp else 42.sp, lineHeight = if (bigText()) 38.sp else 46.sp), color = C.text)
+            if (time.isNotBlank()) Text(card.zone, style = T.small, color = C.text)
+            Text(if (card.legType == Leg.CAR) street(card.title) else card.title, style = T.bold.copy(fontSize = if (bigText()) 22.sp else 24.sp, lineHeight = if (bigText()) 28.sp else 30.sp), color = C.text)
+            if (card.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            if (card.way.isNotBlank()) Text(card.way, style = T.body, color = C.text)
+            if (card.gateLine.isNotBlank()) Text(card.gateLine, style = T.body, color = C.text)
+            if (card.coverLine.isNotBlank()) Text(card.coverLine, style = T.body, color = C.text)
+            if (card.companyShown.isNotBlank()) Text(card.companyShown, style = T.bold, color = C.text)
+            if (card.placeShown.isNotBlank()) Text(card.placeShown, style = T.body, color = C.text)
+            if (card.address.isNotBlank()) Text(card.address, style = T.body, color = C.text)
+            if (card.found.isNotBlank()) Text(card.found, style = T.small, color = C.text)
+            if (card.booking.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Booking number", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                Text(card.booking, style = T.mono.copy(fontSize = if (bigText()) 27.sp else 32.sp, lineHeight = if (bigText()) 33.sp else 38.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text, modifier = Modifier.fillMaxWidth())
+            }
+            if (card.bring.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Bring", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                card.bring.forEach { Text(it, style = T.bold, color = C.text) }
+            }
+            if (card.deposit.isNotBlank()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Deposit", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.text2)
+                Text(card.deposit, style = T.bold, color = C.text)
+            }
+            if (card.hours.isNotBlank()) Text("Opening hours: ${card.hours}", style = T.body, color = C.text)
+            if (card.after.isNotBlank()) {
+                Text("After that${card.after}", style = T.body, color = C.text)
+                if (card.afterDoubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
+            }
+            if (own.isNotEmpty() || source.isNotBlank() || hasCall || hasWay || card.map.isNotBlank()) {
+                FlowRow(Modifier.padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasWay) PrimaryButton("Directions", spoken = "Directions to ${card.placeLine}") { directions(ctx, card.directions) }
+                    if (hasCall) {
+                        if (hasWay) OutlineButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                        else PrimaryButton("Call", spoken = "Call ${card.phone}") { dial(ctx, card.phone) }
+                    }
+                    val open = { primary?.let { if (chat) acts.openChat?.invoke(it.sourceId) else acts.show(it) } }
+                    val main = !hasWay && !hasCall
+                    if (source.isNotBlank() && main) PrimaryButton(source, spoken = source) { open() }
+                    if (card.map.isNotBlank()) OutlineButton("Map", spoken = "Map of ${card.map}") { map(ctx, card.map) }
+                    own.forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
+                    if (source.isNotBlank() && !main) TextAction(source, C.text2, source) { open() }
+                }
+            }
+        }
+    }
+}
+
+/** What is next on the journey, and what a change did to it. Without [showNext] the page has [NextMomentCard] for what is next. */
+@Composable
+internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs, showNext: Boolean = true) {
     val next = t.next(now); val over = t.over(now)
     if (over && acts.open) Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("This trip is over. If nothing more is to come, such as a refund, you can close the folder. It stays here to read.", style = T.body, color = C.text)
         OutlineButton("Close folder", onClick = acts.close)
     } }
-    if (next.isEmpty()) { if (!over) Text(t.said(now), style = T.body, color = C.text) } else Panel(border = C.amber, fill = C.amberBg) {
+    if (next.isEmpty()) { if (!over) Text(t.said(now), style = T.body, color = C.text) } else if (showNext) Panel(border = C.amber, fill = C.amberBg) {
         val first = next[0]
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Stencil("Next: " + (if (bigText()) shortDay(first.day) else day(first.day)), color = C.text)
@@ -83,7 +147,7 @@ internal fun TripTop(t: FolderTrip, now: Instant, files: List<FolderFile>, acts:
 
 /** Each day of the journey. Those that are over are out of the way. */
 @Composable
-internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs, mark: (Long) -> Modifier = { Modifier }) {
     var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
     val from = t.current(now).let { if (it >= t.days.size) 0 else it }; var all by rememberSaveable { mutableStateOf(false) }
     if (from > 0 && !all) OutlineButton(if (from == 1) "Show the day before" else "Show the $from days before") { all = true }
@@ -91,7 +155,7 @@ internal fun TripDays(t: FolderTrip, now: Instant, files: List<FolderFile>, acts
     t.days.drop(if (all) 0 else from).forEach { d ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TripDayHead(d.day, acts)
-            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } }
+            Panel { d.rows.forEachIndexed { i, r -> if (i > 0) Rule(); Box(mark(r.stop.entry.id)) { StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } } }
         }
     }
     if (calendar && !t.over(now)) OutlineButton(if (bigText()) "Add to calendar" else "Add the trip to your calendar") { adding = t.days.flatMap { it.rows }.filter { !it.ends }.map { it.stop } }
@@ -152,7 +216,7 @@ internal fun TripGaps(plan: TripPlan, phase: TripPhase, today: LocalDate, open: 
  * none; the rest waits behind one button.
  */
 @Composable
-internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs) {
+internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t: FolderTrip, now: Instant, files: List<FolderFile>, acts: TripActs, mark: (Long) -> Modifier = { Modifier }) {
     var adding by remember { mutableStateOf<List<Stop>?>(null) }; val calendar = acts.open && tripCalendarOn()
     var all by rememberSaveable { mutableStateOf(false) }
     val flat = plan.sections.flatMap { s -> s.days.map { s to it } }
@@ -170,7 +234,7 @@ internal fun TripPlanDays(plan: TripPlan, phase: TripPhase, today: LocalDate, t:
                 else Panel {
                     // The way of a hop day is its first row under the stop that it leads to.
                     val rows = day.rows.sortedByDescending { it.stop.entry.id == d.hop }
-                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) }
+                    rows.forEachIndexed { i, r -> if (i > 0) Rule(); Box(mark(r.stop.entry.id)) { StopRow(t, r, files, acts, if (calendar && !r.stop.leg.cancelled && !r.ends) ({ adding = listOf(r.stop) }) else null, showFrom = shownSources.add(sourceKey(r.stop))) } }
                 }
             }
         }
@@ -248,6 +312,11 @@ private fun Branch(l: Leg, ends: Boolean) {
 /** "4 Harbour Road" never breaks after its number. */
 private fun street(s: String) = s.replace(Regex("(?<=\\b\\d{1,5}[a-zA-Z]?) "), "\u00a0")
 
+/** Opens the phone's map at [place], or copies it where there is none. */
+private fun map(ctx: android.content.Context, place: String) {
+    if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place)
+}
+
 /** Opens the phone's map with the way to [to], an address or a position. */
 private fun directions(ctx: android.content.Context, to: String) {
     fun view(u: String) = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))
@@ -308,7 +377,7 @@ private fun StopActions(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: T
     @Composable fun act(text: String, spoken: String, run: () -> Unit) = if (card) OutlineButton(text, spoken = spoken, onClick = run) else TextAction(text, C.text, spoken, run)
     FlowRow(if (card) Modifier.padding(top = 4.dp, bottom = 8.dp) else Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(if (card) 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(if (card) 8.dp else 0.dp)) {
         own.take(3).forEach { f -> FileAction(f, named = own.count { it.mime == f.mime } > 1, acts.file) }
-        if (place.isNotEmpty()) act("Map", "Map of $place") { if (!ShareFiles.start(ctx, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(MapLinks.geo(place))), false)) copyText(ctx, place) }
+        if (place.isNotEmpty()) act("Map", "Map of $place") { map(ctx, place) }
         if (!cancelled && at.phone.isNotEmpty()) act("Call", "Call ${at.phone}") { dial(ctx, at.phone) }
         if (s.entry.said && acts.openChat != null && s.entry.sourceId > 0L) act("Open the chat", "Open the chat") { acts.openChat.invoke(s.entry.sourceId) }
         else if (!s.entry.said && !s.entry.added && s.entry.source == FolderEntry.MAIL) act(if (t.paper(s)) "Open the paper" else "Open the mail", "Open source") { acts.show(s.entry) }

@@ -1,0 +1,109 @@
+package app.caboose.folders
+
+import java.time.LocalDate
+
+/** Which terms belong to a booking of the trip, and when that booking is over: one rule for the card and the terms view. */
+object BookingTerms {
+    private fun plain(s: String) = s.filter(Char::isLetterOrDigit).lowercase()
+
+    /** True when two comma separated booking numbers name at least one of the same bookings. */
+    fun sameBooking(a: String, b: String): Boolean {
+        val x = a.split(", ").map(::plain).filter { it.isNotEmpty() }
+        val y = b.split(", ").map(::plain).filter { it.isNotEmpty() }
+        return x.isNotEmpty() && x.any { it in y }
+    }
+
+    private fun sameSpot(a: app.caboose.folders.Spot, b: app.caboose.folders.Spot): Boolean {
+        val ac = plain(a.code); val bc = plain(b.code)
+        if (ac.isNotEmpty() && bc.isNotEmpty() && ac == bc) return true
+        val an = plain(a.name); val bn = plain(b.name)
+        if (an.isNotEmpty() && bn.isNotEmpty()) {
+            if (an == bn) return true
+            if (an.length >= 3 && bn.contains(an)) return true
+            if (bn.length >= 3 && an.contains(bn)) return true
+        }
+        val aa = plain(a.address); val ba = plain(b.address)
+        if (aa.isNotEmpty() && ba.isNotEmpty()) {
+            if (aa == ba) return true
+            if (an.length >= 3 && ba.contains(an)) return true
+            if (bn.length >= 3 && aa.contains(bn)) return true
+        }
+        return false
+    }
+
+    /**
+     * True when [b] is written as the place [a]. Where [a] has an address only an address says so, "4 Harbour Road" and "4 Harbour Road,
+     * Selvhaven": branches of one company or in one town have one name. The name counts for an [a] without an address.
+     */
+    fun onePlace(a: Spot, b: Spot): Boolean {
+        fun parts(s: Spot) = s.address.split(',').map(::plain).filter { it.isNotEmpty() }
+        val x = parts(a); val y = parts(b)
+        if (x.isNotEmpty()) return y.isNotEmpty() && (x.containsAll(y) || y.containsAll(x))
+        return a.name.isNotBlank() && plain(a.name) == plain(b.name)
+    }
+
+    /** True when [b] has the address [a], with the street too: "Selvhaven" is only the town of "9 Station Square, Selvhaven". */
+    fun oneDesk(a: Spot, b: Spot): Boolean = b.address.isNotBlank() && onePlace(a, b) && plain(a.street) == plain(b.street)
+
+    /** One name inside the other is the same name: "Harbour museum" and "Harbour museum, Selvhaven". */
+    private fun differ(a: String, b: String): Boolean {
+        val x = plain(a); val y = plain(b)
+        return x.isNotEmpty() && y.isNotEmpty() && !x.contains(y) && !y.contains(x)
+    }
+
+    /**
+     * True when two entries name the same moment: same day and kind with no contradiction; a different kind, number, name, from or to is
+     * another moment. An order number alone does not make two visits one. A mail and its paper can word one visit differently, so the words
+     * count only when a name is missing, or when the times differ too, as for two visits of one seller. A different time alone is not
+     * another moment; the card shows both as a conflict. [FolderTrip.next] joins only what has the same time, so two mails of one pick-up would stand as two.
+     */
+    fun sameMoment(x: Leg, xDay: LocalDate, xTime: String?, xWords: String, y: Leg, yDay: LocalDate, yTime: String?, yWords: String): Boolean {
+        if (xDay != yDay || x.type != y.type) return false
+        val xn = plain(x.number); val yn = plain(y.number)
+        if (xn.isNotEmpty() && yn.isNotEmpty() && xn != yn) return false
+        if (x.from.known && y.from.known && !sameSpot(x.from, y.from)) return false
+        if (x.to.known && y.to.known && !sameSpot(x.to, y.to)) return false
+        if (!x.moves && differ(x.name, y.name)) return false
+        val worded = x.name.isBlank() || y.name.isBlank() || xTime != null && yTime != null && xTime != yTime
+        if ((x.type == Leg.TABLE || x.type == Leg.OTHER) && worded && differ(xWords, yWords)) return false
+        if (x.booking.isNotBlank() && y.booking.isNotBlank()) return sameBooking(x.booking, y.booking)
+        if (x.from.known && y.from.known) return sameSpot(x.from, y.from)
+        if (x.to.known && y.to.known) return sameSpot(x.to, y.to)
+        return xWords == yWords
+    }
+
+    private fun uniqueKindIn(mail: Long, stop: Stop, trip: FolderTrip): Boolean {
+        val keys = trip.stops.filter { it.leg.type == stop.leg.type && !it.leg.cancelled && mail in trip.mails(it) }.map { s -> plain(s.leg.booking).ifEmpty { "id:${s.entry.id}" } }.toSet()
+        return keys.size == 1
+    }
+
+    /**
+     * True when [a] is a term of [stop]'s booking: the same booking number; or, when no different numbers stand between them, one of
+     * the mails that the booking comes from and the same kind, with no other booking of that kind in that mail.
+     */
+    fun matches(a: AgreementTerms.Agreement, stop: Stop, trip: FolderTrip): Boolean {
+        if (a.id.isNotBlank() && stop.leg.booking.isNotBlank()) return sameBooking(a.id, stop.leg.booking)
+        if (a.kind != stop.leg.type) return false
+        val from = a.sources.map { it.id } + a.effective.map { it.source.id }
+        return trip.mails(stop).any { it != 0L && it in from && uniqueKindIn(it, stop, trip) }
+    }
+
+    /** True when the last day of [stop]'s booking or stay is before [today]. */
+    fun over(stop: Stop, today: LocalDate): Boolean = today > maxOf(stop.day, stop.endDay ?: stop.day)
+
+    /** The bring lines and deposit of the booking that [stops] tell of, newest first, and nothing from another booking. */
+    fun termsFor(stops: List<Stop>, trip: FolderTrip, agreements: List<AgreementTerms.Agreement>): Pair<List<String>, String> {
+        val matched = agreements.filter { a -> stops.any { matches(a, it, trip) } }
+        val bring = matched.flatMap { a ->
+            val all = ArrayList<AgreementTerms.TermLine>()
+            all += a.effective.filter { it.fact.topic == "bring" }
+            for (c in a.conflicts) if (c.topic == "bring") { all += c.first; all += c.second }
+            all
+        }.sortedWith(compareByDescending<AgreementTerms.TermLine> { it.entry.at }.thenByDescending { it.entry.id })
+            .map { it.fact.summary.trim() }.filter { it.isNotEmpty() }.distinct()
+        val deposit = matched.flatMap { a -> a.effective.filter { it.fact.topic == "price.deposit" || it.fact.topic == "deposit" } }
+            .sortedWith(compareByDescending<AgreementTerms.TermLine> { it.entry.at }.thenByDescending { it.entry.id })
+            .map { it.fact.summary.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        return bring to deposit
+    }
+}
