@@ -119,3 +119,4 @@ Entries from December 2026.
 - [Test stores make no Core Data link directories; Android test limit raised](23-ci-green.md)
 - [Payment reminders keep their amount and Pay it](23-letter-payment-and-card-pages.md)
 - [Choices keep their words whole and their size](23-segmented-labels.md)
+- [A button that no app takes says so](23-no-app-takes.md)

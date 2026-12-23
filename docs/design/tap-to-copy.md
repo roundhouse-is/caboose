@@ -95,6 +95,8 @@ The sheet has the exact text on top in mono, a line naming the kind when the pho
 
 The detector is the phone's own: `TextClassifier` on Android, `NSDataDetector` on iPhone. It runs on the few words of the held chip only, never over the whole answer, and only chooses the extra rows. When it finds nothing, or names no kind, or no app can do it, the sheet has the common rows. Nothing is shown on a guess.
 
+A row is offered only when an app takes it, but the phone can change between the sheet opening and the tap. When no app takes the tap, the sheet stays open and reads "No app on this phone can do that." under the rows, where the person tapped. Every other button of the app that hands something to another app says the same line when nothing takes it, a note on the screen where the place has no line of its own.
+
 On iPhone the Ask row takes the words of the screen it is on, so in a document it reads Change this. Where an answer stands outside a chat or a document, such as on a card, a tap still copies, turns the chip green and is announced, but there is no note and no sheet; a hold there gives the text selection of the system.
 
 A flight number gets no row of its own: both detectors know flight numbers, but only Android offers a way to track one. Search the web finds its status on both phones.
