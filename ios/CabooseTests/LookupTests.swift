@@ -254,7 +254,7 @@ struct LookupTurnTests {
 
     @Test func switchedOffCalendarIsNamedOnce() async throws {
         let s = try StandIn()
-        let app = try AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let app = try AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try app.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         let id = try app.mail.keep(Mailbox("lookup-switch@example.test", Provider(name: "Other", imap: "i", smtp: "s")), "pw")
         app.mail.change(id) {
@@ -273,7 +273,7 @@ struct LookupTurnTests {
 @MainActor
 struct LookupChatModelTests {
     private func app(_ s: StandIn) throws -> AppModel {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         let id = try a.mail.keep(Mailbox("lookup-cal@example.test", Provider(name: "Other", imap: "i", smtp: "s")), "pw")
         a.mail.change(id) {

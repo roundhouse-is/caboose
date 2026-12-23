@@ -12,7 +12,7 @@ import Testing
     @Test func aModelThatTakesToolsGetsOnlyAsk() async throws {
         let models = Self.models.replacingOccurrences(of: #""tools":false"#, with: #""tools":true"#)
         let server = try StandIn(models: models)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(models.utf8), url: server.url), chatModel: "auto")
         let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
         #expect(m.tools == true)
@@ -22,7 +22,7 @@ import Testing
 
     @Test func theSessionInstructionsSayThePersonIsSpoken() async throws {
         let server = try StandIn(models: Self.models)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
         let m = try #require(a.list?.models.first { $0.id == "talk-2b" })
         let setup = try #require(await ChatModel(a).realtimeSetup(m))
@@ -36,7 +36,7 @@ import Testing
         let server = try StandIn(.call("memory_save", #"{"text":"Likes tea"}"#), .words("Saved: you like tea."), models: Self.models)
         let talks = RealtimeStandIn(.init(heard: question, call: (Realtime.ask, #"{"question":"\#(question)"}"#), answer: "I will remember that.", seconds: 0.2))
         server.realtime = talks
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(Self.models.utf8), url: server.url), chatModel: "auto")
         a.settings.levels["memory_save"] = .ask
         let c = ChatModel(a)

@@ -90,7 +90,7 @@ import Testing
 
     private func page() throws -> (AppModel, Router, Folder) {
         // A saved store: a chat in a temporary one is temporary, and never a question of a folder.
-        let store = try Store.saved(at: .temporaryDirectory.appending(path: UUID().uuidString))
+        let store = try tempStore()
         let a = AppModel(store: store, defaults: UserDefaults(suiteName: UUID().uuidString)!)
         let f = trip(12, "Lisbon trip")
         store.context.insert(f); try store.context.save()

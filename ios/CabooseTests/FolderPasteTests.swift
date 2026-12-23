@@ -125,7 +125,7 @@ import Testing
     }
 
     private func app(_ server: StandIn) throws -> (AppModel, Folder, Entry) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
         let at = When.date("2027-01-02T09:00:00+01:00") ?? .now
         let f = Folder(name: s(doc, "folder"), at: at)

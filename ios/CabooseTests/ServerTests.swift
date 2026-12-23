@@ -77,7 +77,7 @@ struct LookTests {
     @Test func aModelThatTakesNoPhotosIsRememberedAndTheChatGoesOn() async throws {
         let no = StandIn.Reply.json(400, #"{"error":{"message":"this model does not support image input"}}"#)
         let s = try StandIn(no, .words("Without it."), no, .words("Again without.")), defaults = UserDefaults(suiteName: UUID().uuidString)!
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: defaults)
+        let a = AppModel(store: try tempStore(), defaults: defaults)
         try a.connect(url: s.url, key: "", list: ModelList(models: [ServerModel(id: "m"), ServerModel(id: "other")], url: s.url), chatModel: "m")
         #expect(a.caps.vision, "the list does not say")
         let c = ChatModel(a)
@@ -247,7 +247,7 @@ struct LookTests {
         #expect(NSManagedObject.instancesRespond(to: Selector(("isUpdated"))), "what clashed once")
     }
     @Test func datesComeBackFromTheStore() throws {
-        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), began = Date.now, s = try Store.saved(at: at)
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), began = Date.now, s = try tempStore(at: at)
         let c = Chat(title: "a", system: ""), d = Document(name: "b", about: "", kind: .markdown), e = Entry(order: 0, role: .user, text: "c")
         s.context.insert(c); s.context.insert(d); s.context.insert(e); d.chat = c; e.chat = c
         d.add("text", whole: true); c.changed = .now
@@ -259,11 +259,11 @@ struct LookTests {
         try s.context.save()
         #expect(right(c), "after it was saved")
         // The context does not keep its container alive.
-        let next = try Store.saved(at: at)
+        let next = try tempStore(at: at)
         #expect(right(try #require(next.search("").first)), "after the next start")
     }
     @Test func chatsAreFoundPinnedAndDeleted() throws {
-        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), s = try Store.saved(at: at)
+        let at = URL.temporaryDirectory.appending(path: UUID().uuidString), s = try tempStore(at: at)
         let a = Chat(title: "Platforms", system: "sys"), b = Chat(title: "Tea", system: "")
         for c in [a, b] { s.context.insert(c) }
         let file = try s.keep(Data([1]), as: "png")
@@ -279,9 +279,9 @@ struct LookTests {
     }
     @Test func aStoreIsThereAfterARestart() throws {
         let at = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        let first = try Store.saved(at: at)
+        let first = try tempStore(at: at)
         MemoryStore(context: first.context).save("Likes trains", learned: true)
-        let second = try Store.saved(at: at)
+        let second = try tempStore(at: at)
         #expect(MemoryStore(context: second.context).all.map(\.text) == ["Likes trains"])
     }
     @Test func memoryHoldsAThingOnce() throws {

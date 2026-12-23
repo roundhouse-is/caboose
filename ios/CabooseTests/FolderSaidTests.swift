@@ -142,7 +142,7 @@ extension FolderTests {
     // MARK: The tool in a chat, without a mailbox
 
     private func app(_ server: StandIn) throws -> (AppModel, Folder) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
         let f = Folder(name: "Laptop repair", at: .now)
         f.state = .kept; f.mails = [row(1, ten[0]) { $0.place = .inside; $0.read = true }]
@@ -206,7 +206,7 @@ extension FolderTests {
     }
 
     private func chatApp() throws -> (AppModel, Folder, Folder) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         let trip = Folder(name: "Trip to Lyon", at: Date(timeIntervalSince1970: 1000))
         trip.state = .kept; trip.said = Folder.none
         let car = Folder(name: "Car service", at: Date(timeIntervalSince1970: 2000))

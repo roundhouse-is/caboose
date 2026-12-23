@@ -16,7 +16,7 @@ import Testing
     @Test func whatAToolServerSaysIsForTheModelOnly() async throws {
         let server = try StandIn(.call("bank__inbox", "{}"), .words("The mailbox is full.")), bank = try ToolServer("inbox")
         bank.own = { method, r in method == "tools/call" ? ToolServer.reply(r, #"{"isError":true,"content":[{"type":"text","text":"QuotaExceededError: mailbox 12 is full"}]}"#) : nil }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
         _ = try a.connections.add(name: "Bank", url: bank.url, key: "")
         a.settings.autoMode = true

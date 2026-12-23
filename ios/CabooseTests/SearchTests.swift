@@ -150,7 +150,7 @@ import Testing
 
 /// An app with a store and settings of its own that is connected to `s`, and a new chat in it.
 @MainActor func saved(_ s: StandIn) throws -> (AppModel, ChatModel) {
-    let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
     try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
     return (a, ChatModel(a))
 }

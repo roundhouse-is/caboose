@@ -76,7 +76,7 @@ import Testing
     init() throws {
         web = try StandIn(); google = DriveStandIn(web)
         let secrets = Secrets(saved: false), s = seen
-        app = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: secrets)
+        app = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: secrets)
         app.away = Away(open: { s.open }, longer: { _, _, _ in nil })
         let drive = Drive(secrets, hosts: DriveHosts(standIn: web.url), client: "1-a.apps.googleusercontent.com", carrier: DriveSend(.ephemeral)) { s.now }
         drive.pause = { _ in s.pauses += 1 }

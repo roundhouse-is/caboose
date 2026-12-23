@@ -8,7 +8,7 @@ import Testing
     private let mem: StandMem, model: StandIn, app: AppModel
     init() throws {
         mem = try StandMem(); model = try StandIn()
-        app = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        app = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try app.connect(url: model.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: model.url), chatModel: "auto")
     }
     private func connect() async { #expect(await app.mem.connect(mem.url, key: "nmem_test") == nil) }

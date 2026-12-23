@@ -102,7 +102,7 @@ import Testing
 
     @Test func aRefusedToolAt128kJoinsAtTheNextTurnAndTheOldestGuessGoes() async throws {
         let s = try StandIn(models: Self.decides)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
         let chat = Chat(title: "", system: "")
         chat.carries = (1...29).map { "guess__g\($0)" }.joined(separator: ",")
@@ -135,7 +135,7 @@ import Testing
 
     @Test func aRefusedToolAt128kIsInTheNextTurnsBlock() async throws {
         let s = try StandIn(models: Self.decides)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
         let chat = Chat(title: "", system: "")
         chat.carries = (1...30).map { "guess__g\($0)" }.joined(separator: ",")
@@ -160,7 +160,7 @@ import Testing
 
     @Test func anEarlierAskedToolIsNotDroppedAtTheNextTurn() async throws {
         let s = try StandIn(models: Self.decides)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
         let chat = Chat(title: "", system: "")
         chat.carries = (1...28).map { "guess__g\($0)" }.joined(separator: ",")
@@ -191,7 +191,7 @@ import Testing
     }
     @Test func aSmallServiceIsCountedWholeNotByItsMissingTools() async throws {
         let s = try StandIn(models: Self.decides)
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.decides.utf8), url: s.url), chatModel: "auto")
         let chat = Chat(title: "", system: "")
         chat.carries = (1...2).map { "home__t\($0)" }.joined(separator: ",")

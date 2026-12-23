@@ -234,7 +234,7 @@ import Testing
     private func model(_ replies: StandIn.Reply...) throws -> (StandIn, AppModel) {
         let s = try StandIn()
         for r in replies { s.add(r) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         return (s, a)
     }

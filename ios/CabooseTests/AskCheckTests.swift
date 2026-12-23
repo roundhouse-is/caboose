@@ -10,7 +10,7 @@ import Testing
     )
 
     private func deciderChat(_ s: StandIn) throws -> (AppModel, ChatModel) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.withDecider.utf8), url: s.url), chatModel: "auto")
         return (a, ChatModel(a))
     }

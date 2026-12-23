@@ -438,7 +438,7 @@ import UIKit
         #expect(!oldSchema.entities.contains { $0.name == "ShopWaitItem" })
         // A current store with rows that the old one gets.
         do {
-            let source = try Store.saved(at: sourceDir)
+            let source = try tempStore(at: sourceDir)
             let folder = Folder(name: "Your shopping", at: Date(timeIntervalSince1970: 100))
             folder.state = .kept
             source.context.insert(folder)
@@ -463,7 +463,7 @@ import UIKit
         #expect(sql(db, "UPDATE main.Z_PRIMARYKEY SET Z_MAX = max(Z_MAX, COALESCE((SELECT Z_MAX FROM src.Z_PRIMARYKEY s WHERE s.Z_NAME = main.Z_PRIMARYKEY.Z_NAME), 0)) WHERE Z_NAME IN ('Folder', 'ShopPage')") == SQLITE_OK)
         sqlite3_close(db)
         // Open the old store with the current schema: it migrates, keeps its rows and has the new table.
-        let next = try Store.saved(at: oldDir)
+        let next = try tempStore(at: oldDir)
         let folders = (try? next.context.fetch(FetchDescriptor<Folder>())) ?? []
         let folder = try #require(folders.first { $0.name == "Your shopping" })
         let pages = (try? next.context.fetch(FetchDescriptor<ShopPage>())) ?? []

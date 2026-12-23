@@ -627,7 +627,7 @@ private nonisolated struct GoodFault: Error, Sendable {}
 struct TimeTemporaryFlagTests {
     @Test func chatModelTemporaryFlagGivesMainsTextOnly() async throws {
         let s = try StandIn(.call("calendar_read", #"{"from":"tomorrow","words":"train"}"#), .words("Done."))
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         a.calendarAccess = CalendarAccess(status: { .fullAccess }, consent: { true }, request: { true })
         let temp = try Store.temporary(); defer { temp.discard() }

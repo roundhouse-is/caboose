@@ -4,7 +4,7 @@ import Testing
 
 /// The app before any server.
 @MainActor func fresh() throws -> AppModel {
-    let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
     // A test that searches says what is found. None may reach a search engine.
     a.search = { _ in throw ToolFault("A test does not search the web.") }
     return a

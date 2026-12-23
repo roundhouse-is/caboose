@@ -385,7 +385,7 @@ struct ConnRulesTests {
             .json(200, #"{"answers":{"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"document":{"noul":0},"missing:mail":{"noul":0.9}}}"#)
         }
         let a = AppModel(
-            store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)),
+            store: try tempStore(),
             defaults: UserDefaults(suiteName: UUID().uuidString)!
         )
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(listed.utf8), url: s.url), chatModel: "auto")

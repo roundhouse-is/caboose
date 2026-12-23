@@ -64,7 +64,7 @@ import Testing
         #expect(marked.models.first { $0.id == "talk-2b" }?.realtime == true && marked.models.first { $0.id == "talk-2b" }?.realtimeProbed == true)
         #expect(marked.models.first { $0.id == "ordinary-a" }?.realtime != true)
         #expect(marked.probed == ["talk-2b"])
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "k", list: list, chatModel: "ordinary-a")
         #expect(a.talker() == nil, "the list alone states nothing")
         await a.refresh()
@@ -102,7 +102,7 @@ import Testing
         s.models(RealtimeStandIn.models)
         let list = try #require(ModelList.parse(Data(RealtimeStandIn.models.utf8), url: s.url))
         #expect(list.models.contains { $0.realtime == true && $0.realtimeProbed != true })
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "k", list: list, chatModel: "auto")
         await a.refresh()
         await RealtimeProbe.shared.idle()
@@ -126,7 +126,7 @@ import Testing
         #expect(again.models.first { $0.id == "talk-2b" }?.realtime == true)
         #expect(probePaths(s) == once)
         // A reloaded list through the app keeps the probed model and asks nothing new.
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "k", list: try #require(ModelList.parse(Data(chat.utf8), url: s.url)), chatModel: "ordinary-a")
         await a.refresh(); await RealtimeProbe.shared.idle()
         let had = probePaths(s).count

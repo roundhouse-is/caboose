@@ -5,7 +5,7 @@ import Testing
 /// The order question from backlog #26 against a stand-in model server and an invented Leipzig trip folder.
 @MainActor struct OrderQuestionTests {
     private func bench(_ server: StandIn) throws -> (AppModel, Folder) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
         let f = Folder(name: "Leipzig trip", at: .now)
         f.code = 7; f.state = .kept

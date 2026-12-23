@@ -107,7 +107,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
     }
     @Test func aLiveTurnReadsTheFolderForADay() async throws {
         let s = try StandIn(.call("calendar_read", #"{"from":"tomorrow","words":"train"}"#), .words("Your train leaves at 10:30."))
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         let cal = try a.mail.keep(Mailbox("live-cal@example.test", Provider(name: "Other", imap: "i", smtp: "s")), "pw")
         a.mail.change(cal) {
@@ -151,7 +151,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
             StandIn.Reply.event(#"{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"and it has a roof over the middle."}"#),
             StandIn.Reply.event(#"{"type":"response.completed","response":{"model":"codex-r","usage":{"input_tokens":12,"output_tokens":9}}}"#),
         ]) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         let list = try #require(ModelList.parse(Data(models.utf8), url: s.url))
         try a.connect(url: s.url, key: "", list: list, chatModel: c.model)
         let voice = LocalVoice(id: "p", tag: "en-US", name: "Pat", usual: true)
@@ -179,7 +179,7 @@ private nonisolated final class LiveEar: EarEngine { func hear(_ pcm: [Int16]) -
         let listed = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
         let s = try StandIn(.call("web_fetch", #"{"url":"https://EXAMPLE.org/harbour/"}"#), .words("Playing."), models: listed)
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"read":{"noul":0.95},"search":{"noul":0},"picture":{"noul":0},"report":{"noul":0},"weather":{"noul":0},"change":{"noul":0},"gift_idea":{"noul":0}}}"#) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(listed.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         let c = ChatModel(a)

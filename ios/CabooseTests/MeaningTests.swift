@@ -109,7 +109,7 @@ struct MeaningTests {
             let texts = JSON.parse(r.body)?["input"]?.items?.compactMap(\.text) ?? []
             return .json(200, "{\"data\":[\(texts.map { "{\"embedding\":\($0.contains("heater") || $0.contains("boiler") ? "[1,0.1]" : "[0.1,1]")}" }.joined(separator: ","))]}")
         }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         var list = try #require(ModelList.parse(Data(StandIn.models.utf8), url: s.url))
         list.models.append(ServerModel(id: "embed", kind: "embedding"))
         try a.connect(url: s.url, key: "", list: list, chatModel: "auto")

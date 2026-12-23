@@ -303,7 +303,7 @@ private final class ReadPicturesHere {}
         let s = try StandIn(models: models)
         s.on("/hours") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour library</title></head><body><main><h1>Opening hours</h1><p>Monday to Friday, 9 to 17. Saturday, 10 to 14. Closed on Sundays. Tickets cost four euros.</p></main></body></html>".utf8)]) }
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":1}}}"#) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         let p = try await PageReading.read("\(s.url)/hours")
@@ -316,7 +316,7 @@ private final class ReadPicturesHere {}
         let models = StandIn.models.replacingOccurrences(of: #""data":["#, with: #""data":[{"id":"decision","owned_by":"roundhouse-alias","modality":"decision","roundhouse":{"caps":{"decision":true}}},"#)
         let s = try StandIn(models: models)
         s.on("/hours") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour library</title></head><body><main><p>Monday to Friday, 9 to 17. Tickets cost four euros.</p></main></body></html>".utf8)]) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         // A decision model whose answer is held past the judge's wait.
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
@@ -337,7 +337,7 @@ private final class ReadPicturesHere {}
         let notice = String(repeating: "Notice to residents: the water will be turned off on Tuesday from nine to noon while the main is repaired. Fill a container the night before. The library has drinking water during the works. ", count: 4)
         let html = "<html><head><title>Water notice</title></head><body><main><p>\(notice)</p><form><input type=\"password\"><button>Sign in</button></form></main></body></html>"
         s.on("/notice") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data(html.utf8)]) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         let p = try await PageReading.read("\(s.url)/notice")
@@ -446,7 +446,7 @@ private final class ReadPicturesHere {}
             let drawn = r.body.contains("ferry to the island")
             return .json(200, #"{"answers":{"article":{"noul":\#(drawn ? 1 : 0)}}}"#)
         }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         let p = try await PageReading.read("\(s.url)/drawn")
@@ -458,7 +458,7 @@ private final class ReadPicturesHere {}
         let s = try StandIn(.words("{}"), models: models)
         s.on("/listing") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Desk lamp</title></head><body><main><h1>Desk lamp</h1><p>Price 12 EUR. Seller: example shop. Shipping: 3 EUR.</p></main></body></html>".utf8)]) }
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":0}}}"#) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         let chat = ChatModel(a)
@@ -473,7 +473,7 @@ private final class ReadPicturesHere {}
         let s = try StandIn(models: models)
         s.on("/page") { _ in .init(type: "text/html; charset=utf-8", pieces: [Data("<html><head><title>Harbour news</title></head><body><main><div><h2>Get the harbour letter</h2><p>Your e-mail</p><p>Subscribe</p><p>One mail each Friday, no more.</p></div></main></body></html>".utf8)]) }
         s.on("/v1/systemone") { _ in .json(200, #"{"answers":{"article":{"noul":0}}}"#) }
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(models.utf8), url: s.url), chatModel: "auto")
         await a.refresh()
         do {

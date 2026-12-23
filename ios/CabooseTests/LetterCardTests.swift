@@ -199,7 +199,7 @@ import UserNotifications
     }
     @Test func twoTapsOnKeepInPutTheLetterInOnce() async throws {
         let s = try StandIn(.words(Self.said))
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         try a.connect(url: s.url, key: "", list: ModelList.parse(Data(Self.withDecider.utf8), url: s.url), chatModel: "auto")
         let c = ChatModel(a), f = Folder(name: "Income", at: .now)
         f.state = .kept

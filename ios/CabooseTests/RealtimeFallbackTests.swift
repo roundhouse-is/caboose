@@ -21,7 +21,7 @@ import Testing
     }
 
     private func voice(_ s: StandIn) throws -> (voice: RealtimeVoice, route: (server: ModelServer, model: ServerModel)) {
-        let a = AppModel(store: try .saved(at: .temporaryDirectory.appending(path: UUID().uuidString)), defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!)
         let list = try #require(ModelList.parse(Data(RealtimeStandIn.models.utf8), url: s.url))
         try a.connect(url: s.url, key: "", list: list, chatModel: "auto")
         let resolved = try #require(a.realtimeResolved()), model = try #require(resolved.resolved.model)
