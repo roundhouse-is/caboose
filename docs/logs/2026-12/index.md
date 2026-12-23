@@ -127,3 +127,4 @@ Entries from December 2026.
 - [Open health pages close when the lock shuts](23-health-pages-close.md)
 - [On the ball step 2: two notices, and Picked up](23-two-notices-and-picked-up.md)
 - [Your computer: the phone's part](24-your-computer.md)
+- [Steps in words, papers that move and bills read two ways](23-steps-in-words.md)
