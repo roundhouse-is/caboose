@@ -329,13 +329,17 @@ struct HomeServerTests {
         #expect(await asked.keyed == ["\(home):13305"])
     }
     @Test func portsThatStaySilentDoNotHoldUpAnAnswer() async {
-        let start = ContinuousClock.now
+        let meet = Rendezvous(), stuck = Stuck(), start = ContinuousClock.now
+        defer { stuck.free() }
         let f = await HomeServer.find("192.168.1.20", key: "", look: { [listed] s in
-            if s.url.hasSuffix(":11434") { return listed }
-            try? await hang()
+            if s.url.hasSuffix(":13305") || s.url.hasSuffix(":11434") {
+                await meet.meet()
+                if s.url.hasSuffix(":11434") { return listed }
+            }
+            await stuck.here()
             return .noAnswer
         }, program: { _ in nil })
-        #expect(f?.found == listed && ContinuousClock.now - start < .seconds(5))
+        #expect(f?.found == listed && f?.url == "http://192.168.1.20:11434" && ContinuousClock.now - start < .seconds(5), "the silent ports still hang")
     }
 
     // MARK: Words

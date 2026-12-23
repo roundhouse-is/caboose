@@ -35,10 +35,8 @@ import Testing
         #expect(s.doings.all.suffix(6) == ["close 1", "new 2", "show 2", "load 2", "hide 2", "blank 2"], "\(s.doings.all)")
         s.views[1].stuckWipe = true
         defer { s.stuck.free() }
-        let start = ContinuousClock.now
-        #expect(try await s.reader.read(url, most: 10_000).page != nil)
+        #expect(try await s.reader.read(url, most: 10_000).page != nil, "the read goes on while the wipe still hangs")
         #expect(s.doings.all.suffix(7) == ["wipe 2", "close 2", "new 3", "show 3", "load 3", "hide 3", "blank 3"], "\(s.doings.all)")
-        #expect(ContinuousClock.now - start < .seconds(3))
     }
     /// A kept view that never shows the page says nothing about the page, so it is read again in a new view.
     @Test func aKeptViewThatShowsNothingIsLeftForANewOne() async throws {
@@ -51,11 +49,11 @@ import Testing
     }
     /// A call that never answers, and does not hear that it was stopped, ends the read with a fault that names the steps, and its view.
     @Test func aStallEndsTheReadAndItsView() async throws {
-        let s = Stage([.words, .words]), start = ContinuousClock.now
+        let s = Stage([.words, .words])
         defer { s.stuck.free() }
         s.stuckLook = true
         let error = await #expect(throws: Stall.self) { _ = try await s.reader.read(url, most: 10_000) }
-        #expect(error?.errorDescription == DrawnPage.stalled.errorDescription && error.map { "\($0)" }?.contains("load") == true && ContinuousClock.now - start < .seconds(3))
+        #expect(error?.errorDescription == DrawnPage.stalled.errorDescription && error.map { "\($0)" }?.contains("load") == true, "the read ends while the look still hangs")
         #expect(s.doings.all.last == "close 1")
         s.stuckLook = false
         #expect(try await s.reader.read(url, most: 10_000).page != nil && s.doings.all.contains("new 2"))
@@ -64,9 +62,11 @@ import Testing
     @Test func noReadOutlastsItsCap() async throws {
         var pace = Stage.fast
         pace.limit = .seconds(30); pace.cap = .milliseconds(500)
-        let s = Stage([.growing], pace: pace), start = ContinuousClock.now
-        let error = await #expect(throws: Stall.self) { _ = try await s.reader.read(url, most: 10_000) }
-        #expect(error.map { "\($0)" }?.contains("over the cap") == true && ContinuousClock.now - start < .seconds(3))
+        let s = Stage([.growing], pace: pace)
+        let error = await #expect(throws: Stall.self) {
+            _ = try await done("the read", within: .seconds(20)) { try await s.reader.read(url, most: 10_000) }
+        }
+        #expect(error.map { "\($0)" }?.contains("over the cap") == true, "the cap ends the read, not its 30 s limit")
         try await until { s.doings.all.last == "close 1" }
     }
 
@@ -188,12 +188,13 @@ import Testing
     }
 
     @Test func aLongArticleBesideALoadThatNeverEndsIsReadAfterTheLongerWait() async throws {
-        let s = Stage([.longArticleHang]), start = ContinuousClock.now
-        let got = try await s.reader.read(url, most: 10_000)
+        var pace = Stage.fast
+        pace.limit = .seconds(3_600); pace.cap = .seconds(3_600)
+        let s = Stage([.longArticleHang], pace: pace), start = ContinuousClock.now
+        let got = try await done("the read") { try await s.reader.read(url, most: 10_000) }
         let took = ContinuousClock.now - start
         #expect(got.page?.title == "App" && got.page?.text.contains("first platform") == true, "\(got.why)")
         #expect(took >= .milliseconds(180), "it waits the longer wait: \(took)")
-        #expect(took < .seconds(1), "it is read before the end of the time: \(took)")
     }
 
     @Test func wordsSeenBeforeA403OrPdfAreDidNotRun() async throws {
@@ -217,10 +218,9 @@ import Testing
     }
 
     @Test func aPageThatLoadsTooLateToStandEmptyIsDidNotRun() async throws {
-        let s = Stage([.lateEmpty(35)], pace: Stage.short), start = ContinuousClock.now
+        let s = Stage([.lateEmpty(35)], pace: Stage.short)
         let got = try await s.reader.read(url, most: 10_000)
         #expect(got.page == nil && got.isDidNotRun && (got.why.contains("no words in") || got.why.contains("did not come in time")), "\(got.why)")
-        #expect(ContinuousClock.now - start < .seconds(2))
     }
 
     @Test func aSlowMarkupDoesNotTurnATooShortWaitIntoNothing() async throws {

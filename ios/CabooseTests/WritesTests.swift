@@ -11,7 +11,7 @@ import Testing
 
     @Test(arguments: kinds) func aWriteThatStallsIsNotClaimedAndNotMadeTwice(_ fault: ToolFault) async throws {
         #expect(fault.errorDescription?.hasPrefix("I could not confirm it was saved.") == true)
-        let saves = Unsure<String>(fault), stuck = Stuck(), writes = Count(), start = ContinuousClock.now
+        let saves = Unsure<String>(fault), stuck = Stuck(), writes = Count()
         defer { stuck.free() }
         func save() async -> String {
             do {
@@ -19,7 +19,7 @@ import Testing
                 return got.before["a"].map { "before \($0)" } ?? "new \(got.new["a"] ?? "")"
             } catch { return error.told("") }
         }
-        #expect(try await done("a write that stalls", within: .seconds(20)) { await save() } == fault.errorDescription && ContinuousClock.now - start < .seconds(5))
+        #expect(try await done("a write that stalls", within: .seconds(20)) { await save() } == fault.errorDescription, "it answers while the write still hangs")
         #expect(try await done("a try while it stalls", within: .seconds(20)) { await save() } == fault.errorDescription && writes.n == 1, "it waits for the first")
         stuck.free()
         #expect(try await done("a try after it landed", within: .seconds(20)) { await save() } == "before id" && writes.n == 1, "it is not written twice")
@@ -68,11 +68,11 @@ import Testing
     @Test(.enabled(if: CalendarRead.allowed)) func anAddThatStallsIsToldAndTheNextTryDoesNotAddItTwice() async throws {
         let name = "Stall \(UUID().uuidString.prefix(8))", at = Calendar.current.startOfDay(for: .now).addingTimeInterval(2 * 86_400 + 9 * 3_600)
         let call = try #require(Arguments(JSON.obj(("title", .string(name)), ("start", .string(iso(at)))).encoded))
-        let held = DispatchSemaphore(value: 0), start = ContinuousClock.now
+        let held = DispatchSemaphore(value: 0)
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
         func add() async -> String { do { return try await Phone.addEvents(call, within: .milliseconds(500)) { _ in } } catch { return error.told("") } }
-        #expect(try await done("an add that stalls", within: .seconds(20)) { await add() } == Phone.unsureEvents.errorDescription && ContinuousClock.now - start < .seconds(5))
+        #expect(try await done("an add that stalls", within: .seconds(20)) { await add() } == Phone.unsureEvents.errorDescription, "it answers while the calendar still hangs")
         #expect(try await done("a try while it stalls", within: .seconds(20)) { await add() } == Phone.unsureEvents.errorDescription)
         held.signal()
         let late = try await done("a try after it landed", within: .seconds(20)) { await add() }
@@ -89,11 +89,11 @@ import Testing
     @Test(.enabled(if: EKEventStore.authorizationStatus(for: .reminder) == .fullAccess)) func aReminderThatStallsIsToldAndNotAddedTwice() async throws {
         let name = "Stall \(UUID().uuidString.prefix(8))"
         let call = try #require(Arguments(JSON.obj(("title", .string(name))).encoded))
-        let held = DispatchSemaphore(value: 0), start = ContinuousClock.now
+        let held = DispatchSemaphore(value: 0)
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
         func add() async -> String { do { return try await Phone.addReminder(call, within: .milliseconds(500)) } catch { return error.told("") } }
-        #expect(try await done("a reminder that stalls", within: .seconds(20)) { await add() } == Phone.unsureReminder.errorDescription && ContinuousClock.now - start < .seconds(5))
+        #expect(try await done("a reminder that stalls", within: .seconds(20)) { await add() } == Phone.unsureReminder.errorDescription, "it answers while the calendar still hangs")
         held.signal()
         let late = try await done("a try after it landed", within: .seconds(20)) { await add() }
         #expect(late.contains("after all"), "\(late)")
@@ -121,11 +121,10 @@ import Testing
         defer { held.signal() }
         let queue = DispatchQueue(label: "a calendar")
         let takeBacks = TakeBacks { _ in (try? await Patience.on(queue) { looks.add(); changed(); held.wait(); return true }) ?? false }
-        let start = ContinuousClock.now, window = try shown(ReceiptView(step: Self.added(ids), undo: { _ in true }, takeBacks: takeBacks))
+        let window = try shown(ReceiptView(step: Self.added(ids), undo: { _ in true }, takeBacks: takeBacks))
         defer { window.isHidden = true }
         try await until { looks.n == 1 }
-        #expect(ContinuousClock.now - start < .seconds(2), "the receipt is drawn while the calendar is asked")
-        #expect(takeBacks.answers[ids] == nil && !ReceiptView.offers(takeBacks.answers[ids]))
+        #expect(takeBacks.answers[ids] == nil && !ReceiptView.offers(takeBacks.answers[ids]), "the look started before its answer: looks.n == 1 while held")
         held.signal()
         try await until { takeBacks.answers[ids] != nil }
         #expect(ReceiptView.offers(takeBacks.answers[ids]))
@@ -135,26 +134,26 @@ import Testing
 
     /// A look that stalls is left behind: the receipt stays without Undo and tells a screen reader why.
     @Test func aReceiptWhoseCalendarStallsHasNoUndoAndSaysWhy() async throws {
-        let stuck = Stuck(), ids = ["e2"], start = ContinuousClock.now
+        let stuck = Stuck(), ids = ["e2"]
         defer { stuck.free() }
         let takeBacks = TakeBacks(within: .milliseconds(300)) { _ in await stuck.here(); return true }
         let window = try shown(ReceiptView(step: Self.added(ids), undo: { _ in true }, takeBacks: takeBacks))
         defer { window.isHidden = true }
         try await until { takeBacks.answers[ids] != nil }
-        #expect(takeBacks.answers[ids] == .stalled && !ReceiptView.offers(takeBacks.answers[ids]) && ContinuousClock.now - start < .seconds(5))
+        #expect(takeBacks.answers[ids] == .stalled && !ReceiptView.offers(takeBacks.answers[ids]), "it answers while the calendar still hangs")
         #expect(ReceiptView.spoken("Event added to your calendar, once", takeBacks.answers[ids]) == "Event added to your calendar, once. \(ReceiptView.stalled)")
         #expect(ReceiptView.spoken("Event added to your calendar, once", nil) == "Event added to your calendar, once")
     }
 
     /// The real calendar with its queue held.
     @Test(.enabled(if: CalendarRead.allowed)) func aCalendarThatStallsLeavesTheReceiptWithoutUndoInTime() async throws {
-        let held = DispatchSemaphore(value: 0), ids = ["not-\(UUID().uuidString)"], start = ContinuousClock.now
+        let held = DispatchSemaphore(value: 0), ids = ["not-\(UUID().uuidString)"]
         CalendarRead.queue.async { held.wait() }
         defer { held.signal() }
         let takeBacks = TakeBacks(within: .milliseconds(300))
         takeBacks.ask(ids)
         try await until { takeBacks.answers[ids] != nil }
-        #expect(takeBacks.answers[ids] == .stalled && ContinuousClock.now - start < .seconds(5))
+        #expect(takeBacks.answers[ids] == .stalled, "it answers while the calendar still hangs")
     }
 
     private static func added(_ ids: [String]) -> Step { Step(id: UUID().uuidString, tool: "calendar_add", arguments: "{}", state: .done, decision: .once, events: ids) }
@@ -171,12 +170,12 @@ import Testing
 
     /// An audio session of iOS that does not answer is told in time. The queue is held only briefly: Live and the voice tests start it too.
     @Test func soundThatDoesNotStartIsTold() async throws {
-        let held = DispatchSemaphore(value: 0), start = ContinuousClock.now
+        let held = DispatchSemaphore(value: 0)
         AudioSession.queue.async { held.wait() }
         defer { held.signal() }
         let said = try await done("the sound", within: .seconds(20)) { () async -> String in
             do { try await AudioSession.start(.listen, within: .milliseconds(300)); return "started" } catch { return error.told("") }
         }
-        #expect(said == AudioSession.stalled.errorDescription && ContinuousClock.now - start < .seconds(5))
+        #expect(said == AudioSession.stalled.errorDescription, "it answers while the audio queue still hangs")
     }
 }

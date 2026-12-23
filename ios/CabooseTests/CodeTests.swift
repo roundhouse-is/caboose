@@ -52,9 +52,16 @@ import UIKit
     @Observable fileprivate final class SlowPage: CodePage {
         @ObservationIgnored var heard: ((CodePageEvent) -> Void)?
         var loads = 0
+        var running = false
         var closed = false
+        var hang: Stuck?
         func load() { loads += 1 }
-        func run(_ code: String, _ text: String?) async -> String? { #"{"value":"2"}"# }
+        func run(_ code: String, _ text: String?) async -> String? {
+            running = true
+            heard?(.started)
+            if let hang { await hang.here() }
+            return #"{"value":"2"}"#
+        }
         func close() { closed = true }
     }
     @Test func aWebProcessThatEndsAsItStartsIsNotTheScripts() async throws {
@@ -104,21 +111,35 @@ import UIKit
     }
     /// Starts a script that never ends and returns once its worker is there.
     @Observable fileprivate final class Seen { var workers = 0 }
-    private func endless() async throws -> Task<CodeEnd, Error> {
+    private func endless(seconds: Double = 30) async throws -> Task<CodeEnd, Error> {
         let seen = Seen()
         nonisolated(unsafe) let heard = NotificationCenter.default.addObserver(forName: CodeRoom.working, object: nil, queue: nil) { _ in MainActor.assumeIsolated { seen.workers += 1 } }
         defer { NotificationCenter.default.removeObserver(heard) }
-        let t = Task { try await CodeRoom.run("for (;;) {}", seconds: 30) }
+        let t = Task { try await CodeRoom.run("for (;;) {}", seconds: seconds) }
         // The room itself allows `CodeRoom.starts` for WebKit to load the page, which can take over ten seconds after heavy use.
         try await until(within: .seconds(CodeRoom.starts + 10)) { seen.workers > 0 }
         return t
     }
     @Test func stopEndsItAtOnce() async throws {
-        let t = try await endless()
-        let began = ContinuousClock.now
+        let t = try await endless(seconds: 3_600)
         t.cancel()
-        await #expect(throws: CancellationError.self) { try await t.value }
-        #expect(ContinuousClock.now - began < .seconds(2))
+        await #expect(throws: CancellationError.self) {
+            _ = try await done("stop") { try await t.value }
+        }
+    }
+    @Test func stopEndsAPageThatHangs() async throws {
+        let page = SlowPage(), stuck = Stuck()
+        defer { stuck.free() }
+        page.hang = stuck
+        let t = Task { try await CodeRoom.run("1 + 1", seconds: 3_600, in: page) }
+        try await until { page.loads == 1 }
+        page.heard?(.ready)
+        try await until { page.running }
+        t.cancel()
+        await #expect(throws: CancellationError.self) {
+            _ = try await done("stop ends the page") { try await t.value }
+        }
+        #expect(page.running && page.closed, "the stop comes while the script still hangs")
     }
     @Test func leavingCabooseEndsIt() async throws {
         let t = try await endless()

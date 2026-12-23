@@ -59,11 +59,11 @@ nonisolated final class HangRun: SystemRun, @unchecked Sendable {
         #expect(Who.live(hears: .system, speaks: .phone) == "Your phone's speech recognition (Apple) listens. This iPhone speaks. Your server answers.")
     }
     @Test func aRecognizerThatHangsIsCancelledDestroyedAndTold() async throws {
-        let run = HangRun(), start = ContinuousClock.now
+        let run = HangRun()
         await #expect(throws: EarFault(text: SystemEar.didNotHear)) {
-            try await SystemEar.bounded(limit: 0.05) { _ in run }
+            _ = try await done("the limit", within: .seconds(20)) { try await SystemEar.bounded(limit: 0.05) { _ in run } }
         }
-        #expect(run.cancelled && run.destroyed && ContinuousClock.now - start < .seconds(2))
+        #expect(run.cancelled && run.destroyed, "the answer comes while the recognizer still hangs")
     }
     @Test func anAnswerIsReturnedAndTheRecognizerIsDestroyed() async throws {
         let run = HangRun()

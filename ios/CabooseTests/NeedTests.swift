@@ -108,9 +108,10 @@ struct NeedTests {
         let s = try server(0.9, 0, .words("From memory."))
         let (_, c) = try await chat(s)
         s.hold("/v1/systemone")
-        let start = ContinuousClock.now
-        c.submit("Who won the race?"); await c.wait()
-        #expect(c.entries.last?.text == "From memory." && ContinuousClock.now - start < .seconds(4))
+        c.submit("Who won the race?")
+        try await done("the answer", within: .seconds(30)) { await c.wait() }
+        #expect(Need.seconds == 1.5)
+        #expect(c.entries.last?.text == "From memory.", "the answer comes while the decision still hangs")
         s.release("/v1/systemone")
     }
     @Test func decisionsWaitForEachOther() async throws {
@@ -251,13 +252,15 @@ struct NeedTests {
         #expect(label([ReadOut.name, "web_fetch"]) == "Always for Read out a page or file and Read a web page", "both tools are named")
     }
 
-    @MainActor @Test func releaseDoesNotWaitWhenReadIsImpossible() async {
-        let never = Task { () -> Need? in try? await Task.sleep(for: .seconds(3)); return nil }
+    @MainActor @Test func releaseDoesNotWaitWhenReadIsImpossible() async throws {
+        let stuck = Stuck()
+        defer { stuck.free() }
+        let never = Task { () -> Need? in await stuck.here(); return .search }
         let first = FirstTool(picked: nil, asked: never, mayRead: false) { _ in .obj() }
-        let start = ContinuousClock.now
-        let got = await first.release()
-        #expect(got == nil && ContinuousClock.now - start < .seconds(1))
-        never.cancel()
+        let got = try await done("release") { await first.release() }
+        #expect(got == nil, "release answers while the decision still hangs")
+        stuck.free()
+        _ = await never.value
     }
 
     @Test func readWishNeedsAnAddress() async throws {

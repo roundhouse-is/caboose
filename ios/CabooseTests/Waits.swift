@@ -123,3 +123,11 @@ nonisolated final class Count: @unchecked Sendable {
     var n: Int { lock.withLock { count } }
     func add() { lock.withLock { count += 1 } }
 }
+
+/// Two callers meet here: each waits until the other has come too.
+actor Rendezvous {
+    private var waiting: CheckedContinuation<Void, Never>?
+    func meet() async {
+        if let other = waiting { waiting = nil; other.resume() } else { await withCheckedContinuation { waiting = $0 } }
+    }
+}
