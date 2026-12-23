@@ -287,8 +287,8 @@ object PageReading {
             refusal != null -> PageUnread.REFUSED
             signInSeen -> PageUnread.SIGN_IN
             formSeen -> PageUnread.FORM
-            rejected -> PageUnread.NOT_ARTICLE
             browserDidNotRun -> PageUnread.NO_BROWSER
+            rejected -> PageUnread.NOT_ARTICLE
             else -> PageUnread.NOTHING
         })
         suspend fun judged(p: Web.Page): Boolean {
