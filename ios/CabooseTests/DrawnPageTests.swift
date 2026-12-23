@@ -162,6 +162,24 @@ import Testing
         #expect(!got.isDidNotRun && got.why.contains("no words"), "\(got.why)")
     }
 
+    @Test func aLookAtTheBlankPageBeforeItCommitsIsNotStill() async throws {
+        let s = Stage([.lateCommit(60)])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page?.title == "App" && got.page?.text.contains("first platform") == true, "\(got.why)")
+    }
+
+    @Test func aPageThatNeverShowsIsDidNotRun() async throws {
+        let s = Stage([.lateCommit(10_000)])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("did not come in time"), "\(got.why)")
+    }
+
+    @Test func aLookThatFailsBeforeThePageShowsIsDidNotRun() async throws {
+        let s = Stage([.lettersFailBeforeCommit])
+        let got = try await s.reader.read(url, most: 10_000)
+        #expect(got.page == nil && got.isDidNotRun && got.why.contains("did not come in time"), "\(got.why)")
+    }
+
     @Test func looksBeforeTheLoadEndsDoNotCountAsStill() async throws {
         let s = Stage([.loadingThenReady(30)])
         let got = try await s.reader.read(url, most: 10_000)
@@ -251,7 +269,7 @@ import Testing
 
 /// A view that answers at once, as WebKit would, or as `how` says.
 @MainActor final class FakeView: PageView {
-    enum How { case words, empty, growing, silent, noLetters, status(Int), fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, loadingThenReady(Int), longArticleHang, wordsThen403, wordsThenPdf }
+    enum How { case words, empty, growing, silent, noLetters, status(Int), fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, lettersFailBeforeCommit, loadingThenReady(Int), lateCommit(Int), longArticleHang, wordsThen403, wordsThenPdf }
     weak var page: DrawnView?
     var url: URL?
     let n: Int
@@ -259,6 +277,7 @@ import Testing
     /// Weak: a reading can still call the view after its test has ended and its stage is gone.
     private weak var stage: Stage?
     private var count = 0, looks = 0, failedOnce = false
+    private var pendingURL: URL?
     private(set) var readied = false
     private static let html = "<html><head><title>App</title></head><body><main><h1>Departures</h1>" + String(repeating: "<p>A train leaves from the first platform, right behind the old clock tower.</p>", count: 6) + "</main></body></html>"
 
@@ -279,6 +298,8 @@ import Testing
         var status = 200
         if case .status(let s) = how { status = s }
         guard page.mayShow(main: true, type: "text/html", status: status, showable: true) else { return true }
+        if case .lateCommit = how { pendingURL = to; return true }
+        if case .lettersFailBeforeCommit = how { pendingURL = to; return true }
         url = to; page.committed(); page.finished()
         switch how {
         case .empty, .markupBlank: count = 0
@@ -296,7 +317,11 @@ import Testing
         if let stage, stage.stuckLook { await stage.stuck.here() }
         if let stage, stage.flipToBackground { stage.bg.on = true }
         switch how {
-        case .noLetters: return nil
+        case .noLetters, .lettersFailBeforeCommit: return nil
+        case .lateCommit(let n):
+            looks += 1
+            if looks > n, let pendingURL { url = pendingURL; count = 400; self.pendingURL = nil; page?.committed(); page?.finished() }
+            return (count, true)
         case .growing: count += 1
         case .lettersFailOnce: if !failedOnce { failedOnce = true; return nil }
         case .lettersFailThenEmpty: looks += 1; if looks == 1 { return nil }; return (0, true)

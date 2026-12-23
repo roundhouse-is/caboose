@@ -185,6 +185,10 @@ final class DrawnView {
             if inBackground() { why = "the app is in the background"; didNotRun = true; return nil }
             guard let now else { lastFailed = true; continue }
             lastFailed = false
+            if !shown {
+                last = -1; ready = false; since = clock.now
+                continue
+            }
             if now.count != last || now.ready != ready { last = now.count; since = clock.now }
             ready = now.ready
             if now.ready {
@@ -194,6 +198,7 @@ final class DrawnView {
             }
         }
         if gone { if last > 0 { didNotRun = true }; return nil }
+        if !shown { why = "the page did not come in time"; didNotRun = true; return nil }
         guard let at = view.url, Self.schemes.contains(at.scheme?.lowercased() ?? "") else { why = "it ended at \(view.url?.scheme ?? "no address")"; return nil }
         guard let html = try await trail.bounded(pace.answers, { await self.view.markup(most) }) else { why = "its markup could not be read"; didNotRun = true; return nil }
         trail.saw("read")

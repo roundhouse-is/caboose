@@ -257,7 +257,7 @@ extension PageReadingHost {
             if p.form { formSeen = true }
         }
         func unread() -> PageUnread {
-            let why = refusal?.status == 401 ? PageUnread.signIn : refusal != nil ? PageUnread.refused : signInSeen ? PageUnread.signIn : formSeen ? PageUnread.form : rejected ? PageUnread.notArticle : browserDidNotRun ? PageUnread.noBrowser : PageUnread.nothing
+            let why = refusal?.status == 401 ? PageUnread.signIn : refusal != nil ? PageUnread.refused : signInSeen ? PageUnread.signIn : formSeen ? PageUnread.form : browserDidNotRun ? PageUnread.noBrowser : rejected ? PageUnread.notArticle : PageUnread.nothing
             return PageUnread(url: url, why: why)
         }
         func judged(_ p: Web.Page) async -> Bool {

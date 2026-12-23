@@ -59,6 +59,7 @@ private final class ReadPicturesHere {}
         let publicURL: Bool, kagi: Bool, phoneMode: String
         let browserText: String?
         let browserOutcome: BrowserOutcome?
+        var browserRun: ((String) async throws -> BrowserOutcome)?
         let free: [String: String]
         var calls: [String] = []
         var saved: [[String: SearchRest]] = []
@@ -104,6 +105,7 @@ private final class ReadPicturesHere {}
             return Web.Page(url: url, title: "Phone", text: "Words from phone.")
         }
         func browser(_ url: String) async throws -> BrowserOutcome {
+            if let browserRun { return try await browserRun(url) }
             if let browserOutcome { return browserOutcome }
             return browserText.map { .words(Web.Page(url: url, title: "Drawn", text: $0)) } ?? .nothing(why: "")
         }
@@ -253,6 +255,31 @@ private final class ReadPicturesHere {}
         do {
             _ = try await PageReading.read(url, host)
             Issue.record("an address went on after the browser did not run")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.noBrowser && host.calls.isEmpty, "\(e.why) calls \(host.calls)")
+        }
+    }
+
+    @Test func aRejectedPhonePageWhoseBrowserDidNotRunSaysNoBrowser() async throws {
+        let url = "https://example.org/drawn"
+        let host = FakeHost(Settings(), phone: "ok", browserOutcome: .didNotRun(why: "the app is in the background"), free: ["parallel": "ok"])
+        host.judge = { _, _, _ in false }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("a page whose browser did not run was reported as not the article")
+        } catch let e as PageUnread {
+            #expect(e.why == PageUnread.noBrowser && host.calls.isEmpty, "\(e.why) calls \(host.calls)")
+        }
+    }
+
+    @Test func aPageThatNeverShowsInTimeCallsNoReader() async throws {
+        let url = "https://example.org/drawn"
+        let s = Stage([.lateCommit(10_000)])
+        let host = FakeHost(Settings(), phone: "empty", free: ["parallel": "ok"])
+        host.browserRun = { [reader = s.reader!] _ in try await reader.read(URL(string: url)!, most: 10_000) }
+        do {
+            _ = try await PageReading.read(url, host)
+            Issue.record("an address went on after the page never showed")
         } catch let e as PageUnread {
             #expect(e.why == PageUnread.noBrowser && host.calls.isEmpty, "\(e.why) calls \(host.calls)")
         }
