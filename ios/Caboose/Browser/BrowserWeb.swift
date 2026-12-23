@@ -11,6 +11,9 @@ final class BrowserPage: NSObject {
     weak var task: BrowserTask?
     private var waiting: CheckedContinuation<Bool, Never>?
     private var navigation: WKNavigation?
+    /// The way to the next page, until that page is there. The old one stays and answers so long.
+    private var provisional: WKNavigation?
+    var leaving: Bool { provisional != nil }
     private var timer: Task<Void, Never>?
     private var loadToken = 0
     private(set) var isDiscarded = false
@@ -96,6 +99,7 @@ final class BrowserPage: NSObject {
 
     func stop() {
         web.stopLoading()
+        provisional = nil
         finish(false, reason: "stopped")
     }
 
@@ -104,6 +108,7 @@ final class BrowserPage: NSObject {
         guard !isDiscarded else { return }
         isDiscarded = true
         web.stopLoading()
+        provisional = nil
         finish(false, reason: "discarded")
         web.navigationDelegate = nil
         web.uiDelegate = nil
@@ -190,11 +195,13 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ w: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
     func webView(_ w: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        provisional = navigation
         if waiting != nil, self.navigation == nil, let navigation { self.navigation = navigation }
         if let active = self.navigation, let navigation, navigation !== active { return }
         lastLoadCallbacks.append("start")
     }
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
+        if navigation === provisional { provisional = nil }
         if let active = self.navigation, let navigation, navigation !== active { return }
         lastLoadCallbacks.append("commit")
     }
@@ -204,6 +211,7 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
         finish(true)
     }
     func webView(_ w: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === provisional { provisional = nil }
         if let active = self.navigation, let navigation, navigation !== active { return }
         let e = error as NSError
         if e.code == NSURLErrorCancelled {
@@ -214,6 +222,7 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
         finish(false, reason: "fail \(e.domain) \(e.code)")
     }
     func webView(_ w: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === provisional { provisional = nil }
         if let active = self.navigation, let navigation, navigation !== active { return }
         let e = error as NSError
         if e.code == NSURLErrorCancelled {
@@ -225,6 +234,7 @@ extension BrowserPage: WKNavigationDelegate, WKUIDelegate {
     }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) {
         lastLoadCallbacks.append("terminated")
+        provisional = nil
         task?.pageDied()
         finish(false, reason: "terminated")
     }

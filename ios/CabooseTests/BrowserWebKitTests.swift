@@ -51,6 +51,22 @@ import WebKit
         #expect(t.trace.map(\.verb) == ["Open", "Click"])
     }
 
+    /// Until the next page is there the old one still answers, and it must not be taken for the new one.
+    @Test func aPressWaitsForAPageThatComesLate() async throws {
+        let s = try StandIn()
+        fixture(s, "/start", "<title>Start</title><body><p>First page words.</p><a href='/next'>Next page</a></body>")
+        s.on("/next") { _ in
+            Thread.sleep(forTimeInterval: 4)
+            return .init(type: "text/html; charset=utf-8", pieces: [Data("<title>Next</title><body><p>The second page has the answer.</p></body>".utf8)])
+        }
+        let t = task(s)
+        defer { t.closePage() }
+        _ = try await t.open("\(s.url)/start")
+        let second = try await t.click(0)
+        defer { withExtendedLifetime(s) {} }
+        #expect(second.contains("The second page has the answer."), "\(second)")
+    }
+
     @Test func aFormThatSendsAsksFirstAndThenSends() async throws {
         let s = try StandIn()
         fixture(s, "/form", """

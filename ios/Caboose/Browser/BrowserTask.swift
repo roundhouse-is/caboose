@@ -302,13 +302,15 @@ import Observation
         }
     }
 
-    /// Until the page has finished loading and stays where it is, for at most `limit`.
+    /// Until the page has finished loading and stays where it is, for at most `limit` once it is there. The next page may take 20 seconds to come.
     private func settle(_ limit: Duration = .seconds(3)) async {
-        let clock = ContinuousClock(), end = clock.now + limit
+        let clock = ContinuousClock(), late = clock.now + .seconds(20)
+        var end = clock.now + limit
         var last = "", same = 0
         while clock.now < end {
             try? await Task.sleep(for: .milliseconds(120))
             if mode == .stopped || Task.isCancelled { return }
+            if page.leaving, clock.now < late { last = ""; same = 0; end = clock.now + limit; continue }
             let left = end - clock.now
             guard left > .zero else { return }
             let now = await page.js("document.readyState+' '+location.href", timeout: min(.seconds(2), max(.milliseconds(200), left)))
