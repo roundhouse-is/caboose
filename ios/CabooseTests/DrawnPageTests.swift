@@ -250,6 +250,12 @@ import Testing
         #expect(got.page == nil && got.isDidNotRun && got.why.contains("moved on"), "\(got.why)")
     }
 
+    /// It showed words, dropped them and moved to an address that failed, so nothing is known of what it says.
+    @Test func aPageThatDroppedItsWordsAndMovedOnCallsNoReader() async {
+        let (error, host) = await chain(Stage([.wordsEmptyThenFails]))
+        #expect((error as? PageUnread)?.why == PageUnread.noBrowser && host.freeCalls == 0, "\(String(describing: error)) free \(host.freeCalls)")
+    }
+
     @Test func aMarkupThatCannotBeReadIsDidNotRun() async throws {
         let s = Stage([.markupFails])
         let got = try await s.reader.read(url, most: 10_000)
@@ -340,7 +346,7 @@ import Testing
 
 /// A view that answers at once, as WebKit would, or as `how` says.
 @MainActor final class FakeView: PageView {
-    enum How { case words, empty, growing, silent, noLetters, status(Int), pdf, fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, lettersFailBeforeCommit, loadingThenReady(Int), lateCommit(Int), lateEmpty(Int), emptyNoFinish, changingEmpty, emptyMovesOn, markupFails, endsAtAbout, longArticleHang, wordsThen403, wordsThenPdf }
+    enum How { case words, empty, growing, silent, noLetters, status(Int), pdf, fails(Int), ends, markup(String), markupBlank(String), lettersFailOnce, lettersFailThenEmpty, lettersFailBeforeCommit, loadingThenReady(Int), lateCommit(Int), lateEmpty(Int), emptyNoFinish, changingEmpty, emptyMovesOn, markupFails, endsAtAbout, longArticleHang, wordsThen403, wordsThenPdf, wordsEmptyThenFails }
     weak var page: DrawnView?
     var url: URL?
     let n: Int
@@ -418,6 +424,13 @@ import Testing
             if now { readied = true }
             return (now ? 400 : 100, now)
         case .longArticleHang: return (count, false)
+        case .wordsEmptyThenFails:
+            looks += 1
+            if looks == 3, let page {
+                _ = page.mayGo(to: URL(string: "https://example.com/moved"), main: true)
+                page.started(); page.failed(NSURLErrorDomain, NSURLErrorCannotConnectToHost)
+            }
+            return (looks == 1 ? 400 : 0, true)
         case .wordsThen403, .wordsThenPdf:
             looks += 1
             if looks == 2 {
