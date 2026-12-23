@@ -128,6 +128,8 @@ In a [temporary chat](temporary-chat.md) Pin to memory, Save as decision and the
 
 After saving, the sheet reads **Saved to Downloads** with the name of the file, **Open** and **Share**. No permission is needed, and no copy stays in the app. A name that is taken gets a number.
 
+When a share does not go, the sheet says why: "No app on this phone can do that." when no app takes it, or that it could not be shared.
+
 | In the chat | In the file |
 |---|---|
 | Your words and the answers | In order, each under **You** or the name of the model. |

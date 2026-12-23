@@ -120,3 +120,4 @@ Entries from December 2026.
 - [Payment reminders keep their amount and Pay it](23-letter-payment-and-card-pages.md)
 - [Choices keep their words whole and their size](23-segmented-labels.md)
 - [A button that no app takes says so](23-no-app-takes.md)
+- [Files reach other apps again](23-share-files-again.md)
