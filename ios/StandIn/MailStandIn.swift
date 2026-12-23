@@ -11,7 +11,7 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     private let files: [Int: [File]]
     private let sifts: Bool
     private var held: [String]
-    private let imap: NWListener, smtp: NWListener
+    private var imap: NWListener!, smtp: NWListener!
     private let queue = DispatchQueue(label: "mail-stand-in"), lock = NSLock()
     private var said: [String] = [], mail: [String] = [], put: [String] = []
     /// The two ports, as the app is told them.
@@ -30,22 +30,21 @@ nonisolated final class MailStandIn: @unchecked Sendable {
     convenience init(password: String, oauthToken: String? = nil, _ mails: String..., files: [File] = []) throws { try self.init(password: password, oauthToken: oauthToken, mails: mails, files: files) }
     /// `files` go with the last mail, `each` with the mail of that number from 1.
     /// With `sifts` a search by sender, receiver, subject or words finds only the mails that have them, as a real server does.
-    init(password: String, oauthToken: String? = nil, mails: [String], files: [File] = [], each: [Int: [File]] = [:], sifts: Bool = false) throws {
+    init(password: String, oauthToken: String? = nil, mails: [String], files: [File] = [], each: [Int: [File]] = [:], sifts: Bool = false, ports: NWListener.Ports = .run) throws {
         self.password = password; self.oauthToken = oauthToken; self.sifts = sifts
         var all = each
         if !files.isEmpty, !mails.isEmpty { all[mails.count, default: []] += files }
         self.files = all
         held = mails.enumerated().map { i, m in Self.parted(m, all[i + 1] ?? []).replacing("\n", with: "\r\n") }
-        imap = try NWListener(using: .loopback(), on: .any); smtp = try NWListener(using: .loopback(), on: .any)
-        for (l, greeting) in [(imap, "* OK ready"), (smtp, "220 ready")] {
-            l.newConnectionHandler = { [weak self] c in
+        func open(_ greeting: String, imap: Bool) throws -> NWListener {
+            try .opened({ .loopback() }, on: queue, ports: ports) { [weak self] c in
                 guard let self else { return c.cancel() }
-                c.start(queue: queue); say(c, greeting); listen(Talk(c, imap: l === imap))
+                c.start(queue: queue); say(c, greeting); listen(Talk(c, imap: imap))
             }
-            try l.open(on: queue)
         }
+        imap = try open("* OK ready", imap: true); smtp = try open("220 ready", imap: false)
     }
-    deinit { imap.cancel(); smtp.cancel() }
+    deinit { imap?.cancel(); smtp?.cancel() }
 
     private final class Talk { let c: NWConnection, imap: Bool; var fresh = true, had = "", data: String?, tag = "", left = 0, oauthPending = false; init(_ c: NWConnection, imap: Bool) { self.c = c; self.imap = imap } }
     private func say(_ c: NWConnection, _ lines: String...) { c.send(content: Data((lines.joined(separator: "\r\n") + "\r\n").utf8), completion: .contentProcessed { _ in }) }

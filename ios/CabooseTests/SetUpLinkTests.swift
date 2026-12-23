@@ -147,5 +147,6 @@ import Testing
         web.on("/note.md") { _ in StandIn.Reply(code: 200, type: "text/markdown", pieces: [Data("# Notes\n\nNothing here.".utf8)]) }
         #expect(try await WebPages.read(web.url + "/skill.md", search: "", parts: "", room: 8_000).hasSuffix("\n\n" + SetUpLink.pageLine))
         #expect(try await !WebPages.read(web.url + "/note.md", search: "", parts: "", room: 8_000).contains(SetUpLink.pageLine))
+        #expect(web.paths == ["/skill.md", "/note.md"], "another stand-in answered")
     }
 }

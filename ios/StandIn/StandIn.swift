@@ -48,6 +48,10 @@ nonisolated final class StandIn: @unchecked Sendable {
 
     static let models = #"{"object":"list","data":[{"id":"auto","owned_by":"roundhouse-alias","modality":"text","context_length":131072,"supported_parameters":["max_tokens","tools"],"architecture":{"input_modalities":["text","image"]},"roundhouse":{"kind":"alias"}},{"id":"small-9b","owned_by":"roundhouse","modality":"text","context_length":32768,"supported_parameters":["tools"],"roundhouse":{"kind":"model"}},{"id":"image","owned_by":"roundhouse-alias","modality":"image_generation"},{"id":"transcribe","owned_by":"roundhouse-alias","modality":"audio"},{"id":"tts","owned_by":"roundhouse-alias","modality":"speech"}]}"#
 
+    /// Which stand-in gave an answer, in its header `X-Stand-In`. Tests run side by side, and an answer of another one looks like a fault of the app.
+    let id = UUID().uuidString
+    static let mark = "X-Stand-In"
+
     private var listener: NWListener!
     private let queue = DispatchQueue(label: "stand-in")
     private let lock = NSLock()
@@ -69,9 +73,9 @@ nonisolated final class StandIn: @unchecked Sendable {
     /// How many connections have ended, either side.
     var closed: Int { lock.withLock { closeCount } }
 
-    init(_ replies: Reply..., models: String = StandIn.models) throws {
+    init(_ replies: Reply..., models: String = StandIn.models, ports: NWListener.Ports = .run) throws {
         self.replies = replies; list = models
-        listener = try NWListener.opened({ .loopback() }, on: queue) { [weak self] c in
+        listener = try NWListener.opened({ .loopback() }, on: queue, ports: ports) { [weak self] c in
             guard let self, !lock.withLock({ away }) else { return c.cancel() }
             track(c); c.start(queue: queue); read(c, Data())
         }
@@ -155,7 +159,9 @@ nonisolated final class StandIn: @unchecked Sendable {
             case "/v1/audio/speech": return Reply(type: "audio/pcm", pieces: [Data(count: 24_000)])
             case "/v1/images/generations": return .json(200, #"{"data":[{"b64_json":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="}]}"#)
             case "/v1/chat/completions": return replies.isEmpty ? .words("Nothing more to say.") : replies.removeFirst()
-            default: return .json(404, "{}")
+            default:
+                print("Stand-in \(id) on port \(listener.port?.rawValue ?? 0) was asked for \(r.path) of \(r.headers["host"] ?? "no host"), which it does not have. It has \(own.keys.sorted()).")
+                return .json(404, "{}")
             }
         }
     }
@@ -171,7 +177,7 @@ nonisolated final class StandIn: @unchecked Sendable {
     private func send(_ r: Reply, _ c: NWConnection) {
         if r.silent { close(c); return }
         let size = r.drops || r.endless ? "Transfer-Encoding: chunked" : "Content-Length: \(r.pieces.reduce(0) { $0 + $1.count })"
-        let head = Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8)
+        let head = Data("HTTP/1.1 \(r.code) X\r\nContent-Type: \(r.type)\r\n\(size)\r\n\(Self.mark): \(id)\r\n\(r.headers.map { "\($0): \($1)\r\n" }.joined())Connection: close\r\n\r\n".utf8)
         let finish: @Sendable () -> Void = { [weak self] in
             c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
                 guard let self else { c.cancel(); return }
@@ -254,14 +260,30 @@ extension NWListener {
 
     /// An open listener. A listener of a loaded runner is sometimes left with no word at all, as a port that is never opened, and waiting longer does
     /// not help it. So the same time is spent as `tries` fresh listeners; the error of the last one is thrown only when none of them opens.
-    nonisolated static func opened(_ params: () -> NWParameters, on queue: DispatchQueue, tries: Int = 3, within seconds: Int = 20,
+    ///
+    /// A port is given out once in a run. The system hands the port of a listener that ended to the next one, and a late request to the first test's
+    /// server was then answered by the server of another test.
+    nonisolated static func opened(_ params: () -> NWParameters, on queue: DispatchQueue, tries: Int = 3, within seconds: Int = 20, ports: Ports = .run,
         _ connected: @escaping @Sendable (NWConnection) -> Void) throws -> NWListener {
-        var last: Error = NWError.posix(.ETIMEDOUT)
-        for _ in 0..<tries {
+        var last: Error = NWError.posix(.ETIMEDOUT), failed = 0, again = 0
+        while failed < tries, again < 100 {
             let l = try NWListener(using: params(), on: .any)
             l.newConnectionHandler = connected
-            do { try l.open(on: queue, within: seconds); return l } catch { l.cancel(); last = error }
+            do {
+                try l.open(on: queue, within: seconds)
+                if ports.first(l.port?.rawValue ?? 0) { return l }
+                l.cancel(); again += 1; last = NWError.posix(.EADDRINUSE)
+            } catch { l.cancel(); failed += 1; last = error }
         }
         throw last
+    }
+
+    /// The ports that listeners of this run had.
+    nonisolated class Ports: @unchecked Sendable {
+        static let run = Ports()
+        private let lock = NSLock()
+        private var had: Set<UInt16> = []
+        /// Whether nobody had `port` before.
+        func first(_ port: UInt16) -> Bool { lock.withLock { had.insert(port).inserted } }
     }
 }

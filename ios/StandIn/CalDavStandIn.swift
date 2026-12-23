@@ -5,7 +5,7 @@ import Network
 /// It never reaches a real server and checks only the Basic password it was given.
 nonisolated final class CalDavStandIn: @unchecked Sendable {
     let user: String, password: String, ics: String
-    private let listener: NWListener
+    private var listener: NWListener!
     private let queue = DispatchQueue(label: "caldav-stand-in"), lock = NSLock()
     private var kept: [String] = []
     private var put: (String, String)?
@@ -19,16 +19,14 @@ nonisolated final class CalDavStandIn: @unchecked Sendable {
     var lastDelete: String { lock.withLock { removed } }
     var passwordOk: Bool { get { lock.withLock { allowsPassword } } set { lock.withLock { allowsPassword = newValue } } }
 
-    init(user: String, password: String, ics: String) throws {
+    init(user: String, password: String, ics: String, ports: NWListener.Ports = .run) throws {
         self.user = user; self.password = password; self.ics = ics
-        listener = try NWListener(using: .loopback(), on: .any)
-        listener.newConnectionHandler = { [weak self] c in
+        listener = try NWListener.opened({ .loopback() }, on: queue, ports: ports) { [weak self] c in
             guard let self else { return c.cancel() }
             c.start(queue: queue); read(c, Data(), nil)
         }
-        try listener.open(on: queue)
     }
-    deinit { listener.cancel() }
+    deinit { listener?.cancel() }
 
     private final class Talk { let c: NWConnection; var head: String?; var body = Data(); var headers: [String: String] = [:]; init(_ c: NWConnection) { self.c = c } }
 
