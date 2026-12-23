@@ -381,6 +381,7 @@ extension FolderWork {
         let said = reading.words
         guard !reading.couldNotLook, !reading.damaged, !said.text.isEmpty, said.by != .poor else { return "Nothing could be read in it as a paper." }
         if reading.covered, !f.told.covered.contains(cur.id) { var told = f.told; told.covered.append(cur.id); f.told = told }
+        if cur.text != said.text { forgetValues(f, cur.id) }
         var x = cur
         x.text = said.text; x.reader = said.by; x.filed = now(); x.photoKind = PhotoLook.paper; x.shows = ""; x.lookedAt = now(); x.photoBy = PhotoLook.byPerson
         x.read = false; x.readAt = nil; x.termsAt = .distantPast; x.termsWhy = ""
@@ -396,6 +397,11 @@ extension FolderWork {
         return said.by == .poor ? "" : said.text
     }
 
+    /// The paper has new words, so the health values are read from them once more, see `HealthAgain`.
+    private func forgetValues(_ f: Folder, _ paper: Int) {
+        guard f.told.health.contains(paper) else { return }
+        var told = f.told; told.health.removeAll { $0 == paper }; f.told = told
+    }
     private func eye() async -> (@Sendable (Data) async -> String?)? { await see?() }
     func again(_ folder: UUID, _ id: Int) async -> String? {
         guard let f = kept(folder), let row = f.mails.first(where: { $0.id == id && $0.isPaper }) else { return "The file is not on this iPhone, so it cannot be read again." }
@@ -414,6 +420,7 @@ extension FolderWork {
         }
         if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
         guard writeLook(f, p, expected: p, said, now()) else { return nil }
+        if fresh.text != said.text { forgetValues(f, p.id) }
         let ids = Set(f.mails.filter { $0.isPaper && $0.file == file }.map(\.id))
         let marked = Self.recheck(f.entries, ids, said.text)
         f.entries = f.entries.map { e in marked.contains(e.id) ? { var e = e; e.doubt = .compare; return e }() : e }

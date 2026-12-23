@@ -124,7 +124,10 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         guard rereading == nil else { return nil }
         rereading = paper
         defer { rereading = nil }
-        return await work.again(id, paper)
+        let had = app.store.folder(id)?.told.health.count ?? 0, said = await work.again(id, paper)
+        // The new words of a health paper are read for values once more.
+        if let now = app.store.folder(id), now.told.health.count < had { read(id) }
+        return said
     }
     func readAsPaper(_ id: UUID, _ paper: Int) async -> String? {
         guard let folder = app.store.folder(id), let row = folder.mails.first(where: { $0.id == paper }) else { return nil }

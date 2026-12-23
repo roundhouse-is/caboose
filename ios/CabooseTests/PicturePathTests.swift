@@ -440,8 +440,46 @@ private nonisolated final class Looks: @unchecked Sendable {
         #expect(await w.readAsPaper(f.id, row.id) == nil)
         try await w.readHealth(f.id)
         #expect(f.told.health.contains(row.id))
-        #expect(asked == 1)
+        #expect(asked == 2, "the new words are read for values once more")
         #expect(f.entries.filter { $0.kind == .diagnosis }.count == 1)
+    }
+
+    /// The cases of health-again.json: Read it again brings better words, and what the person did with a value stays.
+    @Test func aSecondReadingOfAHealthPaperNeitherDoublesNorBringsBack() async throws {
+        let doc = try vectors("health-again")
+        for c in try #require(doc["cases"]?.items) {
+            let pages = ((c["pages"] ?? doc["pages"])?.items ?? []).map { ($0.items ?? []).compactMap(\.text).joined(separator: "\n") }
+            let answers = ((c["answers"] ?? doc["answers"])?.items ?? []).map(\.encoded)
+            let name = c["name"]?.text ?? "", store = try Store.temporary(), f = folder(store, "Your health", kind: Folder.healthKind)
+            let row = try newPicture(store, f), at = Date(timeIntervalSince1970: 5)
+            f.mails = f.mails.map { m in
+                guard m.id == row.id else { return m }
+                var o = m; o.text = pages[0]; o.reader = .phone; o.filed = at; o.read = true; o.readAt = at; o.photoKind = PhotoLook.paper; o.lookedAt = at
+                return o
+            }
+            if let own = c["own"]?.text {
+                var e = FolderEntry(kind: .medicine, words: "10 mg", value: own, quote: "", mail: 0, at: at, fix: .mine)
+                e.id = f.numbered(); f.entries += [e]
+            }
+            var answer = answers[0]
+            var w = work(store) { system, _ in system.contains("health folder") ? answer : "{}" }
+            try await w.readHealth(f.id)
+            let first = f.entries.filter { $0.mail == row.id }
+            #expect(first.count == 3, "\(name): the first reading")
+            switch c["person"]?.text {
+            case "keep": for e in first { w.keepWaiting(f, entryId: e.id) }
+            case "remove": for e in first { await w.takeOut(f, e.id) }
+            case "rename": var e = try #require(first.first { $0.kind == .medicine }); e.value = "Ramipril Beispiel"; await w.correct(f, e)
+            default: break
+            }
+            answer = answers[1]
+            w.see = { { _ in pages[1] } }
+            _ = await w.again(f.id, row.id)
+            #expect(f.mails.first { $0.id == row.id }?.text == pages[1], "\(name): the better words are there")
+            try await w.readHealth(f.id)
+            let now = f.entries.map { "\($0.kind.rawValue)|\($0.value)|\($0.words)|\($0.gone ? "gone" : $0.sure ? "kept" : "waits")" }
+            #expect(now.sorted() == (c["want"]?.items ?? []).compactMap(\.text).sorted(), "\(name)")
+        }
     }
 
     @Test func aHealthLabelTurnedIntoAPaperIsReadForValuesOnce() async throws {

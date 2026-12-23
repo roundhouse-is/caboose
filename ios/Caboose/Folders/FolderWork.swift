@@ -1707,15 +1707,26 @@ struct FolderWork {
             let letterDay = checked.date ?? Day(mail.at, zone)
             let letterAt = checked.date.map { Moment($0, 720).date(zone) } ?? mail.at
 
-            var existing = f.entries
-            var newEntries: [FolderEntry] = []
-            var diagIdsByCheckedIndex: [Int: Int] = [:]
+            // The words may have gone to another row of the file, or be new ones by now. Then it is read again, or was.
+            guard let home = (f.mails.first { $0.id == mail.id && $0.text == mail.text } ?? f.mails.first { $0.isPaper && $0.file != nil && $0.file == mail.file && $0.text == mail.text })?.id,
+                  !f.told.health.contains(home) else { continue }
 
-            for (i, d) in checked.diagnoses.enumerated() {
-                if let had = existing.first(where: { $0.kind == .diagnosis && $0.mail == mail.id && $0.quote == d.quote }) {
-                    diagIdsByCheckedIndex[i] = had.id
-                    continue
-                }
+            let existing = f.entries
+            var newEntries: [FolderEntry] = [], renewed: [Int: FolderEntry] = [:], met = Set<Int>()
+            var diagIdsByCheckedIndex: [Int: Int] = [:]
+            /// The entries that a first reading gave for `news`. Each takes the new values while the person has not touched it.
+            func known(_ news: [FolderEntry]) -> [FolderEntry?] {
+                let olds = HealthAgain.known(existing, news)
+                for case (let new, let old?) in zip(news, olds) where met.insert(old.id).inserted { renewed[old.id] = HealthAgain.renewed(old, new) }
+                return olds
+            }
+            let again = existing.contains { $0.mail == home && !$0.said && !$0.added }
+            func unknown(_ news: [FolderEntry]) -> [FolderEntry] {
+                let olds = known(news)
+                return news.indices.filter { olds[$0] == nil && (!again || HealthAgain.first(news, $0) == $0) }.map { news[$0] }
+            }
+
+            let diagnoses = checked.diagnoses.map { d in
                 var info = DiagnosisInfo()
                 info.code = d.code
                 info.certainty = d.certainty
@@ -1723,53 +1734,53 @@ struct FolderWork {
                 info.chronic = d.chronic ? "letter" : ""
                 info.chronicQuote = d.chronicQuote
                 info.date = letterDay.iso
-                let entryId = f.numbered()
-                diagIdsByCheckedIndex[i] = entryId
-                let entry = FolderEntry(
-                    id: entryId,
+                return FolderEntry(
                     kind: .diagnosis,
                     words: d.translation,
                     value: d.words,
                     quote: d.quote,
-                    mail: mail.id,
+                    mail: home,
                     at: letterAt,
                     doubt: .awaits,
                     confirmed: false,
                     plan: HealthRead.encode(info)
                 )
+            }
+            for (i, (new, old)) in zip(diagnoses, known(diagnoses)).enumerated() {
+                if let old { diagIdsByCheckedIndex[i] = old.id; continue }
+                var entry = new
+                entry.id = f.numbered()
+                diagIdsByCheckedIndex[i] = entry.id
                 newEntries.append(entry)
-                existing.append(entry)
             }
 
-            for ref in checked.referrals {
-                if existing.contains(where: { $0.kind == .person && $0.label == "referral" && $0.mail == mail.id && $0.quote == ref.quote }) {
-                    continue
-                }
-                let entry = FolderEntry(
-                    id: f.numbered(),
+            let referrals = checked.referrals.map { ref in
+                FolderEntry(
                     kind: .person,
                     label: "referral",
                     words: ref.reason,
                     value: ref.kind,
                     quote: ref.quote,
-                    mail: mail.id,
+                    mail: home,
                     at: letterAt,
                     confirmed: true,
                     plan: HealthPeople.encode(PersonInfo(code: ref.code))
                 )
+            }
+            for new in unknown(referrals) {
+                var entry = new
+                entry.id = f.numbered()
                 newEntries.append(entry)
-                existing.append(entry)
             }
 
-            var fresh = checked
-            fresh.medicines = checked.medicines.filter { med in !existing.contains { $0.kind == .medicine && $0.mail == mail.id && $0.quote == med.quote } }
-            newEntries += HealthPhoto.medicines(fresh, mail: mail.id, at: letterAt, phone: phone[mail.id], next: { f.numbered() }) { med in
+            let medicines = HealthPhoto.medicines(checked, mail: home, at: letterAt, phone: phone[mail.id], next: { f.numbered() }) { med in
                 med.links.compactMap { diagIdx in diagIdsByCheckedIndex[diagIdx].map { MedicineLink(diagnosis: $0, by: "letter", day: letterDay.iso) } }
             }
+            newEntries += unknown(medicines)
 
-            if !newEntries.isEmpty { f.entries += newEntries }
+            if !renewed.isEmpty || !newEntries.isEmpty { f.entries = existing.map { renewed[$0.id] ?? $0 } + newEntries }
             var told = f.told
-            if !told.health.contains(mail.id) { told.health.append(mail.id) }
+            told.health.append(home)
             f.told = told
             settle(f)
         }
