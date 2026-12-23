@@ -33,10 +33,13 @@ import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
 import app.caboose.folders.FolderMail
 import app.caboose.folders.FolderState
+import app.caboose.mail.Linked
 import app.caboose.mail.MailHub
 import app.caboose.ui.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) -> Unit, onOpenDeal: (Long) -> Unit, onSnack: (String) -> Unit, snack: SnackbarHostState) {
@@ -51,19 +54,22 @@ internal fun ShopHome(id: Long, f: Folder, closed: Boolean, onOpenOrder: (Long) 
     val gifts by remember(id) { ShopDesk.dao(ctx).giftsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val deals by remember(id) { ShopDesk.dao(ctx).openDealsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val allWatches by remember { ShopDesk.dao(ctx).allWatchesFlow() }.collectAsStateWithLifecycle(emptyList())
-    val mails by remember { MailHub.accounts(ctx) }.flow.collectAsStateWithLifecycle()
+    // The mailboxes come from the disk and the key store, so they are read on IO.
+    val mailboxes by produceState<List<Linked>?>(null, ctx) {
+        withContext(Dispatchers.IO) { MailHub.accounts(ctx) }.flow.collect { value = withContext(Dispatchers.IO) { MailHub.linkedAll(ctx).filter { b -> b.store.value.read } } }
+    }
     val settings by Prefs.get(ctx).flow.collectAsStateWithLifecycle()
     val lists by Catalog.lists.collectAsStateWithLifecycle()
-    val hasMailbox = mails.any { it.store.value.read }
     val serverId = settings.pick(ModelJob.Chat).server
     val serverReady = settings.of(ModelJob.Chat).ready
     val list = lists[serverId]
     val canAskModel = serverReady && (list == null || list.models.any { it.modality == ModelJob.Chat.kind })
     val p = page ?: return
+    val linked = mailboxes ?: return
+    val hasMailbox = linked.isNotEmpty()
     if (!closed) {
         OutlineButton("Add receipt or watch", Modifier.fillMaxWidth()) { choosing = true }
     }
-    val linked = remember(mails) { MailHub.linkedAll(ctx).filter { it.store.value.read } }
     val chosen = f.boxIds()
     val shown = chosen
     val findState by ShopFind.state.collectAsStateWithLifecycle()

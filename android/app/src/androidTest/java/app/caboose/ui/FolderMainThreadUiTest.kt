@@ -1,12 +1,24 @@
 package app.caboose.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Looper
 import android.os.StrictMode
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import app.caboose.folders.*
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailAuthStore
 import app.caboose.mail.MailHub
 import app.caboose.shop.ShopDesk
+import app.caboose.shop.ShopHome
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -57,4 +69,27 @@ class FolderMainThreadUiTest {
         opened(runBlocking { dao.insert(Folder(name = "Laptop repair", state = Folder.KEPT, createdAt = 1, checkedAt = 1, seenAt = 1, said = Folder.NONE)) })
 
     @Test fun openingYourShoppingReadsNoDiskOnTheMainThread() = opened(runBlocking { ShopDesk.start(ctx) })
+
+    /** The accounts are not in memory yet. The part of the page is shown alone, because the page around it reads them too. */
+    @Test fun yourShoppingReadsTheMailboxesOffTheMainThread() {
+        MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "imap.post.example", smtpHost = "smtp.post.example", secret = "invented"), "", System.currentTimeMillis())
+        val id = runBlocking { ShopDesk.start(ctx) }; val folder = runBlocking { dao.one(id)!! }
+        val readers = CopyOnWriteArrayList<Thread>()
+        class Noting : ContextWrapper(ctx) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                if (name == MailAuthStore.FILE) readers += Thread.currentThread()
+                return super.getSharedPreferences(name, mode)
+            }
+        }
+        val kept = MailHub::class.java.getDeclaredField("accounts").apply { isAccessible = true }
+        page.setContent {
+            // Forgotten only here, so that no other part of the app can read them again before the page does.
+            val noting = remember { kept.set(MailHub, null); Noting() }
+            CompositionLocalProvider(LocalContext provides noting) { CabooseTheme("light") { Column { ShopHome(id, folder, false, {}, {}, {}, remember { SnackbarHostState() }) } } }
+        }
+        page.waitUntil(10_000) { page.onAllNodesWithText("Add receipt or watch").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("nobody read the mailboxes", readers.isNotEmpty())
+        assertTrue("the main thread read the mailboxes", readers.none { it === Looper.getMainLooper().thread })
+    }
 }
