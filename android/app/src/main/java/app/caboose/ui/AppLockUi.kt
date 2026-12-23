@@ -1,14 +1,20 @@
 package app.caboose.ui
 
 import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,30 +38,78 @@ object AppLockUi {
 
     fun ask(ctx: Context, reason: String = HealthWords.LOCK_REASON, onDone: (Boolean) -> Unit) {
         val act = ctx.activity() ?: run { onDone(false); return }
-        val main = Handler(Looper.getMainLooper())
         try {
-            val builder = BiometricPrompt.Builder(act)
-                .setTitle(reason)
-                .setSubtitle(HealthWords.UNLOCK)
-            if (Build.VERSION.SDK_INT >= 30) {
-                builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-            } else {
-                @Suppress("DEPRECATION")
-                builder.setDeviceCredentialAllowed(true)
-            }
-            builder.build().authenticate(CancellationSignal(), java.util.concurrent.Executor { r -> main.post(r) }, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onDone(true)
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = onDone(false)
-                override fun onAuthenticationFailed() {}
-            })
+            prompt(act, reason, onDone)
         } catch (e: Exception) {
+            // A second tap before the code screen covers the button. The first one is still to be answered there.
+            if (CodeScreen.up?.asks(act) == true) { onDone(false); return }
             // A phone whose biometric prompt cannot open falls back to the keyguard confirmation screen.
             val km = act.getSystemService(android.app.KeyguardManager::class.java)
             val i = runCatching { km?.createConfirmDeviceCredentialIntent(reason, HealthWords.UNLOCK) }.getOrNull()
-            if (i != null) {
-                runCatching { act.startActivity(i) }.onSuccess { onDone(true) }.onFailure { onDone(false) }
-            } else onDone(false)
+            if (i != null && act is ComponentActivity) CodeScreen(act, onDone).open(i) else onDone(false)
         }
+    }
+
+    /** The prompt of the system. It throws when it cannot start. */
+    internal var prompt: (Activity, String, (Boolean) -> Unit) -> Unit = ::systemPrompt
+    internal fun systemPrompt(act: Activity, reason: String, onDone: (Boolean) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val builder = BiometricPrompt.Builder(act)
+            .setTitle(reason)
+            .setSubtitle(HealthWords.UNLOCK)
+        if (Build.VERSION.SDK_INT >= 30) {
+            builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        } else {
+            @Suppress("DEPRECATION")
+            builder.setDeviceCredentialAllowed(true)
+        }
+        builder.build().authenticate(CancellationSignal(), java.util.concurrent.Executor { r -> main.post(r) }, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onDone(true)
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = onDone(false)
+            override fun onAuthenticationFailed() {}
+        })
+    }
+
+    /**
+     * The code screen of the phone. Only its result counts: a right code is yes, Back and all else is no. The answer comes once. An activity
+     * that is made anew while the code screen is up takes the question over. Each question has a key of its own, so a result that comes
+     * after the app was ended answers no later one, and the lock stays shut.
+     */
+    private class CodeScreen(first: ComponentActivity, private var done: ((Boolean) -> Unit)?) : Application.ActivityLifecycleCallbacks {
+        private val key = "lock:" + java.util.UUID.randomUUID()
+        private val app = first.application
+        private var on: Activity = first
+        private var launcher: ActivityResultLauncher<Intent>? = null
+
+        companion object { var up: CodeScreen? = null }
+        fun asks(act: Activity) = done != null && on === act
+
+        fun open(i: Intent) {
+            up = this
+            app.registerActivityLifecycleCallbacks(this)
+            listen(on as ComponentActivity)
+            runCatching { launcher?.launch(i) }.onFailure { answer(false) }
+        }
+        private fun listen(act: ComponentActivity) {
+            on = act
+            launcher = act.activityResultRegistry.register(key, ActivityResultContracts.StartActivityForResult()) { answer(it.resultCode == Activity.RESULT_OK) }
+            if (done == null) launcher?.unregister()
+        }
+        private fun answer(ok: Boolean) {
+            val d = done ?: return
+            done = null; if (up === this) up = null
+            app.unregisterActivityLifecycleCallbacks(this); launcher?.unregister()
+            d(ok)
+        }
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            if (savedInstanceState != null && activity is ComponentActivity && activity !== on && activity.javaClass == on.javaClass) listen(activity)
+        }
+        override fun onActivityDestroyed(activity: Activity) { if (activity === on && activity.isFinishing) answer(false) }
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityResumed(activity: Activity) {}
+        override fun onActivityPaused(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
     }
 
     /** Does [open] at once, or after the phone's lock when what it shows is [covered] and the lock is shut. */
