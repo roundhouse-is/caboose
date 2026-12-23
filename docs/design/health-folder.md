@@ -1054,8 +1054,10 @@ There is no lock per folder any more. Android deletes the `folder_lock` preferen
 | What is open | After 5 minutes |
 |---|---|
 | A paper, a scan, the pages of a letter, **Share as PDF**, a menu | Closed. A letter in a health chat does not open by itself after the next unlock either |
-| A sheet, also one with typed text: a person, a medicine, a doctor, a reply | Behind the lock. After the unlock it is there again with what was typed |
-| The paper or the mail of a medical bill in **Your bills** | Closed, or behind the lock. The bill itself stays open, and its papers ask for the lock |
+| A sheet of the folder page, also one with typed text: a person, a medicine, a doctor, a reply | Behind the lock. After the unlock it is there again with what was typed. A reply that may have gone out says so and is not offered again |
+| A sheet of a card in a health chat, such as the letter or bill card | Closed with the chat behind the lock. What was typed in it is not there again |
+| The paper or the mail of a medical bill in **Your bills**, from the bill, the lists of papers and mails, or **Share as PDF** | Closed, or behind the lock. The bill itself stays open, and its papers and mails ask for the lock. From an ordinary paper a swipe goes past them. The same paper in another mail counts too, with that mail. The paper of a bill of another section never asks, also when it came in the same mail |
+| The rows of those papers and mails in **Your bills** | No picture, only the sign of a file, and the name of the bill. The app switcher does not show them either |
 
 **The start card** (slice 1 of phase 1) ends with one line instead of the question:
 
