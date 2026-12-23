@@ -236,15 +236,18 @@ object MomentCard {
             .map { cardOf(trip, terms, it) }.filter { c -> next == null || c.role != next.role || c.sources.none { it in next.sources } }.sortedBy { it.at }
     }
 
-    /** The return of a car comes up on the day before it, by the clock of its place. Until then it stands only on its own day in the list of
-     *  days. A rental of a day has its return at once. */
+    /** What ends on a later day and is looked for before that. */
+    private val lasting = setOf(Leg.CAR, Leg.STAY)
+
+    /** The return of a car and the check-out of a stay come up on the day before, by the clock of the place. Until then they stand only on their
+     *  own day in the list of days. A rental of a day and a stay of one night have it at once. */
     private fun waits(trip: FolderTrip, m: Moment, now: Instant): Boolean {
-        val leg = m.stop.leg; if (leg.type != Leg.CAR || !m.ends) return false
+        val leg = m.stop.leg; if (leg.type !in lasting || !m.ends) return false
         return m.day > m.stop.day.plusDays(1) && m.day > now.atZone(Zones.of(leg.last.zone) ?: trip.home).toLocalDate().plusDays(1)
     }
 
-    /** The return of the car that [entry] books, for its row in the list of days. */
-    fun returns(trip: FolderTrip, terms: AgreementTerms.Result, entry: Long): Card? = all(trip, terms).firstOrNull { it.legType == Leg.CAR && it.role == "end" && entry in it.sources }
+    /** The return of the car or the check-out that [entry] books, for its row in the list of days. */
+    fun returns(trip: FolderTrip, terms: AgreementTerms.Result, entry: Long): Card? = all(trip, terms).firstOrNull { it.legType in lasting && it.role == "end" && entry in it.sources }
 
     fun of(trip: FolderTrip, terms: AgreementTerms.Result, now: Instant, today: LocalDate, same: (String, String) -> Boolean? = { _, _ -> null }): Card? {
         val open = joined(trip.moments()).filter { l -> l.none(trip::closed) }.map { Group(it, now) }.filter { !it.over && !waits(trip, it.first, now) }.sortedBy { it.at }

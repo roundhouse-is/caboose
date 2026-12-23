@@ -193,6 +193,30 @@ class OnBallShotsUiTest {
     }
     @Test fun pickedUpDarkLargest() = closed("dark", 2f, "dark-largest")
     @Test fun theDayBeforeTheReturn() = extraFolder(TripBuild.ONBALL_EVE, "eve", "Return the car")
+    /** After Checked in no card is left for four nights, and the check-out opens from its own day. */
+    @Test fun checkOutLight() = checkOut("light", 1f, "light-normal")
+    @Test fun checkOutDark() = checkOut("dark", 1f, "dark-normal")
+    @Test fun checkOutLightLargest() = checkOut("light", 2f, "light-largest")
+    @Test fun checkOutDarkLargest() = checkOut("dark", 2f, "dark-largest")
+    private fun checkOut(theme: String, scale: Float, tag: String) {
+        id = runBlocking { TripBuild.apply(ctx, TripBuild.ONBALL_STAY, theme) }
+        page.setContent {
+            val d = LocalDensity.current
+            val c = Configuration(LocalConfiguration.current).apply { fontScale = scale }
+            CompositionLocalProvider(LocalDensity provides Density(d.density, scale), LocalConfiguration provides c) { CabooseTheme(theme) { FolderPage(id) {} } }
+        }
+        page.waitUntil(10_000) { hasDesc("Checked in: Check in") }
+        page.onNodeWithContentDescription("Checked in: Check in").performScrollTo().performClick()
+        page.waitUntil(10_000) { has("Checked in at") && !hasDesc("Checked in: Check in") }
+        assertFalse("the check-out is four days away", hasDesc("Checked out: Check out"))
+        if (has("Show the other")) page.onNodeWithText("Show the other", substring = true).performScrollTo().performClick()
+        page.onNodeWithText("11:00 Check out").performScrollTo()
+        shot("android-folder-checkout-row-$tag")
+        page.onNodeWithText("11:00 Check out").performClick()
+        page.waitUntil(10_000) { hasDesc("Call +49 30 5550 2214") }
+        assertTrue(has("ST-4410") && has("1 Quay Lane, 7410 Selvhaven") && hasDesc("Directions to Casa Azulina") && has("Open the mail"))
+        whole("android-folder-checkout-open-$tag")
+    }
 
     private fun lockedHealthSearch() {
         assumeTrue("a health folder locks only on a phone with a screen lock", AppLock.hasScreenLock(ctx))

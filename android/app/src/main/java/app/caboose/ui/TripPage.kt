@@ -263,7 +263,7 @@ private fun zone(m: Moment): String = Zones.shown(if (m.words.startsWith("Lands"
 
 @Composable
 private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: TripActs, onCalendar: (() -> Unit)?, showFrom: Boolean = true) {
-    if (r.ends && r.stop.leg.type == Leg.CAR && !r.stop.leg.cancelled) return ReturnRow(t, r.stop, files, acts)
+    if (r.ends && (r.stop.leg.type == Leg.CAR || r.stop.leg.type == Leg.STAY) && !r.stop.leg.cancelled) return ReturnRow(t, r.stop, files, acts)
     val ctx = LocalContext.current; val s = r.stop; val l = s.leg; val title = l.title(s.entry.words); val stay = l.type == Leg.STAY; val car = l.type == Leg.CAR
     val menu = buildList {
         if (!s.entry.said && !s.entry.added) add(MsgAction(if (t.paper(s)) "Open the paper" else "Open the mail") { acts.show(s.entry) })
@@ -312,14 +312,14 @@ private fun StopRow(t: FolderTrip, r: TripRow, files: List<FolderFile>, acts: Tr
     }
 }
 
-/** The return of a car, which one goes and looks for: its time and one word. A tap opens what the card says on the day before, with **Call**. */
+/** The return of a car or the check-out of a stay, which one goes and looks for: its time and one word. A tap opens what the card says on the day before, with **Call**. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ReturnRow(t: FolderTrip, s: Stop, files: List<FolderFile>, acts: TripActs) {
     var open by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.opens("open the time, the place and the telephone") { open = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(listOf(s.endTime?.toString().orEmpty(), "Return the car").filter { it.isNotEmpty() }.joinToString(" "), style = T.body, color = C.text)
+            Text(listOf(s.endTime?.toString().orEmpty(), if (s.leg.type == Leg.STAY) "Check out" else "Return the car").filter { it.isNotEmpty() }.joinToString(" "), style = T.body, color = C.text)
             if (s.doubtful) Text("Compare: it does not agree with its paper.", style = T.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = C.amberText)
         }
         Image(rememberVectorPainter(Ic.Chevron), null, colorFilter = ColorFilter.tint(C.text3), modifier = Modifier.size(18.dp))

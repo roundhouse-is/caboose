@@ -16,7 +16,7 @@ class AheadTest {
     private fun JsonObject.all(k: String) = this[k]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 
     @Test fun eachLookGivesTheNoticesOfItsTime() {
-        assertEquals(30, cases.size); val wrong = ArrayList<String>()
+        assertEquals(34, cases.size); val wrong = ArrayList<String>()
         fun assertEquals(about: String, want: Any?, got: Any?) { if (want != got) wrong += "$about\n  want $want\n  got  $got" }
         for (c in cases) {
             val zone = ZoneId.of(c.s("zone")); val state = FolderState(emptyList(), VectorEntries.ofRows(c.getValue("entries").jsonArray), zone)

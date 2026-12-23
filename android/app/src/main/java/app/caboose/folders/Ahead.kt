@@ -88,7 +88,7 @@ object Ahead {
         val then = l.drop(1).map { o -> "Then " + (if (o.hidden) "an appointment" else later(o.card, zone)) + "." }
         val text = (if (first.hidden) emptyList() else listOf(where(c), if (c.gateCloses.isEmpty()) "" else "Gate closes ${c.gateCloses}.", if (c.bring.isEmpty()) "" else "Bring: ${c.bring.joinToString("; ").trimEnd('.')}.", clocks(c, zone))) + then
         val on = (if (today) "Today" else "Tomorrow") + (if (c.timed) " ${by(c)}${there(c, zone)}" else "") + ": "
-        val short = if (first.doctor) "Appointment ${if (today) "today" else "tomorrow"}" else on + thing(c)
+        val short = if (first.doctor) "${if (today) "Today" else "Tomorrow"}: appointment" else on + thing(c)
         return Say(l, if (first.hidden) short else on + small(c), text.filter { it.isNotEmpty() }.joinToString("\n").ifEmpty { if (first.hidden) "Open it to read more." else "" }, short, if (first.doctor) UNLOCK_HEALTH else UNLOCK,
             // The locked words of a visit leave the hour out as well.
             if (first.hidden || small(c) == thing(c)) "" else (if (first.doctor && c.timed) "${there(c, zone)}, " else "") + c.title + ".", until)

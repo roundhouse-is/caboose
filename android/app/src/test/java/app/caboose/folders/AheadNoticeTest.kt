@@ -299,6 +299,14 @@ class AheadNoticeTest {
             for (part in listOf("Saturday 21 March 2026 at 17:00", "+49 30 5550 7788", "returned at Kestrel Cars Airport, 1 Terminal Road, Tindvik, +49 30 5550 9911")) assertTrue("$what has $part: $text", part in text)
     }
 
+    @Test fun aQuestionAboutTheCheckOutFindsTimePlaceAndTelephone() = runBlocking {
+        val f = folder(); val m = mail(f, 1)
+        booked(f, m, "2026-03-17T15:00", Leg(type = Leg.STAY, name = "Casa Azulina", booking = "ST-4410", from = Spot("Casa Azulina", address = "1 Quay Lane, Selvhaven", phone = "+49 30 5550 2214", zone = "Europe/Berlin"), end = "2026-03-21T11:00"), "Hotel")
+        val w = FolderWhole(dao.one(f)!!, dao.mailsOnce(f), dao.entriesOnce(f), berlin)
+        for (text in listOf(FolderAsk.card(w, 2_000), FolderAsk.page(w, 8_000)))
+            for (part in listOf("Saturday 21 March 2026 at 11:00", "1 Quay Lane, Selvhaven", "+49 30 5550 2214", "ST-4410")) assertTrue("$part: $text", part in text)
+    }
+
     // ---- closing ----
 
     @Test fun doneOnOneOfTwoVisitsLeavesTheOther() = runBlocking {
@@ -370,7 +378,7 @@ class AheadNoticeTest {
         val f = folder("Your health", Folder.HEALTH); val m = mail(f, 1)
         dao.insertEntries(listOf(FolderEntry(folderId = f, kind = "appointment", words = "Blood test with Dr. Linde", value = "2026-03-17T09:20", quote = "x", source = FolderEntry.MAIL, sourceId = m, at = ms)))
         AheadWatch.run(ctx, now = at("2026-03-16T18:00")); assertEquals("Tomorrow 09:20: Blood test with Dr. Linde", words(standing(AheadWatch.EVENING))!![0])
-        assertEquals(listOf("Appointment tomorrow", "Unlock to see more"), locked(standing(AheadWatch.EVENING)))
+        assertEquals(listOf("Tomorrow: appointment", "Unlock to see more"), locked(standing(AheadWatch.EVENING)))
         AheadWatch.run(ctx, now = at("2026-03-17T08:20")); assertEquals("Blood test with Dr. Linde, 09:20", words(standing(AheadWatch.GO))!![0]); assertEquals("Appointment, 09:20", locked(standing(AheadWatch.GO))!![0])
         assertEquals("Done", standing(AheadWatch.GO)!!.actions.first().title.toString())
         shadowOf(ctx.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); Prefs.get(ctx).update { it.copy(lockOn = true) }; assertTrue(AppLock.applies(ctx))

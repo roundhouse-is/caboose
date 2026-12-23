@@ -119,5 +119,5 @@ class AheadShotsUiTest {
     }
     @Test fun whatIsForToday() { runBlocking { tour() }; look("today", at(day, "07:00"), "2 Castle Hill", "Unlock to see where") }
     @Test fun anAppointment() { runBlocking { health() }; look("health", at(day, "08:20"), "Dr. Linde", "Unlock to see more") }
-    @Test fun anAppointmentTheEveningBefore() { runBlocking { health() }; look("health-evening", at(day.minusDays(1), "18:00"), "Dr. Linde", "Appointment tomorrow") }
+    @Test fun anAppointmentTheEveningBefore() { runBlocking { health() }; look("health-evening", at(day.minusDays(1), "18:00"), "Dr. Linde", "Tomorrow: appointment") }
 }

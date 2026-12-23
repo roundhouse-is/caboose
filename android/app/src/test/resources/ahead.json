@@ -216,7 +216,7 @@
         {"id": 1, "kind": "appointment", "words": "Appointment with Dr Lena Beispiel", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
       ],
       "looks": [
-        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 09:20: Appointment with Dr Lena Beispiel", "text": "", "lead": "09:20, Appointment with Dr Lena Beispiel.", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}, "next": "2026-03-17T08:20"},
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow 09:20: Appointment with Dr Lena Beispiel", "text": "", "lead": "09:20, Appointment with Dr Lena Beispiel.", "locked": "Tomorrow: appointment", "lockedText": "Unlock to see more"}, "next": "2026-03-17T08:20"},
         {"now": "2026-03-17T08:20", "go": {"title": "Appointment with Dr Lena Beispiel, 09:20", "text": "", "locked": "Appointment, 09:20", "lockedText": "Unlock to see more", "until": "2026-03-17T11:20"}},
         {"now": "2026-03-17T11:20", "go": null}
       ]
@@ -229,7 +229,7 @@
         {"id": 1, "kind": "appointment", "words": "Appointment with Dr Lena Beispiel", "value": "2026-03-17T09:20", "quote": "On 17 March at 09:20.", "at": 1000, "mail": 1}
       ],
       "looks": [
-        {"now": "2026-03-16T18:00", "evening": {"title": "Appointment tomorrow", "text": "Open it to read more.", "lead": "", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}},
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: appointment", "text": "Open it to read more.", "lead": "", "locked": "Tomorrow: appointment", "lockedText": "Unlock to see more"}},
         {"now": "2026-03-17T08:20", "go": {"title": "Appointment, 09:20", "text": "Open it to read more.", "locked": "Appointment, 09:20", "lockedText": "Unlock to see more"}}
       ]
     },
@@ -327,8 +327,8 @@
         {"id": 1, "kind": "appointment", "words": "Blood test with Dr. Linde", "value": "2026-03-17", "quote": "On 17 March.", "at": 1000, "mail": 1}
       ],
       "looks": [
-        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Appointment tomorrow", "lockedText": "Unlock to see more"}},
-        {"now": "2026-03-17T07:00", "today": {"title": "Today: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Appointment today", "lockedText": "Unlock to see more"}}
+        {"now": "2026-03-16T18:00", "evening": {"title": "Tomorrow: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Tomorrow: appointment", "lockedText": "Unlock to see more"}},
+        {"now": "2026-03-17T07:00", "today": {"title": "Today: Blood test with Dr. Linde", "text": "", "lead": "Blood test with Dr. Linde.", "locked": "Today: appointment", "lockedText": "Unlock to see more"}}
       ]
     },
     {
@@ -399,6 +399,70 @@
       "looks": [
         {"now": "2026-03-19T11:59", "card": ""},
         {"now": "2026-03-19T12:00", "card": "Return the car"}
+      ]
+    },
+    {
+      "id": "a-check-out-waits-until-the-day-before-it",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Check-in 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane, Kornmark", "phone": "+49 30 5550 2214", "zone": "Europe/Berlin"}, "end": "2026-03-21T11:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Checked in", "source": "said", "mail": -1773756000000, "at": 1773756000000,
+          "plan": {"role": "start", "leg": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T15:10", "card": ""},
+        {"now": "2026-03-19T23:59", "card": ""},
+        {"now": "2026-03-20T00:00", "card": "Check out", "after": ""},
+        {"now": "2026-03-21T09:00", "card": "Check out"}
+      ]
+    },
+    {
+      "id": "one-night-shows-its-check-out-at-once",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Check-in 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane, Kornmark", "phone": "+49 30 5550 2214", "zone": "Europe/Berlin"}, "end": "2026-03-18T11:00"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Checked in", "source": "said", "mail": -1773756000000, "at": 1773756000000,
+          "plan": {"role": "start", "leg": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T15:10", "card": "Check out"},
+        {"now": "2026-03-18T09:00", "card": "Check out"}
+      ]
+    },
+    {
+      "id": "a-check-out-without-a-time-waits-by-its-day",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Check-in 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane, Kornmark", "phone": "+49 30 5550 2214", "zone": "Europe/Berlin"}, "end": "2026-03-21"}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Checked in", "source": "said", "mail": -1773756000000, "at": 1773756000000,
+          "plan": {"role": "start", "leg": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-19T23:59", "card": ""},
+        {"now": "2026-03-20T00:00", "card": "Check out"},
+        {"now": "2026-03-21T10:00", "card": "Check out"}
+      ]
+    },
+    {
+      "id": "a-check-out-and-a-return-on-one-day",
+      "zone": "Europe/Berlin",
+      "entries": [
+        {"id": 1, "kind": "plan", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Check-in 15:00.", "at": 1000, "mail": 1,
+          "plan": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31", "from": {"name": "Nordlys flat", "address": "7 Fjord Lane, Kornmark", "phone": "+49 30 5550 2214", "zone": "Europe/Berlin"}, "end": "2026-03-21T11:00"}},
+        {"id": 2, "kind": "plan", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Pick-up 11:30.", "at": 1001, "mail": 2,
+          "plan": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719", "from": {"name": "Kestrel Cars", "address": "4 Harbour Road", "phone": "+49 30 5550 7788", "zone": "Europe/Berlin"}, "end": "2026-03-21T17:00"}},
+        {"id": 8, "kind": "closed", "label": "start", "words": "Rental car", "value": "2026-03-17T11:30", "quote": "Picked up", "source": "said", "mail": -1773744720000, "at": 1773744720000,
+          "plan": {"role": "start", "leg": {"type": "car", "name": "Kestrel Cars", "booking": "KC-7719"}, "entries": [2]}},
+        {"id": 9, "kind": "closed", "label": "start", "words": "Nordlys flat", "value": "2026-03-17T15:00", "quote": "Checked in", "source": "said", "mail": -1773756000000, "at": 1773756000000,
+          "plan": {"role": "start", "leg": {"type": "stay", "name": "Nordlys flat", "booking": "NF-31"}, "entries": [1]}}
+      ],
+      "looks": [
+        {"now": "2026-03-17T15:10", "card": ""},
+        {"now": "2026-03-20T08:00", "card": "Check out", "after": ": Return the car to Kestrel Cars, 4 Harbour Road by 17:00"},
+        {"now": "2026-03-21T13:00", "card": "Return the car"}
       ]
     }
   ]

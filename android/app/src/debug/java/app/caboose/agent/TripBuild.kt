@@ -74,6 +74,7 @@ object TripBuild {
     const val ONBALL_PAPER = "onballpaper"
     const val ONBALL_EARLIER = "onballearlier"
     const val ONBALL_EVE = "onballeve"
+    const val ONBALL_STAY = "onballstay"
     @Volatile var todayOverride: LocalDate? = null
     private const val NAME = "Lisbon trip"
     private const val FRAME = "Norland trip"
@@ -680,11 +681,12 @@ object TripBuild {
             ))
             return id
         }
-        if (mode == ONBALL_HOTEL) {
-            val id = trip("Selvhaven stay", today, today.plusDays(2))
+        if (mode == ONBALL_HOTEL || mode == ONBALL_STAY) {
+            // The first has only the town of the hotel, and the second an address and a telephone for four nights.
+            val end = today.plusDays(if (mode == ONBALL_STAY) 4 else 2); val id = trip("Selvhaven stay", today, end)
             val m = mail(id, 1, "stay@casa-azulina.example", "Casa Azulina", "Your room", "Casa Azulina in Selvhaven, check in from 15:00.")
             fdao.insertEntries(listOf(plan(id, m, "Hotel", day(today, 15, 0), "Check in from 15:00.", Leg(type = Leg.STAY, name = "Casa Azulina", booking = "ST-4410",
-                from = Spot("Selvhaven", zone = "Europe/Berlin"), end = day(today.plusDays(2), 11, 0)))))
+                from = if (mode == ONBALL_STAY) Spot("Casa Azulina", address = "1 Quay Lane, 7410 Selvhaven", phone = "+49 30 5550 2214", zone = "Europe/Berlin") else Spot("Selvhaven", zone = "Europe/Berlin"), end = day(end, 11, 0)))))
             return id
         }
         if (mode == ONBALL_TRAINS) {
@@ -757,7 +759,7 @@ object TripBuild {
             todayOverride = runCatching { LocalDate.parse(raw) }.getOrNull()
         }
         val mode = intent.getStringExtra("seed_trip")?.trim()?.lowercase() ?: return null
-        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE)
+        val allowed = setOf("before", "after", "frame", "start", "calendar", "where", "when", "known", OUTSIDE, BOARDING_ONE, BOARDING_TWO, BOARDING_CUTOUT, NOMAIL, FAILMAIL, PASS, RENTAL, "terms", "terms_chat", NUMBERS, TICKETS, ONBALL, ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)
         return mode.takeIf { it in allowed }?.let { it to intent.getStringExtra("seed_trip_theme")?.trim()?.lowercase() }
     }
 
@@ -774,7 +776,7 @@ object TripBuild {
         val now = System.currentTimeMillis(); val zone = ZoneId.systemDefault()
         fun at(iso: String) = Instant.parse(iso).toEpochMilli()
         fdao.allOnce().filter { it.name in setOf(NAME, FRAME, DRESDEN, BERGEN, TINDVIK, BRIGHTWATER, "Ammerfeld to Tindvik", "Selvhaven in March", "Selvhaven in December", "Tindvik rail day", "Brightwater pickup", "Brightwater car return", "Oslo flight day", "Selvhaven visits", "Brightwater one way", "Selvhaven stay", "Your health", "Bike service", "Boiler service", "Kitchen repair") }.forEach { fdao.drop(it.id) }
-        if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE)) return@runBlocking onballExtra(ctx, mode)
+        if (mode in setOf(ONBALL_TRAINS, ONBALL_AFTER, ONBALL_RETURN, ONBALL_HEALTH, ONBALL_FLIGHT, ONBALL_VISITS, ONBALL_ONE_WAY, ONBALL_HOTEL, ONBALL_PAPER, ONBALL_EARLIER, ONBALL_EVE, ONBALL_STAY)) return@runBlocking onballExtra(ctx, mode)
         if (mode == ONBALL) return@runBlocking onball(ctx, now)
         if (mode == TICKETS) return@runBlocking tickets(ctx, now)
         if (mode == NOMAIL) return@runBlocking paperTrip(ctx, now, withMail = false)
