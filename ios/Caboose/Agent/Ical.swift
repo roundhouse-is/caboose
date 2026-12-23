@@ -126,7 +126,8 @@ nonisolated enum Ical {
     private struct Ev {
         let uid: String, title: String, place: String, notes: String, allDay: Bool
         let start: LocalDT, end: LocalDT?, duration: TimeInterval?, zone: IcalZone, endZone: IcalZone?
-        let rrule: String, rdates: [ParsedTime], exdates: [ParsedTime], recurrenceId: ParsedTime?
+        var rrule: String
+        let rdates: [ParsedTime], exdates: [ParsedTime], recurrenceId: ParsedTime?
         let cancelled: Bool, transparent: Bool, sequence: Int
     }
     private struct Candidate { let start: LocalDT; let allDay: Bool; let zone: IcalZone; var repeatUnread = false; var repeatUnreadNotice = false }
@@ -168,12 +169,10 @@ nonisolated enum Ical {
     private static func bounds(_ e: Ev, _ c: Candidate, _ zone: TimeZone) -> (Date, Date) {
         if c.allDay {
             var cal = Calendar(identifier: .gregorian); cal.timeZone = zone
-            let d0 = c.start.date!
-            let rawEnd: Date = e.end.flatMap(\.date) ?? d0.addingTimeInterval(86_400)
-            let d1 = max(rawEnd, d0.addingTimeInterval(86_400 - 1))
-            let b = cal.startOfDay(for: d0)
-            let n = cal.startOfDay(for: d1.addingTimeInterval(1))
-            return (b, n)
+            // A day is the day of the person here. Its midnight elsewhere can be the day before.
+            func midnight(_ d: LocalDT) -> Date { cal.startOfDay(for: IanaZone(zone: zone).instant(LocalDT(d.year, d.month, d.day, 12))) }
+            let next = c.start.adding(days: 1, in: TimeZone(secondsFromGMT: 0)!)!
+            return (midnight(c.start), midnight(e.end.flatMap { $0.dayKey > c.start.dayKey ? $0 : nil } ?? next))
         }
         let start = c.zone.instant(c.start)
         let end = e.duration.map { start.addingTimeInterval($0) } ?? e.end.map { (e.endZone ?? c.zone).instant($0) } ?? start
@@ -192,7 +191,7 @@ nonisolated enum Ical {
         return Occurrence(title: e.title, begin: b, end: n, place: e.place, notes: e.notes, calendar: calendar, free: e.transparent, uid: e.uid, repeatUnread: c.repeatUnread, repeatUnreadNotice: c.repeatUnreadNotice)
     }
 
-    private static func expand(_ e: Ev, from: Date, to: Date, here: TimeZone, skip: Set<String>) -> (candidates: [Candidate], periods: Int) {
+    private static func expand(_ e: Ev, from: Date, to: Date, here: TimeZone, skip: Set<String>, counted: (Date) -> Void = { _ in }) -> (candidates: [Candidate], periods: Int) {
         let rule = plain(parseRule(e.rrule), e)
         var out: [Candidate] = []
         var periods = 0
@@ -218,14 +217,17 @@ nonisolated enum Ical {
             let k = key(ParsedTime(allDay: c.allDay, local: c.start, zone: c.zone))
             let leftOut = ex.contains(k) || skip.contains(k)
             let ended: Bool = {
-                guard let raw = rule["UNTIL"]?.trimmingCharacters(in: .whitespaces), validDateString(raw) else { return false }
-                let until = parseTimeValue(raw, fallback: e.zone, allDay: e.allDay)
+                let last: Date
+                if let raw = rule["UNTIL"]?.trimmingCharacters(in: .whitespaces), validDateString(raw) {
+                    let until = parseTimeValue(raw, fallback: e.zone, allDay: e.allDay)
+                    last = until.zone.instant(until.local)
+                } else if let day = lastCounted(e, rule, from, to, here) { last = day } else { return false }
                 let utc = TimeZone(secondsFromGMT: 0)!
                 let length: TimeInterval
                 if let d = e.duration { length = d }
                 else if let end = e.end, let a = e.start.instant(in: utc), let b = end.instant(in: utc) { length = b.timeIntervalSince(a) }
                 else { length = 0 }
-                return until.zone.instant(until.local).addingTimeInterval(length + 86_400) < from
+                return last.addingTimeInterval(length + 86_400) < from
             }()
             if leftOut && !ended && overlaps(e, c, from, to, here) {
                 var n = c; n.repeatUnreadNotice = true; out.append(n)
@@ -262,6 +264,7 @@ nonisolated enum Ical {
                 let d = LocalDT(date.year, date.month, date.day, time.0, time.1, time.2)
                 let c = Candidate(start: d, allDay: e.allDay, zone: e.allDay ? utcZone : e.zone)
                 count = add(c, count, untilOk)
+                if count == countLimit { counted(c.zone.instant(c.start)) }
                 return stop(c)
             }
             steps += 1
@@ -329,6 +332,20 @@ nonisolated enum Ical {
         }
         var seen = Set<String>()
         return (out.filter { seen.insert(key(ParsedTime(allDay: $0.allDay, local: $0.start, zone: $0.zone))).inserted }.sorted { $0.start < $1.start }, periods)
+    }
+
+    /// The latest day on which a repeat can end that has a COUNT and is unread for its hours, minutes or seconds alone, or nil while that day
+    /// is still ahead. They only make the count run out sooner, but for the first day, which may have no hour left: that is the one more here.
+    private static func lastCounted(_ e: Ev, _ rule: [String: String], _ from: Date, _ to: Date, _ here: TimeZone) -> Date? {
+        let times: Set<String> = ["BYHOUR", "BYMINUTE", "BYSECOND"]
+        guard rule["BYSETPOS"] == nil, rule.keys.contains(where: times.contains), let n = rule["COUNT"].flatMap({ Int($0) }), (1...100_000).contains(n) else { return nil }
+        var days = rule.filter { !times.contains($0.key) }
+        days["COUNT"] = String(n + 1)
+        guard canReadRule(days) else { return nil }
+        var plainer = e, last: Date?
+        plainer.rrule = days.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
+        _ = expand(plainer, from: from, to: to, here: here, skip: []) { last = $0 }
+        return last
     }
 
     private static func selected(_ days: [LocalDT], _ positions: [Int]) -> [LocalDT] {
@@ -520,6 +537,14 @@ nonisolated enum Ical {
             }
             out[key] = value
         }
+        // What was left out gave one date a period, so its first and its last are that date.
+        let by: Set<String> = ["BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH"]
+        let left = rule.contains { k, v in
+            let key = k.trimmingCharacters(in: .whitespaces).uppercased()
+            return by.contains(key) && out[key] == nil && v.contains(where: \.isNumber)
+        }
+        let places = (out["BYSETPOS"] ?? "").split(separator: ",", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        if left, !by.contains(where: { out[$0] != nil }), !places.contains(where: { $0 == nil || $0 == 0 }), places.contains(where: { $0 == 1 || $0 == -1 }) { out["BYSETPOS"] = nil }
         return out
     }
 
