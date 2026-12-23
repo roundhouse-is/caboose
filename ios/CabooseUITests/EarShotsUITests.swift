@@ -16,6 +16,19 @@ final class EarShotsUITests: ScreenTest {
         }
     }
 
+    /// Voice in Settings on a server that only chats: the iPhone's own voices and the speed are there.
+    func testVoicePageForShots() {
+        server.models(chatOnly)
+        for size in ["normal", "largest"] {
+            launch(size, ["CABOOSE_SERVER_URL": server.url])
+            openSettings(); tap("Voice")
+            seen("Who listens")
+            lightAndDark { shot("ios-voice-\($0)-\(size)") }
+            reveal(element(containing: "has no voice."))
+            lightAndDark { shot("ios-voice-\($0)-\(size)-end") }
+        }
+    }
+
     private func launch(_ size: String, _ env: [String: String]) {
         app.terminate()
         app.launchArguments = textSize(size)
@@ -58,7 +71,7 @@ final class EarShotsUITests: ScreenTest {
     }
 
     private func unfit(_ size: String) throws {
-        // A server that speaks, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
+        // A server that speaks and does not listen.
         server.models(String(chatOnly.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#)
         defer { server.models(chatOnly) }
         launch(size, ["CABOOSE_SERVER_URL": server.url, "CABOOSE_EAR_GB": "4", "CABOOSE_SYSTEM_EAR_NONE": "1"])

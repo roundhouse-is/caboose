@@ -55,7 +55,7 @@ final class SystemEarUITests: ScreenTest {
     }
 
     private func corner(size: String) {
-        // A server that speaks but does not listen, so Settings has its Voice row: on a server that neither speaks nor listens the row is hidden.
+        // A server that speaks and does not listen.
         let speaks = String(models.dropLast(2)) + #",{"id":"voice","architecture":{"output_modalities":["speech"]}}]}"#
         server.on("/v1/models") { _ in .json(200, speaks) }
         launch(size: size, mic: "", direct: false)

@@ -34,11 +34,17 @@ nonisolated struct Caps: Equatable {
     var system = false
     /// Somebody can read aloud.
     var aloud: Bool { speak || phone }
+    /// Somebody can listen, or can after a download.
+    var listens: Bool { hear || ear != .no || system }
+    /// The lists of the servers that speak and listen have loaded. Before that nothing is known to be missing.
+    var voiceKnown = false
+    /// Voice in Settings is there when the server or the iPhone can speak or listen.
+    var voicePage: Bool { !voiceKnown || aloud || listens }
     /// The chat server has a model that hears and speaks itself, see `Realtime`.
     var realtime = false
     var live: Bool { loop || realtime }
     /// Live can run as a loop of hearing, answering and speaking.
-    var loop: Bool { (hear || ear != .no || ear == .no && system) && aloud }
+    var loop: Bool { listens && aloud }
     /// Nobody listens yet, and the iPhone can after a download.
     var earToLoad: Bool { !hear && ear == .load }
     /// The server has a model that can call tools: web_fetch, delegate and research need one.

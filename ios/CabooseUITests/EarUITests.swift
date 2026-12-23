@@ -37,6 +37,23 @@ final class EarUITests: ScreenTest {
         seen("Parakeet TDT 0.6B v3 by NVIDIA"); shot("credits")
     }
 
+    /// On a server that only chats, Voice in Settings has the iPhone's own voices, the speed, and the Delete of the download that listens.
+    func testVoiceInSettingsOnAServerThatOnlyChats() throws {
+        server.on("/v1/models") { _ in .json(200, #"{"data":[{"id":"auto","architecture":{"output_modalities":["text"]}}]}"#) }
+        server.on("/m/words.txt") { _ in StandIn.Reply(type: "text/plain", pieces: [Data("How long is the platform?".utf8)]) }
+        app.launchEnvironment["CABOOSE_EAR_URL"] = "\(server.url)/m/"
+        app.launchEnvironment["CABOOSE_EAR_GB"] = "8"
+        open()
+        openSettings(); tap("Voice")
+        seen("Who speaks"); seen("This iPhone"); seen("Speed"); seen("has no voice.")
+        tap("Who listens"); tap("Download")
+        seen("Your voice stays here.")
+        let delete = app.buttons["Delete the download for listening"]
+        XCTAssert(delete.waitForExistence(timeout: patience), "a working download can be deleted")
+        delete.tap()
+        XCTAssert(button("Download").waitForExistence(timeout: patience))
+    }
+
     /// The 16 kHz mono clip made with the phone's own voice saying "How long is the platform?".
     private func clip() throws -> URL {
         try XCTUnwrap(Bundle(for: Self.self).url(forResource: "live-clip", withExtension: "wav"), "live-clip.wav is not in the test bundle")

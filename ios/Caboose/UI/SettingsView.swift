@@ -45,8 +45,8 @@ struct SettingsView: View {
         }
         let health = app.store.everyFolder.contains { $0.isHealth }
         let lockState = AppLock.settingsState(canLock: app.lock.canUseDeviceLock, on: s.lockOn)
-        let voiceShown = app.caps.speak || app.caps.hear
-        let voiceLine = app.settings.phoneSpeaks || !app.caps.speak ? "This iPhone" : (app.voice.isEmpty ? "Heart" : app.voice)
+        let caps = app.caps
+        let voiceLine = !caps.aloud ? "" : app.settings.phoneSpeaks || !caps.speak ? "This iPhone" : (app.voice.isEmpty ? "Heart" : app.voice)
         let short = app.backups.short
         let backup: String
         if !short.isEmpty { backup = short }
@@ -59,7 +59,7 @@ struct SettingsView: View {
             platform: "iphone", hasServer: !s.servers.isEmpty, server: server,
             connectionsNeed: connectionsNeed(app), tools: app.caps.tools, autoMode: s.autoMode,
             instructionsSet: !s.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            voice: voiceShown, voiceLine: voiceLine, look: look, backup: backup,
+            voice: caps.voicePage, voiceLine: voiceLine, look: look, backup: backup,
             healthFolder: health, lockState: lockState, skills: app.skilled(), suggestions: true,
             browser: app.caps.tools, bank: false, replyHelp: false, calls: false, callsNeed: false,
             screenControl: false, python: false, about: true

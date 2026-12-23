@@ -103,6 +103,20 @@ nonisolated final class SlowCancel: SystemRun, @unchecked Sendable {
         #expect(caps(.load).live && caps(.load).earToLoad && caps(.hear).live && !caps(.hear).earToLoad && !caps(.no).live && !caps(.load, hear: true).earToLoad)
         #expect(caps(.no, system: true).live && !caps(.no, system: true).earToLoad && !caps(.no, system: false).live, "the system recognizer makes Live show without a download")
     }
+    /// The cases of `voice-page.json`, which the Android app runs too.
+    @Test func voiceInSettingsFollowsTheSharedCases() throws {
+        let cases = try #require(vectors("voice-page")["cases"]?.items)
+        #expect(cases.count >= 11)
+        for c in cases {
+            func yes(_ k: String) throws -> Bool { try #require(c[k]?.flag, "\(k)") }
+            let name = try #require(c["name"]?.text), server = try #require(c["server"]?.items).compactMap(\.text), loaded = try yes("loaded")
+            var caps = loaded ? Caps(hear: server.contains("listen"), speak: server.contains("speak")) : Caps.of(nil, chatModel: "")
+            caps.voiceKnown = loaded; caps.phone = try yes("phoneSpeaks"); caps.system = try yes("recognizer")
+            caps.ear = switch c["ear"]?.text { case "hear": .hear; case "load": .load; default: .no }
+            let page = try yes("page"), speaks = try yes("speaks"), listens = try yes("listens")
+            #expect(caps.voicePage == page && caps.aloud == speaks && caps.listens == listens, Comment(rawValue: name))
+        }
+    }
     @Test func liveSaysWhoDoesWhat() {
         #expect(Who.live(hears: .server, speaks: .server) == nil && Who.live(hears: .phone, speaks: .phone) == "This iPhone listens and speaks. Your server answers.")
         #expect(Who.live(hears: .phone, speaks: .server) == "This iPhone listens. Your server answers and speaks." && Who.live(hears: .server, speaks: .phone) == "Your server listens and answers. This iPhone speaks.")
