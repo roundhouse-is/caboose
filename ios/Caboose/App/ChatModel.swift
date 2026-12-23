@@ -754,10 +754,10 @@ import SwiftData
                     c.weatherBase = app.settings.weatherAddress
                     c.webSearch = tools.contains { $0.name == "web_search" }
                     c.notForMe = { [app] in NotSuggestedStore(context: app.store.context).all }
-                    c.lookupFolders = { [app] first, last in
-                        if self.temporary { return .skipped("This chat is temporary.") }
-                        let about = self.about
-                        return .read(DayLookup.entries(app.folders.work.all, locked: { f in !app.lock.toolAllows(f, about: about == f.id) }))
+                    c.temporary = temporary
+                    c.lookupSnapshot = { [app] in
+                        let access = LookupSources.Access.of(app.lock, about: self.about)
+                        return try await LookupSources.snapshot(container: app.store.container, zone: .current, now: .now, access: access)
                     }
                     c.lookupMail = { [app] _, last, words in
                         if self.temporary { return .notSearched("This chat is temporary.") }
