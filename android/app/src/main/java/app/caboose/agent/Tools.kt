@@ -53,6 +53,8 @@ data class ToolStep(
     val setup: app.caboose.skills.SetupOffer? = null,
     /** What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not. */
     val said: String = "",
+    /** The call changed or made what it was for. A tool can also end well with the reason why it did nothing, see [StepWords]. Null in a step that was saved before this was known. */
+    val acted: Boolean? = null,
 )
 
 /** [model] is the chat's model; [step] changes the running tool step. */
@@ -86,6 +88,8 @@ class ToolEnv(
     var undo: String = ""
     /** Puts one short line on the running step. */
     val progress: suspend (String) -> Unit = { line -> step { it.copy(result = line) } }
+    /** Said once the change of the call is made, see [ToolStep.acted]. */
+    suspend fun acted() = step { it.copy(acted = true) }
     /** The same for a part of a job, which is shown less of a result and asks nobody anything. */
     fun within(chars: Int) = ToolEnv(ctx, db, prefs, {}, model, {}, temporary, tempDir, chat, tools, false, window, chars)
     /** The same for its browser, which asks the person like that of the chat. [own] are the tools of the part. */

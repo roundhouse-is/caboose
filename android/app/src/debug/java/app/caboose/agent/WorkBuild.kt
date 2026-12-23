@@ -51,9 +51,10 @@ object WorkBuild {
     private const val STUB_MODEL = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""
     private const val STUB_MODELS = """{"object":"list","data":[$STUB_MODEL]}"""
 
-    /** A local stand-in for the server, which answers the folder reading of the pasted plan and nothing else. */
+    /** A local stand-in for the server, which lists one model and answers every question with [answer]. */
     private fun stub(answer: String): String {
         val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        runCatching { stub?.close() }
         stub = server
         val event = buildJsonObject { put("model", "stand-in"); putJsonArray("choices") { addJsonObject { put("index", 0); putJsonObject("delta") { put("content", answer) }; put("finish_reason", "stop") } } }.toString()
         val sse = "data: $event\n\ndata: [DONE]\n\n"
@@ -97,11 +98,12 @@ object WorkBuild {
         val hadStub = stub != null
         stop()
         if (hadStub) Prefs.get(ctx).update { it.copy(servers = emptyList()) }
+        // A server that answers, as one that does not puts the offline line on the pictures of the steps. Nothing is sent in these two.
+        val url = if (mode in setOf("steps", "going") && Prefs.get(ctx).value.servers.isEmpty()) stub("Done.") else null
         Prefs.get(ctx).update { st ->
-            st.copy(servers = if (mode == "none") emptyList() else if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
-                onboarded = true, theme = theme ?: st.theme)
+            st.copy(servers = if (mode == "none") emptyList() else if (st.servers.isEmpty()) listOf(ModelServer(ModelServer.FIRST, url ?: "http://127.0.0.1:1/", "Roundhouse")) else st.servers,
+                jobs = if (url != null) mapOf(ModelJob.Chat to JobPick("", "deepseek")) else st.jobs, onboarded = true, theme = theme ?: st.theme)
         }
-        stop()
         val db = AppDb.get(ctx); val fdao = db.folders(); val dao = db.dao()
         fdao.allOnce().forEach { f -> dao.exchangesOnce(f.id).forEach { dao.deleteMessages(it.id); dao.deleteConversation(it.id) }; fdao.drop(f.id) }
         val now = if (mode == "pasted") java.time.Instant.parse("2027-01-02T08:00:00Z").toEpochMilli() else System.currentTimeMillis(); val min = 60_000L; val hour = 60 * min; val day = 24 * hour
@@ -179,7 +181,7 @@ object WorkBuild {
                     ToolStep("s1", FolderTool.NAME, """{"action":"read","name":"","search":"ticket","words":"","all":false}""", "done", ms = 400, said = "I will look in the folder first."),
                     ToolStep("s2", "email.search", """{"query":"train ticket","from":"","limit":""}""", "done", ms = 1200, said = "I did not find a ticket in the folder (f$f). I will now search your mail."),
                     ToolStep("s3", "email.read", """{"id":"1-i4471","attachment":"","pages":"","search":""}""", if (mode == "steps") "done" else "running", ms = 900, said = "I found it in mail 1-i4471. Let me read the whole message."),
-                ) + if (mode == "steps") listOf(ToolStep("s4", FolderTool.NAME, """{"action":"add","name":"","mail":"1-i4471","paper":"","to":"","all":false}""", "done", ms = 700, said = "I will add it to the folder (id f$f).")) else emptyList()
+                ) + if (mode == "steps") listOf(ToolStep("s4", FolderTool.NAME, """{"action":"add","name":"","mail":"1-i4471","paper":"","to":"","all":false}""", "done", ms = 700, said = "I will add it to the folder (id f$f).", acted = true)) else emptyList()
                 if (mode == "steps") dao.insert(Message(conversationId = ask, role = "assistant", content = "Added your train ticket from mail 1-i4471 to the folder: Rail Nord, Mon 11 Jan, 10:42 via Ostrelde, coach 3, seat 54.", createdAt = now - min, toolJson = SavedSteps.encode(steps)))
                 else standIn = Turn(chat = ask).also { t ->
                     t.live.value = LiveTurn(steps = steps, working = "Reading the mail")

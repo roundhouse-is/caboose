@@ -151,7 +151,7 @@ class FolderWorkUiTest {
         assertTrue("done, so nothing keeps going", !has("Keeps going"))
         page.onNodeWithText("4 steps", substring = true).performClick()
         wait("I will look in the folder first.")
-        assertTrue("an empty argument is left out", has("action: read, search: ticket") && !has("words:"))
+        assertTrue("the step is a sentence, and no argument shows", has("Searched the mails of the folder for \"ticket\"") && !has("action:") && !has("words:"))
         assertTrue("a folder by its name", has("I did not find a ticket in the folder. I will now search your mail."))
         assertTrue("no id in the values either", !has("1-i4471"))
         // The stand-in answer of "going" stays until the end of the test, so it comes last.

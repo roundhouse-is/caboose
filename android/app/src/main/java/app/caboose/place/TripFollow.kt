@@ -54,6 +54,7 @@ object TripFollow {
         trip.value = t
         val ok = runCatching { ContextCompat.startForegroundService(env.ctx, Intent(env.ctx, TripService::class.java)) }.isSuccess && withTimeoutOrNull(5_000) { d.await() } == true
         if (!ok) { trip.value = null; throw RhException("Not started. Android allows it only while Caboose is on the screen.") }
+        env.acted()
         return "Following the way to ${to.name}" + (left?.let { ", ${PlaceText.length(it)} from here in a straight line" } ?: "") +
             ". A notification shows the distance and tells the user within ${PlaceText.length(n)}. It ends there, when they tap Stop, or after ${MAX_MS / 3_600_000} hours."
     }

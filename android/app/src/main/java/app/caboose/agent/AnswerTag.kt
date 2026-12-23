@@ -20,6 +20,8 @@ object AnswerTag {
     fun model(ref: String?): String? = added(ref) ?: ref?.let { Regex("(?:by|instead):(.+)", RegexOption.DOT_MATCHES_ALL).matchEntire(it)?.groupValues?.get(1)?.ifBlank { null } }
     private fun same(asked: String, served: String) = asked == served || asked.endsWith("/$served")
     private fun chooses(asked: String) = Service.all.any { it.auto == asked }
+    /** Whether [served] is a name that a server chooses a model behind, not a model. */
+    fun choice(served: String): Boolean = served == "auto" || chooses(served)
     /** Said on request: who wrote an answer, and how that came when the app had asked for another name. */
     fun about(ref: String?, served: String): String = "Written by $served." + model(ref).let {
         if (it == null || same(it, served) || chooses(it)) "" else " Caboose asked your server for $it, and the server chose this model."

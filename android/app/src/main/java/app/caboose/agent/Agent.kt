@@ -655,7 +655,7 @@ class Agent(private val ctx: Context, private val db: AppDb = AppDb.get(ctx), pr
             for ((i, c) in calls.withIndex()) {
                 val def = kit.find(c.name); val more = kit.takes(c.name)
                 if (!more && kit.called(c.name) && !oneOff) Sensor.keep(memo, conversationId, userTexts, kit.order, kit.markedNames, kit.pendingNames)
-                var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read", said = if (i == 0) between else "")
+                var step = ToolStep(c.id, if (more) MoreTools.LABEL else def?.label ?: c.name, c.args, "running", risk = def?.risk ?: "read", said = if (i == 0) between else "", acted = false)
                 steps += step; emit(AgentEvent.Steps(steps.toList()))
                 val result: String
                 var t0 = System.currentTimeMillis()

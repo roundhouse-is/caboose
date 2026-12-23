@@ -7,7 +7,9 @@ import app.caboose.MockWebServer
 import app.caboose.agent.AgentEvent
 import app.caboose.agent.Catalog
 import app.caboose.agent.SavedList
+import app.caboose.agent.StepWords
 import app.caboose.agent.ToolEnv
+import app.caboose.agent.ToolStep
 import app.caboose.data.AppDb
 import app.caboose.data.Conversation
 import app.caboose.data.JobPick
@@ -122,6 +124,21 @@ class FolderPasteNoteTest {
         assertFalse("does not blame the wording", "words given" in words || "holds the words" in words)
         assertFalse(words, "copy" in words.lowercase() || "copied" in words.lowercase())
         assertTrue("asks the person", "Ask the user" in words)
+    }
+
+    /** What the step list says of a call follows what the tool did with it, not that it ended well. */
+    @Test fun aStepSaysThatItNotedOnlyWhenItDid() = runBlocking {
+        val s = setup()
+        suspend fun says(words: String): String {
+            val args = buildJsonObject { put("action", "note"); put("name", doc.s("folder")); put("words", words) }
+            var step = ToolStep("c1", FolderTool.NAME, args.toString(), acted = false)
+            FolderTool.def.run(args, ToolEnv(ctx, AppDb.get(ctx), prefs, show = {}, step = { step = it(step) }, chat = s.chat, call = "c1"))
+            return StepWords.say(step.name, step.args, done = true, acted = step.acted)
+        }
+        raw = """{"entries":[]}"""
+        assertEquals("Asked to note \"safety talk\" in \"New job\"", says("safety talk"))
+        raw = """{"entries":[{"mail":"1","kind":"event","words":"Safety talk","quote":"safety talk"}]}"""
+        assertEquals("Noted \"safety talk\" in \"New job\"", says("safety talk"))
     }
 
     @Test fun onePastedMessageInReachIsTheSourceWhenTheCallSendsTidiedWords() = runBlocking {

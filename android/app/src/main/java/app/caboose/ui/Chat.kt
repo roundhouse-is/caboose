@@ -154,6 +154,7 @@ import app.caboose.surfaces.Place
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import app.caboose.agent.IdWords
+import app.caboose.agent.StepWords
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -342,13 +343,13 @@ fun StepsView(steps: List<ToolStep>, startOpen: Boolean = false, live: Boolean =
                                     Text(failedRead.reason.ifBlank { "Could not read this page." }, style = T.small.copy(fontSize = 13.sp), color = C.text2)
                                 } else {
                                     // While a step waits, the card under it says what it would do.
-                                    val args = remember(s.args, names) { IdWords.plain(ToolNames.args(s.args), names, values = true) }
-                                    if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    val args = remember(s.args, s.status, s.acted, names) { StepWords.say(s.name, s.args, s.status == "done", names, s.acted) }
+                                    if (args.isNotBlank() && read == null && s.status != "waiting") Text(args, style = T.small, color = C.text3, maxLines = upTo(2), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     // While a step runs this is its progress, which is one line to be read whole.
                                     val shown = remember(s.name, s.result) { StepText.shown(s.name, s.result) }
                                     val (warns, rest) = StepText.warned(shown)
                                     if (warns && read == null) MailWarning()
-                                    if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+                                    if (rest.isNotBlank() && read == null) Text(rest.take(200), style = T.small.copy(fontSize = 13.sp), color = C.text2, maxLines = if (s.status == "running") Int.MAX_VALUE else upTo(3), overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (failedRead != null) ReadStepActions(failedRead, chat, temporary)
@@ -375,9 +376,9 @@ private fun PhotoChoices(model: String, vm: ChatVm, app: AppVm) {
     if (picking) JobPicker(app, ModelJob.Chat, s.of(ModelJob.Chat), say = { note = it }) { picking = false }
 }
 
-/** The model name above a reply: only an answer the server named, and not one added under its own heading. */
+/** The model name above a reply: only an answer the server named, and not one added under its own heading. The name of a choice, such as "auto", says nobody. */
 internal fun answerModelName(m: Message): String? =
-    if (m.kind == "error") null else m.model?.ifBlank { null }?.takeIf { AnswerTag.added(m.mediaPath) == null }
+    if (m.kind == "error") null else m.model?.ifBlank { null }?.takeIf { AnswerTag.added(m.mediaPath) == null && !AnswerTag.choice(it) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

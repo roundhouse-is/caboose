@@ -98,7 +98,7 @@ object PlaceTools {
 
     private suspend fun follow(to: String, metres: Double?, env: ToolEnv): String {
         val ctx = env.ctx
-        if (to.lowercase() in setOf("stop", "end", "cancel")) return if (TripFollow.stop(ctx)) "Stopped following the trip." else "No trip was being followed."
+        if (to.lowercase() in setOf("stop", "end", "cancel")) return if (TripFollow.stop(ctx)) { env.acted(); "Stopped following the trip." } else "No trip was being followed."
         if (to.isEmpty()) throw RhException("Give to: the place the user is going to.")
         LocationAccess.ready(ctx, env.attended)
         if (!LocationAccess.ensure(ctx, Need.Precise, env.attended)) throw RhException(LocationAccess.APPROXIMATE)

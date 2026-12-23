@@ -18,4 +18,10 @@ class AnswerModelTest {
         assertNull("an added answer is named by AnotherAnswer", answerModelName(message("qwen", ref = AnswerTag.also("gemma", "server"))))
         assertNull("a fault row has no model name", answerModelName(message("qwen", kind = "error")))
     }
+
+    @Test fun aNameThatOnlyChoosesAModelIsNotShown() {
+        assertNull(answerModelName(message("auto")))
+        assertNull(answerModelName(message("openrouter/auto")))
+        assertEquals("a model of that word is one", "autocoder", answerModelName(message("autocoder")))
+    }
 }

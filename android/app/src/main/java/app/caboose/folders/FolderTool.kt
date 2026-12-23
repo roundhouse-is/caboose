@@ -187,6 +187,9 @@ object FolderTool {
         return head + page + (if (found.isEmpty()) (if (search.isEmpty()) "" else "\nNo mail in the folder has these words.") else "\n" + found) + foot
     }
 
+    /** Shows the card with Undo of a change that this call made. */
+    private suspend fun receipted(card: String, env: ToolEnv) { env.show(AgentEvent.Offer(card, call = env.call)); env.acted() }
+
     /** Where a card is. The Live screen shows what was noted, and a way to the rest. */
     private fun at(env: ToolEnv) = if (env.voice) "in the chat" else "on the screen"
 
@@ -250,7 +253,7 @@ object FolderTool {
         val f = hit.folder; checkOpen(f, env)?.let { return it }
         if (!isHealth(f)) return "Doctors are kept in a health folder, and ${MailText.header(f.shown)} is none."
         val was = work.saveDoctor(f.id, null, parts[0], held(parts[1]).ifEmpty { parts[1] }, "", held(parts.getOrNull(2).orEmpty()), held(parts.getOrNull(3).orEmpty()), held(parts.getOrNull(4).orEmpty()), FolderEntry.SAID)
-        env.show(AgentEvent.Offer(card(f, was.added), call = env.call))
+        receipted(card(f, was.added), env)
         FolderDesk.word(env.ctx, f.id) {}
         return "${HealthWords.ADDED_TO_HEALTH}: ${parts.filter { it.isNotBlank() }.joinToString(", ")}. A card with Undo is on the screen. Say in one short sentence what was added."
     }
@@ -259,7 +262,7 @@ object FolderTool {
     private suspend fun noted(f: Folder, told: FolderRead.Told, env: ToolEnv): String? {
         if (told.entries.isEmpty()) return null
         val unclear = if (told.unclear) " No day was noted, because the user's words do not name one for sure. Ask them for the date." else ""
-        env.show(AgentEvent.Offer(card(f, told.entries.map { it.id }), call = env.call))
+        receipted(card(f, told.entries.map { it.id }), env)
         // The sentences on top of the page follow on their own.
         FolderDesk.word(env.ctx, f.id) {}
         val order = AppDb.get(env.ctx).shop().page(f.id)?.role.let { it == app.caboose.shop.ShopPage.ORDER || it == app.caboose.shop.ShopPage.SHOPPING }
@@ -390,7 +393,7 @@ object FolderTool {
             }
         }
         val names = madeFolder.mapNotNull { FolderDesk.dao(ctx).one(it)?.shown }
-        firstReceipt?.let { env.show(AgentEvent.Offer(receiptText(it), call = env.call)) }
+        firstReceipt?.let { receipted(receiptText(it), env) }
         val what = if (madeFolder.size == 1) "${firstShop} order" else "${madeFolder.size} orders"
         return "Kept in Your shopping: $what. The order page is ${names.joinToString(", ") { it }}. A card with Undo is on the screen."
     }
@@ -435,7 +438,7 @@ object FolderTool {
             entries = entries.map { it.id }, mails = addedMailIds, oldMails = oldMails,
             mailTitle = shownMail.subject.ifBlank { "Mail" }, mailMeta = meta, reading = reading, call = env.call,
         )
-        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        receipted(receiptText(receipt), env)
         val detail = describeAdded(shownMail, entries, reading)
         val noAddress = if (!reading && entries.none { hasAddress(it) }) " The mail names no address." else ""
         return "Added to $title: $detail.$noAddress It is in the folder, not in the calendar."
@@ -483,7 +486,7 @@ object FolderTool {
             mailTitle = shownPaper?.subject ?: paperArg, mailMeta = if (shownPaper != null) dayShort(shownPaper.at, work.zone) else "",
             reading = reading, call = env.call,
         )
-        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        receipted(receiptText(receipt), env)
         val detail = if (reading) "${receipt.mailTitle} (reading it when your server answers)" else if (entries.isEmpty()) receipt.mailTitle else "${receipt.mailTitle}: ${words(entries)}"
         return "Added to $title: $detail. It is in the folder, not in the calendar."
     }
@@ -510,7 +513,7 @@ object FolderTool {
             folder = f.id, createdAt = f.createdAt, action = CHANGE,
             entries = listOf(target.id), oldEntries = old, call = env.call,
         )
-        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        receipted(receiptText(receipt), env)
         FolderDesk.word(env.ctx, f.id) {}
         return "Changed in $title: ${MailText.header(updated.words)} is now ${FolderState.shown(updated)}. A card with Undo is on the screen."
     }
@@ -529,7 +532,7 @@ object FolderTool {
             val m = matches.singleOrNull() ?: return "No mail in $title matches \"$mailRef\"."
             val old = work.decide(f.id, m.id, false)
             val receipt = FolderReceipt(folder = f.id, createdAt = f.createdAt, action = REMOVE, mails = listOf(m.id), oldMails = old, mailTitle = m.subject, call = env.call)
-            env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+            receipted(receiptText(receipt), env)
             FolderDesk.word(env.ctx, f.id) {}
             return "Taken out of $title: ${MailText.header(m.subject)}. A card with Undo is on the screen."
         }
@@ -539,7 +542,7 @@ object FolderTool {
         if (target == null) return reply
         val old = work.takeOut(f.id, target.id)
         val receipt = FolderReceipt(folder = f.id, createdAt = f.createdAt, action = REMOVE, entries = listOf(target.id), oldEntries = old, call = env.call)
-        env.show(AgentEvent.Offer(receiptText(receipt), call = env.call))
+        receipted(receiptText(receipt), env)
         FolderDesk.word(env.ctx, f.id) {}
         return "Taken out of $title: ${MailText.header(target.words)}. A card with Undo is on the screen."
     }
@@ -657,7 +660,7 @@ object FolderTool {
             }
         }
         val receipt = result.receipt ?: return result.line
-        env.show(AgentEvent.Offer(receiptText(receipt.copy(call = env.call)), call = env.call))
+        receipted(receiptText(receipt.copy(call = env.call)), env)
         FolderDesk.word(env.ctx, from.id) {}
         return result.line + ". A card with Undo is on the screen. Say no more than that in one short sentence."
     }
@@ -753,11 +756,13 @@ object FolderTool {
                 val summary = undoReceiptWork(env.ctx, work, f, r)
                 env.db.dao().update(m.copy(content = receiptText(r.copy(undone = true))))
                 FolderDesk.word(env.ctx, f.id) {}
+                env.acted()
                 return "Taken back from the folder ${MailText.header(f.shown)}$summary. It is no longer in the folder. Say so in one short sentence."
             }
             val f = dao.one(folder(m.content))?.takeIf { of(m.content, it) } ?: continue; val ids = noted(m.content)
             val said = dao.entriesOnce(f.id).filter { it.id in ids }.ifEmpty { null } ?: continue
             FolderDesk.work(env.ctx).untell(f.id, ids); FolderDesk.word(env.ctx, f.id) {}
+            env.acted()
             return "Taken back from the folder ${MailText.header(f.shown)}: ${words(said)}. It is not in the folder any more. Say so in one short sentence."
         }
         return "Nothing was taken back: nothing that this chat changed is in a folder now."

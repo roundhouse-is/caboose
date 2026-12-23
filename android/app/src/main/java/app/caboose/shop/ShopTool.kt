@@ -183,7 +183,7 @@ object ShopTool {
         if (found.size > 1) return "Nothing was set: several kept orders could be meant: " + found.joinToString("; ") { it.second } + ". Ask the user which one, then call again with order set to its name."
         val (id, name) = found.single()
         if (remove) {
-            return if (OrderParcel.remove(env.ctx, id)) "The parcel number the user gave is taken out of the order $name." else "Nothing was taken out: the order $name has no parcel number the user gave."
+            return if (OrderParcel.remove(env.ctx, id)) { env.acted(); "The parcel number the user gave is taken out of the order $name." } else "Nothing was taken out: the order $name has no parcel number the user gave."
         }
         val parcel = a.str("parcel")
         if (parcel.isEmpty()) return "Nothing was set: give the parcel number, copied from the user's message."
@@ -193,6 +193,7 @@ object ShopTool {
         val link = a.str("link")
         val carrier = OrderParcel.carrier(a.str("carrier"), parcel, link)
         val e = OrderParcel.set(env.ctx, id, parcel, carrier, link)
+        env.acted()
         val kept = e.words.isNotEmpty()
         val linkLine = if (link.isNotEmpty() && !kept) " The shared link was not kept: it is not the carrier's own tracking page for this number." else ""
         val track = if (kept || carrier.isNotEmpty()) " The order page shows Track the parcel." else " No carrier is known, so the page shows the number to copy and no Track button."
@@ -213,7 +214,7 @@ object ShopTool {
         val target = GiftChats.of(env.ctx, env.chat) ?: GiftTarget()
         val note = ShopIdeasNote(forWhom = forWhom.take(120), ideas = ideas, occasion = target.occasion, title = target.title, day = target.day,
             eventKey = target.eventKey, person = target.person, at = System.currentTimeMillis())
-        env.show(AgentEvent.ShopIdeas(note))
+        env.show(AgentEvent.ShopIdeas(note)); env.acted()
         return "Gift ideas for ${forWhom.ifBlank { "the person" }} are shown to the user. Prices are what the web search gave, not deals. Nothing is kept until they tap Keep."
     }
 
@@ -231,7 +232,7 @@ object ShopTool {
             }
             val d = (read as WatchRead.Draft).draft
             val note = ShopDraftNote.watch(d.title, d.name, d.url, d.host, d.price, mark, picks = d.picks)
-            env.show(AgentEvent.ShopDraft(note))
+            env.show(AgentEvent.ShopDraft(note)); env.acted()
             return if (d.allPicks.size == 1) "A draft watch for $name at ${d.host}, ${ShopText.money(d.price.cents, d.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
             else "A draft watch for $name at ${d.allPicks.size} shops is shown to the user. Nothing is watched until they tap Watch it."
         }
@@ -246,7 +247,7 @@ object ShopTool {
         val note = ShopDraftNote.watch(page.title, page.title, page.url, page.host, page.price, mark,
             picks = listOf(WatchPick(page.host, page.url, page.title, page.price, page.etag, page.modified, true, false, page.source, page.stated30Cents)),
             pieces = if (page.pieces > 0) page.pieces else 1, unit = page.unit, piecesKnown = page.piecesKnown)
-        env.show(AgentEvent.ShopDraft(note))
+        env.show(AgentEvent.ShopDraft(note)); env.acted()
         return "A draft watch for ${page.title} at ${page.host}, ${ShopText.money(page.price.cents, page.price.currency)} today, is shown to the user. Nothing is watched until they tap Watch it."
     }
 }
