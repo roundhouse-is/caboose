@@ -495,6 +495,21 @@ class PageBrowserTest {
         assertEquals("words seen before a failed move are did not run", BrowserOutcome.DidNotRun, o)
     }
 
+    @Test fun aSignInPageWithoutWordsThenMovedToAFailedAddressIsDidNotRun() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+                    "<html><body><form><input type='password'></form><img src='/hang.png'>" +
+                        "<script>setTimeout(function(){ location.href='http://127.0.0.1:1/failed'; }, 2500);</script></body></html>")
+                else -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+            }
+        }
+        val url = server.url("/start").toString(); val host = ReadingHost { PageBrowser.read(it) }
+        val fault = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, host) } }.exceptionOrNull()
+        assertNotNull("the read stops with why", fault)
+        assertEquals("the address goes to no reader", 0, host.freeCalls)
+    }
+
     @Test fun aClosedPrivatePageAttachesBeforeItIsCleared() = runBlocking {
         val oldBackend = PrivateJar.backend
         val entered = CountDownLatch(1)
