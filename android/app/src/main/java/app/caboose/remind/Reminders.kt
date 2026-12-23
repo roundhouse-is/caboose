@@ -41,6 +41,7 @@ data class PlainReminder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val 
 interface ReminderDao {
     @Query("SELECT * FROM reminders ORDER BY at, id") fun all(): Flow<List<PlainReminder>>
     @Query("SELECT * FROM reminders ORDER BY at, id") suspend fun allOnce(): List<PlainReminder>
+    @Query("SELECT * FROM reminders WHERE at >= :from AND at < :to ORDER BY at, id") suspend fun between(from: Long, to: Long): List<PlainReminder>
     @Query("SELECT * FROM reminders WHERE id = :id") suspend fun one(id: Long): PlainReminder?
     @Insert suspend fun insert(r: PlainReminder): Long
     @Query("DELETE FROM reminders WHERE id = :id") suspend fun delete(id: Long)

@@ -333,6 +333,7 @@ interface ShopDao {
         c.waiting.filter { it.ref in folderIds }.forEach { insertWaiting(it.copy(id = 0, failures = 0, nextAt = it.since, lastAt = 0)) }
     }
     @Query("SELECT * FROM shop_pages") suspend fun allPages(): List<ShopPage>
+    @Query("SELECT * FROM shop_pages WHERE role = 'order' AND kind = 'order'") suspend fun orderPagesOnce(): List<ShopPage>
     @Query("SELECT * FROM shop_watches") suspend fun allWatches(): List<ShopWatch>
     @Query("SELECT * FROM shop_prices") suspend fun allPrices(): List<ShopPrice>
     @Query("SELECT * FROM shop_deals") suspend fun allDeals(): List<ShopDeal>

@@ -1,0 +1,563 @@
+{
+  "f": [
+    {
+      "id": "f-lisbon-berlin-ticket",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [{"from": "folder", "name": "Norland trip", "what": "Train R 41 to Kornmark", "start": "2026-12-14T13:14", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Mon 14 Dec 2026 at 13:14 (Europe/Berlin): Train R 41 to Kornmark [folder:Norland trip]"]
+    },
+    {
+      "id": "f-bus-berlin-lisbon-15",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Trip", "what": "Train R 41", "start": "2026-12-15T00:30", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Tue 15 Dec 2026 at 00:30 (Europe/Berlin): Train R 41 [folder:Trip]"]
+    },
+    {
+      "id": "f-fall-night-0230",
+      "zone": "Europe/Berlin",
+      "from": "2026-10-25",
+      "to": "2026-10-26",
+      "rows": [{"from": "folder", "what": "Night train", "start": "2026-10-25T02:30", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Sun 25 Oct 2026 at 02:30 (Europe/Berlin): Night train [folder]"]
+    },
+    {
+      "id": "f-spring-night-0230",
+      "zone": "Europe/Berlin",
+      "from": "2026-03-29",
+      "to": "2026-03-30",
+      "rows": [{"from": "folder", "what": "Early train", "start": "2026-03-29T02:30", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Sun 29 Mar 2026 at 02:30 (Europe/Berlin): Early train [folder]"]
+    },
+    {
+      "id": "f-night-train-over-midnight",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-14",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Night train", "start": "2026-12-14T23:30", "end": "2026-12-15T06:30", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Mon 14 Dec 2026 at 23:30 (Europe/Berlin): Night train [folder]"]
+    },
+    {
+      "id": "f-guessed-phone-zone",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [{"from": "folder", "what": "Dentist", "start": "2026-12-14T09:00", "zone_from": "guessed"}],
+      "lines": ["- Mon 14 Dec 2026 at 09:00: Dentist [folder]"]
+    },
+    {
+      "id": "f-by-place-airport",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [{"from": "folder", "what": "Flight BE 12", "start": "2026-12-14T13:14", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Mon 14 Dec 2026 at 13:14 (Europe/Berlin): Flight BE 12 [folder]"]
+    },
+    {
+      "id": "f-day-event-berlin",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "calendar", "name": "Work", "what": "Conference", "start": "2026-12-15", "precision": "day"}],
+      "lines": ["- Tue 15 Dec 2026: Conference [calendar:Work]"]
+    },
+    {
+      "id": "f-day-event-london",
+      "zone": "Europe/London",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "calendar", "name": "Work", "what": "Conference", "start": "2026-12-15", "precision": "day"}],
+      "lines": ["- Tue 15 Dec 2026: Conference [calendar:Work]"]
+    },
+    {
+      "id": "f-stay-started-before-range",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [{"from": "folder", "name": "Nordmark trip", "kind": "event", "what": "Hotel Brygga", "start": "2026-12-10T15:00", "end": "2026-12-16T11:00", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Thu 10 Dec 2026 at 15:00 (Europe/Berlin): Hotel Brygga [folder:Nordmark trip]"]
+    },
+    {
+      "id": "f-ticket-keeps-clock-time",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Train to Kornmark", "start": "2026-12-15T13:14", "zone_from": "guessed"}],
+      "lines": ["- Tue 15 Dec 2026 at 13:14: Train to Kornmark [folder]"]
+    },
+    {
+      "id": "f-equal-start-order",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [
+        {"from": "folder", "what": "Train", "start": "2026-12-14T09:00"},
+        {"from": "calendar", "name": "Work", "what": "Taxi", "start": "2026-12-14T09:00", "zone": "Europe/Berlin"}
+      ],
+      "lines": [
+        "- Mon 14 Dec 2026 at 09:00: Train [folder]",
+        "- Mon 14 Dec 2026 at 09:00 (Europe/Berlin): Taxi [calendar:Work]"
+      ]
+    },
+    {
+      "id": "f-reminder-phone-zone",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-14",
+      "to": "2026-12-15",
+      "rows": [{"from": "reminder", "what": "Take medicine", "start": "2026-12-14T08:00", "zone_from": "guessed", "role": "reminder"}],
+      "lines": ["- Mon 14 Dec 2026 at 08:00: Take medicine [reminder]"]
+    },
+    {
+      "id": "f-two-zones-same-clock",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Call", "start": "2026-12-15T09:00", "zone": "Europe/Berlin"},
+        {"from": "folder", "what": "Call", "start": "2026-12-15T09:00", "zone": "Europe/Lisbon", "zone_from": "by_place"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00 (Europe/Berlin): Call [calendar:Work]",
+        "- Tue 15 Dec 2026 at 09:00 (Europe/Lisbon): Call [folder]"
+      ]
+    }
+  ],
+  "g": [
+    {
+      "id": "g-nothing-all-read",
+      "zone": "UTC",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-no-calendar-permission-ticket-in-folder",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"calendar": "Calendar not read."},
+      "rows": [{"from": "folder", "name": "Trip to Kornmark", "what": "Train R 41 to Kornmark", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "zone_from": "by_place", "booking": "R 41"}],
+      "lines": [
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train R 41 to Kornmark [folder:Trip to Kornmark]",
+        "Not read: calendar: Calendar not read."
+      ]
+    },
+    {
+      "id": "g-unread-calendar-empty",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"calendar": "Calendar not read."},
+      "rows": [],
+      "lines": ["Not read: calendar: Calendar not read."]
+    },
+    {
+      "id": "g-unread-reminders-empty",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"reminder": "Reminders not read."},
+      "rows": [],
+      "lines": ["Not read: reminders: Reminders not read."]
+    },
+    {
+      "id": "g-unread-folders-empty",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"folder": "Folders not read."},
+      "rows": [],
+      "lines": ["Not read: folders: Folders not read."]
+    },
+    {
+      "id": "g-unread-orders-empty",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"order": "Orders not read."},
+      "rows": [],
+      "lines": ["Not read: orders: Orders not read."]
+    },
+    {
+      "id": "g-unread-letter-with-moment",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "unread": {"letter": "Letters not read."},
+      "rows": [{"from": "folder", "what": "Dentist", "start": "2026-12-15T09:00"}],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00: Dentist [folder]",
+        "Not read: letters: Letters not read."
+      ]
+    },
+    {
+      "id": "g-doubtful-entry-not-checked",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Clinic", "what": "Dentist", "start": "2026-12-15T09:00", "doubt": "compare"}],
+      "lines": ["- Tue 15 Dec 2026 at 09:00: Dentist [folder:Clinic] [not checked]"]
+    },
+    {
+      "id": "g-health-appointment-while-locked",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Your health", "what": "Dentist at Dr Beispiel", "start": "2026-12-15T09:00", "place": "Clinic Road 1", "secret": true}],
+      "lines": ["- Tue 15 Dec 2026 at 09:00: An appointment [private]"]
+    },
+    {
+      "id": "g-health-day-while-locked",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Your health", "what": "Check-up", "start": "2026-12-15", "secret": true}],
+      "lines": ["- Tue 15 Dec 2026: An appointment [private]"]
+    },
+    {
+      "id": "g-new-entry-stays-out",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Possible appointment", "start": "2026-12-15T09:00", "doubt": "new"}],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-ungrounded-entry-stays-out",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Made up day", "start": "2026-12-15T09:00", "grounded": false}],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-night-clocks-change",
+      "zone": "Europe/Berlin",
+      "from": "2026-10-25",
+      "to": "2026-10-26",
+      "rows": [{"from": "folder", "what": "Night train", "start": "2026-10-25T02:30", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Sun 25 Oct 2026 at 02:30 (Europe/Berlin): Night train [folder]"]
+    },
+    {
+      "id": "g-night-train-over-midnight",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-16",
+      "to": "2026-12-17",
+      "rows": [{"from": "folder", "what": "Night train", "start": "2026-12-15T23:30", "end": "2026-12-16T06:30", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Tue 15 Dec 2026 at 23:30 (Europe/Berlin): Night train [folder]"]
+    },
+    {
+      "id": "g-phone-lisbon-train-berlin-time",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Train R 41 to Kornmark", "start": "2026-12-15T13:14", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Tue 15 Dec 2026 at 13:14 (Europe/Berlin): Train R 41 to Kornmark [folder]"]
+    },
+    {
+      "id": "g-same-train-two-sources",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Kornmark trip", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark"},
+        {"from": "folder", "name": "Trip to Kornmark", "what": "Train R 41 to Kornmark", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "booking": "R 41", "place": "Kornmark"}
+      ],
+      "lines": ["- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train R 41 to Kornmark [calendar:Work, folder:Trip to Kornmark]"]
+    },
+    {
+      "id": "g-merge-no-agreeing-fact-two",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Train A", "start": "2026-12-15T10:30", "zone": "Europe/Berlin"},
+        {"from": "folder", "name": "Trip", "what": "Train B", "start": "2026-12-15T10:30", "zone": "Europe/Berlin"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train A [calendar:Work]",
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train B [folder:Trip]"
+      ]
+    },
+    {
+      "id": "g-two-different-trains-same-minute",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "folder", "name": "Trip", "what": "Train A", "start": "2026-12-15T10:30", "leg": "A"},
+        {"from": "folder", "name": "Trip", "what": "Train B", "start": "2026-12-15T10:30", "leg": "B"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 10:30: Train A [folder:Trip]",
+        "- Tue 15 Dec 2026 at 10:30: Train B [folder:Trip]"
+      ]
+    },
+    {
+      "id": "g-unchecked-stays-two",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Kornmark trip", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark"},
+        {"from": "folder", "name": "Trip", "what": "Train R 41 to Kornmark", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark", "doubt": "compare"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Kornmark trip [calendar:Work]",
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train R 41 to Kornmark [folder:Trip] [not checked]"
+      ]
+    },
+    {
+      "id": "g-stay-started-before-range",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Nordmark trip", "kind": "event", "what": "Hotel Brygga", "start": "2026-12-10T15:00", "end": "2026-12-16T11:00", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["- Thu 10 Dec 2026 at 15:00 (Europe/Berlin): Hotel Brygga [folder:Nordmark trip]"]
+    },
+    {
+      "id": "g-stay-ended-before-range",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Hotel Brygga", "start": "2026-12-10T15:00", "end": "2026-12-14T11:00", "zone": "Europe/Berlin", "zone_from": "by_place"}],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-all-day-calendar-event",
+      "zone": "UTC",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "calendar", "name": "Work", "what": "Conference", "start": "2026-12-15", "precision": "day"}],
+      "lines": ["- Tue 15 Dec 2026: Conference [calendar:Work]"]
+    },
+    {
+      "id": "g-letter-deadline",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-19",
+      "rows": [{"from": "letter", "name": "Harbour Insurance", "kind": "deadline", "what": "Reply to Harbour Insurance", "role": "deadline", "start": "2026-12-18"}],
+      "lines": ["- Fri 18 Dec 2026: Reply to Harbour Insurance [letter:Harbour Insurance]"]
+    },
+    {
+      "id": "g-letter-appointment",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "letter", "name": "Clinic letter", "what": "Dentist", "role": "appointment", "start": "2026-12-15T14:00"}],
+      "lines": ["- Tue 15 Dec 2026 at 14:00: Dentist [letter:Clinic letter]"]
+    },
+    {
+      "id": "g-letter-doubtful-deadline-marked",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-19",
+      "rows": [{"from": "letter", "name": "Subscription", "kind": "deadline", "what": "Reply", "role": "deadline", "start": "2026-12-18", "state": "unchecked", "doubt": "compare"}],
+      "lines": ["- Fri 18 Dec 2026: Reply [letter:Subscription] [not checked]"]
+    },
+    {
+      "id": "g-reminder-moment",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "reminder", "what": "Take medicine", "start": "2026-12-15T08:00", "zone_from": "guessed", "role": "reminder"}],
+      "lines": ["- Tue 15 Dec 2026 at 08:00: Take medicine [reminder]"]
+    },
+    {
+      "id": "g-order-delivery-window",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "order", "name": "Voltwerk", "kind": "window", "what": "Desk fan delivery", "start": "2026-12-14", "end": "2026-12-18"}],
+      "lines": ["- Mon 14 Dec 2026: Desk fan delivery [order:Voltwerk]"]
+    },
+    {
+      "id": "g-order-return-deadline",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "order", "name": "Voltwerk", "kind": "deadline", "what": "Return Desk fan", "role": "return", "start": "2026-12-15"}],
+      "lines": ["- Tue 15 Dec 2026: Return Desk fan [order:Voltwerk]"]
+    },
+    {
+      "id": "g-cancelled-ticket",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Train R 41", "start": "2026-12-15T10:30", "state": "cancelled"}],
+      "lines": ["- Tue 15 Dec 2026 at 10:30: Train R 41 [folder] [cancelled]"]
+    },
+    {
+      "id": "g-equal-start-same-what",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "folder", "what": "Taxi", "start": "2026-12-15T09:00"},
+        {"from": "calendar", "name": "Work", "what": "Taxi", "start": "2026-12-15T09:00", "zone": "Europe/Berlin"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00: Taxi [folder]",
+        "- Tue 15 Dec 2026 at 09:00 (Europe/Berlin): Taxi [calendar:Work]"
+      ]
+    },
+    {
+      "id": "g-equal-start-alphabetical",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Zebra", "start": "2026-12-15T09:00", "zone": "Europe/Berlin"},
+        {"from": "folder", "what": "Aardvark", "start": "2026-12-15T09:00"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00: Aardvark [folder]",
+        "- Tue 15 Dec 2026 at 09:00 (Europe/Berlin): Zebra [calendar:Work]"
+      ]
+    },
+    {
+      "id": "g-empty-calendar-ticket-in-folder",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "name": "Trip", "what": "Train R 41", "start": "2026-12-15T10:30"}],
+      "lines": ["- Tue 15 Dec 2026 at 10:30: Train R 41 [folder:Trip]"]
+    },
+    {
+      "id": "g-ticket-time-without-zone",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Train to Kornmark", "start": "2026-12-15T13:14", "zone_from": "guessed"}],
+      "lines": ["- Tue 15 Dec 2026 at 13:14: Train to Kornmark [folder]"]
+    },
+    {
+      "id": "g-stay-boundary-exclusive-end",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Hotel Brygga", "start": "2026-12-10T15:00", "end": "2026-12-14T23:00", "zone": "Europe/Berlin"}],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-event-at-query-end-excluded",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Too late", "start": "2026-12-16T00:30", "zone": "Europe/Berlin"}],
+      "lines": ["nothing"]
+    },
+    {
+      "id": "g-event-at-query-from-included",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Exactly at start", "start": "2026-12-15T00:00", "zone": "Europe/Berlin"}],
+      "lines": ["- Tue 15 Dec 2026 at 00:00 (Europe/Berlin): Exactly at start [folder]"]
+    },
+    {
+      "id": "g-zone-stated-shown",
+      "zone": "Europe/Lisbon",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [{"from": "folder", "what": "Stated time", "start": "2026-12-15T10:00", "zone": "Europe/Berlin", "zone_from": "stated"}],
+      "lines": ["- Tue 15 Dec 2026 at 10:00 (Europe/Berlin): Stated time [folder]"]
+    },
+    {
+      "id": "g-two-sources-same-place-different-times",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Kornmark trip", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark"},
+        {"from": "folder", "name": "Trip", "what": "Train R 41", "start": "2026-12-15T11:30", "zone": "Europe/Berlin", "place": "Kornmark"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Kornmark trip [calendar:Work]",
+        "- Tue 15 Dec 2026 at 11:30 (Europe/Berlin): Train R 41 [folder:Trip]"
+      ]
+    },
+    {
+      "id": "g-merge-train-number-in-title",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Train R 41 trip", "start": "2026-12-15T10:30", "zone": "Europe/Berlin"},
+        {"from": "folder", "name": "Trip", "what": "Train R 41", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "leg": "R 41"}
+      ],
+      "lines": ["- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train R 41 [calendar:Work, folder:Trip]"]
+    },
+    {
+      "id": "g-merge-place-agrees-name-differs",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "calendar", "name": "Work", "what": "Go to Kornmark", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark"},
+        {"from": "folder", "name": "Trip", "what": "Train R 41", "start": "2026-12-15T10:30", "zone": "Europe/Berlin", "place": "Kornmark"}
+      ],
+      "lines": ["- Tue 15 Dec 2026 at 10:30 (Europe/Berlin): Train R 41 [calendar:Work, folder:Trip]"]
+    },
+    {
+      "id": "g-two-meetings-same-source",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "folder", "name": "Clinic", "what": "Meeting", "start": "2026-12-15T09:00", "place": "Office"},
+        {"from": "folder", "name": "Clinic", "what": "Meeting", "start": "2026-12-15T09:00", "place": "Office"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00: Meeting [folder:Clinic]",
+        "- Tue 15 Dec 2026 at 09:00: Meeting [folder:Clinic]"
+      ]
+    },
+    {
+      "id": "g-flight-check-in-same-booking",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "folder", "name": "Trip", "what": "Flight BE 12", "start": "2026-12-15T16:05", "booking": "BK-1"},
+        {"from": "folder", "name": "Trip", "what": "Check in at hotel", "start": "2026-12-15T16:05", "booking": "BK-1"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 16:05: Check in at hotel [folder:Trip]",
+        "- Tue 15 Dec 2026 at 16:05: Flight BE 12 [folder:Trip]"
+      ]
+    },
+    {
+      "id": "g-multiple-days-started-before",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-16",
+      "to": "2026-12-17",
+      "rows": [{"from": "order", "name": "Voltwerk", "kind": "window", "what": "Desk fan delivery", "start": "2026-12-14", "end": "2026-12-18"}],
+      "lines": ["- Mon 14 Dec 2026: Desk fan delivery [order:Voltwerk]"]
+    },
+    {
+      "id": "g-all-five-sources-order",
+      "zone": "Europe/Berlin",
+      "from": "2026-12-15",
+      "to": "2026-12-16",
+      "rows": [
+        {"from": "reminder", "what": "Take medicine", "start": "2026-12-15T09:00", "role": "reminder"},
+        {"from": "order", "name": "Voltwerk", "kind": "window", "what": "Parcel", "start": "2026-12-15T09:00"},
+        {"from": "letter", "what": "Reply", "start": "2026-12-15T09:00"},
+        {"from": "folder", "what": "Dentist", "start": "2026-12-15T09:00"},
+        {"from": "calendar", "name": "Work", "what": "Stand-up", "start": "2026-12-15T09:00", "zone": "Europe/Berlin"}
+      ],
+      "lines": [
+        "- Tue 15 Dec 2026 at 09:00: Dentist [folder]",
+        "- Tue 15 Dec 2026 at 09:00: Parcel [order:Voltwerk]",
+        "- Tue 15 Dec 2026 at 09:00: Reply [letter]",
+        "- Tue 15 Dec 2026 at 09:00: Take medicine [reminder]",
+        "- Tue 15 Dec 2026 at 09:00 (Europe/Berlin): Stand-up [calendar:Work]"
+      ]
+    }
+  ]
+}

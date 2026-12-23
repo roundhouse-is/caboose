@@ -314,7 +314,7 @@ class LookupTurnTest {
         val day = LocalDate.now().plusDays(1).format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH))
         say("health-locked", "when is my train tomorrow", Action.Main)
         assertFalse("health entry not in result", toolResult.contains("Dentist"))
-        assertTrue("nothing from the locked health folder: $toolResult", toolResult == "Calendar and folders have nothing for $day. Mail was not searched: No mail account is connected.")
+        assertTrue("nothing from the locked health folder: $toolResult", toolResult == "Your calendar has no event for $day.\nMail was not searched: No mail account is connected.")
     }
 
     @Test fun unlockedHealthFolderIsNotReadInAnotherChat() = runBlocking {
