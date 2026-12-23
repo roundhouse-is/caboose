@@ -40,6 +40,8 @@ struct ChatScreen: View {
     @State private var screenToken = UUID()
     /// False while another page lies over this one.
     @State private var onScreen = false
+    /// The chat was seen since it opened. It then stays behind the lock, unseen, because its rows hold the sheets and what is half typed in them.
+    @State private var wasOpen = false
 
     private var healthFolder: Folder? {
         _ = app.lock.revision
@@ -59,15 +61,17 @@ struct ChatScreen: View {
     }
 
     var body: some View {
-        Group {
-            if let locked = lockedHealthFolder {
-                lockedChatView(locked)
-            } else if chat.empty {
-                if let sheet { sheetStart(sheet) } else { start }
-            } else {
-                thread
+        ZStack {
+            let locked = lockedHealthFolder
+            if locked == nil || wasOpen {
+                Group {
+                    if !chat.empty { thread } else if let sheet { sheetStart(sheet) } else { start }
+                }
+                .opacity(locked == nil ? 1 : 0).allowsHitTesting(locked == nil).accessibilityHidden(locked != nil)
             }
+            if let locked { lockedChatView(locked) }
         }
+            .onChange(of: lockedHealthFolder == nil, initial: true) { _, open in if open { wasOpen = true } }
             .grounded()
             .safeAreaInset(edge: .top, spacing: 0) { if lockedHealthFolder == nil { notices } }
             .safeAreaInset(edge: .bottom, spacing: 0) { if lockedHealthFolder == nil { Composer(chat: chat, typing: $typing, toEnd: follows || chat.empty || approvalAnchor != nil ? nil : { follow(); withAnimation { toEnd() } }, onConnections: { chat.watchSettings(); settingsFocus = .connections; settings = true }) { router.startLive(in: chat, origin: .chat) } } }
@@ -142,6 +146,8 @@ struct ChatScreen: View {
                 AccessibilityNotification.Announcement(said).post()
             }
             .onChange(of: chat.finished) {
+                // Nothing of an answer that ends behind the lock is spoken, by the app or by the screen reader.
+                guard lockedHealthFolder == nil else { return }
                 // What was made to be heard plays already.
                 if app.settings.readAnswers, app.caps.aloud, router.live == nil, phase == .active, !app.audio.player.playing, let e = chat.answer { aloud.toggle(e, chat); return }
                 if let hint = chat.hint { AccessibilityNotification.Announcement(hint).post() }

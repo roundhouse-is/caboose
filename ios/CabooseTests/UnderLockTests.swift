@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 import UIKit
+import Vision
 @testable import Caboose
 
 /// Whatever shows something of a health folder over a page goes through `underLock` in `AppCover.swift`.
@@ -145,5 +146,89 @@ import UIKit
         #expect(Self.viewer(w) != nil && stage.looks != nil && !app.lock.isShut)
         stage.looks = nil
         try await until("the letter stayed") { Self.viewer(w) == nil }
+    }
+
+    // MARK: A chat on a health folder, in a window
+
+    private struct Shown<V: View>: View {
+        let stage: Stage, app: AppModel, router: Router, view: V
+        var body: some View {
+            view.environment(app).environment(router).modelContainer(app.store.container).environment(\.scenePhase, stage.phase)
+        }
+    }
+    /// A chat with an answer, on a health folder, with the lock open.
+    private func chat(_ stage: Stage) async throws -> (AppModel, ChatModel) {
+        let lock = AppLock(now: { stage.now }, evaluate: { _ in true }, canEvaluate: { true })
+        let app = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: "under-lock-\(UUID().uuidString)")!, secrets: Secrets(saved: false), lock: lock)
+        await lock.unlock()
+        let folder = FolderWork(store: app.store, mail: app.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English").startHealth()
+        let chat = Chat(title: "Befund Knie", system: ""), said = Entry(order: 0, role: .assistant, text: "Der Befund ist da.")
+        app.store.context.insert(chat); app.store.context.insert(said); said.chat = chat
+        FolderChats.mark(chat.id, folder.id, app.links)
+        return (app, ChatModel(app, chat: chat))
+    }
+    private func window(_ view: some View) async throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), w = UIWindow(windowScene: scene)
+        w.rootViewController = UIHostingController(rootView: view); w.makeKeyAndVisible()
+        try await until("the page did not come") { w.rootViewController?.view.window != nil && w.rootViewController?.view.bounds.isEmpty == false }
+        return w
+    }
+    /// The app is away for six minutes and comes back. Nobody unlocks it.
+    private func sixMinutes(_ stage: Stage, _ lock: AppLock) async throws {
+        stage.phase = .background; lock.noteBackground(); stage.now += 360; lock.look()
+        await Task.yield()
+        stage.phase = .active
+    }
+    private static func thread(_ v: UIView?) -> UIScrollView? {
+        guard let v else { return nil }
+        if let s = v as? UIScrollView, !(s is UITextView), s.bounds.height > 200 { return s }
+        return v.subviews.lazy.compactMap { thread($0) }.first
+    }
+    private func words(_ w: UIWindow) async throws -> String {
+        let i = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        return try await RecognizeTextRequest().perform(on: try #require(i.cgImage)).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+    private func reads(_ w: UIWindow, _ why: Comment, _ there: (String) -> Bool) async throws {
+        let end = Date.now + 20
+        while true {
+            let t = try await words(w)
+            if there(t) { return }
+            guard Date.now < end else { Issue.record("\(why): \(t)"); throw CancellationError() }
+        }
+    }
+
+    /// The rows of the thread hold their sheets and what is typed in them, so the thread itself has to be the same one after the unlock.
+    @Test func theThreadOfALockedChatIsUnseenAndTheSameAfterTheUnlock() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage)
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: NavigationStack { ChatScreen(chat: c) }))
+        defer { w.isHidden = true }
+        // The picture of a window can lack what the graphics chip draws, as the words of an answer, so the box to write in says that the chat is open.
+        try await reads(w, "the chat is not open") { $0.contains("Message") }
+        let before = try #require(Self.thread(w))
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the chat is read without the lock") { !$0.contains("Befund ist da") && !$0.contains("Message") && $0.contains("locked") }
+        await app.lock.unlock()
+        try await reads(w, "the chat did not come back") { $0.contains("Message") }
+        #expect(Self.thread(w) === before, "the thread was made anew, so what was typed in it is lost")
+    }
+    @Test func aChatThatOpensLockedHasNoThread() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage)
+        app.lock.noteBackground(); stage.now += 360
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: NavigationStack { ChatScreen(chat: c) }))
+        defer { w.isHidden = true }
+        try await reads(w, "the chat does not ask for the lock") { $0.contains("locked") }
+        #expect(Self.thread(w) == nil)
+    }
+    @Test func liveStaysOpenOverALockedChatAndHidesItsName() async throws {
+        let stage = Stage(), (app, c) = try await chat(stage), live = LiveModel(c)
+        let w = try await window(Shown(stage: stage, app: app, router: Router(app), view: LiveView(live: live)))
+        defer { live.end(); w.isHidden = true }
+        try await reads(w, "Live does not name its chat") { $0.contains("Befund Knie") }
+        #expect(app.lock.showing && !app.lock.closes, "the app switcher shows it, or the lock would close it")
+        try await sixMinutes(stage, app.lock)
+        try await reads(w, "the name of the chat is read without the lock") { !$0.contains("Befund") && $0.contains("In this chat") }
+        #expect(!live.over, "the lock ended the talk")
+        await app.lock.unlock()
+        try await reads(w, "the name did not come back") { $0.contains("Befund Knie") }
     }
 }

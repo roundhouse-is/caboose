@@ -96,6 +96,38 @@ final class UnderLockUITests: ScreenTest {
         XCTAssert(kept.waitForExistence(timeout: patience), "what was typed is gone")
     }
 
+    // MARK: A chat on a health folder
+
+    private func unlock() {
+        let b = app.buttons.matching(NSPredicate(format: "label == 'Unlock'")).allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertNotNil(b, "nothing asks for the lock"); b?.tap()
+    }
+    /// The server of the seed does not answer, so the message waits.
+    func testTheNewWordsOfAWaitingMessageAreThereAfterTheUnlock() async throws {
+        launch("locked-chat", away: 6)
+        tap("Unlock"); seen("bulging disc")
+        say("What does it mean?"); seen("Waiting")
+        app.buttons.matching(identifier: "Edit").firstMatch.tap()
+        XCTAssert(app.descendants(matching: .any)["Message that waits"].firstMatch.waitForExistence(timeout: patience))
+        write(" For the summer.")
+        try await leaveAndReturn("ios-waiting-back-after-six", without: "summer")
+        unlock()
+        let kept = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'For the summer.'")).firstMatch
+        XCTAssert(kept.waitForExistence(timeout: patience), "the new words are gone")
+    }
+    func testLiveOverALockedChatHidesItsWordsAndGoesOn() async throws {
+        launch("locked-chat", away: 6)
+        tap("Unlock"); seen("bulging disc")
+        tapFirst(app.buttons["Live"], until: app.buttons["End Live"])
+        if question("Allow").waitForExistence(timeout: 5) { allow("Allow") }
+        seen("In the chat: ")
+        try await leaveAndReturn("ios-live-back-after-six", without: "In the chat: ")
+        seen("The words of this talk are hidden.")
+        XCTAssert(app.buttons["End Live"].isHittable && app.switches["Mute microphone"].isHittable, "the controls of Live need the unlock")
+        unlock(); seen("In the chat: ")
+        XCTAssertFalse(text("The words of this talk are hidden.").exists)
+    }
+
     // MARK: A medical bill
 
     private func bill(_ name: String) {

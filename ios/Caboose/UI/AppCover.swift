@@ -89,6 +89,11 @@ nonisolated enum WhenShut {
     case closes
     /// It closes, and it may open while the lock is shut: a menu of a locked page.
     case menu
+    /// It stays and goes on, and hides its own words: Live.
+    case words
+
+    /// It is gone once the lock has shut.
+    var ends: Bool { self == .closes || self == .menu }
 }
 
 /// The one way to show something of a health folder over a page, see docs/design/health-folder.md. Nothing changes when the five minutes end,
@@ -131,7 +136,7 @@ private struct UnderLock: ViewModifier {
 
     func body(content: Content) -> some View {
         // In the background there is nobody to hide it from, and the picture of the app switcher is the cover.
-        let away = shut && phase != .background, hidden = away && when != .menu
+        let away = shut && phase != .background, hidden = away && when != .menu && when != .words
         content
             .environment(\.underLock, covered)
             .opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
@@ -147,14 +152,14 @@ private struct UnderLock: ViewModifier {
             .onChange(of: away) {
                 guard away else { return }
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                guard when != .hides else { return }
+                guard when.ends else { return }
                 var now = Transaction(); now.disablesAnimations = true
                 withTransaction(now) { dismiss() }
             }
     }
     private func enter() {
         guard covered, let lock = app?.lock else { return }
-        lock.screenShowed(token, closes: when != .hides && !lock.isShut)
+        lock.screenShowed(token, closes: when.ends && !lock.isShut)
     }
     private func unlock() { Task { _ = await app?.lock.unlock() } }
 

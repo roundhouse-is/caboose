@@ -56,6 +56,7 @@ struct LiveView: View {
     // In several parts with a function for each action, because the compiler of Xcode 26 gives up on one long expression.
     var body: some View {
         watched
+            .underLock(health, .words, page: true)
             .onAppear(perform: begin)
             // Also when a Shortcut opens another chat while this one is on.
             .onDisappear(perform: leave)
@@ -85,7 +86,7 @@ struct LiveView: View {
     }
     private var asking: some View {
         page
-            .sheet(item: approval, content: card)
+            .sheetUnderLock(item: approval, covered: { _ in health }, when: .closes, content: card)
             .sheet(isPresented: introduces) { LookSheet(look: live.look) }
             .sheet(item: $voice) { $0 }
             .sheet(isPresented: $choosing) {
@@ -103,13 +104,25 @@ struct LiveView: View {
                     }
             }
     }
-    /// Closing the sheet hides the question without answering yes or no; the question still waits.
+    /// The talk writes into a chat on a health folder, which is under the lock.
+    private var health: Bool {
+        let c = live.chat, app = c.app
+        return app.lock.healthFolder(for: c.chat?.id, about: c.about, store: app.store, links: app.links) != nil
+    }
+    /// The lock is shut over it: the talk goes on, and nothing of its words is on the screen.
+    private var hidden: Bool {
+        guard health else { return false }
+        _ = live.chat.app.lock.revision
+        return live.chat.app.lock.isShut
+    }
+    /// Closing the sheet hides the question without answering yes or no; the question still waits. The lock closes it too, and it is there
+    /// again after the unlock.
     private var approval: Binding<Approval?> {
         Binding {
-            guard let a = live.chat.approval, a.id != hiddenApproval else { return nil }
+            guard !hidden, let a = live.chat.approval, a.id != hiddenApproval else { return nil }
             return a
         } set: {
-            if $0 == nil, let a = live.chat.approval {
+            if $0 == nil, !hidden, let a = live.chat.approval {
                 hiddenApproval = a.id
             }
         }
@@ -122,7 +135,7 @@ struct LiveView: View {
             waySheetOpen: choosing,
             voiceSheetOpen: voice != nil,
             lookSheetOpen: live.look.asks,
-            approvalSheetOpen: live.chat.approval != nil && !waitingApprovalHidden
+            approvalSheetOpen: approval.wrappedValue != nil
         )
     }
     private func handleBack() {
@@ -162,7 +175,7 @@ struct LiveView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
+                Text(hidden ? "In this chat" : live.into).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? 2 : 1)
                 HStack(spacing: 8) {
                     Lamp(color: live.deaf ? Ink.faint : live.muted ? Ink.amber : Ink.red, pulse: !live.deaf && !live.muted && live.phase != .fault)
                     if live.deaf { Stencil("Mic off") } else { TimelineView(.periodic(from: live.started, by: 1)) { t in
@@ -199,7 +212,8 @@ struct LiveView: View {
                 content(dial: dial * 0.45)
                 if !inMiddle { content(dial: nil) }
                 // The newest words are at the end, so it starts there and follows the answer as it grows, and never runs under the buttons.
-                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(live.note != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(.bottom, for: .sizeChanges)
+                // Behind the lock there is one line, which is first.
+                ScrollView { content(dial: inMiddle ? 128 : nil).frame(maxWidth: .infinity) }.defaultScrollAnchor(hidden || live.note != nil && live.said.isEmpty && live.caption.isEmpty ? .top : .bottom).defaultScrollAnchor(hidden ? .top : .bottom, for: .sizeChanges)
                     .scrollIndicatorsFlash(onAppear: true).scrollIndicatorsFlash(trigger: live.caption)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -273,26 +287,42 @@ struct LiveView: View {
             // Without echo cancelling the iPhone would hear its own answer, so it does not listen while it speaks. The circle is not drawn in
             // every layout, so the same is a button too.
             if live.speaksOver { Button("Speak over the answer") { live.speakOver() }.buttonStyle(WordButton(color: Ink.text)) }
-            words.multilineTextAlignment(.center)
-            // The forecast stands in for the steps once they are done.
-            if let w = weather { WeatherCardView(card: w) } else if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
-            if waitingApprovalHidden {
-                Button { hiddenApproval = nil } label: {
-                    HStack(spacing: 8) {
-                        Lamp(color: Ink.amber)
-                        Text("Needs your OK").voice(.strong, Ink.text)
-                    }
-                }
-                .buttonStyle(OutlineButton())
-            }
-            if !live.chat.busy { LiveFolder(chat: live.chat) { id in
-                if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
-                else { end(); if let id { router.path.append(.folder(id)) } }
-            } }
+            if !hidden { spokenPart } else if live.denied { micOff.multilineTextAlignment(.center) } else { lockedWords.multilineTextAlignment(.center) }
             if live.look.state.sent > 0 { HStack(spacing: 8) { Lamp(color: Ink.green); Text("Looked at \(LiveLook.pictures(live.look.state.sent))").voice(.small, Ink.soft) }.accessibilityElement(children: .combine) }
             if type.isAccessibilitySize, sees { LookWords(look: live.look) }
             if type.isAccessibilitySize, live.note == nil, live.said.isEmpty || live.muted { note }
         }
+    }
+    /// Everything on the screen that the talk said or did.
+    @ViewBuilder private var spokenPart: some View {
+        words.multilineTextAlignment(.center)
+        // The forecast stands in for the steps once they are done.
+        if let w = weather { WeatherCardView(card: w) } else if !live.chat.steps.isEmpty { TrackView(steps: Array(live.chat.steps.suffix(3)), live: true) }
+        if waitingApprovalHidden {
+            Button { hiddenApproval = nil } label: {
+                HStack(spacing: 8) {
+                    Lamp(color: Ink.amber)
+                    Text("Needs your OK").voice(.strong, Ink.text)
+                }
+            }
+            .buttonStyle(OutlineButton())
+        }
+        if !live.chat.busy { LiveFolder(chat: live.chat) { id in
+            if router.live === live { router.endLive(toFolder: id, openChat: id == nil) }
+            else { end(); if let id { router.path.append(.folder(id)) } }
+        } }
+    }
+    /// What stands in its place while the lock is shut. Why the microphone stopped is not a word of the talk.
+    @ViewBuilder private var lockedWords: some View {
+        Text(live.chat.approval == nil ? HealthWords.liveHidden : HealthWords.liveHiddenAsks).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
+        Button(HealthWords.unlock) { Task { _ = await live.chat.app.lock.unlock() } }.buttonStyle(OutlineButton())
+        if let p = live.problem { Text(p).voice(.body, Ink.redText) }
+        if live.phase == .fault { Button("Try again") { live.start() }.buttonStyle(WordButton()) }
+    }
+    @ViewBuilder private var micOff: some View {
+        Display("Microphone off", 36)
+        Text("Allow the microphone for Caboose in the Settings app to talk.").voice(.body, Ink.soft)
+        OpenSettings().buttonStyle(WordButton())
     }
     /// The weather of the turn, from its steps while it runs, then from the answer that it made in this call.
     private var weather: WeatherCard? {
@@ -312,9 +342,7 @@ struct LiveView: View {
     }
     @ViewBuilder private var words: some View {
         if live.denied {
-            Display("Microphone off", 36)
-            Text("Allow the microphone for Caboose in the Settings app to talk.").voice(.body, Ink.soft)
-            OpenSettings().buttonStyle(WordButton())
+            micOff
         } else if !live.caption.isEmpty {
             // The whole sentence is on the screen while it is heard, so a long one stops growing before the largest size.
             LiveAnswer(live.caption, cap: live.caption.count > 40 ? .accessibility2 : .accessibility5)

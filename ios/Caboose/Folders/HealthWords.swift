@@ -159,6 +159,8 @@ nonisolated enum HealthWords {
     static let lockedFolderBody = "Unlock it to see its medicines, letters and reports."
     static let unlock = "Unlock"
     static let lockedChatHint = "This chat is locked with Your health."
+    static let liveHidden = "The words of this talk are hidden."
+    static let liveHiddenAsks = "Your OK is needed. The words of this talk are hidden."
     static func lockedChatHint(_ name: String) -> String { "This chat is locked with \(name)." }
     static let lockedExplainTitle = "Explain: locked report"
     static let noticeReady = "Your answer is ready"
@@ -668,6 +670,8 @@ nonisolated enum HealthWords {
             lockedFolderBody,
             unlock,
             lockedChatHint,
+            liveHidden,
+            liveHiddenAsks,
             lockedExplainTitle,
             noticeReady,
             lockReason,

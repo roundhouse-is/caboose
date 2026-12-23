@@ -573,7 +573,9 @@ import SwiftData
     private func askAway() {
         if let run { if let a = approval, run.leaves(a.id) { end(.approval) }; return }
         guard !app.away.open(), let chat, let a = approval, told != a.id else { return }
-        Task { if await app.away.tell(temporary || (a.plan?.open ?? 0) > 0 ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
+        // Under the health lock a notice neither says what would be done nor lets anybody allow it.
+        let hidden = temporary || app.lock.isEnabled && app.lock.covers(chatId: chat.id, about: about, store: store, links: app.links)
+        Task { if await app.away.tell(hidden || (a.plan?.open ?? 0) > 0 ? .asks : .decide(a.id, a.summary), chat.id) { told = a.id } }
     }
     /// What the answer does, without a word of it, because it can be read on a locked phone.
     private var doing: String {

@@ -76,6 +76,18 @@ import Testing
         g.over(); await c.wait()
         #expect(s.told == [asks, .cut] && c.approval == nil && c.entries.last?.kind == .fault && server.chats.count == 1)
     }
+    /// With the health lock on, the notice of a chat on a health folder neither says what would be done nor offers to allow it.
+    @Test func anApprovalOfAHealthChatIsNotReadInItsNotice() async throws {
+        let server = try StandIn(.call("reminder_add", #"{"title":"Blood values"}"#)), defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let a = AppModel(store: try tempStore(), defaults: defaults, lock: AppLock(evaluate: { _ in true }, canEvaluate: { true }))
+        try a.connect(url: server.url, key: "", list: ModelList.parse(Data(StandIn.models.utf8), url: server.url), chatModel: "auto")
+        let c = ChatModel(a), (_, s) = away(a)
+        c.about = FolderWork(store: a.store, mail: a.mail.desk, model: { FolderModel(room: 8_000) { _, _ in "{}" } }, language: "English").startHealth().id
+        c.submit("Remind me"); try await until { c.approval != nil }
+        s.open = false; try await until { !s.told.isEmpty }
+        #expect(s.told == [.asks] && s.chats == [c.chat?.id])
+        c.stop(); await c.wait()
+    }
     @Test func anApprovalIsAnsweredFromItsNotice() async throws {
         let call = StandIn.Reply.call("memory_save", #"{"text":"Likes tea"}"#)
         let server = try StandIn(call, .words("Saved."), call, .words("Left out.")), (a, c) = try saved(server), r = Router(a)
