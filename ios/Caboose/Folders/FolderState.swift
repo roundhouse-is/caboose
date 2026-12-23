@@ -98,16 +98,16 @@ nonisolated struct FolderState: Sendable {
     /// True when a program sent `m` and the reading says that it is about an absence.
     static func away(_ m: FolderMail, _ all: [FolderEntry]) -> Bool { m.auto && !absences(m, all).isEmpty }
     /// The steps of `entries` whose link rests on an old rule, each with the link that holds now: they gave way to a step of the other side,
-    /// or to one that only says that somebody is away. Every other link stays, since some rest on an answer of the decision model that is
-    /// kept nowhere else, as when two folders were put together.
-    static func misplaced(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone) -> [FolderEntry] {
+    /// or to one that only says that somebody is away. Every other link stays, since those of an earlier version can rest on an answer of the
+    /// decision model that is kept nowhere else, as when two folders were put together.
+    static func misplaced(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone, sameTask: @escaping (FolderEntry, FolderEntry) -> Bool? = { _, _ in nil }) -> [FolderEntry] {
         let byId = Dictionary(entries.map { ($0.id, $0) }) { a, _ in a }
         let ids = Set(entries.filter { e in
             guard e.kind == .step, let n = e.replaced.flatMap({ byId[$0] }), n.kind == .step else { return false }
             return n.yours != e.yours || quiet(n, mails, entries)
         }.map(\.id))
         guard !ids.isEmpty else { return [] }
-        return settle(entries, mails, zone: zone).compactMap { n in
+        return settle(entries, mails, zone: zone, sameTask: sameTask).compactMap { n in
             guard ids.contains(n.id), var e = byId[n.id], e.replaced != n.replaced else { return nil }
             e.replaced = n.replaced
             return e
@@ -344,11 +344,15 @@ nonisolated struct FolderState: Sendable {
         let all = activeSteps, new = pendingSteps, done = endedSteps(all)
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
         let steps = all.filter { done[$0.id] == nil }, people = steps.filter(\.yours)
-        let mineOpen = people.filter { e in
+        func answeredAt(_ e: FolderEntry) -> Date? {
             let since = max(e.at, e.mine ? e.fixed ?? e.at : e.at)
-            return (e.label == "visit" || FolderBill.of(e) != nil || ownAfter(e, since) == nil) && didAt(e, since) == nil
+            return (e.label == "visit" || FolderBill.of(e) != nil ? nil : ownAfter(e, since)) ?? didAt(e, since)
         }
-        guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
+        let mineOpen = people.filter { answeredAt($0) == nil }
+        // Once the person did their part, what the others then said they would do is what is waited for, with its day.
+        let did = mineOpen.isEmpty ? people.compactMap(answeredAt).min() : nil
+        let theirs = did.flatMap { at in steps.filter { !$0.yours && $0.at > at }.min { due($0) < due($1) } }
+        guard let e = mineOpen.min(by: { due($0) < due($1) }) ?? theirs ?? people.min(by: { due($0) < due($1) }) ?? steps.min(by: { due($0) < due($1) }) else {
             // Only doubtful ones are left, and what they ask for is not repeated here.
             if let e = new.first(where: { done[$0.id] == nil }) { return NextStep(yours: true, words: "Look at what is marked New", by: nil, since: day(e.at), entry: e) }
             return done.values.max().map { NextStep(yours: false, words: "You did your part. Wait for \(they)", by: promise(day($0)), since: day($0), entry: nil) }
@@ -482,6 +486,10 @@ nonisolated struct FolderState: Sendable {
     /// Of these a later mail of the same kind speaks against the person's earlier word, so they have to decide.
     private static let single: Set<FolderEntry.Kind> = [.deadline, .appointment, .step]
     static func pairKey(_ a: Int, _ b: Int) -> String { a <= b ? "\(a):\(b)" : "\(b):\(a)" }
+    /// Whether two entries are one, as the decision model said before. Nil when it was not asked. `kept` is `FolderTold.movedSame`.
+    static func answered(_ kept: [String: Bool]) -> (FolderEntry, FolderEntry) -> Bool? {
+        { a, b in a.kind == b.kind && (a.kind == .appointment || a.kind == .deadline || a.kind == .step) ? kept[pairKey(a.id, b.id)] : nil }
+    }
     private static func plain(_ s: String) -> String { s.filter { $0.isLetter || $0.isNumber }.lowercased() }
     private static func held(_ e: FolderEntry) -> String { e.value.isEmpty ? e.words : e.value }
     private static func equal(_ kind: FolderEntry.Kind, _ a: String, _ b: String) -> Bool {
@@ -585,6 +593,8 @@ nonisolated struct FolderState: Sendable {
                 }
                 let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id
+                    // Two readings of one mail, as when two folders were put together: the first one stays.
+                    ?? sure.filter { $0.kind == .step && $0.yours == e.yours && $0.at == e.at && $0.id < e.id && FolderBill.of($0) == nil && sameTask(e, $0) == true }.map(\.id).min()
             // One that was over when the newer mail came has taken place, and only a moved appointment takes its place.
             case .appointment: return after.first { n in (FolderCheck.date(e.value).map { $0 >= Day(n.at, zone) } ?? true) && moved(n) }?.id
             case .notice: return nil

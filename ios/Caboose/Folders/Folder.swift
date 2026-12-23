@@ -85,15 +85,29 @@ import SwiftData
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
     /// Opens the steps that a step had replaced only for being newer, see `FolderState.misplaced`. The sentences go only when the page shows
-    /// other steps after it. True when something changed.
-    func relink(_ zone: TimeZone) -> Bool {
-        let old = entries, all = mails, right = Dictionary(FolderState.misplaced(old, all, zone).map { ($0.id, $0) }) { a, _ in a }
-        guard !right.isEmpty else { return false }
+    /// other steps or another headline after it. Gives the steps with another link, or nothing when all stays.
+    func relink(_ zone: TimeZone) -> [FolderEntry] {
+        let right = FolderState.misplaced(entries, mails, zone, sameTask: FolderState.answered(told.movedSame))
+        link(right, zone)
+        return right
+    }
+    private func link(_ changed: [FolderEntry], _ zone: TimeZone) {
+        guard !changed.isEmpty else { return }
+        let old = entries, all = mails, right = Dictionary(changed.map { ($0.id, $0) }) { a, _ in a }
         let new = old.map { right[$0.id] ?? $0 }
-        func cards(_ l: [FolderEntry]) -> [Int] { FolderState(all, l, zone: zone).stepCards.map(\.id) }
+        func headline(_ s: FolderState) -> [String] { s.next.map { [$0.words, $0.by?.iso ?? "", "\($0.yours)"] } ?? [] }
+        let before = FolderState(all, old, zone: zone), after = FolderState(all, new, zone: zone)
         entries = new
-        if cards(old) != cards(new) { said = isHealth || isBills ? Self.none : "" }
-        return true
+        if before.stepCards.map(\.id) != after.stepCards.map(\.id) || headline(before) != headline(after) { said = isHealth || isBills ? Self.none : "" }
+    }
+    /// The links of the steps `ids` with the answers that are kept now.
+    func relink(_ ids: Set<Int>, _ zone: TimeZone) {
+        let old = entries, by = Dictionary(old.map { ($0.id, $0) }) { a, _ in a }
+        link(FolderState.settle(old, mails, zone: zone, sameTask: FolderState.answered(told.movedSame)).compactMap { n in
+            guard ids.contains(n.id), var e = by[n.id], e.replaced != n.replaced else { return nil }
+            e.replaced = n.replaced
+            return e
+        }, zone)
     }
     /// Puts the words and the facts of each paper onto one row that is in the folder, see `FolderPapers.handOff` and `FolderPapers.facts`. Also
     /// for a folder where an earlier version left them on a row that is out. True when something changed.
@@ -115,11 +129,7 @@ import SwiftData
         }
         if pruned.count != t.movedSame.count { t.movedSame = pruned; told = t }
         let known = t.movedSame
-        entries = FolderState.settle(entries, mails, zone: zone) { a, b in
-            if let sameTask { return sameTask(a, b) }
-            guard (a.kind == .appointment || a.kind == .deadline), a.kind == b.kind else { return nil }
-            return known[FolderState.pairKey(a.id, b.id)]
-        }
+        entries = FolderState.settle(entries, mails, zone: zone, sameTask: sameTask ?? FolderState.answered(known))
         said = isHealth || isBills ? Self.none : ""
     }
     /// `done` is all that the card `letter` says is done now. What it said before and says no more is taken back.

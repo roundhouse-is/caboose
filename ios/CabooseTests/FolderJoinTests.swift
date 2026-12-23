@@ -89,6 +89,79 @@ import Testing
         }
     }
 
+    private func step(_ id: Int, _ mail: Int, _ words: String, _ after: TimeInterval = 0, yours: Bool = true, replaced: Int? = nil) -> FolderEntry {
+        FolderEntry(id: id, kind: .step, words: words, yours: yours, quote: "\(words).", mail: mail, at: day.addingTimeInterval(after), replaced: replaced)
+    }
+    private func page(_ f: Folder) -> FolderState { FolderState(f.mails, f.entries, zone: zone) }
+
+    /// The answer is kept and not only the link, so settling the folder anew after an edit leaves one step.
+    @Test func twinStepsStayOnceAfterAnEdit() async throws {
+        for shared in [false, true] {
+            let store = try Store.temporary()
+            let keep = folder("Washing machine", created: 2000), other = folder("New washing machine", created: 1000)
+            add(keep, store, mails: [mail(10, "<m1@shop.example>", "Mail")], entries: [step(50, 10, "Pay the invoice")])
+            add(other, store, mails: [mail(20, shared ? "<m1@shop.example>" : "<m2@shop.example>", "Mail")], entries: [step(60, 20, "Settle the bill", shared ? 0 : 1)])
+            let w = work(store, same: { _, _ in true })
+            _ = try #require(await w.join(keep: keep, other: other))
+            var open = try #require(page(keep).stepCards.first)
+            open.words = "Pay it by card"
+            await w.correct(keep, open)
+            #expect(page(keep).stepCards.map(\.words) == ["Pay it by card"], "one mail in both: \(shared)")
+        }
+    }
+
+    /// An earlier version let a step of the others hide both, and kept nowhere that the two are one.
+    @Test func twinsThatAStepOfTheOthersHidComeBackAsOne() async throws {
+        let store = try Store.temporary(), f = folder("Washing machine", created: 1000)
+        var asked = 0
+        add(f, store, mails: [mail(10, "<m1@shop.example>", "Mail"), mail(11, "<m2@shop.example>", "Mail", at: day.addingTimeInterval(1)), mail(12, "<m3@shop.example>", "Mail", at: day.addingTimeInterval(2))],
+            entries: [step(50, 10, "Send the photos", replaced: 52), step(51, 11, "Mail them the pictures", 1, replaced: 52), step(52, 12, "Send the offer", 2, yours: false)])
+        let w = work(store, same: { _, _ in asked += 1; return true })
+        try await w.read(f.id)
+        #expect(page(f).stepCards.map(\.id) == [51, 52])
+        f.settle(zone); try await w.read(f.id)
+        #expect(page(f).stepCards.map(\.id) == [51, 52], "it holds after a full settle")
+        #expect(asked == 1, "and is asked once")
+    }
+
+    @Test func theSentencesGoWhenOnlyTheHeadlineChanges() async throws {
+        let store = try Store.temporary(), f = folder("Washing machine", created: 1000)
+        var own = mail(12, "<m3@home.example>", "Mail", at: day.addingTimeInterval(2)); own.own = true
+        add(f, store, mails: [mail(10, "<m1@shop.example>", "Mail"), mail(11, "<m2@shop.example>", "Mail", at: day.addingTimeInterval(1)), own],
+            entries: [step(50, 10, "Send the photos", replaced: 52), step(52, 11, "Look at the machine", 1, yours: false)])
+        f.said = "The shop looks at it now."
+        #expect(page(f).next?.words == "Look at the machine")
+        try await work(store).read(f.id)
+        #expect(page(f).stepCards.map(\.id) == [52], "the cards are the same")
+        #expect(page(f).next?.words == "You answered. Wait for Shop")
+        #expect(f.said != "The shop looks at it now.")
+    }
+
+    /// The cases of next-step.json, which the Android app runs too.
+    @Test func theHeadlineWaitsForWhatTheOthersSaidLast() throws {
+        let doc = try vectors("next-step"), zone = try #require(TimeZone(identifier: doc["zone"]?.text ?? ""))
+        func at(_ j: JSON?) -> Date? { j?.text.flatMap { try? Date($0, strategy: .iso8601) } }
+        for c in try #require(doc["cases"]?.items) {
+            let name = c["name"]?.text ?? ""
+            let mails = try (c["mails"]?.items ?? []).map { m in
+                let id = try #require(m["id"]?.count)
+                var r = mail(id, "<\(id)@hinge.example>", "Mail", at: try #require(at(m["at"])))
+                r.name = "Hinge Works"; r.own = m["own"]?.flag == true
+                return r
+            }
+            var steps = try (c["steps"]?.items ?? []).map { e in
+                let from = try #require(mails.first { $0.id == e["mail"]?.count })
+                return FolderEntry(id: try #require(e["id"]?.count), kind: .step, words: e["words"]?.text ?? "", yours: e["yours"]?.flag == true, due: e["due"]?.text ?? "", quote: "Hinge", mail: from.id, at: from.at)
+            }
+            if let done = at(c["done"]) {
+                var d = FolderEntry(id: 9, kind: .event, label: FolderEntry.done, words: FolderState.did(steps[0].words), quote: "Done", mail: 0, at: done, fix: .mine)
+                d.message = UUID(); steps.append(d)
+            }
+            let n = try #require(FolderState(mails, steps, zone: zone).next)
+            #expect([n.words, n.by?.iso ?? "", "\(n.yours)"] == [c["next"]?.text ?? "", c["by"]?.text ?? "", "\(c["yours"]?.flag == true)"], "\(name)")
+        }
+    }
+
     @Test func givenNameWins() async throws {
         let cases: [(String, String, TimeInterval, String, String, TimeInterval, String, String?)] = [
             ("Washing machine", "My washer", 1000, "New washing machine", "Other name", 2000, "My washer", nil),

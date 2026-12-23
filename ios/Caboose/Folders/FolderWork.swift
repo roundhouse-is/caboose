@@ -966,11 +966,8 @@ struct FolderWork {
         var movedSame: [String: Bool] = [:]
         for (k, yes) in kt.movedSame { if let (a, b) = ids(k), keepIds.contains(a), keepIds.contains(b) { movedSame[k] = yes } }
         for (k, yes) in ot.movedSame { if let (a, b) = ids(k), otherIds.contains(a), otherIds.contains(b), let nk = remapPair(k) { movedSame[nk] = yes } }
-        var settled = FolderState.settle(mergedEntries, mergedMails, zone: zone) { a, b in
-            if a.kind == .step, b.kind == .step { return cache[key(a.words, b.words)] }
-            if a.kind == b.kind, a.kind == .appointment || a.kind == .deadline { return movedSame[FolderState.pairKey(a.id, b.id)] }
-            return nil
-        }
+        for (aid, bid) in crossTwin { movedSame[FolderState.pairKey(aid, bid)] = true }
+        var settled = FolderState.settle(mergedEntries, mergedMails, zone: zone, sameTask: FolderState.answered(movedSame))
         let finalIds = Set(settled.map(\.id))
         movedSame = movedSame.filter { k in ids(k.key).map { finalIds.contains($0.0) && finalIds.contains($0.1) } == true }
         for (aid, bid) in crossTwin {
@@ -1320,8 +1317,10 @@ struct FolderWork {
         storeMoved(f, res.answers)
         return res.cancelled
     }
-    /// Forgets the kept answers of the entries `ids`, so a changed or dropped entry is asked again at the next read.
-    private func dropMoved(_ f: Folder, ids: Set<Int>) {
+    /// Forgets the kept answers of the entries `ids`, so a changed or dropped entry is asked again at the next read. That two steps are one task
+    /// is asked only once, and holds also when the person words it anew.
+    private func dropMoved(_ f: Folder, ids changed: Set<Int>) {
+        let ids = changed.subtracting(f.entries.filter { $0.kind == .step }.map(\.id))
         guard !ids.isEmpty else { return }
         var t = f.told
         let m = t.movedSame.filter { k in
@@ -1334,12 +1333,21 @@ struct FolderWork {
     func liveEntries(_ id: UUID) -> [FolderEntry] {
         guard let f = store.folder(id) else { return [] }
         let moved = f.told.movedSame
-        let settled = FolderPapers.counted(f.mails, FolderState.settle(f.entries, f.mails, zone: zone) { a, b in
-            if (a.kind == .appointment || a.kind == .deadline), a.kind == b.kind { return moved[FolderState.pairKey(a.id, b.id)] }
-            return nil
-        }).filter { !$0.gone }
+        let settled = FolderPapers.counted(f.mails, FolderState.settle(f.entries, f.mails, zone: zone, sameTask: FolderState.answered(moved))).filter { !$0.gone }
         let ids = Set(settled.map(\.id))
         return settled.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }
+    }
+    /// An earlier version put two folders together and kept nowhere that two steps are one. When the step that hid both no longer does, it is
+    /// asked once more.
+    private func retwin(_ id: UUID, _ freed: [FolderEntry]) async {
+        var answers: [String: Bool] = [:]
+        for (i, a) in freed.enumerated() {
+            for b in freed.dropFirst(i + 1) { if let yes = await same(a.words, b.words) { answers[FolderState.pairKey(a.id, b.id)] = yes } }
+        }
+        guard answers.values.contains(true), let f = open(id) else { return }
+        storeMoved(f, answers)
+        f.relink(Set(freed.map(\.id)), zone)
+        save()
     }
     /// The folder while it is open. Nothing is looked for and nothing is read for another one.
     private func open(_ id: UUID) -> Folder? { store.folder(id).flatMap { $0.state == .kept ? $0 : nil } }
@@ -1358,7 +1366,9 @@ struct FolderWork {
             save()
         }
         if f.gather() { settle(f) }
-        if f.relink(zone) { save() }
+        let opened = f.relink(zone)
+        if !opened.isEmpty { save(); await retwin(id, opened.filter { $0.yours && $0.current && FolderBill.of($0) == nil }) }
+        guard open(id) != nil else { return }
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
         if !todo.isEmpty {
