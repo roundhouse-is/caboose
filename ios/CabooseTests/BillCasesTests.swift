@@ -57,4 +57,29 @@ import Testing
         let cases = BillCases.of(FolderState(papers, FolderState.settle([first, done, second], papers, zone: zone, sameTask: { _, _ in true }), zone: zone), zone: zone, today: today)
         #expect(Dictionary(uniqueKeysWithValues: cases.map { ($0.id, $0.state) }) == [1: "Due Mon 21 Dec", 2: "Paid 18 Dec, you said"])
     }
+
+    @Test func theMailsAndPapersOfAMedicalBillAreUnderTheLock() throws {
+        let zone = TimeZone(identifier: "Europe/Berlin")!, today = try #require(Day("2026-12-19"))
+        func at(_ id: Int) -> Date { Moment(today.plus(days: -10), 500 + id).date(zone) }
+        let all = try #require(try vectors("bills")["lock"]?.items)
+        #expect(!all.isEmpty)
+        for c in all {
+            let mails = try (c["mails"]?.items ?? []).map { x in
+                let id = try #require(x["id"]?.count), subject = x["subject"]?.text ?? ""
+                var m = FolderMail(); m.id = id; m.subject = subject; m.at = at(id); m.text = "Bill"; m.place = .inside; m.read = true; m.readAt = at(id)
+                // Here the name of a file is made from what is in it.
+                if let file = x["file"]?.text { m.part = x["part"]?.count; m.paper = m.part == nil ? .camera : .mail; m.file = PaperFile(name: "\(file).pdf", kind: PaperFile.pdf, size: file.count) }
+                else { m.messageId = "<\(id)@x.example>"; m.refs = (x["refs"]?.text).map { [$0] } ?? [] }
+                return m
+            }
+            let steps = try (c["bills"]?.items ?? []).map { x in
+                let id = try #require(x["id"]?.count), mail = try #require(x["mail"]?.count)
+                let info = FolderBill.Info(payee: "Payee \(id)", amount: "\(id).00", currency: "EUR", due: "2026-12-28", section: x["section"]?.text ?? "", how: "model")
+                var e = FolderEntry(kind: .step, label: FolderBill.pay, words: FolderBill.words(info), quote: "Bill", mail: mail, at: at(mail)); e.id = id; e.yours = true; e.due = info.due
+                e.plan = String(decoding: try JSONEncoder().encode(info), as: UTF8.self); return e
+            }
+            let got = BillCases.medical(FolderState(mails, steps, zone: zone), zone: zone, today: today)
+            #expect(got == Dictionary(uniqueKeysWithValues: (c["under"]?.fields ?? []).map { (Int($0.key) ?? 0, $0.value.text ?? "") }), "\(c["id"]?.text ?? "")")
+        }
+    }
 }

@@ -91,6 +91,29 @@ nonisolated enum BillCases {
     /// "10 Dec", with the year when it is not this year's.
     static func short(_ d: Day, _ today: Day) -> String { "\(d.day) \(months[d.month - 1])" + (d.year == today.year ? "" : " \(d.year)") }
 
+    /// The mails and papers of the medical bills in Your bills, which are under the lock like a health folder: those of each case, the mail that a
+    /// paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
+    /// paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill, which
+    /// is all that a row says of it while the lock is shut.
+    static func medical(_ state: FolderState, zone: TimeZone, today: Day) -> [Int: String] {
+        let cases = of(state, zone: zone, today: today), sick = cases.filter { $0.section == "medical" }
+        guard !sick.isEmpty else { return [:] }
+        let threads = Conversations.of(state.mails.filter { !$0.isPaper }).map { $0.mails.map(\.id) }, same = FolderPapers.groups(state.papers).map { $0.rows.map(\.id) }
+        func twins(_ l: Set<Int>) -> Set<Int> { l.union(same.filter { !l.isDisjoint(with: $0) }.joined()) }
+        func own(_ c: BillCase) -> Set<Int> { twins(Set(c.papers.map(\.mail) + (c.paidProof.map { [$0.mail] } ?? [])).subtracting([0])) }
+        let bills = sick.map { (name: $0.name, own: own($0)) }
+        let free = cases.filter { $0.section != "medical" }.reduce(into: Set<Int>()) { $0.formUnion(own($1)) }.intersection(state.papers.map(\.id)).subtracting(bills.reduce(into: Set<Int>()) { $0.formUnion($1.own) })
+        var names: [Int: String] = [:]
+        for b in bills { for id in b.own where names[id] == nil { names[id] = b.name } }
+        for b in bills { for id in twins(around(state, b.own, threads)).subtracting(free) where names[id] == nil { names[id] = b.name } }
+        return names
+    }
+    private static func around(_ state: FolderState, _ own: Set<Int>, _ threads: [[Int]]) -> Set<Int> {
+        let sent = own.union(state.mails.filter { own.contains($0.id) }.compactMap(\.part)).subtracting([0])
+        let whole = sent.union(threads.filter { !sent.isDisjoint(with: $0) }.joined())
+        return whole.union(state.mails.filter { $0.part.map(whole.contains) == true }.map(\.id))
+    }
+
     /// The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first.
     static func order(_ cases: [BillCase]) -> [BillCase] {
         cases.filter(\.open).sorted { a, b in
@@ -216,4 +239,11 @@ nonisolated enum BillCases {
     private static let words: [String: (one: String, many: String)] = ["EUR": ("euro", "euros"), "USD": ("dollar", "dollars"), "GBP": ("pound", "pounds")]
     private static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+}
+
+extension Folder {
+    /// The mails and papers here that are under the lock though the folder is not: those of a medical bill in Your bills, each with its name.
+    var medical: [Int: String] { isBills ? BillCases.medical(FolderState(mails, entries), zone: .current, today: Day(.now, .current)) : [:] }
+    /// A PDF of the folder can hold its papers and mails.
+    var pdfUnderLock: Bool { isHealth || !medical.isEmpty }
 }

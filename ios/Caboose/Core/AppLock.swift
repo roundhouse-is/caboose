@@ -41,6 +41,11 @@ nonisolated struct AppLockState: Equatable, Sendable {
         leave(at: now)
     }
 
+    func left(at now: TimeInterval) -> TimeInterval? {
+        guard opened, let leftAt, now - leftAt < Self.away else { return nil }
+        return Self.away - (now - leftAt)
+    }
+
     func shut(on: Bool, canLock: Bool, now: TimeInterval) -> Bool {
         guard on, canLock else { return false }
         guard opened else { return true }
@@ -99,6 +104,17 @@ nonisolated struct AppLockState: Equatable, Sendable {
     var isShut: Bool {
         settle()
         return state.shut(on: isOn(), canLock: canEvaluate(), now: timestamp)
+    }
+
+    /// How long it is still open after the last screen under it closed, nil while it is shut or one is on the screen.
+    var left: TimeInterval? { state.left(at: timestamp) }
+    /// Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again.
+    func look() { revision += 1 }
+    /// The mails and papers of `medical` whose rows show no picture and no words now, each with the name of its bill. `away` is a page in the
+    /// background: the picture for the app switcher is taken then, so nothing of them is in it.
+    func hides(_ medical: [Int: String], away: Bool) -> [Int: String] {
+        _ = revision
+        return isShut || away && isEnabled ? medical : [:]
     }
 
     #if DEBUG

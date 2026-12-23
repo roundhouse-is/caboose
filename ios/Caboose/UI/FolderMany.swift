@@ -161,6 +161,8 @@ struct ConversationRow: View {
     let conversation: Conversation
     var shortDates = false
     var mailLine: ((FolderMail) -> String)? = nil
+    /// The name of its medical bill while the lock is shut: all that the row says then.
+    var locked: String? = nil
     private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     private static func shortMailDay(_ at: Date, now: Date = .now) -> String {
         let d = Day(at, .current), t = Day(now, .current)
@@ -172,14 +174,15 @@ struct ConversationRow: View {
         let first = mailLine.map { $0(latest) } ?? ManyWords.opening(latest, t.mails.filter { $0.at < latest.at })
         let date = (shortDates ? Self.shortMailDay(latest.at) : FolderWords.day(latest.at)).replacingOccurrences(of: " ", with: "\u{00A0}")
         let who = [ManyWords.who(t), t.mails.count > 1 ? ManyWords.count(t) : nil, date].compactMap(\.self).joined(separator: ", ")
+        let title = locked ?? (t.subject.isBlank ? "No subject" : t.subject)
         VStack(alignment: .leading, spacing: 3) {
-            Text(t.subject.isBlank ? "No subject" : t.subject).voice(.strong)
-            Text(who).voice(.small, Ink.soft)
-            if !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
+            Text(title).voice(.strong)
+            if locked == nil { Text(who).voice(.small, Ink.soft) }
+            if locked == nil, !first.isEmpty { Text(mailLine != nil ? BillCasePage.keep(first) : first).voice(.body, Ink.soft).padding(.top, 4).fixedSize(horizontal: false, vertical: true) }
         }
         .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)
         // The subject is cut on the screen, never for VoiceOver.
-        .accessibilityElement(children: .ignore).accessibilityLabel([t.subject.isBlank ? "No subject" : t.subject, who, first].filter { !$0.isEmpty }.joined(separator: ". "))
+        .accessibilityElement(children: .ignore).accessibilityLabel((locked == nil ? [title, who, first] : [title]).filter { !$0.isEmpty }.joined(separator: ". "))
     }
 }
 
@@ -227,6 +230,8 @@ struct PaperGroupLine: View {
     /// What every paper says about why it is not here, when it is said once above the list instead of on each row.
     var said: String? = nil
     var noBill = false
+    /// The name of its medical bill while the lock is shut: all that the row says then, and it has no picture.
+    var locked: String? = nil
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     /// Known once the first page is drawn, and kept with its picture.
@@ -236,9 +241,10 @@ struct PaperGroupLine: View {
         // In large text the picture goes above the words, which need the whole line.
         let line = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         line {
-            PaperMark(file: g.file, large: type.isAccessibilitySize) { pages = $0 }
+            PaperMark(file: locked == nil ? g.file : nil, large: type.isAccessibilitySize) { pages = $0 }.id(locked == nil)
             VStack(alignment: .leading, spacing: 3) {
-                Text(ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                Text(locked ?? ManyWords.title(g)).voice(.strong).fixedSize(horizontal: false, vertical: true)
+                if locked == nil {
                 if !detail.isEmpty { Text(detail).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true) }
                 Text(ManyWords.from(g)).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                 if noBill { Text(BillMail.noBill).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
@@ -246,6 +252,7 @@ struct PaperGroupLine: View {
                 if let gone { Text(gone).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true) }
                 if let n = app.folders.rereading, g.rows.contains(where: { $0.id == n }) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber, pulse: true); Text("Reading again").voice(.small, Ink.soft) }.accessibilityElement(children: .combine)
+                }
                 }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -267,10 +274,15 @@ struct FolderReading: View {
     @State private var looked = false
     var body: some View {
         Group {
-            if let conversation { ConversationPage(folder: place.folder, conversation: conversation, target: place.mail, quote: place.quote, papers: papers, locked: place.locked) } else if looked { FolderMailPage(place: place) } else { Ink.ground }
+            if let conversation { ConversationPage(folder: place.folder, conversation: conversation, target: place.mail, quote: place.quote, papers: papers, locked: covered) } else if looked { FolderMailPage(place: place) } else { Ink.ground }
         }
         .onAppear(perform: load)
-        .underLock(place.locked || app.store.folder(place.folder)?.isHealth == true, page: true)
+        .underLock(covered, page: true)
+    }
+    /// Asked here and not where the page is opened, so that every way to a mail of a medical bill has the lock.
+    private var covered: Bool {
+        guard !place.locked, let f = app.store.folder(place.folder) else { return place.locked }
+        return f.isHealth || f.medical[place.mail] != nil
     }
     private func load() {
         defer { looked = true }

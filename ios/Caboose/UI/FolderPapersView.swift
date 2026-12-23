@@ -59,6 +59,10 @@ struct FolderPaperPart: View {
     var explain: ((FolderMail) -> Void)? = nil
     var canExplain: ((FolderMail) -> Bool)? = nil
     var covered: Set<Int> = []
+    /// Papers of a medical bill, which open under the lock.
+    var medical: [Int: String] = [:]
+    /// Papers of a medical bill while the lock is shut, each with the name of the bill: their rows say no more and have no picture.
+    var locked: [Int: String] = [:]
     var bring: FolderDesk.BringState? = nil
     var onBring: (() -> Void)? = nil
     var findDoctor: ((FolderMail) -> Void)? = nil
@@ -77,7 +81,7 @@ struct FolderPaperPart: View {
     /// The poor paper that the picture of the camera takes the place of, 0 for none.
     @State private var replacing = 0
     @State private var viewing: Viewing?
-    private struct Viewing: Identifiable { let id: Int }
+    private struct Viewing: Identifiable { let id: Int, groups: [PaperGroup] }
 
     /// What every paper says about why it is not here, when it is the same for all of them: said once above the list.
     private var said: String? {
@@ -90,13 +94,13 @@ struct FolderPaperPart: View {
         let groups = FolderPapers.groups(state.papers)
         if !groups.isEmpty || waiting > 0 && app.folders.busy[folder.id] == nil {
             Stencil("Papers").padding(.top, 24).accessibilityAddTraits(.isHeader).plainRow().listRowSeparator(.hidden)
-                .background { Color.clear.choices($asks, row.map(ManyWords.title) ?? "") { row.map(choices) ?? [] } }
-                .viewerUnderLock(item: $viewing) { v in
-                    PaperViewer(groups: groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) }, explain: explain.map { fn in { m in viewing = nil; fn(m) } }, canExplain: canExplain)
+                .background { Color.clear.choices($asks, row.map(title) ?? "") { row.map(choices) ?? [] } }
+                .viewerUnderLock(item: $viewing, covered: { $0.groups.contains(where: under) }) { v in
+                    PaperViewer(groups: v.groups, start: v.id, open: open, words: { w in viewing = nil; words(w) }, out: { l in viewing = nil; out(l) }, explain: explain.map { fn in { m in viewing = nil; fn(m) } }, canExplain: canExplain)
                 }
             // When every paper has the same thing to say about why it is not here, it is said once above the list.
             if let said { Text(said).voice(.small, Ink.text).fixedSize(horizontal: false, vertical: true).plainRow().listRowSeparator(.hidden) }
-            FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups.firstIndex(of: g) ?? 0).plainRow().id("paper:\(g.first.subject)") }
+            FirstFew(all: groups, first: 3, whole: true) { g in line(g, groups).plainRow().id("paper:\(g.first.subject)") }
             if waiting > 0 { Text(PaperWords.waitingLine(waiting)).voice(.body).padding(.vertical, 8).plainRow() }
             if let bring {
                 if bring.active {
@@ -125,8 +129,8 @@ struct FolderPaperPart: View {
         }
     }
 
-    @ViewBuilder private func line(_ g: PaperGroup, _ i: Int) -> some View {
-        let target = g.speaker, p = target.file == nil ? nil : target, title = ManyWords.title(g)
+    @ViewBuilder private func line(_ g: PaperGroup, _ groups: [PaperGroup]) -> some View {
+        let target = g.speaker, p = target.file == nil ? nil : target, title = title(g), name = name(g)
         let bill = noBill(g)
         let showExplain = explain != nil && (canExplain?(target) ?? true)
         let findTitle: String? = findLabel.flatMap { fn in fn(target) }
@@ -134,17 +138,17 @@ struct FolderPaperPart: View {
         if picking, let pick {
             HStack(spacing: 8) {
                 PickTick(on: isPicked(g.rows)) { pick(g.rows) }
-                Button { pick(g.rows) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }) }.buttonStyle(.plain)
+                Button { pick(g.rows) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, locked: name) }.buttonStyle(.plain)
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
             FolderLine(menu: "More for the paper \(title)", more: { row = g; asks = true }) {
-                Button { viewing = Viewing(id: i) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said, noBill: bill) }
+                Button { view(g, groups) } label: { PaperGroupLine(group: g, covered: g.rows.contains { covered.contains($0.id) }, said: said, noBill: bill, locked: name) }
                     .buttonStyle(.plain).disabled(p == nil).accessibilityElement(children: .combine).accessibilityHint(p == nil ? "" : "Opens this paper")
             }
             if showExplain, let explain {
                 ButtonPairView {
-                    Button("Open") { viewing = Viewing(id: i) }
+                    Button("Open") { view(g, groups) }
                         .buttonStyle(MainButton())
                         .disabled(p == nil)
                         .accessibilityLabel("Open \(title)")
@@ -162,6 +166,16 @@ struct FolderPaperPart: View {
             }
             }
         }
+    }
+    private func under(_ g: PaperGroup) -> Bool { g.rows.contains { medical[$0.id] != nil } }
+    private func name(_ g: PaperGroup) -> String? { g.rows.lazy.compactMap { locked[$0.id] }.first }
+    private func title(_ g: PaperGroup) -> String { name(g) ?? ManyWords.title(g) }
+    /// Opens the paper. One of a medical bill asks for the lock first, and from another one a swipe goes past those that are under it.
+    private func view(_ g: PaperGroup, _ groups: [PaperGroup]) {
+        let covered = under(g), l = covered ? groups : groups.filter { !under($0) }
+        let v = Viewing(id: l.firstIndex(of: g) ?? 0, groups: l)
+        guard covered, app.lock.isShut else { viewing = v; return }
+        Task { if await app.lock.unlock() { viewing = v } }
     }
     private func noBill(_ g: PaperGroup) -> Bool {
         guard folder.isBills else { return false }

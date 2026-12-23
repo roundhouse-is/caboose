@@ -2116,7 +2116,7 @@ enum Debug {
             return
         }
         if let billSeed, ["mail", "mail-slow", "mail-where", "statement", "statement-reading", "statement-empty", "statement-error", "start-mail"].contains(billSeed) { return seedMail(app, router: router, mode: billSeed) }
-        if billSeed == "yours" || billSeed == "medical" || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed == "medical", join: billSeed == "join", paid: billSeed == "bills-paid") }
+        if billSeed == "yours" || ["medical", "medical-mail"].contains(billSeed) || billSeed == "join" || billSeed == "bills-paid" { return seedYours(app, router: router, medical: billSeed?.hasPrefix("medical") == true, join: billSeed == "join", paid: billSeed == "bills-paid") }
         guard billSeed == "folder" || billSeed == "changed" else { return }
         // A UI test brings its own stand-in server, which Debug.connect sets once the app runs.
         if !app.ready, env["CABOOSE_SERVER_URL"] == nil { app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]; app.settings.out = false }
@@ -2305,6 +2305,15 @@ enum Debug {
                 let when = Moment(paid, 1080).date(zone)
                 entries.append(FolderEntry(id: f.numbered(), kind: .event, label: FolderEntry.done, words: FolderState.did(step.words), quote: "Done", mail: 0, message: UUID(), at: when, fix: .mine, fixed: when))
             }
+        }
+        if billSeed == "medical-mail", let last = entries.last(where: { FolderBill.of($0)?.section == "medical" }), var info = FolderBill.of(last) {
+            // A medical bill that came as a mail, in the list of mails.
+            var mail = FolderMail(), step = last
+            mail.id = f.numbered(); mail.box = 1; mail.uid = 1; mail.sender = "rechnung@praxis.example"; mail.name = "Radiologie Beispiel"; mail.subject = "Ihre Untersuchung"
+            mail.at = .now.addingTimeInterval(-86_400); mail.text = "Guten Tag,\nhier ist die Rechnung zur Untersuchung vom Montag."; mail.place = .inside; mail.read = true; mail.readAt = .now; mail.filed = .now
+            info.payee = "Radiologie Beispiel"; info.reference = "R-77"
+            step.id = f.numbered(); step.mail = mail.id; step.at = mail.at; step.plan = (try? encoder.encode(info)).map { String(decoding: $0, as: UTF8.self) }
+            mails.append(mail); entries.append(step)
         }
         f.mails = mails
         f.entries = entries

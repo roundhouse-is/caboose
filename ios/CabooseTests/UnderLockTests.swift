@@ -16,7 +16,6 @@ import UIKit
         "BrowserPanel.swift": "web pages", "BrowserTasksView.swift": "web tasks", "MemView.swift": "memory",
         "DealCardSheet.swift": "shopping", "GiftUi.swift": "shopping", "ShopAllOrdersView.swift": "shopping", "ShopOrderPart.swift": "shopping", "SpendPart.swift": "shopping",
         "BoardingPassView.swift": "a trip", "FolderCard.swift": "the days of a trip, and tidying, which leaves health out", "FolderExpensesView.swift": "a trip", "TripSetupCard.swift": "a trip",
-        "FolderRecipe.swift": "the words of a bill, which its page shows without the lock; its papers go through paperOpen",
         "ChatGptView.swift": "settings", "ConnectionsView.swift": "settings", "MailView.swift": "settings", "ServersView.swift": "settings", "SettingsView.swift": "settings", "SkillsView.swift": "settings", "ToolsView.swift": "settings", "SearchSourceView.swift": "settings", "DriveView.swift": "settings",
         "FilesView.swift": "Library, which is not under the lock", "LiveView.swift": "the settings of a talk", "PageCamera.swift": "the camera", "TimetableView.swift": "tasks", "SetUpCardView.swift": "settings",
         "ResearchCard.swift": "the model of a report",
@@ -27,6 +26,9 @@ import UIKit
         "AskAnotherSheet(": "models by name", "ExchangeSheet(": "a chat, which has the lock itself", "FolderTidyView(": "tidying leaves health out", "CancelSubSheet(": "a subscription",
         "AddWatchSheet(": "shopping", "choices(": "menus go through it in Pieces.swift",
     ]
+    /// What a single file may open beside it, and why. The page of a bill shows its words without the lock.
+    private static let only = ["FolderRecipe.swift": ["BillMonthSheet(": "the totals of a month", "FolderAddSheet(folder: f, initialChoice: .photo)": "putting a contract in", "BillPaidMailSheet(": "a mail that a bill was paid"]]
+    private static func bad(_ text: String, in file: String) -> [String] { beside(text).filter { c in !views.keys.contains(where: c.contains) && !(only[file] ?? [:]).keys.contains(where: c.contains) } }
     /// The calls that open something beside the lock, each with what stands in it.
     nonisolated static func beside(_ text: String) -> [String] {
         let code = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.drop { $0 == " " }.hasPrefix("//") ? "" : String($0) }.joined(separator: "\n")
@@ -49,10 +51,17 @@ import UIKit
         for case let f as URL in try #require(FileManager.default.enumerator(at: Self.sources, includingPropertiesForKeys: nil)) where f.pathExtension == "swift" {
             read += 1
             guard Self.files[f.lastPathComponent] == nil else { continue }
-            for call in Self.beside(try String(contentsOf: f, encoding: .utf8)) where !Self.views.keys.contains(where: call.contains) { bad.append("\(f.lastPathComponent): \(call.prefix(90))") }
+            for call in Self.bad(try String(contentsOf: f, encoding: .utf8), in: f.lastPathComponent) { bad.append("\(f.lastPathComponent): \(call.prefix(90))") }
         }
         #expect(read > 100)
         #expect(bad.isEmpty, "open these with sheetUnderLock, viewerUnderLock or looksUnderLock, or say here why not")
+    }
+    /// A file is not left out as a whole when a page in it opens papers that can be under the lock.
+    @Test func thePageOfABillIsReadCallByCall() throws {
+        #expect(Self.files["FolderRecipe.swift"] == nil)
+        let text = try String(contentsOf: Self.sources.appending(path: "UI/FolderRecipe.swift"), encoding: .utf8) + "\n  .quickLookPreview($paper)"
+        #expect(Self.bad(text, in: "FolderRecipe.swift") == [".quickLookPreview($paper)"])
+        #expect(Self.bad(text, in: "FolderPage.swift").count == 4)
     }
     @Test func theGuardSeesASheetBesideTheLock() {
         let text = "a\n  .sheetUnderLock(item: $x) { A() }\n  // .sheet(item: $y) { B() }\n  .sheet(isPresented: $z, onDismiss: { c() }) { FolderShare() }\n  .quickLookPreview($u)"

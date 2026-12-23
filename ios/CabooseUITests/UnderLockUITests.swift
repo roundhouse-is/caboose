@@ -123,4 +123,83 @@ final class UnderLockUITests: ScreenTest {
         let opened = try await comes(scan, within: 4)
         shot("ios-bill-steps"); XCTAssertFalse(opened, "the paper opened without the lock")
     }
+
+    // MARK: The other ways to a paper of a medical bill
+
+    private func find(_ e: XCUIElement) -> XCUIElement {
+        for _ in 0..<14 where !(e.exists && e.isHittable) { app.swipeUp() }
+        return e
+    }
+    /// The row of a paper: while the lock is shut it has the name of the bill alone.
+    private func papers(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "A bill from \(name)", "\(name) Beispiel")).firstMatch }
+    private func paperRow(_ name: String) -> XCUIElement {
+        if papers(name).exists { return find(papers(name)) }
+        seen("To pay next"); _ = find(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A bill from'")).firstMatch)
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show all'")).firstMatch
+        let row = papers(name)
+        if !row.exists { for _ in 0..<3 where !all.isHittable { app.swipeUp() }; if all.exists { all.tap() } }
+        return find(row)
+    }
+    func testAMedicalPaperInTheListOfPapersIsGoneWhenTheLockShut() async throws {
+        launchBills("medical", away: 6)
+        paperRow("Zahnarztpraxis").tap(); seen(" of 5")
+        try await leaveAndReturn("ios-list-paper-back-after-six", without: scan)
+        XCTAssert(text(" of 5").waitForNonExistence(timeout: patience), "the paper stayed open after the lock shut")
+    }
+    func testAMedicalPaperInTheListOfPapersAsksForTheLock() async throws {
+        launchBills("medical", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
+        paperRow("Zahnarztpraxis").tap()
+        let opened = try await comes(scan, within: 4)
+        shot("ios-list-paper-asks"); XCTAssertFalse(opened, "the paper opened without the lock")
+    }
+    func testAnOrdinaryPaperInYourBillsStaysOpenAndASwipeMeetsNoMedicalOne() async throws {
+        launchBills("medical", away: 6, ["CABOOSE_LOCK_PROMPT": "no"])
+        paperRow("Stromwerk").tap(); seen("1 of 1")
+        try await leaveAndReturn()
+        XCTAssertFalse(text("1 of 1").waitForNonExistence(timeout: 3), "the paper of an ordinary bill closed")
+    }
+    private func openMail() {
+        seen("To pay next")
+        find(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Ihre Untersuchung' OR label == 'Radiologie Beispiel'")).firstMatch).tap()
+    }
+    func testTheMailOfAMedicalBillAsksForTheLock() {
+        launchBills("medical-mail", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
+        openMail(); seen("Your health is locked"); shot("ios-bill-mail-asks")
+        XCTAssertFalse(text("hier ist die Rechnung").exists, "the mail is read without the lock")
+    }
+    func testTheMailOfAMedicalBillIsHiddenWhenTheLockShut() async throws {
+        launchBills("medical-mail", away: 6)
+        openMail(); seen("hier ist die Rechnung")
+        try await leaveAndReturn("ios-bill-mail-back-after-six", without: "hier ist die Rechnung")
+        seen("Your health is locked")
+    }
+    func testThePdfOfYourBillsWithAMedicalBillAsksForTheLock() {
+        launchBills("medical", away: 0, ["CABOOSE_LOCK_PROMPT": "no"])
+        seen("To pay next"); tap("More for this folder"); tap("Share as PDF")
+        seen("Your health is locked"); shot("ios-bill-pdf-asks")
+        XCTAssertFalse(text("Look at it").exists && text("Look at it").isHittable, "what goes in the PDF is seen without the lock")
+    }
+    func testARowOfAMedicalBillHasNoPictureAndOnlyTheNameOfItsBillWhileTheLockIsShut() async throws {
+        launchBills("medical", away: 6)
+        let row = paperRow("Zahnarztpraxis")
+        XCTAssertEqual(row.label, "Zahnarztpraxis Beispiel"); XCTAssertFalse(try pictured(row), "the paper is seen without the lock")
+        XCTAssert(try pictured(paperRow("Stromwerk")), "the ordinary bill has no picture"); shot("ios-bills-papers-locked")
+        find(row).tap(); seen(" of 5"); tap("Close")
+        XCTAssert(text("A bill from Zahnarztpraxis").waitForExistence(timeout: patience), "the row has no words after the unlock")
+        let end = Date.now + patience
+        while try !pictured(paperRow("Zahnarztpraxis")), Date.now < end {}
+        XCTAssert(try pictured(paperRow("Zahnarztpraxis")), "the row has no picture after the unlock"); shot("ios-bills-papers-unlocked")
+        try await leaveAndReturn("ios-bills-papers-back-after-six", without: "A bill from Zahnarztpraxis")
+        XCTAssertEqual(paperRow("Zahnarztpraxis").label, "Zahnarztpraxis Beispiel"); XCTAssertFalse(try pictured(paperRow("Zahnarztpraxis")), "the paper is seen after the lock shut")
+    }
+    /// Whether the row has the white of a page. The ground of the app is not white.
+    private func pictured(_ e: XCUIElement) throws -> Bool {
+        let i = try XCTUnwrap(e.screenshot().image.cgImage), w = i.width, h = i.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        let c = try XCTUnwrap(CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var white = 0
+        for n in stride(from: 0, to: px.count, by: 4) where px[n] > 243 && px[n + 1] > 243 && px[n + 2] > 243 { white += 1 }
+        return white > w * h / 50
+    }
 }

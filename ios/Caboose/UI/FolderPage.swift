@@ -63,6 +63,8 @@ struct FolderPage: View {
     @Query private var found: [Folder]
     @Query(sort: [SortDescriptor(\NotSuggested.at, order: .reverse), SortDescriptor(\NotSuggested.number, order: .reverse)]) private var notSuggested: [NotSuggested]
     @State private var state = FolderState([], [])
+    /// The mails and papers of `state` that are under the lock though the folder is not, each with the name of its medical bill.
+    @State private var medical: [Int: String] = [:]
     @State private var more = false
     /// The letter that was tapped is gone.
     @State private var missing = false
@@ -259,8 +261,13 @@ struct FolderPage: View {
         }
         .choices($missing, "This letter is not on this iPhone any more.")
         .refreshable { if folder?.state == .kept && !isHealthLocked { desk.look(id, asked: true) } }
+        // The rows of medical bills hide again when the five minutes end while the page is open.
+        .task(id: app.lock.revision) {
+            guard folder?.isBills == true, let left = app.lock.left, (try? await Task.sleep(for: .seconds(left))) != nil else { return }
+            app.lock.look()
+        }
         .background { Color.clear.choices($more, "Folder options") { folder.map(choices) ?? [] } }
-        .background { Color.clear.choices($asks, row?.title ?? "") { row.map(choices) ?? [] } }
+        .background { Color.clear.choices($asks, row.map(rowTitle) ?? "") { row.map(choices) ?? [] } }
         .environment(\.chipState, numberChips)
         .environment(\.numberHold) { numberHeld = $0 }
         .overlay(alignment: .bottom) { CopiedNote(state: numberChips).dynamicTypeSize(...DynamicTypeSize.accessibility1) }
@@ -286,7 +293,7 @@ struct FolderPage: View {
             }
         }
         .sheetUnderLock(item: $walletPass) { AddToWalletSheet(pass: $0.pass) }
-        .sheetUnderLock(isPresented: $sharing, when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
+        .sheetUnderLock(isPresented: $sharing, covered: !medical.isEmpty, when: .closes) { if let folder { FolderShare(folder: folder, state: state) } }
         .sheetUnderLock(isPresented: $renaming) { if let folder { FolderRenameSheet(folder: folder) { said, old in back = Back(said: said) { app.folders.restoreGiven(folder, old) } } } }
         .paperOpen($ticket, words: read)
         .sheetUnderLock(item: $fixing) { e in FolderFix(entry: e, mail: state.mail(e), out: { takeOut(e, "Taken out") }) { new in if let folder { Task { let old = await desk.act(folder) { await $0.correct(folder, new) }; back = Back(said: "Saved") { Task { await desk.act(folder) { await $0.undo(folder, entries: old) } } } } } } }
@@ -812,6 +819,7 @@ struct FolderPage: View {
         guard let folder else { return }
         let mails = folder.mails
         state = FolderState(mails, folder.entries)
+        medical = folder.medical
         if since == nil { since = .some(folder.seen) }
         look()
         if let newest = mails.compactMap(\.news).max(), newest > folder.seen ?? .distantPast { desk.saw(folder, newest) }
@@ -1182,6 +1190,10 @@ struct FolderPage: View {
             .plainRow().listRowSeparator(.hidden)
         }
     }
+    /// The mails and papers of medical bills whose rows show nothing of them now, each with the name of its bill.
+    private var lockedRows: [Int: String] { medical.isEmpty ? [:] : app.lock.hides(medical, away: phase == .background) }
+    private func name(_ t: Conversation, _ locked: [Int: String]) -> String? { t.mails.lazy.compactMap { locked[$0.id] }.first }
+    private func rowTitle(_ r: FolderItem) -> String { if case .conversation(let t) = r, let name = name(t, lockedRows) { name } else { r.title } }
     private func paperPart(_ f: Folder, _ sp: ShopPage?, showAdd: Bool = true) -> some View {
         let searches = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
         let canFindHere = f.isHealth && f.state == .kept && searches
@@ -1211,6 +1223,8 @@ struct FolderPage: View {
             explain: f.isHealth ? { explainPaper(f, $0) } : nil,
             canExplain: f.isHealth ? { canExplain($0) } : nil,
             covered: f.isHealth ? Set(f.told.covered) : [],
+            medical: medical,
+            locked: lockedRows,
             bring: f.isHealth ? desk.bring[f.id] : nil,
             onBring: f.isHealth && f.state == .kept ? { startBring() } : nil,
             findDoctor: find,
@@ -1219,7 +1233,8 @@ struct FolderPage: View {
     }
     @ViewBuilder private func mailsPart(_ open: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
         let threads = Conversations.of(state.inside)
-        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open, shortDates: shortDates, mailLine: mailLine).plainRow() } } }
+        let locked = lockedRows
+        if !threads.isEmpty { part("Mails") { FirstFew(all: threads, first: 3, whole: true) { t in conversation(t, open, shortDates: shortDates, mailLine: mailLine, locked: name(t, locked)).plainRow() } } }
     }
     @ViewBuilder private func general(_ f: Folder) -> some View {
         let open = f.state == .kept, acts = acts(open), threads = Conversations.of(state.inside)
@@ -1848,16 +1863,16 @@ struct FolderPage: View {
 
     // MARK: Mails
 
-    @ViewBuilder private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil) -> some View {
+    @ViewBuilder private func conversation(_ t: Conversation, _ menu: Bool, shortDates: Bool = false, mailLine: ((FolderMail) -> String)? = nil, locked: String? = nil) -> some View {
         let ids = t.mails.map(\.id)
         if picking {
             HStack(spacing: 8) {
                 PickTick(on: !ids.isEmpty && ids.allSatisfy({ picked.contains($0) })) { togglePick(ids) }
-                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain)
+                Button { togglePick(ids) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked) }.buttonStyle(.plain)
             }
         } else {
-            FolderLine(menu: menu ? "More for the conversation \(t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
-                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
+            FolderLine(menu: menu ? "More for the conversation \(locked ?? t.subject)" : nil, more: { row = .conversation(t); asks = true }) {
+                Button { read(t.latest) } label: { ConversationRow(conversation: t, shortDates: shortDates, mailLine: mailLine, locked: locked) }.buttonStyle(.plain).accessibilityHint("Opens this conversation")
             }
         }
     }
