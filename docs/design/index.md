@@ -20,6 +20,7 @@
 - [Email](email.md) - Connect mailboxes for sign-in codes, alerts, reply reminders and drafts. Routes compared, one default, states, several accounts and open questions. Mock at `design/mocks/email.html`.
 - [Set up from a link](set-up-from-link.md) - One tool and one card that offer the skill and the service a page provides, on both phones: skill by structure, service by the decision model and a probe, consent by the approvals. Mockups in `design/set-up-from-link/`.
 - [Weather](weather.md) - The built-in weather tool and its card on both phones: MET Norway as the source and what its terms ask, from numbers to words, the card in chats and Live, and what leaves the phone. Mock at `design/weather/index.html`.
+- [One lookup for any day](time.md) - One pure moment lookup over folders, calendar, reminders, letters and orders on both phones, what a moment holds, who decides what, the shared test groups, what is built now and what comes later.
 - [Location](location.md) - Where a position comes from, how exact it is, following a trip, scheduled runs without background location, and what was left out.
 - [Backup to Google Drive](drive-backup.md) - Which Drive permission and why, sign-in, upload, what is kept, restore on a new phone and what goes wrong.
 - [On-device models](on-device-models.md) - Whether a small model on the phone is worth it, job by job, with runtimes and models compared, one slice for private messages and a spike plan (draft).

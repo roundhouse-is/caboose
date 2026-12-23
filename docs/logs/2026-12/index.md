@@ -112,3 +112,4 @@ Entries from December 2026.
 - [Tool room: named and asked tools that stay, bounded reserve from 128k, 24k from 192k](22-mem-room-tool-room.md)
 - [Waiting work: keep first, read later](22-waiting-work.md)
 - [Last working day of the month repeats correctly](23-last-working-day-repeat.md)
+- [One moment lookup over folders, calendar, reminders, letters and orders](23-time-moments.md)
