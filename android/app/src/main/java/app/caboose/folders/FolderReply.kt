@@ -52,7 +52,7 @@ object FolderReply {
         if (e.kind != "step" || !e.reply || e.who != "person" || !e.sure || e.doubt == FolderEntry.NEW || e.gone) return null
         if (e.source != FolderEntry.MAIL) return null
         val m = s.mail(e) ?: return null
-        if (m.isPaper || m.own || m.failed || m.place != FolderMail.IN || !m.byPerson || m.sender.isBlank()) return null
+        if (m.isPaper || m.own || m.failed || s.quiet(e) || m.place != FolderMail.IN || !m.byPerson || m.sender.isBlank()) return null
         return m
     }
 

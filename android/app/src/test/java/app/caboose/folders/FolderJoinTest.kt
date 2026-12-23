@@ -62,6 +62,24 @@ class FolderJoinTest {
         assertEquals(1, state.stepCards.size)
     }
 
+    /** What the decision model said when the folders were put together is kept only in the link, so opening the folder must leave it. */
+    @Test fun twinStepsStayOnceWhenTheFolderIsReadAgain() = runBlocking {
+        for (shared in listOf(false, true)) {
+            val dao = FakeFolders()
+            dao.insert(folder(1, "Washing machine", created = 2000)); dao.insert(folder(2, "New washing machine", created = 1000))
+            dao.insertMails(listOf(mail(10, 1, "<m1@shop.example>", "Pay the invoice"), mail(20, 2, if (shared) "<m1@shop.example>" else "<m2@shop.example>", "Settle the bill")))
+            dao.insertEntries(listOf(
+                FolderEntry(id = 50, folderId = 1, kind = "step", who = "person", words = "Pay the invoice", quote = "Pay the invoice.", source = FolderEntry.MAIL, sourceId = 10, at = day),
+                FolderEntry(id = 60, folderId = 2, kind = "step", who = "person", words = "Settle the bill", quote = "Settle the bill.", source = FolderEntry.MAIL, sourceId = 20, at = if (shared) day else day + 1000)))
+            val w = work(dao) { _, _ -> true }
+            assertNotNull(w.join(1, 2))
+            val stored = dao.entriesOnce(1)
+            w.read(1); w.read(1)
+            assertEquals("one mail in both: $shared", 1, FolderState(dao.mailsOnce(1), dao.entriesOnce(1), zone).stepCards.size)
+            assertEquals(stored, dao.entriesOnce(1))
+        }
+    }
+
     @Test fun givenNameWins() = runBlocking {
         data class Case(val keepName: String, val keepGiven: String, val keepAt: Long, val otherName: String, val otherGiven: String, val otherAt: Long, val want: String, val change: String? = null)
         val cases = listOf(

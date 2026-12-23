@@ -31,10 +31,11 @@ object FolderFollow {
 
     /**
      * The mail that a follow-up answers: the newest one from an address that the person wrote to in this folder, else from one whose mail they
-     * kept themselves. An address that only stands in a mail, or that came in by a rule, is never written to.
+     * kept themselves. An address that only stands in a mail, or that came in by a rule, is never written to,
+     * and neither is an automatic reply that says that somebody is away, by the [entries] of the folder.
      */
-    fun answered(mails: List<FolderMail>): FolderMail? {
-        val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }; val theirs = inside.filter { !it.own && !it.failed && it.sender.isNotBlank() }
+    fun answered(mails: List<FolderMail>, entries: List<FolderEntry> = emptyList()): FolderMail? {
+        val inside = mails.filter { it.place == FolderMail.IN && !it.isPaper }; val theirs = inside.filter { !it.own && !it.failed && !FolderState.away(it, entries) && it.sender.isNotBlank() }
         val replied = inside.filter { it.own }.flatMap { it.refs.split(' ') }.toSet()
         val wrote = theirs.filter { it.messageId.isNotBlank() && it.messageId in replied }.map { it.sender.lowercase() }.toSet()
         val kept = theirs.filter { it.byPerson && !it.newsletter }.map { it.sender.lowercase() }.toSet()

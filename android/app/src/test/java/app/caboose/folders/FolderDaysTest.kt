@@ -60,8 +60,8 @@ class FolderDaysTest {
 
     @Test fun aNewStepOfTheOtherSideIsNoNewVersionOfAnOldOne() {
         val s = state(done = false)
-        assertFalse("the newer steps hold", s.timeline.first { it.id == courier.id }.current)
-        asked.forEach { assertNull("${it.words} did not take the place of what the courier does", s.before(s.timeline.first { e -> e.id == it.id })) }
+        assertTrue("a step of the other side never takes the place of the person's", s.timeline.first { it.id == courier.id }.current)
+        asked.forEach { assertNull("${it.words} took the place of nothing, it is not the same task", s.before(s.timeline.first { e -> e.id == it.id })) }
     }
 
     @Test fun aStepToldAnewShowsWhatItWasBefore() {

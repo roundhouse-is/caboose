@@ -88,7 +88,7 @@ fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
 
 /** The silence with the mail that ends it, an appointment that is near, and the question for the notices of Android. */
 @Composable
-fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: String, spot: PageSpot, snack: SnackbarHostState, away: Away) {
+fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, at: String, spot: PageSpot, snack: SnackbarHostState, away: Away) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     r ?: return
     r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -97,7 +97,7 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, r: FolderRemind?, at: Stri
     } } }
     val quiet = r.open(Nudge.Kind.Silence); var reading by rememberSaveable(f.id, at) { mutableStateOf(at == FolderSpot.READ) }
     if (quiet != null) {
-        val to = remember(mails) { FolderFollow.answered(mails)?.takeIf { MailHub.accounts(ctx).get(it.account)?.ready() == true } }
+        val to = remember(mails, entries) { FolderFollow.answered(mails, entries)?.takeIf { MailHub.accounts(ctx).get(it.account)?.ready() == true } }
         val ready = FolderTold.of(f).draft?.about == quiet.about
         Panel(spot.mark(FolderSpot.QUIET)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(r.ask, style = T.bold.copy(fontSize = T.body.fontSize * 1.1f), color = C.text)

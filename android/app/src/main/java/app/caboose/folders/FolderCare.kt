@@ -68,7 +68,7 @@ class FolderCare(private val work: FolderWork) {
             val all = (r.all.filter { out && again && it.key in told.out } + l).distinctBy { it.about }.sortedBy { it.kind }
             val keys = all.map(Nudge::key)
             if (mark) note(id) { it.say(keys, t.toLocalDate()).copy(day = today, out = keys, more = if (once) today else it.more) }
-            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id)) != null, keys)
+            Notice(g, r.lines(all), all.first(), r.canMove(all.first()), r.ready(all.first()), again && !once, FolderFollow.answered(dao.mailsOnce(id), dao.entriesOnce(id)) != null, keys)
         }
     }
 
@@ -91,7 +91,7 @@ class FolderCare(private val work: FolderWork) {
     suspend fun lost(id: Long): Notice? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val r = rules(f); val keys = FolderTold.of(f).out
         val l = r.all.filter { it.key in keys && it.due(now()) }.ifEmpty { return null }
-        return Notice(f, r.lines(l), l.first(), r.canMove(l.first()), r.ready(l.first()), true, FolderFollow.answered(dao.mailsOnce(id)) != null)
+        return Notice(f, r.lines(l), l.first(), r.canMove(l.first()), r.ready(l.first()), true, FolderFollow.answered(dao.mailsOnce(id), dao.entriesOnce(id)) != null)
     }
 
     /** When the folder has the next thing to say. */
@@ -176,7 +176,7 @@ class FolderCare(private val work: FolderWork) {
     suspend fun draft(id: Long): FolderDraft? {
         val f = dao.one(id)?.takeIf { it.state == Folder.KEPT } ?: return null; val s = state(id); val r = rules(f)
         val n = r.notice.firstOrNull { it.kind == Nudge.Kind.Silence } ?: r.open(Nudge.Kind.Silence) ?: return null
-        val to = FolderFollow.answered(s.mails) ?: return null; val facts = FolderFollow.facts(s, f.shown, r.quiet(), r.late); val mark = facts.hashCode()
+        val to = FolderFollow.answered(s.mails, dao.entriesOnce(id)) ?: return null; val facts = FolderFollow.facts(s, f.shown, r.quiet(), r.late); val mark = facts.hashCode()
         FolderTold.of(f).draft?.takeIf { it.about == n.about && it.facts == mark }?.let { return it }
         val m = work.model(); val input = MailText.wrap(MailView("folder", "The folder", f.shown, "", facts))
         suspend fun ask() = FolderFollow.taken(s, m.ask(FolderFollow.ASK, input))

@@ -474,7 +474,7 @@ fun FolderPage(id: Long, at: String = "", exchange: ChatVm? = null, appVm: AppVm
                 sure = if (closed) null else { e -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } })
             // With the box at the foot its + adds. Without a server there is no box, and Add stays here.
             if (!asks && !closed && trip == null && shopRole == null) OutlineButton("Add", Modifier.fillMaxWidth()) { addingAt = AddChoice.Menu to null }
-            if (!closed && shopRole == null) ReminderParts(f, mails, remind, at, spot, snack, ::away)
+            if (!closed && shopRole == null) ReminderParts(f, mails, entries, remind, at, spot, snack, ::away)
             // What came from a letter has no mail, so a tap shows its sentence where it can be put right.
             val show = { e: FolderEntry -> if (e.source != FolderEntry.LETTER) open = e.sourceId to e.quote else if (!closed) fixing = e.id }
             val sure = { e: FolderEntry -> FolderDesk.word(ctx, id) { it.confirm(id, e.id) } }

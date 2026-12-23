@@ -1152,6 +1152,7 @@ class FolderWork(
         if (dao.one(id)?.state != Folder.KEPT) return
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
+        writing.withLock { relink(id) }
         val isBills = dao.one(id)?.kind == Folder.BILLS
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
@@ -1755,6 +1756,15 @@ class FolderWork(
             val p = k.split(':'); p.size == 2 && p[0].toLongOrNull() !in ids && p[1].toLongOrNull() !in ids
         }
         if (m.size != told.movedSame.size) dao.setTold(id, FolderTold.write(told.copy(movedSame = m)))
+    }
+
+    /** Opens the steps that a step had replaced only for being newer, see [FolderState.misplaced]. The sentences go only when the page shows other steps after it. */
+    private suspend fun relink(id: Long) {
+        val old = dao.entriesOnce(id); val mails = dao.mailsOnce(id)
+        val right = FolderState.misplaced(old, mails, zone).ifEmpty { return }.associateBy { it.id }
+        dao.updateEntries(right.values.toList())
+        fun cards(l: List<FolderEntry>) = FolderState(mails, l, zone).stepCards.map { it.id }
+        if (cards(old) != cards(old.map { right[it.id] ?: it })) dao.setSaid(id, "")
     }
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */

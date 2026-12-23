@@ -95,7 +95,7 @@ data class FolderMail(
     @ColumnInfo(defaultValue = "0") val part: Long = 0,
     /** The [FolderFile] of the paper, 0 when there is none on the phone. */
     @ColumnInfo(defaultValue = "0") val file: Long = 0,
-    /** A program sent it by itself, as an answer that someone is away (RFC 3834). */
+    /** A program sent it by itself (RFC 3834): an absence, but also a notice, a booking or a bill. */
     @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
     /** For a paper read from a picture, who read it: see [app.caboose.scan.Reader]. Blank when it had its words already. */
     @ColumnInfo(defaultValue = "''") val reader: String = "",
@@ -116,6 +116,8 @@ data class FolderMail(
     /** Who set [photoKind]: blank for an ordinary look, [app.caboose.scan.PictureLook.BY_OLD] for the background look at an old picture, [app.caboose.scan.PictureLook.BY_PERSON] for the person. */
     @ColumnInfo(defaultValue = "''") val photoBy: String = "",
 ) {
+    /** A program sent it as the answer to a mail. A notice or a bill that starts a conversation names none. */
+    val answer get() = auto && refs.isNotBlank()
     /** When the page last got something new from it. */
     val news get() = when (place) { IN -> readAt; WAITS -> foundAt; else -> 0 }
     val isPaper get() = paper.isNotEmpty()
@@ -183,7 +185,7 @@ data class FolderEntry(
     val sure get() = !gone && (doubt.isEmpty() || confirmed || mine)
     val current get() = sure && replacedBy == null
 
-    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
+    companion object { const val MAIL = "mail"; /** The card of a letter. */ const val LETTER = "letter"; const val SAID = "said"; const val ADDED = "added"; /** The [label] of an event with which the person did what was asked of them. */ const val DONE = "done"; /** The [label] of an event that says that somebody is away. */ const val AWAY = "away"; const val COMPARE = "compare"; const val NEW = "new"; const val ASKS = "asks"; /** Read from a paper and waiting for the person's Keep. */ const val AWAITS = "awaits"; const val MINE = "mine"; const val GONE = "gone" }
 }
 
 /** One choice in a mail that asks the person to pick one, with the words of the mail it comes from. */
