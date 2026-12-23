@@ -159,7 +159,7 @@ object Ical {
 
     private fun utc(d: LocalDate): Long = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    private fun expand(e: IcalEvent, from: Instant, to: Instant, here: ZoneId, skip: Set<String>): Pair<List<Candidate>, Int> {
+    private fun expand(e: IcalEvent, from: Instant, to: Instant, here: ZoneId, skip: Set<String>, counted: (Instant) -> Unit = {}): Pair<List<Candidate>, Int> {
         val rule = plain(parseRule(e.rrule), e)
         val out = ArrayList<Candidate>()
         var periods = 0
@@ -186,7 +186,8 @@ object Ical {
             // A rule part or mix the reader cannot do rightly still shows its first date, marked.
             val until = runCatching { rule["UNTIL"]?.let { parseTimeValue(it, e.zone, e.allDay) } }.getOrNull()
             val length = e.duration ?: e.end?.let { Duration.between(e.start, it) } ?: Duration.ZERO
-            val ended = until != null && until.zone.instant(until.local).plus(length).plus(Duration.ofDays(1)).isBefore(from)
+            val last = until?.let { it.zone.instant(it.local) } ?: lastCounted(e, rule, from, to, here)
+            val ended = last != null && last.plus(length).plus(Duration.ofDays(1)).isBefore(from)
             val c = Candidate(e.start, e.allDay, if (e.allDay) Iana(ZoneOffset.UTC) else e.zone, repeatUnread = true)
             val k = key(ParsedTime(c.allDay, c.start, c.zone))
             val leftOut = k in ex || k in skip
@@ -224,6 +225,7 @@ object Ical {
             fun emit(d: LocalDate, at: LocalTime = time): Boolean {
                 val c = Candidate(LocalDateTime.of(d, at), e.allDay, if (e.allDay) Iana(ZoneOffset.UTC) else zone)
                 count = add(c, count, untilOk)
+                if (count == countLimit) counted(c.zone.instant(c.start))
                 return stop(c)
             }
             steps += 1
@@ -295,6 +297,21 @@ object Ical {
             if (key(t) !in ex && key(t) !in skip && overlaps(e, c, from, to, here)) out += c
         }
         return out.distinctBy { key(ParsedTime(it.allDay, it.start, it.zone)) }.sortedBy { it.start } to periods
+    }
+
+    /**
+     * The latest day on which a repeat can end that has a COUNT and is unread for its hours, minutes or seconds alone, or null while that day
+     * is still ahead. They only make the count run out sooner, but for the first day, which may have no hour left: that is the one more here.
+     */
+    private fun lastCounted(e: IcalEvent, rule: Map<String, String>, from: Instant, to: Instant, here: ZoneId): Instant? {
+        val times = setOf("BYHOUR", "BYMINUTE", "BYSECOND")
+        val n = rule["COUNT"]?.toIntOrNull()?.takeIf { it in 1..100_000 } ?: return null
+        if ("BYSETPOS" in rule || rule.keys.none { it in times }) return null
+        val days = rule - times + ("COUNT" to "${n + 1}")
+        if (!canReadRule(days)) return null
+        var last: Instant? = null
+        expand(e.copy(rrule = days.entries.joinToString(";") { "${it.key}=${it.value}" }), from, to, here, emptySet()) { last = it }
+        return last
     }
 
     private fun selected(days: List<LocalDate>, positions: List<Int>): List<LocalDate> {
@@ -448,8 +465,14 @@ object Ical {
             }
             out[key] = value
         }
+        // What was left out gave one date a period, so its first and its last are that date.
+        val left = rule.any { (k, v) -> k.trim().uppercase().let { it in PARTS && it !in out } && v.any { it.isDigit() } }
+        val places = out["BYSETPOS"]?.split(',')?.map { it.trim().toIntOrNull() }.orEmpty()
+        if (left && PARTS.none { it in out } && places.none { it == null || it == 0 } && places.any { it == 1 || it == -1 }) out -= "BYSETPOS"
         return out
     }
+
+    private val PARTS = setOf("BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH")
 
     private fun parseRoot(ics: String): Comp? {
         val lines = ics.replace("\r\n", "\n").replace('\r', '\n').replace(Regex("\n[ \t]"), "").split('\n')
