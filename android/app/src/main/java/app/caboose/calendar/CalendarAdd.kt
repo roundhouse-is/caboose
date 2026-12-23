@@ -230,7 +230,7 @@ object CalendarAdd {
                 if (e.moved) "$CHECK The clocks go forward that night, so the time asked for does not exist." else null,
                 if (e.end <= now) "$CHECK This is over already." else null,
                 if (there(e, all)) "Already in your calendar, so it is not added again."
-                else clashes(e, all, here).take(3).ifEmpty { null }?.let { c -> "$SAME ${c.joinToString(", ") { o -> "${flat(o.title, 60).ifEmpty { "an event" }} (${hours(o, here)})" }}" },
+                else clashes(e, all, here).take(3).ifEmpty { null }?.let { c -> "$SAME ${c.joinToString(", ") { o -> "${flat(o.title, 60).ifEmpty { "an event" }}${if (o.repeatUnread) " (${CalendarRead.REPEAT_UNREAD_MARK})" else ""} (${hours(o, here)})" }}" },
             )).joinToString("\n")
         }
     }

@@ -93,19 +93,26 @@ object Ical {
         val sequence: Int,
     )
 
-    fun occurrences(ics: String, from: Instant, to: Instant, calendar: String, here: ZoneId = ZoneId.systemDefault()): List<Occurrence> {
-        val root = parseRoot(ics) ?: return emptyList()
+    fun occurrences(ics: String, from: Instant, to: Instant, calendar: String, here: ZoneId = ZoneId.systemDefault()): List<Occurrence> =
+        occurrencesCounted(ics, from, to, calendar, here).first
+
+    /** [occurrences] plus how many repeat periods the expansion walked, for tests. */
+    internal fun occurrencesCounted(ics: String, from: Instant, to: Instant, calendar: String, here: ZoneId = ZoneId.systemDefault()): Pair<List<Occurrence>, Int> {
+        val root = parseRoot(ics) ?: return emptyList<Occurrence>() to 0
         val zones = readZones(root, here)
         val events = root.children.filter { it.name == "VEVENT" }.mapNotNull { readEvent(it, zones, here) }
-        if (events.isEmpty()) return emptyList()
+        if (events.isEmpty()) return emptyList<Occurrence>() to 0
         val out = ArrayList<Occurrence>()
+        var periods = 0
         val groups = events.groupBy { it.uid.ifEmpty { "${it.title}|${it.start}" } }
         for ((_, group) in groups) {
             val master = group.filter { it.recurrenceId == null }.maxByOrNull { it.sequence }
             val overrides = group.filter { it.recurrenceId != null }.sortedBy { it.sequence }.associateBy { key(it.recurrenceId!!) }
             if (master != null && !master.cancelled) {
                 val skip = overrides.keys
-                for (c in expand(master, from, to, here, skip)) {
+                val walk = expand(master, from, to, here, skip)
+                periods += walk.second
+                for (c in walk.first) {
                     out += occurrence(master, c, calendar, here)
                 }
             }
@@ -115,10 +122,10 @@ object Ical {
                 if (overlaps(o, c, from, to, here)) out += occurrence(o, c, calendar, here)
             }
         }
-        return out.sortedWith(compareBy<Occurrence>({ it.begin }, { it.end }, { it.title }))
+        return out.sortedWith(compareBy<Occurrence>({ it.begin }, { it.end }, { it.title })) to periods
     }
 
-    private data class Candidate(val start: LocalDateTime, val allDay: Boolean, val zone: Zone)
+    private data class Candidate(val start: LocalDateTime, val allDay: Boolean, val zone: Zone, val repeatUnread: Boolean = false, val repeatUnreadNotice: Boolean = false)
 
     private fun key(t: ParsedTime): String = (if (t.allDay) t.local.toLocalDate().toString() else t.local.toString()) + (if (t.zone is Iana) "@${t.zone.id}" else "")
 
@@ -144,17 +151,18 @@ object Ical {
         if (c.allDay) {
             val d0 = c.start.toLocalDate()
             val d1 = (e.end?.toLocalDate() ?: d0.plusDays(1)).let { if (it <= d0) d0.plusDays(1) else it }
-            return Occurrence(e.title, utc(d0), utc(d1), true, e.place, e.notes, calendar, e.transparent, 0, e.uid)
+            return Occurrence(e.title, utc(d0), utc(d1), true, e.place, e.notes, calendar, e.transparent, 0, e.uid, c.repeatUnread, c.repeatUnreadNotice)
         }
         val (b, n) = bounds(e, c, here)
-        return Occurrence(e.title, b.toEpochMilli(), n.toEpochMilli(), false, e.place, e.notes, calendar, e.transparent, 0, e.uid)
+        return Occurrence(e.title, b.toEpochMilli(), n.toEpochMilli(), false, e.place, e.notes, calendar, e.transparent, 0, e.uid, c.repeatUnread, c.repeatUnreadNotice)
     }
 
     private fun utc(d: LocalDate): Long = d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-    private fun expand(e: IcalEvent, from: Instant, to: Instant, here: ZoneId, skip: Set<String>): List<Candidate> {
-        val rule = parseRule(e.rrule)
+    private fun expand(e: IcalEvent, from: Instant, to: Instant, here: ZoneId, skip: Set<String>): Pair<List<Candidate>, Int> {
+        val rule = plain(parseRule(e.rrule), e)
         val out = ArrayList<Candidate>()
+        var periods = 0
         val ex = e.exdates.map { key(it) }.toSet()
         val endLimit = to.toEpochMilli() + maxOf(86_400_000L, e.duration?.toMillis() ?: 0L) + 86_400_000L
         val toDate = to.atZone(here).toLocalDate().plusDays(2)
@@ -174,10 +182,23 @@ object Ical {
         if (rule.isEmpty()) {
             val c = Candidate(e.start, e.allDay, if (e.allDay) Iana(ZoneOffset.UTC) else e.zone)
             if (wanted(c)) out += c
+        } else if (!canReadRule(rule)) {
+            // A rule part or mix the reader cannot do rightly still shows its first date, marked.
+            val until = runCatching { rule["UNTIL"]?.let { parseTimeValue(it, e.zone, e.allDay) } }.getOrNull()
+            val length = e.duration ?: e.end?.let { Duration.between(e.start, it) } ?: Duration.ZERO
+            val ended = until != null && until.zone.instant(until.local).plus(length).plus(Duration.ofDays(1)).isBefore(from)
+            val c = Candidate(e.start, e.allDay, if (e.allDay) Iana(ZoneOffset.UTC) else e.zone, repeatUnread = true)
+            val k = key(ParsedTime(c.allDay, c.start, c.zone))
+            val leftOut = k in ex || k in skip
+            if (leftOut && !ended && overlaps(e, c, from, to, here)) {
+                out += c.copy(repeatUnreadNotice = true)
+            } else if (wanted(c) || (bounds(e, c, here).second <= from && !ended)) {
+                out += c
+            }
         } else {
             val freq = rule["FREQ"].orEmpty().uppercase()
-            val interval = (rule["INTERVAL"]?.toIntOrNull() ?: 1).coerceAtLeast(1)
-            val countLimit = rule["COUNT"]?.toIntOrNull()
+            val interval = (rule["INTERVAL"]?.trim()?.toIntOrNull() ?: 1).coerceAtLeast(1)
+            val countLimit = rule["COUNT"]?.trim()?.toIntOrNull()
             val until = rule["UNTIL"]?.let { parseTimeValue(it, e.zone, e.allDay) }
             val untilOk: (Candidate) -> Boolean = { c ->
                 if (until == null) true else if (e.allDay) !c.start.toLocalDate().isAfter(until.local.toLocalDate())
@@ -186,6 +207,7 @@ object Ical {
             val byDay = rule["BYDAY"]?.split(',')?.mapNotNull { parseByDay(it) }.orEmpty()
             val byMonthDay = rule["BYMONTHDAY"]?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
             val byMonth = rule["BYMONTH"]?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
+            val bySetPos = rule["BYSETPOS"]?.split(',')?.mapNotNull { it.trim().toIntOrNull() }.orEmpty()
             val wkst = rule["WKST"]?.let { weekday(it) } ?: DayOfWeek.MONDAY
             val time = e.start.toLocalTime()
             val zone = e.zone
@@ -194,9 +216,10 @@ object Ical {
             fun stop(c: Candidate): Boolean {
                 if (countLimit != null && count >= countLimit) return true
                 if (steps > maxGenerated || out.size > 2_000) return true
-                if (c.allDay) return c.start.toLocalDate().isAfter(toDate.plusDays(2)) && until == null
+                if (until != null && !untilOk(c)) return true
+                if (c.allDay) return c.start.toLocalDate().isAfter(toDate.plusDays(2))
                 val ms = c.zone.instant(c.start).toEpochMilli()
-                return ms > endLimit && until == null
+                return ms > endLimit
             }
             fun emit(d: LocalDate, at: LocalTime = time): Boolean {
                 val c = Candidate(LocalDateTime.of(d, at), e.allDay, if (e.allDay) Iana(ZoneOffset.UTC) else zone)
@@ -211,8 +234,10 @@ object Ical {
                     val days = if (byDay.isEmpty()) listOf(DayOfWeek.from(startDate)) else byDay.map { it.second }.distinct().sortedBy { ((it.value - wkst.value + 7) % 7) }
                     var week = weekStart
                     outer@ while (steps <= maxGenerated) {
-                        for (dow in days) {
-                            val d = week.plusDays(((dow.value - wkst.value + 7) % 7).toLong())
+                        if (week.isAfter(toDate)) break
+                        periods += 1
+                        val weekDays = days.map { dow -> week.plusDays(((dow.value - wkst.value + 7) % 7).toLong()) }
+                        for (d in selected(weekDays, bySetPos)) {
                             if (d < startDate) continue
                             if (emit(d)) break@outer
                         }
@@ -222,8 +247,10 @@ object Ical {
                 "DAILY" -> {
                     var d = e.start.toLocalDate()
                     while (steps <= maxGenerated) {
+                        if (d.isAfter(toDate)) break
+                        periods += 1
                         val dayOk = byDay.isEmpty() || byDay.any { it.second == d.dayOfWeek }
-                        if (dayOk && emit(d)) break
+                        if (dayOk && selected(listOf(d), bySetPos).isNotEmpty() && emit(d)) break
                         d = d.plusDays(interval.toLong()); steps++
                     }
                 }
@@ -231,7 +258,9 @@ object Ical {
                     var cursor = e.start.toLocalDate().withDayOfMonth(1)
                     val startDate = e.start.toLocalDate()
                     outer@ while (steps <= maxGenerated) {
-                        val days = monthDays(cursor.year, cursor.monthValue, byDay, byMonthDay, e.start.dayOfMonth)
+                        if (cursor.isAfter(toDate)) break@outer
+                        periods += 1
+                        val days = selected(monthDays(cursor.year, cursor.monthValue, byDay, byMonthDay, e.start.dayOfMonth), bySetPos)
                         for (d in days) {
                             if (d < startDate) continue
                             if (emit(d)) break@outer
@@ -241,14 +270,15 @@ object Ical {
                 }
                 "YEARLY" -> {
                     var year = e.start.year
-                    val months = byMonth.ifEmpty { listOf(e.start.monthValue) }
+                    val months = byMonth.ifEmpty { listOf(e.start.monthValue) }.distinct().sorted()
+                    val startDate = e.start.toLocalDate()
                     outer@ while (steps <= maxGenerated) {
-                        for (m in months.sorted()) {
-                            val days = monthDays(year, m, byDay, byMonthDay, e.start.dayOfMonth)
-                            for (d in days) {
-                                if (d < e.start.toLocalDate()) continue
-                                if (emit(d)) break@outer
-                            }
+                        if (LocalDate.of(year, 1, 1).isAfter(toDate)) break@outer
+                        periods += 1
+                        val days = months.flatMap { m -> monthDays(year, m, byDay, byMonthDay, e.start.dayOfMonth) }
+                        for (d in selected(days, bySetPos)) {
+                            if (d < startDate) continue
+                            if (emit(d)) break@outer
                         }
                         year += interval; steps++
                     }
@@ -264,7 +294,92 @@ object Ical {
             val c = Candidate(t.local, t.allDay, t.zone)
             if (key(t) !in ex && key(t) !in skip && overlaps(e, c, from, to, here)) out += c
         }
-        return out.distinctBy { key(ParsedTime(it.allDay, it.start, it.zone)) }.sortedBy { it.start }
+        return out.distinctBy { key(ParsedTime(it.allDay, it.start, it.zone)) }.sortedBy { it.start } to periods
+    }
+
+    private fun selected(days: List<LocalDate>, positions: List<Int>): List<LocalDate> {
+        if (positions.isEmpty()) return days
+        val set = days.distinct().sorted()
+        val out = ArrayList<LocalDate>()
+        for (p in positions) {
+            val i = if (p > 0) p - 1 else set.size + p
+            if (i in set.indices) out += set[i]
+        }
+        return out.distinct().sorted()
+    }
+
+    /** True only for RRULE shapes this reader expands rightly; anything else falls back to the first date marked unread. */
+    private fun canReadRule(rule: Map<String, String>): Boolean {
+        val known = setOf("FREQ", "UNTIL", "COUNT", "INTERVAL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST")
+        if (rule.keys.any { it !in known }) return false
+        val freq = rule["FREQ"]?.trim()?.uppercase()
+        if (freq != "DAILY" && freq != "WEEKLY" && freq != "MONTHLY" && freq != "YEARLY") return false
+        if ("COUNT" in rule) {
+            val n = rule["COUNT"]?.trim()?.toIntOrNull() ?: return false
+            if (n <= 0 || "UNTIL" in rule) return false
+        }
+        if ("INTERVAL" in rule) {
+            val n = rule["INTERVAL"]?.trim()?.toIntOrNull() ?: return false
+            if (n <= 0 || n > 10_000) return false
+        }
+        if ("UNTIL" in rule) {
+            val u = rule["UNTIL"]?.trim().orEmpty()
+            if (Regex("^\\d{8}(T\\d{6}Z?)?$").matchEntire(u) == null) return false
+            val ok = if (u.contains('T')) runCatching { LocalDateTime.parse(u.dropLast(if (u.endsWith("Z")) 1 else 0), dateTime) }.isSuccess
+                else runCatching { LocalDate.parse(u, dateOnly) }.isSuccess
+            if (!ok) return false
+        }
+        if (rule.keys.any { it == "BYSECOND" || it == "BYMINUTE" || it == "BYHOUR" || it == "BYYEARDAY" || it == "BYWEEKNO" }) return false
+        fun ints(key: String): List<Int>? {
+            val raw = rule[key] ?: return null
+            val parts = raw.split(',')
+            if (parts.isEmpty() || parts.any { it.trim().isEmpty() }) return null
+            val out = ArrayList<Int>()
+            for (p in parts) out += p.trim().toIntOrNull() ?: return null
+            return out
+        }
+        fun byDayList(): List<Pair<Int?, DayOfWeek>>? {
+            val raw = rule["BYDAY"] ?: return null
+            val parts = raw.split(',')
+            if (parts.isEmpty()) return null
+            val out = ArrayList<Pair<Int?, DayOfWeek>>()
+            for (p in parts) {
+                val m = Regex("^([+-]?\\d+)?(MO|TU|WE|TH|FR|SA|SU)$").matchEntire(p.trim().uppercase()) ?: return null
+                val ord = if (m.groupValues[1].isEmpty()) null else (m.groupValues[1].toIntOrNull() ?: return null)
+                if (ord == 0 || (ord != null && (ord < -53 || ord > 53))) return null
+                val dow = when (m.groupValues[2]) {
+                    "MO" -> DayOfWeek.MONDAY; "TU" -> DayOfWeek.TUESDAY; "WE" -> DayOfWeek.WEDNESDAY; "TH" -> DayOfWeek.THURSDAY
+                    "FR" -> DayOfWeek.FRIDAY; "SA" -> DayOfWeek.SATURDAY; else -> DayOfWeek.SUNDAY
+                }
+                out += ord to dow
+            }
+            return out
+        }
+        val byMonth = if ("BYMONTH" in rule) (ints("BYMONTH")?.takeIf { it.isNotEmpty() && it.all { v -> v in 1..12 } } ?: return false) else null
+        val byMonthDay = if ("BYMONTHDAY" in rule) (ints("BYMONTHDAY")?.takeIf { it.isNotEmpty() && it.all { v -> v in -31..-1 || v in 1..31 } } ?: return false) else null
+        val byDay = if ("BYDAY" in rule) (byDayList() ?: return false) else null
+        if ("BYSETPOS" in rule) {
+            val p = ints("BYSETPOS") ?: return false
+            if (p.isEmpty() || p.any { it == 0 || it < -366 || it > 366 }) return false
+            if (byMonth == null && byMonthDay == null && byDay == null) return false
+        }
+        if ("WKST" in rule && Regex("^(MO|TU|WE|TH|FR|SA|SU)$").matchEntire(rule["WKST"]!!.trim().uppercase()) == null) return false
+        when (freq) {
+            "WEEKLY", "DAILY" -> {
+                if (byMonth != null || byMonthDay != null) return false
+                if (byDay?.any { it.first != null } == true) return false
+            }
+            "MONTHLY" -> {
+                if (byMonth != null) return false
+                if (byDay != null && byMonthDay != null) return false
+            }
+            "YEARLY" -> {
+                if (byDay != null && byMonthDay != null) return false
+                if (byDay != null && byMonth == null) return false
+                if (byMonthDay != null && byMonth == null) return false
+            }
+        }
+        return true
     }
 
     private fun parseByDay(s: String): Pair<Int?, DayOfWeek>? {
@@ -307,6 +422,33 @@ object Ical {
             val i = part.indexOf('=')
             if (i <= 0) null else part.substring(0, i).trim().uppercase() to part.substring(i + 1).trim()
         }.toMap()
+    }
+
+    /** Parts that mean nothing different from the plain rule: extensions, empty parts, trailing commas, Gregorian scaling, time parts on all-day or equal to the start, and all twelve months. */
+    private fun plain(rule: Map<String, String>, e: IcalEvent): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val freq = rule["FREQ"]?.trim()?.uppercase()
+        val start = e.start
+        for ((rawKey, rawValue) in rule) {
+            val key = rawKey.trim().uppercase()
+            if (key.startsWith("X-")) continue
+            var value = rawValue.trim()
+            while (value.endsWith(",")) value = value.dropLast(1).trim()
+            if (value.isEmpty()) continue
+            if (key == "RSCALE" && value.equals("GREGORIAN", ignoreCase = true)) continue
+            if (key == "BYHOUR" || key == "BYMINUTE" || key == "BYSECOND") {
+                if (e.allDay) continue
+                val nums = value.split(',').map { it.trim().toIntOrNull() }
+                val wanted = when (key) { "BYHOUR" -> start.hour; "BYMINUTE" -> start.minute; else -> start.second }
+                if (nums.isNotEmpty() && nums.none { it == null } && nums.filterNotNull().toSet() == setOf(wanted)) continue
+            }
+            if (key == "BYMONTH" && freq != "YEARLY") {
+                val nums = value.split(',').map { it.trim().toIntOrNull() }
+                if (nums.isNotEmpty() && nums.none { it == null } && nums.filterNotNull().toSet() == (1..12).toSet()) continue
+            }
+            out[key] = value
+        }
+        return out
     }
 
     private fun parseRoot(ics: String): Comp? {

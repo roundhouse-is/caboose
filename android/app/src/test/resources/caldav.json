@@ -61,6 +61,139 @@
         {"uid": "custom@example.test", "title": "Custom zone call", "allDay": false, "begin": "2026-10-26T08:00:00Z", "end": "2026-10-26T08:30:00Z", "place": ""},
         {"uid": "custom@example.test", "title": "Custom zone call", "allDay": false, "begin": "2026-11-02T08:00:00Z", "end": "2026-11-02T08:30:00Z", "place": ""}
       ]
+    },
+    {
+      "name": "bysetpos-monthly-last-weekday",
+      "file": "caldav-bysetpos-monthly.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-05T00:00:00Z",
+      "expect": [
+        {"uid": "closing@example.test", "title": "Month close", "allDay": false, "begin": "2026-01-30T08:00:00Z", "end": "2026-01-30T08:30:00Z", "place": ""},
+        {"uid": "closing@example.test", "title": "Month close", "allDay": false, "begin": "2026-02-27T08:00:00Z", "end": "2026-02-27T08:30:00Z", "place": ""},
+        {"uid": "closing@example.test", "title": "Month close", "allDay": false, "begin": "2026-03-31T07:00:00Z", "end": "2026-03-31T07:30:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "bysetpos-monthly-list",
+      "file": "caldav-bysetpos-monthly-list.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-01T00:00:00Z",
+      "expect": [
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-01-01T08:00:00Z", "end": "2026-01-01T09:00:00Z", "place": ""},
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-01-02T08:00:00Z", "end": "2026-01-02T09:00:00Z", "place": ""},
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-01-30T08:00:00Z", "end": "2026-01-30T09:00:00Z", "place": ""},
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-02-02T08:00:00Z", "end": "2026-02-02T09:00:00Z", "place": ""},
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-02-03T08:00:00Z", "end": "2026-02-03T09:00:00Z", "place": ""},
+        {"uid": "three-days@example.test", "title": "Chosen days", "allDay": false, "begin": "2026-02-27T08:00:00Z", "end": "2026-02-27T09:00:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "bysetpos-yearly-first-and-last",
+      "file": "caldav-bysetpos-yearly.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2027-08-01T00:00:00Z",
+      "expect": [
+        {"uid": "year-turns@example.test", "title": "First and last", "allDay": false, "begin": "2026-01-01T08:00:00Z", "end": "2026-01-01T08:30:00Z", "place": ""},
+        {"uid": "year-turns@example.test", "title": "First and last", "allDay": false, "begin": "2026-07-31T07:00:00Z", "end": "2026-07-31T07:30:00Z", "place": ""},
+        {"uid": "year-turns@example.test", "title": "First and last", "allDay": false, "begin": "2027-01-01T08:00:00Z", "end": "2027-01-01T08:30:00Z", "place": ""},
+        {"uid": "year-turns@example.test", "title": "First and last", "allDay": false, "begin": "2027-07-30T07:00:00Z", "end": "2027-07-30T07:30:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "bysetpos-until-after-choice",
+      "file": "caldav-bysetpos-until.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-01T00:00:00Z",
+      "expect": [
+        {"uid": "until-close@example.test", "title": "Until close", "allDay": false, "begin": "2026-01-30T08:00:00Z", "end": "2026-01-30T08:30:00Z", "place": ""},
+        {"uid": "until-close@example.test", "title": "Until close", "allDay": false, "begin": "2026-02-27T08:00:00Z", "end": "2026-02-27T08:30:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "bysetpos-exdate-and-moved-override",
+      "file": "caldav-bysetpos-exdate-override.ics",
+      "calendar": "Home",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-05-05T00:00:00Z",
+      "expect": [
+        {"uid": "payday@example.test", "title": "Payday", "allDay": false, "begin": "2026-01-30T08:00:00Z", "end": "2026-01-30T08:30:00Z", "place": ""},
+        {"uid": "payday@example.test", "title": "Payday moved", "allDay": false, "begin": "2026-03-02T09:00:00Z", "end": "2026-03-02T09:30:00Z", "place": ""},
+        {"uid": "payday@example.test", "title": "Payday", "allDay": false, "begin": "2026-04-30T07:00:00Z", "end": "2026-04-30T07:30:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "repeat-unread-first-date-only",
+      "file": "caldav-repeat-unread.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2027-02-01T00:00:00Z",
+      "expect": [
+        {"uid": "monthy@example.test", "title": "Month limited", "allDay": false, "begin": "2026-01-01T09:00:00Z", "end": "2026-01-01T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "year-days@example.test", "title": "Year days", "allDay": false, "begin": "2026-01-01T09:00:00Z", "end": "2026-01-01T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "hours@example.test", "title": "Hours", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "week-one@example.test", "title": "Week one", "allDay": false, "begin": "2026-01-05T10:00:00Z", "end": "2026-01-05T10:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "friday@example.test", "title": "Friday thirteen", "allDay": false, "begin": "2026-02-13T12:00:00Z", "end": "2026-02-13T12:30:00Z", "place": "", "repeatUnread": true}
+      ]
+    },
+    {
+      "name": "plain-rrule-normalization",
+      "file": "caldav-plain-cases.ics",
+      "calendar": "Work",
+      "zone": "UTC",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-01T00:00:00Z",
+      "expect": [
+        {"uid": "blank@example.test", "title": "Blank in list", "allDay": false, "begin": "2026-01-01T09:00:00Z", "end": "2026-01-01T09:30:00Z", "place": ""},
+        {"uid": "all-day-hour@example.test", "title": "All day hour", "allDay": true, "begin": "2026-01-05T00:00:00Z", "end": "2026-01-06T00:00:00Z", "place": ""},
+        {"uid": "both-limits@example.test", "title": "Both limits", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "empty-day@example.test", "title": "Empty day", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": ""},
+        {"uid": "hour-nine@example.test", "title": "Hour nine", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": ""},
+        {"uid": "interval-max@example.test", "title": "Interval max", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "interval-over@example.test", "title": "Interval over", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "ordinal-int-min@example.test", "title": "Ordinal int min", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "set-int-min@example.test", "title": "Set int min", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "set-min@example.test", "title": "Set min", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": "", "repeatUnread": true},
+        {"uid": "trailing@example.test", "title": "Trailing", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": ""},
+        {"uid": "week-months@example.test", "title": "Week months", "allDay": false, "begin": "2026-01-05T09:00:00Z", "end": "2026-01-05T09:30:00Z", "place": ""},
+        {"uid": "all-day-hour@example.test", "title": "All day hour", "allDay": true, "begin": "2026-01-06T00:00:00Z", "end": "2026-01-07T00:00:00Z", "place": ""},
+        {"uid": "hour-nine@example.test", "title": "Hour nine", "allDay": false, "begin": "2026-01-06T09:00:00Z", "end": "2026-01-06T09:30:00Z", "place": ""},
+        {"uid": "trailing@example.test", "title": "Trailing", "allDay": false, "begin": "2026-01-06T09:00:00Z", "end": "2026-01-06T09:30:00Z", "place": ""},
+        {"uid": "hour-nine@example.test", "title": "Hour nine", "allDay": false, "begin": "2026-01-07T09:00:00Z", "end": "2026-01-07T09:30:00Z", "place": ""},
+        {"uid": "scaled@example.test", "title": "Scaled", "allDay": false, "begin": "2026-01-07T09:00:00Z", "end": "2026-01-07T09:30:00Z", "place": ""},
+        {"uid": "scaled@example.test", "title": "Scaled", "allDay": false, "begin": "2026-01-08T09:00:00Z", "end": "2026-01-08T09:30:00Z", "place": ""},
+        {"uid": "empty-day@example.test", "title": "Empty day", "allDay": false, "begin": "2026-01-12T09:00:00Z", "end": "2026-01-12T09:30:00Z", "place": ""},
+        {"uid": "extension@example.test", "title": "Extension", "allDay": false, "begin": "2026-01-12T09:00:00Z", "end": "2026-01-12T09:30:00Z", "place": ""},
+        {"uid": "week-months@example.test", "title": "Week months", "allDay": false, "begin": "2026-01-12T09:00:00Z", "end": "2026-01-12T09:30:00Z", "place": ""},
+        {"uid": "extension@example.test", "title": "Extension", "allDay": false, "begin": "2026-01-13T09:00:00Z", "end": "2026-01-13T09:30:00Z", "place": ""},
+        {"uid": "blank@example.test", "title": "Blank in list", "allDay": false, "begin": "2026-01-15T09:00:00Z", "end": "2026-01-15T09:30:00Z", "place": ""},
+        {"uid": "month-twelve@example.test", "title": "Month twelve", "allDay": false, "begin": "2026-01-15T09:00:00Z", "end": "2026-01-15T09:30:00Z", "place": ""},
+        {"uid": "blank@example.test", "title": "Blank in list", "allDay": false, "begin": "2026-02-01T09:00:00Z", "end": "2026-02-01T09:30:00Z", "place": ""},
+        {"uid": "month-twelve@example.test", "title": "Month twelve", "allDay": false, "begin": "2026-02-15T09:00:00Z", "end": "2026-02-15T09:30:00Z", "place": ""},
+        {"uid": "month-twelve@example.test", "title": "Month twelve", "allDay": false, "begin": "2026-03-15T09:00:00Z", "end": "2026-03-15T09:30:00Z", "place": ""}
+      ]
+    },
+    {
+      "name": "folded-issue-rule",
+      "file": "caldav-folded-rule.ics",
+      "calendar": "Work",
+      "zone": "Europe/Berlin",
+      "from": "2026-01-01T00:00:00Z",
+      "to": "2026-04-01T00:00:00Z",
+      "expect": [
+        {"uid": "issue-folded@example.test", "title": "Issue rule", "allDay": false, "begin": "2026-01-30T08:00:00Z", "end": "2026-01-30T08:30:00Z", "place": ""},
+        {"uid": "issue-folded@example.test", "title": "Issue rule", "allDay": false, "begin": "2026-02-27T08:00:00Z", "end": "2026-02-27T08:30:00Z", "place": ""},
+        {"uid": "issue-folded@example.test", "title": "Issue rule", "allDay": false, "begin": "2026-03-31T07:00:00Z", "end": "2026-03-31T07:30:00Z", "place": ""}
+      ]
     }
   ]
 }
