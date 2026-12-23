@@ -114,3 +114,4 @@ Entries from December 2026.
 - [Last working day of the month repeats correctly](23-last-working-day-repeat.md)
 - [One moment lookup over folders, calendar, reminders, letters and orders](23-time-moments.md)
 - [Live audio callbacks no longer trap off the main actor](23-live-audio-callback-crash.md)
+- [Old pictures are looked at again](23-old-pictures-looked-at-again.md)
