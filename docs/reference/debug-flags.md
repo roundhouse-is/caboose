@@ -159,7 +159,7 @@ Debug builds read these from the launch environment. Release builds do not have 
 | `CABOOSE_ASK` | Asks this in a new chat once the app is connected, as the Shortcut does |
 | `CABOOSE_CHAT_MODEL` | The chat model for that connection, `auto` when not set |
 | `CABOOSE_LOCK`, `CABOOSE_LOCK_PROMPT`, `CABOOSE_LOCK_AWAY` | With `on`, `off` or `none`, pretends the iPhone has a screen lock or none for lock screenshots and UI tests; `CABOOSE_LOCK_PROMPT=no` makes the prompt refuse, and `CABOOSE_LOCK_AWAY=6` counts every time in the background as 6 minutes more. Debug builds only |
-| `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on. The planned notices of a folder come the same way |
+| `CABOOSE_NOTICE_SECONDS` | The first notice of a letter comes this many seconds after **Remind me**, the second after twice as long, and so on. The planned notices of a folder and those of what is booked come the same way, and iOS asks for its permission also with a seed |
 | `CABOOSE_RESEARCH_SEED` | Open a pre-seeded research chat or report (`plan`, `running`, or `report`) for layout and screenshot checks |
 | `CABOOSE_SEARCH`, `CABOOSE_SEARCH_KEY`, `CABOOSE_SEARCH_URL` | Use this search service: `kagi`, `tavily`, `staan` or `searxng`. It is not checked |
 | `CABOOSE_SEARCH_SEED`, `CABOOSE_SEED_THEME`, `CABOOSE_SEARCH_DETAIL` | With `free`, `key`, `service`, `source`, `none`, `kagi_before`, `kagi_signed_in`, `kagi_family` or `kagi_spike`, seeds invented web search or Kagi spike states for screenshots; `CABOOSE_SEED_THEME=light` or `dark` sets the look; `CABOOSE_SEARCH_DETAIL` picks the service page, `brave` when not set |

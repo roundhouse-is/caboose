@@ -1,14 +1,14 @@
 ---
 type: Design
 title: On the ball
-description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; a notice opens at its booking; the steps not built yet.
+description: The next booking first in a trip folder, with its number, opening hours, what to bring, deposit, Call and Directions; which moment is next comes from the trip; passed deadlines in grey; folders with something today first on Chats; the notice of the evening before and the one when it is time to go, with what a locked phone shows; closing a booking with Picked up, Returned and so on; the steps not built yet.
 status: draft
 tags: [design, folder, trips, terms, moments, android, ios]
 ---
 
 # On the ball
 
-The approved design of 23 December 2026 (issue #133). All names, places, numbers and dates are invented. Mockups are in `design/on-the-ball/index.html`, built from the review page with invented data only.
+The approved design of 23 December 2026 (issues #133 and #134). All names, places, numbers and dates are invented. Mockups are in `design/on-the-ball/index.html`, built from the review page with invented data only.
 
 ## Why
 
@@ -26,9 +26,10 @@ In a trip folder the next booking is the first thing, above the ticket code, the
 | Place | Company or house in bold; then the branch, town, airport or station that the trip names; then the address, and where it was found when no mail gives it | Another line says it |
 | Booking number | Large, in letters of one width | Not known |
 | Bring, deposit, opening hours | From the mails and terms of this booking | Not known. A car that goes back has no Bring, which is for the pick-up |
+| Fuel | How the car has to come back, from the terms | The card is not the return of a car, or no term says it |
 | After that | The next other booking, with its day when it is another one | Nothing follows |
 
-**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station, or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". **Call** is next, and main without an address. Tickets have a button each. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." There is no closing button yet.
+**Directions** is the main button when an address is known, never to a town alone. Where only a name is known, **Map** looks for it: the airport or station, or the company or house together with its branch or town, such as "Casa Azulina, Selvhaven". **Call** is next, and main without an address. Tickets have a button each. **Open the mail**, **Open the paper** or **Open the chat** is last and quiet, and main when there is neither an address nor a phone number. When nothing is next, the page says "Nothing more is booked for this trip." or "All bookings of this trip are cancelled." The button that [closes the booking](#closing-a-booking) stands after the main button, from the day of the booking on.
 
 ## Where it comes from
 
@@ -58,6 +59,78 @@ A locked health folder shows "Your health, locked" and at most "1 thing today", 
 
 A notice that names a booking or an appointment opens the folder there: at the card when the card shows it, also when a newer mail has replaced it, else at its row.
 
+## Two notices
+
+Everything booked has two notices, in every folder that is open and has its reminders on.
+
+| Notice | When | Unlocked | Locked |
+|---|---|---|---|
+| The evening before | 18:00, one for the phone and all of tomorrow | "Tomorrow 11:30: pick up the car", then the place, what to bring and the next moments in the order of the day | The same first line, "Unlock to see where" |
+| Time to go | 60 minutes before, a flight 3 hours before. Two within 30 minutes are one notice with two lines | "Pick up the car, 11:30", the place, the booking number, the closing button and **Directions** | "Pick-up at 11:30", "Unlock to see where" |
+| Today, only for what neither of the two can say: it has no time, or it was read when both were over, and no evening named it | 07:00, or when it is read, until 22:00 | "Today: check out", then the place | "Today: check out", "Unlock to see where" |
+| Any of them, from a health folder | As above | The details as well, unless the lock on health folders is on | "Appointment tomorrow" or "Appointment, 09:20", "Unlock to see more" |
+
+`Ahead` is pure and works both out from the moments of the trip and `MomentCard`, so a notice names the time, place and mail that the card names. Check-out and the return of a car count like every other moment. Only entries that are sure count. A door code is never in a notice. A booking without a time has no time to go.
+
+| When a booking is read | What the person gets |
+|---|---|
+| For tomorrow, between 18:00 and 22:00 | The evening notice again, with a sound, also when it was swiped away. The same for a new time of a booking |
+| For tomorrow, after 22:00 | A notice that stands is worded anew without a sound. The time to go rings, also in the night |
+| For today, before its time to go | The time to go |
+| For today, after its time to go and before it begins | The time to go, at once |
+| When it has begun | Nothing. A notice that stands already stays until the booking is past |
+
+Between 22:00 and 7:00 the time to go makes no sound when an evening notice named the booking aloud, else it rings.
+
+An appointment that the card of a letter reminds of has its time to go here and is not in the evening notice: the notice of the letter comes at the same 18:00, and its card lists it.
+
+They need no mailbox, server or model, do not count against the one notice a day of a folder, and opening the page does not silence them. The notice of a booking that was moved or cancelled, the one a week before a trip and the one about receipts are those of the [trip folder](trip-folder.md#reminders).
+
+What stands is worked out again from the store each time, in one place on each phone: `AheadWatch.run` and `AheadBell`.
+
+| What happens | What the person gets |
+|---|---|
+| A mail moves the time | The old notice goes, one for the new time stands |
+| A booking is cancelled, taken out or closed | Its notice goes |
+| **Undo** | The notices still to come are planned again. One that was already said does not come a second time |
+| The phone starts again, the clock or the time zone changes, the app is updated | Planned again from the store. The moment is that of the place, so another time zone changes no notice's moment |
+| The evening notice was swiped away | It stays away that evening, unless something new for tomorrow is read |
+| Two bookings are one notice and it was swiped away | Both are over. The second does not come in its own time |
+| Two bookings are one notice and one is closed, or **Directions** is tapped | What is still open stays, without a sound |
+
+On the iPhone iOS shows what was planned when the app last ran. With the app closed, nothing can change a notice that iOS has already shown: it stays with its old words until the app runs. A locked iPhone shows the short text when it hides previews. With **Show Previews** set to **Always** it shows the full text.
+
+Android shows the short text while its lock screen hides sensitive content, and the full text when it is set to show it.
+
+Android rings at the exact minute where alarms are allowed, else it asks to ring 30 minutes earlier.
+
+## Closing a booking
+
+| Booking | Button |
+|---|---|
+| Pick-up of a car, its return | **Picked up**, **Returned** |
+| Train, flight, bus, ferry | **On board** |
+| Hotel or flat | **Checked in**, **Checked out** |
+| A visit, an appointment, anything else | **Done** |
+| A table | None. It is past two hours after its time |
+
+The button is on the card and in the notice, with **Undo** after it. The word of the person is kept as an entry of the folder (`closed`), so it is in the backup and no new reading of a mail undoes it. On a locked phone the button in the notice asks to unlock first.
+
+When nobody taps, a booking of today that is over is a grey row under **Earlier today**, never red, with the same button.
+
+### The return of a car
+
+The return is something one goes and looks for, so it does not take the card for days.
+
+| When | What the person sees |
+|---|---|
+| More than a day before it | The next other booking has the card. With none there is no card. The return is one quiet row on its own day, "17:00 Return the car", also behind **Show the other N days** |
+| A tap on that row | What the card says: time, place, booking number, fuel, **Directions**, **Call** and **Open the mail**. So the telephone, to extend it, is two taps away |
+| From the day before it, by the clock of its place | The return is the card |
+| A rental of at most a day | The return is the card at once |
+
+A question in the chat of the folder finds the bookings with time, place and telephone in what the folder adds to the newest message, so the start of the prompt does not change. The check-out of a stay has the card as soon as nothing else comes before it.
+
 ## Not built yet
 
-The later steps of the approved design remain open: the two notices and **Picked up** (step 2, #134), time to leave and the map (step 3, #135), cards for every kind such as parcels, bills, tables and appointments (step 4, #136), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.
+The later steps of the approved design remain open: time to leave and the map (step 3, #135), cards for every kind such as parcels, bills, tables and appointments (step 4, #136), one list by day in Timetable, widget and Live (step 5, #137), and looking ahead with one question (step 6). The widget still shows only the next run; no map is drawn on the card yet.

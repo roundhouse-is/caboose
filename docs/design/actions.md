@@ -130,7 +130,7 @@ So the number means "something wants you today" and is gone when it is done, ins
 
 ## Notices
 
-No new kind of notice. The ones there are stay, with their limits: one a day for each folder, none between 22:00 and 7:00, an OK as a heads-up. One change cuts noise:
+No new kind of notice for the list. The ones there are stay, with their limits: one a day for each folder, none between 22:00 and 7:00, an OK as a heads-up. One change cuts noise:
 
 | Before | Now |
 |---|---|
@@ -138,7 +138,7 @@ No new kind of notice. The ones there are stay, with their limits: one a day for
 | A notice of a step already marked **Done** in the list | Not sent, as one done on its page |
 | On a locked phone | "Reminder", as today. An OK keeps its rule |
 
-Reminders with their own time, such as "Call the dentist at 09:00", still come at their time. A notice about a booking opens the folder [at that booking](on-the-ball.md#chats-and-notices).
+Reminders with their own time, such as "Call the dentist at 09:00", still come at their time, and so do the [two notices of what is booked](on-the-ball.md#two-notices). A notice about a booking opens the folder [at that booking](on-the-ball.md#chats-and-notices).
 
 ## Widget
 

@@ -150,7 +150,7 @@ flowchart LR
 | Worth one | When | Words |
 |---|---|---|
 | The person's turn, with a date | Once in time, once on the last day | "Laptop repair: answer by tomorrow" |
-| An appointment | The evening before | "Repair shop tomorrow at 10:00" |
+| An appointment | The evening before, and an hour before it, see [two notices](on-the-ball.md#two-notices) | "Tomorrow 10:00: repair shop" |
 | No answer | The day after a promised date. Without a promise, after 7 days. One more time a week later, then never | "Ask Kestrel Laptops for news. No news since 29 December · Laptop repair. Check the mail" with **Check the mail** or **Write the mail** |
 | A changed date, step or amount | When it is seen | "New date: 11 January" |
 

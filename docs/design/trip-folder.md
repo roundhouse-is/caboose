@@ -72,7 +72,7 @@ The person made a folder with the line "Selvhaven Trip December 2026" for the ma
 | The day view | `FolderTrip.of`, `Stop`, `TripDay`, `Moment`, `next`, `current`, `over`, `tight` from `plan` entries (`Leg`) | The day plan, unchanged, fed with the frame's days |
 | Bookings | `Bookings` reads schema.org reservations without a model, `PlanCheck` holds a booking read from words against the mail. `Leg.CAR` keeps `pickupTime`, `dropoffTime`, `pickupLocation`, `dropoffLocation` | The days and the place, read by code |
 | Travellers | `Leg.people`, a `Rider` with a name and a seat | Who travels, never asked |
-| Reminders | `FolderRemind`: a booking at 18:00 the day before, a moved or cancelled booking when read | Kept. The frame adds one notice for the trip, see [Reminders](#reminders) |
+| Reminders | `FolderRemind`: a moved or cancelled booking when read. `Ahead`: the evening before and the time to go | Kept. The frame adds two notices for the trip, see [Reminders](#reminders) |
 | Trip expenses | `FolderExpenses`, receipt offers from the trip days (`receiptWindow`) | The window of receipts is the frame's days |
 | Home town | Designed in [Plan the trip](plan-the-trip.md#when-plan-the-trip-shows), not built: one place in Settings | Is the trip away from home, and the way there |
 | Generated folders | Designed on its own branch, not landed: a `kind` on `folder` `start` from `bills`, `health`, `shopping`, `trip`, `general`, and a recipe of fixed blocks per kind | The trip kind is that recipe; see [One system](#one-system-with-generated-folders-and-plan-the-trip) |
@@ -206,15 +206,14 @@ The day view is `FolderTrip` as built. The frame adds:
 
 ### Reminders
 
-The rules of `FolderRemind` stay: one notice a day, quiet hours, the public version. The frame adds these.
+The rules of `FolderRemind` stay: one notice a day, quiet hours, the public version. The frame adds these. The evening before a booking and the time to go have [two notices of their own](on-the-ball.md#two-notices), which also name the way home.
 
-| When | Notice | Instead of |
-|---|---|---|
-| 18:00 the day before each travel day: the first day, each hop day, the last day | First day: "Selvhaven trip tomorrow. First: pick up the rental car at 10:00, Selvhaven Airport." A hop: "Tomorrow Kornmark to Tindvik. Train 11:04 from Kornmark." A hop without a way: "Tomorrow you go from Kornmark to Tindvik. No way in the folder yet." The last day: "Home tomorrow. Flight 17:20 from Tindvik." | The booking notices of that evening, which would say the same |
-| 09:00, 7 days before the first day, only when something is open | "Selvhaven trip in a week. Still open: pay the rest of the flat, by Mon 21 Dec." An open step, a promise of the others, a missing way there | Nothing; no notice when nothing is open |
-| 09:00 the day after the last day, only when receipts wait | "3 receipts from your Selvhaven trip to look at" | Nothing |
+| When | Notice |
+|---|---|
+| 09:00, 7 days before the first day, only when something is open | "Selvhaven trip in a week. Still open: pay the rest of the flat, by Mon 21 Dec." An open step, a promise of the others, a missing way there No notice when nothing is open |
+| 09:00 the day after the last day, only when receipts wait | "3 receipts from your Selvhaven trip to look at" |
 
-The public version on a locked phone names no place: "A trip from a folder is tomorrow."
+The public version on a locked phone names no place.
 
 ### What shows first
 

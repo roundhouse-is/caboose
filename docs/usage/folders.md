@@ -169,7 +169,9 @@ A rental car says where to pick it up: "Pick up the car at Kestrel Cars, 4 Harbo
 
 The page, the addresses and the tickets open without a connection. The map app may need one. A pass shows its code to scan; show the original in another app if the gate does not take it.
 
-The [reminders](#reminders) tell you of each booking the evening before, and when one was moved or cancelled.
+The [reminders](#reminders) tell you of each booking the evening before and when it is time to go, and when one was moved or cancelled.
+
+Tap **Picked up**, **Returned**, **On board**, **Checked in**, **Checked out** or **Done** on the first card, or in the notice, when you are through with a booking. The next booking takes its place. The return of a car comes up on the day before it. Until then it is a row on its own day, **Return the car**: tap it for the time, the place, the fuel and **Call**, for example to keep the car longer, or ask in the chat of the folder. **Undo** is there for a few seconds. You need not tap: a booking of today that is over moves to **Earlier today** in grey.
 
 From the day after the last one, the page offers **Close folder**. It does not close by itself, since a refund may still come.
 
@@ -291,13 +293,16 @@ When a mailbox cannot be reached, the page says so and stays as it was. **Mail c
 | What | When |
 |---|---|
 | It is your turn and there is a last day | On the morning of the day before, and on the last day |
-| An appointment | The evening before |
-| A flight, train, hotel or another booking | The evening before, such as "Flight NV 412 tomorrow, gate closes 07:35" |
+| Everything that is booked for tomorrow, appointments too | One notice at 18:00, such as "Tomorrow 11:30: pick up the car", with the place, what to bring and what comes after it. It comes again when something new for tomorrow is read before 22:00 |
+| What is booked for today, when no evening notice named it and there is no time to go | From 7:00, once, such as "Today: check out" |
+| Time to go to a booking or an appointment | 60 minutes before, 3 hours before a flight. Two within half an hour come as one |
 | A booking was moved or cancelled, or there is less time to change | When Caboose sees it |
 | No answer | The day after they promised one, or after seven days without news. Once more a week later, and then no more |
 | A new date, amount or step for you | When Caboose sees it |
 
-There is at most one notice a day for each folder, and none between 22:00 and 7:00. When a booking changes in its last 24 hours, there can be one more. Times are those of the place. What you have seen on the page is not said again. On a locked phone the notice says only "Reminder". Tap it to come to the place on the page that it is about. Android may bring a notice up to an hour late.
+There is at most one notice a day for each folder, and none between 22:00 and 7:00. When a booking changes in its last 24 hours, there can be one more. The notices of what is booked do not count here, may come at night when it is time to go, come also when you had the page open, and need no connection. Times are those of the place. What you have seen on the page is not said again otherwise.
+
+On a locked phone a notice says only "Reminder". The two of what is booked say what and when, "Pick-up at 11:30", and "Unlock to see where"; one from Your health says only "Appointment, 09:20". A place, a booking number or a health detail is never shown before you unlock, and a door code is in no notice. A phone that you have set to show everything while it is locked does show all of it: sensitive content on the lock screen on Android, **Show Previews** on **Always** on the iPhone. Tap it to come to the place on the page that it is about. Android may bring a notice up to an hour late; time to go comes to the minute when Caboose may set alarms.
 
 | Button | What it does |
 |---|---|
@@ -352,7 +357,7 @@ You can start folders, follow them, correct them, ask them and tell them somethi
 | Look for new mails | Pull the page down, or tap **Look now**. In the background only when iOS gives Caboose time, which iOS decides by itself. That can be hours apart, or not at all on a day when you never open Caboose |
 | Reminders | iOS shows them at their time, and Caboose plans them ahead, because iOS starts no app at a given time. So a notice about no answer cannot look first. It says "An answer was due yesterday. Open to see if it came", and the tap looks in your mailbox before the page offers the mail that asks for news |
 | A notice on a locked iPhone | It names the folder when iOS hides the words until you unlock, as it does unless you changed **Show Previews**. Otherwise it says only "Something in a folder has its last day tomorrow" and the like. **Done**, **Later** and **Close folder** need the iPhone unlocked; touch and hold the notice for them |
-| Trip reminders | The evening before a booking is planned ahead like the rest. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder is tomorrow" or "A booking from a folder has changed" |
+| Trip reminders | The evening before and the time to go are planned ahead like the rest. While Caboose is closed, a notice that already came stays until you open the app or swipe it away. A booking that was moved or cancelled is said when the background or the open app reads the mail, with a sound. On a locked iPhone that names nothing it says only "A booking from a folder has changed". The evening before and the time to go show their short text while your iPhone is locked and hides previews. When **Show Previews** in the iOS settings is **Always**, they show the full text, with the place and the booking number, also while it is locked |
 | A change that the background finds | One notice that is only in the list, without a sound. A notice that is out is not changed: what comes later that day waits for the next morning. A booking that changed in its last 24 hours is the one exception, as on Android |
 | **Check the mail** / **Write the mail** | Opens the draft when it is ready, or asks your server to write it when you tap **Write the mail** |
 | Papers | They stand under the mails. **Add a paper** takes one from the camera, your photos or your files, not from another app or a bill. **Add to a folder** in Files works as above, but an attached file always goes in as its words, because the iPhone keeps only those. **What it says** shows the words that were read, and a tap opens the paper |

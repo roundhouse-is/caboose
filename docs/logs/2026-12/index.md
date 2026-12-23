@@ -125,3 +125,4 @@ Entries from December 2026.
 - [The bill card asks only if you paid, and Android shows the letter](23-bill-answer.md)
 - [On the ball step 1: the next booking first](23-on-the-ball.md)
 - [Open health pages close when the lock shuts](23-health-pages-close.md)
+- [On the ball step 2: two notices, and Picked up](23-two-notices-and-picked-up.md)

@@ -358,7 +358,7 @@ A notice is kept with its sentence and the day it was seen. One that ended goes 
 
 ### Appointments and check-ups
 
-An appointment comes from a letter or mail, a calendar entry the person picks, or by hand, with the evening-before reminder that folders have. A check-up due is a step the person sets once ("every year, blood test") or that a letter states ("repeat in 6 months"); it comes into Your turn a month before, as **Book**. Caboose never suggests how often a test is needed.
+An appointment comes from a letter or mail, a calendar entry the person picks, or by hand, with the [two notices](on-the-ball.md#two-notices) that everything booked has. A check-up due is a step the person sets once ("every year, blood test") or that a letter states ("repeat in 6 months"); it comes into Your turn a month before, as **Book**. Caboose never suggests how often a test is needed.
 
 ### Results over time (phase 3)
 

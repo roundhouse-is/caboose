@@ -69,6 +69,8 @@ Code: `remind/Reminders.kt`. A reminder is a row with words and a time, and an a
 
 After a restart the app cannot read its data until the first unlock, so a reminder waits for that. The notice is private, with a public version that has none of the words, on a channel of its own.
 
+The [two notices](folders.md#reminders) of what is booked have one alarm of their own in the same way, planned anew from the folders each time.
+
 ## Tools of a run
 
 A run is offered only the tools its draft showed. `RunTools` keeps the list per run in the `run_tools` settings file, with a hash of the prompt so that a list never passes to another run under the same id. The worker passes it to the agent as `only`, which filters what is offered before anything is chosen and gives the run every listed tool from the start. Neither the decision model nor `more_tools` can add another, and the parts of `delegate` get only tools of this list. That is why a draft that names `delegate` lists the search and the reading of pages too, where the user sees them and can take them out. A list from before this, also one in a backup, gets the two when it is read, because its parts had them anyway. `research` brings nothing along: searching and reading the web is what it does, its entry in the list says so, and it asks first. A backup carries the lists. A run without a list gets its tools [as a chat does](context-engine.md#which-tools-a-chat-carries).
