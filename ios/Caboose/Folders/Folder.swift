@@ -95,8 +95,18 @@ import SwiftData
         if cards(old) != cards(new) { said = isHealth || isBills ? Self.none : "" }
         return true
     }
+    /// Puts the words and the facts of each paper onto one row that is in the folder, see `FolderPapers.handOff` and `FolderPapers.facts`. Also
+    /// for a folder where an earlier version left them on a row that is out. True when something changed.
+    @discardableResult func gather() -> Bool {
+        let hand = FolderPapers.handOff(mails)
+        if !hand.handed.isEmpty { mails = hand.rows; told = told.handed(hand.handed) }
+        let facts = FolderPapers.facts(entries, hand.rows)
+        if let facts { entries = facts }
+        return !hand.handed.isEmpty || facts != nil
+    }
     /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
     func settle(_ zone: TimeZone = .current, sameTask: ((FolderEntry, FolderEntry) -> Bool?)? = nil) {
+        gather()
         let ids = Set(entries.map(\.id))
         var t = told
         let pruned = t.movedSame.filter { k in

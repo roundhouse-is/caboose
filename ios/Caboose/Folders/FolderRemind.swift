@@ -89,6 +89,16 @@ nonisolated struct FolderTold: Codable, Equatable, Sendable {
     mutating func say(_ keys: [String], _ on: Day) { said = Self.newest(said.merging(keys.map { ($0, on.iso) }) { was, _ in was }) }
     mutating func move(_ about: String, to: Day) { moved[about] = to.iso; moved = Self.newest(moved) }
 
+    /// What was read of the words of a paper goes with them: a row counts as read for health exactly when the row that gave it the words did.
+    func handed(_ from: [Int: Int]) -> FolderTold {
+        var t = self
+        for (a, b) in from {
+            if !health.contains(a) { t.health.removeAll { $0 == b } } else if !t.health.contains(b) { t.health.append(b) }
+            if covered.contains(a), !t.covered.contains(b) { t.covered.append(b) }
+        }
+        return t
+    }
+
     init() {}
     init(from d: any Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)

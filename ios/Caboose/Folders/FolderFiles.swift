@@ -322,7 +322,8 @@ extension FolderWork {
     private func writeLook(_ f: Folder, _ row: FolderMail, expected: FolderMail, _ said: FolderFiles.Words, _ at: Date) -> Bool {
         guard let i = f.mails.firstIndex(where: { $0.id == row.id }) else { return false }
         let cur = f.mails[i]
-        guard cur.isPaper, cur.place == .inside, cur.file == row.file, cur.lookedAt == expected.lookedAt, cur.photoKind == expected.photoKind, cur.text == expected.text else { return false }
+        // Its words went to another row, or are read by it, when it was taken out meanwhile.
+        guard cur.isPaper, cur.place == .inside, cur.file == row.file, cur.filed == expected.filed, cur.lookedAt == expected.lookedAt, cur.photoKind == expected.photoKind, cur.text == expected.text else { return false }
         var x = cur; x.text = said.text; x.reader = said.by; x.filed = at; x.photoKind = said.kind; x.shows = said.shows; if cur.photoBy == PhotoLook.byOld { x.photoBy = "" }; x.lookedAt = said.kind.isEmpty ? nil : at
         if said.text.isEmpty { x.read = true; x.readAt = at }
         f.mails[i] = x

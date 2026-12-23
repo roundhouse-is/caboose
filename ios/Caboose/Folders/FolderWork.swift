@@ -746,19 +746,11 @@ struct FolderWork {
             else if !belongs, o.place == .waits, FolderFit.ids(o).contains(where: thread.contains) { o.place = .out; o.byPerson = true }
             return o
         }
+        let hand = FolderPapers.handOff(all); all = hand.rows
+        if !hand.handed.isEmpty { f.told = f.told.handed(hand.handed) }
         if belongs {
             let rest = all.filter { $0.place != .waits }
             all = rest + FolderFit.settle(all.filter { $0.place == .waits }, FolderKey(rest), others(but: f.id))
-        } else {
-            let hand = FolderPapers.handOff(old, all); all = hand.rows
-            if !hand.handed.isEmpty {
-                var told = f.told
-                for (a, b) in hand.handed {
-                    if told.health.contains(a) && !told.health.contains(b) { told.health.append(b) }
-                    if told.covered.contains(a) && !told.covered.contains(b) { told.covered.append(b) }
-                }
-                f.told = told
-            }
         }
         f.mails = all
         if !belongs, FolderState(old, f.entries, zone: zone).trip != nil {
@@ -769,7 +761,7 @@ struct FolderWork {
             f.told = told
         }
         // A mail that only waited gave the page nothing that would have to go.
-        if picked.contains(where: { $0.place == .inside }) { settle(f) } else { save() }
+        if picked.contains(where: { $0.place == .inside }) || f.gather() { settle(f) } else { save() }
         let now = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         return old.filter { now[$0.id] != $0 }
     }
@@ -831,7 +823,9 @@ struct FolderWork {
         for i in oldMails.indices where oldMails[i].isPaper {
             if let part = oldMails[i].part, thread.contains(part) { oldMails[i].place = .out; oldMails[i].byPerson = true; oldMails[i].why = nil }
         }
-        let hand = FolderPapers.handOff(fromMails, oldMails); oldMails = hand.rows
+        let hand = FolderPapers.handOff(oldMails), stays = Set(hand.handed.values), at = now()
+        // The facts of a paper go with it, so a copy that stays keeps the words and is not read for them once more.
+        oldMails = hand.rows.map { m in var m = m; if stays.contains(m.id), !m.text.isBlank, !m.read { m.read = true; m.readAt = at }; return m }
         var newMails = toMails, newEntries = toEntries
         var idMap: [Int: Int] = [:], paperMap: [Int: Int] = [:]
         for id in explicitMails {
@@ -845,12 +839,17 @@ struct FolderWork {
                 newMails.append(copy)
             }
         }
+        func there(_ p: FolderMail, _ mails: [FolderMail]) -> FolderMail? {
+            mails.first { $0.isPaper && ((p.added && $0.added && FolderFit.same($0) == FolderFit.same(p)) || (!p.added && !$0.added && !$0.messageId.isEmpty && $0.messageId == p.messageId)) }
+        }
         for pid in movedPapers {
             guard let p = byId[pid] else { continue }
-            if let existing = newMails.first(where: { $0.isPaper && ((p.added && $0.added && FolderFit.same($0) == FolderFit.same(p)) || (!p.added && !$0.added && !$0.messageId.isEmpty && $0.messageId == p.messageId)) }) {
+            if let existing = there(p, newMails) {
                 paperMap[pid] = existing.id; continue
             }
-            var copy = p
+            // A copy takes the words of its file along, unless the row that has them goes too. The facts stay with the row that they stand on.
+            let voice = FolderPapers.speaker(p, fromMails)
+            var copy = movedPapers.contains(voice.id) && there(voice, toMails) == nil ? p : FolderPapers.worded(p, fromMails, now: at)
             copy.id = to.numbered(); copy.place = .inside; copy.byPerson = true; copy.why = nil
             copy.part = p.part.flatMap { part in idMap[part] ?? (explicitMails.contains(part) ? idMap[part] : nil) }
             if p.added { copy.part = nil }
@@ -875,10 +874,7 @@ struct FolderWork {
             var seen = Set(fromTold.notReceipts)
             fromTold.notReceipts = Array((fromTold.notReceipts + keys).filter { seen.insert($0).inserted }.suffix(60))
         }
-        for (a, b) in hand.handed {
-            if fromTold.health.contains(a) && !fromTold.health.contains(b) { fromTold.health.append(b) }
-            if fromTold.covered.contains(a) && !fromTold.covered.contains(b) { fromTold.covered.append(b) }
-        }
+        fromTold = fromTold.handed(hand.handed)
         let oldFrom = FolderMoveSide(from), oldTo = FolderMoveSide(to)
         from.mails = oldMails; from.entries = keptEntries; from.told = fromTold; from.said = ""
         to.mails = newMails; to.entries = newEntries; to.told = toTold; to.said = ""
@@ -1143,7 +1139,11 @@ struct FolderWork {
             return e.words != old.words || e.value != old.value || e.kind != old.kind ? e.id : nil
         })
         if !changed.isEmpty { dropMoved(cur, ids: changed) }
-        if !mails.isEmpty { cur.mails = cur.mails.map { m in mails.first { $0.id == m.id } ?? m } }
+        if !mails.isEmpty {
+            let back = FolderPapers.putBack(cur.mails, mails)
+            cur.mails = cur.mails.map { m in back.rows.first { $0.id == m.id } ?? m }
+            if !back.handed.isEmpty { cur.told = cur.told.handed(back.handed) }
+        }
         if !entries.isEmpty { cur.entries = cur.entries.map { e in entries.first { $0.id == e.id } ?? e } }
         settle(cur)
     }
@@ -1357,6 +1357,7 @@ struct FolderWork {
             f.mails = f.mails.map { old in var o = old; if o.why == .reading && !o.read { o.why = .unreadable; o.read = true; o.readAt = at }; return o }
             save()
         }
+        if f.gather() { settle(f) }
         if f.relink(zone) { save() }
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
@@ -2167,11 +2168,13 @@ struct FolderWork {
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }
             if !ready.isEmpty { let had = try one(id); let old = FolderPapers.counted(had.mails, had.entries); for i in ready { found[i] = await again(found[i] ?? [], old) } }
             let at = now(), snap = try one(id)
-            let mails = snap.mails, known = FolderPapers.counted(mails, snap.entries), byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
+            let mails = snap.mails, known = FolderPapers.counted(mails, snap.entries)
+            // As they were when the model was asked: a paper that was taken out meanwhile gave its words to a copy, and its facts are checked against them.
+            let asked = Dictionary(batch.map { ($0.mail.id, $0.mail) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
             var replacedIds = Set<Int>()
             let rawEntries = ready.flatMap { id -> [FolderEntry] in
-                guard let m = byId[id] else { return found[id] ?? [] }
+                guard let m = asked[id] else { return found[id] ?? [] }
                 let raw = (found[id] ?? []).map { e -> FolderEntry in
                     guard m.isPaper, m.added, e.kind == .money, e.label == "paid" else { return e }
                     let pc = FolderExpenses.verifyPhotoAmount(serverValue: e.value, ocrText: m.text)
@@ -2218,19 +2221,25 @@ struct FolderWork {
             let res = await askMovedKeys(known.filter { !replacedIds.contains($0.id) } + tempEntries, mails, snap.told.movedSame)
             // The folder may have closed or changed while the model was asked.
             let f = try one(id)
-            if !replacedIds.isEmpty {
-                f.entries.removeAll { replacedIds.contains($0.id) }
-            }
+            // A paper may have been taken out, moved or read anew meanwhile. Its facts go to the row that has these words, or nowhere.
+            var homes: [Int: Int] = [:]
+            for i in ready { if let m = asked[i], let row = FolderPapers.reader(m, f.mails) { homes[i] = row.id } }
+            let read = Dictionary(homes.map { ($0.value, $0.key) }) { a, _ in a }
             var finals: [FolderEntry] = [], remap: [Int: Int] = [:]
             for t in tempEntries {
-                var x = t; x.id = f.numbered(); finals.append(x); remap[t.id] = x.id
+                if ready.contains(t.mail), homes[t.mail] == nil { continue }
+                var x = t; x.id = f.numbered(); x.mail = homes[t.mail] ?? t.mail; finals.append(x); remap[t.id] = x.id
+            }
+            // What a bill of a paper replaces stays when that bill is not kept.
+            if !replacedIds.isEmpty, homes.count == ready.count || finals.contains(where: { FolderBill.of($0) != nil }) {
+                f.entries.removeAll { replacedIds.contains($0.id) }
             }
             f.entries += finals
             f.mails = f.mails.map { old in
                 var o = old
-                if ready.contains(o.id) {
+                if let from = read[o.id] {
                     o.read = true; o.readAt = at; if o.why == .reading { o.why = nil }
-                    if let t = titles[o.id], !t.isBlank { o.title = t }
+                    if let t = titles[from], !t.isBlank { o.title = t }
                 }
                 return o
             }

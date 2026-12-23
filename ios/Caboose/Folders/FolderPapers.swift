@@ -90,32 +90,128 @@ nonisolated enum FolderPapers {
         return PhotoLook.keeps(speaker(m, mails).photoKind, e)
     }
     static func counted(_ mails: [FolderMail], _ entries: [FolderEntry]) -> [FolderEntry] { entries.filter { counted($0, mails) } }
+    /// Rows after words went from one to another. `handed` says from which to which.
     struct Hand { let rows: [FolderMail], handed: [Int: Int] }
-    static func handOff(_ before: [FolderMail], _ after: [FolderMail]) -> Hand {
-        var rows = after, handed: [Int: Int] = [:]
-        let nowById = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0) }), beforeById = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
-        func alive(_ m: FolderMail, _ all: [Int: FolderMail]) -> Bool { m.place == .inside && (!m.isPaper || m.part.map { all[$0]?.place == .inside } ?? true) }
-        let leaving = before.filter { old in old.isPaper && alive(old, beforeById) && nowById[old.id].map { !alive($0, nowById) } == true }
-        for old in leaving {
-            guard let at = rows.firstIndex(where: { $0.id == old.id }) else { continue }
-            let current = rows[at]
-            guard current.file != nil, !(current.text.isBlank && current.photoKind.isEmpty && current.lookedAt == nil) else { continue }
-            let live = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
-            guard let ri = rows.indices.filter({ let r = rows[$0]; return r.isPaper && alive(r, live) && r.file == current.file && r.id != current.id }).min(by: { rows[$0].id < rows[$1].id }) else { continue }
-            var x = rows[ri]
-            x.text = current.text; x.reader = current.reader; x.title = current.title; x.photoKind = current.photoKind; x.shows = current.shows; x.lookedAt = current.lookedAt; x.photoBy = current.photoBy
-            let filed = [x.filed, current.filed].compactMap(\.self).max()
-            let unread = !current.text.isBlank && current.readAt == nil
-            let readAt: Date? = unread ? nil : [x.readAt, current.readAt].compactMap(\.self).max()
-            x.filed = filed; x.readAt = readAt; x.read = !unread && (x.read || current.read || readAt != nil)
-            x.termsAt = [x.termsAt, current.termsAt].filter { $0.timeIntervalSince1970 > 0 }.max() ?? filed ?? .distantPast
-            x.termsWhy = current.termsAt >= x.termsAt ? current.termsWhy : x.termsWhy
-            rows[ri] = x
-            var gone = current
-            gone.text = ""; gone.reader = nil; gone.title = nil; gone.photoKind = ""; gone.shows = ""; gone.lookedAt = nil; gone.photoBy = ""
-            rows[at] = gone; handed[current.id] = x.id
+    private static func byId(_ rows: [FolderMail]) -> [Int: FolderMail] { Dictionary(rows.map { ($0.id, $0) }) { a, _ in a } }
+    /// True when `m` is in the folder, with the mail that it came with.
+    private static func here(_ m: FolderMail, _ rows: [Int: FolderMail]) -> Bool { m.place == .inside && (m.part.map { rows[$0]?.place == .inside } ?? true) }
+    /// True when `m` has what the reading of its file gave.
+    private static func told(_ m: FolderMail) -> Bool { !m.text.isBlank || !m.photoKind.isEmpty || m.lookedAt != nil }
+    /// True when the file of `m` is still to be read for words.
+    private static func wordless(_ m: FolderMail) -> Bool { !told(m) && m.filed == nil }
+    /// `m` as a copy: done, and without words.
+    private static func emptied(_ m: FolderMail, filed: Date?) -> FolderMail {
+        var o = m
+        o.text = ""; o.reader = nil; o.title = nil; o.photoKind = ""; o.shows = ""; o.lookedAt = nil; o.photoBy = ""
+        o.filed = filed ?? .distantPast; o.read = true; o.readAt = o.readAt ?? o.filed
+        return o
+    }
+    private static func carried(_ to: FolderMail, from: FolderMail) -> FolderMail {
+        var o = to
+        o.text = from.text; o.reader = from.reader; o.title = from.title; o.photoKind = from.photoKind; o.shows = from.shows; o.lookedAt = from.lookedAt; o.photoBy = from.photoBy
+        o.filed = [to.filed, from.filed].compactMap(\.self).max(); o.read = from.read; o.readAt = from.read ? [to.readAt, from.readAt].compactMap(\.self).max() : nil
+        o.termsAt = from.termsAt; o.termsWhy = from.termsWhy; o.hintAt = from.hintAt
+        return o
+    }
+
+    /// Of the `rows` of one file, one that is in the folder has the words and the marks of what was read, whatever way the others went. When
+    /// only rows that are out have them, they go to the first that is in, and the row that gave them up is a copy.
+    static func handOff(_ rows: [FolderMail]) -> Hand {
+        var all = byId(rows), handed: [Int: Int] = [:]
+        for g in rows.filter({ $0.isPaper && $0.file != nil }).grouped(by: { $0.file?.name ?? "" }) {
+            let l = g.all.sorted { $0.id < $1.id }, inside = l.filter { here($0, all) }, out = l.filter { !here($0, all) }
+            guard let to = inside.first, !inside.contains(where: { told($0) || wordless($0) }) else { continue }
+            guard let from = out.first(where: { $0.lookedAt != nil }) ?? out.first(where: told) ?? out.first(where: wordless) else { continue }
+            if told(from) { all[to.id] = carried(to, from: from); all[from.id] = emptied(from, filed: from.filed) } else {
+                var unread = to
+                unread.filed = nil; unread.read = false; unread.readAt = nil
+                all[to.id] = unread; all[from.id] = emptied(from, filed: to.filed)
+            }
+            handed[from.id] = to.id
         }
-        return Hand(rows: rows, handed: handed)
+        return Hand(rows: rows.map { all[$0.id] ?? $0 }, handed: handed)
+    }
+
+    /// The rows that **Undo** writes to put `old` back into a folder that is `now`. Where a paper is and whose word that is comes back as it
+    /// was. What was read since stays read, so nothing is read twice and no better words are lost.
+    static func putBack(_ now: [FolderMail], _ old: [FolderMail]) -> Hand {
+        let all = byId(now), back = byId(old)
+        var out: [FolderMail] = [], handed: [Int: Int] = [:]
+        for o in old {
+            guard o.isPaper, let cur = all[o.id] else { out.append(o); continue }
+            let rows = cur.file == nil ? [cur] : now.filter { $0.isPaper && $0.file == cur.file }.sorted { $0.id < $1.id }
+            guard let has = told(cur) ? cur : rows.first(where: { told($0) && here($0, all) }) ?? rows.first(where: told) else { out.append(o); continue }
+            let another = rows.contains { r in r.id != o.id && back[r.id].map(told) == true }
+            if told(o) || has.id == o.id && !another { out.append(since(o, has)) }
+            else if wordless(o) { out.append(emptied(o, filed: has.filed)) }
+            else { out.append(o) }
+            if told(o), has.id != o.id {
+                handed[has.id] = o.id
+                if back[has.id] == nil { out.append(emptied(has, filed: has.filed)) }
+            }
+        }
+        return Hand(rows: out, handed: handed)
+    }
+    private static func since(_ o: FolderMail, _ has: FolderMail) -> FolderMail {
+        var row = o
+        if o.why == .reading { row.why = has.id == o.id ? has.why : nil }
+        if o.text == has.text, o.photoKind == has.photoKind, o.termsAt == has.termsAt, o.read == has.read { return row }
+        row.filed = nil; row.readAt = nil
+        return carried(row, from: has)
+    }
+
+    /// The row `m` of a file whose words another of the `rows` has, with those words and done, for a folder of its own. Any other row as it is.
+    static func worded(_ m: FolderMail, _ rows: [FolderMail], now: Date) -> FolderMail {
+        guard m.isPaper, m.file != nil, !told(m), !wordless(m) else { return m }
+        let has = speaker(m, rows)
+        guard has.id != m.id, told(has) else { return m }
+        var o = carried(m, from: has)
+        o.read = true; o.readAt = [m.readAt, has.readAt].compactMap(\.self).max() ?? now
+        return o
+    }
+
+    /// The row for which the facts count that were read from the words of `m`: itself, the row that has these words now, or nil when they were
+    /// read already or are no longer its words.
+    static func reader(_ m: FolderMail, _ rows: [FolderMail]) -> FolderMail? {
+        guard let cur = rows.first(where: { $0.id == m.id }) else { return nil }
+        guard m.isPaper else { return cur }
+        if cur.text == m.text { return cur.read ? nil : cur }
+        guard let file = cur.file else { return nil }
+        let all = byId(rows)
+        return rows.first { $0.isPaper && $0.file == file && $0.id != cur.id && here($0, all) && $0.text == m.text && !$0.read }
+    }
+
+    /// The facts of a paper stand on the row that has its words, see `handOff`. One that both rows have stays once, with what the person made of
+    /// it. Nil when nothing has to change.
+    static func facts(_ entries: [FolderEntry], _ rows: [FolderMail]) -> [FolderEntry]? {
+        let all = byId(rows)
+        var homes: [Int: Int?] = [:], moved: [Int: Int] = [:], dropped = Set<Int>()
+        func home(_ id: Int) -> Int? {
+            if let known = homes[id] { return known }
+            var to: Int?
+            if let m = all[id], m.isPaper, let file = m.file, !(told(m) && here(m, all)) {
+                to = rows.filter { $0.isPaper && $0.file == file && $0.id != id && told($0) && here($0, all) }.map(\.id).min()
+            }
+            homes[id] = .some(to)
+            return to
+        }
+        func heard(_ e: FolderEntry) -> FolderEntry {
+            guard let was = e.was, !was.isEmpty else { return e }
+            var o = e
+            if e.value.isEmpty { o.words = was } else { o.value = was }
+            return o
+        }
+        for e in entries where !e.said && e.mail > 0 {
+            guard let to = home(e.mail) else { continue }
+            let twin = entries.first { !$0.said && $0.mail == to && !dropped.contains($0.id) && $0.label == e.label && (!e.value.isEmpty || $0.quote == e.quote) && same(heard($0), heard(e)) }
+            if let twin {
+                if twin.fix != nil || twin.confirmed || e.fix == nil && !e.confirmed { dropped.insert(e.id); continue }
+                dropped.insert(twin.id)
+            }
+            moved[e.id] = to
+        }
+        if moved.isEmpty, dropped.isEmpty { return nil }
+        return entries.filter { !dropped.contains($0.id) }.map { e in var e = e; if let to = moved[e.id] { e.mail = to }; return e }
     }
 
     /// `papers` with the same file once: the same file on the phone, or for files kept before they were shared, the same name, kind and size.
