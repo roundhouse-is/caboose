@@ -204,6 +204,23 @@ extension FolderTests {
         // What is still written for the page needs the app.
         await a.folders.look(f.id).value
     }
+    /// What the step list says of a call follows what the tool did with it, not that it ended well.
+    @Test func aStepSaysThatItNotedOnlyWhenItDid() async throws {
+        for (words, says) in [("they promised a refund", "Asked to note \"they promised a refund\" in \"Laptop repair\""), ("I called them", "Noted \"I called them\" in \"Laptop repair\"")] {
+            let server = try StandIn(), (a, f) = try app(server)
+            let heard = answer([.obj(("entries", .array([.obj(("kind", .string("event")), ("quote", .string("I called them")), ("words", .string("Called the workshop")))])))])
+            server.on("/v1/chat/completions") { r in
+                if r.body.contains("You read what") { return .words(heard) }
+                if r.body.contains("You tell a person") { return .words("The repair goes on.") }
+                return r.body.contains(#""role":"tool""#) ? .words("Done.") : .call("folder", #"{"action":"note","name":"Laptop repair","words":"\#(words)"}"#)
+            }
+            let c = ChatModel(a)
+            c.submit("I called them."); await c.wait()
+            let step = try #require(c.entries.flatMap(\.steps).first { $0.tool == "folder" })
+            #expect(step.state == .done && step.about([:]) == says)
+            await a.folders.look(f.id).value
+        }
+    }
 
     private func chatApp() throws -> (AppModel, Folder, Folder) {
         let a = AppModel(store: try tempStore(), defaults: UserDefaults(suiteName: UUID().uuidString)!, secrets: Secrets(saved: false))

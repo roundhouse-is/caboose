@@ -334,7 +334,7 @@ struct Agent {
 
     /// Runs one call, after the user's answer where it needs one, and returns what the model reads.
     func perform(_ c: ToolCall, _ tool: Tool?, _ steps: inout [Step], said: String? = nil, _ emit: @escaping (AgentEvent) -> Void) async throws -> String {
-        var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said)
+        var step = Step(id: c.id, tool: c.name, arguments: c.arguments, said: said, acted: false)
         if let tool, !tool.server.isEmpty { step.title = tool.label }
         let at = steps.count
         var live = steps
@@ -358,6 +358,7 @@ struct Agent {
         var alarm: UUID?
         var events: [String]?, undo: String?, foundTrace: SearchTrace?, foundProblem: SearchProblem?, readNote: String?, readPage: ReadPageCard?, weather: WeatherCard?, setUp: SetUpOffer?, context = context { alarm = $0 }
         context.events = { events = $0 }; context.call = c.id; context.setUndo = { undo = $0 }; context.onRead = { readNote = $0 }; context.onReadPage = { readPage = $0 }; context.onWeather = { weather = $0 }; context.onSetUp = { setUp = $0 }
+        context.acted = { step.acted = true }
         context.onSearch = { trace, problem in foundTrace = trace; foundProblem = problem }
         context.progress = { line in step.result = String(line.prefix(400)); show(step) }
         context.setParts = { parts in step.parts = parts; show(step) }

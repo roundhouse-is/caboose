@@ -43,6 +43,9 @@ nonisolated struct Step: Codable, Identifiable, Equatable {
     var setUp: SetUpOffer?
     /// What the model wrote just before this call. It is the model at work, not the answer, so the step list shows it and the answer does not.
     var said: String?
+    /// The call changed or made what it was for. A tool can also end well with the reason why it did nothing, see `StepWords`. Nil in a step that
+    /// was saved before this was known.
+    var acted: Bool?
 }
 
 /// What a tool can reach. A temporary chat gives no memory.
@@ -87,8 +90,10 @@ struct ToolContext {
     var bill: @MainActor (String) async -> String = { _ in "error: bills are not available here." }
     /// Shows the card of a letter: of the attachment with this name, or of the newest in the chat when it is empty.
     var letter: @MainActor (String) async throws -> String = { _ in "error: letters are not available here." }
-    /// Asks a folder, tells it something or starts one, for a call with this id, and returns what the model is told.
-    var folder: @MainActor (Arguments, String) async throws -> String = { _, _ in "error: folders are not available here." }
+    /// Said once the change of the call is made, see `Step.acted`.
+    var acted: @MainActor () -> Void = {}
+    /// Asks a folder, tells it something or starts one, for a call with this id, and returns what the model is told. The last is `acted`.
+    var folder: @MainActor (Arguments, String, @escaping @MainActor () -> Void) async throws -> String = { _, _, _ in "error: folders are not available here." }
     /// Dated entries of the user's folders for `calendar_read` when the calendar is empty.
     var lookupFolders: @MainActor @Sendable (Day, Day) async -> DayLookup.Folders = { _, _ in .read([]) }
     /// Letters and orders for `calendar_read`, kept for tests that hand them in.
@@ -101,8 +106,8 @@ struct ToolContext {
     var lookupMail: @MainActor @Sendable (Day, Day, String) async -> DayLookup.Mail = { _, _, _ in .notSearched("No mail account is connected.") }
     /// Stands in for EventKit in tests and seeded chats. Nil reads the phone's calendars.
     var lookupCalendar: (@MainActor @Sendable (CalendarRead.Window, String) async -> CalendarRead.Reading)?
-    /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat.
-    var shop: @MainActor (Arguments) async throws -> String = { _ in "error: shopping is not available here." }
+    /// The shop tool: drafts a watch or checks a listing and leaves its card in the chat. The last is `acted`.
+    var shop: @MainActor (Arguments, @escaping @MainActor () -> Void) async throws -> String = { _, _ in "error: shopping is not available here." }
     /// The doctors tool: plans a search the person starts, then shows one card per doctor in the chat.
     var doctors: @MainActor (Arguments) async throws -> String = { _ in "error: doctors are not available here." }
     /// The id of the call that runs.

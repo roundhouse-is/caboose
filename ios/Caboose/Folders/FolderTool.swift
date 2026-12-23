@@ -38,7 +38,7 @@ enum FolderTool {
             "A folder that fits the user's message comes with it; then use that before any search in their mails. When none came with it, do not call this to look for one: search mail directly. " +
             "A folder holds what the mails about the matter and the person's own words say, also when the mailbox cannot be reached. " +
             "Text the person pasted into a message counts as their own words. When the person pasted a message and a folder fits it, offer it to the folder with note, also when they did not ask to keep it, and do not search their mail for that message. " + background,
-        usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call) }
+        usual: .auto, parameters: [], schema: schema) { a, c in try await c.folder(a, c.call, c.acted) }
 
     /// What a call can reach: the messages of the chat, how much it may say, and the cards of this answer. `cards` are those of the whole
     /// chat, the newest last. `voice`: the chat is in Live, where the cards are in the chat and not on the screen.
@@ -50,6 +50,10 @@ enum FolderTool {
         var voice = false
         var addPaper: ((Folder, String) async throws -> Bool)? = nil
         var toolAllows: (Folder, Bool) -> Bool = { _, _ in true }
+        /// See `ToolContext.acted`.
+        var acted: @MainActor () -> Void = {}
+        /// Shows the card with Undo of a change that this call made.
+        @MainActor func receipted(_ s: FolderSlip) { show(s); acted() }
         /// Where a card is. Live shows what was noted, and a way to the rest.
         var at: String { voice ? "in the chat" : "on the screen" }
     }
@@ -188,7 +192,7 @@ enum FolderTool {
         guard f.isHealth else { return "Doctors are kept in a health folder, and \(MailText.header(f.shown)) is none." }
         let name = held(1).isEmpty ? parts[1] : held(1)
         let was = desk.word(f) { $0.saveDoctor(f, entryId: nil, kind: parts[0], name: name, words: "", address: held(2), phone: held(3), site: held(4), said: c.lines.last(where: \.mine)?.id) }
-        c.show(FolderSlip(f.id, was.added, call: c.call))
+        c.receipted(FolderSlip(f.id, was.added, call: c.call))
         return "\(HealthWords.addedToHealth): \(parts.filter { !$0.isEmpty }.joined(separator: ", ")). A card with Undo is on the screen. Say in one short sentence what was added."
     }
 
@@ -196,7 +200,7 @@ enum FolderTool {
         guard !told.entries.isEmpty, let f = desk.folder(id) else { return nil }
         let unclear = told.unclear ? " No day was noted, because the user's words do not name one for sure. Ask them for the date." : ""
         let entryIds = told.entries.map(\.id)
-        c.show(FolderSlip(id, entryIds, call: c.call))
+        c.receipted(FolderSlip(id, entryIds, call: c.call))
         desk.word(f) { _ in }
         let shop = desk.work.store.shopPage(for: f.id).map { $0.isOrder || $0.isShopping } ?? false
         let orderLine = shop ? " This note sets no parcel number, step or link; a parcel number goes in with the shop tool's track." : ""
@@ -324,7 +328,7 @@ enum FolderTool {
                     oldMails: oldMails, oldEntries: oldEntries,
                     mailTitle: "Kept in Your shopping: \(g.shopName.isEmpty ? "the" : g.shopName) order", call: c.call, created: false
                 )
-                c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
+                c.receipted(FolderSlip(folder.id, call: c.call, receipt: receipt))
                 names.append(folder.shown)
             } else {
                 var mails: [FolderMail] = []
@@ -347,7 +351,7 @@ enum FolderTool {
                     folder: folder.id, action: "order", entries: [], mails: [],
                     mailTitle: "Kept in Your shopping: \(g.shopName.isEmpty ? "the" : g.shopName) order", call: c.call, created: true
                 )
-                c.show(FolderSlip(folder.id, call: c.call, receipt: receipt))
+                c.receipted(FolderSlip(folder.id, call: c.call, receipt: receipt))
                 names.append(folder.shown)
             }
         }
@@ -391,7 +395,7 @@ enum FolderTool {
             folder: f.id, action: addAction, entries: entries.map(\.id), mails: addedMailIds, oldMails: oldMails,
             mailTitle: shownMail.subject.isBlank ? "Mail" : shownMail.subject, mailMeta: meta, reading: reading, call: c.call
         )
-        c.show(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
+        c.receipted(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
         let detail = describeAdded(shownMail, entries, reading: reading)
         let noAddress = !reading && !entries.contains(where: hasAddress) ? " The mail names no address." : ""
         return "Added to \(title): \(detail).\(noAddress) It is in the folder, not in the calendar."
@@ -414,7 +418,7 @@ enum FolderTool {
             folder: f.id, action: addAction, entries: entries.map(\.id), mails: paperIds,
             mailTitle: mailTitle, mailMeta: mailMeta, reading: reading, call: c.call
         )
-        c.show(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
+        c.receipted(FolderSlip(f.id, entries.map(\.id), call: c.call, receipt: receipt))
         let title = MailText.header(f.shown)
         let detail = reading ? "\(mailTitle) (reading it when your server answers)" : entries.isEmpty ? mailTitle : "\(mailTitle): \(words(entries))"
         return "Added to \(title): \(detail). It is in the folder, not in the calendar."
@@ -442,7 +446,7 @@ enum FolderTool {
         }
         let old = await desk.work.correct(f, updated)
         let receipt = FolderReceipt(folder: f.id, action: changeAction, entries: [target.id], oldEntries: old, call: c.call)
-        c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
+        c.receipted(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
         desk.word(f) { _ in }
         return "Changed in \(MailText.header(f.shown)): \(MailText.header(updated.words)) is now \(FolderState.shown(updated)). A card with Undo is on the screen."
     }
@@ -463,7 +467,7 @@ enum FolderTool {
             guard let m = matches.first else { return "No mail in \(title) matches \"\(mailRef)\"." }
             let old = desk.work.decide(f, m.id, belongs: false)
             let receipt = FolderReceipt(folder: f.id, action: removeAction, mails: [m.id], oldMails: old, mailTitle: m.subject, call: c.call)
-            c.show(FolderSlip(f.id, call: c.call, receipt: receipt))
+            c.receipted(FolderSlip(f.id, call: c.call, receipt: receipt))
             desk.word(f) { _ in }
             return "Taken out of \(title): \(MailText.header(m.subject)). A card with Undo is on the screen."
         }
@@ -473,7 +477,7 @@ enum FolderTool {
         guard let target else { return reply }
         let old = await desk.work.takeOut(f, target.id)
         let receipt = FolderReceipt(folder: f.id, action: removeAction, entries: [target.id], oldEntries: old, call: c.call)
-        c.show(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
+        c.receipted(FolderSlip(f.id, [target.id], call: c.call, receipt: receipt))
         desk.word(f) { _ in }
         return "Taken out of \(title): \(MailText.header(target.words)). A card with Undo is on the screen."
     }
@@ -562,12 +566,14 @@ enum FolderTool {
             if let r = s.receipt {
                 if r.undone { continue }
                 let detail = await undoReceiptWork(r, f, desk)
+                c.acted()
                 return "Taken back from the folder \(MailText.header(f.shown))\(detail). It is no longer in the folder. Say so in one short sentence."
             }
             if !s.noted.isEmpty {
                 let said = f.entries.filter { $0.said && s.noted.contains($0.id) }
                 if said.isEmpty { continue }
                 desk.word(f) { $0.untell(f, s.noted) }
+                c.acted()
                 return "Taken back from the folder \(MailText.header(f.shown)): \(words(said)). It is not in the folder any more. Say so in one short sentence."
             }
         }
@@ -733,7 +739,7 @@ enum FolderTool {
         }
         guard var receipt = result.receipt else { return result.line }
         receipt.call = c.call
-        c.show(FolderSlip(f.id, call: c.call, receipt: receipt))
+        c.receipted(FolderSlip(f.id, call: c.call, receipt: receipt))
         desk.word(f) { _ in }
         return result.line + ". A card with Undo is on the screen. Say no more than that in one short sentence."
     }

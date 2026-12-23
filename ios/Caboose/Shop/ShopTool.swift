@@ -33,13 +33,13 @@ nonisolated enum ShopTool {
     }()
 
     static let tool = Tool(name: name, label: label, icon: "bag", description: description, usual: .auto, parameters: [], schema: schema) { a, c in
-        try await c.shop(a)
+        try await c.shop(a, c.acted)
     }
 }
 
 extension ChatModel {
     /// Runs one `shop` call: drafts a watch or checks a listing, leaving a card after the answer.
-    func shopAction(_ a: Arguments) async throws -> String {
+    func shopAction(_ a: Arguments, _ acted: @MainActor () -> Void = {}) async throws -> String {
         let action = a.text("action").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let rawLink = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let mark = ShopMoney.parseCents(a.text("mark")) ?? -1
@@ -69,6 +69,7 @@ extension ChatModel {
                     picks: d.picks, orderId: d.orderId, pieces: d.pieces, piecesKnown: d.piecesKnown, unit: d.unit)
                 readShopCards.append((.shopDraft, note.encode()))
                 await app.shop.noteDraft(d)
+                acted()
                 return d.allPicks.count == 1 && !d.allPicks[0].doubt
                     ? "A draft watch for \(note.title) at \(note.host), \(ShopMoney.euro(note.picks[0].cents)) today, is shown to the user. Nothing is watched until they tap Watch it."
                     : "A draft watch for \(note.product) at \(note.allPicksCount) shops is shown to the user. Nothing is watched until they tap Watch it."
@@ -110,21 +111,24 @@ extension ChatModel {
                 occasion: target.occasion, title: target.title, day: target.day, eventKey: target.eventKey, person: target.person,
                 at: Int64(Date.now.timeIntervalSince1970 * 1_000))
             readShopCards.append((.shopIdeas, note.encode()))
+            acted()
             return "Gift ideas for \(forWhom.isEmpty ? "the person" : forWhom) are shown to the user. Prices are what the web search gave, not deals. Nothing is kept until they tap Keep."
         }
-        if action == "track" { return track(a) }
+        if action == "track" { return track(a, acted) }
         return "Error: Use watch, check, ideas or track."
     }
 
     /// The result says exactly what was set, or why nothing was, so the answer cannot claim a change that did not happen.
-    func track(_ a: Arguments) -> String {
+    func track(_ a: Arguments, _ acted: @MainActor () -> Void = {}) -> String {
         let named = a.text("order").trimmingCharacters(in: .whitespacesAndNewlines)
         let found = ShopTracking.find(named, in: app.store.orderPages())
         if found.isEmpty { return "Nothing was set: no kept order in Your shopping matches \"\(named)\". Ask the user which order it is." }
         if found.count > 1 { return "Nothing was set: several kept orders could be meant: " + found.map(\.shown).joined(separator: "; ") + ". Ask the user which one, then call again with order set to its name." }
         let f = found[0], name = f.shown
         if a.yes("remove") {
-            return app.shop.removeTracking(f) ? "The parcel number the user gave is taken out of the order \(name)." : "Nothing was taken out: the order \(name) has no parcel number the user gave."
+            guard app.shop.removeTracking(f) else { return "Nothing was taken out: the order \(name) has no parcel number the user gave." }
+            acted()
+            return "The parcel number the user gave is taken out of the order \(name)."
         }
         let parcel = a.text("parcel").trimmingCharacters(in: .whitespacesAndNewlines)
         if parcel.isEmpty { return "Nothing was set: give the parcel number, copied from the user's message." }
@@ -136,6 +140,7 @@ extension ChatModel {
         let link = a.text("link").trimmingCharacters(in: .whitespacesAndNewlines)
         let carrier = ShopTracking.carrier(named: a.text("carrier"), number: parcel, link: link)
         let e = app.shop.setTracking(f, number: parcel, carrier: carrier, link: link)
+        acted()
         let kept = !e.words.isEmpty
         let linkLine = !link.isEmpty && !kept ? " The shared link was not kept: it is not the carrier's own tracking page for this number." : ""
         let track = kept || !carrier.isEmpty ? " The order page shows Track the parcel." : " No carrier is known, so the page shows the number to copy and no Track button."

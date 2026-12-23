@@ -5,8 +5,12 @@ extension Step {
     var label: String { Tools.named(tool)?.label ?? title ?? ToolWords.plain(tool.range(of: "__").map { String(tool[$0.upperBound...]) } ?? tool) }
     /// What it did, where that is known, else the tool.
     var heading: String { PastChats.title(self) ?? DocRead.title(self) ?? MailTools.title(self) ?? SkillTool.title(self) ?? WeatherTool.title(self) ?? SetUpLinkTool.title(self) ?? label }
-    /// What the call was for.
-    var about: String? { Arguments(arguments).map { a in Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json) } }
+    /// What the call was for, in a sentence. A script stays in sight, as it is what ran. When nobody knows whether a change was made, the step
+    /// claims neither and shows what was asked for.
+    func about(_ names: [String: String]) -> String {
+        if acted == nil, state == .done, StepWords.change(tool, arguments), let a = Arguments(arguments) { return IdWords.plain(Tools.named(tool)?.ask(a) ?? ToolWords.values(a.json), names, values: true) }
+        return [StepWords.say(tool, arguments, done: state == .done, names: names, acted: acted == true), tool == CodeRun.name ? Arguments(arguments)?.text("code") ?? "" : ""].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
     var color: Color { switch state { case .running, .waiting: Ink.amber; case .done: Ink.green; case .failed: Ink.red; case .skipped: Ink.faint } }
     var word: String {
         switch state {
@@ -91,13 +95,13 @@ struct TrackView: View {
                                 Text(failedRead.reason.isEmpty ? "Could not read this page." : failedRead.reason).voice(.small, Ink.soft).fixedSize(horizontal: false, vertical: true)
                                 ReadStepActions(card: failedRead, temporary: temporary, privateBrowser: privateBrowser)
                             } else {
-                                if let a = s.about.map({ IdWords.plain($0, IdWords.names("", shown, folders), values: true) }), !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : 3) }
+                                if case let a = s.about(IdWords.names("", shown, folders)), !a.isEmpty { Text(a).voice(.small, Ink.faint).lineLimit(s.tool == CodeRun.name ? 20 : type.isAccessibilitySize ? nil : 3) }
                                 let ways = PastChats.ways(s)
                                 // What such a search found is words for the model. The chats are what a person can use.
                                 if ways.isEmpty, case let (warns, shown) = StepText.warned(StepText.shown(s.tool, s.result)) {
                                     // A mail asked the assistant to act. Its lamp is the warning, and the words say what became of it.
                                     if warns { HStack(alignment: .firstTextBaseline, spacing: 8) { Lamp(color: Ink.amber); Text(StepText.warns).voice(.small, Ink.text) } }
-                                    if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(4) }
+                                    if !shown.isEmpty { Text(shown).voice(.small, Ink.soft).lineLimit(type.isAccessibilitySize ? nil : 4) }
                                 }
                                 ChatLinks(ways: ways)
                                 if let track, MailTools.mail(of: s) != nil { Button("Keep track of this") { track(s) }.buttonStyle(WordButton(color: Ink.text)).accessibilityHint("Makes a folder for the matter of this mail") }

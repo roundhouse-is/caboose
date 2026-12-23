@@ -38,7 +38,7 @@ nonisolated struct BackupDoc: Codable, Sendable {
     struct SkillText: Codable { var skillId: String, v: Int, description: String, body: String, allowedTools: String, extra: String, contentHash: String, origin: String, rationale: String, createdAt: Int }
     struct SkillPart: Codable { var skillId: String, v: Int, path: String, kind: String, text: String, bytes: Int }
     /// A step under an answer.
-    struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String? }
+    struct Act: Codable { var id: String, name: String, args: String?, status: String?, result: String?, ms: Int?, decision: String?, acted: Bool? }
     struct Card: Codable { var doc: Int, name: String, about: String?, version: Int?, whole: Bool?, kind: String? }
     /// A place said not for the person. `at` is milliseconds.
     struct Unsuggested: Codable {
@@ -161,13 +161,13 @@ nonisolated enum BackupWords {
             let cut = a.name.firstIndex(of: "/")
             let tool = cut.map { Connection(name: String(a.name[..<$0]), url: "").prefix + "__" + a.name[a.name.index(after: $0)...] } ?? (a.name == "phone.open" ? "open_url" : a.name.replacing(".", with: "_", maxReplacements: 1))
             let title = cut.map { "\(ToolWords.plain(String(a.name[a.name.index(after: $0)...]))) on \(a.name[..<$0])" }
-            return Step(id: a.id, tool: tool, arguments: a.args ?? "", state: state, result: a.result ?? "", seconds: Double(a.ms ?? 0) / 1000, decision: a.decision.flatMap(Step.Decision.init), title: title)
+            return Step(id: a.id, tool: tool, arguments: a.args ?? "", state: state, result: a.result ?? "", seconds: Double(a.ms ?? 0) / 1000, decision: a.decision.flatMap(Step.Decision.init), title: title, acted: a.acted)
         }
     }
     static func json(_ steps: [Step]) -> String? {
         let all = steps.map { s in
             let name = if let at = s.tool.range(of: "__") { (s.title?.range(of: " on ", options: .backwards).map { String(s.title![$0.upperBound...]) } ?? String(s.tool[..<at.lowerBound])) + "/" + s.tool[at.upperBound...] } else { s.tool.replacing("_", with: ".", maxReplacements: 1) }
-            return BackupDoc.Act(id: s.id, name: name, args: s.arguments, status: s.state == .done ? "done" : s.state == .skipped ? "denied" : "failed", result: s.result, ms: Int(s.seconds * 1000), decision: s.decision?.rawValue ?? "")
+            return BackupDoc.Act(id: s.id, name: name, args: s.arguments, status: s.state == .done ? "done" : s.state == .skipped ? "denied" : "failed", result: s.result, ms: Int(s.seconds * 1000), decision: s.decision?.rawValue ?? "", acted: s.acted)
         }
         return all.isEmpty ? nil : text(all)
     }

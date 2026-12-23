@@ -115,7 +115,7 @@ enum NearTool {
     }
 
     static func run(_ to: String, _ metres: Double?, _ c: ToolContext) async throws -> String {
-        if let e = ending(to) { return await stop(e, c.near) }
+        if let e = ending(to) { return await stop(e, c) }
         guard !to.isEmpty else { throw ToolFault("Give to: the place the user is going to.") }
         // A trip can start indoors, where there is no position. Every other reason is one that iOS would not tell the person either.
         var here: Position.Got?
@@ -127,17 +127,19 @@ enum NearTool {
         let a = NearAlert(id: UUID(), name: PlaceText.spot(to) == nil ? PlaceText.flat(to, 60) : PlaceText.point, address: t.name == PlaceText.point ? PlaceText.coords(t.spot) : t.name, spot: t.spot, metres: m, chat: c.chat)
         if let f = here?.at, here?.late == false, f.within <= 200, PlaceText.distance(f.spot, t.spot) <= m { return "Not started: the user is already within \(PlaceText.length(m)) of \(a.full)." }
         let again = try await c.near.add(a)
-        c.alarm(a.id)
+        c.alarm(a.id); c.acted()
         return "Active\(again ? ", in the place of the earlier one for it" : ""): iOS tells the user once when they come within \(PlaceText.length(m)) of \(a.full). It works with Caboose closed and ends by itself then. "
             + (metres.map { $0 < least } == true ? "\(PlaceText.length(least)) is the least that iOS is good for. " : "") + (here == nil ? "There is no position right now. If they are already there, nothing comes. " : "")
             + "\(late) Tell the user where it is, and that they can end it with End below or by asking."
     }
-    private static func stop(_ name: String, _ near: NearAlerts) async -> String {
+    private static func stop(_ name: String, _ c: ToolContext) async -> String {
+        let near = c.near
         await near.look()
         guard !near.all.isEmpty else { return "No trip was being followed." }
         let hit = name.isEmpty ? near.all : near.all.filter { $0.full.localizedStandardContains(name) }
         guard !hit.isEmpty else { return "Nothing ended. There is none for \"\(PlaceText.flat(name, 80))\". Active: \(near.all.map(\.name).joined(separator: ", "))." }
         near.end(hit.map(\.id))
+        c.acted()
         return "Stopped. The user is not told about \(hit.map(\.name).joined(separator: ", ")) any more."
     }
 }
