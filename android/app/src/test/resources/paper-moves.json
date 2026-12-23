@@ -1,0 +1,30 @@
+{
+  "about": "Every way a paper moves that came with two mails. Mail 1 has the paper that is read, mail 2 the same file again. 'do' are the steps, 'facts' what the folder then shows from the paper, 'elsewhere' what the other folder shows, and 'asked' how often the model read the paper for facts. After each case one row that is in the folder has the words, nothing counts as unread, and no fact is one to compare with the paper.",
+  "words": ["Dear customer,", "your claim KL-4471902 is open.", "The repair costs nothing."],
+  "newWords": ["Dear customer,", "your claim KL-4471902 is closed."],
+  "entries": [
+    {"kind": "event", "words": "The claim is open", "quote": "your claim KL-4471902 is open."},
+    {"kind": "event", "words": "The repair is free", "quote": "The repair costs nothing."},
+    {"kind": "event", "words": "The claim is closed", "quote": "your claim KL-4471902 is closed."}
+  ],
+  "corrected": "The claim is paid",
+  "cases": [
+    {"name": "taken out, with a correction and a removal", "do": ["words", "facts", "correct", "remove", "out 1"], "facts": ["The claim is paid"], "asked": 1},
+    {"name": "taken out and put back with Undo", "do": ["words", "facts", "correct", "remove", "out 1", "undo"], "facts": ["The claim is paid"], "asked": 1},
+    {"name": "the paper alone taken out, and the page left", "do": ["words", "facts", "correct", "paper out 1", "leave"], "facts": ["The claim is paid", "The repair is free"], "asked": 1},
+    {"name": "taken out and kept again", "do": ["words", "facts", "out 1", "keep 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "taken out before its facts were read", "do": ["words", "out 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "read while it is out, then Undo", "do": ["words", "out 1", "facts", "undo", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "taken out while its facts are read, then kept", "do": ["words", "facts while out 1", "facts", "keep 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "taken out while its facts are read, with no copy left, then kept", "do": ["words", "out 2", "facts while out 1", "keep 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "taken out before its words were read","do": ["out 1", "words", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "taken out while its words are read", "do": ["words while out 1", "words", "facts", "keep 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "both taken out, the first kept", "do": ["words", "facts", "out 1", "out 2", "keep 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "to be read again, then taken out", "do": ["words", "facts", "again 1", "out 1", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 2},
+    {"name": "read as new words while its facts are read", "do": ["words", "facts while new words", "facts"], "facts": ["The claim is closed"], "asked": 2},
+    {"name": "the copy comes when the first is out", "late": true, "do": ["words", "facts", "out 1", "copy", "facts"], "facts": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "moved to another folder", "do": ["words", "facts", "correct", "move 1", "facts", "facts elsewhere"], "facts": [], "elsewhere": ["The claim is paid", "The repair is free"], "asked": 1},
+    {"name": "moved to another folder before its facts were read", "do": ["words", "move 1", "facts", "facts elsewhere"], "facts": [], "elsewhere": ["The claim is open", "The repair is free"], "asked": 1},
+    {"name": "the copy moved to another folder", "do": ["words", "facts", "move 2", "facts", "facts elsewhere"], "facts": ["The claim is open", "The repair is free"], "elsewhere": [], "asked": 1}
+  ]
+}

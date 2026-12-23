@@ -55,22 +55,104 @@ object FolderPapers {
         return app.caboose.scan.PictureLook.keeps(speaker(m, mails).photoKind, e)
     }
     fun counted(mails: List<FolderMail>, entries: List<FolderEntry>): List<FolderEntry> = entries.filter { counted(it, mails) }
+    /** Rows after words went from one to another. [handed] says from which to which. */
     class Hand(val rows: List<FolderMail>, val handed: Map<Long, Long>)
-    fun handOff(before: List<FolderMail>, after: List<FolderMail>): Hand {
-        val byId = after.associateBy { it.id }.toMutableMap(); val beforeById = before.associateBy { it.id }; val handed = LinkedHashMap<Long, Long>()
-        fun alive(m: FolderMail, rows: Map<Long, FolderMail>) = m.place == FolderMail.IN && (if (m.isPaper && m.part != 0L) rows[m.part]?.place == FolderMail.IN else true)
-        for (old in before.filter { it.isPaper && alive(it, beforeById) && byId[it.id]?.let { !alive(it, byId) } == true }) {
-            val current = byId[old.id] ?: continue
-            if (current.file == 0L || (current.text.isBlank() && current.photoKind.isEmpty() && current.lookedAt <= 0)) continue
-            val receiver = byId.values.filter { it.isPaper && alive(it, byId) && it.folderId == current.folderId && it.file == current.file && it.id != current.id }.minByOrNull { it.id } ?: continue
-            val filesAt = maxOf(receiver.filesAt, current.filesAt)
-            byId[receiver.id] = receiver.copy(text = current.text, reader = current.reader, title = current.title, photoKind = current.photoKind, shows = current.shows,
-                lookedAt = current.lookedAt, photoBy = current.photoBy, filesAt = filesAt, readAt = if (current.text.isNotBlank() && current.readAt == 0L) 0 else maxOf(receiver.readAt, current.readAt),
-                termsAt = maxOf(receiver.termsAt, current.termsAt, filesAt), termsWhy = if (current.termsAt >= receiver.termsAt) current.termsWhy else receiver.termsWhy)
-            byId[current.id] = current.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, photoBy = "")
-            handed[current.id] = receiver.id
+    /** True when [m] is in the folder, with the mail that it came with. */
+    private fun here(m: FolderMail, rows: Map<Long, FolderMail>) = m.place == FolderMail.IN && (m.part == 0L || rows[m.part]?.place == FolderMail.IN)
+    /** True when [m] has what the reading of its file gave. */
+    private fun told(m: FolderMail) = m.text.isNotBlank() || m.photoKind.isNotEmpty() || m.lookedAt > 0
+    /** True when the file of [m] is still to be read for words, or was being read when that broke off. */
+    private fun wordless(m: FolderMail) = !told(m) && (m.filesAt == 0L || m.lookedAt in -2L..-1L)
+    /** [m] as a copy: done, and without words. */
+    private fun emptied(m: FolderMail, filesAt: Long = m.filesAt): FolderMail { val at = maxOf(filesAt, 1)
+        return m.copy(text = "", reader = "", title = "", photoKind = "", shows = "", lookedAt = 0, photoBy = "", filesAt = at, readAt = if (m.readAt == 0L) at else m.readAt) }
+    private fun carried(to: FolderMail, from: FolderMail) = to.copy(text = from.text, reader = from.reader, title = from.title, photoKind = from.photoKind, shows = from.shows, lookedAt = from.lookedAt, photoBy = from.photoBy,
+        filesAt = maxOf(to.filesAt, from.filesAt), readAt = if (from.readAt == 0L) 0 else maxOf(to.readAt, from.readAt), termsAt = from.termsAt, termsWhy = from.termsWhy, hintAt = from.hintAt)
+
+    /**
+     * Of the [rows] of one file, one that is in the folder has the words and the marks of what was read, whatever way the others went. When only
+     * rows that are out have them, they go to the first that is in, and the row that gave them up is a copy. A copy that an earlier version left
+     * as unread is done, since there is nothing to read in it.
+     */
+    fun handOff(rows: List<FolderMail>): Hand {
+        val byId = rows.associateByTo(HashMap()) { it.id }; val handed = LinkedHashMap<Long, Long>()
+        for (l in rows.filter { it.isPaper && it.file != 0L }.groupBy { it.folderId to it.file }.values) {
+            val (inside, out) = l.sortedBy { it.id }.partition { here(it, byId) }
+            val to = inside.firstOrNull() ?: continue
+            if (inside.any(::told)) for (r in inside) if (!told(r) && !wordless(r) && r.readAt == 0L) byId[r.id] = emptied(r)
+            if (inside.any { told(it) || wordless(it) }) continue
+            val from = out.firstOrNull { it.lookedAt > 0 } ?: out.firstOrNull(::told) ?: out.firstOrNull(::wordless) ?: continue
+            byId[to.id] = if (told(from)) carried(to, from) else to.copy(filesAt = 0, readAt = 0, lookedAt = from.lookedAt)
+            byId[from.id] = emptied(from, to.filesAt.takeIf { !told(from) } ?: from.filesAt)
+            handed[from.id] = to.id
         }
-        return Hand(after.map { byId.getValue(it.id) }, handed)
+        return Hand(rows.map { byId.getValue(it.id) }, handed)
+    }
+
+    /**
+     * The rows that **Undo** writes to put [old] back into a folder that is [now]. Where a paper is and whose word that is comes back as it was.
+     * What was read since stays read, so nothing is read twice and no better words are lost.
+     */
+    fun putBack(now: List<FolderMail>, old: List<FolderMail>): Hand {
+        val byId = now.associateBy { it.id }; val back = old.associateBy { it.id }; val out = LinkedHashMap<Long, FolderMail>(); val handed = LinkedHashMap<Long, Long>()
+        for (o in old) {
+            val cur = byId[o.id]
+            if (!o.isPaper || cur == null) { out[o.id] = o; continue }
+            val rows = if (cur.file == 0L) listOf(cur) else now.filter { it.isPaper && it.folderId == cur.folderId && it.file == cur.file }.sortedBy { it.id }
+            val has = cur.takeIf(::told) ?: rows.firstOrNull { told(it) && here(it, byId) } ?: rows.firstOrNull(::told)
+            val another = rows.any { r -> r.id != o.id && back[r.id]?.let(::told) == true }
+            out[o.id] = when {
+                has == null -> o
+                told(o) || has.id == o.id && !another -> since(o, has)
+                wordless(o) -> emptied(o, has.filesAt)
+                else -> o
+            }
+            if (told(o) && has != null && has.id != o.id) { handed[has.id] = o.id; if (has.id !in back) out[has.id] = emptied(has) }
+        }
+        return Hand(out.values.toList(), handed)
+    }
+    private fun since(o: FolderMail, has: FolderMail): FolderMail {
+        val row = o.copy(why = if (o.why != FolderMail.READING) o.why else if (has.id == o.id) has.why else "")
+        val same = o.text == has.text && o.photoKind == has.photoKind && o.termsAt == has.termsAt && (o.readAt == 0L) == (has.readAt == 0L)
+        return if (same) row else carried(row.copy(readAt = 0, filesAt = 0), has)
+    }
+
+    /** The row [m] of a file whose words another of the [rows] has, with those words and done, for a folder of its own. Any other row as it is. */
+    fun worded(m: FolderMail, rows: List<FolderMail>, now: Long): FolderMail {
+        if (!m.isPaper || m.file == 0L || told(m) || wordless(m)) return m
+        val has = speaker(m, rows).takeIf { it.id != m.id && told(it) } ?: return m
+        return carried(m, has).copy(readAt = maxOf(m.readAt, has.readAt).takeIf { it > 0 } ?: now)
+    }
+
+    /** The row for which the facts count that were read from the words of [m]: itself, the row that has these words now, or null when they were read already or are no longer its words. */
+    fun reader(m: FolderMail, rows: List<FolderMail>): FolderMail? {
+        val cur = rows.firstOrNull { it.id == m.id } ?: return null
+        if (!m.isPaper) return cur
+        if (cur.text == m.text) return cur.takeIf { it.readAt == 0L }
+        val byId = rows.associateBy { it.id }
+        return rows.firstOrNull { it.isPaper && it.file != 0L && it.file == cur.file && it.id != cur.id && here(it, byId) && it.text == m.text && it.readAt == 0L }
+    }
+
+    /** What [facts] found: the entries that go to another row, and the ids of those that this row had already. */
+    class Facts(val moved: List<FolderEntry>, val dropped: List<Long>)
+    /** The facts of a paper stand on the row that has its words, see [handOff]. One that both rows have stays once, with what the person made of it. */
+    fun facts(entries: List<FolderEntry>, rows: List<FolderMail>): Facts {
+        val byId = rows.associateBy { it.id }; val moved = ArrayList<FolderEntry>(); val dropped = LinkedHashSet<Long>()
+        val homes = HashMap<Long, Long?>()
+        fun home(id: Long): Long? = homes.getOrPut(id) {
+            val m = byId[id]?.takeIf { it.isPaper && it.file != 0L } ?: return@getOrPut null
+            if (told(m) && here(m, byId)) null else rows.filter { it.isPaper && it.folderId == m.folderId && it.file == m.file && it.id != id && told(it) && here(it, byId) }.minByOrNull { it.id }?.id
+        }
+        fun heard(e: FolderEntry) = if (e.was.isEmpty()) e else if (e.value.isEmpty()) e.copy(words = e.was) else e.copy(value = e.was)
+        for (e in entries) {
+            if (e.source != FolderEntry.MAIL) continue
+            val to = home(e.sourceId) ?: continue
+            val twin = entries.firstOrNull { it.source == FolderEntry.MAIL && it.sourceId == to && it.id !in dropped && it.label == e.label && (e.value.isNotEmpty() || it.quote == e.quote) && same(heard(it), heard(e)) }
+            if (twin != null && (twin.fix.isNotEmpty() || twin.confirmed || e.fix.isEmpty() && !e.confirmed)) { dropped += e.id; continue }
+            if (twin != null) dropped += twin.id
+            moved += e.copy(sourceId = to)
+        }
+        return Facts(moved, dropped.toList())
     }
 
     /** The same paper, from one or more mails: [rows] newest first. [file] is null when it is not on the phone. */

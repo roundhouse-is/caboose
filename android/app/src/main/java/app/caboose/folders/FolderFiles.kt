@@ -202,14 +202,17 @@ object FolderFiles {
                     }
                     clearRest(dao, id, key)
                     val at = System.currentTimeMillis()
+                    // The mark of this reading is gone when the paper was taken out or moved meanwhile. Then the row that stays is read.
+                    suspend fun write(look: suspend () -> Unit) = FolderWork.writing.withLock { (dao.mailsOnce(id).firstOrNull { it.id == p.id }?.filesAt == now).also { if (it) look() } }
                     if (said.damaged) {
-                        dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE))
+                        write { dao.setLook(p.id, "", at, "", PictureLook.UNSURE, PictureLook.defaultSentence(PictureLook.UNSURE)) }
                         skipped += p.id
                         if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
                         continue
                     }
                     val w = said.words
-                    dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows); any = any || w.text.isNotEmpty()
+                    if (!write { dao.setLook(p.id, w.text, at, w.by, w.kind, w.shows) }) { skipped += p.id; continue }
+                    any = any || w.text.isNotEmpty()
                     if (isTrip) withContext(Dispatchers.IO) { try { TravelCodeStore.scan(ctx, f) } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
                     if (said.covered) markCovered(dao, id, p.id)
                 } catch (e: CancellationException) {

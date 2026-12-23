@@ -1052,25 +1052,20 @@ class FolderWork(
             !belongs && it.place == FolderMail.WAITS && FolderFit.ids(it).any(thread::contains) -> it.copy(place = FolderMail.OUT, byPerson = true)
             else -> it
         } }
-        val hand = if (belongs) FolderPapers.Hand(now, emptyMap()) else FolderPapers.handOff(all, now)
+        val hand = FolderPapers.handOff(now)
         val (waits, rest) = hand.rows.partition { it.place == FolderMail.WAITS }
         val key = FolderKey.of(rest)
         val placed = if (belongs) FolderFit.settle(waits, key, others(id)) else waits
         val moved = (rest + placed).filter { n -> all.first { it.id == n.id } != n }
         dao.updateMails(moved)
-        if (hand.handed.isNotEmpty()) {
-            dao.one(id)?.let { folder ->
-                val old = FolderTold.of(folder); val next = handedTold(old, hand.handed)
-                if (next != old) dao.setTold(id, FolderTold.write(next))
-            }
-        }
+        handTold(id, hand.handed)
         if (!belongs && FolderState(all, dao.entriesOnce(id), zone).trip != null) {
             val t = FolderTold.of(dao.one(id) ?: return@withLock moved.map { n -> all.first { it.id == n.id } })
             val keys = picked.flatMap { m -> listOfNotNull(FolderExpenses.receiptKey(m), m.messageId.takeIf { it.isNotEmpty() }) }
             dao.setTold(id, FolderTold.write(t.copy(notReceipts = (t.notReceipts + keys).distinct().takeLast(60))))
         }
         // A mail that only waited gave the page nothing that would have to go.
-        if (picked.any { it.place == FolderMail.IN }) settled(id)
+        if (picked.any { it.place == FolderMail.IN } || gather(id)) settled(id)
         moved.map { n -> all.first { it.id == n.id } }
     }
 
@@ -1129,7 +1124,8 @@ class FolderWork(
         val changed = entries.mapNotNull { e -> cur[e.id] }.filter { old -> entries.any { e -> e.id == old.id && (e.words != old.words || e.value != old.value || e.kind != old.kind) } }.map { it.id }.toSet() +
             entries.filter { it.id !in cur }.map { it.id }.toSet()
         if (changed.isNotEmpty()) dropMoved(id, changed)
-        dao.updateMails(mails); dao.updateEntries(entries); settled(id)
+        val back = FolderPapers.putBack(dao.mailsOnce(id), mails)
+        dao.updateMails(back.rows); handTold(id, back.handed); dao.updateEntries(entries); settled(id)
     }
 
     /** The person says what is right, as [e] with other words, value, day or turn. No later reading changes it. Gives the entry as it was. */
@@ -1154,7 +1150,7 @@ class FolderWork(
         if (dao.one(id)?.state != Folder.KEPT) return
         // A mail still marked as being read took the app down with it. It is not read again, so the reading goes on past it.
         writing.withLock { dao.mailsOnce(id).filter { it.why == FolderMail.READING && it.readAt == 0L }.takeIf { it.isNotEmpty() }?.let { l -> dao.updateMails(l.map { it.copy(why = FolderMail.UNREADABLE, readAt = clock()) }) } }
-        writing.withLock { relink(id) }
+        writing.withLock { if (gather(id)) settled(id); relink(id) }
         val isBills = dao.one(id)?.kind == Folder.BILLS
         val pendingPaid = ArrayList<BillMail.PaidRead>()
         val todo = dao.mailsOnce(id).let { all -> all.filter { it.place == FolderMail.IN && it.readAt == 0L && FolderPapers.ready(it, all) } }.sortedBy { it.at }
@@ -1238,22 +1234,30 @@ class FolderWork(
                 } }
                 val tempRows = rows.mapIndexed { i, e -> e.copy(id = -(i + 1L)) }
                 val asked = askMoved(id, snapKnown.filter { it.id !in dropIds } + tempRows, papers)
-                var stored = false
                 withContext(NonCancellable) {
+                    var stored = false
                     writing.withLock {
                         if (dao.one(id)?.state != Folder.KEPT) return@withLock
-                        if (dropIds.isNotEmpty()) dao.dropEntries(dropIds)
-                        val readMails = dao.mailsOnce(id).filter { it.id in ready }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[it.id] ?: it.title) }
-                        val inserted = if (rows.isNotEmpty()) dao.keepReadIds(rows, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
-                        val remap = tempRows.mapIndexed { i, e -> e.id to inserted[i] }.toMap()
+                        // A paper may have been taken out, moved or read anew meanwhile. Its facts go to the row that has these words, or nowhere.
+                        val nowMails = dao.mailsOnce(id); val homes = ready.associateWith { FolderPapers.reader(texts.getValue(it), nowMails)?.id }
+                        val at = homes.entries.mapNotNull { (from, to) -> to?.let { it to from } }.toMap()
+                        val stay = rows.indices.filter { rows[it].source != FolderEntry.MAIL || rows[it].sourceId !in homes || homes[rows[it].sourceId] != null }
+                        val kept = stay.map { i -> rows[i].let { e -> if (e.source == FolderEntry.MAIL) e.copy(sourceId = homes[e.sourceId] ?: e.sourceId) else e } }
+                        // What a bill of a paper replaces stays when that bill is not kept.
+                        val dropped = if (homes.values.any { it == null } && kept.none { FolderBill.of(it) != null }) emptyList() else dropIds
+                        if (dropped.isNotEmpty()) dao.dropEntries(dropped)
+                        val readMails = nowMails.filter { it.id in at }.map { it.copy(readAt = clock(), why = if (it.why == FolderMail.READING) "" else it.why, title = titles[at[it.id]] ?: it.title) }
+                        val inserted = if (kept.isNotEmpty()) dao.keepReadIds(kept, readMails) else { if (readMails.isNotEmpty()) dao.updateMails(readMails); emptyList() }
+                        val remap = stay.mapIndexed { n, i -> tempRows[i].id to inserted[n] }.toMap()
                         mergeMoved(id, asked.answers, remap)
                         dao.one(id)?.let { f -> FolderBill.name(f, dao.mailsOnce(id), dao.entriesOnce(id))?.let { dao.setName(id, it) } }
                         settled(id)
                         stored = true
                     }
                     if (asked.cancel == null && stored) outsideTrip(id, ready.toSet(), today)
+                    // The work on the answer is over, also for a row that got no facts because its words are new. It is read next time.
+                    clearReading()
                 }
-                if (!stored) clearReading()
                 asked.cancel?.let { throw it }
                 } catch (e: CancellationException) { mark(FolderMail.READING, ""); throw e
                 } catch (e: Exception) { mark(FolderMail.READING, ""); throw e
@@ -1261,8 +1265,6 @@ class FolderWork(
                     // An error of the app in these mails, not of the server: they get a note, and the others are read.
                     mark(FolderMail.READING, FolderMail.UNREADABLE, read = true); mark("", FolderMail.UNREADABLE, read = true); ids.forEach { open[it] = 0 }; lost -= ids
                 }
-                // What the server did not answer is no longer being read.
-                if (ids.any { it in lost }) mark(FolderMail.READING, "")
                 progress(open.count { it.value == 0 }, todo.size)
             }
             if (lost.isNotEmpty()) throw RhException(if (lost.size == 1) "1 mail could not be read." else "${lost.size} mails could not be read.")
@@ -1771,6 +1773,7 @@ class FolderWork(
 
     /** Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds. */
     internal suspend fun settled(id: Long) {
+        gather(id)
         val old = dao.entriesOnce(id).associateBy { it.id }
         val entries = old.values.toList()
         val told = dao.one(id)?.let { FolderTold.of(it) }
@@ -1801,10 +1804,29 @@ class FolderWork(
         settled(id)
     }
 
+    /**
+     * Puts the words and the facts of each paper onto one row that is in the folder, see [FolderPapers.handOff] and [FolderPapers.facts]. Also
+     * for a folder where an earlier version left them on a row that is out. True when something changed.
+     */
+    private suspend fun gather(id: Long): Boolean {
+        val mails = dao.mailsOnce(id); val hand = FolderPapers.handOff(mails)
+        val changed = mails.zip(hand.rows).filter { (old, new) -> old != new }.map { it.second }
+        if (changed.isNotEmpty()) { dao.updateMails(changed); handTold(id, hand.handed) }
+        val facts = FolderPapers.facts(dao.entriesOnce(id), hand.rows)
+        if (facts.dropped.isNotEmpty()) dao.dropEntries(facts.dropped)
+        if (facts.moved.isNotEmpty()) dao.updateEntries(facts.moved)
+        return changed.isNotEmpty() || facts.moved.isNotEmpty() || facts.dropped.isNotEmpty()
+    }
+    private suspend fun handTold(id: Long, handed: Map<Long, Long>) {
+        if (handed.isEmpty()) return
+        val old = FolderTold.of(dao.one(id) ?: return); val next = handedTold(old, handed)
+        if (next != old) dao.setTold(id, FolderTold.write(next))
+    }
+    /** What was read of the words goes with them: a row counts as read for health exactly when the row that gave it the words did. */
     private fun handedTold(t: FolderTold, handed: Map<Long, Long>): FolderTold {
         var x = t
         for ((a, b) in handed) {
-            if (a in t.health && b !in x.health) x = x.copy(health = (x.health + b).distinct())
+            if (a in t.health != b in x.health) x = x.copy(health = if (a in t.health) x.health + b else x.health - b)
             if (a in t.covered && b !in x.covered) x = x.copy(covered = (x.covered + b).distinct())
         }
         return x
@@ -2084,8 +2106,10 @@ class FolderWork(
                 else -> m
             }
         }
-        val outHand = FolderPapers.handOff(fromMails, outMails)
-        val outRows = outHand.rows
+        val outHand = FolderPapers.handOff(outMails)
+        // The facts of a paper go with it, so a copy that stays keeps the words and is not read for them once more.
+        val stays = outHand.handed.values.toSet()
+        val outRows = outHand.rows.map { if (it.id in stays && it.text.isNotBlank() && it.readAt == 0L) it.copy(readAt = now) else it }
         val newCopies = ArrayList<FolderMail>()
         val idMap = HashMap<Long, Long>()
         for (id in movedMails) {
@@ -2097,10 +2121,11 @@ class FolderWork(
         }
         // Move papers of a moved mail, or a paper put in by hand, to the new folder. Their mail's new number is their `part`.
         val outPapers = ArrayList<FolderMail>(); val movedPaperIdMap = HashMap<Long, Long>()
+        fun there(p: FolderMail) = if (p.added) toMails.firstOrNull { it.isPaper && it.added && FolderFit.same(it) == FolderFit.same(p) }
+            else toMails.firstOrNull { it.isPaper && !it.added && it.messageId.isNotEmpty() && it.messageId == p.messageId }
         for (pid in movedPapers) {
             val p = byId[pid] ?: continue
-            val existing = if (p.added) toMails.firstOrNull { it.isPaper && it.added && FolderFit.same(it) == FolderFit.same(p) }
-                else toMails.firstOrNull { it.isPaper && !it.added && it.messageId.isNotEmpty() && it.messageId == p.messageId }
+            val existing = there(p)
             if (existing != null) { movedPaperIdMap[pid] = existing.id; continue }
             val newPart = when {
                 p.part == 0L -> 0L
@@ -2108,7 +2133,9 @@ class FolderWork(
                 p.part in movedMails -> idMap.getValue(p.part)
                 else -> 0L
             }
-            val moved = p.copy(folderId = to, place = FolderMail.IN, byPerson = true, why = "", part = if (newPart == 0L) 0L else newPart)
+            // A copy takes the words of its file along, unless the row that has them goes too. The facts stay with the row that they stand on.
+            val voice = FolderPapers.speaker(p, fromMails)
+            val moved = (if (voice.id in movedPapers && there(voice) == null) p else FolderPapers.worded(p, fromMails, now)).copy(folderId = to, place = FolderMail.IN, byPerson = true, why = "", part = if (newPart == 0L) 0L else newPart)
             newCopies += moved
             outPapers += moved
             movedPaperIdMap[pid] = pid

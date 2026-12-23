@@ -60,7 +60,7 @@ object FolderWords {
         if (m.isPaper && FolderPapers.columns(m) && FolderCheck.scattered(m.text, quote)) "Caboose read the columns of this paper out of order, so this sentence is not shown whole: \"$quote\""
         else "The sentence of this entry is not in the ${if (m.isPaper) "paper" else "mail"}: \"$quote\""
     /** True for a paper whose picture nobody has looked at yet, so the page does not say no words were found. */
-    fun notLookedAt(m: FolderMail): Boolean = m.isPaper && m.text.isBlank() && m.photoKind.isEmpty() && m.lookedAt in -2L..0L && m.reader.isEmpty()
+    fun notLookedAt(m: FolderMail): Boolean = m.isPaper && m.text.isBlank() && m.photoKind.isEmpty() && m.reader.isEmpty() && (m.lookedAt in -2L..-1L || m.lookedAt == 0L && m.filesAt == 0L)
     /** The words of a paper on its page, or why it has none. */
     fun paperText(m: FolderMail): String = if (!app.caboose.scan.PictureLook.usesWords(m.photoKind)) m.shows.ifBlank { "Picture" } else m.text.ifBlank { if (notLookedAt(m)) "Not looked at yet." else "No words were found in it." }
     fun mails(n: Int) = if (n == 1) "1 mail" else "$n mails"
