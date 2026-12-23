@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -508,6 +509,71 @@ class PageBrowserTest {
         val fault = runBlocking(Dispatchers.Default) { runCatching { PageReading.read(url, host) } }.exceptionOrNull()
         assertNotNull("the read stops with why", fault)
         assertEquals("the address goes to no reader", 0, host.freeCalls)
+    }
+
+    private fun html(body: String) = MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody("<html><head><title>T</title></head><body>$body</body></html>")
+
+    /** Presses the link on /start, which leads to [next], and gives what the agent reads then. Null when that took longer than [bound]. */
+    private fun pressed(bound: Long, next: MockResponse, link: String = "<a href='/next'>Next page</a>"): String? {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> html("<p>First page words.</p>$link")
+                "/next" -> next
+                "/hang.png" -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                "/moved" -> MockResponse().setResponseCode(302).setHeader("Location", "/there")
+                "/there" -> html("<p>The moved page has the answer.</p>").setHeadersDelay(6, TimeUnit.SECONDS)
+                "/dropped" -> html("<p>The dropped page.</p>").setHeadersDelay(6, TimeUnit.SECONDS)
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val store = app.caboose.browser.BrowserStore.get(ctx); val host = server.hostName; val job = Job()
+        store.add(host); store.trust(host)
+        try {
+            return runBlocking(Dispatchers.Default) {
+                val task = app.caboose.browser.Browser.begin(job, chat = "c-late")
+                val first = task.open(ctx, server.url("/start").toString())
+                assertTrue(first, "First page words." in first)
+                withTimeoutOrNull(bound) { task.click(ctx, 0) }
+            }
+        } finally { job.complete(); store.untrust(host); store.remove(host) }
+    }
+
+    @Test fun aPressWaitsForAPageThatComesLate() {
+        val said = pressed(30_000, html("<p>The second page has the answer.</p>").setHeadersDelay(6, TimeUnit.SECONDS)).orEmpty()
+        assertTrue(said, "The second page has the answer." in said)
+    }
+
+    /** The script asks for one page and the link for another, so the first is cancelled, which ends its load while the old page still stands. */
+    @Test fun aPressThatAsksForTwoPagesWaitsForTheOneThatComes() {
+        val said = pressed(30_000, html("<p>The second page has the answer.</p>").setHeadersDelay(6, TimeUnit.SECONDS),
+            "<a href='/next' onclick=\"location.href='/dropped'\">Next page</a>").orEmpty()
+        assertTrue(said, "The second page has the answer." in said)
+    }
+
+    @Test fun aPressThatIsSentOnWaitsForWhereItEnds() {
+        val said = pressed(30_000, html(""), "<a href='/moved#part'>Next page</a>").orEmpty()
+        assertTrue(said, "The moved page has the answer." in said)
+    }
+
+    /** The server has nothing to show, so the old page is the answer, and it does not take the 20 seconds that a page may take to come. */
+    @Test fun aPressWithoutAPageEndsAtOnce() {
+        val said = pressed(8_000, MockResponse().setResponseCode(204))
+        assertNotNull("the press waits for a page that never comes", said)
+        assertTrue(said!!, "First page words." in said)
+    }
+
+    /** Nothing is opened for another app, so the old page is the answer. */
+    @Test fun aPressThatIsSentToAnotherAppEndsAtOnce() {
+        val said = pressed(8_000, MockResponse().setResponseCode(302).setHeader("Location", "intent://ticket/#Intent;scheme=korbwerk;end"))
+        assertNotNull("the press waits for a page that never comes", said)
+        assertTrue(said!!, "First page words." in said)
+    }
+
+    /** The page is there at once and its picture never comes, so the load never ends. The bound is below the 20 seconds that a page may take to come. */
+    @Test fun aPressDoesNotWaitForAPictureThatNeverComes() {
+        val said = pressed(12_000, html("<p>The second page has the answer.</p><img src='/hang.png'>"))
+        assertNotNull("the press waits for a picture that never comes", said)
+        assertTrue(said!!, "The second page has the answer." in said)
     }
 
     @Test fun aClosedPrivatePageAttachesBeforeItIsCleared() = runBlocking {

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.view.MotionEvent
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -86,6 +87,13 @@ class BrowserTask internal constructor(
     private val lock = Mutex()
     private var snap: Snapshot? = null
     private var loadDone: CompletableDeferred<Unit>? = null
+    /** The address asked for last since the press, or null. The old page stays and answers until the new one comes. */
+    @Volatile private var asked: Uri? = null
+    /** That page, or another since the press, has taken the place of the old one. */
+    @Volatile private var came = false
+    /** Done when the page that a press led to is there to be read. What it still loads, such as a picture, can take for ever. */
+    private var pageThere: CompletableDeferred<Unit>? = null
+    private fun loaded() { pageThere?.complete(Unit); loadDone?.complete(Unit) }
     @Volatile private var blockedNote: String? = null
     @Volatile private var driving = false
     @Volatile private var stopSignal = CompletableDeferred<Unit>()
@@ -185,6 +193,8 @@ class BrowserTask internal constructor(
                 setSupportMultipleWindows(false); javaScriptCanOpenWindowsAutomatically = false
                 setGeolocationEnabled(false)
             }
+            // A press that asked for a file: no page comes, so nothing is waited for.
+            w.setDownloadListener { _, _, _, _, _ -> loaded() }
             if (privateTask) {
                 val opened = openJar()
                 opened.attach(w)
@@ -262,10 +272,16 @@ class BrowserTask internal constructor(
     private fun allowed(v: WebView, host: String) = host.lowercase() in oneShot || SiteList.allows(BrowserStore.get(v.context).sites.value, host)
 
     private fun client() = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean = r.url.scheme != "http" && r.url.scheme != "https"
+        /** An address for another app is refused. When the page that was asked for leads there, nothing comes, and the wait for it ends. */
+        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+            if (r.url.scheme == "http" || r.url.scheme == "https") return false
+            if (r.isForMainFrame && asked != null && !came) loaded()
+            return true
+        }
 
         // Android calls this for the first address of a load only, not for the hops of a redirect.
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+            if (r.isForMainFrame) asked = r.url
             if (!driving || !r.isForMainFrame) return null
             val host = r.url.host.orEmpty()
             if (!allowed(v, host)) { blockedNote = "$host is not on your list. Open it with browser_open to ask."; return deny() }
@@ -274,8 +290,9 @@ class BrowserTask internal constructor(
         }
 
         override fun onPageStarted(v: WebView, url: String, f: Bitmap?) { place = url; update { it.copy(url = url) } }
-        override fun onPageCommitVisible(v: WebView, url: String) { update { it.drew() } }
-        override fun onPageFinished(v: WebView, url: String) { place = url; update { it.copy(url = url, title = v.title.orEmpty()).drew() }; loadDone?.complete(Unit) }
+        override fun onPageCommitVisible(v: WebView, url: String) { update { it.drew() }; if (asked != null) pageThere?.complete(Unit) }
+        override fun doUpdateVisitedHistory(v: WebView, url: String, again: Boolean) { if (asked != null) came = true }
+        override fun onPageFinished(v: WebView, url: String) { place = url; update { it.copy(url = url, title = v.title.orEmpty()).drew() }; if (came || meant(url, asked)) loaded() }
         /** Every page in the app is drawn by one process, so each task hears of this. Without it the app went down too. The next open makes a new view. */
         override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
             if (web === v) { crashed = true; _page.value = null; snap = null; _still.value = null; update { it.emptied() } }
@@ -477,7 +494,7 @@ class BrowserTask internal constructor(
     private suspend fun load(ctx: Context, w: WebView, url: String): String {
         blockedNote = null; place = url
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
-        withContext(Dispatchers.Main) { driving = true; snap = null; w.loadUrl(url) }
+        withContext(Dispatchers.Main) { driving = true; snap = null; asked = null; came = false; w.loadUrl(url) }
         withTimeoutOrNull(20_000) { signal.await() }
         val out = readNow(ctx, w, mailTool)
         done("done")
@@ -556,10 +573,13 @@ class BrowserTask internal constructor(
         }
         js(w, PageJs.ring(index)); delay(RING_MS)
         val signal = CompletableDeferred<Unit>().also { loadDone = it }
+        val there = CompletableDeferred<Unit>().also { pageThere = it }
         // Nobody has judged a press on a trusted site.
         if (act != null || free) changed = true
+        asked = null; came = false
         if (js(w, PageJs.click(index)).contains("missing")) throw RhException("The page changed. Read it again.")
-        withTimeoutOrNull(4_000) { signal.await() }
+        if (withTimeoutOrNull(COME_MS) { there.await() } == null && asked != null) withTimeoutOrNull(LATE_MS) { there.await() }
+        if (there.isCompleted) withTimeoutOrNull(REST_MS) { signal.await() }
         delay(REACT_MS)
         val out = readNow(ctx, w, mail)
         done("done")
@@ -605,6 +625,14 @@ class BrowserTask internal constructor(
         const val NO = "no"
         private const val LATE = "late"
         private const val UNSEEN = "unseen"
+        /**
+         * Whether the end of the load of [url] is that of the page [asked] for. One that was cancelled for another ends too, and the old page
+         * still stands then. Only what a server gets counts: a fragment or a last slash does not make it another address.
+         */
+        internal fun meant(url: String, asked: Uri?): Boolean {
+            fun plain(u: String) = u.substringBefore('#').trimEnd('/')
+            return asked == null || plain(url) == plain(asked.toString())
+        }
         private const val CRASHED = "The page stopped working and was closed. It is not known whether the last step went through. Open it again with browser_open and look."
         private const val UNSURE = "The page stopped working and was closed, after something had been done there. It was not opened again by itself. It is not known whether the last step went through: look at the page with browser_open before you do anything again, and tell the user."
         private const val AGAIN = "The page stopped working and was opened again from its start. Nothing had been sent or changed. The last step was not done: do it again with the numbers of this page.\n"
@@ -618,6 +646,10 @@ class BrowserTask internal constructor(
         private const val RING_MS = 400L
         /** A page goes on with its own script after it has loaded or was pressed, and nothing tells when that is done. */
         private const val REACT_MS = 500L
+        /** The bounds of the wait after a press: for a page to come at all, for one that was asked for, and for the rest of its load once it is there. */
+        private const val COME_MS = 4_000L
+        private const val LATE_MS = 16_000L
+        private const val REST_MS = 3_000L
         private const val STILL_PX = 240
         private val main by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     }
