@@ -21,7 +21,7 @@ object BillTool {
     private suspend fun run(env: ToolEnv): String {
         for (from in PaperFind.of(env) { BillCheck.accounts(it).let { a -> a.good.isNotEmpty() || a.wrong.isNotEmpty() } }) {
             env.progress("Reading the bill")
-            val made = try { BillRun.read(env.ctx, from, env.prefs.value, if (env.temporary) null else env.db.bills(), env.mediaDir(), step = { _, _ -> }) } catch (_: java.io.IOException) { null } ?: continue
+            val made = try { BillRun.read(env.ctx, from, env.prefs.value, if (env.temporary) null else env.db.bills(), env.mediaDir(), step = { _, _ -> }, confirmed = from.confirmed.ifBlank { null }, letterCard = from.letterCard, compare = from.compare) } catch (_: java.io.IOException) { null } ?: continue
             env.show(AgentEvent.Bill(made.note, made.file?.path))
             return SHOWN
         }

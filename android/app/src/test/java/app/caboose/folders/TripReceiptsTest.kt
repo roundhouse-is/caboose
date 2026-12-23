@@ -141,6 +141,16 @@ class TripReceiptsTest {
         assertEquals("14.20 EUR", offers.single().amount)
     }
 
+    @Test fun receiptCurrencyOnLineBeforeAmountIsKept() = runBlocking {
+        val chf = full(1L, "receipts@taxis.example", "Taxis Lisboa", "Your ride receipt", "2027-03-18T21:15:00+00:00", "<taxi@rides.example>",
+            "Thank you for riding with Taxis Lisboa on 18 March 2027.\nCHF\n84,30")
+        val dao = FakeFolders(); val id = tripFolder(dao)
+        work(dao, Backend(own, listOf(chf))) { _, _ -> true }.look(id)
+        val offers = FolderTold.of(dao.one(id)!!).receipts
+        assertEquals(1, offers.size)
+        assertEquals("84.30 CHF", offers.single().amount)
+    }
+
     @Test fun dismissedReceiptsNeverComeBackIncludingBlankMessageIdAndDuringALook() = runBlocking {
         val noId = full(1L, "receipts@rides.example", "Rides", "Taxi receipt without id", "2027-03-18T21:15:00+00:00", "", "Taxi ride receipt.\nTotal paid: 14.20 EUR.")
         val withId = full(2L, "receipts@cafe.example", "Cafe", "Restaurant receipt", "2027-03-19T13:00:00+00:00", "<cafe@meal.example>", "Restaurant lunch receipt.\nTotal paid: 22.00 EUR.")

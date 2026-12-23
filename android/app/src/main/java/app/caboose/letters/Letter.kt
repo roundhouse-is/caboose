@@ -28,6 +28,8 @@ data class LetterItem(
     val before: String = "",
     /** The day on which the person was done with it. */
     val doneOn: String? = null,
+    /** The amounts a sentence prints when it is not sure, each with its currency. */
+    val choices: List<String> = emptyList(),
 ) {
     val sure get() = doubt.isEmpty() || confirmed
     /** Something with an end: to do, free to do, or a place to be. */
@@ -76,13 +78,21 @@ data class Letter(
     fun main(today: LocalDate): LetterItem? = if (wants) steps(today).firstOrNull() else null
     fun rest(today: LocalDate): List<LetterItem> = steps(today).drop(if (wants) 1 else 0)
     val done: List<LetterItem> get() = items.filter { it.step && it.doneOn != null }
-    /** The money is asked for and nothing says that it was paid. */
-    val owes get() = asked.isNotEmpty() && todo.filter { it.label == "pay" }.let { p -> p.isEmpty() || p.any { it.open } }
+    /** The money is asked for or an open step says to pay, and nothing says that it was paid. */
+    val owes get() = todo.filter { it.label == "pay" }.let { p -> (asked.isNotEmpty() && (p.isEmpty() || p.any { it.open })) || p.any { it.open } }
     /** The days that can go into a calendar. */
     val days: List<LetterItem> get() = items.filter { it.open && it.sure && it.day != null }
 
     /** Money is all it wants, so the card of a bill says more. */
-    val onlyPay get() = asked.isNotEmpty() && todo.all { it.label == "pay" } && of(LetterItem.APPOINTMENT).isEmpty() && of(LetterItem.MAY).isEmpty()
+    val onlyPay get() = (asked.isNotEmpty() || todo.any { it.label == "pay" && it.open }) && todo.all { it.label == "pay" } && of(LetterItem.APPOINTMENT).isEmpty() && of(LetterItem.MAY).isEmpty()
+
+    /** Pay it: money is owed and the bill can pay it, from an open pay step or a sure asked sum with no pay step. */
+    fun canPay(notePays: Boolean): Boolean {
+        val pay = todo.filter { it.label == "pay" }
+        val openPay = pay.any { it.open && it.doubt != LetterItem.MISSING }
+        val askedOnly = pay.isEmpty() && asked.any { it.sure && it.value.isNotEmpty() }
+        return notePays && owes && (openPay || askedOnly)
+    }
 
     /** [item] with other contents. */
     fun with(item: LetterItem, to: LetterItem) = copy(items = items.map { if (it === item || it == item) to else it })

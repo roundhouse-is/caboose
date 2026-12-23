@@ -52,6 +52,17 @@ data class Bill(
         "biller" to marks.biller, "particulars" to marks.particulars, "code" to marks.codeField).filter { it.second == Mark.compare }.map { it.first }
     fun late(today: LocalDate) = due?.let { LocalDate.parse(it) < today } == true
 
+    /**
+     * Puts [value] and [currency] in place of the amount, with [mark]. The raw code and its link are the sum that was
+     * read from the code, so another sum clears them and the code is made again from the card. A UPI or Swiss code without
+     * a sum of its own stays: it says no other sum, and the app cannot make a new one.
+     */
+    fun withAmount(value: String?, currency: String? = this.currency, mark: Mark = marks.amount): Bill {
+        val changed = value != amount || currency != this.currency
+        fun stays(code: String?) = code?.takeIf { !changed || BillCode.read(it)?.let { c -> (c.kind == BillCode.UPI || c.kind == BillCode.SWISS) && c.amount == null && c.currency == currency } == true }
+        return copy(amount = value, currency = currency, marks = marks.copy(amount = mark), raw = stays(raw), link = stays(link))
+    }
+
     companion object {
         const val PAY = "pay"
         /** The sender takes the money by direct debit. */
@@ -195,7 +206,7 @@ object BillRead {
             val one = hits.distinctBy { it.second.value }.size == 1
             val again = named.any { it.first != at && it.second.value == m.value }
             val currencies = money.mapNotNull { it.currency }.distinct()
-            Total(m, if (one && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, m.currency ?: lines[at].let(::currencyIn) ?: lines.getOrNull(at - 1)?.let(::currencyIn) ?: currencies.singleOrNull())
+            Total(m, if (one && sums[at].size == 1 && (again || adds(sums.take(hits.first().first).mapNotNull { it.lastOrNull()?.value }, m.value))) Mark.adds else Mark.compare, m.currency ?: lines[at].let(::currencyIn) ?: lines.getOrNull(at - 1)?.let(::currencyIn) ?: currencies.singleOrNull())
         }
 
         private fun currencyIn(l: String) = when { Regex("\\bCHF\\b").containsMatchIn(l) -> "CHF"; Regex("€|\\bEUR\\b|\\bEuro\\b").containsMatchIn(l) -> "EUR"; else -> null }

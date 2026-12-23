@@ -15,10 +15,18 @@ import app.caboose.agent.ask
 import app.caboose.data.Message
 import app.caboose.data.ModelJob
 import app.caboose.data.Settings
+import app.caboose.bills.BillNote
+import app.caboose.bills.Mark
+import app.caboose.data.AppLock
 import app.caboose.docs.DocMessage
 import app.caboose.docs.DocText
+import app.caboose.folders.Folder
 import app.caboose.folders.FolderCheck
+import app.caboose.folders.FolderDesk
 import app.caboose.folders.FolderEntry
+import app.caboose.folders.HealthChats
+import app.caboose.letters.LetterNote
+import app.caboose.letters.LetterRun
 import app.caboose.mail.MailText
 import app.caboose.net.Rh
 import app.caboose.ui.GatewayLink
@@ -30,8 +38,8 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import kotlin.coroutines.coroutineContext
 
-/** A paper as it came, in files that stay until it is read. */
-class PaperSource(val files: List<File>, /** Words that came without a file, such as a mail that was pasted. */ val words: String = "", /** Codes that were read before, when the photo was still large. */ val codes: List<String> = emptyList())
+/** A paper as it came, in files that stay until it is read. [card] says its pages come from a letter or bill card of this chat, not from the chat's own words. [confirmed] is the sum the person already confirmed on that card. [letterCard] says the pages come from a letter card, whose sum is not sure unless confirmed. [compare] says the sum of a bill card still has to be compared with the paper. */
+class PaperSource(val files: List<File>, /** Words that came without a file, such as a mail that was pasted. */ val words: String = "", /** Codes that were read before, when the photo was still large. */ val codes: List<String> = emptyList(), val card: Boolean = false, val confirmed: String = "", val letterCard: Boolean = false, val compare: Boolean = false)
 
 /** One page, with the file it is from. */
 class Sheet(val file: File?, val page: PaperPage) { /** The phone could not read this page well, so it has no words. */ val poor get() = page.poor && page.by == Reader.PHONE }
@@ -127,10 +135,33 @@ object PaperRead {
 object PaperFind {
     private const val BACK = 12
 
-    /** [typed] says whether the words of a message are such a paper themselves. */
-    suspend fun of(env: ToolEnv, typed: (String) -> Boolean): List<PaperSource> =
+    /** [typed] says whether the words of a message are such a paper themselves. Letter and bill cards of this chat count as papers too, newest first, together with the user papers under one limit of twelve. A locked health folder gives none, and a letter kept in a locked health folder gives none from any chat. */
+    suspend fun of(env: ToolEnv, typed: (String) -> Boolean): List<PaperSource> {
+        data class Hit(val at: Long, val id: Long, val source: PaperSource)
+        val all = env.db.dao().messagesOnce(env.chat)
+        val hits = mutableListOf<Hit>()
+        if (lockedHealth(env)) return emptyList()
         // Photos of one message are rows of their own with the same time.
-        env.db.dao().messagesOnce(env.chat).filter { it.role == "user" }.takeLast(BACK).groupBy { it.createdAt }.values.reversed().mapNotNull { source(env, it, typed) }
+        for ((at, group) in all.filter { it.role == "user" }.groupBy { it.createdAt }) source(env, group, typed)?.let { hits += Hit(at, group.maxOf { it.id }, it) }
+        val shut = AppLock.applies(env.ctx) && AppLock.shut(env.ctx)
+        for (m in all) {
+            val from = when (m.kind) {
+                LetterNote.KIND -> LetterNote.of(m)?.takeUnless { shut && it.kept && it.folder != 0L && FolderDesk.dao(env.ctx).one(it.folder)?.kind == Folder.HEALTH }?.let { LetterRun.source(m, it) }?.takeIf { it.files.isNotEmpty() || it.words.isNotBlank() }
+                BillNote.KIND -> BillNote.of(m)?.let { n ->
+                    m.mediaPath?.let(::File)?.takeIf(File::isFile)?.let { f ->
+                        val b = n.bill
+                        PaperSource(listOf(f), card = true, confirmed = b.amount?.let { a -> listOfNotNull(a, b.currency).joinToString(" ") }.orEmpty(), compare = !n.matched && b.marks.amount == Mark.compare)
+                    }
+                }
+                else -> null
+            }
+            if (from != null) hits += Hit(m.createdAt, m.id, from)
+        }
+        return hits.sortedWith(compareByDescending<Hit> { it.at }.thenByDescending { it.id }).take(BACK).map { it.source }
+    }
+
+    /** A locked health folder must not hand its card pages to a tool. */
+    private suspend fun lockedHealth(env: ToolEnv): Boolean = HealthChats.healthFolder(env.ctx, env.chat) != null && AppLock.applies(env.ctx) && AppLock.shut(env.ctx)
 
     private fun source(env: ToolEnv, group: List<Message>, typed: (String) -> Boolean): PaperSource? {
         val refs = group.flatMap { DocMessage.refs(it.content) }

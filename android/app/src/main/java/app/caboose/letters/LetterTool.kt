@@ -31,7 +31,7 @@ object LetterTool {
         var why = ""
         for (from in all) {
             env.progress("Reading the letter")
-            when (val made = read(from, env, here = name.isEmpty())) {
+            when (val made = read(from, env, here = name.isEmpty() && !from.card)) {
                 is LetterRun.Letter -> { env.show(AgentEvent.Letter(made.note, made.path)); return SHOWN }
                 is LetterRun.No -> { if (made.why == LetterSay.NO_SERVER) throw RhException(made.why); why = made.why }
                 else -> {}

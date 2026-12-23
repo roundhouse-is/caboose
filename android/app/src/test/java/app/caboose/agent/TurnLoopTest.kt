@@ -1157,6 +1157,28 @@ class TurnLoopTest {
         assertFalse("no Go on", Fault.canGoOn(listOf(row), row))
     }
 
+    @Test fun theCardLineInTheTailOnlyWhenAPaperToolIsOffered() = runBlocking {
+        serve("deepseek", DEEPSEEK)
+        chat = { _, _ -> words("Here.") }
+        val dao = db.dao()
+        val now = System.currentTimeMillis()
+        val card = app.caboose.letters.LetterNote(app.caboose.letters.Letter(sender = "Amt Beispielstadt")).row("paper-tail-on", now - 1_000, null)
+        dao.upsert(Conversation("paper-tail-on", "Letter", now, now)); dao.insert(card)
+        say("paper-tail-on", "Show me the payment link")
+        val on = chats.last().messages()
+        val user = on.last { it.str("role") == "user" }
+        assertTrue(user.str("content").endsWith("\n\n" + PaperTail.LETTER))
+        assertFalse(on.first { it.str("role") == "system" }.str("content").contains(PaperTail.LETTER))
+        serve("deepseek", DEEPSEEK)
+        prefs.update { it.copy(toolOn = mapOf("letter_read" to false, "bill_read" to false)) }
+        val cardOff = app.caboose.letters.LetterNote(app.caboose.letters.Letter(sender = "Amt Beispielstadt")).row("paper-tail-off", now - 1_000, null)
+        dao.upsert(Conversation("paper-tail-off", "Letter", now, now)); dao.insert(cardOff)
+        val before = chats.size
+        say("paper-tail-off", "Show me the payment link")
+        val off = chats.drop(before).last().messages()
+        assertFalse(off.any { PaperTail.LETTER in it.str("content") })
+    }
+
     private companion object {
         /** A Roundhouse alias to a model in a cloud: the parameters are the same few for every such model, and none is tools. */
         const val DEEPSEEK = """{"id":"deepseek","owned_by":"roundhouse-alias","modality":"text","context_length":128000,"supported_parameters":["max_tokens","temperature","top_p","stop","seed","reasoning","include_reasoning"],"roundhouse":{"kind":"alias","target":{"kind":"cloud","model":"go/deepseek"},"runs":"cloud","caps":{"vision":true,"reasoning":true}}}"""

@@ -1033,6 +1033,92 @@
           "code": "missing"
         }
       }
+    },
+    {
+      "id": "multi-amount-total-line-compares",
+      "why": "Several amounts on the line of the total are marked to compare, also when they seem to add up.",
+      "pages": [
+        [
+          "Handwerk Beispiel GmbH",
+          "Arbeitszeit 120,00 €",
+          "Material 45,50 €",
+          "MwSt. 19 % 31,45 €",
+          "Gesamtbetrag 196,95 € inkl. 31,45 € MwSt",
+          "Rechnungsnummer: RE-2026-0417",
+          "Zahlungsempfänger: Handwerk Beispiel GmbH",
+          "IBAN: DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "codes": [],
+      "expect": {
+        "kind": "pay",
+        "scheme": null,
+        "payee": "Handwerk Beispiel GmbH",
+        "account": "DE89370400440532013000",
+        "amount": "31.45",
+        "currency": "EUR",
+        "reference": "RE-2026-0417",
+        "due": null,
+        "biller": null,
+        "particulars": null,
+        "code": null,
+        "marks": {
+          "payee": "compare",
+          "account": "sum",
+          "amount": "compare",
+          "reference": "compare",
+          "due": "missing",
+          "biller": "missing",
+          "particulars": "missing",
+          "code": "missing"
+        }
+      }
+    },
+    {
+      "id": "debit-offer-with-code",
+      "why": "An offered direct debit with a payment code still lets the person pay, as the older iPhone did.",
+      "pages": [
+        [
+          "Musikschule Beispiel e.V.",
+          "Rechnungsnummer: 412",
+          "Rechnungsdatum: 10.12.2026",
+          "Unterricht Dezember 60,00 €",
+          "Gesamtbetrag 60,00 €",
+          "Zahlbar bis 24.12.2026",
+          "Nutzen Sie künftig das SEPA-Lastschriftverfahren und sparen Sie sich den Weg zur Bank.",
+          "Empfänger: Musikschule Beispiel e.V.",
+          "IBAN: DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "codes": [
+        {
+          "page": 1,
+          "text": "BCD\n002\n1\nSCT\n\nMusikschule Beispiel e.V.\nDE89370400440532013000\nEUR60.00\n\n\nRE-412"
+        }
+      ],
+      "expect": {
+        "kind": "pay",
+        "scheme": null,
+        "payee": "Musikschule Beispiel e.V.",
+        "account": "DE89370400440532013000",
+        "amount": "60.00",
+        "currency": "EUR",
+        "reference": "RE-412",
+        "due": "2026-12-24",
+        "biller": null,
+        "particulars": null,
+        "code": null,
+        "marks": {
+          "payee": "code",
+          "account": "code",
+          "amount": "code",
+          "reference": "code",
+          "due": "printed",
+          "biller": "missing",
+          "particulars": "missing",
+          "code": "missing"
+        }
+      }
     }
   ],
   "codes": [

@@ -88,9 +88,12 @@ class BillDesk(private val ctx: Context, private val scope: CoroutineScope, priv
         reading.value = Reading(what)
         job = scope.launch { before?.join(); try { read(p) } finally { reading.value = null } }
     }
-    fun pay(m: Message, n: LetterNote) = LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
-        var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }) }; if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made)
-    } }
+    fun pay(m: Message, n: LetterNote) {
+        if (n.letter.asked.any { !it.sure }) { say("Confirm the amount first."); return }
+        val confirmed = n.letter.asked.singleOrNull()?.takeIf { it.sure && it.value.isNotBlank() }?.value
+        LetterRun.source(m, n).let { from -> again("the bill", from) { p ->
+        var poor = false; val made = safely { BillRun.read(ctx, from, prefs.value, if (p.temp) null else p.db.bills(), p.dir, poor = { poor = true }, confirmed = confirmed) }; if (made == null) say(if (poor) BillSay.POOR else BillSay.NOTHING) else show(p, made)
+    } } }
     fun letter(m: Message) { val f = m.mediaPath?.let(::File)?.takeIf { it.isFile }; if (f == null) say("The paper is no longer on this phone.") else PaperSource(listOf(f)).let { from -> again("the letter", from) { p ->
         when (val made = safely { LetterRun.letter(ctx, from, prefs.value, p.letters(), here = false) }) { is LetterRun.Letter -> show(p, made); is LetterRun.No -> say(made.why); else -> say(LetterSay.UNREAD) }
     } } }

@@ -1448,6 +1448,950 @@
           }
         ]
       }
+    },
+    {
+      "id": "pay-amount-in-about",
+      "why": "The step has no money item and quotes a sentence without an amount. The checked about sentence and the printed total line give the amount, and the top quote is that line.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie die Rechnung.",
+          "Gesamtbetrag 84,30 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "It asks for 84.30 EUR.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie die Rechnung."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie die Rechnung."
+      }
+    },
+    {
+      "id": "pay-amount-from-bill-total",
+      "why": "Neither the sentence nor the about sentence gives an amount. The bill rules find the printed total, and the top quote is its line.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte überweisen Sie den Gesamtbetrag.",
+          "Gesamtbetrag 78,50 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte überweisen Sie den Gesamtbetrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte überweisen Sie den Gesamtbetrag."
+      }
+    },
+    {
+      "id": "pay-amount-from-bill-total-without-account",
+      "why": "A printed total still gives the amount when the letter names no account.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte überweisen Sie den Gesamtbetrag.",
+          "Gesamtbetrag 78,50 EUR"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte überweisen Sie den Gesamtbetrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte überweisen Sie den Gesamtbetrag."
+      }
+    },
+    {
+      "id": "pay-two-amounts-compare",
+      "why": "A fee and a total stand in the same sentence, so the card marks the amount to compare and chooses neither.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie 25,00 EUR Gebühr und 78,50 EUR Gesamtbetrag.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A fee and a total are due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie 25,00 EUR Gebühr und 78,50 EUR Gesamtbetrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie 25,00 EUR Gebühr und 78,50 EUR Gesamtbetrag."
+      }
+    },
+    {
+      "id": "pay-no-amount",
+      "why": "An open pay step still counts as owing without any amount. No money item is invented.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie den Betrag.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie den Betrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie den Betrag."
+      }
+    },
+    {
+      "id": "pay-with-appointment",
+      "why": "A pay step beside an appointment owes money but is not the only thing the letter wants.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie die Rechnung bis 09.01.2027.",
+          "Gesamtbetrag 84,30 EUR",
+          "Termin am 15.01.2027."
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "It asks for 84.30 EUR and gives an appointment.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "last_day": "2027-01-09",
+            "quote": "Bitte zahlen Sie die Rechnung bis 09.01.2027."
+          },
+          {
+            "kind": "appointment",
+            "words": "Talk at the office",
+            "value": "2027-01-15",
+            "quote": "Termin am 15.01.2027."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": "2027-01-09"
+          },
+          {
+            "kind": "appointment",
+            "value": "2027-01-15"
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          }
+        ],
+        "owes": true,
+        "onlyPay": false,
+        "top": "Bitte zahlen Sie die Rechnung bis 09.01.2027."
+      }
+    },
+    {
+      "id": "pay-amount-in-quote",
+      "why": "The sentence of the pay step has the amount and the day, and stays the quote on top.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie 84,30 EUR bis 09.01.2027.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "last_day": "2027-01-09",
+            "quote": "Bitte zahlen Sie 84,30 EUR bis 09.01.2027."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": "2027-01-09"
+          },
+          {
+            "kind": "money",
+            "value": "84.30 EUR"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie 84,30 EUR bis 09.01.2027."
+      }
+    },
+    {
+      "id": "pay-two-bill-totals-compare",
+      "why": "Two different totals at the best bill label are both added, so the amount compares and neither is chosen.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte überweisen Sie den Gesamtbetrag.",
+          "Gesamtbetrag 84,30 EUR",
+          "Gesamtbetrag 90,00 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte überweisen Sie den Gesamtbetrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte überweisen Sie den Gesamtbetrag."
+      }
+    },
+    {
+      "id": "pay-two-currencies-compare",
+      "why": "Two amounts in different currencies in one sentence are marked to compare, each with its own currency.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie 100 CHF oder 95 EUR.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie 100 CHF oder 95 EUR."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie 100 CHF oder 95 EUR."
+      }
+    },
+    {
+      "id": "pay-number-without-currency",
+      "why": "A number in the sentence without a currency is never money, such as a time.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie bis 14.30 Uhr.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie bis 14.30 Uhr."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie bis 14.30 Uhr."
+      }
+    },
+    {
+      "id": "pay-bill-total-without-currency",
+      "why": "A bill total with no printed currency and no payment scheme gives no amount, never a guessed EUR.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte überweisen Sie den Gesamtbetrag.",
+          "Gesamtbetrag 78,50",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte überweisen Sie den Gesamtbetrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte überweisen Sie den Gesamtbetrag."
+      }
+    },
+    {
+      "id": "pay-bill-total-bpay-dollar",
+      "why": "A BPAY total printed with a dollar sign takes the bill scheme currency, AUD, not USD.",
+      "region": "AU",
+      "pages": [
+        [
+          "Example Energy Australia",
+          "Please pay the bill.",
+          "Biller code: 75556",
+          "Ref: 123456789012",
+          "Amount due: $ 84.30",
+          "Payee: Example Energy Australia"
+        ]
+      ],
+      "said": {
+        "sender": "Example Energy Australia",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Please pay the bill."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Example Energy Australia",
+        "date": "",
+        "country": "",
+        "by": "",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Please pay the bill."
+      }
+    },
+    {
+      "id": "pay-bill-total-nz-dollar",
+      "why": "A New Zealand total printed with a dollar sign takes the bill scheme currency, NZD, not USD.",
+      "region": "NZ",
+      "pages": [
+        [
+          "Example Power Limited",
+          "Please pay the bill.",
+          "Amount due: $ 184.50",
+          "Payee: Example Power Limited",
+          "Account number: 01-902-0068389-00"
+        ]
+      ],
+      "said": {
+        "sender": "Example Power Limited",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Please pay the bill."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Example Power Limited",
+        "date": "",
+        "country": "",
+        "by": "",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "",
+            "doubt": "compare"
+          },
+          {
+            "kind": "contact",
+            "value": "01-0902-0068389-00",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Please pay the bill."
+      }
+    },
+    {
+      "id": "pay-refund-value-left-out",
+      "why": "The amount in about is the same value as a refund money item, so it is not asked again.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie den Betrag.",
+          "Gutschrift 50,00 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "It mentions 50.00 EUR.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie den Betrag."
+          },
+          {
+            "kind": "money",
+            "words": "Refund",
+            "label": "refund",
+            "value": "50.00 EUR",
+            "quote": "Gutschrift 50,00 EUR"
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "money",
+            "value": "50.00 EUR"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie den Betrag."
+      }
+    },
+    {
+      "id": "pay-step-with-credit-bill",
+      "why": "A credit bill beside an open pay step gives no amount from its total, so the letter keeps its card.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie den Betrag.",
+          "Gutschrift",
+          "Betrag 50,00 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie den Betrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie den Betrag."
+      }
+    },
+    {
+      "id": "pay-missing-sentence",
+      "why": "A pay step whose quoted sentence is not on the paper is in doubt as missing, gives no amount and cannot show Pay it.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie den Betrag.",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "last_day": "2027-01-09",
+            "quote": "Bitte zahlen Sie 99,00 EUR bis 09.01.2027."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": "2027-01-09",
+            "doubt": "missing"
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie 99,00 EUR bis 09.01.2027."
+      }
+    },
+    {
+      "id": "pay-step-with-debit-bill",
+      "why": "A direct debit bill beside an open pay step gives no amount from its total, so the letter keeps its card.",
+      "region": "DE",
+      "pages": [
+        [
+          "Amt Beispielstadt",
+          "Beispielweg 4, 12345 Beispielstadt",
+          "Bitte zahlen Sie den Betrag.",
+          "Der Betrag wird per Lastschrift eingezogen.",
+          "Betrag 50,00 EUR",
+          "IBAN DE89 3704 0044 0532 0130 00"
+        ]
+      ],
+      "said": {
+        "sender": "Amt Beispielstadt",
+        "about": "A payment is due.",
+        "items": [
+          {
+            "kind": "do",
+            "words": "Pay the invoice",
+            "label": "pay",
+            "quote": "Bitte zahlen Sie den Betrag."
+          }
+        ]
+      },
+      "expect": {
+        "sender": "Amt Beispielstadt",
+        "date": "",
+        "country": "DE",
+        "by": "phone",
+        "items": [
+          {
+            "kind": "do",
+            "value": ""
+          },
+          {
+            "kind": "contact",
+            "value": "DE89370400440532013000",
+            "doubt": "new"
+          }
+        ],
+        "owes": true,
+        "onlyPay": true,
+        "top": "Bitte zahlen Sie den Betrag."
+      }
+    }
+  ],
+  "pay": [
+    {
+      "id": "open-pay-without-money",
+      "why": "An open step to pay owes and is only paying, also without a money item.",
+      "items": [
+        {
+          "kind": "do",
+          "label": "pay",
+          "words": "Pay the invoice"
+        }
+      ],
+      "owes": true,
+      "onlyPay": true
+    },
+    {
+      "id": "pay-done",
+      "why": "A done pay step owes nothing and is not only paying.",
+      "items": [
+        {
+          "kind": "do",
+          "label": "pay",
+          "words": "Pay the invoice",
+          "done": "2026-12-14"
+        }
+      ],
+      "owes": false,
+      "onlyPay": false
+    },
+    {
+      "id": "asked-money-only",
+      "why": "An asked money item without a step still owes and is only paying, as before.",
+      "items": [
+        {
+          "kind": "money",
+          "label": "asked",
+          "value": "84.30 EUR"
+        }
+      ],
+      "owes": true,
+      "onlyPay": true
+    },
+    {
+      "id": "asked-money-with-pay-done",
+      "why": "The pay step is done, so nothing is owed, while money is still all the letter wants.",
+      "items": [
+        {
+          "kind": "do",
+          "label": "pay",
+          "words": "Pay the invoice",
+          "done": "2026-12-14"
+        },
+        {
+          "kind": "money",
+          "label": "asked",
+          "value": "84.30 EUR"
+        }
+      ],
+      "owes": false,
+      "onlyPay": true
+    },
+    {
+      "id": "credit-refund-only",
+      "why": "A credit or refund is not owed.",
+      "items": [
+        {
+          "kind": "money",
+          "label": "refund",
+          "value": "214.30 EUR"
+        }
+      ],
+      "owes": false,
+      "onlyPay": false
+    },
+    {
+      "id": "pay-with-may",
+      "why": "A right beside the pay step keeps the letter from being only paying.",
+      "items": [
+        {
+          "kind": "do",
+          "label": "pay",
+          "words": "Pay the invoice"
+        },
+        {
+          "kind": "may",
+          "label": "answer",
+          "words": "Object",
+          "value": "2027-01-02"
+        }
+      ],
+      "owes": true,
+      "onlyPay": false
+    },
+    {
+      "id": "no-money",
+      "why": "A letter that asks for no money owes nothing.",
+      "items": [
+        {
+          "kind": "do",
+          "label": "send",
+          "words": "Send proof of income"
+        }
+      ],
+      "owes": false,
+      "onlyPay": false
     }
   ],
   "periods": [
@@ -1778,6 +2722,697 @@
           "says": "Last day today: something in a letter."
         }
       ]
+    }
+  ],
+  "payment": [
+    {
+      "id": "total-tax-included",
+      "why": "A total line that prints tax as a second amount holds two sums, so compare both with their currency.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30 EUR inkl. 13,46 EUR MwSt"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"compare": ["84.30 EUR", "13.46 EUR"]}
+    },
+    {
+      "id": "total-dunning-fee",
+      "why": "A total line with a dunning fee printed beside it holds two sums, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Rechnungsbetrag.", "Gesamtbetrag 84,30 EUR zzgl. Mahngebühr 5,00 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Rechnungsbetrag."}]},
+      "expect": {"compare": ["84.30 EUR", "5.00 EUR"]}
+    },
+    {
+      "id": "total-early-discount",
+      "why": "The early payment amount in the sentence and the full total line are two sums, so compare both.",
+      "region": "DE",
+      "pages": [["Bei Zahlung bis 09.01.2027: 82,61 EUR", "Gesamtbetrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bei Zahlung bis 09.01.2027: 82,61 EUR"}]},
+      "expect": {"compare": ["82.61 EUR", "84.30 EUR"]}
+    },
+    {
+      "id": "total-instalments",
+      "why": "A total line that also prints an instalment holds two sums, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 90,00 EUR, zahlbar in 3 Raten von 30,00 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"compare": ["90.00 EUR", "30.00 EUR"]}
+    },
+    {
+      "id": "old-new-same-line",
+      "why": "An old sum and the new sum stand on one total line, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30 EUR (alte Summe 79,00 EUR)"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"compare": ["84.30 EUR", "79.00 EUR"]}
+    },
+    {
+      "id": "two-totals-old-new",
+      "why": "Two totals at the same best label are both possible, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30 EUR", "Gesamtbetrag 90,00 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"compare": ["84.30 EUR", "90.00 EUR"]}
+    },
+    {
+      "id": "minimum-payment",
+      "why": "The minimum payment in the sentence and the full total are two sums, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie mindestens 20,00 EUR des Gesamtbetrags.", "Gesamtbetrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie mindestens 20,00 EUR des Gesamtbetrags."}]},
+      "expect": {"compare": ["20.00 EUR", "84.30 EUR"]}
+    },
+    {
+      "id": "net-and-gross-endsumme",
+      "why": "Net is not a total; Endsumme is the one total and is shown as sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag netto 70,84 EUR", "Endsumme 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "net-line-ignored",
+      "why": "A net line is not the total; the gross label gives the one sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Netto 70,84 EUR", "Gesamtbetrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "blank-thousands-no-decimals",
+      "why": "A blank as thousands mark in a bare number cannot be read whole, so no part of it is money.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 1 234 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 1 234 EUR."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "blank-thousands-decimal",
+      "why": "A blank as thousands mark with decimals is read whole.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 1 234,56 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 1 234,56 EUR."}]},
+      "expect": {"sum": "1234.56 EUR"}
+    },
+    {
+      "id": "dot-thousands",
+      "why": "Dot thousands and comma decimals are read whole.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 1.234,56 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 1.234,56 EUR."}]},
+      "expect": {"sum": "1234.56 EUR"}
+    },
+    {
+      "id": "comma-thousands",
+      "why": "Comma thousands and dot decimals are read whole.",
+      "region": "GB",
+      "pages": [["Please pay 1,234.56 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay 1,234.56 EUR."}]},
+      "expect": {"sum": "1234.56 EUR"}
+    },
+    {
+      "id": "apostrophe-thousands-swiss",
+      "why": "A Swiss apostrophe thousands mark is read whole.",
+      "region": "CH",
+      "pages": [["Bitte zahlen Sie CHF 1'234.50."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie CHF 1'234.50."}]},
+      "expect": {"sum": "1234.50 CHF"}
+    },
+    {
+      "id": "nbsp-thousands-euro",
+      "why": "A no-break space as thousands mark and before the sign is read whole.",
+      "region": "FR",
+      "pages": [["Bitte zahlen Sie 1\u00A0234,56\u00A0€."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 1\u00A0234,56\u00A0€."}]},
+      "expect": {"confirm": "1234.56 EUR"},
+      "iosExpect": {"sum": "1234.56 EUR"}
+    },
+    {
+      "id": "narrow-nbsp-french-total",
+      "why": "A narrow no-break space between groups and before the euro sign is read whole.",
+      "region": "FR",
+      "pages": [["Veuillez payer le montant.", "Total 1\u202F234,56\u202F€"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Veuillez payer le montant."}]},
+      "expect": {"confirm": "1234.56 EUR"}
+    },
+    {
+      "id": "eur-before",
+      "why": "EUR before the amount is read with its currency.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie EUR 84,30."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie EUR 84,30."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "eur-after",
+      "why": "EUR after the amount is read with its currency.",
+      "region": "DE",
+      "pages": [["Zahlen Sie bitte 84,30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Zahlen Sie bitte 84,30 EUR."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "eur-comma-dash-quote",
+      "why": "An amount with comma dash in a sentence is read whole.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie EUR 84,-."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie EUR 84,-."}]},
+      "expect": {"sum": "84.00 EUR"}
+    },
+    {
+      "id": "two-currencies-same-number",
+      "why": "The same number in two currencies is two sums, so compare both with their own currency.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 50 CHF oder 50 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 50 CHF oder 50 EUR."}]},
+      "expect": {"compare": ["50.00 CHF", "50.00 EUR"]}
+    },
+    {
+      "id": "two-currencies-different",
+      "why": "Two amounts in two currencies are compared each with its own currency.",
+      "region": "DE",
+      "pages": [["Please pay 100 CHF or 95 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay 100 CHF or 95 EUR."}]},
+      "expect": {"compare": ["100.00 CHF", "95.00 EUR"]}
+    },
+    {
+      "id": "australia-time-near-pay",
+      "why": "A time without currency beside a BPAY dollar total is not money and does not compare.",
+      "region": "AU",
+      "pages": [["Example Energy Australia", "Please pay by 5.30 pm.", "Biller code: 75556", "Ref: 123456789012", "Amount due: $ 84.30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay by 5.30 pm."}]},
+      "expect": {"confirm": "84.30 AUD"}
+    },
+    {
+      "id": "australia-two-dollar-totals",
+      "why": "Two BPAY dollar totals are two sums in AUD, and the choices offer AUD not USD.",
+      "region": "AU",
+      "pages": [["Example Energy Australia", "Please pay the bill.", "Biller code: 75556", "Ref: 123456789012", "Amount due: $ 84.30", "Amount payable: $ 90.00"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay the bill."}]},
+      "expect": {"compare": ["84.30 AUD", "90.00 AUD"]}
+    },
+    {
+      "id": "new-zealand-dollar-total",
+      "why": "A New Zealand dollar total is one sum in NZD, not USD.",
+      "region": "NZ",
+      "pages": [["Example Power Limited", "Please pay the bill.", "Account number: 01-0902-0068389-00", "Amount due: $ 184.50"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay the bill."}]},
+      "expect": {"confirm": "184.50 NZD"}
+    },
+    {
+      "id": "english-gbp-total",
+      "why": "An English total in pounds is one sum in GBP.",
+      "region": "GB",
+      "pages": [["Please pay the invoice.", "Total due GBP 84.30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay the invoice."}]},
+      "expect": {"confirm": "84.30 GBP"}
+    },
+    {
+      "id": "austrian-total",
+      "why": "An Austrian total in euro is one sum.",
+      "region": "AT",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "swiss-total-apostrophe",
+      "why": "A Swiss total with apostrophe thousands is one sum in CHF.",
+      "region": "CH",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Total CHF 1'234.50"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "1234.50 CHF"}
+    },
+    {
+      "id": "french-amount",
+      "why": "A French sentence with a comma amount in euro gives one sum.",
+      "region": "FR",
+      "pages": [["Veuillez payer 84,30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Veuillez payer 84,30 EUR."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "amount-in-subject-only",
+      "why": "An amount only in the subject is not a total or a pay sentence, so no sum is shown.",
+      "region": "DE",
+      "pages": [["Beispiel Verlag GmbH", "Betreff: Ihre Rechnung 84,30 EUR", "Bitte zahlen Sie die Rechnung.", "IBAN DE89 3704 0044 0532 0130 00"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie die Rechnung."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "amount-split-over-two-lines",
+      "why": "A total label and its amount on the next line make one sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag", "84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "time-and-date-near-pay",
+      "why": "A time and a date near pay are not money.",
+      "region": "GB",
+      "pages": [["Please pay by 5.30 pm on 05/12/2026."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay by 5.30 pm on 05/12/2026."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "date-near-pay",
+      "why": "A dotted date near pay is not money.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie bis 09.01.2027."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie bis 09.01.2027."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "credit-beside-claim-sentence",
+      "why": "A credit beside the claim in the same sentence is not asked again; the claim is one sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR; wir schreiben Ihnen 20,00 EUR gut."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR; wir schreiben Ihnen 20,00 EUR gut."}, {"kind": "money", "words": "Credit", "label": "refund", "value": "20.00 EUR", "quote": "Bitte zahlen Sie 84,30 EUR; wir schreiben Ihnen 20,00 EUR gut."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "credit-beside-claim-total",
+      "why": "A credit item beside the claim is left out; the printed total is one sum.",
+      "region": "DE",
+      "pages": [["Please pay the invoice.", "Total due 84.30 EUR", "Erstattung 20,00 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay the invoice."}, {"kind": "money", "words": "Credit", "label": "refund", "value": "20.00 EUR", "quote": "Erstattung 20,00 EUR"}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "cut-number-decimal",
+      "why": "A cut decimal amount is not read as a part of itself.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,3 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,3 EUR."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "minimum-label-ignored",
+      "why": "A minimum payment line is not the total; the total line is one sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Mindestzahlung 20,00 EUR", "Gesamtbetrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "previous-line-currency-not-borrowed",
+      "why": "A currency on an unrelated previous line is not borrowed when the page names two currencies; the total has none.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Porto 5,00 EUR", "Grundgebühr 79,30 CHF", "Gesamtbetrag 84,30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "two-currencies-elsewhere-total",
+      "why": "Two currencies elsewhere leave a currency-free total unknown, so no sum is shown.",
+      "region": "DE",
+      "pages": [["Porto 5,00 EUR", "Grundgebühr 79,30 CHF", "Hinweis", "Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "about-amount-english",
+      "why": "The checked about sentence names the amount printed on another line; it is one sum.",
+      "region": "GB",
+      "pages": [["Please pay the invoice.", "The sum is 84.30 EUR."]],
+      "said": {"about": "It asks for 84.30 EUR.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay the invoice."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "sentence-fee-and-total",
+      "why": "A fee and a total in the pay sentence are two sums, so compare both.",
+      "region": "GB",
+      "pages": [["Please pay 84.30 EUR plus a 5.00 EUR fee.", "Total due 84.30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay 84.30 EUR plus a 5.00 EUR fee."}]},
+      "expect": {"compare": ["84.30 EUR", "5.00 EUR"]}
+    },
+    {
+      "id": "sum-beside-unread-german",
+      "why": "A decimal without currency beside the only readable sum leaves digits behind, so compare and never show 5.00 EUR as sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 zzgl. 5,00 EUR Mahngebühr"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 zzgl. 5,00 EUR Mahngebühr"}]},
+      "expect": {"compare": ["5.00 EUR"]}
+    },
+    {
+      "id": "sum-beside-unread-dollar",
+      "why": "A dollar amount that Amounts did not take beside a readable one leaves a digit and a currency sign behind, so compare.",
+      "region": "GB",
+      "pages": [["Please pay $84 plus a $5.50 late fee"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay $84 plus a $5.50 late fee"}]},
+      "expect": {"compare": ["84.00 USD", "5.50 USD"]}
+    },
+    {
+      "id": "sum-beside-unread-thousands",
+      "why": "An amount with a dot thousands mark and no decimals beside a readable sum leaves digits and a currency sign behind, so compare.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 1.234 EUR zzgl. 5,00 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 1.234 EUR zzgl. 5,00 EUR"}]},
+      "expect": {"sum": "5.00 EUR"}
+    },
+    {
+      "id": "year-before-swiss-sum",
+      "why": "A bare year before a currency belongs to the date, not to the sum; the decimal after the sign is the sum.",
+      "region": "CH",
+      "pages": [["Bitte zahlen Sie bis 31. Januar 2027 CHF 84.30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie bis 31. Januar 2027 CHF 84.30"}]},
+      "expect": {"confirm": "84.30 CHF"}
+    },
+    {
+      "id": "bill-number-before-euro-sum",
+      "why": "A bill number before a currency belongs to the bill label, not to the sum; the decimal after the sign is the sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie Rechnung 4711 EUR 84,30"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie Rechnung 4711 EUR 84,30"}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "gap-decimal-euro",
+      "why": "A digit, comma and blank is one number that cannot be read safely: compare, never 30.00.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84, 30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84, 30 EUR."}]},
+      "expect": {"compare": []}
+    },
+    {
+      "id": "plain-pay-german",
+      "why": "A plain German payment letter with a dated IBAN and reference is wholly understood, so the one sum stays sure with Pay it.",
+      "region": "DE",
+      "pages": [["Bitte überweisen Sie 84,30 EUR bis 18.01.2027 auf das Konto DE71 1102 2033 0123 4567 89, Verwendungszweck RE-4711."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte überweisen Sie 84,30 EUR bis 18.01.2027 auf das Konto DE71 1102 2033 0123 4567 89, Verwendungszweck RE-4711."}]},
+      "expect": {"sum": "84.30 EUR", "payIt": true}
+    },
+    {
+      "id": "plain-pay-english",
+      "why": "A plain English payment letter with a dated IBAN and reference is wholly understood, so the one sum stays sure with Pay it.",
+      "region": "GB",
+      "pages": [["Please transfer 84.30 GBP by 18 January 2027 to the account GB29 NWBK 6016 1331 9268 19, payment reference RE-4711."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please transfer 84.30 GBP by 18 January 2027 to the account GB29 NWBK 6016 1331 9268 19, payment reference RE-4711."}]},
+      "expect": {"sum": "84.30 GBP", "payIt": true}
+    },
+    {
+      "id": "plain-pay-swiss",
+      "why": "A plain Swiss payment letter with a dated IBAN and reference is wholly understood, so the one sum stays sure with Pay it.",
+      "region": "CH",
+      "pages": [["Bitte überweisen Sie CHF 84.30 bis 18.01.2027 auf das Konto CH93 0076 2011 6238 5295 7, Referenz RE-4711."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte überweisen Sie CHF 84.30 bis 18.01.2027 auf das Konto CH93 0076 2011 6238 5295 7, Referenz RE-4711."}]},
+      "expect": {"sum": "84.30 CHF", "payIt": true}
+    },
+    {
+      "id": "plain-pay-australian",
+      "why": "A plain Australian payment letter with a dated account and reference is wholly understood, so the one sum stays sure with Pay it.",
+      "region": "AU",
+      "pages": [["Please transfer 84.30 AUD by 18 January 2027 to account 12345678, reference RE-4711."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please transfer 84.30 AUD by 18 January 2027 to account 12345678, reference RE-4711."}]},
+      "expect": {"sum": "84.30 AUD", "payIt": true},
+      "iosExpect": {"confirm": "84.30 AUD", "payIt": true}
+    },
+    {
+      "id": "minus-after-sum",
+      "why": "A discount amount after the sum leaves digits and a second currency sign, so compare both.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR abzüglich 5,00 EUR Rabatt."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR abzüglich 5,00 EUR Rabatt."}]},
+      "expect": {"compare": ["84.30 EUR", "5.00 EUR"]}
+    },
+    {
+      "id": "minus-symbol-before-sum",
+      "why": "A minus before the only sum means it is not a sure amount to pay.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie -84,30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie -84,30 EUR."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "word-with-hyphen",
+      "why": "A hyphen inside a word is no minus, so the one sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR für die E-Mail-Bestellung."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR für die E-Mail-Bestellung."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "second-amount-no-currency",
+      "why": "A second decimal without currency leaves digits behind, so the sum compares.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR, dazu kommen 5,00 Bearbeitung."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR, dazu kommen 5,00 Bearbeitung."}]},
+      "expect": {"compare": ["84.30 EUR"]}
+    },
+    {
+      "id": "dangling-number-after-sum",
+      "why": "A second number without a currency sign leaves digits behind, so the sum compares.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR zuzüglich 5,00."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR zuzüglich 5,00."}]},
+      "expect": {"compare": ["84.30 EUR"]}
+    },
+    {
+      "id": "percent-beside-sum",
+      "why": "A percentage beside the sum leaves its digits behind, so compare.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR inklusive 19 %."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR inklusive 19 %."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "date-and-time-beside-sum",
+      "why": "A date and a time beside the sum are taken out, so the sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR bis 18.01.2027 um 10:30 Uhr."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR bis 18.01.2027 um 10:30 Uhr."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "total-line-split-two-lines",
+      "why": "A total label and its amount on the next line stay one sure sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag", "84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "total-line-with-date-and-reference",
+      "why": "A total line with a date and a labelled reference is wholly understood, so the one sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Gesamtbetrag.", "Gesamtbetrag 84,30 EUR bis 18.01.2027, Referenz RE-4711"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Gesamtbetrag."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "bill-number-nr-beside-sum",
+      "why": "A bill number with nr after its label is taken out, so the sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR für Rechnung Nr. 4711."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR für Rechnung Nr. 4711."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "reference-after-verwendungszweck",
+      "why": "A reference with digits after its label is taken out, so the sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR, Verwendungszweck 2027-114."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR, Verwendungszweck 2027-114."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "account-after-konto",
+      "why": "An account number after its label is taken out, so the sum stays sure.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR auf das Konto 1234567890."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR auf das Konto 1234567890."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "same-number-two-currencies",
+      "why": "The same number in two currencies is still two sums, so compare both with their currency.",
+      "region": "CH",
+      "pages": [["Bitte zahlen Sie 84,30 EUR oder 84,30 CHF."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR oder 84,30 CHF."}]},
+      "expect": {"compare": ["84.30 EUR", "84.30 CHF"]}
+    },
+    {
+      "id": "year-beside-sum",
+      "why": "A year outside a date leaves digits behind, so the sum compares.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR für das Jahr 2027."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR für das Jahr 2027."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "stray-count-beside-sum",
+      "why": "A stray number in a case number without its label leaves digits behind, so compare.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR (Vorgang 7)."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR (Vorgang 7)."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "second-currency-sign-beside-sum",
+      "why": "A second currency sign without an amount leaves a sign behind, so compare.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR, der Rest in CHF."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR, der Rest in CHF."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "english-month-date-beside-sum",
+      "why": "An English date beside the sum is taken out, so the sum stays sure.",
+      "region": "GB",
+      "pages": [["Please pay 84.30 GBP by 18 January 2027."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay 84.30 GBP by 18 January 2027."}]},
+      "expect": {"sum": "84.30 GBP"}
+    },
+    {
+      "id": "swiss-dotted-day-no-year",
+      "why": "A dotted day without a year beside the sum is taken out, so the sum stays sure.",
+      "region": "CH",
+      "pages": [["Bitte zahlen Sie CHF 84.30 bis 18.01."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie CHF 84.30 bis 18.01."}]},
+      "expect": {"sum": "84.30 CHF"}
+    },
+    {
+      "id": "time-before-english-sum",
+      "why": "A time before the sum on an English date line is taken out, so the sum stays sure.",
+      "region": "GB",
+      "pages": [["Please pay by 10:30 on 18 January 2027: 84.30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay by 10:30 on 18 January 2027: 84.30 EUR."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "tax-line-before-letter-total",
+      "why": "A tax line before a total line with tax still gives both amounts to compare, never one sure sum.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie die Rechnung.", "MwSt 13,46 EUR", "Gesamtbetrag 84,30 EUR inkl. 13,46 EUR MwSt"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie die Rechnung."}]},
+      "expect": {"compare": ["84.30 EUR", "13.46 EUR"]}
+    },
+    {
+      "id": "wrapped-sentence-german",
+      "why": "A pay sentence that wraps onto the next line offers every currency-bearing amount of both lines, as a sum to confirm.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 zzgl.", "5,00 EUR Mahngebühr"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 zzgl."}]},
+      "expect": {"confirm": "5.00 EUR"}
+    },
+    {
+      "id": "wrapped-sentence-dollar",
+      "why": "Both dollar amounts of a wrapped pay sentence and its next line are offered, as sums to confirm.",
+      "region": "GB",
+      "pages": [["Please pay $84 plus a", "$5.50 late fee"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Please pay $84 plus a"}]},
+      "expect": {"compare": ["84.00 USD", "5.50 USD"]}
+    },
+    {
+      "id": "pay-with-period-14-tagen",
+      "why": "A period after the sum is still one currency-bearing amount, and it is a sum to confirm.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30 EUR innerhalb von 14 Tagen."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30 EUR innerhalb von 14 Tagen."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "versicherungsbeitrag-word",
+      "why": "rs inside Versicherungsbeitrag is no currency sign; the euro amount is read whole as a sum to confirm.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Versicherungsbeitrag von 84,30 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie den Versicherungsbeitrag von 84,30 EUR."}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "main-pay-date-dot-amount",
+      "why": "A date followed by the pay amount with a blank after its dot keeps the sum the older reader showed.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie bis 15.01. 25 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie bis 15.01. 25 EUR."}]},
+      "expect": {"sum": "25.00 EUR"}
+    },
+    {
+      "id": "main-pay-year-amount",
+      "why": "A year followed by the pay amount keeps the sum the older reader showed.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie bis 15.01.2027 250 EUR."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie bis 15.01.2027 250 EUR."}]},
+      "expect": {"sum": "250.00 EUR"}
+    },
+    {
+      "id": "quote-broken-amount-currency",
+      "why": "A pay sentence broken between the amount and its currency still gives the sum the older reader showed.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie 84,30", "EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie 84,30\nEUR"}]},
+      "expect": {"sum": "84.30 EUR"}
+    },
+    {
+      "id": "amount-in-step-words",
+      "why": "An amount only in the step words whose line stands elsewhere gives the sum the older reader showed.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie den Betrag.", "Gebühr 47,50 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay 47,50 EUR", "label": "pay", "quote": "Bitte zahlen Sie den Betrag."}]},
+      "expect": {"sum": "47.50 EUR"}
+    },
+    {
+      "id": "eur-before-blank-thousands",
+      "why": "A currency sign before a blank thousands group does not offer the first one or three digits as money.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie EUR 1 234."]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie EUR 1 234."}]},
+      "expect": {"none": true}
+    },
+    {
+      "id": "paid-before-gezahlt",
+      "why": "A line marked already paid in German with gezahlt is not the total.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie die Rechnung.", "Betrag bereits gezahlt 90,00 EUR", "Betrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie die Rechnung."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    },
+    {
+      "id": "paid-before-bezahlt",
+      "why": "A line marked already paid in German with bezahlt is not the total.",
+      "region": "DE",
+      "pages": [["Bitte zahlen Sie die Rechnung.", "Betrag bereits bezahlt 90,00 EUR", "Betrag 84,30 EUR"]],
+      "said": {"about": "A payment is due.", "items": [{"kind": "do", "words": "Pay the bill", "label": "pay", "quote": "Bitte zahlen Sie die Rechnung."}]},
+      "expect": {"confirm": "84.30 EUR"}
+    }
+  ],
+  "payit": [
+    {
+      "id": "open-pay-step",
+      "notePays": true,
+      "items": [{"kind": "do", "label": "pay", "words": "Pay the invoice"}],
+      "canPay": true
+    },
+    {
+      "id": "asked-sure-no-step",
+      "why": "Main stays: a sure asked sum with an account and no pay step shows Pay it.",
+      "notePays": true,
+      "items": [{"kind": "money", "label": "asked", "value": "84.30 EUR"}],
+      "canPay": true
+    },
+    {
+      "id": "asked-sure-with-missing-step",
+      "notePays": true,
+      "items": [{"kind": "money", "label": "asked", "value": "84.30 EUR"}, {"kind": "do", "label": "pay", "doubt": "missing", "value": "2027-01-09"}],
+      "canPay": false
+    },
+    {
+      "id": "asked-compare-no-step",
+      "notePays": true,
+      "items": [{"kind": "money", "label": "asked", "value": "", "doubt": "compare"}],
+      "canPay": false
+    },
+    {
+      "id": "asked-sure-no-account",
+      "notePays": false,
+      "items": [{"kind": "money", "label": "asked", "value": "84.30 EUR"}],
+      "canPay": false
+    },
+    {
+      "id": "asked-sure-pay-done",
+      "notePays": true,
+      "items": [{"kind": "do", "label": "pay", "words": "Pay the invoice", "done": "2026-12-14"}, {"kind": "money", "label": "asked", "value": "84.30 EUR"}],
+      "canPay": false
     }
   ]
 }

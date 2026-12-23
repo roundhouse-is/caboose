@@ -48,6 +48,8 @@ data class LetterNote(
 
     /** The person looked at [i] and it is right, or typed or picked another [value]. A typed day takes the place of a period. */
     fun right(i: LetterItem, value: String = i.value) = copy(letter = letter.with(i, if (value == i.value) i.copy(confirmed = true) else i.copy(value = value, confirmed = true, counted = false, period = "", from = "")))
+    /** The person took back a confirmation of [i]; a picked choice is offered again. */
+    fun unsure(i: LetterItem) = copy(letter = letter.with(i, i.copy(value = if (i.choices.isNotEmpty()) "" else i.value, confirmed = false)))
     fun from(country: String) = copy(letter = LetterCheck.counted(letter.copy(country = country, countryBy = Letter.PERSON)))
     fun dated(day: String) = copy(letter = LetterCheck.counted(letter.copy(date = day)))
 
@@ -128,7 +130,11 @@ object LetterSteps {
     /** What the sentence of a doubtful [i] itself offers in place of its value, so that nobody has to type it. Empty when the sentence does not say. */
     fun options(i: LetterItem): List<String> {
         if (i.doubt != LetterItem.COMPARE) return emptyList()
-        if (i.kind == LetterItem.MONEY) { val unit = Regex("[A-Z]{3}").find(i.value)?.value.orEmpty(); return Amounts.of(i.quote).map { "${it.text} $unit".trim() }.distinct().filter { it != i.value } }
+        if (i.kind == LetterItem.MONEY) {
+            if (i.choices.isNotEmpty()) return i.choices.filter { it != i.value }
+            val unit = Regex("[A-Z]{3}").find(i.value)?.value ?: LetterSums.of(i.quote).firstOrNull()?.currency.orEmpty()
+            return LetterSums.of(i.quote).map { "${it.text} ${it.currency ?: unit}".trim() }.distinct().filter { it != i.value }
+        }
         val day = i.day ?: return emptyList(); val seen = FolderDates.find(i.quote).singleOrNull { it.names(day) } ?: return emptyList()
         // A weekday that does not fit its date leaves two days, and the person knows which.
         seen.weekday?.takeIf { it != day.dayOfWeek }?.let { want -> return listOf(day, (1L..3L).flatMap { listOf(day.minusDays(it), day.plusDays(it)) }.first { it.dayOfWeek == want }).map { it.toString() + i.value.drop(10) } }
@@ -207,7 +213,7 @@ object LetterSay {
     fun contact(i: LetterItem) = when (i.label) { "phone" -> "Phone: ${i.value}"; "mail" -> "Mail: ${i.value}"; "link" -> "Link: ${i.value}"; else -> "Account: ${BillSay.account(i.value)}" }
     fun fresh(i: LetterItem) = if (i.before.isEmpty()) "New. Check it. Anybody can print this in a letter." else "New. Check it. Last time it was ${if (i.label == LetterCheck.ACCOUNT) BillSay.account(i.before) else i.before}. Use that one to ask."
 
-    fun doubt(i: LetterItem) = if (i.doubt == LetterItem.MISSING) "I did not find this sentence among the words that I read: \"${i.quote}\" Compare it with your letter." else "Compare this with your letter. It says: \"${i.quote}\""
+    fun doubt(i: LetterItem) = if (i.doubt == LetterItem.MISSING) "I did not find this sentence among the words that I read: \"${i.quote}\" Compare it with your letter." else if (i.kind == LetterItem.MONEY && i.value.isEmpty() && LetterSteps.options(i).size == 1) "Confirm this amount with your letter. It says: \"${i.quote}\"" else "Compare this with your letter. It says: \"${i.quote}\""
     /** A value that the sentence offers. */
     fun option(i: LetterItem, v: String, today: LocalDate) = if (i.kind == LetterItem.MONEY) i.copy(value = v, label = "", words = "").let { amount(it).removePrefix("Amount: ") } else day(LocalDate.parse(v.take(10)), today) + (FolderCheck.time(v)?.let { " at $it" }.orEmpty())
     const val CARE = "Caboose can misread a letter and does not know whether it is genuine. This is no legal advice."

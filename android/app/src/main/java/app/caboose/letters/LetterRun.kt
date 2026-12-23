@@ -41,11 +41,17 @@ object LetterRun {
         suspend fun bill() = BillRun.make(ctx, sheets, s, if (at.temp) null else at.db.bills(), at.dir, today)?.let(::ABill)
         if (b.kind == Bill.SEVERAL || sheets.any { p -> p.page.codes.any { BillCode.read(it) != null } } || b.kind == Bill.PAY && !BillAnswer.useful(b)) bill()?.let { return@withContext it }
         when (val l = letter(ctx, sheets, s, at, here = false, b, today)) {
-            is Letter -> if (l.note.letter.onlyPay && b.kind == Bill.PAY) bill()?.also { drop(l) } ?: l else l
+            is Letter -> {
+                val asked = l.note.letter.asked
+                if (l.note.letter.onlyPay && b.kind == Bill.PAY && asked.isNotEmpty() && asked.all { it.sure && it.value.isNotEmpty() } && l.note.letter.todo.none { it.label == "pay" && it.doubt == LetterItem.MISSING } && destination(b)) bill()?.also { drop(l) } ?: l else l
+            }
             is No -> if (b.kind != Bill.NOTHING) bill() ?: l else l
             is ABill -> l
         }
     }
+
+    /** A bill that can be paid: an account, accounts, a wrong account, a biller or a payment code. */
+    private fun destination(b: Bill) = b.account != null || b.accounts.isNotEmpty() || b.wrong.isNotEmpty() || b.biller != null || b.scheme != null || b.link != null
 
     /** A paper that the person calls a letter. [here]: it is in a message of the chat. */
     suspend fun letter(ctx: Context, from: PaperSource, s: Settings, at: Place, here: Boolean, step: (Int, Int) -> Unit = { _, _ -> }): Made = withContext(Dispatchers.IO) {
@@ -77,7 +83,8 @@ object LetterRun {
     /** The same paper for the card of a bill. */
     fun source(m: app.caboose.data.Message, n: LetterNote): PaperSource {
         val files = LetterNote.pages(m, n).map(::File).filter { it.isFile }
-        return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes)
+        val asked = n.letter.asked.singleOrNull()?.takeIf { it.sure && it.value.isNotBlank() }?.value.orEmpty()
+        return PaperSource(files, if (files.isEmpty()) words(m, n)?.pages?.joinToString("\n").orEmpty() else "", n.codes, card = true, confirmed = asked, letterCard = true)
     }
     fun words(m: app.caboose.data.Message, n: LetterNote): DocText? = LetterNote.words(m, n)?.let(::File)?.takeIf { it.isFile }?.let { DocText.decode(it.readText()) }
 }

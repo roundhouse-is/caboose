@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.caboose.bills.BillSay
+import app.caboose.bills.BillTyped
 import app.caboose.data.AppDb
 import app.caboose.data.Message
 import app.caboose.letters.*
@@ -25,6 +26,7 @@ import java.time.LocalDateTime
 /** A date the card asks the person to type. */
 private sealed interface LetterAsk {
     data class Day(val item: LetterItem) : LetterAsk
+    data class Money(val item: LetterItem) : LetterAsk
     data object Dated : LetterAsk
     data object Land : LetterAsk
 }
@@ -52,8 +54,13 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
             return@Column
         }
         main?.let { Item(l, it, today, first = true, several, desk, m) { ask = it } }
-        if (l.says.isNotEmpty()) Text(l.says, style = T.body, color = C.text)
-        l.items.filter { it.kind == LetterItem.MONEY }.forEach { i -> if (i.sure) Text(LetterSay.amount(i), style = T.body, color = C.text) else Doubt(i, LetterSay.amount(i), m, desk, {}) }
+        if (l.says.isNotEmpty() && l.asked.none { it.doubt == LetterItem.COMPARE && it.confirmed }) Text(l.says, style = T.body, color = C.text)
+        l.items.filter { it.kind == LetterItem.MONEY }.forEach { i ->
+            if (i.sure) {
+                Text(LetterSay.amount(i), style = T.body, color = C.text)
+                if (i.confirmed && i.doubt == LetterItem.COMPARE) FlowRowOf { TextAction("Change amount", C.text2, "Change amount: ${LetterSay.amount(i)}") { desk.fix(m) { it.unsure(i) } } }
+            } else Doubt(i, if (i.value.isEmpty()) "" else LetterSay.amount(i), m, desk) { ask = LetterAsk.Money(i) }
+        }
         rest.forEach { Item(l, it, today, first = false, several, desk, m) { ask = it } }
         l.done.forEach { i -> PaperLine("Done: ${LetterSay.what(i)}", C.green); FlowRowOf { TextAction("Not done after all", C.text2, "Not done after all: ${LetterSay.what(i)}") { desk.undone(m, i) } } }
         if (LetterSay.asksLand(l)) {
@@ -62,14 +69,14 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
         }
         val named = l.items.filter { it.kind == LetterItem.DAY }
         if (named.isNotEmpty()) Quoted("Also on the letter: " + named.joinToString(", ") { LetterSay.day(it.day!!, today) }, named.joinToString("\n") { "\"${it.quote}\"" })
-        l.contacts.forEach { i -> if (i.sure) Text(LetterSay.contact(i), style = T.small, color = C.text) else if (i.doubt == LetterItem.NEW) Fresh(i, desk, m) else Doubt(i, LetterSay.contact(i), m, desk, {}) }
+        l.contacts.forEach { i -> if (i.sure) Text(LetterSay.contact(i), style = T.small, color = C.text) else if (i.doubt == LetterItem.NEW) Fresh(i, desk, m) else Doubt(i, LetterSay.contact(i), m, desk) {} }
         if (l.talks) PaperLine(LetterSay.TALKS, C.amber)
         if (l.cut) PaperLine(LetterSay.CUT, C.amber)
 
         // The one that brings the letter to an end comes first. The others are small.
         val days = l.days.filter { it.day!! >= today }
         val steps = buildList<Pair<String, () -> Unit>> {
-            if (n.pays && l.owes) add("Pay it" to { bills.pay(m, n) })
+            if (l.canPay(n.pays)) add("Pay it" to { bills.pay(m, n) })
             if (LetterSteps.answers(l)) add("Write an answer" to { desk.answer(m, n) })
             if (days.isNotEmpty()) add((if (days.size == 1) "Put it into the calendar" else "Put ${days.size} days into the calendar") to { desk.calendar(m, n) })
         }
@@ -93,6 +100,7 @@ fun LetterCardRow(m: Message, desk: LetterDesk, bills: BillDesk, temporary: Bool
 
     when (val a = ask) {
         is LetterAsk.Day -> PaperTyped("due", "The day on the letter", a.item.day?.let(::typed).orEmpty(), { ask = null }) { v -> if (v.isNotEmpty()) desk.fix(m) { it.right(a.item, v + a.item.value.drop(10)) }; ask = null }
+        is LetterAsk.Money -> PaperTyped("amount", "The amount on the letter", "", { ask = null }) { v -> if (v.isNotEmpty()) desk.fix(m) { it.right(a.item, v + LetterSums.currencyIn(a.item.quote)?.let { c -> " $c" }.orEmpty()) }; ask = null }
         LetterAsk.Dated -> PaperTyped("due", "The date of the letter", l.date.takeIf { it.isNotEmpty() }?.let { typed(LocalDate.parse(it)) }.orEmpty(), { ask = null }) { v -> if (v.isNotEmpty()) desk.fix(m) { it.dated(v) }; ask = null }
         LetterAsk.Land -> PaperSheet({ ask = null }) { PaperHead("Which country is this letter from?"); Lands { c -> desk.fix(m) { it.from(c) }; ask = null } }
         null -> {}
@@ -147,11 +155,15 @@ private fun Doubt(i: LetterItem, what: String, m: Message, desk: LetterDesk, onT
     if (what.isNotEmpty()) Text(what, style = T.bold, color = C.text)
     Text(LetterSay.doubt(i), style = T.small, color = C.text)
     val from = remember(i) { LetterSteps.options(i) }
-    from.forEach { v -> PaperChoice(LetterSay.option(i, v, LocalDate.now()), "") { desk.fix(m) { it.right(i, v) } } }
+    from.forEach { v ->
+        val label = LetterSay.option(i, v, LocalDate.now())
+        OutlineButton(if (i.kind == LetterItem.MONEY && from.size == 1) "Confirm $label" else label, Modifier.fillMaxWidth()) { desk.fix(m) { it.right(i, v) } }
+    }
     if (i.value in from) return@Amber
     val dated = i.kind == LetterItem.DO || i.kind == LetterItem.MAY || i.kind == LetterItem.APPOINTMENT
     FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextAction("It is right", C.text) { desk.fix(m) { it.right(i).let { n -> n.copy(letter = LetterCheck.counted(n.letter)) } } }
+        if (!(i.kind == LetterItem.MONEY && i.value.isEmpty())) TextAction("It is right", C.text) { desk.fix(m) { it.right(i).let { n -> n.copy(letter = LetterCheck.counted(n.letter)) } } }
+        if (i.kind == LetterItem.MONEY && from.isEmpty()) TextAction("Type the amount", C.text, onType)
         if (dated) TextAction("Type the day", C.text, onType)
     }
 }

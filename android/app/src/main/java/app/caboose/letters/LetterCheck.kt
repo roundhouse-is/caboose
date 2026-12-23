@@ -79,6 +79,7 @@ object LetterCheck {
         // One that the model also takes for a part of the matter is none.
         val heard = o.s("to_assistants").take(600).takeIf { h -> FolderCheck.find(text, h)?.let { at -> said.none { i -> FolderCheck.find(text, i.s("quote"))?.let { it.first <= at.last && at.first <= it.last } == true } } == true }.orEmpty()
         val fair = honest(text, heard); val fairPage = days(fair); var talks = heard.isNotEmpty() || MailText.suspicious(text)
+        val about = MailText.header(o.s("about")).takeIf { a -> a.isNotEmpty() && !MailText.suspicious(a) && runs(text).containsAll(runs(a)) }.orEmpty()
         val items = said.mapNotNull { i ->
             val raw = i.s("quote").take(600); val quote = days(raw); val kind = i.s("kind").lowercase(); val label = i.s("label").lowercase().takeWhile(Char::isLetter); val words = short(MailText.header(i.s("words")))
             if (quote.isEmpty()) return@mapNotNull null
@@ -103,10 +104,9 @@ object LetterCheck {
                 } }
                 else -> return@mapNotNull null
             }?.let { if (it.doubt.isNotEmpty() && FolderCheck.find(page, days(it.quote)) == null) it.copy(doubt = LetterItem.MISSING) else it } ?: null.also { if (MailText.suspicious(raw)) talks = true }
-        }.let { l -> l + listOfNotNull(owed(l, fairPage)) }.distinctBy { listOf(it.kind, if (it.kind == LetterItem.DO) "" else it.label, it.value.ifEmpty { it.words }, it.period, if (it.kind == LetterItem.DO && it.label != "pay") it.words else "") }
+        }.let { l -> l + listOfNotNull(owed(l, fairPage, about, today)) }.distinctBy { listOf(it.kind, if (it.kind == LetterItem.DO) "" else it.label, it.value.ifEmpty { it.words }, it.period, if (it.kind == LetterItem.DO && it.label != "pay") it.words else "") }
         val sender = MailText.header(o.s("sender")).takeIf { it.length <= 80 && printed(it) }.orEmpty()
         val accounts = BillCheck.accounts(fair).good.map { a -> LetterItem(LetterItem.CONTACT, value = a, label = ACCOUNT) }
-        val about = MailText.header(o.s("about")).takeIf { a -> a.isNotEmpty() && !MailText.suspicious(a) && runs(text).containsAll(runs(a)) }.orEmpty()
         // An answer without anything in it says nothing about the letter.
         if (items.isEmpty() && about.isEmpty()) return null
         val l = Letter(sender, date?.toString().orEmpty(), country, if (country.isEmpty()) "" else if (land != null) Letter.PAPER else Letter.PHONE, about, items + accounts, talks, cut)
@@ -130,11 +130,73 @@ object LetterCheck {
     /** The line of [page] that prints the amount [v]. */
     private fun line(page: String, v: java.math.BigDecimal): String? = page.lines().firstOrNull { l -> Amounts.of(l).any { it.value.compareTo(v) == 0 } }?.trim()
 
-    /** The amount of a step to pay, when the model wrote no item for it: the only one of its sentence, or the one in its words when a line prints it. */
-    private fun owed(l: List<LetterItem>, page: String): LetterItem? = if (l.any { it.kind == LetterItem.MONEY && it.label == "asked" }) null else l.filter { it.kind == LetterItem.DO && it.label == "pay" && it.doubt != LetterItem.MISSING }.mapNotNull { i ->
-        val m = (Amounts.of(i.quote).ifEmpty { Amounts.of(i.words) }).singleOrNull()?.takeIf { it.currency != null } ?: return@mapNotNull null
-        line(page, m.value)?.let { LetterItem(LetterItem.MONEY, i.words, "${m.text} ${m.currency}", it, "asked") }
-    }.singleOrNull()
+    private class Sum(val value: java.math.BigDecimal, val currency: String, val text: String, val quote: String)
+
+    private class MainSum(val value: java.math.BigDecimal, val currency: String, val text: String, val quote: String)
+
+    /** True when the amount at [start] is the second part of a blank thousands group, such as "234" in "1 234". */
+    private fun partOfBlankThousands(s: String, start: Int): Boolean {
+        if (start < 2 || s[start - 1] !in " \u00A0\u202F" || !s[start - 2].isDigit()) return false
+        var i = start - 2
+        while (i >= 0 && s[i].isDigit()) i--
+        return start - 2 - i <= 3
+    }
+
+    /** What the amount reader of main found for the one step [step], with its line on [page]. */
+    private fun mainSum(step: LetterItem, page: String): MainSum? {
+        val inQuote = Amounts.of(step.quote)
+        val from = if (inQuote.isNotEmpty()) step.quote else step.words
+        val m = (if (inQuote.isNotEmpty()) inQuote else Amounts.of(step.words)).singleOrNull() ?: return null
+        val currency = m.currency ?: return null
+        if (partOfBlankThousands(from, m.at.first)) return null
+        val at = line(page, m.value) ?: return null
+        return MainSum(m.value, currency, "${m.text} $currency", at)
+    }
+
+    /**
+     * The amounts of a step to pay, when the model wrote no item for it: every currency-bearing amount of its sentence and the next line,
+     * and of the lines of the total, as printed. All of them are sums to confirm, also when only one stands. An unread amount is never
+     * offered in part: its line stays, and the person types the sum. A value of another money item is left out.
+     */
+    private fun owed(l: List<LetterItem>, page: String, about: String, today: LocalDate): LetterItem? {
+        if (l.any { it.kind == LetterItem.MONEY && it.label == "asked" }) return null
+        val steps = l.filter { it.kind == LetterItem.DO && it.label == "pay" && it.doubt != LetterItem.MISSING }
+        if (steps.isEmpty()) return null
+        val main = if (steps.size == 1) mainSum(steps[0], page) else null
+        val local = LetterSums.local(page, today)
+        fun coin(printed: String): String = if (printed == "USD" && local != null && !Regex("\\bUSD\\b").containsMatchIn(page) && '$' in page) local else printed
+        val taken = l.filter { it.kind == LetterItem.MONEY && it.label != "asked" }.mapNotNull { FolderCheck.amount(it.value) }
+        val sums = mutableListOf<Sum>()
+        fun add(m: LetterMoney, line: String) {
+            if (taken.any { it.compareTo(m.value) == 0 }) return
+            val c = coin(m.currency); val text = "${m.text} $c"
+            if (sums.none { it.text == text }) sums += Sum(m.value, c, text, line.trim())
+        }
+        fun add(lines: List<String>) = lines.forEach { ln -> LetterSums.of(ln).forEach { add(it, ln) } }
+        val payLines = steps.flatMap { LetterSums.payLines(page, it.quote) }
+        add(payLines)
+        LetterSums.of(about).forEach { m -> page.lines().firstOrNull { ln -> LetterSums.of(ln).any { it.value.compareTo(m.value) == 0 && it.currency == m.currency } }?.let { add(m, it) } }
+        val totalLines = LetterSums.totalLinesOf(page, today)
+        add(totalLines)
+        val nextLines = if (totalLines.isEmpty()) steps.mapNotNull { LetterSums.nextLine(page, it.quote) } else emptyList()
+        add(nextLines)
+        val words = steps.first().words
+        val old = main?.takeIf { m -> taken.none { it.compareTo(m.value) == 0 } }
+        if (sums.isEmpty()) {
+            val gap = (payLines + nextLines + totalLines + page.lines().map { it.trim() }).firstOrNull { LetterSums.unread(it) }
+            if (gap != null) return LetterItem(LetterItem.MONEY, words, "", gap.take(600), "asked", doubt = LetterItem.COMPARE)
+            if (old != null) return LetterItem(LetterItem.MONEY, words, old.text, old.quote, "asked")
+            return null
+        }
+        if (sums.size == 1 && old != null && sums[0].value.compareTo(old.value) == 0 && sums[0].currency == old.currency) {
+            return LetterItem(LetterItem.MONEY, words, old.text, sums[0].quote, "asked")
+        }
+        if (old != null && sums.none { it.value.compareTo(old.value) == 0 && it.currency == old.currency }) {
+            sums += Sum(old.value, old.currency, old.text, old.quote)
+        }
+        val quote = if (steps.size == 1 && LetterSums.of(steps[0].quote).map { it.text to it.currency }.distinct().size > 1) steps[0].quote else sums.map { it.quote }.distinct().joinToString("\n").take(600)
+        return LetterItem(LetterItem.MONEY, words, "", quote, "asked", doubt = LetterItem.COMPARE, choices = sums.map { it.text })
+    }
 
     /** The end of a longer address is another address. */
     private fun whole(quote: String, v: String) = Regex("(?<![-._@\\p{L}\\p{N}])" + Regex.escape(v)).containsMatchIn(quote)

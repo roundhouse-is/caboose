@@ -66,6 +66,25 @@ class FrontTest {
     /** An answer that was stopped after its tools ran has no words in the thread. */
     @Test fun aChatThatWasStopped() = same(chat.dropLast(1), { kept(5, 5) }) { t, _ -> assertTrue(KeptTurn.CUT in t) }
 
+    /** The card line rides at the tail of the newest user message; the system prompt, tool block and every earlier message keep their bytes. */
+    @Test fun theCardLineKeepsEveryByteBeforeTheNewestMessage() = runBlocking {
+        val card = app.caboose.letters.LetterNote(app.caboose.letters.Letter(sender = "Amt Beispielstadt", items = emptyList())).row("c", 2, null).copy(id = 2)
+        val history = listOf(m(1, "user", "Scan this"), card, m(3, "user", "Show me the payment link"))
+        val line = PaperTail.line(history)
+        assertEquals(PaperTail.LETTER, line)
+        val store = Store(); val log = Front.log(store, "c", history, b, keeps = true, warm = false); log.load(0)
+        val now = java.time.ZonedDateTime.parse("2026-12-17T10:00:00Z")
+        suspend fun request(withCard: Boolean): List<JsonElement> = Front("SYSTEM", liveWindow(history, 0), false, log, true)
+            .request(null) { buildTail("Show me the payment link", "SYSTEM", emptyList(), now) + if (withCard) "\n\n$line" else "" }
+        val plain = request(false)
+        val withCard = request(true)
+        assertEquals(plain.first().toString(), withCard.first().toString())
+        assertEquals(plain.dropLast(1).map { it.toString() }, withCard.dropLast(1).map { it.toString() })
+        assertFalse(plain.last().toString().contains(line))
+        assertTrue(withCard.last().jsonObject.getValue("content").jsonPrimitive.content.endsWith("\n\n$line"))
+        assertFalse(withCard.first().toString().contains("Amt Beispielstadt"))
+    }
+
     /** The system prompt and the history before the newest message keep their bytes; the Live line rides at the tail only. */
     @Test fun theSystemPromptIsTheSameBytesForATypedAndASpokenTurnInOneChat() = runBlocking {
         val history = listOf(m(1, "user", "hello"), m(2, "assistant", "hi"), m(3, "user", "Can you hear me right now?"))

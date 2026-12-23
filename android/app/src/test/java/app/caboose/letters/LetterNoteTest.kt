@@ -166,6 +166,38 @@ class LetterNoteTest {
         assertTrue(n.sure); assertEquals("45.00 EUR", n.value)
     }
 
+    @Test fun `a wrong confirmation can be taken back`() {
+        val i = LetterItem(LetterItem.MONEY, "Amount", "", "Bitte zahlen Sie 84,30 EUR.", "asked", doubt = LetterItem.COMPARE, choices = listOf("78.50 EUR", "84.30 EUR"))
+        val n = LetterNote(Letter(items = listOf(i))).right(i, "78.50 EUR")
+        assertTrue(n.letter.items[0].sure); assertEquals("78.50 EUR", n.letter.items[0].value)
+        val back = n.unsure(n.letter.items[0]); val j = back.letter.items[0]
+        assertFalse(j.confirmed); assertEquals("", j.value); assertEquals(LetterItem.COMPARE, j.doubt); assertEquals(listOf("78.50 EUR", "84.30 EUR"), LetterSteps.options(j))
+    }
+
+    @Test fun `the step keeps its own quote for calendar and folder`() {
+        val quote = "Bitte zahlen Sie die Rechnung bis 09.01.2027."
+        val said = """{"about":"A payment is due.","items":[{"kind":"do","words":"Pay the invoice","label":"pay","last_day":"2027-01-09","quote":"$quote"}]}"""
+        val l = LetterCheck.of(said, LetterCheck.text(listOf(quote, "Gesamtbetrag 84,30 EUR")), today, "DE")!!
+        assertEquals(quote, l.main(today)!!.quote)
+        val events = LetterSteps.events(l).toString(); val folder = LetterSteps.entries(l, 1, 7, 1_000)
+        assertTrue(events.contains(quote) && !events.contains("Gesamtbetrag 84,30 EUR"))
+        assertTrue(folder.any { it.quote == quote } && folder.none { it.quote.contains("Gesamtbetrag 84,30 EUR") })
+    }
+
+    @Test fun `confirm wording only for one amount to confirm`() {
+        val one = LetterItem(LetterItem.MONEY, "Amount", "", "Gesamtbetrag 84,30 EUR", "asked", doubt = LetterItem.COMPARE, choices = listOf("84.30 EUR"))
+        val value = LetterItem(LetterItem.MONEY, "Fee", "54.00 EUR", "45,00 EUR", "asked", doubt = LetterItem.COMPARE)
+        val gap = LetterItem(LetterItem.MONEY, "Amount", "", "Bitte zahlen Sie 84, 30 EUR.", "asked", doubt = LetterItem.COMPARE)
+        assertTrue(LetterSay.doubt(one).startsWith("Confirm this amount"))
+        assertTrue(LetterSay.doubt(value).startsWith("Compare this"))
+        assertTrue(LetterSay.doubt(gap).startsWith("Compare this"))
+    }
+
+    @Test fun `each compare amount keeps its own currency`() {
+        val i = LetterItem(LetterItem.MONEY, "Amount", "", "100 CHF oder 95 EUR", doubt = LetterItem.COMPARE)
+        assertEquals(listOf("100.00 CHF", "95.00 EUR"), LetterSteps.options(i))
+    }
+
     @Test fun `an account that nobody checked stays new`() {
         val a = LetterItem(LetterItem.CONTACT, value = "DE71110220330123456789", label = LetterCheck.ACCOUNT, doubt = LetterItem.NEW)
         assertEquals(0, LetterCheck.known(listOf(Letter("Amt", items = listOf(a)) to 1L)).size)

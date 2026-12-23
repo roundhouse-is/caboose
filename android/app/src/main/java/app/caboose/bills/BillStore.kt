@@ -132,13 +132,13 @@ data class BillNote(
     fun row(chat: String, at: Long, file: String?) = Message(conversationId = chat, role = "system", content = Json.encodeToString(this), createdAt = at, kind = KIND, mediaPath = file)
     fun on(m: Message) = m.copy(content = Json.encodeToString(this))
 
-    /** [value] in place of what was read. The code on the bill no longer says the same, so it is not used any more. */
+    /** [value] in place of what was read. The code on the bill no longer says the same, so it is not used any more, except as [Bill.withAmount] says. */
     fun type(field: String, value: String): BillNote {
-        val b = bill.copy(raw = null, link = null); val m = b.marks
+        val b = if (field == "amount") bill.withAmount(value, bill.currency ?: "EUR", Mark.sum) else bill.copy(raw = null, link = null); val m = b.marks
         val next = when (field) {
             "payee" -> b.copy(payee = value, marks = m.copy(payee = Mark.sum))
             "account" -> b.copy(account = value, accounts = emptyList(), wrong = emptyList(), differs = b.differs.filter { it.field != "account" }, marks = m.copy(account = Mark.sum))
-            "amount" -> b.copy(amount = value, currency = b.currency ?: "EUR", differs = b.differs.filter { it.field != "amount" }, marks = m.copy(amount = Mark.sum))
+            "amount" -> b.copy(differs = b.differs.filter { it.field != "amount" })
             "reference" -> b.copy(reference = value.ifEmpty { null }?.let { if (b.scheme == Bill.NZ) it.take(12) else it }, marks = m.copy(reference = if (value.isEmpty()) Mark.missing else Mark.sum))
             "biller" -> b.copy(biller = value.ifEmpty { null }, marks = m.copy(biller = if (value.isEmpty()) Mark.missing else Mark.sum))
             "particulars" -> b.copy(particulars = value.ifEmpty { null }?.take(12), marks = m.copy(particulars = if (value.isEmpty()) Mark.missing else Mark.sum))
@@ -149,8 +149,11 @@ data class BillNote(
         return copy(bill = next, typed = typed + field, way = null, took = null)
     }
 
-    /** The person picked what the code says or what the print says. */
-    fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else copy(bill = bill.copy(differs = bill.differs - d))
+    /** The person picked what the code says or what the print says, and that is what the bill pays. A sum confirmed on a letter may stand on the card instead of the sum of the code. */
+    fun pick(d: Differ, print: Boolean): BillNote = if (print) type(d.field, d.print).let { it.copy(typed = it.typed - d.field) } else {
+        val b = if (d.field == "amount" && bill.amount != d.code) bill.withAmount(d.code, mark = Mark.code) else bill
+        copy(bill = b.copy(differs = b.differs - d))
+    }
 
     companion object {
         const val KIND = "bill"

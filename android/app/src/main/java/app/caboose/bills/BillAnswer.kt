@@ -48,11 +48,12 @@ internal object BillAnswer {
         val particulars = (b.particulars ?: k["particulars"])?.take(12)
         val codeField = (b.codeField ?: k["code"])?.take(12)
         val biller = b.biller ?: k["biller"]
-        return b.copy(
-            payee = b.payee ?: k["payee"], amount = b.amount ?: sum?.text, currency = b.currency ?: if (sum != null) sum.currency else null, reference = reference, due = b.due ?: due,
+        val amount = if (b.amount == null && sum != null) b.withAmount(sum.text, b.currency ?: sum.currency, Mark.compare) else b
+        return amount.copy(
+            payee = b.payee ?: k["payee"], reference = reference, due = b.due ?: due,
             particulars = particulars, codeField = codeField, biller = biller,
-            marks = b.marks.copy(
-                payee = if (b.payee == null && k["payee"] != null) Mark.compare else b.marks.payee, amount = if (b.amount == null && sum != null) Mark.compare else b.marks.amount,
+            marks = amount.marks.copy(
+                payee = if (b.payee == null && k["payee"] != null) Mark.compare else b.marks.payee,
                 reference = if (b.reference == null && k["reference"] != null) Mark.compare else b.marks.reference, due = if (b.due == null && due != null) Mark.printed else b.marks.due,
                 particulars = if (b.particulars == null && particulars != null) Mark.compare else b.marks.particulars,
                 codeField = if (b.codeField == null && codeField != null) Mark.compare else b.marks.codeField,
