@@ -397,13 +397,15 @@ private final class RecordingNotices: NoticeCenter {
         s.hold("/v1/chat/completions")
         let app = try app(s)
         let prev = Notices.center; let rec = RecordingNotices(); Notices.center = rec; defer { Notices.center = prev }
-        let f = Folder(name: "Reminder", at: .now)
-        f.state = .kept; f.said = Folder.none; f.checked = .now; f.saw(.now.addingTimeInterval(-60))
+        let noon = Moment(Day(.now, .current), 12 * 60).date()
+        app.folders.now = { noon }
+        let f = Folder(name: "Reminder", at: noon)
+        f.state = .kept; f.said = Folder.none; f.checked = noon; f.saw(noon.addingTimeInterval(-60))
         app.store.context.insert(f); app.store.number(f)
         _ = try oldPicture(app.store, f, name: "old.jpg", seed: 60, text: "Old words")
-        var e = FolderEntry(kind: .step, quote: "Please send the form.", mail: 0, at: .now)
+        var e = FolderEntry(kind: .step, quote: "Please send the form.", mail: 0, at: noon)
         e.id = f.numbered(); e.words = "Send the form"; e.yours = true
-        e.due = Day(.now, .current).iso; e.message = UUID(); e.fix = .mine; e.fixed = .now
+        e.due = Day(noon, .current).iso; e.message = UUID(); e.fix = .mine; e.fixed = noon
         f.entries = [e]
         try app.store.context.save()
         let task = Task { await app.folders.pass() }
@@ -459,12 +461,14 @@ private final class RecordingNotices: NoticeCenter {
         let app = AppModel(store: try Store.temporary(), defaults: UserDefaults(suiteName: "old-picture-\(UUID().uuidString)")!, secrets: Secrets(saved: false))
         try app.connect(url: s.url, key: "", list: nil, chatModel: "auto")
         let prev = Notices.center; let rec = RecordingNotices(); Notices.center = rec; defer { Notices.center = prev }
-        let f = Folder(name: "Reminder", at: .now)
-        f.state = .kept; f.said = Folder.none; f.checked = .now; f.saw(.now.addingTimeInterval(-60))
+        let noon = Moment(Day(.now, .current), 12 * 60).date()
+        app.folders.now = { noon }
+        let f = Folder(name: "Reminder", at: noon)
+        f.state = .kept; f.said = Folder.none; f.checked = noon; f.saw(noon.addingTimeInterval(-60))
         app.store.context.insert(f); app.store.number(f)
-        var e = FolderEntry(kind: .step, quote: "Please send the form.", mail: 0, at: .now)
+        var e = FolderEntry(kind: .step, quote: "Please send the form.", mail: 0, at: noon)
         e.id = f.numbered(); e.words = "Send the form"; e.yours = true
-        e.due = Day(.now, .current).iso; e.message = UUID(); e.fix = .mine; e.fixed = .now
+        e.due = Day(noon, .current).iso; e.message = UUID(); e.fix = .mine; e.fixed = noon
         f.entries = [e]
         try app.store.context.save()
         let task = Task { await app.folders.pass() }

@@ -29,6 +29,8 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     #endif
     /// The paper that is being read again, if any.
     private(set) var rereading: Int?
+    /// The clock of the pass, its reminders and their quiet hours.
+    @ObservationIgnored var now: () -> Date = { .now }
     /// Find a doctor status and last search per health folder.
     var doctorStates: [UUID: DoctorDesk.Status] = [:]
     var doctorSpecs: [UUID: DoctorDesk.Spec] = [:]
@@ -82,7 +84,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     func sameBring(_ a: String, _ b: String) async -> Bool? { await work.sameBring(a, b) }
     var work: FolderWork {
         let down = Down()
-        var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, language: app.settings.spoken)
+        var w = FolderWork(store: app.store, mail: app.mail.desk, model: model, now: now, language: app.settings.spoken)
         func note(_ r: Scored) -> Scored { if r == .silent { down.value = true }; return r }
         w.owner = { [app] line, task in await app.decide([FolderRead.owner], FolderRead.owned(line, task), seconds: FolderDesk.wait).chance(FolderRead.owner.name).map { $0 >= FolderRead.ownerEnough } }
         w.generic = { [app] state in await app.decide([FolderRead.generic], state, seconds: FolderDesk.wait).chance(FolderRead.generic.name).map { $0 >= FolderRead.genericEnough } }
@@ -648,7 +650,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         await task.value
     }
     private func once() async {
-        let start = Date.now
+        let start = now()
         let regular = app.store.folders.filter { app.store.shopPage(for: $0.id)?.isShopping != true }
         if looks, regular.contains(where: { work.due($0) }) {
             let timed = RunLog.shared.took(.mail, way: app.away.open() ? .app : .background, now: start)
@@ -667,7 +669,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         if leave.may, !Task.isCancelled {
             for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
                 guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
-                await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
+                await FolderBell.post(FolderBell.name(f.id, Day(now(), .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
             }
         }
         if !Task.isCancelled, app.list == nil, app.link != .down { await app.refresh(quiet: true) }
@@ -689,7 +691,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
     /// The notices that the folders want to have shown, if nothing changes.
     func ahead(_ leave: FolderBell.Leave) -> [Planned] {
         bells = [:]
-        let now = Moment(.now, .current)
+        let now = Moment(now(), .current)
         return app.store.folders.flatMap { f -> [Planned] in
             work.caughtUp(f)
             guard leave.may else { return [] }
