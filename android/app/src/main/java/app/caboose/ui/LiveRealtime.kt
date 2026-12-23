@@ -143,7 +143,8 @@ internal class LiveRealtime(private val vm: LiveVm, private val ctx: Context, pr
 
     private fun show(talk: RtTalk, playing: Boolean) {
         // The last words stay on the screen until the next turn has some.
-        if (talk.heard.isNotEmpty() && talk.heard != vm.heard.value) { vm.heard.value = talk.heard; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
+        val question = talk.question
+        if (question.isNotEmpty() && question != vm.heard.value) { vm.heard.value = question; if (talk.said.isEmpty()) { vm.said.value = ""; vm.saying.value = ""; vm.steps.value = emptyList() } }
         if (talk.said.isNotEmpty()) { vm.said.value = talk.said; vm.saying.value = lastWords(talk.said, CAPTION_CHARS) }
         vm.phase.value = when { talk.asking -> LivePhase.Thinking; playing -> LivePhase.Speaking; talk.answering -> LivePhase.Thinking; else -> LivePhase.Listening }
     }

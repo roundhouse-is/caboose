@@ -143,6 +143,21 @@ class RtTalkTest {
 
     @Test fun theAskToolIsTheSameInBothApps() = assertEquals(cases["ask"], RtWire.askTool)
 
+    /** While a call runs the screen shows the question it runs for, and the person's next line only once it is answered too. */
+    @Test fun theNextLineIsNotShownAsTheQuestionThatIsWorkedOn() {
+        val all = each("talks").filter { it.s("name").startsWith("words said while a call waits") }
+        assertEquals(2, all.size)
+        for (case in all) {
+            val name = case.s("name"); val talk = RtTalk(config(case["config"]!!.jsonObject)); val during = mutableSetOf<String>()
+            for (e in case["events"]!!.jsonArray.map { it.jsonObject }) {
+                talk.step(input(e))
+                if (talk.asking && talk.question.isNotEmpty()) during += talk.question
+                if ("results" in e) assertEquals(name, "Time in Tokyo? And in Lima?", talk.question)
+            }
+            assertEquals(name, setOf("Time in Tokyo?"), during)
+        }
+    }
+
     @Test fun whatTheModelSaysToItsOwnEchoIsNeverShown() {
         val case = each("talks").first { it.s("name").startsWith("an echo the server answered by itself") }
         val talk = RtTalk(config(case["config"]!!.jsonObject))

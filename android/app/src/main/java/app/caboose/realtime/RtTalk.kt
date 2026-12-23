@@ -90,7 +90,8 @@ class RtTalk(private val c: RtConfig) {
         var made = 0; var quiet = 0; var stopped = false
         /** Input items whose transcript came, or failed. */
         val written = HashSet<String>()
-        val heard get() = words.values.map(String::trim).filter(String::isNotEmpty).joinToString(" ")
+        val heard get() = heardIn(words.keys)
+        fun heardIn(items: Set<String>) = words.filterKeys { it in items }.values.map(String::trim).filter(String::isNotEmpty).joinToString(" ")
         /** The answer without the calls the model wrote into it. */
         val shown get() = TextCalls.lift(said.toString()).text
         /** What was heard of the answer: the rounds before the newest whole, of the newest as much as [kept] says. */
@@ -157,6 +158,10 @@ class RtTalk(private val c: RtConfig) {
 
     /** What the person said in the newest turn, as far as the server wrote it down. */
     val heard get() = turn?.heard.orEmpty()
+    /** The words that are being answered, for the screen: what the person says while calls run is answered only after them, so it waits. */
+    val question get() = if (asking) turn?.heardIn(working).orEmpty() else heard
+    /** The input items that the calls which wait or run now were made for, also those whose words are not written down yet. */
+    private var working = emptySet<String>()
     /** The answer so far. None for words that may be an echo: what the model says to its own voice is never shown. */
     val said get() = if (suspectOnly()) "" else turn?.shown.orEmpty()
     /** A response is being made. */
@@ -381,7 +386,7 @@ class RtTalk(private val c: RtConfig) {
         val calls = if (r?.str("status") == "cancelled") made else made + written(made)
         if (calls.isNotEmpty() && r?.str("status") != "cancelled") {
             if (runaway(calls, out)) return
-            rounds++; waiting = calls
+            rounds++; waiting = calls; working = turn?.words?.keys.orEmpty().toSet()
             // The calls wait until the person's words are written down, to know whether they asked for anything.
             if (unheard()) held = calls else release(out, calls)
             return
