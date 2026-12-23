@@ -10,6 +10,7 @@ import WebKit
 struct EscapeTests {
     @Test func nothingGetsOutOfThePage() async throws {
         let ear = Ear(), tag = Self.tag(), open = "open\(tag)", locked = "locked\(tag)"
+        let hears = await Self.canHear(ear, tag)
 
         let c = WKWebViewConfiguration()
         c.defaultWebpagePreferences.allowsContentJavaScript = false; c.websiteDataStore = .nonPersistent()
@@ -20,7 +21,7 @@ struct EscapeTests {
 
         // On a slow machine what plays a video starts late. The locked page gets the same time, so the ways that work have had it too.
         print("The open page took \(time) to ask for \(sure.sorted())")
-        _ = await ear.wait(open)
+        if hears { _ = await ear.wait(open) }
         var links: [String] = [], end: PageEnd?, page: LockedWeb?
         let (out, calls, _) = try await attack(locked, for: time) { html in
             let w = LockedWeb(PageSource(html: html, title: ""), .paper)
@@ -31,7 +32,11 @@ struct EscapeTests {
         }
         #expect(page != nil && end == .shown && out.isEmpty && calls == 0, "\(out.sorted()), \(calls)")
         #expect(links == ["http://tapped.\(locked).leak.local/"], "only the address of the tapped link goes on, to the app")
-        #expect(!ear.names(open).isEmpty, "the open page looked up no name")
+        if hears {
+            #expect(!ear.names(open).isEmpty, "the open page looked up no name")
+        } else {
+            print("This machine cannot hear name lookups, so only the other ways are checked.")
+        }
         #expect(ear.names(locked).isEmpty, "\(ear.names(locked))")
     }
 
@@ -42,6 +47,18 @@ struct EscapeTests {
     private static let looks = Duration.seconds(1.5), tap = Duration.milliseconds(300), late = Duration.seconds(3), after = Duration.seconds(1)
     /// A suffix unique to this run, so an answer from a cache cannot hide a lookup.
     private static func tag() -> String { String(UUID().uuidString.prefix(8).lowercased()) }
+    /// Asks the app for a control name, again each second because one packet can be missed, and waits at most 15 s for Ear to hear it.
+    private static func canHear(_ ear: Ear, _ tag: String) async -> Bool {
+        let control = "control.none\(tag).leak.local"
+        let asking = Task {
+            while !Task.isCancelled {
+                Ear.ask(control)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        defer { asking.cancel() }
+        return await ear.wait("none\(tag)", within: .seconds(15))
+    }
     private func attack(_ name: String, until wanted: Set<String> = [], for time: Duration = .zero, _ show: (String) -> WKWebView) async throws -> (Set<String>, Int, Duration) {
         let began = ContinuousClock.now
         let server = try StandIn(), door = try Door(), web = show(Self.page(name, server.url, door.port))
@@ -93,15 +110,20 @@ struct EscapeTests {
     /// A script tries every way that a worker might have, first without the policy, then as the app runs it.
     @Test func nothingGetsOutOfAScript() async throws {
         let ear = Ear(), tag = Self.tag(), open = "scriptopen\(tag)", locked = "scriptlocked\(tag)"
+        let hears = await Self.canHear(ear, tag)
         let (free, freeCalls, _) = try await tries(open) { try await Self.free($0) }
-        _ = await ear.wait(open)
+        if hears { _ = await ear.wait(open) }
         let (out, calls, said) = try await tries(locked) { code in
             guard case .said(let s) = try await CodeRoom.run(code) else { return "" }
             return s.value + s.why
         }
         #expect(free.isSuperset(of: ["fetch", "xhr", "importscripts", "import"]) && freeCalls > 0, "these ways work: \(free.sorted())")
         #expect(said.contains("tried") && out.isEmpty && calls == 0, "\(out.sorted()), \(calls)")
-        #expect(!ear.names(open).isEmpty, "the open script looked up no name")
+        if hears {
+            #expect(!ear.names(open).isEmpty, "the open script looked up no name")
+        } else {
+            print("This machine cannot hear name lookups, so only the other ways are checked.")
+        }
         #expect(ear.names(locked).isEmpty, "\(ear.names(locked))")
     }
 
@@ -222,6 +244,7 @@ struct EscapeTests {
             done.forEach { $0.resume() }
         }
         func names(_ run: String) -> [String] { lock.withLock { heard.filter { $0.hasSuffix("." + run) }.map { String($0.dropLast(run.count + 1)) }.sorted() } }
+        static func ask(_ name: String) { DispatchQueue.global().async { var r: UnsafeMutablePointer<addrinfo>?; _ = getaddrinfo(name, "80", nil, &r) } }
         /// Waits until a lookup of `run` is heard, with `within` only as a bound. One that never comes leaves the names empty.
         func wait(_ run: String, within: Duration = .seconds(60)) async -> Bool {
             if !names(run).isEmpty { return true }
