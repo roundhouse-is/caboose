@@ -262,6 +262,31 @@ import Testing
         #expect(blocks[1].contains(#"{"name":"home__lights_set","description":"Turns lights on.","parameters":{"type":"object","properties":{"room":{"type":"string"},"on":{"type":"boolean"}}}}"#))
         #expect(ChatModel(a, chat: c.chat).chat?.carries == "home__lights_set")
     }
+    /// A wiki finds pages and gives them by id. A model that is not offered the reading makes up an address instead.
+    @Test func aWikisPagesAreReadByTheirId() async throws {
+        let (s, a) = try model(.call(MoreTools.name, #"{"names":["wiki__read_page","wiki__read_section"]}"#), .call("wiki__read_page", #"{"page_id":"home/boiler"}"#),
+            .call("wiki__read_section", #"{"page_id":"home/boiler","heading":"Valves"}"#), .words("Close the left valve first."))
+        let wiki = try ToolServer(on: StandIn())
+        wiki.tools = [#"{"name":"search","description":"Finds pages.","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}}"#,
+            #"{"name":"read_page","description":"Reads a page by its id.","inputSchema":{"type":"object","properties":{"page_id":{"type":"string"}},"required":["page_id"]}}"#,
+            #"{"name":"read_section","description":"Reads a section of a page.","inputSchema":{"type":"object","properties":{"page_id":{"type":"string"},"heading":{"type":"string"}},"required":["page_id","heading"]}}"#]
+        wiki.own = { method, r in
+            method != "tools/call" ? nil : ToolServer.reply(r, #"{"content":[{"type":"text","text":"\#(r.body.contains("read_page") ? "The boiler has two valves." : "Close the left one first.")"}]}"#)
+        }
+        _ = try a.connections.add(name: "Wiki", url: wiki.url, key: "")
+        a.settings.levels = ["wiki__read_page": .auto, "wiki__read_section": .auto]
+        let c = ChatModel(a)
+        c.submit("What does my wiki say about the boiler?"); await c.wait()
+        #expect(c.entries.last?.text == "Close the left valve first.")
+        try #require(s.chats.count == 4)
+        #expect(s.chats[0].body.contains("wiki__read_page") && s.chats[0].body.contains("wiki__read_section"), "the model reads of both from the start")
+        let offered = (JSON.parse(s.chats[1].body)?["tools"]?.items ?? []).compactMap { $0["function"] }
+        #expect(offered.first { $0["name"]?.text == "wiki__read_page" }?["parameters"]?["properties"]?["page_id"] != nil)
+        #expect(offered.first { $0["name"]?.text == "wiki__read_section" }?["parameters"]?["properties"]?["heading"] != nil)
+        let asked = wiki.web.requests.map(\.body).filter { $0.contains("tools/call") }
+        #expect(asked.count == 2 && asked[0].contains(#""params":{"name":"read_page","arguments":{"page_id":"home/boiler"}}"#))
+        #expect(s.chats[2].body.contains("The boiler has two valves.") && s.chats[3].body.contains("Close the left one first."))
+    }
     @Test func aToolThatIsOffAndAServerThatIsOffAreNotOffered() async throws {
         let (s, a) = try model(.words("a"), .words("b"))
         let home = try ToolServer("lights_set", "devices")
