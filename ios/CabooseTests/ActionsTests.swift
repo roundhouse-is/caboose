@@ -754,6 +754,44 @@ import UserNotifications
         #expect(waiting.count == 2)
     }
 
+    /// iOS starts the app without a screen. The morning notice of a letter and a birthday still names both.
+    @Test func aStartByIOSKeepsTheBirthdayInTheMorningNotice() async throws {
+        let kept = KeptNotices(), prev = Notices.center, event = nearBirthday()
+        Notices.center = kept
+        ShopDebug.giftEventsSeed = [event]
+        defer { Notices.center = prev; ShopDebug.giftEventsSeed = nil }
+        let (first, router) = try await giftApp([event])
+        defer { withExtendedLifetime(router) {} }
+        let day = Day(Date.now, TimeZone.current).plus(days: 7)
+        let chat = Chat(title: "Letter", system: "")
+        first.store.context.insert(chat)
+        let entry = Entry(order: 0, role: .assistant, kind: .letter, text: "")
+        entry.chat = chat
+        var note = LetterNote(letter: Letter(sender: "Office", date: Day(Date.now, TimeZone.current).iso, country: "DE", says: "Send the form",
+            items: [LetterItem(kind: .todo, words: "Send the form", value: day.plus(days: 7).iso, quote: "Please send it.")]))
+        note.reminders = [LetterTime(id: 1, at: "\(day.iso)T09:00", items: [0])]
+        entry.letter = note
+        first.store.context.insert(entry)
+        try first.store.context.save()
+        func morning() async -> String? { await (kept.pending() ?? []).first { $0.identifier == MorningBell.name(day) }.map { "\($0.content.title) \($0.content.body)" } }
+        await PlannedNotices.fit()
+        let open = await morning() ?? "none"
+        #expect(open.contains("Mia's birthday"), "the open app gathers both: \(open)")
+
+        let app = AppModel(store: first.store, defaults: UserDefaults(suiteName: "gift-start-\(UUID().uuidString)")!)
+        app.settings.servers = [ModelServer(url: "http://127.0.0.1:1", name: "Example AI")]
+        app.settings.shopGifts = true
+        app.settings.giftCalendars = ["cal1"]
+        let second = Router(app)
+        second.takeWishes()
+        defer { withExtendedLifetime(second) {} }
+        #expect(!app.shop.giftEventsRead)
+        await second.timetable.serve()
+        await PlannedNotices.fit()
+        let started = await morning() ?? "none"
+        #expect(started.contains("Mia's birthday"), "\(started)")
+    }
+
     @Test func noticesAreAskedAtTheFirstDueItem() {
         #expect(!NoticeAsk.due(actions: 0, folder: false, timetable: false))
         #expect(NoticeAsk.due(actions: 1, folder: false, timetable: false))

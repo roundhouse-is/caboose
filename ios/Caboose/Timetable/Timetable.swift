@@ -152,6 +152,8 @@ import SwiftData
     }
     /// For a start by iOS, until all of it has ended.
     func serve() async {
+        // The morning notice names the birthdays, and nothing has read the calendar yet when iOS starts the app without a screen.
+        if app.ready, !app.shop.giftEventsRead { await app.shop.refreshGiftEvents() }
         async let folders: Void = app.folders.pass()
         await wake()
         for e in ends.values { await e.value }
