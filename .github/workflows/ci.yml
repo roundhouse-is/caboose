@@ -189,7 +189,6 @@ jobs:
       # cannot give (see docs/contribution/ci.md); their names end in (), so make's shell gets them quoted.
       - name: Build and test
         env:
-          TEST_RUNNER_QUEUE_PROBE: "1"
           IOS_TEST_FLAGS: >-
             -destination-timeout 300
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600
@@ -210,58 +209,7 @@ jobs:
             ${{ !inputs.everything && '-skip-testing:''CabooseTests/PaperTurnTests/aPageIsLookedAtUprightAndTheServerGetsThatPicture()''' || '' }}
         # Each stand-in server of the tests makes the network code of iOS log this line on a simulator, hundreds of times a run. It means nothing.
         shell: bash
-        run: |
-          set -o pipefail
-          probe=ios/build/Logs/Test/queue-probe
-          mkdir -p "$probe"
-          shared() {
-            awk '
-              n >= 200 { exit }
-              /^(Total number in stack|Sort by top of stack|Binary Images)/ { exit }
-              /Thread_/ { keep = ($0 ~ /com[.]apple[.]root[.]/) }
-              keep { print; n++ }
-            ' "$1"
-          }
-          watch() {
-            local pid=$1 stamp=$2 n=$3 dir=$4
-            local first="$dir/sample-$stamp-$n.txt" second="$dir/sample-$stamp-$n-60s.txt" spin=""
-            if sudo -n true 2>/dev/null; then
-              sudo -n spindump "$pid" 5 -file "$dir/spindump-$stamp-$n.txt" >/dev/null 2>&1 &
-              spin=$!
-            fi
-            /usr/bin/sample "$pid" 3 -file "$first" >/dev/null 2>&1 || true
-            if [ -f "$first" ]; then
-              echo "QUEUE_SAMPLE $first"
-              shared "$first"
-            fi
-            sleep 60
-            /usr/bin/sample "$pid" 3 -file "$second" >/dev/null 2>&1 || true
-            if [ -f "$second" ]; then
-              echo "QUEUE_SAMPLE $second"
-              shared "$second"
-            fi
-            if [ -n "$spin" ]; then wait "$spin" || true; fi
-          }
-          set +e
-          make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID | {
-            pids=""
-            n=0
-            while IFS= read -r line; do
-              printf '%s\n' "$line"
-              if [[ "$line" == *"QUEUE_STALL pid="* ]]; then
-                pid=${line#*QUEUE_STALL pid=}
-                pid=${pid%%[!0-9]*}
-                if [ -n "$pid" ]; then
-                  n=$((n + 1))
-                  watch "$pid" "$$" "$n" "$probe" &
-                  pids="$pids $!"
-                fi
-              fi
-            done
-            for p in $pids; do wait "$p" || true; done
-          }
-          rc=${PIPESTATUS[0]}
-          exit "$rc"
+        run: make ios/test 2>&1 | grep --line-buffered -v SO_NECP_LISTENUUID
       # The way through the first screens is a step of its own, so that only its tests get one more try. On 21
       # December 2026 a lookup of a text field did not return for minutes while the app sat idle, and passed in
       # the next run. A real fault fails twice. The unit tests get no second try. A restart of the simulator
