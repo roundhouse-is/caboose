@@ -167,6 +167,11 @@ struct LastTurn: Equatable { var model: String, usage: Usage, tools: Int }
         let server = self.server
         return { jpeg in await PaperServer.look(jpeg, looker: looker, via: server) }
     }
+    /// True when the server and a model that can look at a picture are here now.
+    var pictureLookReady: Bool {
+        let s = settings.of(.chat)
+        return !s.url.isEmpty && !s.needsKey && list != nil && link(of: .chat) != .down && pictureLooker() != nil
+    }
     func pictureDocument(_ words: String) async -> Bool? {
         let q = Question(name: "picture_document", words: PhotoLook.documentQuestion)
         switch await decide([q], .obj(("words", .string(words))), seconds: 8) {

@@ -70,6 +70,14 @@ final class PictureShotsUITests: ScreenTest {
         lightAndDark { shot("ios-pictures-add-nosee-\($0)-\(size)") }
     }
 
+    private func relook(_ size: String) {
+        launch(size, "relooked")
+        seen("Some words on an older picture no longer count here.")
+        seen("Undo")
+        lightAndDark { shot("ios-pictures-relooked-\($0)-\(size)") }
+    }
     func testNormal() { tour("normal") }
     func testLargest() { tour("largest") }
+    func testRelookNormal() { relook("normal") }
+    func testRelookLargest() { relook("largest") }
 }

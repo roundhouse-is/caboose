@@ -3137,7 +3137,7 @@ enum Debug {
 
     @MainActor
     static func seedPictures(_ app: AppModel, router: Router) {
-        guard let mode = pictureSeed, ["pictures", "thing", "paper", "add", "add_nosee"].contains(mode) else { return }
+        guard let mode = pictureSeed, ["pictures", "thing", "paper", "relooked", "add", "add_nosee"].contains(mode) else { return }
         let url = "http://127.0.0.1:1/", sees = mode != "add_nosee"
         app.settings.servers = [ModelServer(id: ModelServer.first, url: url, name: "Roundhouse")]
         app.settings.out = false; app.greeting = false; app.settings.jobs["chat"] = JobPick(server: ModelServer.first, model: "chat-a")
@@ -3179,7 +3179,8 @@ enum Debug {
         }
         let chairData = draw(false)
         var chair = paper("IMG_4471.jpg", chairData)
-        chair.photoKind = PhotoLook.thing; chair.shows = "A chair with a broken leg on a wooden table."; chair.text = ""; chair.lookedAt = now
+        chair.photoKind = PhotoLook.thing; chair.shows = "A chair with a broken leg on a wooden table."; chair.text = mode == "relooked" ? "re. m. > Al" : ""; chair.lookedAt = now
+        if mode == "relooked" { chair.photoBy = PhotoLook.byOld }
         var letter = paper("IMG_4472.jpg", draw(true))
         letter.photoKind = PhotoLook.paper; letter.title = "Claim letter from Harbour Insurance"
         letter.text = "Dear customer,\nYour claim KL-4471902 is open.\nAn assessor will call this week."

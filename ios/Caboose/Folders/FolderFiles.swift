@@ -59,6 +59,8 @@ enum FolderFiles {
 
     /// A picture inside a mail from this size on is a photo that someone pasted, not a logo.
     nonisolated static let photo = 100 << 10
+    /// At most this many old paper pictures are looked at again in one background pass.
+    nonisolated static let relookMax = 3
     /// Whether a file of a mail may be a paper, by what the mail says of it. A picture that stands in the mail itself, with a Content-ID and not
     /// as an attachment, is a part of its looks such as a logo, unless it is as large as a photo.
     nonisolated static func paper(_ a: Parsed.Attachment) -> Bool {
@@ -105,6 +107,9 @@ enum FolderFiles {
         var covered = false
         var refused = false
     }
+
+    /// How many old pictures one folder tried, and whether a look that could not happen ends the whole pass.
+    nonisolated struct Relook: Sendable { var tries = 0, stopped = false }
 
     /// The words of a paper: from the file if it has them, else read by the server's models through `eye` when it has one that can, else on the
     /// phone. A poor read on the phone says nothing. A pass holds only codes and names that its mail has too, so it is not read.
@@ -266,7 +271,7 @@ extension FolderWork {
             }
             return FolderFiles.Reading(words: said, covered: covered)
         }
-        let known = asPaper ? PhotoLook.paper : ((relook && p.photoKind == PhotoLook.paper) ? PhotoLook.paper : (relook ? "" : p.photoKind))
+        let known = asPaper ? PhotoLook.paper : ((relook && (p.photoKind == PhotoLook.paper || p.photoBy == PhotoLook.byPerson)) ? PhotoLook.paper : (relook ? "" : p.photoKind))
         if known.isEmpty {
             let baseLook = await look?()
             if let baseLook {
@@ -318,7 +323,7 @@ extension FolderWork {
         guard let i = f.mails.firstIndex(where: { $0.id == row.id }) else { return false }
         let cur = f.mails[i]
         guard cur.isPaper, cur.place == .inside, cur.file == row.file, cur.lookedAt == expected.lookedAt, cur.photoKind == expected.photoKind, cur.text == expected.text else { return false }
-        var x = cur; x.text = said.text; x.reader = said.by; x.filed = at; x.photoKind = said.kind; x.shows = said.shows; x.lookedAt = said.kind.isEmpty ? nil : at
+        var x = cur; x.text = said.text; x.reader = said.by; x.filed = at; x.photoKind = said.kind; x.shows = said.shows; if cur.photoBy == PhotoLook.byOld { x.photoBy = "" }; x.lookedAt = said.kind.isEmpty ? nil : at
         if said.text.isEmpty { x.read = true; x.readAt = at }
         f.mails[i] = x
         return true
@@ -376,7 +381,7 @@ extension FolderWork {
         guard !reading.couldNotLook, !reading.damaged, !said.text.isEmpty, said.by != .poor else { return "Nothing could be read in it as a paper." }
         if reading.covered, !f.told.covered.contains(cur.id) { var told = f.told; told.covered.append(cur.id); f.told = told }
         var x = cur
-        x.text = said.text; x.reader = said.by; x.filed = now(); x.photoKind = PhotoLook.paper; x.shows = ""; x.lookedAt = now()
+        x.text = said.text; x.reader = said.by; x.filed = now(); x.photoKind = PhotoLook.paper; x.shows = ""; x.lookedAt = now(); x.photoBy = PhotoLook.byPerson
         x.read = false; x.readAt = nil; x.termsAt = .distantPast; x.termsWhy = ""
         f.mails = f.mails.map { $0.id == cur.id ? x : $0 }
         if f.told.pictureRests[file.name] != nil { var told = f.told; told.pictureRests[file.name] = nil; f.told = told }
@@ -504,4 +509,129 @@ extension FolderWork {
 nonisolated struct PaperSwap: Sendable {
     let old: FolderMail, fresh: FolderMail
     var undo: [FolderMail] { var f = fresh; f.place = .out; f.byPerson = true; return [old, f] }
+}
+
+extension FolderWork {
+    /// At most this many old pictures are looked at in one background pass, see `FolderFiles.relookMax`.
+    private static let relookKinds: Set<FolderEntry.Kind> = [.event, .number, .person]
+    private static func protects(_ e: FolderEntry, _ told: FolderTold, _ bells: [Folder.Bell]) -> Bool {
+        if e.mine || e.confirmed || !relookKinds.contains(e.kind) || FolderBill.of(e) != nil { return true }
+        let s = String(e.id)
+        func keys(_ l: some Sequence<String>) -> Bool { l.contains { $0.split(separator: ":").contains { $0 == s } } }
+        return keys(told.said.keys) || keys(told.moved.keys) || keys(told.movedSame.keys)
+            || told.replies.contains { $0.step == e.id } || told.health.contains(e.mail) || told.covered.contains(e.mail)
+            || keys(bells.flatMap(\.keys))
+    }
+    private func oldCandidate(_ f: Folder, _ skipped: Set<Int>) -> FolderMail? {
+        var byFile = Set<String>()
+        let rows = f.mails.filter { m in
+            m.isPaper && m.place == .inside && !m.added && m.photoKind.isEmpty && m.photoBy.isEmpty && m.lookedAt == nil && m.filed != nil && !m.text.isBlank && m.file != nil && !skipped.contains(m.id)
+        }.sorted { $0.id < $1.id }
+        for m in rows {
+            guard let file = m.file, byFile.insert(file.name).inserted else { continue }
+            guard FolderPapers.speaker(m, f.mails).id == m.id, file.kind.hasPrefix("image/") else { continue }
+            let ids = Set(f.mails.filter { $0.isPaper && $0.file?.name == file.name }.map(\.id))
+            let own = f.entries.filter { !$0.said && !$0.added && !$0.posted && ids.contains($0.mail) }
+            if own.contains(where: { Self.protects($0, f.told, f.bells) }) { continue }
+            return m
+        }
+        return nil
+    }
+    private func clearOldMark(_ id: UUID, _ rowId: Int) {
+        guard let f = kept(id), let i = f.mails.firstIndex(where: { $0.id == rowId }) else { return }
+        let m = f.mails[i]
+        guard m.photoKind.isEmpty, m.photoBy.isEmpty, m.lookedAt != nil else { return }
+        f.mails[i].lookedAt = nil
+        save()
+    }
+    @discardableResult
+    private func writeOldKind(_ f: Folder, _ pick: FolderMail, _ at: Date, _ kind: String, _ by: String, covered: Bool = false) -> Bool {
+        guard let i = f.mails.firstIndex(where: { $0.id == pick.id }) else { return false }
+        let cur = f.mails[i]
+        guard cur.isPaper, cur.place == .inside, cur.file == pick.file, cur.photoKind.isEmpty, cur.photoBy.isEmpty, cur.lookedAt != nil, cur.text == pick.text else { return false }
+        f.mails[i].photoKind = kind; f.mails[i].photoBy = by; f.mails[i].lookedAt = at
+        if covered, !f.told.covered.contains(cur.id) { var t = f.told; t.covered.append(cur.id); f.told = t }
+        if let file = cur.file, f.told.pictureRests[file.name] != nil { var t = f.told; t.pictureRests[file.name] = nil; f.told = t }
+        save()
+        return true
+    }
+
+    /// Looks at up to `most` old paper pictures of folder `id` again in the background, only when a seeing model exists. It sets only the kind,
+    /// keeps words and entries, rests a refused or failed file, leaves unsure as a paper, and skips a protected picture and a locked health folder.
+    func relookOld(_ id: UUID, most: Int = FolderFiles.relookMax, locked: Bool = false) async -> FolderFiles.Relook {
+        guard !locked, kept(id) != nil, let baseLook = await look?() else { return .init() }
+        if let ready = lookReady, await !ready() { return .init() }
+        var skipped = Set<Int>(), tried = 0, stopped = false
+        while tried < most {
+            if Task.isCancelled { return .init(tries: tried, stopped: true) }
+            guard let f = kept(id), let pick = oldCandidate(f, skipped) else { break }
+            skipped.insert(pick.id)
+            guard let file = pick.file else { continue }
+            let key = file.name, ms = Int64(now().timeIntervalSince1970 * 1000)
+            if let rest = f.told.pictureRests[key], rest.until > ms { continue }
+            let at = now()
+            guard let i = f.mails.firstIndex(where: { $0.id == pick.id }) else { continue }
+            f.mails[i].lookedAt = at
+            save()
+            tried += 1
+            let url = FolderFiles.url(store, file)
+            enum Got { case outcome(PhotoLook.Outcome, Bool), damaged, unreadable, cancelled }
+            var got = Got.unreadable
+            do {
+                let raw = try Data(contentsOf: url)
+                if let small = await PhotoPages.small(raw) {
+                    var sent = await PhotoPages.upright(small)
+                    var covered = false
+                    if f.isHealth {
+                        let (bytes, changed) = HealthCover.coverJpeg(sent)
+                        sent = bytes; covered = changed
+                    }
+                    got = .outcome(await baseLook(sent) ?? .couldNotLook, covered)
+                } else { got = .damaged }
+            } catch is CancellationError { got = .cancelled }
+            catch { got = .unreadable }
+            if case .cancelled = got { clearOldMark(id, pick.id); return .init(tries: tried, stopped: true) }
+            if case .unreadable = got { tried -= 1; clearOldMark(id, pick.id); continue }
+            if case .damaged = got { _ = writeOldKind(f, pick, at, PhotoLook.paper, ""); continue }
+            guard case .outcome(let outcome, let covered) = got else { break }
+            let stated: PhotoLook.Look?
+            switch outcome {
+            case .stated(let look): stated = look
+            case .plain(let text, let reader):
+                if case .stated(let look) = await PhotoLook.byWords(text, ask: pictureDocument, fromReader: reader) {
+                    stated = look.kind == PhotoLook.paper ? look : PhotoLook.Look(kind: PhotoLook.paper, sentence: "", lines: [])
+                } else { stated = nil }
+            case .refused, .couldNotLook: stated = nil
+            }
+            if Task.isCancelled { clearOldMark(id, pick.id); return .init(tries: tried, stopped: true) }
+            guard let stated else {
+                clearOldMark(id, pick.id)
+                if let fresh = kept(id) {
+                    var told = fresh.told
+                    told.pictureRests[key] = PhotoLook.restAfter(told.pictureRests[key], ms)
+                    fresh.told = told
+                    save()
+                }
+                if case .refused(_) = outcome { continue }
+                stopped = true
+                break
+            }
+            let kind = stated.kind == PhotoLook.unsure ? PhotoLook.paper : stated.kind
+            let by = [PhotoLook.thing, PhotoLook.label].contains(stated.kind) ? PhotoLook.byOld : ""
+            if let fresh = kept(id) { _ = writeOldKind(fresh, pick, at, kind, by, covered: covered) }
+        }
+        return .init(tries: tried, stopped: stopped)
+    }
+
+    /// Undo puts the old paper kind back and keeps the person's kind against later looks.
+    @discardableResult func undoOldLook(_ id: UUID) -> Int {
+        guard let f = kept(id) else { return 0 }
+        var n = 0
+        f.mails = f.mails.map { m in
+            guard m.isPaper, m.place == .inside, m.photoBy == PhotoLook.byOld else { return m }
+            var x = m; x.photoKind = ""; x.photoBy = PhotoLook.byPerson; n += 1; return x
+        }
+        if n > 0 { f.settle(zone); save() }
+        return n
+    }
 }

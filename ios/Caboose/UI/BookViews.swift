@@ -510,7 +510,7 @@ struct DoctorChatCardRow: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(item: $bookTarget) { target in
-            let ref = target.folder.entries.first(where: { $0.kind == .person && $0.label == "referral" && !$0.gone })
+            let ref = FolderPapers.counted(target.folder.mails, target.folder.entries).first(where: { $0.kind == .person && $0.label == "referral" && !$0.gone })
             BookSheet(
                 info: target.info,
                 region: HealthRegion.current,

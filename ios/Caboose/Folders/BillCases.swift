@@ -145,7 +145,7 @@ nonisolated enum BillCases {
                 info.section = head.section; info.how = head.how
                 if info.doctor.isEmpty { info.doctor = head.doctor }; if info.treated.isEmpty { info.treated = head.treated }
             }
-            let text = state.mails.first { $0.id == steps[controller.id]!.mail }?.text ?? ""
+            let text = state.mails.first { $0.id == steps[controller.id]!.mail }.map { FolderPapers.words($0, state.mails) } ?? ""
             let reminders = g.items.filter { $0.info.kind == BillJoin.reminder }.count
             var c = `case`(newest.id, info, paid: paid, today: today, open: isOpen, pick: BillSections.of(info, text), reminders: reminders, paidProof: paidProof)
             c.papers = papers(g)

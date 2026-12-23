@@ -505,7 +505,7 @@ extension FolderDesk {
 
     func readPracticeIfDue(_ f: Folder) {
         guard f.state == .kept, f.isHealth else { return }
-        guard let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) else { return }
+        guard let p = FolderPapers.counted(f.mails, f.entries).first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) else { return }
         let info = HealthOrders.parsePractice(p)
         let nowMs = Int64(Date.now.timeIntervalSince1970 * 1000)
         if HealthPage.due(info, nowMs: nowMs, zone: .current) { readPractice(f) }
@@ -514,7 +514,7 @@ extension FolderDesk {
     /// Daily background run for all kept health folders whose practice page is due.
     func runPracticePages() async {
         for f in app.store.folders where f.isHealth && f.state == .kept {
-            guard let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) else { continue }
+            guard let p = FolderPapers.counted(f.mails, f.entries).first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) else { continue }
             let info = HealthOrders.parsePractice(p)
             if info.page.isEmpty { continue }
             _ = await work.readPracticePage(f, force: false, language: app.settings.spoken)

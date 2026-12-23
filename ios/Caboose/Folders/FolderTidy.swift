@@ -54,7 +54,7 @@ enum FolderTidy {
         return "\(f.mails.count):\(f.entries.count):\(last.timeIntervalSince1970)"
     }
     private static func numberLabel(_ f: TidyFolder, _ value: String, _ fallback: String) -> String {
-        guard let e = f.entries.first(where: { $0.kind == .number && $0.value.caseInsensitiveCompare(value) == .orderedSame }), let l = e.label as String?, !l.isEmpty else { return fallback }
+        guard let e = FolderPapers.counted(f.mails, f.entries).first(where: { $0.kind == .number && $0.value.caseInsensitiveCompare(value) == .orderedSame }), let l = e.label as String?, !l.isEmpty else { return fallback }
         if l == "phone" || l == "address" { return l }
         return "\(l) number"
     }
@@ -116,7 +116,7 @@ enum FolderTidy {
         let senders = FolderKey(f.mails.filter { $0.id != m.id }).senders.sorted()
         func who(_ x: FolderMail) -> String { x.name.isBlank ? x.sender : "\(x.name) <\(x.sender)>" }
         return .obj(
-            ("folder", .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said.trimmingCharacters(in: .whitespacesAndNewlines))), ("numbers", .array(f.entries.filter { $0.kind == .number && !$0.gone }.map { .string($0.value) })),
+            ("folder", .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said.trimmingCharacters(in: .whitespacesAndNewlines))), ("numbers", .array(FolderPapers.counted(f.mails, f.entries).filter { $0.kind == .number && !$0.gone }.map { .string($0.value) })),
                             ("senders", .array(senders.prefix(12).map { .string($0) })))),
             ("mail", .obj(("subject", .string(m.subject)), ("sender", .string(who(m))), ("known_sender", .bool(senders.contains(FolderFit.sender(m.sender)))), ("text", .string(String(MailText.clean(FolderRead.fresh(m.text)).prefix(600)))))),
             ("decided", .array(decided(f, m).map { d in .obj(("subject", .string(d.subject)), ("sender", .string(who(d))), ("belongs", .bool(d.place == .inside))) }))
@@ -130,7 +130,7 @@ enum FolderTidy {
         return Array(mine.filter { $0.place == .inside }.prefix(decidedMost)) + Array(mine.filter { $0.place == .out }.prefix(decidedMost))
     }
     static func sameMatterState(_ a: TidyFolder, _ b: TidyFolder) -> JSON {
-        func one(_ f: TidyFolder) -> JSON { .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said)), ("numbers", .array(f.entries.filter { $0.kind == .number && !$0.gone }.map { .string($0.value) }))) }
+        func one(_ f: TidyFolder) -> JSON { .obj(("name", .string(f.folder.shown)), ("said", .string(f.folder.said)), ("numbers", .array(FolderPapers.counted(f.mails, f.entries).filter { $0.kind == .number && !$0.gone }.map { .string($0.value) }))) }
         return .obj(("first", one(a)), ("second", one(b)))
     }
     static func sameMatterGroupsState(_ f: TidyFolder, _ a: [FolderMail], _ b: [FolderMail]) -> JSON {
@@ -171,7 +171,7 @@ enum FolderTidy {
                 let days = tripDays(f, zone)
                 if !days.isEmpty {
                     let day = Day(m.at, zone)
-                    let plan = f.entries.contains { $0.mail == m.id && $0.kind == .plan }
+                    let plan = FolderPapers.counted(f.mails, f.entries).contains { $0.mail == m.id && $0.kind == .plan }
                     if (day < days.first! || day > days.last!) && !plan {
                         out.append(TidyProposal(key: "takeout:\(f.folder.id):\(m.id)", verb: .takeOut, folderId: f.folder.id, folderName: f.folder.shown, mailId: m.id, title: title(m), meta: meta(m, zone), reason: receiptDateReason(day, days.first!, days.last!, today), mark: marks(f)))
                         handled.insert(hid(f.folder.id, m.id)); continue

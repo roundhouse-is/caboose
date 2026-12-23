@@ -1,11 +1,15 @@
 import Foundation
 nonisolated enum PhotoLook {
     static let paper = "paper", screen = "screen", label = "label", thing = "thing", unsure = "unsure"
+    /// `FolderMail.photoBy` of a background look at an old paper picture, and of a kind the person set or restored.
+    static let byOld = "old", byPerson = "person"
     static let kinds: Set<String> = [paper, screen, label, thing, unsure]
     struct Look: Equatable, Sendable {
         let kind: String, sentence: String, lines: [String]
-        var usesWords: Bool { kind == paper || kind == screen || kind == label }
+        var usesWords: Bool { PhotoLook.usesWords(kind) }
     }
+    /// True when the words of a picture of `kind` count. Empty is an older paper or a picture not looked at yet.
+    static func usesWords(_ kind: String) -> Bool { kind != thing && kind != unsure }
     enum Outcome: Equatable, Sendable { case stated(Look), plain(String, reader: Bool), refused(Int), couldNotLook }
     static let restBase = 60_000, restCap = 24 * 60 * 60_000
     static func restMs(_ tries: Int) -> Int { min(restBase << (min(max(tries, 1), 20) - 1), restCap) }
@@ -38,11 +42,14 @@ nonisolated enum PhotoLook {
         default: "Paper"
         }
     }
+    /// The one rule for an entry of a picture of `kind`. A person's entry always counts; a thing or unsure picture none; a label only
+    /// numbers; a paper, screen or older row all.
     static func keeps(_ kind: String, _ e: FolderEntry) -> Bool {
+        if e.mine || e.confirmed { return true }
         switch kind {
-        case paper, screen: true
-        case label: e.kind == .number
-        default: false
+        case paper, screen, "": return true
+        case label: return e.kind == .number
+        default: return false
         }
     }
     static func compares(_ kind: String) -> Bool { kind == paper || kind == screen }

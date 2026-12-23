@@ -9,7 +9,7 @@ struct HealthCheckPart: View {
     let onOpenPaper: (FolderMail) -> Void
 
     private var waiting: [FolderEntry] {
-        folder.entries.filter {
+        state.given.filter {
             !$0.gone && ($0.kind == .medicine || $0.kind == .diagnosis) && $0.doubt == .awaits && !$0.confirmed
         }
     }
@@ -116,7 +116,7 @@ struct HealthMedicinesPart: View {
     @State private var redeemNote = ""
 
     var body: some View {
-        let closed = HealthOrders.closed(folder.entries)
+        let closed = HealthOrders.closed(state.given)
         let rows = HealthOrders.sorted(state.medicines, region: region, closed: closed)
         Stencil(HealthWords.medicinesTitle)
             .fixedSize(horizontal: false, vertical: true)
@@ -142,7 +142,7 @@ struct HealthMedicinesPart: View {
         if open {
             ButtonPairView {
                 Button(HealthWords.addMedicine, action: onAdd).buttonStyle(OutlineButton(fill: true))
-                if HealthOrders.practice(in: folder.entries) == nil {
+                if HealthOrders.practice(in: state.given) == nil {
                     Button(HealthWords.addYourPractice, action: onPractice).buttonStyle(OutlineButton(fill: true))
                 }
             }
@@ -152,7 +152,7 @@ struct HealthMedicinesPart: View {
             .listRowSeparator(.hidden)
         }
 
-        if let p = HealthOrders.practice(in: folder.entries) {
+        if let p = HealthOrders.practice(in: state.given) {
             Button(action: onPractice) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "phone")
@@ -176,7 +176,7 @@ struct HealthMedicinesPart: View {
     }
 
     private func medicineRow(_ e: FolderEntry) -> some View {
-        let closed = HealthOrders.closed(folder.entries)
+        let closed = HealthOrders.closed(state.given)
         let info = HealthOrders.parseInfo(e)
         let plan = HealthOrders.plan(name: e.value, info: info, region: region, closed: closed)
         let title = [e.value, e.words].filter { !$0.isEmpty }.joined(separator: " ")
@@ -753,7 +753,7 @@ struct HealthPracticePart: View {
     @State private var pastOpen = false
 
     private var practice: FolderEntry? {
-        folder.entries.first { $0.kind == .person && $0.label == "practice" && !$0.gone }
+        state.given.first { $0.kind == .person && $0.label == "practice" && !$0.gone }
     }
 
     private func failDayText(_ ms: Int64) -> String {
@@ -769,7 +769,7 @@ struct HealthPracticePart: View {
     var body: some View {
         // Your doctors names the practice; this part says only what its page says.
         if let practice, case let info = HealthOrders.parsePractice(practice), case let today = Day(.now, .current),
-           case let current = HealthPage.currentNotices(folder.entries, today: today), case let past = HealthPage.pastNotices(folder.entries, today: today),
+           case let current = HealthPage.currentNotices(state.given, today: today), case let past = HealthPage.pastNotices(state.given, today: today),
            info.checked > 0 || !info.fault.isEmpty || !current.isEmpty || !past.isEmpty {
             Stencil(HealthWords.practicePart)
                 .fixedSize(horizontal: false, vertical: true)

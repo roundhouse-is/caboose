@@ -40,7 +40,7 @@ nonisolated struct SpendSummary: Sendable {
     }
 
     static func build(folder: Folder, page: ShopPage, zone: TimeZone = .current) -> SpendSummary {
-        let live = folder.entries.filter { !$0.gone }
+        let live = FolderPapers.counted(folder.mails, folder.entries).filter { !$0.gone }
         let mails = folder.mails.filter { $0.place == .inside && !$0.isPaper }.sorted { $0.at < $1.at }
         let shop = shopOf(folder)
         let first = mails.first
@@ -109,7 +109,7 @@ extension Store {
 
     /// The marks, times, expected day and return time of a page, for `Spend.of`.
     static func spendFacts(_ f: Folder, zone: TimeZone) -> (marks: [String], times: [Moment], expected: Day?, returnDays: Int) {
-        let live = f.entries.filter { !$0.gone }
+        let live = FolderPapers.counted(f.mails, f.entries).filter { !$0.gone }
         let marks = live.filter { $0.kind == .spend }.map(\.value)
         let times = f.mails.filter { $0.place == .inside && !$0.isPaper && !$0.own }.map { Moment($0.at, zone) }
         let expected = live.filter { $0.kind == .expect }.compactMap { Day($0.due) ?? Day($0.value) }.max()

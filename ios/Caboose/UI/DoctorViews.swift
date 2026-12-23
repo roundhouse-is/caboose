@@ -35,7 +35,7 @@ struct HealthPeoplePart: View {
     private var candidates: [FolderEntry] { state.candidates.filter { !$0.gone } }
     private var shown: DoctorFind.Shown<FoundDoctor> {
         DoctorFind.arrange(candidates.map { FoundDoctor(key: $0.id, info: DoctorFind.decodeCandidate($0.plan ?? "")) }, info: \.info, notForMe: notForMe,
-                           own: HealthPeople.ownPlaces(folder.entries), origin: nil, soonest: sort == "soon")
+                           own: HealthPeople.ownPlaces(state.given), origin: nil, soonest: sort == "soon")
     }
 
     private func dayText(_ d: Date) -> String {
@@ -134,7 +134,7 @@ struct HealthPeoplePart: View {
         let ref = HealthPeople.isReferral(e)
         let role = HealthPeople.roleLabel(info.role)
         let source = e.added || e.said ? HealthWords.addedByYou : HealthWords.fromLetter(dayText(state.mail(e)?.at ?? e.at))
-        let away = !ref && role == HealthWords.rolePreferred ? HealthPeople.awayLine(e, notices: folder.entries.filter { $0.kind == .notice }) : nil
+        let away = !ref && role == HealthWords.rolePreferred ? HealthPeople.awayLine(e, notices: state.given.filter { $0.kind == .notice }) : nil
         return VStack(alignment: .leading, spacing: 5) {
             Text(e.value.isEmpty ? e.words : e.value).voice(.strong).fixedSize(horizontal: false, vertical: true)
             let what = ref ? e.words : e.words

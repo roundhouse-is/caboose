@@ -64,7 +64,7 @@ extension ShopDesk {
 
     func orderPiece(_ orderId: UUID?) -> OrderPiece? {
         guard let orderId, let f = app.store.folder(orderId) else { return nil }
-        let entries = f.entries.filter { !$0.gone }
+        let entries = FolderPapers.counted(f.mails, f.entries).filter { !$0.gone }
         guard let item = entries.filter({ $0.kind == .item }).min(by: { $0.id < $1.id }), let total = ShopMoney.parseCents(item.value) else { return nil }
         let qty = max(1, Int(item.label) ?? 1)
         let ordered = entries.filter { $0.kind == .stage && $0.value == "ordered" }.min { $0.at < $1.at }

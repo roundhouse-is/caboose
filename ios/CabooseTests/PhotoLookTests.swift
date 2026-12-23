@@ -40,6 +40,24 @@ struct PhotoLookTests {
         #expect(PhotoLook.columns("") && PhotoLook.columns(PhotoLook.paper) && !PhotoLook.columns(PhotoLook.thing))
     }
 
+    /// The one rule for what of a picture counts, shared with Android in `picture-count.json`.
+    @Test func theSharedCountRuleAgrees() throws {
+        let here = URL(filePath: #filePath).deletingLastPathComponent()
+        let url = here.appending(path: "../../android/app/src/test/resources/picture-count.json").standardizedFileURL
+        let doc = try #require(JSON.parse(String(contentsOf: url, encoding: .utf8)))
+        for c in doc["cases"]?.items ?? [] {
+            let id = c["id"]?.text ?? "", kind = c["kind"]?.text ?? ""
+            let mine = c["mine"]?.flag ?? false, confirmed = c["confirmed"]?.flag ?? false
+            let raw = c["entry"]?.text ?? ""
+            let kindEntry = FolderEntry.Kind(rawValue: raw) ?? .event
+            var e = FolderEntry(id: 1, kind: kindEntry, quote: "", mail: 1, at: .now)
+            e.words = "word"; e.fix = mine ? .mine : nil; e.confirmed = confirmed
+            #expect(PhotoLook.usesWords(kind) == (c["words"]?.flag ?? false), "\(id) words")
+            #expect(PhotoLook.keeps(kind, e) == (c["entryCounts"]?.flag ?? false), "\(id) entry")
+            #expect(PhotoLook.Look(kind: kind, sentence: "", lines: []).usesWords == (c["words"]?.flag ?? false), "\(id) look words")
+        }
+    }
+
     @Test func phoneWordsGoToTheDecisionModelAndRestraintWins() async throws {
         let doc = try vector()
         for w in doc["words"]?.items ?? [] {

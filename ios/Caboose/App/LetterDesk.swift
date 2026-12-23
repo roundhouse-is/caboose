@@ -46,7 +46,7 @@ extension ChatModel {
     /// The one open folder that has a number of this letter, such as the case number.
     private func home(_ text: String) -> UUID? {
         func numbers(_ f: Folder) -> Set<String> {
-            let known = f.entries.filter { $0.kind == .number && $0.current && !["phone", "account", "address"].contains($0.label) }.map(\.value)
+            let known = FolderPapers.counted(f.mails, f.entries).filter { $0.kind == .number && $0.current && !["phone", "account", "address"].contains($0.label) }.map(\.value)
             return Set(known + f.mails.filter { $0.place == .inside }.map(\.number)).filter { $0.count(where: \.isNumber) >= 4 }
         }
         let fits = store.folders.filter { numbers($0).contains { FolderCheck.has(text, $0) } }

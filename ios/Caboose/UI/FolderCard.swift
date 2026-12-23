@@ -17,7 +17,7 @@ enum FolderWords {
     /// True for a paper whose picture nobody has looked at yet, so the page does not say no words were found.
     static func notLookedAt(_ m: FolderMail) -> Bool { m.isPaper && m.text.isBlank && m.photoKind.isEmpty && m.lookedAt == nil && m.reader == nil && m.file?.kind.hasPrefix("image/") == true }
     /// The words of a paper on its page, or why it has none.
-    static func pageText(_ m: FolderMail) -> String { notLookedAt(m) ? "Not looked at yet." : (m.text.isBlank ? "This mail has no text." : m.text) }
+    static func pageText(_ m: FolderMail) -> String { !PhotoLook.usesWords(m.photoKind) ? (m.shows.isBlank ? "Picture" : m.shows) : notLookedAt(m) ? "Not looked at yet." : (m.text.isBlank ? "This mail has no text." : m.text) }
     static func mails(_ n: Int) -> String { n == 1 ? "1 mail" : "\(n) mails" }
     static func why(_ m: FolderMail) -> String {
         switch m.why {
@@ -136,14 +136,14 @@ enum FolderWords {
     static func stands(_ f: Folder, _ s: FolderState, today: Day = Day(.now, .current), short: Bool = false) -> String {
         let n = s.next
         let lm = s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso }
-        let changed = [f.entries.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
+        let changed = [s.given.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
         let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : f.name == ShopDesk.shoppingName ? "shopping" : ""
         let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
         let item = ShelfFolder(id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept", locked: false, order: false,
             next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) }, activity: 0, newMails: 0, newMailAt: 0, stepAt: 0, lastMail: lm, busy: false, stopped: false,
             changed: changed.map { Day($0, .current).iso }, kind: kind, tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, mails: s.inside.count,
             tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
-            refunded: f.entries.contains { $0.kind == .money && $0.label == "refund" && $0.current },
+            refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
             closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil)
         return FolderShelfRules.stands(item, today: today.iso, short: short)
     }
@@ -504,12 +504,12 @@ private struct FolderLines: View {
     let kind = f.kindName == Folder.tripKind ? "trip" : f.kindName == Folder.healthKind ? "health" : f.kindName == Folder.bills ? "bills" : shopping ? "shopping" : ""
     let orders = shopping ? app.store.shopPages.filter { $0.isOrder && $0.parentId == f.id }.count : 0
     let frame = f.kindName == Folder.tripKind ? s.frame(f.trip, line: f.shown, today: today) : nil
-    let changed = [f.entries.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
+    let changed = [s.given.map(\.at).max(), f.mails.filter(\.isPaper).map(\.at).max()].compactMap { $0 }.max()
     return ShelfFolder(
         id: f.id.uuidString, name: f.shown, state: f.state == .closed ? "closed" : "kept",
         locked: app.lock.isLocked(f), order: false,
         next: n.map { FolderNext(yours: $0.yours, due: $0.by?.iso) },
-        activity: Int64(max(f.created, max(f.mails.map(\.at).max() ?? .distantPast, f.entries.map(\.at).max() ?? .distantPast)).timeIntervalSince1970),
+        activity: Int64(max(f.created, max(f.mails.map(\.at).max() ?? .distantPast, s.given.map(\.at).max() ?? .distantPast)).timeIntervalSince1970),
         newMails: fresh.count, newMailAt: Int64((fresh.map(\.at).max() ?? .distantPast).timeIntervalSince1970),
         stepAt: Int64((n?.entry?.at ?? .distantPast).timeIntervalSince1970),
         lastMail: s.inside.max { $0.at < $1.at }.map { Day($0.at, .current).iso },
@@ -517,7 +517,7 @@ private struct FolderLines: View {
         changed: changed.map { Day($0, .current).iso }, kind: kind,
         tripFrom: frame?.first?.iso, tripTo: frame?.last?.iso, orders: orders, mails: s.inside.count,
         tripClosed: f.kindName == Folder.tripKind && f.trip.closed,
-        refunded: f.entries.contains { $0.kind == .money && $0.label == "refund" && $0.current },
+        refunded: s.given.contains { $0.kind == .money && $0.label == "refund" && $0.current },
         closedOn: f.state == .closed && !f.told.closedOn.isEmpty ? f.told.closedOn : nil)
 }
 

@@ -40,24 +40,25 @@ nonisolated struct FolderState: Sendable {
     }
 
     init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
-        let live = Self.live(entries, mails), gone = Set(live.filter(\.gone).map(\.id))
-        let visible = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(visible.map(\.id))
-        let kept = visible.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let visible = FolderPapers.counted(mails, entries)
+        let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
+        let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.map(\.id))
+        let visibleSorted = kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
-        let all = kept.filter { !healthOnly($0) && $0.kind != .term }
+        let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
-        self.mails = mails; self.zone = zone; given = entries; newest = all
+        self.mails = mails; self.zone = zone; given = visible; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
-        medicines = kept.filter { $0.kind == .medicine }
-        diagnoses = kept.filter { $0.kind == .diagnosis }
-        notices = kept.filter { $0.kind == .notice }
-        people = kept.filter { $0.kind == .person && !$0.gone }
-        candidates = kept.filter { $0.kind == .candidate && !$0.gone }
-        terms = kept.filter { $0.kind == .term }
-        patient = kept.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        medicines = visibleSorted.filter { $0.kind == .medicine }
+        diagnoses = visibleSorted.filter { $0.kind == .diagnosis }
+        notices = visibleSorted.filter { $0.kind == .notice }
+        people = visibleSorted.filter { $0.kind == .person && !$0.gone }
+        candidates = visibleSorted.filter { $0.kind == .candidate && !$0.gone }
+        terms = visibleSorted.filter { $0.kind == .term }
+        patient = visibleSorted.first { $0.kind == .person && $0.label == "patient" }?.value.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         timeline = all.filter { !known($0) && $0.kind != .subscription && $0.doubt != .asks }
         asks = all.filter { $0.doubt == .asks && !$0.sure }
-        emptied = Set(entries.filter { $0.gone && !$0.said }.map(\.mail))
+        emptied = Set(visible.filter { $0.gone && !$0.said }.map(\.mail))
         numbers = all.reversed().filter { known($0) && ($0.replaced == nil || !$0.sure) }
         inside = mails.filter { $0.place == .inside && !$0.isPaper }; waiting = mails.filter { $0.place == .waits }
         papers = mails.filter { $0.isPaper && !FolderPapers.gone($0, mails) }
@@ -421,8 +422,9 @@ nonisolated struct FolderState: Sendable {
     /// What the person wrote or took out stands above that. A mail that they did not know of when they decided and that says otherwise only
     /// asks, see `FolderEntry.Doubt`.
     static func settle(_ entries: [FolderEntry], _ mails: [FolderMail], zone: TimeZone = .current, sameTask: @escaping (FolderEntry, FolderEntry) -> Bool? = { _, _ in nil }) -> [FolderEntry] {
-        let now = live(entries, mails), ids = Set(now.map(\.id)), stored = Set(entries.map(\.id))
-        let prior = Dictionary(entries.compactMap { e in e.replaced.map { (e.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        let counted = FolderPapers.counted(mails, entries)
+        let now = live(counted, mails), ids = Set(now.map(\.id)), stored = Set(counted.map(\.id))
+        let prior = Dictionary(counted.compactMap { e in e.replaced.map { (e.id, $0) } }, uniquingKeysWith: { a, _ in a })
         var settling = Settling(now, mails, zone, sameTask)
         let settled = settling.result().map { e -> FolderEntry in
             guard e.replaced == nil, e.kind == .appointment || e.kind == .deadline, let r = prior[e.id], stored.contains(r), !ids.contains(r) else { return e }

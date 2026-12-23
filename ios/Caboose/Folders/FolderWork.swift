@@ -85,6 +85,8 @@ struct FolderWork {
     /// How the server reads the picture of a page, or nil when it has no model that can or nobody is set up: then the phone reads.
     var see: (() async -> (@Sendable (Data) async -> String?)?)?
     var look: (() async -> (@Sendable (Data) async -> PhotoLook.Outcome?)?)?
+    /// False while the server or its seeing model is away, so no old picture is marked or rested by that.
+    var lookReady: (() async -> Bool)?
     var pictureDocument: (_ words: String) async -> Bool? = { _ in nil }
     /// Whether a candidate mail is a cost of this trip, by the decision model. Nil when it has no answer.
     var receipt: (_ question: Question, _ state: JSON) async -> Bool? = { _, _ in nil }
@@ -466,7 +468,7 @@ struct FolderWork {
         let base = f.checked.timeIntervalSince1970 > 0 ? f.checked : f.created
         let since = isHealth && old.allSatisfy(\.isPaper) ? HealthMail.sinceDate(today: today).iso : Day(base, zone).plus(days: -2).iso
         let baseTerms = try Self.around(key, since: since, numbersToo: true)
-        let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: f.entries).map { try ImapSearch.build(text: $0, after: since) } : []
+        let healthTerms = isHealth ? try HealthMail.searchTerms(folderName: name, entries: FolderPapers.counted(f.mails, f.entries)).map { try ImapSearch.build(text: $0, after: since) } : []
         let trip = f.kindName == Folder.tripKind ? tripSearch(f, old, today: today) : nil
         let tripTerms = try trip.map { t in try t.words.map { try ImapSearch.build(text: $0, after: t.since(since), before: t.before) } } ?? []
         var seenTerms = Set<String>()
@@ -1327,10 +1329,10 @@ struct FolderWork {
     func liveEntries(_ id: UUID) -> [FolderEntry] {
         guard let f = store.folder(id) else { return [] }
         let moved = f.told.movedSame
-        let settled = FolderState.settle(f.entries, f.mails, zone: zone) { a, b in
+        let settled = FolderPapers.counted(f.mails, FolderState.settle(f.entries, f.mails, zone: zone) { a, b in
             if (a.kind == .appointment || a.kind == .deadline), a.kind == b.kind { return moved[FolderState.pairKey(a.id, b.id)] }
             return nil
-        }.filter { !$0.gone }
+        }).filter { !$0.gone }
         let ids = Set(settled.map(\.id))
         return settled.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }
     }
@@ -1375,7 +1377,7 @@ struct FolderWork {
     func hintRead(_ id: UUID) async {
         guard let f = open(id) else { return }
         let state = FolderState(f.mails, f.entries, zone: zone)
-        let missing = TripTickets.missing(AgreementTerms.of(f.entries, mails: f.mails, zone: zone), state)
+        let missing = TripTickets.missing(AgreementTerms.of(state.given, mails: f.mails, zone: zone), state)
         guard !missing.isEmpty else { return }
         let bySource = Dictionary(grouping: missing, by: \.sourceId)
         let todo = f.mails.filter { m in bySource[m.id] != nil && m.hintAt.timeIntervalSince1970 <= 0 && m.place == .inside && !m.text.isBlank && FolderPapers.terms(m) && FolderPapers.ready(m, f.mails) }.sorted { $0.at < $1.at }
@@ -1386,7 +1388,7 @@ struct FolderWork {
         for source in todo {
             guard let cur = open(id), let hints = bySource[source.id], !hints.isEmpty else { return }
             let pieces = [FolderRead.Piece(mail: source, text: source.text)]
-            let input = FolderRead.input(cur.shown, pieces, zone: zone, known: FolderRead.known(cur.entries)) + "\n" + TripTickets.hint(hints)
+            let input = FolderRead.input(cur.shown, pieces, zone: zone, known: FolderRead.known(FolderPapers.counted(cur.mails, cur.entries))) + "\n" + TripTickets.hint(hints)
             var parsed: [FolderEntry]?
             var failed = false
             do {
@@ -1404,7 +1406,7 @@ struct FolderWork {
             let turned: [FolderEntry] = got.isEmpty ? [] : await TripNumbers.asked(await FolderRead.own(await FolderRead.turned(got) { line, task in await owner(line, task) }, pieces,
                                                               generic: { m in await generic(FolderRead.generic(m)) }, personal: { e in await personal(FolderRead.personal(cur.shown, e)) }), needed)
             guard let nowOpen = open(id) else { return }
-            let existing = nowOpen.entries
+            let existing = FolderPapers.counted(nowOpen.mails, nowOpen.entries)
             let fresh = turned.filter { e in !existing.contains { $0.kind == e.kind && $0.quote == e.quote && $0.label == e.label && $0.value == e.value && ($0.plan ?? "") == (e.plan ?? "") } }
                 .map { e -> FolderEntry in
                     guard e.mail == source.id, !e.quote.isEmpty, FolderCheck.find(source.text, e.quote) == nil else { return e }
@@ -1870,7 +1872,8 @@ struct FolderWork {
     @discardableResult func savePracticeInsurance(_ f: Folder, insurance: String) -> [FolderEntry] {
         var all = f.entries
         let t = now()
-        if let i = all.firstIndex(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
+        let visible = FolderPapers.counted(f.mails, f.entries)
+        if let p = visible.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }), let i = all.firstIndex(where: { $0.id == p.id }) {
             let old = all[i]
             var info = HealthOrders.parsePractice(old)
             info.insurance = insurance.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1931,8 +1934,9 @@ struct FolderWork {
 
     /// The own doctor My doctor would take the place of: Your practice for a family doctor, else the doctor with that role.
     func ownOfKind(_ f: Folder, _ kind: String) -> FolderEntry? {
-        if kind == "gp", let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) { return p }
-        return f.entries.first { HealthPeople.isOwnDoctor($0) && HealthPeople.parse($0).role == kind }
+        let visible = FolderPapers.counted(f.mails, f.entries)
+        if kind == "gp", let p = visible.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) { return p }
+        return visible.first { HealthPeople.isOwnDoctor($0) && HealthPeople.parse($0).role == kind }
     }
 
     /// What an undo of an own-doctor change needs: the entries as they were, and the ids it added.
@@ -1960,7 +1964,8 @@ struct FolderWork {
         let t = now()
         var was = Was(entries: [cand])
         all[ci].fix = .gone; all[ci].fixed = t; all[ci].confirmed = false
-        let pi = all.firstIndex { $0.kind == .person && $0.label == "practice" && !$0.gone }
+        let visible = FolderPapers.counted(f.mails, f.entries)
+        let pi = visible.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.flatMap { p in all.firstIndex { $0.id == p.id } }
         if kind == "gp", pi == nil || all[pi!].value.isBlank || replace {
             let pname = trimmed(info.practice).isEmpty ? name : trimmed(info.practice)
             let under = !info.practice.isBlank && !info.name.isBlank ? trimmed(info.name) : ""
@@ -2122,7 +2127,7 @@ struct FolderWork {
         let isBills = f.isBills
         var pendingPaid: [BillMail.PaidRead] = []
         // Stays the same for all requests of this reading.
-        let known = FolderRead.known(f.entries)
+        let known = FolderRead.known(FolderPapers.counted(f.mails, f.entries))
         let batches = f.mails.filter { todo.contains($0.id) }.reversed().grouped(by: FolderPapers.writer).flatMap { FolderRead.batches($0.all, room: m.room) }
         // A long mail is in several requests. It counts as read, with all of its entries, once each of them was answered.
         var open = Dictionary(batches.joined().map { ($0.mail.id, 1) }, uniquingKeysWith: +), found: [Int: [FolderEntry]] = [:], lost = Set<Int>(), titles: [Int: String] = [:]
@@ -2154,9 +2159,9 @@ struct FolderWork {
                 for e in turned { found[e.mail, default: []].append(e) }
             } else { lost.formUnion(batch.map(\.mail.id)) }
             let ready = batch.map(\.mail.id).grouped { $0 }.map(\.key).filter { open[$0] == 0 && !lost.contains($0) }
-            if !ready.isEmpty { let had = try one(id).entries; for i in ready { found[i] = await again(found[i] ?? [], had) } }
+            if !ready.isEmpty { let had = try one(id); let old = FolderPapers.counted(had.mails, had.entries); for i in ready { found[i] = await again(found[i] ?? [], old) } }
             let at = now(), snap = try one(id)
-            let mails = snap.mails, known = snap.entries, byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
+            let mails = snap.mails, known = FolderPapers.counted(mails, snap.entries), byId = Dictionary(mails.map { ($0.id, $0) }) { a, _ in a }
             // The booking data of a mail wins over what the model read in it. What a paper says is held against its mail.
             var replacedIds = Set<Int>()
             let rawEntries = ready.flatMap { id -> [FolderEntry] in

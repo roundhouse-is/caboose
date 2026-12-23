@@ -22,7 +22,8 @@ nonisolated struct PaperGroup: Identifiable, Equatable, Sendable {
     var mails: Int { Set(rows.map { $0.part ?? -$0.id }).count }
     /// The row whose words were read, for **What it says**.
     var speaker: FolderMail { FolderPapers.speaker(rows[0], rows) }
-    var words: FolderMail? { speaker.text.isBlank ? nil : speaker }
+    /// The words of the speaker row only when its picture kind lets them count.
+    var words: FolderMail? { let s = speaker; return PhotoLook.usesWords(s.photoKind) && !s.text.isBlank ? s : nil }
     var id: Int { latest.id }
 }
 
@@ -77,6 +78,18 @@ nonisolated enum FolderPapers {
         let rows = papers.filter { $0.isPaper && $0.file == file && ($0.id == m.id || $0.place == .inside) }.sorted { $0.id < $1.id }
         return rows.first { $0.lookedAt != nil } ?? rows.first { !$0.text.isBlank } ?? m
     }
+    /// The words of `m` as they count: none for a thing or unsure picture, otherwise the speaker row's words.
+    static func words(_ m: FolderMail, _ mails: [FolderMail]) -> String {
+        let p = speaker(m, mails)
+        return PhotoLook.usesWords(p.photoKind) ? p.text : ""
+    }
+    /// True when `e` counts in a folder with `mails`. A person's entry always counts; a picture's entry follows `PhotoLook.keeps` for its speaker row.
+    static func counted(_ e: FolderEntry, _ mails: [FolderMail]) -> Bool {
+        if e.said || e.added || e.posted || e.mail <= 0 { return true }
+        guard let m = mails.first(where: { $0.id == e.mail }), m.isPaper else { return true }
+        return PhotoLook.keeps(speaker(m, mails).photoKind, e)
+    }
+    static func counted(_ mails: [FolderMail], _ entries: [FolderEntry]) -> [FolderEntry] { entries.filter { counted($0, mails) } }
     struct Hand { let rows: [FolderMail], handed: [Int: Int] }
     static func handOff(_ before: [FolderMail], _ after: [FolderMail]) -> Hand {
         var rows = after, handed: [Int: Int] = [:]
@@ -90,7 +103,7 @@ nonisolated enum FolderPapers {
             let live = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
             guard let ri = rows.indices.filter({ let r = rows[$0]; return r.isPaper && alive(r, live) && r.file == current.file && r.id != current.id }).min(by: { rows[$0].id < rows[$1].id }) else { continue }
             var x = rows[ri]
-            x.text = current.text; x.reader = current.reader; x.title = current.title; x.photoKind = current.photoKind; x.shows = current.shows; x.lookedAt = current.lookedAt
+            x.text = current.text; x.reader = current.reader; x.title = current.title; x.photoKind = current.photoKind; x.shows = current.shows; x.lookedAt = current.lookedAt; x.photoBy = current.photoBy
             let filed = [x.filed, current.filed].compactMap(\.self).max()
             let unread = !current.text.isBlank && current.readAt == nil
             let readAt: Date? = unread ? nil : [x.readAt, current.readAt].compactMap(\.self).max()
@@ -99,7 +112,7 @@ nonisolated enum FolderPapers {
             x.termsWhy = current.termsAt >= x.termsAt ? current.termsWhy : x.termsWhy
             rows[ri] = x
             var gone = current
-            gone.text = ""; gone.reader = nil; gone.title = nil; gone.photoKind = ""; gone.shows = ""; gone.lookedAt = nil
+            gone.text = ""; gone.reader = nil; gone.title = nil; gone.photoKind = ""; gone.shows = ""; gone.lookedAt = nil; gone.photoBy = ""
             rows[at] = gone; handed[current.id] = x.id
         }
         return Hand(rows: rows, handed: handed)

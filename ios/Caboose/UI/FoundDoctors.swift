@@ -255,11 +255,12 @@ struct YourDoctorsPart: View {
 
     private var rows: [Row] {
         var out: [Row] = []
-        if let p = folder.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) {
+        let all = FolderPapers.counted(folder.mails, folder.entries)
+        if let p = all.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone && !$0.value.isBlank }) {
             let i = HealthOrders.parsePractice(p)
             out.append(Row(id: "practice", label: HealthWords.yourPractice, name: p.value, under: p.words, address: i.address, phone: i.phone, site: i.site.isEmpty ? i.page : i.site, tap: onPractice))
         }
-        let own = folder.entries.filter(HealthPeople.isOwnDoctor).sorted { a, b in
+        let own = all.filter(HealthPeople.isOwnDoctor).sorted { a, b in
             let ga = HealthPeople.parse(a).role == "gp", gb = HealthPeople.parse(b).role == "gp"
             return ga != gb ? ga : a.id < b.id
         }

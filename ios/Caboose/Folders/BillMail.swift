@@ -285,7 +285,7 @@ nonisolated enum BillMail {
             return day.map { "Paid \(shortDay($0, today))" } ?? "Paid"
         }
         // A mail that was read and gave no bill says so, so it is not taken for one that was never read.
-        if mail.read && mail.why != .reading && mail.why != .unreadable && (!mail.isPaper || !mail.text.isBlank) { return noBill }
+        if mail.read && mail.why != .reading && mail.why != .unreadable && (!mail.isPaper || !FolderPapers.words(mail, papers).isBlank) { return noBill }
         return ""
     }
 

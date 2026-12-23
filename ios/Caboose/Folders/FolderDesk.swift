@@ -103,6 +103,7 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         w.section = { [app] facts in await app.decide([BillSections.question], BillSections.state(facts), seconds: FolderDesk.wait).odds(BillSections.asked) }
         w.see = { @MainActor [app] in app.pageEye() }
         w.look = { @MainActor [app] in app.pageLook() }
+        w.lookReady = { @MainActor [app] in app.pictureLookReady }
         w.pictureDocument = { [app] words in await app.pictureDocument(words) }
         w.isPlace = { [app] word in await app.position.isPlace(word) }
         w.travel = { [app] line in await app.decide([TripKind.ask], .obj(("line", .string(line))), seconds: FolderDesk.wait).chance(TripKind.ask.name) }
@@ -660,10 +661,23 @@ struct FolderStart: Equatable { var step = 1, about = "", boxes: Set<Int> = [], 
         let leave = await FolderBell.Leave.now()
         // The look for new orders needs no permission to notify: it runs with the notices refused too.
         if !Task.isCancelled { await app.shop.lookForNewOrders() }
-        guard leave.may, !Task.isCancelled else { return }
-        for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
-            guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
-            await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
+        if leave.may, !Task.isCancelled {
+            for f in app.store.folders where app.store.shopPage(for: f.id)?.isShopping != true {
+                guard let n = work.notice(f, looked: f.checked >= start || !work.due(f)) else { continue }
+                await FolderBell.post(FolderBell.name(f.id, Day(.now, .current)), FolderBell.content(f.shown, n.nudges, n.lines, plain: n.plain, named: leave.named, moves: n.moves, quiet: n.quiet))
+            }
+        }
+        if !Task.isCancelled, app.list == nil, app.link != .down { await app.refresh(quiet: true) }
+        // Old pictures are looked at last, after every reminder and notice is out, with one bound of tries for the whole run.
+        if !Task.isCancelled {
+            var left = FolderFiles.relookMax
+            let relooker = work
+            for f in app.store.folders where f.state == .kept {
+                if left <= 0 { break }
+                let r = await relooker.relookOld(f.id, most: left, locked: app.lock.isLocked(f))
+                left -= r.tries
+                if r.stopped { break }
+            }
         }
     }
     /// The time that iOS gave is over.

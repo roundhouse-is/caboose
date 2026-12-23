@@ -341,7 +341,7 @@ struct ConversationPage: View {
                     ForEach(mine) { paperButton($0.paper, $0.again) }
                     if m.why == .unreadable { EmptyView() } else {
                         let split = MailBody.split(MailBody.reflow(m.text), earlier: earlier.map(\.text))
-                        MailLookView(mail: m, entries: (app.store.folder(folder)?.entries ?? []).filter { $0.mail == m.id }, quote: m.id == target ? quote : "", own: split.own, quoted: split.quoted) { mark in
+                        MailLookView(mail: m, entries: FolderPapers.counted(app.store.folder(folder)?.mails ?? [], app.store.folder(folder)?.entries ?? []).filter { $0.mail == m.id }, quote: m.id == target ? quote : "", own: split.own, quoted: split.quoted) { mark in
                             MailWords(text: m.text, earlier: earlier.map(\.text), quote: mark)
                         }
                     }

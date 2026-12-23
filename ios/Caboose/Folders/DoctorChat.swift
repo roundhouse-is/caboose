@@ -17,7 +17,7 @@ extension ChatModel {
         let folders = DoctorTool.healthFolders(app)
         var insurance = ""
         for f in folders {
-            if let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
+            if let p = FolderPapers.counted(f.mails, f.entries).first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
                 let v = HealthOrders.parsePractice(p).insurance.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !v.isEmpty { insurance = v; break }
             }
@@ -83,7 +83,7 @@ extension ChatModel {
         var insurance = state.insurance.trimmingCharacters(in: .whitespacesAndNewlines)
         if insurance.isEmpty {
             for f in folders {
-                if let p = f.entries.first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
+                if let p = FolderPapers.counted(f.mails, f.entries).first(where: { $0.kind == .person && $0.label == "practice" && !$0.gone }) {
                     let v = HealthOrders.parsePractice(p).insurance.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !v.isEmpty { insurance = v; break }
                 }

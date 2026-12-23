@@ -167,6 +167,17 @@ struct FolderPage: View {
     /// The questions asked from the box at the foot, see docs/design/folder-work.md.
     private var asking: FolderAsking { router.asking(id) }
     private var folder: Folder? { found.first }
+    /// The message of a relook line, or nil when no old picture was looked at again.
+    private var relookLine: String? {
+        guard let folder, folder.state != .removed, !isHealthLocked else { return nil }
+        let n = Set(folder.mails.filter { $0.isPaper && $0.place == .inside && $0.photoBy == PhotoLook.byOld }.map { $0.file?.name ?? "row-\($0.id)" }).count
+        if n == 0 { return nil }
+        return n == 1 ? "Some words on an older picture no longer count here." : "Some words on \(n) older pictures no longer count here."
+    }
+    private func undoRelook() {
+        guard let folder else { return }
+        _ = desk.word(folder) { $0.undoOldLook(folder.id) }
+    }
     private var desk: FolderDesk { app.folders }
     private var hasMail: Bool { !app.mail.all.isEmpty }
     private var shopPage: ShopPage? { folder.flatMap { app.store.shopPage(for: $0.id) } }
@@ -333,6 +344,8 @@ struct FolderPage: View {
                 FolderPickBar(count: picked.count, onMove: { if !picked.isEmpty { moving = FolderMoveTarget.of(mails: pickedMails()) } }, onOut: { let l = pickedMails(); picking = false; picked = []; if !l.isEmpty { notThese(l) } }, onCancel: { picking = false; picked = [] })
             } else if let back {
                 UndoBar(said: back.said, undo: back.undo.map { undo in { undo(); self.back = nil } }, open: back.open.map { open in { open(); self.back = nil } })
+            } else if let relookLine {
+                UndoBar(said: relookLine, undo: undoRelook)
             }
         }
             .modifier(FolderWorkHost(asking: asking, name: folder?.shown ?? "Folder", box: asks(folder) && !picking) { addRequest = AddRequest(choice: .menu) })
@@ -385,7 +398,7 @@ struct FolderPage: View {
                 }
             }
             .sheet(isPresented: Binding(get: { folder != nil && app.shop.tracking == folder?.id && shopPage?.isOrder == true }, set: { if !$0 { app.shop.tracking = nil } })) {
-                if let folder { TrackingSheet(folder: folder, current: ShopTracking.given(folder.entries)) }
+                if let folder { TrackingSheet(folder: folder, current: ShopTracking.given(state.given)) }
             }
             #if DEBUG
             .sheet(isPresented: Binding(get: { app.shop.seedWatchDraft != nil && shopPage?.isShopping == true }, set: { if !$0 { app.shop.seedWatchDraft = nil } })) {
@@ -471,7 +484,7 @@ struct FolderPage: View {
             .sheet(item: $bookingEntry) { e in
                 if let folder {
                     let info = DoctorFind.decodeCandidate(e.plan ?? "")
-                    let ref = folder.entries.first { $0.kind == .person && $0.label == "referral" && !$0.gone }
+                    let ref = state.given.first { $0.kind == .person && $0.label == "referral" && !$0.gone }
                     #if DEBUG
                     let seed = Debug.healthSeed
                     #else
@@ -496,7 +509,7 @@ struct FolderPage: View {
             }
             .sheet(item: $findDoctorTarget) { target in
                 if let folder {
-                    let info = folder.entries.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
+                    let info = state.given.first { $0.kind == .person && $0.label == "practice" && !$0.gone }.map { HealthOrders.parsePractice($0) }
                     FindDoctorSheet(region: HealthRegion.current, initialKind: target.kind, initialInsurance: info?.insurance ?? "") { spec in
                         app.folders.findDoctors(folder, spec: spec)
                     }
@@ -553,7 +566,7 @@ struct FolderPage: View {
         #if DEBUG
         if let folder, let sheet = Debug.healthOpenSheet {
             Debug.healthOpenSheet = nil
-            let target = HealthOrders.sorted(FolderState(folder.mails, folder.entries).medicines, region: HealthRegion.current, closed: HealthOrders.closed(folder.entries)).first
+            let target = HealthOrders.sorted(FolderState(folder.mails, state.given).medicines, region: HealthRegion.current, closed: HealthOrders.closed(state.given)).first
             if sheet == "practice-find" || sheet == "practice" {
                 Task {
                     try? await Task.sleep(for: .milliseconds(350))
@@ -579,14 +592,14 @@ struct FolderPage: View {
             } else if sheet == "add-person" {
                 Task { try? await Task.sleep(for: .milliseconds(350)); addingPerson = true }
             } else if sheet == "role" {
-                let person = folder.entries.first { $0.kind == .person && HealthPeople.parse($0).role == "preferred" }
-                    ?? folder.entries.first { $0.kind == .person && HealthPeople.parse($0).role == "gp" }
+                let person = state.given.first { $0.kind == .person && HealthPeople.parse($0).role == "preferred" }
+                    ?? state.given.first { $0.kind == .person && HealthPeople.parse($0).role == "gp" }
                 if let person { Task { try? await Task.sleep(for: .milliseconds(350)); rolePerson = person } }
             } else if sheet == "find" || sheet.hasPrefix("find:") {
                 let kind = sheet.hasPrefix("find:") ? String(sheet.dropFirst(5)) : ""
                 Task { try? await Task.sleep(for: .milliseconds(350)); findDoctorTarget = FindDoctorTarget(kind: kind) }
             } else if sheet == "book" || sheet.hasPrefix("book-") {
-                if let card = folder.entries.first(where: { $0.kind == .candidate && !$0.gone }) {
+                if let card = state.given.first(where: { $0.kind == .candidate && !$0.gone }) {
                     Task { try? await Task.sleep(for: .milliseconds(350)); bookingEntry = card }
                 }
             }
@@ -615,7 +628,7 @@ struct FolderPage: View {
                       let diag = state.diagnoses.first(where: { $0.id == link.diagnosis }) else { return nil }
                 return HealthWords.forConditionLine(diag.value, HealthRead.linkLine(by: link.by, date: link.day))
             }
-            let practiceInfo = HealthOrders.practice(in: folder.entries).map { HealthOrders.parsePractice($0.entry) } ?? PracticeInfo()
+            let practiceInfo = HealthOrders.practice(in: state.given).map { HealthOrders.parsePractice($0.entry) } ?? PracticeInfo()
             MedicineEditSheet(
                 existing: target.entry,
                 sourceMail: target.entry.flatMap { state.mail($0) },
@@ -660,7 +673,7 @@ struct FolderPage: View {
     }
     @ViewBuilder private func orderSheet(_ entry: FolderEntry) -> some View {
         if let folder {
-            let p = HealthOrders.practice(in: folder.entries)
+            let p = HealthOrders.practice(in: state.given)
             let pInfo = p.map { HealthOrders.parsePractice($0.entry) } ?? PracticeInfo()
             let hasMailbox = app.mail.all.contains(where: { app.mail.works($0) })
             #if DEBUG
@@ -677,8 +690,8 @@ struct FolderPage: View {
                 practiceInfo: pInfo,
                 hasMailbox: hasMailbox || seededBox,
                 region: HealthRegion.current,
-                orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: folder.entries, told: folder.told, today: Day(.now, .current)),
-                patient: FolderState(folder.mails, folder.entries).patient,
+                orderedThisQuarter: HealthOrders.orderedThisQuarter(entries: state.given, told: folder.told, today: Day(.now, .current)),
+                patient: FolderState(folder.mails, state.given).patient,
                 initialDraftOpen: openDraft
             ) {
                 markMedicineOrdered(folder, entry)
@@ -687,9 +700,9 @@ struct FolderPage: View {
     }
     @ViewBuilder private var practiceSheet: some View {
         if let folder {
-            let p = HealthOrders.practice(in: folder.entries)
+            let p = HealthOrders.practice(in: state.given)
             let info: PracticeInfo = {
-                guard let e = p?.entry, let row = folder.entries.first(where: { $0.id == e.id }) else { return PracticeInfo() }
+                guard let e = p?.entry, let row = state.given.first(where: { $0.id == e.id }) else { return PracticeInfo() }
                 return HealthOrders.parsePractice(row)
             }()
             let canSearch = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
@@ -809,7 +822,7 @@ struct FolderPage: View {
     private func pageTitle(_ f: Folder) -> String {
         guard f.given.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let sp = app.store.shopPage(for: f.id), sp.isOrder else { return f.shown }
         if sp.isSpend { return SpendSummary.build(folder: f, page: sp).title }
-        return OrderSummary.build(folder: f, page: sp, state: FolderState(f.mails, f.entries), waiting: app.store.shopWaiting(for: sp.folderId) != nil).rowTitle
+        return OrderSummary.build(folder: f, page: sp, state: FolderState(f.mails, state.given), waiting: app.store.shopWaiting(for: sp.folderId) != nil).rowTitle
     }
 
     // MARK: What can be done
@@ -938,7 +951,7 @@ struct FolderPage: View {
     private func choices(_ item: FolderItem) -> [Choice] {
         let open = folder?.state == .kept
         // A mail that was read and gave no bill can be read again, with the newest reading.
-        func noBill(_ m: FolderMail) -> Bool { folder?.isBills == true && BillMail.mailLine(m, entries: folder?.entries ?? [], today: Day(.now, state.zone), papers: folder?.mails ?? []) == BillMail.noBill }
+        func noBill(_ m: FolderMail) -> Bool { folder?.isBills == true && BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: folder?.mails ?? []) == BillMail.noBill }
         switch item {
         case .mail(let m):
             return (open ? [Choice(label: "Not this", detail: "Takes out the mail, its dates and amounts. You can undo.", icon: "minus.circle") { notThis(m) }] : [])
@@ -1109,7 +1122,7 @@ struct FolderPage: View {
     @ViewBuilder private func parts(_ f: Folder) -> some View {
         if let drawn = shopPage == nil && !f.isHealth ? RecipeParts.of(f, state) : nil {
             FolderRecipe(folder: f, parts: drawn, open: f.state == .kept, head: { title(f); readLine(f); if f.state == .closed { closed(f).plainRow().listRowSeparator(.hidden) } }, work: { FolderWorkPart(asking) }, add: { addRequest = AddRequest(choice: .menu) },
-                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone), papers: f.mails) } : nil) })
+                         addBill: { addRequest = AddRequest(choice: .photo) }, papers: { paperPart(f, nil, showAdd: $0) }, mails: { mailsPart(f.state == .kept, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil) })
         } else {
             general(f)
         }
@@ -1132,7 +1145,7 @@ struct FolderPage: View {
         let searches = app.caps.tools && Tools.named("web_search").map { app.settings.level($0) != .off } == true
         let canFindHere = f.isHealth && f.state == .kept && searches
         let referralFor: (FolderMail) -> FolderEntry? = { m in
-            f.entries.first { $0.kind == .person && $0.label == "referral" && !$0.gone && $0.mail == m.id }
+            state.given.first { $0.kind == .person && $0.label == "referral" && !$0.gone && $0.mail == m.id }
         }
         let find: ((FolderMail) -> Void)? = canFindHere ? { m in
             if let ref = referralFor(m) { findDoctorTarget = FindDoctorTarget(kind: ref.value) }
@@ -1356,7 +1369,7 @@ struct FolderPage: View {
                     Button("Look now") { desk.look(f.id, asked: true) }.buttonStyle(OutlineButton()).accessibilityLabel("Look for new mails now").padding(.top, 12).plainRow().listRowSeparator(.hidden)
                 }
             case .none:
-                if f.mails.isEmpty, f.entries.isEmpty, f.kindName != Folder.tripKind, !f.isHealth, app.mail.all.isEmpty {
+                if f.mails.isEmpty, state.given.isEmpty, f.kindName != Folder.tripKind, !f.isHealth, app.mail.all.isEmpty {
                     Button("Connect mail") { connecting = true }.buttonStyle(OutlineButton()).padding(.top, 8).padding(.trailing, 8).plainRow().listRowSeparator(.hidden)
                 }
             }
@@ -1384,7 +1397,7 @@ struct FolderPage: View {
         let rest = sp?.isOrder == true ? OrderSummary.newLines(drawn) : drawn
         if !rest.isEmpty { part("Timeline") { FirstFew(all: rest, first: 5, whole: true) { FolderTimeRow(state: state, entry: $0, acts: acts).plainRow() } } }
         paperPart(f, sp)
-        mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: f.entries, today: Day(.now, state.zone), papers: f.mails) } : nil)
+        mailsPart(open, shortDates: f.isBills, mailLine: f.isBills ? { m in BillMail.mailLine(m, entries: state.given, today: Day(.now, state.zone), papers: f.mails) } : nil)
         if open, !state.waiting.isEmpty { part("Not sure about") { FirstFew(all: state.waiting) { waits(f, $0).plainRow() } } }
         if open, sp?.isShopping != true, let remind, let leave { FolderSwitch(folder: f, remind: remind, leave: leave).padding(.top, 24).padding(.trailing, 8).plainRow().listRowSeparator(.hidden) }
     }
@@ -1520,7 +1533,7 @@ struct FolderPage: View {
                     }
                 }
             }
-            let terms = AgreementTerms.of(f.entries, mails: f.mails, zone: state.zone)
+            let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
             if trip(f) != nil || !terms.agreements.isEmpty {
                 let today = Day(.now, state.zone)
                 ForEach(Array(terms.agreements.enumerated()), id: \.offset) { _, a in
@@ -1543,7 +1556,7 @@ struct FolderPage: View {
             if let p = tripPlan(f), f.state == .kept {
                 // Before the trip every gap is said once; during it, those of today; after it, none.
                 let gaps = p.phase.name == TripPhase.during ? p.plan.gaps.filter { $0.day == tripToday } : p.phase.name == TripPhase.after ? [] : p.plan.gaps
-                let terms = AgreementTerms.of(f.entries, mails: f.mails, zone: state.zone)
+                let terms = AgreementTerms.of(state.given, mails: f.mails, zone: state.zone)
                 let missing = p.phase.name == TripPhase.after ? [] : TripTickets.missing(terms, state)
                 if !gaps.isEmpty || !missing.isEmpty {
                     TripGapsPanel(gaps: gaps, open: true, hide: { hide($0, f) }, missing: missing, addMissing: { m in addRequest = AddRequest(choice: .event, day: m.day, missing: m) })
@@ -1581,7 +1594,7 @@ struct FolderPage: View {
     }
     private func nearestMedicineTurn(_ f: Folder) -> (entry: FolderEntry, plan: HealthOrders.OrderPlan)? {
         let region = HealthRegion.current
-        let closed = HealthOrders.closed(f.entries)
+        let closed = HealthOrders.closed(state.given)
         return HealthOrders.sorted(state.medicines, region: region, closed: closed).compactMap { entry -> (FolderEntry, HealthOrders.OrderPlan)? in
             let p = HealthOrders.plan(name: entry.value, info: HealthOrders.parseInfo(entry), region: region, closed: closed)
             return p.turnTitle != nil && p.turnDue != nil ? (entry, p) : nil
@@ -1637,12 +1650,12 @@ struct FolderPage: View {
     }
     private func canExplain(_ p: FolderMail) -> Bool {
         if app.list != nil, app.model(.chat).isEmpty { return false }
-        if p.file?.kind.hasPrefix("image/") == true, p.text.isBlank, app.list != nil, !app.caps.vision { return false }
+        if p.file?.kind.hasPrefix("image/") == true, (p.text.isBlank || !PhotoLook.usesWords(p.photoKind)), app.list != nil, !app.caps.vision { return false }
         return true
     }
     private func explainPaper(_ f: Folder, _ p: FolderMail) {
         let c = ChatModel(app)
-        let patient = FolderState(f.mails, f.entries).patient
+        let patient = FolderState(f.mails, state.given).patient
         c.startExplain(title: HealthWords.explainTitle(FolderWords.subject(p)), folder: f.id, paper: p, patient: patient)
         router.path.append(.chat(c))
     }
@@ -1832,7 +1845,7 @@ struct FolderMailPage: View {
     @State private var laid = false
     private static let mark = "sentence"
 
-    private var noWords: Bool { let k = mail?.photoKind ?? ""; return (k == PhotoLook.thing || k == PhotoLook.unsure) && (mail?.text.isBlank ?? true) }
+    private var noWords: Bool { let k = mail?.photoKind ?? ""; return (mail?.isPaper ?? false) && !PhotoLook.usesWords(k) }
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
@@ -1853,7 +1866,7 @@ struct FolderMailPage: View {
         .grounded().navigationTitle(mail?.isPaper == true ? PhotoLook.pageName(mail?.photoKind ?? "") : "Mail").toolbarTitleDisplayMode(.inline)
         .onAppear(perform: load)
     }
-    private func noMailWords(_ m: FolderMail) -> Bool { (m.photoKind == PhotoLook.thing || m.photoKind == PhotoLook.unsure) && m.text.isBlank }
+    private func noMailWords(_ m: FolderMail) -> Bool { m.isPaper && !PhotoLook.usesWords(m.photoKind) }
     private func head(_ m: FolderMail) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(FolderWords.subject(m)).voice(.title).accessibilityAddTraits(.isHeader)
@@ -1878,7 +1891,7 @@ struct FolderMailPage: View {
         }
     }
     private func look(_ m: FolderMail) -> some View {
-        MailLookView(mail: m, entries: (app.store.folder(place.folder)?.entries ?? []).filter { $0.mail == m.id }, quote: place.quote) { mark in
+        MailLookView(mail: m, entries: FolderPapers.counted(app.store.folder(place.folder)?.mails ?? [], app.store.folder(place.folder)?.entries ?? []).filter { $0.mail == m.id }, quote: place.quote) { mark in
             let c = Self.cut(m.text, mark)
             VStack(alignment: .leading, spacing: 12) { words(c.before); if !c.line.characters.isEmpty { Text(c.line).voice(.body) }; words(c.after) }.textSelection(.enabled)
         }

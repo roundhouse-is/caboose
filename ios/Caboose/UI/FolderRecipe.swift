@@ -340,7 +340,7 @@ struct BillCasePage: View {
         }
         // The visit is in Your health already: this links to it and holds no copy.
         if c.section == "medical", let h = health.first(where: { $0.state != .removed }),
-           BillVisit.inHealth(c.info.treated, h.entries.filter { !$0.gone && $0.kind == .appointment }.map { (id: Int64($0.id), value: $0.value) }) != nil {
+           BillVisit.inHealth(c.info.treated, FolderPapers.counted(h.mails, h.entries).filter { !$0.gone && $0.kind == .appointment }.map { (id: Int64($0.id), value: $0.value) }) != nil {
             Button("See the visit in Your health") { router.path.append(.folder(h.id)) }.buttonStyle(OutlineButton())
         }
         let account = c.settledByPaper ? "" : c.info.account.filter { !$0.isWhitespace }, reference = c.settledByPaper ? "" : c.info.reference

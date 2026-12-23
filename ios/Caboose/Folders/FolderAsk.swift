@@ -2,8 +2,13 @@ import Foundation
 
 /// One folder with all it holds, for a question about it.
 struct FolderWhole {
-    let folder: Folder, state: FolderState
-    init(_ f: Folder, zone: TimeZone = .current) { folder = f; state = FolderState(f.mails, f.entries, zone: zone) }
+    let folder: Folder, state: FolderState, entries: [FolderEntry]
+    init(_ f: Folder, zone: TimeZone = .current) {
+        folder = f
+        let visible = FolderPapers.counted(f.mails, f.entries)
+        entries = visible
+        state = FolderState(f.mails, visible, zone: zone)
+    }
     /// What a chat calls it when the name is not enough.
     var id: String { "f\(folder.code)" }
 }
@@ -59,7 +64,7 @@ enum FolderAsk {
     }
 
     /// The merged terms of `w`, checked against their papers.
-    static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.folder.entries, mails: w.folder.mails, zone: w.state.zone) }
+    static func terms(_ w: FolderWhole) -> AgreementTerms.Result { AgreementTerms.of(w.entries, mails: w.folder.mails, zone: w.state.zone) }
 
     static func termCardLines(_ w: FolderWhole) -> [String] {
         let res = terms(w)
@@ -144,6 +149,7 @@ enum FolderAsk {
         guard !want.isEmpty else { return "" }
         var out: [String] = [], left = room
         for m in speakers(w.state.inside + w.state.papers, w.state.mails) {
+            guard !m.isPaper || PhotoLook.usesWords(m.photoKind) else { continue }
             let hits = FolderRead.fresh(m.text).components(separatedBy: "\n").filter { l in !l.isBlank && want.contains { l.lowercased().contains($0) } && !MailText.suspicious(l) }
             guard !hits.isEmpty else { continue }
             let body = hits.prefix(lines).map { String($0.trimmingCharacters(in: .whitespaces).prefix(400)) }.joined(separator: "\n")

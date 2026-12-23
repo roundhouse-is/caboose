@@ -209,9 +209,11 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     private var lookKind: String?
     private var lookShows: String?
     private var lookAt: Date?
+    private var lookBy: String?
     var photoKind: String { get { lookKind ?? "" } set { lookKind = newValue.isEmpty ? nil : newValue } }
     var shows: String { get { lookShows ?? "" } set { lookShows = newValue.isEmpty ? nil : newValue } }
     var lookedAt: Date? { get { lookAt } set { lookAt = newValue } }
+    var photoBy: String { get { lookBy ?? "" } set { lookBy = newValue.isEmpty ? nil : newValue } }
     /// Kept as optional, so that mails stored before it read as written by a person.
     private var automatic: Bool?
     /// When the terms reader finished on this source, success or failure. Nil until it was asked.
