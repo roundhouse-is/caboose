@@ -159,7 +159,7 @@ nonisolated enum LiveBack {
     /// A call took the microphone. iOS gives no word about its end that can be relied on, so a person goes on.
     func interrupted() {
         guard !over, phase != .fault else { return }
-        hush?(); microphone.close(); mute(true)
+        hush?(); realtime?.interrupt(); microphone.close(); mute(true)
         note = Self.called
     }
     /// Caboose is not on the screen any more. Live goes on, and the camera does not.

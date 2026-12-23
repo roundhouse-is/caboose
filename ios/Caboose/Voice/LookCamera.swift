@@ -156,7 +156,7 @@ nonisolated final class LookCamera: NSObject, LookEye, AVCapturePhotoCaptureDele
     @MainActor private func upright(_ camera: AVCaptureDevice) {
         let t = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: layer)
         turner = t
-        turns = t.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] t, _ in
+        turns = t.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { @Sendable [weak self] t, _ in
             let angle = t.videoRotationAngleForHorizonLevelPreview
             Task { @MainActor in if let line = self?.layer.connection, line.isVideoRotationAngleSupported(angle) { line.videoRotationAngle = angle } }
         }

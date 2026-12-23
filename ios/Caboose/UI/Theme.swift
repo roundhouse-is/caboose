@@ -117,10 +117,7 @@ func prompt(_ long: String, _ short: String, _ type: DynamicTypeSize) -> Text { 
 /// Solid grounds for the navigation bars, so scrolled text never shows through behind them.
 enum AppChrome {
     static func solidBars() {
-        let ground = UIColor { t in
-            let v: UInt32 = t.userInterfaceStyle == .dark ? 0x141412 : 0xF6F3EA
-            return UIColor(red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255, alpha: 1)
-        }
+        let ground = UIColor(Ink.ground)
         let bar = UINavigationBarAppearance()
         bar.configureWithOpaqueBackground()
         bar.backgroundColor = ground

@@ -34,15 +34,46 @@ private nonisolated final class MicParts: @unchecked Sendable {
     }
 }
 
+/// The tap's block lives off the actor: the audio thread calls it, never the main one.
+nonisolated func realtimeMicTap(_ from: AVAudioFormat, gate: Gate, report: @escaping @Sendable (Double) -> Void) -> ((AVAudioPCMBuffer, AVAudioTime) -> Void)? {
+    guard let parts = MicParts(from, give: { gate.give($0) }) else { return nil }
+    return { b, _ in
+        parts.take(b)
+        report(min(1, Wave.loudness(Wave.mono(b)) * 14))
+    }
+}
+
+/// A buffer's completion is called on a thread of the audio engine, so its block is made outside the actor.
+nonisolated func afterBufferPlayed(_ done: @escaping @MainActor @Sendable () -> Void) -> @Sendable (AVAudioPlayerNodeCompletionCallbackType) -> Void {
+    { _ in Task { @MainActor in done() } }
+}
+
+/// The speaker and microphone of a realtime session. A test gives its own.
+protocol RealtimeSound: AnyObject {
+    var level: Double { get }
+    var playing: Bool { get }
+    var headset: Bool { get }
+    var gate: Gate { get }
+    var drained: () -> Void { get set }
+    var outDb: Double { get }
+    var playedMs: Int { get }
+    func open() async throws
+    func close()
+    func begin()
+    func play(_ pcm: Data)
+    func stop()
+    func duck(_ on: Bool)
+}
+
 /// The sound of a realtime session: the microphone in and the answer out on one engine, so that the voice processing of iOS hears what
 /// the iPhone plays and takes it out of the microphone. `EchoGuard` measures what it leaves, with the level of what plays now.
-@Observable final class RealtimeAudio {
+@Observable final class RealtimeAudio: RealtimeSound {
     private(set) var level = 0.0
     /// The iPhone's voice processing is on. Where it is not, `EchoGuard` still keeps the answer's sound from the server.
     private(set) var processed = false
-    @ObservationIgnored private let engine = AVAudioEngine()
-    @ObservationIgnored private let player = AVAudioPlayerNode()
-    @ObservationIgnored private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Realtime.rate), channels: 1, interleaved: false)!
+    @ObservationIgnored let engine: AVAudioEngine
+    @ObservationIgnored let player: AVAudioPlayerNode
+    @ObservationIgnored let format: AVAudioFormat
     /// What the microphone hears goes to whoever listens here.
     @ObservationIgnored let gate = Gate()
     /// Told on the main actor each time all that was given has been played.
@@ -58,6 +89,10 @@ private nonisolated final class MicParts: @unchecked Sendable {
     var playing: Bool { pending > 0 }
     /// The level of each part of 40 ms given to the player, by the sample it starts at.
     @ObservationIgnored private var levels: [(at: Int64, db: Double)] = []
+
+    init(engine: AVAudioEngine = AVAudioEngine(), player: AVAudioPlayerNode = AVAudioPlayerNode(), format: AVAudioFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Realtime.rate), channels: 1, interleaved: false)!) {
+        self.engine = engine; self.player = player; self.format = format
+    }
 
     /// A headset carries the sound, so the answer does not reach the microphone.
     var headset: Bool {
@@ -92,21 +127,27 @@ private nonisolated final class MicParts: @unchecked Sendable {
         let input = engine.inputNode
         processed = (try? input.setVoiceProcessingEnabled(true)) != nil
         let from = input.outputFormat(forBus: 0)
-        guard from.sampleRate > 0, let parts = MicParts(from, give: { [gate] in gate.give($0) }) else { throw ToolFault("The microphone is not available.") }
-        input.installTap(onBus: 0, bufferSize: 2048, format: from) { [weak self] b, _ in
-            parts.take(b)
-            let l = min(1, Wave.loudness(Wave.mono(b)) * 14)
+        guard from.sampleRate > 0, let tap = realtimeMicTap(from, gate: gate, report: { [weak self] l in
             Task { @MainActor in if self?.playing == false { self?.level = l } }
-        }
+        }) else { throw ToolFault("The microphone is not available.") }
+        input.installTap(onBus: 0, bufferSize: 2048, format: from, block: tap)
         try start()
-        // iOS stops the engine when a headset comes or goes. It starts again in the new form.
+        watchChanges()
+    }
+    /// iOS stops the engine when a headset comes or goes. It starts again in the new form.
+    func watchChanges() {
+        changes?.cancel()
+        let engine = engine
         changes = Task { [weak self] in
-            for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange).map({ _ in }) { try? self?.start() }
+            for await _ in NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine).map({ _ in }) {
+                guard !Task.isCancelled, let self else { return }
+                try? self.start()
+            }
         }
     }
     private func start() throws {
         do { try engine.start() } catch { engine.inputNode.removeTap(onBus: 0); throw ToolFault("The microphone is in use by another app.") }
-        player.play()
+        if engine.isRunning { player.play() }
     }
     #if DEBUG
     /// A simulator has no microphone: it hears the WAV files of `CABOOSE_MIC_WAV`, one for each turn.
@@ -139,19 +180,23 @@ private nonisolated final class MicParts: @unchecked Sendable {
         guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)), let out = b.floatChannelData?[0] else { return }
         b.frameLength = AVAudioFrameCount(n)
         pcm.withUnsafeBytes { raw in for i in 0..<n { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768 } }
+        guard engine.isRunning else {
+            stop()
+            Task { [weak self] in self?.drained() }
+            return
+        }
         let part = Realtime.part
         for at in stride(from: 0, to: pcm.count, by: part) { levels.append((scheduled + Int64(at / 2), EchoGuard.db(pcm.subdata(in: at..<min(pcm.count, at + part))))) }
         scheduled += Int64(n); pending += 1
         level = min(1, Wave.loudness(pcm) * 10)
         let g = generation
-        player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.generation == g else { return }
-                self.pending -= 1
-                if self.pending == 0 { self.level = 0; self.drained() }
-            }
+        let completion = afterBufferPlayed { [weak self] in
+            guard let self, self.generation == g else { return }
+            self.pending -= 1
+            if self.pending == 0 { self.level = 0; self.drained() }
         }
-        if !player.isPlaying { player.play() }
+        player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack, completionHandler: completion)
+        if engine.isRunning, !player.isPlaying { player.play() }
     }
 
     /// How much of the answer that plays now has been heard, in ms.

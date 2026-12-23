@@ -172,12 +172,18 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
     func stop()
 }
 
-@MainActor private final class EngineSink: SpeechSink {
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
+@MainActor final class EngineSink: SpeechSink {
+    private let engine: AVAudioEngine
+    private let player: AVAudioPlayerNode
     private var format: AVAudioFormat?
     private var pitch: AVAudioUnitTimePitch?
     private var running = false
+    private var next = 0
+    private var waiting: [Int: @Sendable () -> Void] = [:]
+
+    init(engine: AVAudioEngine = AVAudioEngine(), player: AVAudioPlayerNode = AVAudioPlayerNode()) {
+        self.engine = engine; self.player = player
+    }
 
     func start(rate: Double, speed: Double) throws {
         guard let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false) else {
@@ -198,7 +204,7 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         }
         do { try engine.start() } catch { throw ToolFault("The sound could not be played.") }
         running = true
-        player.play()
+        if engine.isRunning { player.play() }
     }
 
     func schedule(_ pcm: Data, onPlayed: @escaping @Sendable () -> Void) throws {
@@ -212,14 +218,31 @@ private nonisolated func listen(_ node: AVAudioInputNode, _ tap: Tap) {
         pcm.withUnsafeBytes { raw in
             for i in 0..<n { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32_768 }
         }
-        player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { _ in onPlayed() }
-        if running, !player.isPlaying { player.play() }
+        let id = next
+        next += 1
+        waiting[id] = onPlayed
+        player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack, completionHandler: afterBufferPlayed { [weak self] in self?.played(id) })
+        if running, !engine.isRunning || !player.isPlaying { go() }
+    }
+
+    private func go() {
+        if !engine.isRunning { try? engine.start() }
+        if engine.isRunning { player.play() } else { player.stop(); over() }
+    }
+    private func played(_ id: Int) {
+        if let done = waiting.removeValue(forKey: id) { done() }
+    }
+    private func over() {
+        let all = waiting.values
+        waiting.removeAll()
+        all.forEach { $0() }
     }
 
     func pause() { player.pause() }
-    func resume() { if running { player.play() } }
+    func resume() { if running { go() } }
     func stop() {
         running = false
+        waiting.removeAll()
         player.stop()
         engine.stop()
     }

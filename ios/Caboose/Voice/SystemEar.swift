@@ -82,11 +82,15 @@ enum SystemEar {
         }
     }
 
-    private static func permission() async throws {
+    nonisolated static func speechAuthorization(_ done: @escaping @Sendable (Bool) -> Void) -> @Sendable (SFSpeechRecognizerAuthorizationStatus) -> Void {
+        { status in done(status == .authorized) }
+    }
+
+    private nonisolated static func permission() async throws {
         let status = SFSpeechRecognizer.authorizationStatus()
         if status == .notDetermined {
             let ok: Bool = await withCheckedContinuation { c in
-                SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) }
+                SFSpeechRecognizer.requestAuthorization(Self.speechAuthorization { c.resume(returning: $0) })
             }
             if !ok { throw EarFault(text: denied) }
         } else if status != .authorized {

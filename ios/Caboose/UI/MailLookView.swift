@@ -149,7 +149,7 @@ struct MailLookView<Whole: View>: View {
 }
 
 /// A label and its value side by side, the label on a little over a third of the width as on Android, so a date and its time stay on one line.
-private struct LabelBeside: Layout {
+private nonisolated struct LabelBeside: Layout {
     private let gap: CGFloat = 12, share: CGFloat = 0.36
     private func sizes(_ w: CGFloat, _ subviews: Subviews) -> (CGSize, CGSize) {
         let lw = w * share

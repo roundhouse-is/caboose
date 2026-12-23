@@ -1,6 +1,18 @@
 import AVFoundation
 import MediaPlayer
 
+private nonisolated final class RemoteCommandState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasOwner = false, seeks = false
+    func set(has: Bool, seeks: Bool) { lock.withLock { hasOwner = has; self.seeks = seeks } }
+    var value: (has: Bool, seeks: Bool) { lock.withLock { (hasOwner, seeks) } }
+}
+
+private nonisolated final class UnsafeBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
 /// What the Lock Screen, Control Center and the buttons of a headset reach: the one thing that plays now, a card of the chat or Read aloud.
 /// It also hears what iOS says about other sound: a call or another app pauses it, and it goes on when iOS says that it may. A headset that
 /// is pulled out pauses it, so that it does not go on out loud.
@@ -14,6 +26,7 @@ final class Remote {
     }
     static let shared = Remote()
     static let skip = 15.0
+    private let handlerState = RemoteCommandState()
     private var owner: Owner?, token = 0, ready = false, cut = false
 
     /// Plays as iOS plays a podcast, also while the iPhone is set to silent and with the screen off. For a tap that plays at once, so nothing
@@ -24,6 +37,7 @@ final class Remote {
     func take(_ o: Owner) -> Int {
         setUp()
         token += 1; owner = o; cut = false
+        handlerState.set(has: true, seeks: o.seek != nil)
         let c = MPRemoteCommandCenter.shared(), moves = o.seek != nil
         for m in [c.changePlaybackPositionCommand, c.skipForwardCommand, c.skipBackwardCommand] { m.isEnabled = moves }
         return token
@@ -36,29 +50,37 @@ final class Remote {
     }
     func leave(_ t: Int) {
         guard t == token else { return }
-        owner = nil; cut = false
+        owner = nil; cut = false; handlerState.set(has: false, seeks: false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
     private func setUp() {
         guard !ready else { return }
         ready = true
-        let c = MPRemoteCommandCenter.shared()
-        c.playCommand.addTarget { [weak self] _ in self?.owner?.play(); return .success }
-        c.pauseCommand.addTarget { [weak self] _ in self?.owner?.pause(); return .success }
-        c.stopCommand.addTarget { [weak self] _ in self?.owner?.stop(); return .success }
-        c.togglePlayPauseCommand.addTarget { [weak self] _ in
-            guard let o = self?.owner else { return .noActionableNowPlayingItem }
-            o.playing() ? o.pause() : o.play(); return .success
-        }
-        c.changePlaybackPositionCommand.addTarget { [weak self] e in
-            guard let e = e as? MPChangePlaybackPositionCommandEvent, let seek = self?.owner?.seek else { return .commandFailed }
-            seek(e.positionTime); return .success
-        }
+        let c = MPRemoteCommandCenter.shared(), state = handlerState
+        c.playCommand.addTarget(handler: Self.commandHandler { [weak self] (_: MPRemoteCommandEvent) in self?.owner?.play() })
+        c.pauseCommand.addTarget(handler: Self.commandHandler { [weak self] (_: MPRemoteCommandEvent) in self?.owner?.pause() })
+        c.stopCommand.addTarget(handler: Self.commandHandler { [weak self] (_: MPRemoteCommandEvent) in self?.owner?.stop() })
+        c.togglePlayPauseCommand.addTarget(handler: Self.commandHandler(
+            status: { (_: MPRemoteCommandEvent) in state.value.has ? .success : .noActionableNowPlayingItem },
+            work: { [weak self] (_: MPRemoteCommandEvent) in
+                guard let o = self?.owner else { return }
+                o.playing() ? o.pause() : o.play()
+            }))
+        c.changePlaybackPositionCommand.addTarget(handler: Self.commandHandler(
+            status: { (e: MPRemoteCommandEvent) in e is MPChangePlaybackPositionCommandEvent && state.value.seeks ? .success : .commandFailed },
+            work: { [weak self] (e: MPRemoteCommandEvent) in
+                guard let e = e as? MPChangePlaybackPositionCommandEvent, let seek = self?.owner?.seek else { return }
+                seek(e.positionTime)
+            }))
         c.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skip)]
         c.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skip)]
-        c.skipForwardCommand.addTarget { [weak self] _ in self?.skip(Self.skip) ?? .commandFailed }
-        c.skipBackwardCommand.addTarget { [weak self] _ in self?.skip(-Self.skip) ?? .commandFailed }
+        c.skipForwardCommand.addTarget(handler: Self.commandHandler(
+            status: { (_: MPRemoteCommandEvent) in state.value.seeks ? .success : .commandFailed },
+            work: { [weak self] (_: MPRemoteCommandEvent) in _ = self?.skip(Self.skip) }))
+        c.skipBackwardCommand.addTarget(handler: Self.commandHandler(
+            status: { (_: MPRemoteCommandEvent) in state.value.seeks ? .success : .commandFailed },
+            work: { [weak self] (_: MPRemoteCommandEvent) in _ = self?.skip(-Self.skip) }))
         let all = NotificationCenter.default
         all.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let kind = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
@@ -70,6 +92,20 @@ final class Remote {
             if why == .oldDeviceUnavailable { MainActor.assumeIsolated { self?.owner?.pause() } }
         }
     }
+    /// MediaPlayer does not promise which thread calls a command handler, so the handler stays outside the actor.
+    nonisolated static func commandHandler<Event>(
+        status: @escaping @Sendable (Event) -> MPRemoteCommandHandlerStatus = { _ in .success },
+        work: @escaping @MainActor @Sendable (Event) -> Void
+    ) -> (Event) -> MPRemoteCommandHandlerStatus {
+        { event in
+            let result = status(event)
+            guard result == .success else { return result }
+            let box = UnsafeBox(event)
+            Task { @MainActor in work(box.value) }
+            return .success
+        }
+    }
+
     private func skip(_ by: Double) -> MPRemoteCommandHandlerStatus {
         guard let o = owner, let seek = o.seek else { return .commandFailed }
         seek(o.time() + by); return .success

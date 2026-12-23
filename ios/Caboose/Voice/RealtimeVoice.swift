@@ -26,7 +26,7 @@ import os
     var level: Double { audio.level }
     private(set) var sees = false
 
-    private let audio = RealtimeAudio()
+    private let audio: any RealtimeSound
     private var talk: RealtimeTalk?
     private var setup: RealtimeSetup?
     private var socket: RealtimeSocket?
@@ -37,7 +37,9 @@ import os
     /// What goes to the server, in the order it was written.
     private var outbox: AsyncStream<JSON>.Continuation?
 
-    init(chat: ChatModel, model: ServerModel, server: ModelServer? = nil) { self.chat = chat; self.model = model; self.server = server }
+    init(chat: ChatModel, model: ServerModel, server: ModelServer? = nil, audio: (any RealtimeSound)? = nil) {
+        self.chat = chat; self.model = model; self.server = server; self.audio = audio ?? RealtimeAudio()
+    }
 
     /// Over the loudspeaker the iPhone may not hear the person over its own answer, see `EchoGuard`, so a tap speaks over it.
     var tapToSpeak: Bool { !audio.headset }
