@@ -1352,6 +1352,7 @@ struct FolderWork {
             f.mails = f.mails.map { old in var o = old; if o.why == .reading && !o.read { o.why = .unreadable; o.read = true; o.readAt = at }; return o }
             save()
         }
+        if f.relink(zone) { save() }
         var pendingPaid: [BillMail.PaidRead] = []
         let todo = Self.unread(f)
         if !todo.isEmpty {

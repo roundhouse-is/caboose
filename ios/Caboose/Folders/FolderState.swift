@@ -7,6 +7,8 @@ nonisolated struct NextStep: Equatable { let yours: Bool, words: String, by: Day
 nonisolated struct FolderState: Sendable {
     private static let steps = #"\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(open\s+)?steps?\b"#
     let mails: [FolderMail], zone: TimeZone, given: [FolderEntry]
+    /// The day it is, for what stands now: an absence whose day has passed is over.
+    let today: Day
     private let newest: [FolderEntry], now: [FolderEntry], byId: [Int: FolderEntry]
     /// Newest first. Numbers and people have a part of their own.
     let timeline: [FolderEntry], numbers: [FolderEntry]
@@ -39,15 +41,15 @@ nonisolated struct FolderState: Sendable {
         return f.empty ? nil : f
     }
 
-    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current) {
+    init(_ mails: [FolderMail], _ entries: [FolderEntry], zone: TimeZone = .current, today: Day = Day(.now, .current)) {
         let visible = FolderPapers.counted(mails, entries)
         let live = Self.live(visible, mails), gone = Set(live.filter(\.gone).map(\.id))
-        let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.map(\.id))
+        let kept = live.filter { !gone.contains($0.id) && !($0.replaced.map(gone.contains) ?? false) }, ids = Set(kept.filter { !Self.quiet($0, mails, entries) }.map(\.id))
         let visibleSorted = kept.map { e in var e = e; if let r = e.replaced, !ids.contains(r) { e.replaced = nil }; return e }.sorted { ($0.at, $0.id) > ($1.at, $1.id) }
         func healthOnly(_ e: FolderEntry) -> Bool { e.kind == .medicine || e.kind == .diagnosis || e.kind == .notice || e.kind == .candidate || (e.kind == .person && (e.label == "practice" || e.label == "patient")) }
-        let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term }
+        let all = visibleSorted.filter { !healthOnly($0) && $0.kind != .term && !Self.quiet($0, mails, entries) }
         func known(_ e: FolderEntry) -> Bool { e.kind == .number || e.kind == .person }
-        self.mails = mails; self.zone = zone; given = visible; newest = all
+        self.mails = mails; self.zone = zone; self.today = today; given = visible; newest = all
         now = all.filter(\.current); byId = Dictionary(all.map { ($0.id, $0) }) { a, _ in a }
         medicines = visibleSorted.filter { $0.kind == .medicine }
         diagnoses = visibleSorted.filter { $0.kind == .diagnosis }
@@ -68,6 +70,43 @@ nonisolated struct FolderState: Sendable {
 
     func day(_ d: Date) -> Day { Day(d, zone) }
     func mail(_ e: FolderEntry) -> FolderMail? { e.said ? nil : mails.first { $0.id == e.mail } }
+    /// True for a step or a promise that only says that somebody is away, which is no step at all. The page leaves it out.
+    func quiet(_ e: FolderEntry) -> Bool { Self.quiet(e, mails, given) }
+    /// What the reading of `m` says about an absence.
+    private static func absences(_ m: FolderMail, _ all: [FolderEntry]) -> [FolderEntry] { all.filter { $0.kind == .event && $0.label == FolderEntry.away && !$0.said && $0.mail == m.id } }
+    /// True for a step or a promise of an automatic answer that only says that somebody is away. That a program sent a mail is not enough,
+    /// since notices, tickets and bills are sent the same way: the reading has to say that the mail is about an absence. In doubt the entry
+    /// stays, so a step of the person with a day, a bill, and what the person corrected or confirmed are never left out.
+    static func absent(_ e: FolderEntry, _ m: FolderMail, _ all: [FolderEntry]) -> Bool {
+        guard e.kind == .step || e.kind == .deadline, !e.said, m.answer, e.fix == nil, !e.confirmed, FolderBill.of(e) == nil else { return false }
+        let away = absences(m, all)
+        guard !away.isEmpty else { return false }
+        guard let day = FolderCheck.date(e.kind == .step ? e.due : e.value) else { return e.kind == .step }
+        // The day somebody is back is no promise. Any other day is one.
+        return !e.yours && away.contains { FolderDates.find($0.quote).contains { $0.names(day) } }
+    }
+    static func quiet(_ e: FolderEntry, _ mails: [FolderMail], _ all: [FolderEntry]) -> Bool {
+        guard e.kind == .step || e.kind == .deadline, !e.said, !e.posted, let m = mails.first(where: { $0.id == e.mail }) else { return false }
+        return absent(e, m, all)
+    }
+    /// True when a program sent `m` and the reading says that it is about an absence.
+    static func away(_ m: FolderMail, _ all: [FolderEntry]) -> Bool { m.auto && !absences(m, all).isEmpty }
+    /// The steps of `entries` whose link rests on an old rule, each with the link that holds now: they gave way to a step of the other side,
+    /// or to one that only says that somebody is away. Every other link stays, since some rest on an answer of the decision model that is
+    /// kept nowhere else, as when two folders were put together.
+    static func misplaced(_ entries: [FolderEntry], _ mails: [FolderMail], _ zone: TimeZone) -> [FolderEntry] {
+        let byId = Dictionary(entries.map { ($0.id, $0) }) { a, _ in a }
+        let ids = Set(entries.filter { e in
+            guard e.kind == .step, let n = e.replaced.flatMap({ byId[$0] }), n.kind == .step else { return false }
+            return n.yours != e.yours || quiet(n, mails, entries)
+        }.map(\.id))
+        guard !ids.isEmpty else { return [] }
+        return settle(entries, mails, zone: zone).compactMap { n in
+            guard ids.contains(n.id), var e = byId[n.id], e.replaced != n.replaced else { return nil }
+            e.replaced = n.replaced
+            return e
+        }
+    }
     /// True when the sentence of a doubtful `e` stands in its paper, but the reading went across the columns of the paper, so the check could
     /// not find it whole. The page says so once for the paper, see `scrambled`, and the row asks nothing.
     func unchecked(_ e: FolderEntry) -> Bool {
@@ -265,6 +304,36 @@ nonisolated struct FolderState: Sendable {
     /// The bills read from papers, oldest first, with what each said. See `FolderBill`.
     var bills: [(FolderEntry, FolderBill.Info)] { newest.reversed().compactMap { e in FolderBill.of(e).map { (e, $0) } } }
 
+    /// The people who wrote by themselves that they are away, with the day they come back, soonest first. One line per person and day.
+    var away: [(words: String, until: Day?)] {
+        var out: [(String, Day?)] = []
+        for m in mails.filter({ $0.auto && $0.place == .inside }).sorted(by: { ($0.at, $0.id) < ($1.at, $1.id) }) {
+            let said = Self.absences(m, given).filter(\.sure)
+            // A reply that says it in two languages gives two events of one absence: the earliest by time, then id, is the one shown.
+            guard let e = said.min(by: { ($0.at, $0.id) < ($1.at, $1.id) }) else { continue }
+            let sent = day(m.at)
+            // The day is the one that its own sentence names. Without a year it is the next such day.
+            func named(_ s: SeenDay) -> Day? {
+                func of(_ y: Int) -> Day? { Day(String(format: "%04d-%02d-%02d", y, s.month, s.day)) }
+                if let y = s.year { return of(y) }
+                return of(sent.year).flatMap { $0 < sent ? of(sent.year + 1) : $0 }
+            }
+            let until = said.flatMap { FolderDates.find($0.quote).compactMap(named) }.max()
+            // A notice stands until its day has passed, and not after a later mail that is no automatic reply from the same sender.
+            let over = until.map { $0 < today } == true || mails.contains { $0.id != m.id && $0.place == .inside && !$0.auto && $0.sender.caseInsensitiveCompare(m.sender) == .orderedSame && $0.at > m.at }
+            if !over { out.append((e.words, until)) }
+        }
+        var seen = Set<String>()
+        return out.filter { seen.insert("\($0.0)\u{0}\($0.1?.iso ?? "")").inserted }.sorted { a, b in
+            switch (a.1, b.1) {
+            case let (x?, y?): x != y ? x < y : a.0 < b.0
+            case (nil, _?): false
+            case (_?, nil): true
+            default: a.0 < b.0
+            }
+        }.map { (words: MailText.header($0.0), until: $0.1) }
+    }
+
     var next: NextStep? {
         let all = activeSteps, new = pendingSteps, done = endedSteps(all)
         func due(_ e: FolderEntry) -> (String, Int) { (e.due.isEmpty ? "9999" : e.due, e.id) }
@@ -315,9 +384,12 @@ nonisolated struct FolderState: Sendable {
         } else if !papers.isEmpty {
             first = papers.count == 1 ? "1 paper." : "\(papers.count) papers."
         }
-        guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return first }
-        return "\(first) \(p.words.isBlank ? "Promised for" : p.words): \(d.full)."
+        guard let p = promised, let d = if let n { promise(n.since) } else { FolderCheck.date(p.value) } else { return awayLine.map { "\(first) \($0)" } ?? first }
+        return "\([first, "\(p.words.isBlank ? "Promised for" : p.words): \(d.full).", awayLine].compactMap { $0 }.joined(separator: " "))"
     }
+
+    /// What is known about an absence, as information: "HR is away until 4 January." Nil when nobody is away.
+    var awayLine: String? { away.first.map { (words, until) in until != nil && !FolderDates.namesDay(words) ? "\(words), until \(until!.full)." : "\(words)." } }
 
     /// The sentences on top, with the count line in front once when several steps are open.
     func summary(_ said: String, hasMail: Bool = true) -> String {
@@ -358,11 +430,14 @@ nonisolated struct FolderState: Sendable {
 
     /// Every day, amount and number in `text` stands in an entry that holds now.
     func holds(_ text: String) -> Bool {
+        // The count line is the page's own, and it is true when it counts the open steps.
+        let count = stepCards.count > 1 ? "\(stepCards.count) open steps. " : ""
+        let plain = !count.isEmpty && text.hasPrefix(count) ? String(text.dropFirst(count.count)) : text
         let named = now.flatMap { [$0.kind == .deadline || $0.kind == .appointment || $0.kind == .expect ? $0.value : "", $0.due] }.compactMap { FolderCheck.date($0) }
-        let days = Set(named + now.map { day($0.at) } + [next?.since].compactMap(\.self)), seen = FolderDates.find(text)
+        let days = Set(named + now.map { day($0.at) } + away.compactMap(\.until) + [next?.since].compactMap(\.self)), seen = FolderDates.find(plain)
         func fits(_ s: SeenDay) -> Bool { !s.unsure && days.contains { s.names($0) && (s.weekday ?? $0.weekday) == $0.weekday } }
-        guard seen.allSatisfy(fits), FolderDates.weekdays(text).allSatisfy({ w in days.contains { $0.weekday == w } }) else { return false }
-        let rest = seen.reversed().reduce(text) { ($0 as NSString).replacingCharacters(in: $1.at, with: " ") }
+        guard seen.allSatisfy(fits), FolderDates.weekdays(plain).allSatisfy({ w in days.contains { $0.weekday == w } }) else { return false }
+        let rest = seen.reversed().reduce(plain) { ($0 as NSString).replacingCharacters(in: $1.at, with: " ") }
         let amounts = now.filter { $0.kind == .money }.compactMap { FolderCheck.amount($0.value) }
         var known = Set<String>()
         for e in now {
@@ -448,13 +523,15 @@ nonisolated struct FolderState: Sendable {
             // Oldest first, so that a number is known only when the one before it was not doubtful.
             for e in all {
                 if e.kind == .term { marked.append(e); continue }
+                // What only says that somebody is away is no step: it asks nothing and takes nothing. It stays marked as it is.
+                if FolderState.quiet(e, mails, all) { var q = e; q.replaced = nil; if q.doubt != .compare { q.doubt = nil }; marked.append(q); continue }
                 let asks = e.fix == nil && !e.confirmed && (e.kind == .plan ? booked(e) : speaksAgainst(e, marked))
                 var e = e
                 e.replaced = nil
                 if e.doubt != .compare && e.doubt != .awaits { e.doubt = doubts.asked(e, marked) ? .new : asks ? .asks : nil }
                 marked.append(e)
             }
-            let sure = marked.filter { $0.sure && follows[$0.id] == nil }
+            let sure = marked.filter { $0.sure && follows[$0.id] == nil && !FolderState.quiet($0, mails, all) }
             let ahead = Leg.follow(marked.filter { $0.kind == .plan && !$0.gone }) { $0.sure && follows[$0.id] == nil }
             let byId = Dictionary(marked.map { ($0.id, $0) }) { a, _ in a }
             return marked.map { e in
@@ -493,8 +570,12 @@ nonisolated struct FolderState: Sendable {
                 // A bill is its own case: paying one, or a newer bill, never closes another.
                 if FolderBill.of(e) != nil { return nil }
                 let doneAfter = all.contains { $0.said && $0.label == FolderEntry.done && $0.at > e.at }
+                // A step of the other side takes the place of this one only when the decision model says that it is the same task,
+                // or when the person said Done since. Never only because it is newer.
                 func replaces(_ n: FolderEntry) -> Bool {
-                    FolderBill.of(n) == nil && (!(e.yours && n.yours) || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true)
+                    guard FolderBill.of(n) == nil else { return false }
+                    if e.yours != n.yours { return sameTask(e, n) == true || doneAfter && e.yours }
+                    return !e.yours || n.said || doneAfter || FolderState.plain(FolderState.held(n)) == FolderState.plain(FolderState.held(e)) || sameTask(e, n) == true
                 }
                 let same = after.filter(replaces)
                 return same.last.flatMap { l in same.first { $0.at == l.at } }?.id

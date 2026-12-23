@@ -84,6 +84,17 @@ import SwiftData
         get { (try? JSONDecoder().decode([FolderEntry].self, from: entryData)) ?? [] }
         set { entryData = (try? JSONEncoder().encode(newValue)) ?? entryData; turns += 1 }
     }
+    /// Opens the steps that a step had replaced only for being newer, see `FolderState.misplaced`. The sentences go only when the page shows
+    /// other steps after it. True when something changed.
+    func relink(_ zone: TimeZone) -> Bool {
+        let old = entries, all = mails, right = Dictionary(FolderState.misplaced(old, all, zone).map { ($0.id, $0) }) { a, _ in a }
+        guard !right.isEmpty else { return false }
+        let new = old.map { right[$0.id] ?? $0 }
+        func cards(_ l: [FolderEntry]) -> [Int] { FolderState(all, l, zone: zone).stepCards.map(\.id) }
+        entries = new
+        if cards(old) != cards(new) { said = isHealth || isBills ? Self.none : "" }
+        return true
+    }
     /// Brings marks and replacements in line with all entries, and takes back the sentences, which may say what no longer holds.
     func settle(_ zone: TimeZone = .current, sameTask: ((FolderEntry, FolderEntry) -> Bool?)? = nil) {
         let ids = Set(entries.map(\.id))
@@ -222,8 +233,10 @@ nonisolated struct FolderMail: Codable, Identifiable, Equatable, Sendable {
     private var termsProblem: String?
     /// When the reading was asked once more for a booking at a day and time from the terms.
     private var hintTime: Date?
-    /// A program sent it by itself, as an answer that someone is away (RFC 3834).
+    /// A program sent it by itself (RFC 3834): an absence, but also a notice, a booking or a bill.
     var auto: Bool { get { automatic ?? false } set { automatic = newValue ? true : nil } }
+    /// A program sent it as the answer to a mail. A notice or a bill that starts a conversation names none.
+    var answer: Bool { auto && refs.contains { !$0.isBlank } }
     var termsAt: Date { get { termsTime ?? .distantPast } set { termsTime = newValue.timeIntervalSince1970 > 0 ? newValue : nil } }
     var termsWhy: String { get { termsProblem ?? "" } set { termsProblem = newValue.isEmpty ? nil : newValue } }
     var hintAt: Date { get { hintTime ?? .distantPast } set { hintTime = newValue.timeIntervalSince1970 > 0 ? newValue : nil } }
@@ -246,6 +259,8 @@ nonisolated struct FolderEntry: Codable, Identifiable, Hashable, Sendable {
     enum Fix: String, Codable { case mine, gone }
     /// The `label` of an event with which the person did what was asked of them.
     static let done = "done"
+    /// The `label` of an event that says that somebody is away.
+    static let away = "away"
     var id = 0
     var kind: Kind, label = "", words = ""
     /// A day or time as 2027-01-11 or 2027-01-11T10:30, an amount as 89.00 EUR, or the number or name itself.

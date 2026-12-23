@@ -31,9 +31,10 @@ nonisolated enum FolderFollow {
     }
 
     /// The mail that a follow-up answers: the newest one from an address that the person wrote to in this folder, else from one whose mail they
-    /// kept themselves. An address that only stands in a mail, or that came in by a rule, is never written to.
-    static func answered(_ mails: [FolderMail]) -> FolderMail? {
-        let inside = mails.filter { $0.place == .inside }, theirs = inside.filter { !$0.own && !$0.failed && !$0.sender.isBlank }, replied = Set(inside.filter(\.own).flatMap(\.refs))
+    /// kept themselves. An address that only stands in a mail, or that came in by a rule, is never written to, and
+    /// neither is an automatic reply that says that somebody is away, by the `entries` of the folder.
+    static func answered(_ mails: [FolderMail], _ entries: [FolderEntry] = []) -> FolderMail? {
+        let inside = mails.filter { $0.place == .inside }, theirs = inside.filter { !$0.own && !$0.failed && !FolderState.away($0, entries) && !$0.sender.isBlank }, replied = Set(inside.filter(\.own).flatMap(\.refs))
         let wrote = Set(theirs.filter { !$0.messageId.isBlank && replied.contains($0.messageId) }.map { $0.sender.lowercased() })
         let kept = Set(theirs.filter { $0.byPerson && !$0.newsletter }.map { $0.sender.lowercased() })
         return [wrote, kept].lazy.compactMap { l in theirs.filter { l.contains($0.sender.lowercased()) }.max { $0.at < $1.at } }.first

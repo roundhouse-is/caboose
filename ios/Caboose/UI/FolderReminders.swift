@@ -18,7 +18,7 @@ struct FolderOpen: View {
             .folderPanel()
         }
         if let quiet {
-            let ready = remind.ready(quiet), to = FolderFollow.answered(folder.mails).flatMap { app.mail[$0.box] }.map(app.mail.works) == true
+            let ready = remind.ready(quiet), to = FolderFollow.answered(folder.mails, folder.entries).flatMap { app.mail[$0.box] }.map(app.mail.works) == true
             VStack(alignment: .leading, spacing: 10) {
                 Text(remind.ask).voice(.lead).fixedSize(horizontal: false, vertical: true)
                 Text(remind.newsLine(folder.shown)).voice(.body, Ink.soft).fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct FolderMailSheet: View {
     private struct Question { let sends: Bool, call: Arguments, words: String }
 
     private var work: FolderWork { app.folders.work }
-    private var answers: FolderMail? { FolderFollow.answered(folder.mails) }
+    private var answers: FolderMail? { FolderFollow.answered(folder.mails, folder.entries) }
     private var box: Mailbox? { answers.flatMap { app.mail[$0.box] } }
     private var askTitle: String { FolderRemind.askTitle(FolderState(folder.mails, folder.entries, zone: .current).other) }
     private func may(_ tool: String) -> Bool { Tools.named(tool).map { app.settings.level($0) != .off } ?? false }

@@ -71,6 +71,24 @@ import Testing
         #expect(FolderState(keep.mails, keep.entries, zone: zone).stepCards.count == 1)
     }
 
+    /// What the decision model said when the folders were put together is kept only in the link, so opening the folder must leave it.
+    @Test func twinStepsStayOnceWhenTheFolderIsReadAgain() async throws {
+        for shared in [false, true] {
+            let store = try Store.temporary()
+            let keep = folder("Washing machine", created: 2000), other = folder("New washing machine", created: 1000)
+            let m1 = mail(10, "<m1@shop.example>", "Pay the invoice"), m2 = mail(20, shared ? "<m1@shop.example>" : "<m2@shop.example>", "Settle the bill")
+            let s1 = FolderEntry(id: 50, kind: .step, words: "Pay the invoice", yours: true, quote: "Pay the invoice.", mail: 10, at: day)
+            let s2 = FolderEntry(id: 60, kind: .step, words: "Settle the bill", yours: true, quote: "Settle the bill.", mail: 20, at: shared ? day : day.addingTimeInterval(1))
+            add(keep, store, mails: [m1], entries: [s1]); add(other, store, mails: [m2], entries: [s2])
+            let w = work(store, same: { _, _ in true })
+            _ = try #require(await w.join(keep: keep, other: other))
+            let stored = keep.entries
+            try await w.read(keep.id); try await w.read(keep.id)
+            #expect(FolderState(keep.mails, keep.entries, zone: zone).stepCards.count == 1, "one mail in both: \(shared)")
+            #expect(keep.entries == stored)
+        }
+    }
+
     @Test func givenNameWins() async throws {
         let cases: [(String, String, TimeInterval, String, String, TimeInterval, String, String?)] = [
             ("Washing machine", "My washer", 1000, "New washing machine", "Other name", 2000, "My washer", nil),

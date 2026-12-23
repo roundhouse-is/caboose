@@ -191,7 +191,7 @@ extension FolderWork {
     func draft(_ id: UUID) async throws -> FolderDraft? {
         guard let f = store.folder(id), f.state == .kept else { return nil }
         let s = FolderState(f.mails, f.entries, zone: zone), r = remind(f)
-        guard let n = r.open(.silence), let to = FolderFollow.answered(s.mails) else { return nil }
+        guard let n = r.open(.silence), let to = FolderFollow.answered(s.mails, s.given) else { return nil }
         let facts = FolderFollow.facts(s, f.shown, quiet: r.quiet, late: r.late), mark = FolderFollow.mark(facts), name = f.shown
         if let d = f.told.draft, d.about == n.about, d.facts == mark { return d }
         let m = try await model(), input = MailText.wrap(id: "folder", from: "The folder", subject: name, date: "", body: facts)

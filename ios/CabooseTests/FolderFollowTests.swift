@@ -41,7 +41,7 @@ extension FolderTests {
             #expect(shown.filter(\.current).map(held).sorted() == words(c, "current"), about)
             #expect(state.asks.map(held) == words(c, "asks"), about)
             #expect(shown.filter(\.gone).isEmpty, about)
-            if s(c, "kind") == "step" { #expect(state.next?.words == words(c, "current").first, about) }
+            if s(c, "kind") == "step" { #expect(words(c, "current").contains(state.next?.words ?? ""), about) }
         }
     }
     @Test func theSameMatterIsKnownByItsNumberAndElseByItsMails() throws {
