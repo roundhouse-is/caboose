@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -201,6 +202,13 @@ class SetUpLinkUiTest {
         shot("android-skill-only-light-$size")
         page.runOnUiThread { theme.value = "dark" }; page.waitForIdle(); page.onNodeWithTag("setup-card").performScrollTo()
         shot("android-skill-only-dark-$size")
+    }
+
+    @Test fun theAddressStaysAtTheLargestText() {
+        clear(); fontScale(2f)
+        card(offer); chat("light")
+        waitFor("Set up Korbwerk?")
+        page.onNodeWithText("mcp.korbwerk.example").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun shotsNormal() = pictures(1f, "normal")

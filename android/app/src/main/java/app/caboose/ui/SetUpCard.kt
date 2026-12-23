@@ -72,7 +72,7 @@ private fun Offer(o: SetupOffer, busy: Boolean, onNo: () -> Unit, onYes: () -> U
                 // The newer-service reason is why only the skill is offered, so it stays at every size.
                 if (!big || (o.service == null && o.newer)) Text(SetUpLink.note(o), style = T.small, color = C.text2)
             }
-            o.service?.let { s -> Rule(); Part("Service", s.name, SetUpLink.serviceLine(s), if (big) null else s.url.toHttpUrlOrNull()?.host) }
+            o.service?.let { s -> Rule(); Part("Service", s.name, SetUpLink.serviceLine(s), s.url.toHttpUrlOrNull()?.host) }
             o.skill?.let { k -> Rule(); Part("Skill", k.name, SetUpLink.skillLine(k, large = big)) }
             ButtonPair(even = false) {
                 OutlineButton(SetUpLink.NOT_NOW, Modifier.heightIn(min = 52.dp), enabled = !busy, onClick = onNo)
