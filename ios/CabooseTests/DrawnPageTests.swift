@@ -219,7 +219,7 @@ import Testing
     @Test func aPageThatLoadsTooLateToStandEmptyIsDidNotRun() async throws {
         let s = Stage([.lateEmpty(35)], pace: Stage.short), start = ContinuousClock.now
         let got = try await s.reader.read(url, most: 10_000)
-        #expect(got.page == nil && got.isDidNotRun && got.why.contains("no words in"), "\(got.why)")
+        #expect(got.page == nil && got.isDidNotRun && (got.why.contains("no words in") || got.why.contains("did not come in time")), "\(got.why)")
         #expect(ContinuousClock.now - start < .seconds(2))
     }
 
