@@ -86,6 +86,30 @@ object BillCases {
         return BillCase(id, info, due, if (settledByPaper) own else paid, open && !settledByPaper, name, amount, payBy, state, lamp, spoken, pick.section, pick.how, paidTo, paidProof = proof, settledByPaper = settledByPaper)
     }
 
+    /**
+     * The mails and papers of the medical bills in Your bills, which are under the lock like a health folder: those of each case, the mail that
+     * a paper came with and its whole conversation, their other papers, and the same paper from another mail with that mail. The
+     * paper of a bill of another section is not, also when it came along with a medical one. Each with the name of its bill,
+     * which is all that a row says of it while the lock is shut.
+     */
+    fun medical(state: FolderState, files: List<FolderFile>, zone: ZoneId, today: LocalDate): Map<Long, String> {
+        val (sick, others) = of(state, zone, today).partition { it.section == "medical" }
+        if (sick.isEmpty()) return emptyMap()
+        val threads = Conversations.of(state.mails.filter { !it.isPaper }).map { t -> t.mails.map { it.id } }; val same = FolderPapers.groups(state.papers, files).map { g -> g.rows.map { it.id } }
+        fun twins(l: Set<Long>) = l + same.filter { g -> g.any { it in l } }.flatten()
+        fun own(c: BillCase) = twins((c.papers.map { it.mail } + listOfNotNull(c.paidProof?.mail)).toSet() - 0L)
+        val bills = sick.map { it.name to own(it) }; val names = HashMap<Long, String>()
+        val free = twins(others.flatMap(::own).toSet()).let { l -> state.papers.map { it.id }.filter { it in l } } - bills.flatMap { it.second }.toSet()
+        for ((name, own) in bills) own.forEach { names.putIfAbsent(it, name) }
+        for ((name, own) in bills) (twins(around(state, own, threads)) - free.toSet()).forEach { names.putIfAbsent(it, name) }
+        return names
+    }
+    private fun around(state: FolderState, own: Set<Long>, threads: List<List<Long>>): Set<Long> {
+        val sent = own + state.mails.filter { it.id in own }.map { it.part } - 0L
+        val whole = sent + threads.filter { t -> t.any { it in sent } }.flatten()
+        return whole + state.mails.filter { it.part in whole }.map { it.id }
+    }
+
     /** The order of a section: open cases by pay-by day, those without one after them, then the paid ones, newest first. */
     fun order(cases: List<BillCase>): List<BillCase> =
         cases.filter { it.open }.sortedWith(compareBy<BillCase>({ it.due == null }, { it.due }, { it.id })) +

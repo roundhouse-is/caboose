@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -43,6 +44,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import app.caboose.mail.MailAccount
+import app.caboose.mail.MailHub
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
@@ -65,6 +68,9 @@ class UnderLockUiTest {
     private val now = System.currentTimeMillis()
     private val words = "Praxis Beispiel, Befund vom 3. November"
     private val made = ArrayList<File>()
+    private val undo = ArrayList<() -> Unit>()
+    private val sockets = java.util.concurrent.CopyOnWriteArrayList<java.io.Closeable>()
+    private val got = java.util.concurrent.atomic.AtomicInteger()
 
     @Before fun seed(): Unit = runBlocking<Unit> {
         Locale.setDefault(Locale.US)
@@ -77,6 +83,7 @@ class UnderLockUiTest {
     }
     @After fun clean(): Unit = runBlocking<Unit> {
         AppLock.clock = clock; refuse()
+        sockets.forEach { runCatching { it.close() } }; undo.forEach { it() }
         shell("locksettings clear --old 1379"); AppLock.forgetOpen()
         made.forEach { it.delete() }; FolderChats.forget(ctx, chat)
         db.dao().clearMessages(); db.dao().clearConversations(); dao.clear()
@@ -213,6 +220,169 @@ class UnderLockUiTest {
         check(!says("Back to the folder")) { "the paper opened without the lock" }
     }
 
+    // MARK: the other ways to a paper of a medical bill
+
+    private fun bills(): Long { val id = BillBuild.yoursFolder(ctx, "light", medical = true); show { FolderPage(id) {} }; waits("the papers") { page.onAllNodes(does("open this paper")).fetchSemanticsNodes().isNotEmpty() }; return id }
+    private fun row(name: String, what: String) { val m = does(what) and hasText(name, substring = true); waits(name) { page.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }; page.onAllNodes(m).onFirst().performScrollTo().performClick(); page.waitForIdle() }
+    /** The papers show three at first. */
+    private fun allPapers() { runCatching { page.waitUntil("all the papers", 3_000) { text("Show all") } }; if (text("Show all")) page.onAllNodesWithText("Show all", substring = true).onFirst().performScrollTo().performClick(); page.waitForIdle() }
+    private fun asksFirst(open: () -> Boolean) { waits("the lock of the phone, or the pages") { prompt() || open() }; check(!open()) { "it opened without the lock" }; refuse(); check(!open()) { "it opened though nobody unlocked" } }
+
+    @Test fun aMedicalPaperInTheListOfPapersAsksAndCloses() {
+        bills(); allPapers()
+        row("Zahnarztpraxis", "open this paper"); asksFirst { says("Close") }
+        open(); row("Zahnarztpraxis", "open this paper"); waits("the paper") { says("Close") }
+        away(4); check(says("Close")) { "the paper closed too early" }
+        away(6); check(!says("Close")) { "the paper is open without the lock" }
+        open(); check(!says("Close")) { "the paper opened by itself after the unlock" }
+    }
+    /** The page itself is not under the lock, so the five minutes run while it stays open. */
+    @Test fun theLockShutsFiveMinutesAfterAMedicalPaperClosedOnTheOpenPage() {
+        bills(); allPapers(); open()
+        row("Zahnarztpraxis", "open this paper"); waits("the paper") { says("Close") }
+        check(AppLock.left() == null) { "the five minutes run while the paper is on view" }
+        page.onAllNodesWithContentDescription("Close").onFirst().performClick(); waits("the paper to close") { !says("Close") }
+        check(AppLock.left() != null) { "the five minutes do not run on the open page" }
+        check(text("A bill from Zahnarztpraxis")) { "the row has no words while the lock is open" }
+        val before = AppLock.clock; AppLock.clock = { before() + 6 * 60_000L }
+        page.runOnIdle { AppLock.look() }; page.waitForIdle()
+        check(!text("A bill from Zahnarztpraxis")) { "the row shows its words though the lock shut" }
+        row("Zahnarztpraxis", "open this paper"); asksFirst { says("Close") }
+    }
+    @Test fun anOrdinaryPaperInYourBillsStaysOpenAndASwipeMeetsNoMedicalOne() {
+        bills(); allPapers()
+        row("Stromwerk", "open this paper"); waits("the paper") { says("Close") }
+        check(!prompt()) { "an ordinary bill asks for the lock" }
+        check(says("1 of 1")) { "a swipe goes on to a medical paper" }
+        away(6); check(says("Close")) { "the paper of an ordinary bill closed" }
+    }
+    @Test fun theMailOfAMedicalBillInTheListOfMailsAsksAndCloses() {
+        val id = withMail()
+        show { FolderPage(id) {} }
+        row("Radiologie Beispiel", "open this conversation"); asksFirst { says("Back to the folder") }
+        open(); row("Radiologie Beispiel", "open this conversation"); waits("the mail") { says("Back to the folder") }
+        away(6); check(!says("Back to the folder")) { "the mail is open without the lock" }
+    }
+    /** Your bills with a medical bill that came as a mail. */
+    private fun withMail(): Long {
+        val id = BillBuild.yoursFolder(ctx, "light", medical = true)
+        runBlocking {
+            val mail = dao.insertMail(FolderMail(folderId = id, account = "", box = "all", uid = 9, messageId = "<rechnung@praxis.example>", sender = "rechnung@praxis.example", senderName = "Radiologie Beispiel",
+                subject = "Ihre Untersuchung", at = now - 86_400_000L, text = "Guten Tag, die Rechnung zur Untersuchung vom Montag.", place = FolderMail.IN, fits = "yes", readAt = now, byPerson = true, filesAt = now))
+            val step = dao.entriesOnce(id).first { FolderBill.of(it)?.payee == "Zahnarztpraxis Beispiel" }
+            dao.insertEntries(listOf(step.copy(id = 0, sourceId = mail, plan = FolderBill.write(FolderBill.of(step)!!.copy(payee = "Radiologie Beispiel", reference = "R-77", doctor = "", treated = "")))))
+        }
+        return id
+    }
+    /** Whether the row of the paper of [name] has its white page. The ground of the app is not white. */
+    private fun pictured(name: String): Boolean {
+        val row = page.onAllNodes(does("open this paper") and hasText(name, substring = true)).onFirst().performScrollTo(); page.waitForIdle()
+        val b = row.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false); val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return px.count { it == Color.WHITE } > px.size / 50
+    }
+    @Test fun aRowOfAMedicalBillHasNoPictureAndOnlyTheNameOfItsBillWhileTheLockIsShut() {
+        val id = withMail()
+        runBlocking { dao.mailsOnce(id).filter { it.isPaper }.forEach { m ->
+            val row = FolderFile(folderId = id, mailId = m.id, name = "${m.id}.jpg", mime = "image/jpeg", size = m.id); val file = dao.insertFile(row)
+            jpeg(FolderFiles.file(ctx, row.copy(id = file)), "Verwendungszweck"); dao.setPaper(m.id, file)
+        } }
+        fun secret() = text("A bill from Zahnarztpraxis") || text("Ihre Untersuchung") || says("Ihre Untersuchung") || says("A bill from Zahnarztpraxis")
+        show { FolderPage(id) {} }
+        waits("the papers") { check(!secret()) { "the row shows it before the lock is known" }; page.onAllNodes(does("open this paper")).fetchSemanticsNodes().isNotEmpty() }
+        allPapers()
+        waits("the picture of the ordinary bill") { pictured("Stromwerk") }
+        check(!pictured("Zahnarztpraxis")) { "the paper is seen without the lock" }; check(!secret()) { "its words are read without the lock" }
+        keep("android-bills-papers-locked")
+        open(); waits("the picture") { pictured("A bill from Zahnarztpraxis") }; check(text("Ihre Untersuchung")) { "the mail has no words after the unlock" }
+        page.onAllNodes(does("open this paper") and hasText("Zahnarztpraxis", substring = true)).onFirst().performScrollTo()
+        keep("android-bills-papers-unlocked")
+        away(6); check(!secret()) { "its words are read after the lock shut" }; check(!pictured("Zahnarztpraxis")) { "the paper is seen after the lock shut" }
+        page.runOnIdle { prefs.update { it.copy(lockOn = false) } }; waits("the picture with the lock turned off") { text("A bill from Zahnarztpraxis") && pictured("A bill from Zahnarztpraxis") }
+    }
+    private fun keep(shot: String) { if (shots) inst.uiAutomation.takeScreenshot().let { b -> File(ctx.getExternalFilesDir(null), "shots").apply { mkdirs() }.resolve("$shot.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } } }
+    @Test fun thePdfOfYourBillsWithAMedicalBillAsksAndCloses() {
+        bills()
+        fun share() { page.onNodeWithContentDescription("More for this folder", substring = true).performClick(); tap("Share as PDF") }
+        share(); asksFirst { text("Look at it") }
+        open(); share(); waits("the sheet") { text("Look at it") }
+        away(6); check(!text("Look at it")) { "what goes in the PDF is seen without the lock" }
+    }
+
+    // MARK: a reply that may have gone out
+
+    /** The mail server of the test takes the mail and never says that it has it. It ends the connection when [ends]. */
+    private fun mailAccount(ends: Boolean): String {
+        // The factory is kept from an earlier test, until the name of its class changes.
+        val was = javax.net.ssl.SSLContext.getDefault(); val key = "ssl.SocketFactory.provider"; val named = java.security.Security.getProperty(key).orEmpty(); val server = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        sockets += server; undo += { javax.net.ssl.SSLContext.setDefault(was); java.security.Security.setProperty(key, named) }
+        javax.net.ssl.SSLContext.setDefault(PlainTls()); java.security.Security.setProperty(key, PlainFactory::class.java.name)
+        kotlin.concurrent.thread(isDaemon = true) { while (!server.isClosed) runCatching {
+            val s = server.accept(); sockets += s; val r = s.getInputStream().bufferedReader(Charsets.ISO_8859_1); val w = s.getOutputStream()
+            fun say(l: String) { w.write("$l\r\n".toByteArray()); w.flush() }
+            say("220 mail.example"); var data = false
+            while (true) {
+                val l = r.readLine() ?: break
+                if (data) { if (l == ".") { got.incrementAndGet(); if (ends) { s.close(); break } }; continue }
+                when { l.startsWith("EHLO") -> say("250 AUTH PLAIN"); l.startsWith("AUTH") -> say("235 ok"); l == "DATA" -> { data = true; say("354 go on") }; else -> say("250 ok") }
+            }
+        } }
+        MailHub.accounts(ctx).all.forEach { MailHub.accounts(ctx).remove(it.id) }
+        val core = MailHub.accounts(ctx).save(MailAccount(address = "mara@post.example", imapHost = "127.0.0.1", smtpHost = "127.0.0.1", smtpPort = server.localPort, secret = "invented"), "", now)
+        core.store.update { it.copy(read = true, send = true) }; undo += { MailHub.accounts(ctx).remove(core.id) }
+        return core.id
+    }
+    private fun sendIt() { page.onNodeWithText("Send it").also { runCatching { it.performScrollTo() } }.performClick(); waits("the mail at the server") { got.get() == 1 } }
+    private fun unsureReply(ends: Boolean) = runBlocking {
+        val account = mailAccount(ends)
+        val id = folder()
+        val mail = dao.insertMail(FolderMail(folderId = id, account = account, box = "all", uid = 2, messageId = "", sender = "praxis@beispiel.example", senderName = "Praxis Beispiel", subject = "Ihr Termin", at = now - 86_400_000L,
+            text = "Can you tell us whether you come on Monday?", place = FolderMail.IN, fits = "yes", readAt = now, byPerson = true))
+        val option = ReplyOption("Come on Monday", "whether you come on Monday")
+        val step = dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "step", label = "answer", words = "Tell them about Monday", who = "person", due = LocalDate.now().plusDays(3).toString(), quote = "Can you tell us whether you come on Monday?",
+            sourceId = mail, source = FolderEntry.MAIL, at = now - 86_400_000L, reply = true, options = FolderReply.encode(listOf(option))))).single()
+        dao.setTold(id, FolderTold.write(FolderTold(off = true, replies = listOf(ReplyDraft(step, FolderReply.choiceKey(option, ""), mail, "praxis@beispiel.example", "Re: Ihr Termin", "Guten Tag, ich komme am Montag.")))))
+        show { AppLockUi.UnderLock(true) { ReplySheet(id, step, {}) {} } }
+        open(); tap("Come on Monday"); tap("Write"); waits("the draft") { text("ich komme am Montag") }
+        sendIt()
+    }
+    private fun warned() {
+        away(6); check(!text("ich komme am Montag")) { "the draft is seen without the lock" }
+        open(); waits("the draft") { text("ich komme am Montag") }
+        waits("the warning") { text("It may have gone out") }
+        check(!text("Send it")) { "the mail is offered to be sent again" }
+    }
+    @Test fun aReplyThatEndedUnsureIsNotOfferedAgainAfterTheUnlock() { unsureReply(ends = true); waits("the fault") { text("It may have gone out") }; warned() }
+    @Test fun aReplyThatWasOnItsWayWhenTheLockShutIsNotOfferedAgain() { unsureReply(ends = false); warned() }
+
+    /** A health folder that waits for news, with the mail that asks for them ready. */
+    private fun unsureFollowUp(ends: Boolean) = runBlocking {
+        val account = mailAccount(ends); val id = folder(); val zone = java.time.ZoneId.systemDefault(); val today = LocalDate.now(zone); val at = today.minusDays(5).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+        val mail = dao.insertMail(FolderMail(folderId = id, account = account, box = "all", uid = 1, messageId = "", sender = "labor@beispiel.example", senderName = "Labor Beispiel", subject = "Ihre Probe", at = at,
+            text = "Wir haben Ihre Probe erhalten.", place = FolderMail.IN, fits = "yes", readAt = at + 1_000, byPerson = true))
+        dao.insertEntries(listOf(FolderEntry(folderId = id, kind = "deadline", words = "Result ready", value = today.minusDays(2).toString(), quote = "Wir haben Ihre Probe erhalten.", sourceId = mail, source = FolderEntry.MAIL, at = at)))
+        val state = FolderState(dao.mailsOnce(id), dao.entriesOnce(id), zone); val r = FolderRemind(state, FolderTold(), now, java.time.ZonedDateTime.now(zone)); val quiet = checkNotNull(r.open(Nudge.Kind.Silence)) { "no reminder" }
+        val facts = FolderFollow.facts(state, HealthWords.TITLE, r.quiet(), r.late).hashCode()
+        dao.setTold(id, FolderTold.write(FolderTold(draft = FolderDraft(quiet.about, facts, mail, "labor@beispiel.example", "Re: Ihre Probe", "Guten Tag, ich komme am Montag."))))
+        // The draft is ready. With the dead server of the other tests the sheet would first wait for its list of models.
+        prefs.update { it.copy(servers = emptyList()) }
+        open(); show { FolderPage(id, FolderSpot.READ) {} }
+        waits("the draft") { text("ich komme am Montag") }; sendIt()
+    }
+    @Test fun aQuestionForNewsThatEndedUnsureIsNotOfferedAgainAfterTheUnlock() { unsureFollowUp(ends = true); waits("the fault") { text("It may have gone out") }; warned() }
+    @Test fun aQuestionForNewsThatWasOnItsWayWhenTheLockShutIsNotOfferedAgain() { unsureFollowUp(ends = false); warned() }
+    /** The mail that cancels a subscription is outside the lock, and Android may end the app while it is open. */
+    private fun unsureCancel(ends: Boolean) {
+        val id = BillBuild.yoursFolder(ctx, "light", subs = true); mailAccount(ends)
+        val step = runBlocking { dao.entriesOnce(id).first { FolderBill.of(it)?.payee == "Kraftraum Studio" }.id }
+        val again = StateRestorationTester(page); again.setContent { screen { CancelSubSheet(id, step, {}) {} } }
+        waits("the draft") { text("cancel my subscription") }; sendIt()
+        if (ends) waits("the fault") { text("It may have gone out") }
+        again.emulateSavedInstanceStateRestore()
+        waits("the warning") { text("It may have gone out") }; check(!text("Send it")) { "the mail is offered to be sent again" }
+    }
+    @Test fun aCancellationThatEndedUnsureIsNotOfferedAgain() = unsureCancel(ends = true)
+    @Test fun aCancellationThatWasOnItsWayIsNotOfferedAgain() = unsureCancel(ends = false)
+
     // MARK: a letter in a chat on the health folder
 
     private var gone: () -> Unit = {}
@@ -267,4 +437,50 @@ class UnderLockUiTest {
         away(6); check(says("Close")) { "the paper of an ordinary folder closed" }
         check(!prompt()) { "an ordinary folder asks for the lock" }
     }
+}
+
+/** Hands the plain connection on as if it were a secured one, for a mail server that runs in the test. */
+private class PlainTls : javax.net.ssl.SSLContext(object : javax.net.ssl.SSLContextSpi() {
+    override fun engineInit(k: Array<javax.net.ssl.KeyManager>?, t: Array<javax.net.ssl.TrustManager>?, r: java.security.SecureRandom?) {}
+    override fun engineGetSocketFactory() = PlainFactory()
+    override fun engineGetServerSocketFactory() = throw UnsupportedOperationException()
+    override fun engineCreateSSLEngine() = throw UnsupportedOperationException()
+    override fun engineCreateSSLEngine(h: String?, p: Int) = throw UnsupportedOperationException()
+    override fun engineGetServerSessionContext() = null
+    override fun engineGetClientSessionContext() = null
+}, object : java.security.Provider("Test", 1.0, "") {}, "TLS")
+internal class PlainFactory : javax.net.ssl.SSLSocketFactory() {
+    override fun getDefaultCipherSuites() = emptyArray<String>()
+    override fun getSupportedCipherSuites() = emptyArray<String>()
+    override fun createSocket(s: java.net.Socket, h: String?, p: Int, close: Boolean): java.net.Socket = PlainSocket(s)
+    override fun createSocket(h: String?, p: Int) = throw UnsupportedOperationException()
+    override fun createSocket(h: String?, p: Int, l: java.net.InetAddress?, lp: Int) = throw UnsupportedOperationException()
+    override fun createSocket(h: java.net.InetAddress?, p: Int) = throw UnsupportedOperationException()
+    override fun createSocket(h: java.net.InetAddress?, p: Int, l: java.net.InetAddress?, lp: Int) = throw UnsupportedOperationException()
+}
+private class PlainSocket(private val s: java.net.Socket) : javax.net.ssl.SSLSocket() {
+    override fun getInputStream(): java.io.InputStream = s.getInputStream()
+    override fun getOutputStream(): java.io.OutputStream = s.getOutputStream()
+    override fun close() = s.close()
+    override fun setSoTimeout(ms: Int) { s.soTimeout = ms }
+    override fun getSSLParameters() = javax.net.ssl.SSLParameters()
+    override fun setSSLParameters(p: javax.net.ssl.SSLParameters?) {}
+    override fun startHandshake() {}
+    override fun getSupportedCipherSuites() = emptyArray<String>()
+    override fun getEnabledCipherSuites() = emptyArray<String>()
+    override fun setEnabledCipherSuites(l: Array<String>?) {}
+    override fun getSupportedProtocols() = emptyArray<String>()
+    override fun getEnabledProtocols() = emptyArray<String>()
+    override fun setEnabledProtocols(l: Array<String>?) {}
+    override fun getSession() = null
+    override fun addHandshakeCompletedListener(l: javax.net.ssl.HandshakeCompletedListener?) {}
+    override fun removeHandshakeCompletedListener(l: javax.net.ssl.HandshakeCompletedListener?) {}
+    override fun setUseClientMode(m: Boolean) {}
+    override fun getUseClientMode() = true
+    override fun setNeedClientAuth(m: Boolean) {}
+    override fun getNeedClientAuth() = false
+    override fun setWantClientAuth(m: Boolean) {}
+    override fun getWantClientAuth() = false
+    override fun setEnableSessionCreation(m: Boolean) {}
+    override fun getEnableSessionCreation() = true
 }

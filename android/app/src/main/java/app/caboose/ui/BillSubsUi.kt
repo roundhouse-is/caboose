@@ -94,8 +94,7 @@ internal fun CancelSubSheet(folderId: Long, stepId: Long, onClose: () -> Unit, o
     var body by rememberSaveable(stepId) { mutableStateOf("") }
     var filled by rememberSaveable(stepId) { mutableStateOf(false) }
     var line by remember { mutableStateOf("") }
-    var fault by remember { mutableStateOf("") }
-    var over by remember { mutableStateOf(false) }
+    val sent = rememberSaveable(stepId, saver = MailSent.Saver) { MailSent() }; var fault by sent::fault
     LaunchedEffect(s?.id, step?.id) {
         if (!filled && s != null) {
             val (subj, text) = BillSubs.cancelDraft(s)
@@ -112,7 +111,7 @@ internal fun CancelSubSheet(folderId: Long, stepId: Long, onClose: () -> Unit, o
         scope.launch {
             try { withContext(Dispatchers.IO) { run() } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { over = (e as? MailException)?.fault == Fault.Unsure; fault = why(e) }
+            catch (e: Exception) { sent.failed(e, why(e)) }
             line = ""
         }
     }
@@ -128,7 +127,7 @@ internal fun CancelSubSheet(folderId: Long, stepId: Long, onClose: () -> Unit, o
         val pinned = MailHub.pin(ctx, tool, raw)
         doing(if (send) "Sending" else if (mode == "app") "Opening your mail app" else "Saving") {
             if (send) {
-                MailHub.ops(ctx).send(pinned)
+                sent.send(ctx, pinned)
                 withContext(Dispatchers.Main) { onDone("Sent") }
             } else {
                 MailHub.ops(ctx).draft(pinned)
@@ -146,7 +145,7 @@ internal fun CancelSubSheet(folderId: Long, stepId: Long, onClose: () -> Unit, o
                 Text("That subscription is no longer in this folder.", style = T.body, color = C.text)
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Close", Modifier.fillMaxWidth(), onClick = onClose)
-            } else if (!over) {
+            } else if (!sent.over) {
                 Text("Written from the contract. Check it before you send it." + if (sendOff) " Sending is off for this mailbox. Turn it on in Connections." else "", style = T.small, color = C.text2)
                 Stencil("From"); Text(core?.address.orEmpty().ifBlank { "No mail account" }, style = T.body, color = C.text)
                 Stencil("To"); Field(to, "Address", singleLine = false, label = "To") { to = it.replace("\n", "") }

@@ -40,4 +40,15 @@ class BillCasesTest {
         val unpaid = BillCases.of(FolderState(papers, FolderState.settle(listOf(first, second), papers, zone, same), zone), zone, today).map { it.state }
         assertEquals(listOf("Due Mon 21 Dec", "To pay"), unpaid)
     }
+
+    @Test fun `the mails and papers of a medical bill are under the lock`() = all.getValue("lock").jsonArray.forEach { c ->
+        val o = c.jsonObject; val zone = java.time.ZoneOffset.UTC; val today = LocalDate.parse("2026-12-19"); fun JsonObject.num(k: String) = this[k]?.jsonPrimitive?.long ?: 0L
+        val rows = o.getValue("mails").jsonArray.map { it.jsonObject }
+        val mails = rows.map { m -> val id = m.num("id"); val paper = m.str("file").isNotEmpty(); FolderMail(id = id, folderId = 1, account = "", box = "", uid = 0, sender = "", subject = m.str("subject"), at = id * 1_000, text = "Bill",
+            place = FolderMail.IN, messageId = if (paper) "" else "<$id@x.example>", refs = m.str("refs"), paper = if (!paper) "" else if (m.num("part") > 0) FolderMail.ATTACHED else FolderMail.CAMERA, part = m.num("part"), file = if (paper) id * 10 else 0, readAt = 1) }
+        val files = rows.filter { it.str("file").isNotEmpty() }.map { m -> FolderFile(id = m.num("id") * 10, folderId = 1, mailId = m.num("part"), name = m.str("subject"), mime = "application/pdf", size = m.str("file").length.toLong()) }
+        val steps = o.getValue("bills").jsonArray.map { it.jsonObject }.map { b -> val id = b.num("id"); val i = FolderBill.Info("Payee $id", "$id.00", "EUR", "2026-12-28", section = b.str("section"), how = "model")
+            FolderEntry(id = id, folderId = 1, kind = "step", label = FolderBill.PAY, who = "person", words = FolderBill.pay(i), due = i.due, quote = "Bill", source = FolderEntry.MAIL, sourceId = b.num("mail"), at = b.num("mail") * 1_000, plan = FolderBill.write(i)) }
+        assertEquals(o.str("id"), o.getValue("under").jsonObject.map { (k, v) -> k.toLong() to v.jsonPrimitive.content }.toMap(), BillCases.medical(FolderState(mails, steps, zone), files, zone, today))
+    }
 }

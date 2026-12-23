@@ -43,6 +43,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -570,7 +571,7 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
                 MsgAction("Rename", spoken = "Rename folder ${f.shown}") { renaming = f },
                 if (f.state == Folder.CLOSED) MsgAction("Open again", note = "New mail comes in again") { scope.launch { FolderDesk.reopen(ctx, f.id) } }
                 else MsgAction("Close folder", note = "It stays here to read. No new mail comes in") { scope.launch { FolderDesk.close(ctx, f.id) } },
-                MsgAction("Share as PDF", note = "One document. You see it first") { sharing = f },
+                MsgAction("Share as PDF", note = "One document. You see it first") { scope.launch { val m = holdsMedical(ctx, f); AppLockUi.unlocked(ctx, m) { sharing = f } } },
                 MsgAction("Delete folder", note = "Your mailbox and chats stay as they are") { deleteNow() },
             )
             FolderShelfRow(f, itemById[f.id.toString()]!!, mails, actions, { renaming = f }, menu)
@@ -644,7 +645,9 @@ fun FolderShelf(home: Boolean = true, modifier: Modifier = Modifier, snack: Snac
         val mails by remember(f.id) { dao.mails(f.id) }.collectAsStateWithLifecycle(emptyList())
         val entries by remember(f.id) { dao.entries(f.id) }.collectAsStateWithLifecycle(emptyList())
         val files by remember(f.id) { dao.files(f.id) }.collectAsStateWithLifecycle(emptyList())
-        AppLockUi.UnderLock(f.kind == Folder.HEALTH, { sharing = null }) { FolderShare(f, FolderState(mails, entries), files) { sharing = null } }
+        val state = remember(mails, entries) { FolderState(mails, entries) }
+        val medical = remember(state, files) { f.kind == Folder.BILLS && medicalIn(state, files) }
+        AppLockUi.UnderLock(f.kind == Folder.HEALTH || medical, { sharing = null }) { FolderShare(f, state, files) { sharing = null } }
     }
     if (tidyOpen) Dialog(onDismissRequest = { tidyOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalDensity provides density) {
@@ -740,4 +743,10 @@ private fun FolderShelfRow(f: Folder, item: FolderItem, mails: List<FolderMail>,
         }
         Box(Modifier.padding(end = 4.dp)) { MoreMenu(actions, C.text2, "More for ${if (locked) title else f.shown}", menu) }
     }
+}
+
+private fun medicalIn(state: FolderState, files: List<FolderFile>) = BillCases.medical(state, files, ZoneId.systemDefault(), LocalDate.now()).isNotEmpty()
+/** Whether [f] is Your bills with a medical bill in it, whose papers a PDF of it can hold. */
+private suspend fun holdsMedical(ctx: android.content.Context, f: Folder): Boolean = f.kind == Folder.BILLS && withContext(Dispatchers.IO) {
+    val dao = FolderDesk.dao(ctx); medicalIn(FolderState(dao.mailsOnce(f.id), dao.entriesOnce(f.id)), dao.files(f.id).first())
 }

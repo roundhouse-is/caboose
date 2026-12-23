@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.caboose.data.AppLock
 import app.caboose.folders.HealthWords
+import kotlinx.coroutines.delay
 
 /** Asks the phone's own screen lock: a fingerprint or the device code / pattern. Never a code of Caboose's own. */
 object AppLockUi {
@@ -81,6 +82,19 @@ object AppLockUi {
         val keep = rememberSaveableStateHolder()
         if (applies && AppLock.shut(ctx)) LaunchedEffect(Unit) { onShut() }
         else keep.SaveableStateProvider("open") { content() }
+    }
+
+    /**
+     * True while the lock is shut, for what is [covered] and has a row on an open page, such as a paper of a medical bill. The row then shows no
+     * picture and no words of it. While it does show them the page stays out of the app switcher.
+     */
+    @Composable
+    fun hides(covered: Boolean): Boolean {
+        val ctx = LocalContext.current; val turn = AppLock.revision
+        val applies = covered && AppLock.applies(ctx); val shut = applies && AppLock.shut(ctx)
+        ProtectRecents(applies && !shut)
+        LaunchedEffect(applies, shut, turn) { if (applies && !shut) AppLock.left()?.let { delay(it); AppLock.look() } }
+        return shut
     }
 
     /** How many screens under the lock each activity shows, such as the pages of a letter over their chat. */

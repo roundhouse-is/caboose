@@ -88,6 +88,11 @@ object AppLock {
         return shut(true, true, openedAt, leftAt, clock())
     }
 
+    /** How long it is still open after the last screen under it closed, null while it is shut or one is on view. */
+    fun left(): Long? = if (openedAt > 0L && leftAt > 0L) (AWAY_MS - (clock() - leftAt)).takeIf { it > 0L } else null
+    /** Nothing changes when the five minutes end, so what hides on an open page asks to be looked at again. */
+    fun look() = bump()
+
     fun unlock(ctx: Context) {
         openedAt = clock(); leftAt = 0L; bump()
     }

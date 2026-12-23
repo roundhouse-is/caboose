@@ -101,16 +101,16 @@ fun TurnButtons(id: Long, n: NextStep, r: FolderRemind?, away: Away) {
 
 /** The silence with the mail that ends it, an appointment that is near, and the question for the notices of Android. */
 @Composable
-fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, at: String, spot: PageSpot, snack: SnackbarHostState, away: Away) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, spot: PageSpot, away: Away, onRead: () -> Unit) {
+    val ctx = LocalContext.current
     r ?: return
     r.open(Nudge.Kind.Appointment)?.let { n -> Panel { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(r.words(n), style = T.bold, color = C.text)
         if (r.canMove(n)) OutlineButton("Later", Modifier.heightIn(min = 48.dp), color = C.text2, spoken = "Later, remind me tomorrow") { later(f.id, n, away) }
     } } }
-    val quiet = r.open(Nudge.Kind.Silence); var reading by rememberSaveable(f.id, at) { mutableStateOf(at == FolderSpot.READ) }
+    val quiet = r.open(Nudge.Kind.Silence)
     if (quiet != null) {
-        val to = remember(mails, entries) { FolderFollow.answered(mails, entries)?.takeIf { MailHub.accounts(ctx).get(it.account)?.ready() == true } }
+        val to = remember(mails, entries) { answered(ctx, mails, entries) }
         val ready = FolderTold.of(f).draft?.about == quiet.about
         Panel(spot.mark(FolderSpot.QUIET)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(r.ask, style = T.bold.copy(fontSize = T.body.fontSize * 1.1f), color = C.text)
@@ -118,11 +118,22 @@ fun ReminderParts(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>
             if (to != null) Text(if (ready) "A mail that asks for news is ready." else "Your server can write a mail that asks for news.", style = T.small, color = C.text2)
             ButtonPair {
                 OutlineButton("Later", spoken = "Later, remind me tomorrow") { later(f.id, quiet, away) }
-                if (to != null) PrimaryButton(FolderRemind.mailButton(ready)) { reading = true }
+                if (to != null) PrimaryButton(FolderRemind.mailButton(ready)) { onRead() }
             }
         } }
-        if (reading && to != null) FollowSheet(f, to, quiet, r.ask, { reading = false }) { said -> reading = false; scope.launch { snack.showSnackbar(said) } }
     }
+}
+
+private fun answered(ctx: Context, mails: List<FolderMail>, entries: List<FolderEntry>) = FolderFollow.answered(mails, entries)?.takeIf { MailHub.accounts(ctx).get(it.account)?.ready() == true }
+
+/** The mail that asks for news, over the page. It is opened there and not in the part, which a health folder does not draw while its lock is shut. */
+@Composable
+internal fun FollowPart(f: Folder, mails: List<FolderMail>, entries: List<FolderEntry>, r: FolderRemind?, onClose: () -> Unit, onDone: (String) -> Unit) {
+    val ctx = LocalContext.current; val quiet = r?.open(Nudge.Kind.Silence) ?: return
+    val to = remember(mails, entries) { answered(ctx, mails, entries) } ?: return
+    // A sheet that was opened for one silence does not go on with the next.
+    val first = rememberSaveable { quiet.about }
+    if (first != quiet.about) LaunchedEffect(Unit) { onClose() } else FollowSheet(f, to, quiet, r.ask, onClose, onDone)
 }
 
 /** Asked when there is the first thing to remind of, and once. It sits below the folder's content, so the content comes first. */
@@ -176,24 +187,25 @@ private fun allowed(ctx: Context, tool: String) = Prefs.get(ctx).value.let { it.
 private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: String, onClose: () -> Unit, onDone: (String) -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val core = remember { MailHub.accounts(ctx).get(answers.account) }
     val canSend = core?.store?.value?.send == true && allowed(ctx, SEND); val canSave = core?.store?.value?.read == true && allowed(ctx, DRAFT)
-    var tries by remember { mutableIntStateOf(0) }; var draft by remember { mutableStateOf<FolderDraft?>(null) }; var line by remember { mutableStateOf("") }; var fault by remember { mutableStateOf("") }
+    var tries by remember { mutableIntStateOf(0) }; var draft by remember { mutableStateOf<FolderDraft?>(null) }; var line by remember { mutableStateOf("") }
+    val sent = rememberSaveable(f.id, about.about, saver = MailSent.Saver) { MailSent() }; var fault by sent::fault
     var to by rememberSaveable { mutableStateOf("") }; var subject by rememberSaveable { mutableStateOf("") }; var body by rememberSaveable { mutableStateOf("") }
     /** The tool and its call, while the question is open. */
     var asks by remember { mutableStateOf<Pair<String, JsonObject>?>(null) }
-    /** Nobody knows whether it went out, so it is not sent once more from here. */
-    var over by remember { mutableStateOf(false) }
     fun care() = FolderCare(FolderDesk.work(ctx))
     fun why(e: Exception) = if (e is MailException || e is MailToolException) e.message.orEmpty() else e.told("That did not work.")
     LaunchedEffect(tries) {
+        // The words that may have gone out stay as they were.
+        if (sent.over) return@LaunchedEffect
         line = "Your server is writing the mail"; fault = ""
         try { app.caboose.agent.Catalog.load(Prefs.get(ctx).value); draft = care().draft(f.id)?.also { d -> if (body.isEmpty()) { to = d.to; subject = d.subject; body = d.body } }; if (draft == null) onClose() } catch (e: CancellationException) { throw e } catch (e: Exception) { fault = why(e) }
         line = ""
     }
     fun now() = draft!!.copy(to = to.trim(), subject = subject.trim(), body = body.trim())
-    fun doing(what: String, run: suspend () -> Unit) { line = what; fault = ""; scope.launch { try { withContext(Dispatchers.IO) { run() } } catch (e: CancellationException) { throw e } catch (e: Exception) { over = (e as? MailException)?.fault == Fault.Unsure; fault = why(e) }; line = "" } }
+    fun doing(what: String, run: suspend () -> Unit) { line = what; fault = ""; scope.launch { try { withContext(Dispatchers.IO) { run() } } catch (e: CancellationException) { throw e } catch (e: Exception) { sent.failed(e, why(e)) }; line = "" } }
     fun go(tool: String, call: JsonObject) { asks = null; doing(if (tool == SEND) "Sending" else "Saving") {
         if (tool == SEND) {
-            val id = Json.parseToJsonElement(MailHub.ops(ctx).send(call)).jsonObject["message_id"]!!.jsonPrimitive.content; val d = now()
+            val id = Json.parseToJsonElement(sent.send(ctx, call)).jsonObject["message_id"]!!.jsonPrimitive.content; val d = now()
             FolderDesk.word(ctx, f.id) { FolderCare(it).sent(f.id, d, id) }
         } else { MailHub.ops(ctx).draft(call); care().later(f.id, about.about, 7) }
         withContext(Dispatchers.Main) { onDone(if (tool == SEND) "Sent" else "Saved in your drafts") }
@@ -222,7 +234,7 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: Str
                     MailHub.summary(ctx, if (q.first == SEND) "email.send" else "email.draft", q.second).lines().forEachIndexed { i, l -> Text(l, style = if (i == 0) T.bold else T.body, color = C.text, modifier = if (i == 0) Told else Modifier) }
                     if (q.first == DRAFT) Text("\n" + body.trim(), style = T.body, color = C.text)
                 } }
-                else if (draft != null) {
+                else if (draft != null || sent.over) {
                     Stencil("From"); Text(core?.address.orEmpty().ifBlank { "Your mail account" }, style = T.body, color = C.text)
                     Stencil("To"); Field(to, "Address", singleLine = false, label = "To") { to = it.replace("\n", "") }
                     Stencil("Subject"); Field(subject, "Subject", singleLine = false) { subject = it.replace("\n", " ") }
@@ -232,8 +244,9 @@ private fun FollowSheet(f: Folder, answers: FolderMail, about: Nudge, title: Str
                 Spacer(Modifier.height(2.dp))
             }
             if (q != null) ApprovalButtons(Modifier.padding(top = 12.dp), null, if (q.first == SEND) "Send it" else "Save it", onNo = { asks = null }, onAlways = {}) { go(q.first, q.second) }
+            else if (sent.over) Spacer(Modifier.height(16.dp))
             else if (draft == null) { if (fault.isNotEmpty()) PrimaryButton("Try again", Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()) { tries++ } else Spacer(Modifier.height(16.dp)) }
-            else if (!over) Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val whole = line.isEmpty() && to.isNotBlank() && body.isNotBlank()
                 if (canSend) {
                     PrimaryButton("Send it", Modifier.fillMaxWidth(), enabled = whole) { ask(SEND) }

@@ -170,16 +170,17 @@ internal fun Summary(said: String?, numbers: List<FolderEntry>, threads: List<Th
 
 /** The mails as conversations, one row each. */
 @Composable
-internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null, onAgain: ((FolderMail) -> Unit)? = null,
+internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) -> Unit, /** Mails of a medical bill while the lock is shut, with its name. */ locked: Map<Long, String> = emptyMap(), shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, onMove: ((Thread) -> Unit)? = null, onAgain: ((FolderMail) -> Unit)? = null,
     picking: Boolean = false, isPicked: (Thread) -> Boolean = { false }, onPick: ((Thread) -> Unit)? = null, onSelect: ((Thread) -> Unit)? = null, onOut: (Thread) -> Unit) {
     if (threads.isEmpty()) return
     Part("Mails") { Some(threads, 3, whole = true) { t ->
-        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine) }
+        val bill = t.mails.firstNotNullOfOrNull { locked[it.id] }
+        val row: @Composable (Modifier) -> Unit = { m -> ThreadLines(t, m.opens("open this conversation") { onOpen(t) }, shortDates, mailLine, bill) }
         if (picking && onPick != null) {
             val selected = isPicked(t)
             Row(Modifier.fillMaxWidth().background(if (selected) C.surface2 else Color.Transparent).clickable(role = Role.Checkbox) { onPick(t) }, verticalAlignment = Alignment.CenterVertically) {
                 PickTick(selected) { onPick(t) }
-                ThreadLines(t, Modifier.weight(1f).padding(vertical = 10.dp), shortDates, mailLine)
+                ThreadLines(t, Modifier.weight(1f).padding(vertical = 10.dp), shortDates, mailLine, bill)
             }
         } else {
             val actions = buildList {
@@ -192,7 +193,7 @@ internal fun ThreadsPart(threads: List<Thread>, open: Boolean, onOpen: (Thread) 
                 if (onSelect != null) add(MsgAction("Select", note = "Pick some to move together") { onSelect(t) })
             }
             if (actions.isEmpty()) row(Modifier)
-            else WithMenu(actions, "More for the conversation ${t.subject}", row)
+            else WithMenu(actions, "More for the conversation ${bill ?: t.subject}", row)
         }
     } }
 }
@@ -208,7 +209,8 @@ internal fun shortMailDay(ms: Long, now: Long = System.currentTimeMillis()): Str
 }
 
 @Composable
-private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun ThreadLines(t: Thread, modifier: Modifier, shortDates: Boolean = false, mailLine: ((FolderMail) -> String)? = null, locked: String? = null) = Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    if (locked != null) { Text(locked, style = T.bold, color = C.text); return@Column }
     val date = if (shortDates) shortMailDay(t.latest.at) else FolderWords.day(t.latest.at)
     Text(t.subject.ifBlank { "No subject" }, style = T.bold, color = C.text)
     Text(listOf(ManyWords.who(t), ManyWords.count(t).takeIf { t.mails.size > 1 }, date.replace(' ', '\u00A0')).filterNotNull().joinToString(", "), style = T.small, color = C.text2)
@@ -223,7 +225,14 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     if (groups.isEmpty() && missing == 0) return
     // The paper in view, by the id of its newest row, so that it stays the same one when a paper comes or goes.
     var viewing by rememberSaveable { mutableStateOf<Long?>(null) }
-    groups.indexOfFirst { it.latest.id == viewing }.takeIf { it >= 0 }?.let { PaperViewer(groups, it, acts) { viewing = null } }
+    val here = LocalContext.current
+    fun medical(g: FolderPapers.Group) = g.rows.any { it.id in acts.medical }
+    fun view(g: FolderPapers.Group) = AppLockUi.unlocked(here, medical(g)) { viewing = g.latest.id }
+    groups.firstOrNull { it.latest.id == viewing }?.let { g ->
+        // From a paper without the lock a swipe goes past those that are under it.
+        val l = if (medical(g)) groups else groups.filterNot(::medical)
+        AppLockUi.UnderLock(medical(g), { viewing = null }) { PaperViewer(l, l.indexOf(g), acts) { viewing = null } }
+    }
     val size = PaperLook.size(androidx.compose.ui.platform.LocalConfiguration.current.fontScale)
     // When every paper has the same thing to say about why it is not here, it is said once above the list.
     val said = groups.map { PaperWords.missing(it.latest) }
@@ -231,6 +240,8 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
     Part("Papers") {
         common?.let { Text(it, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = T.small, color = C.text2) }
         Some(groups, 3, whole = true) { g ->
+            // While the lock is shut a paper of a medical bill has the name of the bill and no picture.
+            val bill = g.rows.firstNotNullOfOrNull { acts.locked[it.id] }
             val f = g.file; val gone = PaperWords.missing(g.latest).takeIf { common == null }
             val ctx = LocalContext.current
             val voice = g.speaker
@@ -252,9 +263,10 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
             var pages by remember(f?.id) { mutableStateOf<Int?>(null) }
             val able = f != null || g.words != null
             Column(Modifier.fillMaxWidth()) {
-                WithMenu(menu, "More for the paper ${ManyWords.title(g)}") { row ->
+                WithMenu(menu, "More for the paper ${bill ?: ManyWords.title(g)}") { row ->
                     val lines: @Composable (Modifier) -> Unit = { m -> Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(ManyWords.title(g), style = T.bold, color = C.text)
+                        Text(bill ?: ManyWords.title(g), style = T.bold, color = C.text)
+                        if (bill != null) return@Column
                         ManyWords.detail(g, pages).takeIf { it.isNotEmpty() }?.let { Text(it, style = T.small, color = C.text2) }
                         Text(ManyWords.from(g), style = T.small, color = C.text2)
                         if (noBill) Text(BillMail.NO_BILL, style = T.small, color = C.text2)
@@ -264,11 +276,12 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                     } }
                     val picking = acts.picking && acts.pick != null
                     val m = (if (picking) row.clickable(role = Role.Checkbox) { acts.pick?.invoke(g.rows) }.line()
-                        else if (able) row.opens("open this paper") { viewing = g.latest.id } else row.line()).semantics(mergeDescendants = true) {}
+                        else if (able) row.opens("open this paper") { view(g) } else row.line()).semantics(mergeDescendants = true) {}
+                    val mark: @Composable () -> Unit = { key(bill == null) { PaperMark(f.takeIf { bill == null }, size) { pages = it } } }
                     val body: @Composable () -> Unit = {
                         // At the largest text sizes the picture goes above the words, which need the whole line.
-                        if (size.above) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.fillMaxWidth()) }
-                        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { PaperMark(f, size) { pages = it }; lines(Modifier.weight(1f)) }
+                        if (size.above) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { mark(); lines(Modifier.fillMaxWidth()) }
+                        else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { mark(); lines(Modifier.weight(1f)) }
                     }
                     if (picking) {
                         val selected = acts.isPicked(g.rows)
@@ -278,7 +291,7 @@ internal fun PaperGroupsPart(groups: List<FolderPapers.Group>, missing: Int, act
                 val findText = acts.findLabel?.invoke(findTarget)?.takeIf { it.isNotBlank() }
                 if (ex != null || findText != null) {
                     ButtonPair(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
-                        PrimaryButton("Open", Modifier.heightIn(min = 48.dp), enabled = able) { viewing = g.latest.id }
+                        PrimaryButton("Open", Modifier.heightIn(min = 48.dp), enabled = able) { view(g) }
                         if (ex != null) OutlineButton(HealthWords.EXPLAIN_REPORT, Modifier.heightIn(min = 48.dp)) { ex(findTarget) }
                         else if (findText != null && acts.findDoctor != null) OutlineButton(findText, Modifier.heightIn(min = 48.dp)) { acts.findDoctor.invoke(findTarget) }
                     }

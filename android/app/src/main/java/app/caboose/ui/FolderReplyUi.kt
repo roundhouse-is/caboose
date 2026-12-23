@@ -65,9 +65,8 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
     var subject by rememberSaveable(entryId) { mutableStateOf("") }
     var body by rememberSaveable(entryId) { mutableStateOf("") }
     var line by remember { mutableStateOf("") }
-    var fault by remember { mutableStateOf("") }
+    val sent = rememberSaveable(entryId, saver = MailSent.Saver) { MailSent() }; var fault by sent::fault
     var asks by remember { mutableStateOf<ReplyAsk?>(null) }
-    var over by remember { mutableStateOf(false) }
 
     val accounts by remember { MailHub.accounts(ctx).flow }.collectAsStateWithLifecycle(emptyList())
     val core = accounts.firstOrNull { it.id == sourceMail?.account }
@@ -104,7 +103,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
         scope.launch {
             try { withContext(Dispatchers.IO) { run() } }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { over = (e as? MailException)?.fault == Fault.Unsure; fault = why(e) }
+            catch (e: Exception) { sent.failed(e, why(e)) }
             line = ""
         }
     }
@@ -113,7 +112,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
         asks = null
         doing(when (tool) { REPLY_SEND -> "Sending"; "open" -> "Opening your mail app"; else -> "Saving" }) {
             if (tool == REPLY_SEND) {
-                val id = Json.parseToJsonElement(MailHub.ops(ctx).send(call)).jsonObject["message_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val id = Json.parseToJsonElement(sent.send(ctx, call)).jsonObject["message_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val d = draft ?: return@doing
                 FolderDesk.word(ctx, folderId) { FolderCare(it).replySent(folderId, d, id) }
                 withContext(Dispatchers.Main) { onDone("Sent") }
@@ -194,7 +193,7 @@ fun ReplySheet(folderId: Long, entryId: Long, onClose: () -> Unit, onDone: (Stri
                         Stencil("Mail"); Field(body, "Mail", singleLine = false) { body = it }
                         Text("Your server wrote this from the mail and your choice. It answers ${FolderWords.from(sourceMail)}'s mail of ${FolderWords.day(sourceMail.at)}.", style = T.small, color = C.text2)
                         if (sendOff) Text("Sending is off for this mailbox. Turn it on in Connections.", style = T.small, color = C.text2)
-                        if (!over) {
+                        if (!sent.over) {
                             if (canSend) {
                                 PrimaryButton("Send it", Modifier.fillMaxWidth(), enabled = line.isEmpty() && to.isNotBlank() && body.isNotBlank()) { asking(REPLY_SEND) }
                                 TextAction("Always for this tool", C.text) {
