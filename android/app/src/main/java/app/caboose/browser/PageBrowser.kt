@@ -93,7 +93,11 @@ object PageBrowser {
                     }
                 }
                 override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {
-                    if (request?.isForMainFrame == true) { rule.started(); rule.definite(); loaded.complete(false) }
+                    if (request?.isForMainFrame == true) {
+                        rule.started(); rule.definite()
+                        if (rule.end != PageReadRule.End.Nothing) gone.complete(Unit)
+                        loaded.complete(false)
+                    }
                 }
                 override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                     gone.complete(Unit)
@@ -103,7 +107,10 @@ object PageBrowser {
                     return true
                 }
             }
-            w.setDownloadListener { _, _, _, _, _ -> rule.started(); rule.definite(); loaded.complete(false) }
+            w.setDownloadListener { _, _, _, _, _ ->
+                rule.started(); rule.definite()
+                if (rule.end == PageReadRule.End.Nothing) loaded.complete(false)
+            }
             w.loadUrl(url)
             var seenHtml = ""
             var last = ""
@@ -111,7 +118,7 @@ object PageBrowser {
             var wasLoaded = false
             var stood = false
             withTimeoutOrNull(WAIT_MS) {
-                while (!gone.isCompleted && !rule.movedOn && !(loaded.isCompleted && !loaded.getCompleted()) && rule.end != PageReadRule.End.Nothing) {
+                while (!gone.isCompleted && !(loaded.isCompleted && !loaded.getCompleted()) && rule.end != PageReadRule.End.Nothing) {
                     stood = false
                     val html = try { js(w) } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
                     val loadedNow = loaded.isCompleted && loaded.getCompleted()
@@ -142,9 +149,8 @@ object PageBrowser {
                 }
             }
             if (gone.isCompleted) return BrowserOutcome.DidNotRun
-            if (rule.movedOn) return BrowserOutcome.DidNotRun
             if (rule.end == PageReadRule.End.Nothing) return BrowserOutcome.Nothing
-            if (stood) return BrowserOutcome.Nothing
+            if (stood && !rule.movedOn) return BrowserOutcome.Nothing
             if (loaded.isCompleted && !loaded.getCompleted()) return BrowserOutcome.DidNotRun
             val page = pageOf(url, seenHtml, HtmlText.convert(seenHtml, url))
             if (Web.hasWords(page.text) || page.signIn || page.form) return BrowserOutcome.Words(page)

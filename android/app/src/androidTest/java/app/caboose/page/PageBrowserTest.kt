@@ -241,6 +241,41 @@ class PageBrowserTest {
         assertTrue("a download is a definite answer at once: $ms ms", ms < 5_000)
     }
 
+    @Test fun aPageWithWordsThatStartsADownloadKeepsItsWords() {
+        val short = "Ferry runs on Monday."
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/page" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(
+                    "<html><head><title>Start</title></head><body><div id='out'>$short</div>" +
+                        "<script>setTimeout(function(){ location.href='/file.bin'; }, 1000);</script></body></html>")
+                "/file.bin" -> MockResponse().setHeader("Content-Type", "application/octet-stream")
+                    .setHeader("Content-Disposition", "attachment; filename=\"file.bin\"").setBody("not a page")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/page").toString()) })
+        assertNotNull("a page with words that starts a download keeps its words", p)
+        assertTrue("its words: ${p!!.text.take(80)}", "Ferry runs on Monday" in p.text)
+    }
+
+    @Test fun anEmptyPageThatStartsADownloadIsDidNotRun() {
+        val script = "setTimeout(function(){ location.href='/file.bin'; }, 1000);"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/page" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script))
+                "/file.bin" -> MockResponse().setHeader("Content-Type", "application/octet-stream")
+                    .setHeader("Content-Disposition", "attachment; filename=\"file.bin\"").setBody("not a page")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val start = System.nanoTime()
+        val o = runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/page").toString()) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals("an empty page that starts a download is did not run", BrowserOutcome.DidNotRun, o)
+        assertTrue("it waited the full ten seconds: $ms ms", ms >= 9_500)
+        assertTrue("it stopped after the ten seconds: $ms ms", ms < 20_000)
+    }
+
     @Test fun aConnectionRefusedIsNothing() {
         val port = java.net.ServerSocket(0).use { it.localPort }
         val o = runBlocking(Dispatchers.Default) { PageBrowser.read("http://127.0.0.1:$port/refused") }
@@ -268,6 +303,45 @@ class PageBrowserTest {
         assertTrue("a lost connection is did not run: $e", e is app.caboose.agent.PageUnread)
         assertEquals("no reader is called after a lost connection", 0, h.freeCalls)
         assertEquals(app.caboose.agent.PageUnread.NO_BROWSER, e!!.message)
+    }
+
+    @Test fun anEmptyPageThatMovesToOneWithWordsIsRead() {
+        val script = "setTimeout(function(){ location.href='/real'; }, 1000);"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script))
+                "/real" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Real</title></head><body><p>$words</p></body></html>")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/start").toString()) })
+        assertNotNull("an empty page that moved to words is read", p)
+        assertTrue("the words of the page it moved to: ${p!!.text.take(80)}", "ferry to the island" in p.text)
+    }
+
+    @Test fun aPageShowingOneMomentThatMovesToOneWithWordsIsRead() {
+        val script = "setTimeout(function(){ location.href='/real'; }, 1000);"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/start" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Start</title></head><body><p>One moment</p><script>$script</script></body></html>")
+                "/real" -> MockResponse().setHeader("Content-Type", "text/html; charset=utf-8")
+                    .setBody("<html><head><title>Real</title></head><body><p>$words</p></body></html>")
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/start").toString()) })
+        assertNotNull("a page that showed One moment and moved to words is read", p)
+        assertTrue("the words of the page it moved to: ${p!!.text.take(80)}", "ferry to the island" in p.text)
+    }
+
+    @Test fun aPageThatSetsHashAfterItsLoadIsRead() {
+        val script = "document.getElementById('out').textContent='$words'; setTimeout(function(){ location.hash='#part'; }, 500);"
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html; charset=utf-8").setBody(page(script)))
+        val p = outcomeWords(runBlocking(Dispatchers.Default) { PageBrowser.read(server.url("/hash").toString()) })
+        assertNotNull("a page that set its hash after load is read", p)
+        assertTrue("its words: ${p!!.text.take(80)}", "ferry to the island" in p.text)
     }
 
     @Test fun anEmptyPageThatMovesToARefusalIsDidNotRunAndNoReaderIsCalled() = runBlocking {
